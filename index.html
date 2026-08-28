@@ -3782,13 +3782,13 @@ const LS_PREFIX = 'admiral_app:';
    BOTH languages every release). Every
    player sees the popup exactly once after the update lands. Also bump the
    VERSION string in sw.js so phones fetch the new build. */
-const APP_VERSION = '2.51.428';
+const APP_VERSION = '2.51.429';
 const CHANGELOG_NOTES = {
   en: [
-    'Collection-opened cards truly lost their Tags button (a second sheet builder had its own), long card names scale down and stay clear of the price pill on both sides, and tapping a commander on its recommendations page opens its card view like everywhere else.'
+    'Collection and binder value graphs now list the biggest risers and fallers beneath the line; the price-history and land-suggestion pages carry the bottom navigation; and the card count moved left of the page name as a plain number \u2014 no more crowding the title.'
   ],
   nl: [
-    'Vanuit de collectie geopende kaarten verloren nu \u00e9cht hun Tags-knop (een tweede vensterbouwer had er zelf een), lange kaartnamen schalen omlaag en blijven aan beide kanten vrij van de prijspil, en op een commander tikken op zijn aanbevelingenpagina opent zijn kaartvenster zoals overal.'
+    'Waardegrafieken van collectie en mappen tonen nu de grootste stijgers en dalers onder de lijn; de prijsgeschiedenis- en landsuggestiepagina\u2019s dragen de ondernavigatie; en het kaartenaantal verhuisde als kaal getal links van de paginanaam \u2014 geen gedrang meer met de titel.'
   ]
 };
 /* ---------- First-visit welcome (new players usually arrive via a shared
@@ -4614,6 +4614,7 @@ function render(){
 function renderInner(){
   const root = document.getElementById('root');
   state._capNote = '';                        // pages may set it while building
+  state._capCount = null;
   let body = pageBodyHtml(state.screen);
   const nav = navHtml();
   root.innerHTML = `<div class="app">${nav}${body}</div>`;
@@ -4699,6 +4700,7 @@ function navHtml(){
       const issues = checkDeckLegality(dd);
       const bad = issues.some(i=>i.level==='error') || dd.cards.length > deckTotal(dd) - 1;
       return `<span id="capDeckCount" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-family:'JetBrains Mono',monospace;color:${bad?'var(--danger)':'var(--brass)'};white-space:nowrap;">${tot}/${deckTotal(dd)}${issues.length?' ⚠':''}</span>`; })()}
+    ${state.screen === 'collection' && state._capCount != null ? `<span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--sub-text);">${state._capCount}</span>` : ''}
     <div class="brand-txt ${editable?'editable':''} two-line" id="brandTitle" ${editable?'title="Tap to rename this deck"':''}><span id="brandTitleInner">${escapeHtml(title)}</span></div>
     ${state._capNote ? `<span class="cap-note${state.screen === 'collection' ? ' cap-tap' : ''}" id="capNoteBtn">${state._capNote}</span>` : ''}
   </div><div class="brand-banner">
@@ -5779,7 +5781,7 @@ function collectionPageHtml(){
   const totalEur = wantsMode ? items.reduce((a,it)=>a+(it.eur||0),0) : _statItems.reduce((a,it)=>a+(it.eur||0)*it.qty,0);
   return `<main>
     <div class="searchbar" style="margin-bottom:8px;"><input id="colSearchQ" enterkeyhint="search" placeholder="${(f.binder && f.binder!=='__all__' && f.binder!=='__wants__') ? trS('Search this binder…') : trS('Search collection…')}" value="${escapeHtml(f.q||'')}" autocomplete="off" style="padding-right:36px;"><button class="in-chev" id="colChev" title="${trS('Advanced filter')}">${state.colAdvOpen?'▴':'▾'}</button><button id="colSearchBtn">${trS('Search')}</button><button id="tradeBtn" title="Trade calculator" style="flex:none;padding:0 13px;font-size:17px;">⚖</button></div>
-    ${(state._capNote = totalQty + ' · €' + totalEur.toFixed(2), notePrice('__col:' + (state.colFilter.binder || 'all'), totalEur), '')}
+    ${(state._capNote = '€' + totalEur.toFixed(2), state._capCount = totalQty, notePrice('__col:' + (state.colFilter.binder || 'all'), totalEur), '')}
     <div id="colAdvBox" style="${state.colAdvOpen?'':'display:none;'}">${(()=>{
       const sets = Array.from(new Map(state.collection.items.map(it=>[it.set, it.set_name||it.set])).entries())
         .sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
@@ -12731,6 +12733,8 @@ async function openLandSuggest(d){
         render();
       });
     };
+    el.querySelector('.overlay-inner').insertAdjacentHTML('beforeend', overlayNavHtml());
+    wireOverlayNav(el);
     main.addEventListener('click', (ev)=>{
       const t = ev.target.closest && ev.target.closest('.ls-tile');
       if(!t) return;
@@ -12815,8 +12819,34 @@ function openPriceHistory(card, key){
     </svg>
     <p class="hint" style="text-align:center;">${pts.length} daily points · €${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}</p>`;
   }
-  el.innerHTML = `<div class="overlay-inner">${overlayCapHtml('📈 ' + escapeHtml(card.name))}<main style="flex:1;overflow-y:auto;padding:16px 14px;">${body}</main></div>`;
+  let movers = '';
+  if(_key.startsWith('__col:')){
+    const b = _key.slice(6);
+    if(b !== '__wants__'){
+      const scope = state.collection.items.filter(it=>b === 'all' ? true : it.binder === b);
+      const seen = new Set();
+      const deltas = [];
+      scope.forEach(it=>{
+        const nm = String(it.name), kk = nm.toLowerCase();
+        if(seen.has(kk)) return; seen.add(kk);
+        const h = priceHistOf(nm);
+        if(h.length >= 2){ const dlt = h[h.length - 1][1] - h[0][1]; if(Math.abs(dlt) >= 0.01) deltas.push([nm, dlt]); }
+      });
+      deltas.sort((a2, z2)=>z2[1] - a2[1]);
+      const up = deltas.filter(x=>x[1] > 0).slice(0, 5);
+      const down = deltas.filter(x=>x[1] < 0).slice(-5).reverse();
+      const row = (nm, dv)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:12.5px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(nm)}</span><span style="font-family:'JetBrains Mono',monospace;color:${dv > 0 ? 'var(--brass)' : 'var(--danger)'};">${dv > 0 ? '+' : ''}€${dv.toFixed(2)}</span></div>`;
+      movers = (up.length || down.length)
+        ? `<div style="max-width:520px;margin:14px auto 0;">
+            ${up.length ? `<div class="panel-h" style="margin:0 0 4px;">Biggest risers</div>${up.map(x=>row(x[0], x[1])).join('')}` : ''}
+            ${down.length ? `<div class="panel-h" style="margin:10px 0 4px;">Biggest fallers</div>${down.map(x=>row(x[0], x[1])).join('')}` : ''}
+          </div>`
+        : `<p class="hint" style="text-align:center;margin-top:12px;">No card has two recorded days yet — movers appear as histories grow.</p>`;
+    }
+  }
+  el.innerHTML = `<div class="overlay-inner">${overlayCapHtml('📈 ' + escapeHtml(card.name))}<main style="flex:1;overflow-y:auto;padding:16px 14px;">${body}${movers}</main>${overlayNavHtml()}</div>`;
   document.body.appendChild(el);
+  wireOverlayNav(el);
   pushOverlay('pricehist', ()=>{ document.getElementById('phOverlay')?.remove(); });
 }
 /* The community's 100 saltiest cards, from EDHREC's top-salt page (same
