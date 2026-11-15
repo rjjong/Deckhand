@@ -14,21 +14,20 @@ function scannerCollectionCounts() {
   return counts;
 }
 
-// Every scan is one physical copy. Review remains available for foil, condition
-// and binder choices; quick-add uses Near Mint/nonfoil and its source binder.
-function scannerAddToCollection(cards, binder = null) {
+// Every scan is one physical copy. Quick-add uses Near Mint/nonfoil; review
+// can supply its chosen condition and finish.
+function scannerAddToCollection(cards, binder = null, { cond = 'NM', foil = false } = {}) {
   cards = collectionTrackedItems(cards);
   if (!cards.length) return 0;
   for (const card of cards) {
-    const slim = slimForCollection(card);
-    delete slim.foil;
+    const slim = colFoilSlim(slimForCollection(card), card, foil);
     const same = state.collection.items.find(
       (item) =>
         item.name === slim.name &&
         item.set === slim.set &&
         (item.cn || '') === slim.cn &&
-        item.cond === 'NM' &&
-        !item.foil &&
+        item.cond === cond &&
+        !!item.foil === foil &&
         (item.binder || null) === binder,
     );
     if (same) same.qty = (Number(same.qty) || 0) + 1;
@@ -36,7 +35,7 @@ function scannerAddToCollection(cards, binder = null) {
       state.collection.items.unshift({
         ...slim,
         qty: 1,
-        cond: 'NM',
+        cond,
         binder,
         addedAt: Date.now(),
       });

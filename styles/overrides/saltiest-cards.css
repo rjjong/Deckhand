@@ -128,7 +128,7 @@ html #saltOverlay .salt-meta {
 }
 
 .salt-score {
-  color: var(--accent-ink);
+  color: var(--ink-text);
   -webkit-text-fill-color: currentColor;
 }
 
@@ -160,7 +160,7 @@ html #saltOverlay .salt-meta {
 }
 
 #saltOverlay :is(.salt-tile, .salt-retry):focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 3px;
 }
 

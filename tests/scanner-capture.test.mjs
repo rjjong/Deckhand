@@ -10,12 +10,12 @@ vm.runInContext(
 );
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-test('capture prefers native 1080p in the phone orientation without requiring it', () => {
+test('capture prefers high-resolution native capture in the phone orientation without requiring it', () => {
   for (const portrait of [false, true]) {
     const { video, audio } = plain(capture.scannerCameraConstraints({ portrait }));
     assert.equal(audio, false);
-    assert.deepEqual(video.width, { ideal: portrait ? 1080 : 1920 });
-    assert.deepEqual(video.height, { ideal: portrait ? 1920 : 1080 });
+    assert.deepEqual(video.width, { ideal: portrait ? 2160 : 3840 });
+    assert.deepEqual(video.height, { ideal: portrait ? 3840 : 2160 });
     assert.deepEqual(video.facingMode, { ideal: 'environment' });
     assert.deepEqual(video.frameRate, { ideal: 30, max: 30 });
     assert.deepEqual(video.resizeMode, { ideal: 'none' });
@@ -47,8 +47,8 @@ test('undersized capture is upgraded once in its actual orientation, with focus 
     await control.ready;
     assert.equal(control.canFocus, true);
     assert.equal(changes.length, 2);
-    assert.deepEqual(changes[0].width, { ideal: portrait ? 1080 : 1920 });
-    assert.deepEqual(changes[0].height, { ideal: portrait ? 1920 : 1080 });
+    assert.deepEqual(changes[0].width, { ideal: portrait ? 2160 : 3840 });
+    assert.deepEqual(changes[0].height, { ideal: portrait ? 3840 : 2160 });
     assert.deepEqual(changes[1].advanced, [{ torch: true }, { focusMode: 'continuous' }]);
     assert.equal(changes[1].focusMode, undefined);
     assert.deepEqual(changes[1].deviceId, { exact: 'chosen-camera' });
@@ -182,6 +182,49 @@ test('tap focus accounts for the visible cover crop and keyboard focus targets t
   );
 });
 
+test('native resolution and flashlight preserve focus constraints; rejected torch requests do not claim success', async () => {
+  let constraints = {
+    deviceId: { exact: 'rear' },
+    advanced: [{ torch: false, focusMode: 'continuous' }],
+  };
+  const changes = [];
+  let rejectTorch = false;
+  const controls = capture.scannerConfigureCamera(
+    {
+      getSettings: () => ({ width: 1920, height: 1080 }),
+      getCapabilities: () => ({
+        width: { max: 4032 },
+        height: { max: 3024 },
+        focusMode: ['continuous', 'single-shot'],
+        torch: true,
+      }),
+      getConstraints: () => constraints,
+      applyConstraints: async (next) => {
+        if (rejectTorch) throw new Error('Unsupported');
+        constraints = plain(next);
+        changes.push(constraints);
+      },
+    },
+    { isCurrent: () => true, pointsOfInterest: true },
+  );
+  await controls.ready;
+  assert.deepEqual(changes[0].width, { ideal: 4032 });
+  assert.deepEqual(changes[0].height, { ideal: 3024 });
+  await controls.focus({ x: 0.3, y: 0.6 });
+  assert.equal(controls.canTorch, true);
+  assert.equal(await controls.toggleTorch(), true);
+  assert.ok(
+    constraints.advanced.some(
+      (entry) => entry.focusMode === 'single-shot' && entry.pointsOfInterest[0].x === 0.3,
+    ),
+  );
+  rejectTorch = true;
+  assert.equal(await controls.toggleTorch(), true);
+  rejectTorch = false;
+  assert.equal(await controls.toggleTorch(), false);
+  assert.deepEqual(constraints.deviceId, { exact: 'rear' });
+});
+
 test('1080p preview keeps 720p analysis dimensions and reuses the capture canvas', async () => {
   let allocations = 0;
   const context = vm.createContext({
@@ -199,7 +242,7 @@ test('1080p preview keeps 720p analysis dimensions and reuses the capture canvas
   for (const portrait of [false, true]) {
     const viewport = { clientWidth: 390, clientHeight: 371 };
     const standard = { videoWidth: portrait ? 720 : 1280, videoHeight: portrait ? 1280 : 720 };
-    const high = { videoWidth: portrait ? 1080 : 1920, videoHeight: portrait ? 1920 : 1080 };
+    const high = { videoWidth: portrait ? 2160 : 3840, videoHeight: portrait ? 3840 : 2160 };
     const baseline = context.scannerImageCanvas(standard, viewport);
     const highFrame = context.scannerImageCanvas(high, viewport, baseline);
     assert.equal(highFrame, baseline);

@@ -26,6 +26,10 @@ const SYNC_SETTING_FIELDS = [
   'scannerCornerThreshold',
   'scannerIntervalMs',
   'scannerShowFramerate',
+  'scannerLocalMatching',
+  'scannerExcludeTheList',
+  'scannerExcludePromoSets',
+  'scannerExcludedSets',
 ];
 // Older app versions may still submit this record in otherwise valid batches.
 // Accept it for compatibility, but never project or restore it in current clients.
@@ -159,6 +163,12 @@ function syncRecordValid(key, raw) {
   if (SYNC_SCALARS.includes(key)) return true;
   try {
     const value = JSON.parse(raw);
+    if (key === 'setting:scannerExcludedSets')
+      return (
+        Array.isArray(value) &&
+        value.length <= 1000 &&
+        value.every((code) => typeof code === 'string' && /^[a-z0-9]{2,12}$/.test(code))
+      );
     if (key === 'setting:scannerDebounceMs')
       return Number.isInteger(value) && value >= 0 && value <= 60000;
     if (key === 'setting:scannerIdThreshold' || key === 'setting:scannerCornerThreshold')
@@ -168,7 +178,10 @@ function syncRecordValid(key, raw) {
     if (
       key === 'setting:hideCollectionFolderPrices' ||
       key === 'setting:scannerIgnoreSession' ||
-      key === 'setting:scannerShowFramerate'
+      key === 'setting:scannerShowFramerate' ||
+      key === 'setting:scannerLocalMatching' ||
+      key === 'setting:scannerExcludeTheList' ||
+      key === 'setting:scannerExcludePromoSets'
     )
       return typeof value === 'boolean';
     if (key.startsWith('setting:')) return typeof value === 'string' && value.length <= 80;

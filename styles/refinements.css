@@ -87,7 +87,7 @@
   height: 44px;
 }
 
-/* New game: the table shapes read clearly, the picked one in gold */
+/* New game: the table shapes read clearly, with a scheme-colored selection. */
 
 .llay {
   background: rgba(255, 255, 255, 0.05);
@@ -98,10 +98,10 @@
 }
 
 .llay.on {
-  border: 3px solid var(--gold);
-  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  border: 3px solid var(--scheme-accent);
+  background: color-mix(in srgb, var(--scheme-accent) 22%, transparent);
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--scheme-accent) 35%, transparent),
     0 6px 16px rgba(0, 0, 0, 0.45);
   transform: scale(1.06);
 }
@@ -125,7 +125,7 @@
 }
 
 .llay.on .llay-n {
-  color: var(--gold);
+  color: var(--ink-text);
 }
 
 /* ===== 1.30 Result tiles: plus green, minus red =====

@@ -9,7 +9,9 @@ function playingNameKey(name) {
 function playingDeckCards(deck) {
   return deckLeaders(deck).concat(
     deck.cards || [],
-    deckIsConstructed(deck) ? deck.maybeboard || [] : [],
+    deckIsConstructed(deck)
+      ? deck.maybeboard || []
+      : (deck.maybeboard || []).filter((card) => card.name === deck.companion).slice(0, 1),
   );
 }
 
@@ -184,7 +186,7 @@ function collectionMoveCopies(item, quantity, binder) {
 }
 
 // Only new additions can create owned copies; opening/syncing old decks cannot.
-function ensurePlayingOwnership(deck, cards) {
+function ensurePlayingOwnership(deck, cards, { cond = 'NM' } = {}) {
   const demand = playingDeckDemand(deck);
   const owned = playingOwnedCounts();
   let changed = false;
@@ -205,11 +207,11 @@ function ensurePlayingOwnership(deck, cards) {
       continue;
     const slim = colFoilSlim(slimForCollection(card), card, !!card._foilPick);
     let item = state.collection.items.find(
-      (item) => playingStackMatches(item, card) && item.cond === 'NM' && !item.binder,
+      (item) => playingStackMatches(item, card) && item.cond === cond && !item.binder,
     );
     if (item) item.qty = (Number(item.qty) || 0) + 1;
     else {
-      item = { ...slim, qty: 1, cond: 'NM', binder: null, addedAt: Date.now() };
+      item = { ...slim, qty: 1, cond, binder: null, addedAt: Date.now() };
       state.collection.items.unshift(item);
     }
     card._playingOwned = {
@@ -229,7 +231,7 @@ function ensurePlayingOwnership(deck, cards) {
   if (changed) saveCollection();
 }
 
-function setPlayingProxy(deck, card, proxy) {
+function setPlayingProxy(deck, card, proxy, ownershipOptions) {
   if (!!card.proxy === proxy && !card._playingMissing) return;
   delete card._playingMissing;
   delete card._wantsDismissed;
@@ -251,7 +253,7 @@ function setPlayingProxy(deck, card, proxy) {
     delete card._playingOwned;
   }
   card.proxy = proxy;
-  ensurePlayingOwnership(deck, [card]);
+  ensurePlayingOwnership(deck, [card], ownershipOptions);
   saveCollection();
   scheduleSave(deck);
 }

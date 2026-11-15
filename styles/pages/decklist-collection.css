@@ -21,7 +21,7 @@
 
 .deck-title-row input:focus {
   outline: none;
-  border-bottom-color: var(--brass-dim);
+  border-bottom-color: var(--scheme-accent);
 }
 
 .builder-tabs {
@@ -46,8 +46,8 @@
 }
 
 .b-tab.active {
-  color: var(--brass);
-  border-bottom-color: var(--brass);
+  color: var(--ink-text);
+  border-bottom-color: var(--scheme-accent);
 }
 
 .deck-meter-row {
@@ -84,9 +84,9 @@
 }
 
 .lg-chip.warn {
-  color: var(--brass);
+  color: var(--ink-text);
   border-color: var(--line);
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
 }
 
 .lg-chip .lg-car {
@@ -102,7 +102,7 @@
 .deck-meter-row .count {
   font-family: 'Cinzel', serif;
   font-size: 17px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -188,7 +188,7 @@
 }
 
 .ghost-btn:hover {
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 /* Picked: the accent pair, ringed by the sub variant that stands out from
@@ -198,7 +198,7 @@
 .ghost-btn.active {
   background: var(--acc-fill);
   color: var(--on-acc);
-  border-color: var(--sel-rim);
+  border-color: var(--scheme-accent);
   border-width: 2px;
 }
 
@@ -296,7 +296,7 @@
 
 .panel-h {
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 13.5px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -335,7 +335,7 @@
 .cat-head .t {
   font-family: 'Cinzel', serif;
   font-size: 13.5px;
-  color: var(--brass);
+  color: var(--ink-text);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   flex: 1;
@@ -350,7 +350,7 @@
 .cat-price {
   margin-left: auto;
   font-size: 11px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-family: 'JetBrains Mono', monospace;
   white-space: nowrap;
 }
@@ -361,7 +361,7 @@
   justify-content: space-between;
   padding: 8px 10px;
   margin-bottom: 10px;
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
   border: 2px solid var(--line);
   border-radius: 8px;
 }
@@ -377,7 +377,7 @@
   font-family: 'Cinzel', serif;
   font-size: 16px;
   font-weight: 700;
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .dpb-load {
@@ -516,7 +516,7 @@
   text-align: right;
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .vg-card.vg-row.vg-illegal {
@@ -556,8 +556,8 @@
 
 .col-cchip.on {
   opacity: 1;
-  border-color: var(--brass);
-  background: var(--brass-glow);
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
 }
 
 .col-select {
@@ -675,7 +675,7 @@
   clear: right;
   margin-left: 6px;
   font-size: 12.5px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-family: 'JetBrains Mono', monospace;
 }
 
@@ -784,7 +784,7 @@
 }
 
 .vg-card.dl-msel {
-  outline: 2.5px solid var(--gold);
+  outline: 2.5px solid var(--scheme-accent);
   outline-offset: -2px;
   border-radius: 10px;
 }
@@ -803,7 +803,7 @@
   height: 22px;
   border-radius: 50%;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   font-size: 14px;
   font-weight: 800;
   display: flex;
@@ -891,13 +891,13 @@
 .ls-tile .ls-p {
   text-align: center;
   font-family: 'JetBrains Mono', monospace;
-  color: var(--brass);
+  color: var(--ink-text);
   padding: 4px 0 0;
   font-size: 14px;
 }
 
 .ls-tile.on {
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 .ls-tile.on::after {
@@ -962,7 +962,7 @@
 
 .leg-chip.res {
   background: rgba(200, 150, 60, 0.2);
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .binder-glyph-row {
@@ -1023,8 +1023,8 @@
 
 .ac-print.on {
   color: var(--ink-text);
-  background: var(--brass-glow);
-  border-left: 3px solid var(--brass);
+  background: var(--scheme-glow);
+  border-left: 3px solid var(--scheme-accent);
 }
 
 .ac-print:last-child {
@@ -1145,7 +1145,7 @@
 
 .pd-opt.sel {
   color: var(--ink-text);
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
 }
 
 .t1,
@@ -1385,7 +1385,7 @@ html[data-theme='light'] img.set-ico.r-bonus {
   -webkit-text-fill-color: currentColor !important;
   -webkit-background-clip: border-box;
   background-clip: border-box;
-  color: var(--accent-ink) !important;
+  color: var(--ink-text) !important;
   font-size: 17px;
 }
 
@@ -1424,7 +1424,7 @@ html {
 }
 
 .dl-bridge-btns .ghost-btn.active .bi svg {
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .ib {
@@ -1481,7 +1481,7 @@ html {
   background: none;
   border: 2px solid var(--line);
   border-radius: 8px;
-  color: var(--plate-ink, var(--main-lt));
+  color: var(--ink-text);
   width: 30px;
   height: 34px;
   cursor: pointer;
@@ -1535,7 +1535,7 @@ html {
   justify-content: center;
   background: none;
   border: 2px solid var(--line);
-  color: var(--plate-ink, var(--main-lt));
+  color: var(--ink-text);
   width: 33px;
   height: 33px;
   border-radius: 9px;
@@ -1550,9 +1550,9 @@ html {
 }
 
 .dk-tool.active {
-  color: var(--brass);
-  border-color: var(--brass);
-  background: var(--brass-glow);
+  color: var(--ink-text);
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
 }
 
 .dk-mid:has(.dk-tool) {
@@ -1594,7 +1594,7 @@ html {
 }
 
 .dl-winrate b {
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .dl-bridge-adm {
@@ -1604,7 +1604,7 @@ html {
 
 .dl-leader-cat {
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 13.5px;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -1618,13 +1618,13 @@ html {
 
 .dl-bracket {
   font-size: 12.5px;
-  color: var(--brass);
+  color: var(--ink-text);
   letter-spacing: 0.04em;
   margin: 0 0 6px;
 }
 
 .bkt-mini {
-  color: var(--brass);
+  color: var(--ink-text);
   font-weight: 600;
   font-size: 15px;
 }
@@ -1639,14 +1639,14 @@ html {
   display: inline-flex !important;
   align-items: center;
   gap: 5px;
-  border: 2px solid var(--brass);
+  border: 2px solid var(--scheme-accent);
   border-radius: 999px;
   background: var(--panel);
   box-shadow:
     0 2px 0 rgba(0, 0, 0, 0.45),
     0 3px 8px rgba(0, 0, 0, 0.3);
   font-weight: 700;
-  color: var(--icon-pl, var(--main-lt)) !important;
+  color: var(--ink-text) !important;
   font-size: 12px !important;
   cursor: pointer;
 }
@@ -1687,7 +1687,7 @@ html.desk .page-cap .cap-note.cap-tap {
 
 .page-cap .cap-note.cap-tap {
   background: var(--panel) !important;
-  color: var(--icon-pl, var(--main-lt)) !important;
+  color: var(--ink-text) !important;
 }
 
 /* Card sheet: the name bar stays on top of everything that slides, so a
@@ -1974,8 +1974,8 @@ main.card-detail img.art-missing {
   width: 40px;
   height: 40px;
   border: 3px solid var(--line);
-  border-top-color: var(--brass);
-  border-bottom-color: var(--brass-dim);
+  border-top-color: var(--scheme-accent);
+  border-bottom-color: var(--scheme-accent);
   border-radius: 50%;
   animation: sp 0.7s cubic-bezier(0.45, 0.15, 0.55, 0.85) infinite;
   margin: 0 auto 10px;

@@ -4,6 +4,7 @@
 // Load the launch preference before the first page is drawn. Explicit links
 // and launcher shortcuts still open their requested destinations afterwards.
 const initialSettings = loadSettings();
+const scannerReloadTarget = scannerTakeReloadTarget();
 
 const scannerLaunchQuery = new URLSearchParams(location.search);
 const launchCollectionScanner =
@@ -13,7 +14,13 @@ const launchCollectionScanner =
   !['card', 'go', 'share_text', 'share_url', 'share_title'].some((key) =>
     scannerLaunchQuery.has(key),
   );
-state.screen = state.startupPage === 'scan-collection' ? 'collection' : state.startupPage;
+state.screen = scannerReloadTarget
+  ? scannerReloadTarget.mode === 'deck'
+    ? 'decks'
+    : 'collection'
+  : state.startupPage === 'scan-collection'
+    ? 'collection'
+    : state.startupPage;
 
 state.navLadder = state.screen === 'home' ? ['home'] : ['home', state.screen];
 

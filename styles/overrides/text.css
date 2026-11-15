@@ -1,0 +1,73 @@
+/* Guild colors paint surfaces and highlights. Text stays neutral, choosing
+   its brightness from the surface it belongs to rather than the guild hue.
+   White-main pages and white-side panels remain light in dark mode. */
+html,
+html[data-theme] {
+  --page-ink: #fff;
+  --ink-text: var(--page-ink);
+  --head-ink: var(--page-ink);
+  --parchment: #fff;
+  --parchment-dim: #ccc;
+  --sub-text: #ccc;
+  --sub-text-2: #c2c2c2;
+  --plate-ink: #fff;
+  --panel-text: #fff;
+  --panel-sub: #ddd;
+  --panel-sub-2: #d0d0d0;
+  --panel-parchment: #fff;
+  --panel-parchment-dim: #ddd;
+}
+
+html[data-main='W'],
+html[data-theme='light'] {
+  --page-ink: #111;
+  --parchment: #111;
+  --parchment-dim: #373737;
+  --sub-text: #373737;
+  --sub-text-2: #3f3f3f;
+}
+
+html[data-side='W'],
+html[data-theme='light'] {
+  --plate-ink: #111;
+  --panel-text: #111;
+  --panel-sub: #373737;
+  --panel-sub-2: #3f3f3f;
+  --panel-parchment: #111;
+  --panel-parchment-dim: #373737;
+}
+
+/* Toolbar and menu icons remain gold independently of their labels. */
+html :is(.header-filter, .life-popup-close, #advancedSearchClose, #advancedSearchReset),
+html .hub-icon {
+  color: var(--accent-ink);
+}
+
+/* Tile metadata and placeholders follow the same gray hierarchy as the page. */
+html .col-tile-info {
+  --sub-text: var(--main-sub);
+  --sub-text-2: var(--main-sub-2);
+}
+html :is(input, textarea)::placeholder {
+  color: var(--sub-text);
+}
+
+html .life-counter-chip b {
+  color: #fff;
+}
+
+html .library-tile :is(.folder-sub, .meta, .edited, .dk-salt, .library-tile-format) {
+  color: #ddd;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Gray metadata must remain readable even when the cover artwork is white. */
+html:not([data-theme='light']) .library-tile :is(.library-tile-heading, .library-tile-details) {
+  background: rgb(9 13 18 / 0.72);
+}
+
+html[data-theme='light']
+  .library-tile
+  :is(.folder-sub, .meta, .edited, .dk-salt, .library-tile-format) {
+  color: #373737;
+}

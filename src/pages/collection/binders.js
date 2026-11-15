@@ -459,7 +459,7 @@ function brGlyphHtml(k, px) {
   if (k === 'multi') return multiIconSvg(px);
   if (/^r[CURM]$/.test(k)) return /* HTML */ `<span class="rar-dot rar-${k[1]}"></span>`;
   if (k === 'token') return /* HTML */ `<span class="tok-ico">${ICONS.token}</span>`;
-  if (k === 'foil') return '<span style="color:var(--head-ink);">✦</span>';
+  if (k === 'foil') return '<span style="color:var(--ink-text);">✦</span>';
   return (typeof DOCK_TYPE_ICONS !== 'undefined' && DOCK_TYPE_ICONS[k]) || '';
 }
 
@@ -1041,7 +1041,7 @@ function binderGlyphsHtml(name) {
   kinds.forEach((k) => out.push(DOCK_TYPE_ICONS[k] || ''));
   if (toks.has('token') || toks.has('tokens')) out.push(ICONS.token);
   if (toks.has('foil') || toks.has('foils') || toks.has('foiled'))
-    out.push('<span style="color:var(--head-ink);">✦</span>');
+    out.push('<span style="color:var(--ink-text);">✦</span>');
   if (out.length) return /* HTML */ `<span class="binder-glyphs">${out.join('')}</span>`;
   return /* HTML */ `<span class="binder-glyphs">${ICONS.binder}</span>`;
 }
@@ -1101,7 +1101,7 @@ function openBindersPop(anchorEl, onPick, includeAll) {
       `<div class="bp-row"><button data-pick="${b.id}">${binderGlyphsHtml(b.name)} ${escapeHtml(b.name)}</button><button class="bp-edit" data-ed="${b.id}" title="Rename">✎</button></div>`,
     ),
   );
-  rows.push(`<button data-newb="1" style="color:var(--head-ink);">＋ New binder</button>`);
+  rows.push(`<button data-newb="1" style="color:var(--ink-text);">＋ New binder</button>`);
   pop.innerHTML = rows.join('');
   document.body.appendChild(pop);
   const r = anchorEl.getBoundingClientRect();
@@ -1193,7 +1193,7 @@ function printEur(p) {
 
 function printLabelHtml(p) {
   const eur = printEur(p);
-  return `${setIcoHtml(p.set, p.rarity)}<span class="pd-l">${escapeHtml(String(p.set || '').toUpperCase())}${eur != null ? ` · <span style="color:var(--brass);font-family:'JetBrains Mono',monospace;">€${eur.toFixed(2)}</span>` : ''}</span>`;
+  return `${setIcoHtml(p.set, p.rarity)}<span class="pd-l">${escapeHtml(String(p.set || '').toUpperCase())}${eur != null ? ` · <span style="color:var(--ink-text);font-family:'JetBrains Mono',monospace;">€${eur.toFixed(2)}</span>` : ''}</span>`;
 }
 
 function printsDropdownHtml(id, prints, sel, loading) {
@@ -1518,7 +1518,7 @@ function renderColItemSheet(idx) {
         <button
           class="ghost-btn"
           id="ciCloseSheet"
-          style="width:100%;color:var(--brass);border-color:var(--brass);"
+          style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);"
         >
           ${trS('Save')}
         </button>

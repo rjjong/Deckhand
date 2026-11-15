@@ -29,14 +29,30 @@ test('removed debounce preferences never suppress repeat scans', () => {
   assert.equal(filter.reason(card, 2), null);
 });
 
+test('Scan debugging formats finite similarity scores consistently', () => {
+  assert.equal(context.scannerMatchScoreText(0.98765), 'Match score: 0.988');
+  assert.equal(context.scannerMatchScoreText(0), 'Match score: 0.000');
+  for (const value of [undefined, null, NaN, Infinity, '0.99'])
+    assert.equal(context.scannerMatchScoreText(value), '');
+});
+
 test('scanner haptics use one short pulse and unsupported browsers do not interrupt scanning', () => {
   const calls = [];
-  context.navigator = { vibrate: (pattern) => { calls.push(pattern); return true; } };
+  context.navigator = {
+    vibrate: (pattern) => {
+      calls.push(pattern);
+      return true;
+    },
+  };
   assert.equal(context.scannerScanFeedback().status, 'requested');
   assert.deepEqual(calls, [70]);
   context.navigator = {};
   assert.equal(context.scannerScanFeedback().status, 'unsupported');
-  context.navigator = { vibrate: () => { throw new Error('Blocked by browser'); } };
+  context.navigator = {
+    vibrate: () => {
+      throw new Error('Blocked by browser');
+    },
+  };
   assert.equal(context.scannerScanFeedback().status, 'rejected');
   delete context.navigator;
 });
@@ -44,7 +60,13 @@ test('scanner haptics use one short pulse and unsupported browsers do not interr
 test('vibration diagnostics distinguish missing activation, background pages and rejected requests', () => {
   const calls = [];
   context.document = { visibilityState: 'visible' };
-  context.navigator = { userActivation: { hasBeenActive: false }, vibrate: (pattern) => { calls.push(pattern); return true; } };
+  context.navigator = {
+    userActivation: { hasBeenActive: false },
+    vibrate: (pattern) => {
+      calls.push(pattern);
+      return true;
+    },
+  };
   assert.equal(context.scannerScanFeedback().status, 'needs-tap');
   assert.equal(calls.length, 0);
   context.navigator.userActivation.hasBeenActive = true;
@@ -76,7 +98,13 @@ test('independent corners reserve extra memory only on capable isolated devices'
 
 test('session filtering ignores exact printing IDs, while sets, artwork and similar names remain separate', () => {
   const filter = context.scannerCreateRepeatFilter({ ignoreSession: true });
-  const first = { id: 'printing-a', name: 'Sol Ring', oracle_id: 'same-oracle', set: 'c21', illustration_id: 'art-a' };
+  const first = {
+    id: 'printing-a',
+    name: 'Sol Ring',
+    oracle_id: 'same-oracle',
+    set: 'c21',
+    illustration_id: 'art-a',
+  };
   const other = { ...first, id: 'printing-b', set: 'm3c', illustration_id: 'art-b' };
   assert.equal(filter.accept(first), true);
   assert.equal(filter.accept(other), true);
@@ -84,10 +112,7 @@ test('session filtering ignores exact printing IDs, while sets, artwork and simi
   assert.equal(filter.accept({ ...first, name: 'Renamed card' }), false);
   assert.equal(filter.reason({ cardId: 'PRINTING-A', secondaryId: 'different-oracle' }), 'session');
   assert.equal(filter.reason({ name: 'Sol Ring', oracle_id: 'same-oracle' }), null);
-  assert.equal(
-    context.scannerCreateRepeatFilter({ ignoreSession: true }).accept(first),
-    true,
-  );
+  assert.equal(context.scannerCreateRepeatFilter({ ignoreSession: true }).accept(first), true);
 });
 
 test('scanner settings normalize missing, malformed and out-of-range saved values', () => {
@@ -98,6 +123,10 @@ test('scanner settings normalize missing, malformed and out-of-range saved value
     scannerCornerThreshold: 0.02,
     scannerIntervalMs: 200,
     scannerShowFramerate: false,
+    scannerLocalMatching: false,
+    scannerExcludeTheList: true,
+    scannerExcludePromoSets: true,
+    scannerExcludedSets: [],
   };
   assert.deepEqual(normalize({}), defaults);
   assert.deepEqual(normalize(null), defaults);
@@ -354,7 +383,11 @@ test('live tracking confirms each printing independently even when Oracle IDs ar
   const otherPrinting = trackedCard('11111111-1111-4111-8111-111111111111', a.secondaryId, 0.8);
   const b = trackedCard('22222222-2222-4222-8222-222222222222');
   tracker.observe(a, 0);
-  assert.equal(tracker.observe(otherPrinting, 650), null, 'Two different printings must not combine into confirmation');
+  assert.equal(
+    tracker.observe(otherPrinting, 650),
+    null,
+    'Two different printings must not combine into confirmation',
+  );
   assert.equal(tracker.observe(otherPrinting, 1300), otherPrinting);
   assert.equal(tracker.heldKey, otherPrinting.cardId);
   assert.equal(tracker.observe(otherPrinting, 1400), null);
@@ -370,19 +403,74 @@ test('live tracking confirms each printing independently even when Oracle IDs ar
 
 test('stable printing tracking keeps the strongest match across confirmations', () => {
   const tracker = context.scannerCreateTracker();
-  const first = trackedCard(), stronger = { ...first, score: 0.99 };
+  const first = trackedCard(),
+    stronger = { ...first, score: 0.99 };
   tracker.observe(first, 0);
   assert.equal(tracker.observe(stronger, 200), stronger);
 });
 
 async function sessionContext(factory) {
-  const ctx = vm.createContext({ AbortController, DOMException, scannerCreateEngine: factory });
+  const ctx = vm.createContext({
+    AbortController,
+    DOMException,
+    state: {},
+    scannerCreateEngine: factory,
+    normalizeScannerSettings: context.normalizeScannerSettings,
+  });
   vm.runInContext(
     await readFile(new URL('../src/features/scanner/session.js', import.meta.url), 'utf8'),
     ctx,
   );
   return ctx;
 }
+
+test('settings reload handoff carries only scanner destination, is consumed once and rejects stale or malformed targets', async () => {
+  const values = new Map();
+  let reloads = 0;
+  const ctx = vm.createContext({
+    state: { decksIndex: [{ id: 'deck-1', _saveStatus: 'saving' }] },
+    saveTimers: {},
+    clearTimeout,
+    persistDeck: async (deck) => {
+      assert.equal(deck.id, 'deck-1');
+    },
+    sessionStorage: {
+      getItem: (key) => values.get(key) || null,
+      setItem: (key, value) => values.set(key, value),
+      removeItem: (key) => values.delete(key),
+    },
+    location: { reload: () => reloads++ },
+  });
+  vm.runInContext(
+    await readFile(new URL('../src/features/scanner/index.js', import.meta.url), 'utf8'),
+    ctx,
+  );
+  await ctx.scannerReloadPage({
+    mode: 'deck',
+    binder: 'binder-1',
+    deckId: 'deck-1',
+    photos: ['private'],
+  });
+  assert.equal(reloads, 1);
+  assert.equal(ctx.state.decksIndex[0]._saveStatus, 'saved');
+  const key = 'deckhand:scannerSettingsReload';
+  assert.deepEqual(Object.keys(JSON.parse(values.get(key))), ['mode', 'binder', 'deckId', 'at']);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.scannerTakeReloadTarget())), {
+    mode: 'deck',
+    binder: 'binder-1',
+    deckId: 'deck-1',
+  });
+  assert.equal(ctx.scannerTakeReloadTarget(), null);
+  for (const raw of [
+    '{broken',
+    JSON.stringify({ mode: 'collection', at: Date.now() - 120000 }),
+    JSON.stringify({ mode: 'unknown', at: Date.now() }),
+  ]) {
+    values.set(key, raw);
+    assert.equal(ctx.scannerTakeReloadTarget(), null);
+    assert.equal(values.has(key), false);
+  }
+});
 
 test('warm-up and camera views share one worker; closing a waiting view leaves it initializing', async () => {
   let createCount = 0,
@@ -436,5 +524,63 @@ test('failed warm-up can retry, and a dead worker is replaced instead of reused'
   assert.notEqual(first, replacement);
   assert.equal(calls, 3);
   assert.equal(ctx.scannerIsReady(), true);
+  ctx.scannerReleaseSession();
+});
+
+test('switching local matching replaces the warm worker and preserves one worker per mode', async () => {
+  const modes = [];
+  const ctx = await sessionContext(async ({ localMatching }) => {
+    modes.push(localMatching);
+    return {
+      disposed: false,
+      dispose() {
+        this.disposed = true;
+      },
+    };
+  });
+  const server = await ctx.scannerGetEngine();
+  ctx.state.scannerLocalMatching = true;
+  const local = await ctx.scannerGetEngine();
+  assert.equal(server.disposed, true);
+  assert.equal(await ctx.scannerGetEngine(), local);
+  ctx.state.scannerLocalMatching = false;
+  const next = await ctx.scannerGetEngine();
+  assert.equal(local.disposed, true);
+  assert.notEqual(next, server);
+  assert.deepEqual(modes, [false, true, false]);
+  ctx.scannerReleaseSession();
+});
+
+test('set filter settings migrate safely and retain explicit opt-outs and valid set codes', () => {
+  const normalize = (value) => JSON.parse(JSON.stringify(context.normalizeScannerSettings(value)));
+  assert.equal(normalize({ scannerExcludeTheList: false }).scannerExcludeTheList, false);
+  assert.equal(normalize({ scannerExcludePromoSets: false }).scannerExcludePromoSets, false);
+  assert.equal(normalize({ scannerExcludePromoSets: 'false' }).scannerExcludePromoSets, true);
+  assert.deepEqual(
+    normalize({ scannerExcludedSets: ['M20', 'm20', null, '../secret', 'PLST'] })
+      .scannerExcludedSets,
+    ['m20', 'plst'],
+  );
+});
+test('changing set filters replaces the warmed worker and sends the normalized filter settings', async () => {
+  const received = [];
+  const ctx = await sessionContext(async ({ setFilters }) => {
+    received.push(JSON.parse(JSON.stringify(setFilters)));
+    return {
+      disposed: false,
+      dispose() {
+        this.disposed = true;
+      },
+    };
+  });
+  const first = await ctx.scannerGetEngine();
+  ctx.state.scannerExcludedSets = ['PM20'];
+  const second = await ctx.scannerGetEngine();
+  assert.equal(first.disposed, true);
+  assert.equal(await ctx.scannerGetEngine(), second);
+  assert.deepEqual(received, [
+    { excludeTheList: true, excludePromoSets: true, excludedSets: [] },
+    { excludeTheList: true, excludePromoSets: true, excludedSets: ['pm20'] },
+  ]);
   ctx.scannerReleaseSession();
 });

@@ -20,7 +20,7 @@ html .app .page-searchbar.app-search-field {
 
 html .app-search-field:focus-within,
 html .app .page-searchbar.app-search-field:focus-within {
-  --search-field-line: var(--accent-ink);
+  --search-field-line: var(--scheme-accent);
 }
 
 /* Reserve matching scrollbar space so fields and results stay centered. */

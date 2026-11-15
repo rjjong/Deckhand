@@ -39,7 +39,9 @@ export const scripts = [
   'src/pages/collection/add-card.js',
   'src/pages/decklist/index.js',
   'src/pages/decklist/controls.js',
+  'src/pages/decklist/companion.js',
   'src/pages/decklist/tabs.js',
+  'src/pages/decklist/categories.js',
   'src/pages/decklist/stacks.js',
   'src/pages/decklist/inspiration.js',
   'src/pages/decklist/log.js',
@@ -74,8 +76,9 @@ export const scripts = [
   'src/features/scanner/selection.js',
   'src/features/scanner/collection.js',
   'src/features/scanner/decks.js',
+  'src/features/scanner/destination.js',
   'src/features/scanner/log.js',
-  'src/features/scanner/viewport.js',
+  'src/features/scanner/interface.js',
   'src/features/scanner/camera.js',
   'src/features/scanner/index.js',
   'src/pages/inspiration/deck.js',
@@ -180,6 +183,7 @@ export const styles = [
   'styles/overrides/light-tiles.css',
   'styles/overrides/fab-menu.css',
   'styles/overrides/page-spacing.css',
+  'styles/overrides/text.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp'];

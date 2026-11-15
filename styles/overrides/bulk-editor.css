@@ -58,7 +58,7 @@ html .deck-bulk-screen #bulkText {
 
 html .deck-bulk-screen #bulkText:focus {
   outline: none;
-  border-color: var(--accent-ink);
+  border-color: var(--scheme-accent);
 }
 
 .deck-bulk-screen .deck-editor-footer {
@@ -81,7 +81,7 @@ html .deck-bulk-screen #applyBulkBtn {
   border: 0;
   border-radius: 12px;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   -webkit-text-fill-color: currentColor;
   text-shadow: none;
   font:

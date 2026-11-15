@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One corner pass and one identification at a time; neither builds a frame backlog.
-function openScannerCamera({ mode = 'collection', binder = null, onReview, onClose, onAdd }) {
+function openScannerCamera({
+  mode = 'collection',
+  binder = null,
+  deckId = null,
+  onReview,
+  onClose,
+  onAdd,
+}) {
   if (document.getElementById('cardScannerCamera')) return;
   const settings = normalizeScannerSettings(state);
   const deckMode = mode === 'deck';
@@ -20,18 +27,20 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
     'scanner-camera-header',
     `
     <button type="button" class="header-filter" id="scannerCameraBack" aria-label="Close scanner">${ICONS.back}</button>
-    <span class="brand-txt">${deckMode ? 'Scan deck' : 'Scan cards'}</span><span class="scanner-badge">Experimental</span>`,
+    <span class="brand-txt" id="scannerCameraTitle">${deckMode ? 'Scan deck' : 'Scan cards'}</span><button type="button" id="scannerCameraSettings" class="scanner-badge" aria-label="Card scanner settings" title="Card scanner settings">Experimental</button>`,
   )}
     <div class="scanner-camera-scroll">
     <main class="scanner-camera-stage"><video id="scannerVideo" muted playsinline autoplay></video>
       <button type="button" id="scannerFocus" class="scanner-camera-focus" aria-label="Refocus camera" hidden></button>
-      <svg id="scannerDetectedBorder" class="scanner-camera-border" preserveAspectRatio="none" aria-hidden="true" hidden><polygon /></svg>
-      <div class="scanner-framerate"${settings.scannerShowFramerate ? '' : ' hidden'}><output id="scannerFramerate" aria-label="Scan framerate" aria-live="off">— FPS</output><small id="scannerCornerRate"></small><small id="scannerCameraResolution" aria-label="Camera resolution"></small><small id="scannerBackend"></small><small id="scannerProcessing"></small><small id="scannerTimings"></small><small id="scannerCameraVibrationStatus" role="status"></small></div>
+      <span id="scannerFocusRing" class="scanner-focus-ring" aria-hidden="true"></span><svg id="scannerDetectedBorder" class="scanner-camera-border" preserveAspectRatio="none" aria-hidden="true" hidden><polygon /></svg>
+      <div class="scanner-framerate"${settings.scannerShowFramerate ? '' : ' hidden'}><output id="scannerFramerate" aria-label="Scan framerate" aria-live="off">— FPS</output><small id="scannerCornerRate"></small><small id="scannerCameraResolution" aria-label="Camera resolution"></small><small id="scannerBackend"></small><small id="scannerProcessing"></small><small id="scannerTimings"></small><small id="scannerMatchScore"></small><small id="scannerCameraVibrationStatus" role="status"></small></div>
+      <div class="scanner-floating-controls"><button type="button" id="scannerHistoryButton" aria-label="Scan history" title="Scan history">${ICONS.history}<span id="scannerHistoryCount" hidden>0</span></button><button type="button" id="scannerTorch" aria-label="Toggle flashlight" title="Flashlight unavailable" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3h8l1 5-3 4v9h-4v-9L7 8zM7 8h10M10 15h4"/></svg></button></div>
+      <div id="scannerScanToast" class="scanner-scan-toast" role="status" hidden><img alt="Scanned card"/><span><strong></strong><small></small></span></div>
+      <div class="scanner-camera-health"><p id="scannerCameraStatus" role="status">Opening camera…</p><button type="button" id="scannerCameraRetry" class="scanner-secondary" hidden>Retry camera</button></div>
       <p id="scannerIgnored" class="scanner-ignored" role="status" hidden></p>
     </main>
+    <section id="scannerHistoryPanel" class="scanner-history-panel" hidden>
     <div class="scanner-camera-statusbar">
-      <p id="scannerCameraStatus" role="status">Opening camera…</p>
-      <button type="button" id="scannerCameraRetry" class="scanner-secondary" hidden>Retry camera</button>
       <button type="button" id="scannerClearSelection" class="scanner-selection-count" aria-label="Clear selection" hidden><span></span>${ICONS.close}</button>
       <div class="scanner-log-actions">
         <button type="button" id="scannerSelectAll" aria-label="Select all scans" title="Select all scans" disabled>${ICONS.selectAll}</button>
@@ -40,11 +49,11 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
       </div>
     </div>
     <section class="scanner-log-section" aria-labelledby="scannerLogTitle">
-      <header class="scanner-log-header"><h2 id="scannerLogTitle">Detected cards</h2><span id="scannerLogCount">0 cards</span></header>
-      <div class="scanner-log-scroll"><p id="scannerLogEmpty">Detected cards appear here, newest first.</p>
+      <header class="scanner-log-header"><h2 id="scannerLogTitle">Scan history</h2><span id="scannerLogCount">0 cards</span></header>
+      <div class="scanner-log-scroll" tabindex="-1"><p id="scannerLogEmpty">Detected cards appear here, newest first.</p>
         <ol id="scannerDetections" role="log" aria-label="Detected cards, newest first" aria-live="polite" aria-relevant="additions text"></ol>
       </div>
-    </section></div>`;
+    </section></section></div>${overlayNavHtml()}`;
   document.body.appendChild(el);
   const controller = new AbortController();
   const video = el.querySelector('#scannerVideo');
@@ -94,13 +103,16 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
       });
     },
     onIgnored: notifyIgnored,
-    onAccepted() {
-      const result = scannerScanFeedback();
-      if (settings.scannerShowFramerate)
+    onAccepted(card, result) {
+      cameraInterface.showScan(card, settings.scannerShowFramerate ? result.score : null);
+      const vibration = scannerScanFeedback();
+      if (settings.scannerShowFramerate) {
+        el.querySelector('#scannerMatchScore').textContent = scannerMatchScoreText(result.score);
         el.querySelector('#scannerCameraVibrationStatus').textContent = scannerVibrationMessage(
-          result,
+          vibration,
           true,
         );
+      }
     },
     onChange: updateActions,
     settings,
@@ -134,6 +146,7 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
   const isTop = () => state.overlayStack[state.overlayStack.length - 1]?.id === 'scanner';
   const canScan = () =>
     active &&
+    !el.inert &&
     cameraVisible &&
     cameraReady &&
     engine &&
@@ -144,6 +157,9 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
     !document.hidden &&
     isTop();
   function updateActions({ total, selected, addable }) {
+    const historyCount = el.querySelector('#scannerHistoryCount');
+    historyCount.textContent = String(total);
+    historyCount.hidden = total === 0;
     selectAll.disabled = total === 0 || selected === total;
     deleteSelected.disabled = selected === 0;
     addAll.disabled = selected === 0 || addable === 0;
@@ -219,7 +235,7 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
         idThreshold: settings.scannerIdThreshold,
         detection: priorDetection,
       });
-      if (!active || paused || request !== cameraRequest || !isTop()) return;
+      if (!canScan() || request !== cameraRequest) return;
       lookupError = '';
       if (scannerIsIgnoredCard(result)) clearIgnored();
       previewSuppressed =
@@ -354,6 +370,8 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
     cameraRequest++;
     cameraControls?.stop();
     cameraControls = null;
+    el.querySelector('#scannerTorch').disabled = true;
+    el.querySelector('#scannerTorch').setAttribute('aria-pressed', 'false');
     focus.hidden = true;
     resolution.textContent = '';
     clearTimeout(timer);
@@ -408,15 +426,67 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
     fallback = setTimeout(finish, 350);
   };
   pushOverlay('scanner', cleanup);
+  let pendingPage = null;
+  let pendingReload = false;
+  let leaveApproved = false,
+    askingToLeave = false;
+  state.overlayStack.at(-1).beforeClose = () => {
+    if (leaveApproved || !log.remainingCount) return true;
+    if (askingToLeave) return false;
+    askingToLeave = true;
+    el.inert = true;
+    update();
+    openInAppConfirm(
+      `Your scan list still contains ${log.remainingCount} ${log.remainingCount === 1 ? 'card' : 'cards'}. ${pendingReload ? 'Reloading' : 'Leaving'} clears this list. Cards already added to a binder, deck or collection are kept.`,
+      (leave) => {
+        askingToLeave = false;
+        el.inert = false;
+        if (leave) {
+          leaveApproved = true;
+          if (pendingReload) {
+            scannerReloadPage({ mode, binder, deckId });
+          } else if (pendingPage) {
+            const page = pendingPage;
+            pendingPage = null;
+            dismissAllOverlays();
+            switchPage(page);
+          } else closeTopOverlay();
+        } else {
+          pendingPage = null;
+          pendingReload = false;
+          el.querySelector('#scannerCameraBack').focus({ preventScroll: true });
+          schedule(0);
+          update();
+        }
+      },
+      {
+        title: pendingReload ? 'Reload scanner?' : 'Leave scanner?',
+        ok: pendingReload ? 'Reload scanner' : 'Leave scanner',
+        cancel: 'Keep scanning',
+        danger: true,
+        must: true,
+      },
+    );
+    return false;
+  };
   wireAppDialogKeys(el, closeTopOverlay);
   el.querySelector('#scannerCameraBack').onclick = closeTopOverlay;
+  el.querySelector('#scannerCameraSettings').onclick = (event) =>
+    openScannerSettingsDialog(
+      event.currentTarget,
+      () => {
+        if (!active) return;
+        pendingReload = true;
+        const scanner = state.overlayStack.find((entry) => entry.id === 'scanner');
+        if (scanner?.beforeClose && !scanner.beforeClose()) return;
+        scannerReloadPage({ mode, binder, deckId });
+      },
+      () => {
+        if (active && cameraVisible && !paused && !document.hidden && !cameraError) startCamera();
+      },
+    );
   addAll.onclick = () => {
-    if (deckMode) {
-      onAdd?.(log.prepareAdd(), { signal: controller.signal, returnFocus: addAll });
-      return;
-    }
-    const added = log.addToCollection();
-    if (added) toast(`${added} ${added === 1 ? 'card' : 'cards'} added to your collection.`);
+    onAdd?.(log.prepareAdd(), { signal: controller.signal, returnFocus: addAll });
   };
   deleteSelected.onclick = () => {
     const removed = log.deleteSelected();
@@ -425,21 +495,39 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
   clearSelection.onclick = () => log.clearSelection();
   selectAll.onclick = () => log.selectAll();
   log.refresh();
-  scannerCreateViewport(
-    el.querySelector('.scanner-camera-scroll'),
-    stage,
-    el.querySelector('.scanner-camera-statusbar'),
-    {
-      signal: controller.signal,
-      onVisible(visible) {
-        cameraVisible = visible;
-        el.dataset.cameraVisible = String(visible);
-        if (!visible) stopCamera();
-        else if (active && !paused && !document.hidden && !cameraError) startCamera();
-        update();
-      },
+  const cameraInterface = scannerWireInterface(el, {
+    signal: controller.signal,
+    onVisibility(visible) {
+      cameraVisible = visible;
+      el.dataset.cameraVisible = String(visible);
+      if (!visible) stopCamera();
+      else if (active && !paused && !document.hidden && !cameraError) startCamera();
+      update();
     },
+  });
+  el.querySelectorAll('[data-ovnav]').forEach(
+    (button) =>
+      (button.onclick = () => {
+        pendingPage = button.dataset.ovnav.slice(5);
+        const scanner = state.overlayStack.find((entry) => entry.id === 'scanner');
+        if (scanner?.beforeClose && !scanner.beforeClose()) return;
+        const page = pendingPage;
+        pendingPage = null;
+        dismissAllOverlays();
+        switchPage(page);
+      }),
   );
+  const torch = el.querySelector('#scannerTorch');
+  torch.onclick = async () => {
+    const controls = cameraControls;
+    if (!controls?.canTorch || !cameraReady) return;
+    torch.disabled = true;
+    const enabled = await controls.toggleTorch();
+    if (controls !== cameraControls || !active) return;
+    torch.setAttribute('aria-pressed', String(enabled));
+    torch.title = enabled ? 'Turn flashlight off' : 'Turn flashlight on';
+    torch.disabled = false;
+  };
   const updateResolution = () => {
     if (active && cameraReady && settings.scannerShowFramerate)
       resolution.textContent =
@@ -449,6 +537,17 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
   focus.onclick = (event) => {
     if (!active || !cameraReady || paused || !isTop()) return;
     cameraControls?.focus(scannerFocusPoint(video, stage, event));
+    const ring = el.querySelector('#scannerFocusRing');
+    const bounds = stage.getBoundingClientRect();
+    ring.style.left = (event.detail ? event.clientX - bounds.left : bounds.width / 2) + 'px';
+    ring.style.top = (event.detail ? event.clientY - bounds.top : bounds.height / 2) + 'px';
+    ring.animate(
+      [
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1.3)' },
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(1)' },
+      ],
+      { duration: 700 },
+    );
   };
   async function startCamera() {
     if (cameraPending || cameraReady || !active || !cameraVisible || !isTop()) return;
@@ -478,9 +577,11 @@ function openScannerCamera({ mode = 'collection', binder = null, onReview, onClo
         cameraControls = scannerConfigureCamera(next.getVideoTracks?.()[0], {
           isCurrent: () => active && request === cameraRequest && !document.hidden,
           onChange: updateResolution,
-          pointsOfInterest: !!navigator.mediaDevices.getSupportedConstraints?.().pointsOfInterest,
+          pointsOfInterest: true,
         });
         focus.hidden = !cameraControls.canFocus;
+        torch.disabled = !cameraControls.canTorch;
+        torch.title = cameraControls.canTorch ? 'Turn flashlight on' : 'Flashlight unavailable';
         updateResolution();
         startEngine();
         schedule(0);

@@ -118,9 +118,9 @@ html.desk .brand-banner .compass {
 }
 
 html.desk .brand-banner .compass.active {
-  color: var(--brass);
-  border-color: var(--brass);
-  background: var(--brass-glow);
+  color: var(--ink-text);
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
 }
 
 html.desk #capDeckCount {
@@ -877,8 +877,8 @@ html.desk .deckpick-scrim > .deckpick {
 }
 
 .desk-x:hover {
-  border-color: var(--brass);
-  color: var(--brass);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
 }
 
 .overlay.cs-pop > .cs-pop-x {
@@ -979,7 +979,7 @@ html.desk .dl-desc-text {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 2px solid var(--brass);
+  border: 2px solid var(--scheme-accent);
   background: var(--panel);
   color: var(--ink-text);
   font-size: 16px;

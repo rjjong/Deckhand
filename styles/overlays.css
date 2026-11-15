@@ -102,7 +102,7 @@
 
 .meta-tile .mt-share {
   font-family: 'JetBrains Mono', monospace;
-  color: var(--panel-brass);
+  color: var(--ink-text);
 }
 
 .meta-tile .mt-extra {
@@ -495,7 +495,7 @@ textarea,
 
 .modal-sheet h3 {
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 16px;
   margin: 0 0 12px;
 }
@@ -568,7 +568,7 @@ textarea,
 }
 
 .menu-pop button:hover {
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
 }
 
 .menu-pop button.danger {
@@ -587,7 +587,7 @@ textarea,
   left: 50%;
   transform: translateX(-50%);
   background: var(--panel-2);
-  border: 2px solid var(--brass-dim);
+  border: 2px solid var(--scheme-accent);
   color: var(--ink-text);
   padding: 9px 16px;
   border-radius: 20px;

@@ -159,7 +159,7 @@ html .transfer-dialog .transfer-close {
   border-radius: 12px;
   background: none;
   box-shadow: none;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   cursor: pointer;
 }
 
@@ -235,7 +235,13 @@ html .transfer-dialog .bulk-textarea {
 }
 
 /* Keep field borders independent of legacy panel and form color aliases. */
-html .transfer-dialog :is(textarea, select, input:not([type='hidden'], [type='file'])) {
+html
+  .transfer-dialog
+  :is(
+    textarea,
+    select,
+    input:not([type='hidden'], [type='file'], [type='checkbox'], [type='radio'])
+  ) {
   border: 1px solid var(--transfer-line);
   border-radius: 12px;
   background: var(--main-field);
@@ -266,9 +272,9 @@ html .transfer-dialog :where(.ghost-btn, .primary-btn, .cselect-btn, .seg button
 
 html .transfer-dialog .primary-btn,
 html .transfer-dialog .seg button.active {
-  border-color: var(--gold);
+  border-color: var(--scheme-accent);
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   -webkit-text-fill-color: currentColor;
   text-shadow: none;
 }
@@ -337,6 +343,6 @@ html .transfer-dialog .transfer-formats button {
 }
 
 .transfer-dialog :is(button, a, input, textarea):focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }

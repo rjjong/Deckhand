@@ -73,6 +73,12 @@ function deckSummaryHtml(d) {
       <div class="dl-desc-text">
         ${d.description ? escapeHtml(d.description).replace(/\n/g, '<br>') : `<button type="button" class="deck-note-action" id="descAddBtn">${ICONS.edit}<span>Add deck description</span></button>`}
       </div>
+      <div class="deck-companion-actions">
+        <button type="button" class="deck-note-action" id="deckCompanionAdd">
+          ${ICONS.plus}<span>${deckCompanion(d) ? 'Change companion' : 'Add companion'}</span>
+        </button>
+        ${deckCompanion(d) ? '<button type="button" class="deck-note-action" id="deckCompanionRemove">Remove companion</button>' : ''}
+      </div>
     </div>
   </section>`;
 }
@@ -101,6 +107,16 @@ function deckListToolsHtml(d) {
     : 'Including commander';
   return /* HTML */ `<div class="deck-list-tools">
     <h2>Cards</h2>
+    <button
+      type="button"
+      class="deck-maybeboard-link"
+      id="deckMaybeboardBtn"
+      aria-controls="deckMaybeboardGroup"
+    >
+      ${escapeHtml(sideName(d))}<span
+        >${ensureMaybeboard(d).filter((card) => card !== deckCompanion(d)).length}</span
+      >
+    </button>
     <div class="deck-toolbar-metrics">
       <span
         class="deck-toolbar-metric"
@@ -164,9 +180,34 @@ function syncDeckEditorModal() {
 
 function wireDeckListTools(d) {
   wireDeckViewPicker(d);
+  document
+    .getElementById('deckMaybeboardBtn')
+    ?.addEventListener('click', () => openDeckMaybeboard(d));
 }
 
-function openDeckSortMenu(anchor, d) {
+function openDeckMaybeboard(d) {
+  const category = deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard';
+  state.collapsed[category] = false;
+  state._maybeboardDeckId = d.id;
+  state.dlSearchQ = '';
+  state.dlSearchOpen = false;
+  state.dlFilterOn = false;
+  state.dlPanel = null;
+  state.builderTab = 'list';
+  renderBuilderBody(d);
+  updateDeckMeter(d);
+  syncTabsUI();
+  requestAnimationFrame(() => {
+    const heading = document.getElementById('deckMaybeboardHeading');
+    heading?.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+    heading?.focus({ preventScroll: true });
+  });
+}
+
+function openDeckCardSortMenu(anchor, d) {
   openCardSortMenu(
     anchor,
     SORT_MODES.map(({ key, label }) => [key, 'asc', label]),
@@ -284,6 +325,7 @@ function openDeckActions(d) {
           </div>
         </div>
         ${group('Manage deck', [
+          ['mMaybeboard', ICONS.maybe, sideName(d), 'View cards outside the main deck'],
           ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
           ['mAddFolder', ICONS.decks, 'Move to folder', 'Organize your decks'],
           ['mDuplicate', ICONS.copy, 'Duplicate deck', 'Make a separate copy'],
@@ -326,6 +368,7 @@ function wireMenu(d) {
       run();
     });
   action('deckLog', () => openDeckLog(d));
+  action('mMaybeboard', () => openDeckMaybeboard(d));
   action('renameDeckBtn', () =>
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;

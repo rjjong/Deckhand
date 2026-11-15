@@ -59,7 +59,7 @@ html #printOverlay .printing-action {
   display: inline-flex;
   width: 22px;
   height: 22px;
-  color: var(--accent-ink);
+  color: var(--ink-text);
 }
 
 .printing-action .inl-ico svg {
@@ -137,7 +137,7 @@ html #printOverlay .st-price {
   margin-top: auto;
   padding-top: 3px;
   background: none;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   -webkit-text-fill-color: currentColor;
   font:
     600 14px/1.4 'JetBrains Mono',
@@ -166,11 +166,11 @@ html #printOverlay .pp-foil {
 
 html #printOverlay .pp-own {
   background: var(--gold);
-  color: #241a04;
+  color: #111;
 }
 
 #printOverlay :is(.printing-action, .ta-tile, button.pp-foil):focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 3px;
 }
 

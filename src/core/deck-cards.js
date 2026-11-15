@@ -199,7 +199,7 @@ function openFolderPickPopup(d, onPick) {
       ${flds
         .map(
           (f) =>
-            `<button class="dp-row" data-fid="${f.id}"><span style="color:var(--brass);display:inline-flex;vertical-align:middle;margin-right:8px;">${folderIconSvg(f.icon, 20, folderIsNaval(f))}</span><span class="dp-txt" style="display:inline;">${escapeHtml(
+            `<button class="dp-row" data-fid="${f.id}"><span style="color:var(--ink-text);display:inline-flex;vertical-align:middle;margin-right:8px;">${folderIconSvg(f.icon, 20, folderIsNaval(f))}</span><span class="dp-txt" style="display:inline;">${escapeHtml(
               folderPath(f.id)
                 .map((x) => x.name)
                 .join(' / '),

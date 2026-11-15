@@ -2,6 +2,10 @@
 // CollectorVision runs in a worker; camera frames never leave the device.
 const SCANNER_ASSET_BASE = '/assets/scanner/collectorvision';
 
+function scannerMatchScoreText(score) {
+  return Number.isFinite(score) ? 'Match score: ' + score.toFixed(3) : '';
+}
+
 // Blank Card is a real catalog entry that can match a covered camera.
 const SCANNER_BLANK_CARD_ORACLE = 'd3e7bc24-c2b0-4be3-b9d9-8a8d23b93bc7';
 const SCANNER_BLANK_CARD_IDS = new Set([
@@ -64,7 +68,7 @@ function scannerFrameRect(width, height, viewWidth = width, viewHeight = height)
 function scannerImageCanvas(source, viewport, target) {
   const width = source.videoWidth || source.naturalWidth || source.width;
   const height = source.videoHeight || source.naturalHeight || source.height;
-  if (!width || !height || width * height > 40000000)
+  if (!width || !height || (!viewport && width * height > 40000000))
     throw new Error('Unable to read this camera frame. Try again.');
   const crop = viewport
     ? scannerFrameRect(width, height, viewport.clientWidth, viewport.clientHeight)
@@ -97,7 +101,9 @@ function scannerLoadMessage(progress) {
   const label = {
     detector: 'Loading card detector',
     embedder: 'Loading card recognition',
-    catalog: 'Connecting to card catalog',
+    catalog: state.scannerLocalMatching
+      ? 'Downloading or updating recognition catalog'
+      : 'Connecting to card catalog',
   }[progress.stage];
   return label
     ? label + (progress.ratio > 0 ? `… ${Math.round(progress.ratio * 100)}%` : '…')
@@ -114,7 +120,13 @@ function scannerCanRunCornerWorker(device = globalThis.navigator) {
   );
 }
 
-async function scannerCreateEngine({ signal, onProgress = () => {}, detectorOnly = false } = {}) {
+async function scannerCreateEngine({
+  signal,
+  onProgress = () => {},
+  detectorOnly = false,
+  localMatching = false,
+  setFilters,
+} = {}) {
   if (!window.Worker || !window.OffscreenCanvas || !window.createImageBitmap)
     throw new Error(
       'This browser cannot run the scanner. Try a current Chrome, Safari or Firefox.',
@@ -122,7 +134,8 @@ async function scannerCreateEngine({ signal, onProgress = () => {}, detectorOnly
   signal?.throwIfAborted();
   // A new URL prevents a cached Cornelius manifest from selecting the old model.
   const response = await fetch(
-    SCANNER_ASSET_BASE + '/assets/manifest.json?detector=fastweb-single-1.39-05d2b90b928a&catalog=server-v2',
+    SCANNER_ASSET_BASE +
+      '/assets/manifest.json?detector=fastweb-single-1.39-05d2b90b928a&catalog=server-v2',
     { signal },
   );
   if (!response.ok)
@@ -181,13 +194,18 @@ async function scannerCreateEngine({ signal, onProgress = () => {}, detectorOnly
         backendTimings: data.backendTimings,
         catalogRows: data.catalogRows,
         catalogTotalRows: data.catalogTotalRows,
+        catalogMode: data.catalogMode,
       };
       readyResolve();
       return;
     }
     if (data.type === 'error') {
       const error = Object.assign(
-        new Error(data.recoverable ? data.message : 'Card recognition failed. Close the scanner and try again.'),
+        new Error(
+          data.recoverable
+            ? data.message
+            : 'Card recognition failed. Close the scanner and try again.',
+        ),
         { recoverable: data.recoverable },
       );
       if (data.recoverable && pending) {
@@ -243,7 +261,8 @@ async function scannerCreateEngine({ signal, onProgress = () => {}, detectorOnly
     type: 'init',
     manifest,
     assetBasePath: SCANNER_ASSET_BASE + '/assets',
-    catalogMode: 'server-v2',
+    catalogMode: localMatching ? 'local-v2' : 'server-v2',
+    setFilters,
     enableWebGpu: true,
     rotationInvariant: true,
     minCornerConfidence: 0.02,

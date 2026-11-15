@@ -1,3 +1,4 @@
+import { scannerSetFiltersValid } from '../../assets/scanner/collectorvision/set-filters.mjs';
 import { Worker } from 'node:worker_threads';
 import { isIP } from 'node:net';
 import { MODEL, DIMENSIONS, catalogStatus } from './catalog.mjs';
@@ -32,10 +33,11 @@ export function createScannerService({ directory, autoUpdate = true } = {}) {
   return {
     status: () => ({ ...status }),
     async lookup(body, req, env = {}) {
-      if (!body || Object.keys(body).some(key => !['model', 'embedding'].includes(key)) ||
+      if (!body || Object.keys(body).some(key => !['model', 'embedding', 'filters'].includes(key)) ||
           body.model !== MODEL || !Array.isArray(body.embedding) || body.embedding.length !== DIMENSIONS ||
           !body.embedding.every(value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1.01))
         throw failure(400, 'invalid_embedding');
+      if (!scannerSetFiltersValid(body.filters)) throw failure(400, 'invalid_set_filters');
       const norm = Math.hypot(...body.embedding);
       if (norm < 0.95 || norm > 1.05) throw failure(400, 'invalid_embedding');
       if (!status.ready) throw failure(503, 'catalog_unavailable');
@@ -64,7 +66,7 @@ export function createScannerService({ directory, autoUpdate = true } = {}) {
           reject(failure(503, 'scanner_busy'));
         }, 5000);
         pending.set(id, { resolve, reject, timer });
-        worker.postMessage({ type: 'lookup', id, embedding: body.embedding.map(value => value / norm) });
+        worker.postMessage({ type: 'lookup', id, embedding: body.embedding.map(value => value / norm), filters: body.filters });
       });
     },
     async close() {

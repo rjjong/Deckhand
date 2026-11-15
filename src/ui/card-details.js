@@ -975,8 +975,8 @@ function openCardInfo(card, opts) {
     if (!ciAddBtn || ciBlockWhy(card, pinned) || !pinned) return;
     const has = pinnedHasCard();
     ciAddBtn.textContent = has ? `− Remove from ${pinned.name}` : `+ Add to ${pinned.name}`;
-    ciAddBtn.style.color = has ? 'var(--danger)' : 'var(--brass)';
-    ciAddBtn.style.borderColor = has ? 'var(--danger)' : 'var(--brass)';
+    ciAddBtn.style.color = has ? 'var(--danger)' : 'var(--ink-text)';
+    ciAddBtn.style.borderColor = has ? 'var(--danger)' : 'var(--scheme-accent)';
   };
   syncCiAdd();
   ciAddBtn?.addEventListener('click', () => {

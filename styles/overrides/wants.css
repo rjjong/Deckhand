@@ -85,7 +85,7 @@ html .wants-selection-bar button {
 html .wants-selection-bar #wantSelectionAdd {
   border: 0;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
 }
 
 html .wants-selection-bar #wantSelectionRemove {
@@ -95,7 +95,7 @@ html .wants-selection-bar #wantSelectionRemove {
 
 .wants-selection-bar button:focus-visible,
 .want-tile:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 

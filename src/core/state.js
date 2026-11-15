@@ -21,6 +21,10 @@ let state = {
   scannerCornerThreshold: 0.02,
   scannerIntervalMs: 200,
   scannerShowFramerate: false,
+  scannerLocalMatching: false,
+  scannerExcludeTheList: true,
+  scannerExcludePromoSets: true,
+  scannerExcludedSets: [],
   decksIndex: [],
   homeLoaded: false,
 

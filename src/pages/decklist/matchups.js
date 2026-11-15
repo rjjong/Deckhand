@@ -767,7 +767,12 @@ function buildExport(d, fmt) {
   // The 60s travel with their sideboard, the way MTGO and Arena write it:
   // a blank line, then "Sideboard", then the fifteen.
   const sideLines = (lines) => {
-    if (!deckIsConstructed(d) || !mb.length) return;
+    if (!deckIsConstructed(d)) {
+      const companion = mb.find((card) => card.name === d.companion);
+      if (companion) lines.push('', 'Companion', '1 ' + companion.name);
+      return;
+    }
+    if (!mb.length) return;
     const m = new Map();
     mb.forEach((c) => m.set(c.name, (m.get(c.name) || 0) + 1));
     lines.push('', 'Sideboard');
@@ -880,7 +885,6 @@ function categorizedListHtml(d) {
         });
   // The empty state and floating + share the same add-card choices.
   const _emptyAdd = !d.cards.length && !_dlLive ? dlEmptyAddHtml(d) : '';
-  if (!d.cards.length && !d.admiral && !d.maybeboard.length) return _emptyAdd;
   let html = _emptyAdd;
 
   const grouped =
@@ -961,12 +965,20 @@ function categorizedListHtml(d) {
     </div>`;
   }
 
-  if (d.maybeboard.length) {
+  const companion = deckCompanion(d);
+  if (companion && (!_dlq || companion.name.toLowerCase().includes(_dlq))) {
+    const index = d.maybeboard.indexOf(companion);
+    html =
+      `<div class="cat-group deck-companion-group"><div class="cat-head"><span class="t">Companion</span><span class="n">1</span></div><div class="cat-body">${dlGroupGridHtml(dedupeIdxs([index], d.maybeboard), d.maybeboard, 'maybe')}</div></div>` +
+      html;
+  }
+  {
     let mIdxs = d.maybeboard
       .map((_, i) => i)
+      .filter((i) => d.maybeboard[i] !== companion)
       .sort((a, b) => d.maybeboard[a].name.localeCompare(d.maybeboard[b].name));
     if (_dlq) mIdxs = mIdxs.filter((i) => d.maybeboard[i].name.toLowerCase().includes(_dlq));
-    if (mIdxs.length) {
+    if (mIdxs.length || (!_dlLive && state._maybeboardDeckId === d.id)) {
       if (!('Maybeboard' in state.collapsed)) state.collapsed['Maybeboard'] = true; // closed until opened
       // A sideboard is part of the deck, not a pile of maybes: it starts open.
       const collapsed = _dlq
@@ -974,9 +986,9 @@ function categorizedListHtml(d) {
         : deckIsConstructed(d)
           ? !!state.collapsed['Sideboard']
           : !!state.collapsed['Maybeboard'];
-      html += `<div class="cat-group">
-        <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard'}"><span class="t">${trS(sideName(d))}</span><span class="cat-price">${groupPriceLabel(mIdxs.map((i) => d.maybeboard[i]))}</span><span class="n">${mIdxs.length}</span><span class="car">▾</span></div>
-        <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(mIdxs, d.maybeboard), d.maybeboard, 'maybe')}</div>
+      html += `<div class="cat-group" id="deckMaybeboardGroup">
+        <div id="deckMaybeboardHeading" tabindex="-1" class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard'}"><span class="t">${trS(sideName(d))}</span><span class="cat-price">${groupPriceLabel(mIdxs.map((i) => d.maybeboard[i]))}</span><span class="n">${mIdxs.length}</span><span class="car">▾</span></div>
+        <div class="cat-body ${collapsed ? 'collapsed' : ''}">${mIdxs.length ? dlGroupGridHtml(dedupeIdxs(mIdxs, d.maybeboard), d.maybeboard, 'maybe') : `<p class="empty-note">No cards in your ${sideName(d).toLowerCase()} yet. Move cards here from their deck options.</p>`}</div>
       </div>`;
     }
   }

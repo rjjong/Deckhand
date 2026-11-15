@@ -58,4 +58,9 @@ loadDecksIndex().then(async () => {
     await resolveLegalSets();
     checkShareLink();
   }
+  if (scannerReloadTarget && !pendingShareToken() && !accountIncomingLink) {
+    if (scannerReloadTarget.mode === 'deck' && getDeck(scannerReloadTarget.deckId))
+      openDeck(scannerReloadTarget.deckId);
+    openCardScanner(scannerReloadTarget);
+  }
 });

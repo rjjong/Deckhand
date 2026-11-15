@@ -103,7 +103,7 @@
   font-size: 34px;
   letter-spacing: 0.3em;
   text-indent: 0.3em;
-  color: var(--brass);
+  color: var(--ink-text);
   text-shadow: 0 4px 22px color-mix(in srgb, var(--brass) 35%, transparent);
 }
 
@@ -147,7 +147,7 @@
 }
 
 .home-rule-star {
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 12px;
   opacity: 0.9;
 }
@@ -175,7 +175,7 @@
   position: absolute;
   left: 0;
   top: 1px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 11px;
 }
 
@@ -391,7 +391,7 @@
   font-size: 11px;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--ink-text);
   margin-right: 2px;
 }
 
@@ -399,7 +399,7 @@
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 2px solid var(--brass-dim);
+  border: 2px solid var(--scheme-accent);
   color: var(--ink-text);
   background: var(--panel);
 }
@@ -414,7 +414,7 @@
   font-size: 11.5px;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--ink-text);
   margin: 0 0 6px;
   opacity: 0.95;
 }
@@ -456,7 +456,7 @@
   z-index: 1;
   font-family: 'Cinzel', serif;
   font-size: 13.5px;
-  color: var(--brass);
+  color: var(--ink-text);
   letter-spacing: 0.6px;
   margin: 0 0 9px;
   font-style: italic;
@@ -482,7 +482,7 @@
   font-family: 'Cinzel', serif;
   font-size: 21px;
   font-weight: 700;
-  color: var(--brass);
+  color: var(--ink-text);
   line-height: 1;
 }
 
@@ -515,7 +515,7 @@
   font-weight: 700;
   cursor: pointer;
   box-shadow:
-    0 10px 30px color-mix(in srgb, var(--brass) 34%, transparent),
+    0 10px 30px color-mix(in srgb, var(--scheme-accent) 34%, transparent),
     inset 0 1px 0 rgba(0, 0, 0, 0.35);
   transition:
     transform 0.12s,
@@ -544,7 +544,7 @@
 .home-search-btn:active {
   transform: translateY(1px);
   box-shadow:
-    0 5px 16px color-mix(in srgb, var(--brass) 30%, transparent),
+    0 5px 16px color-mix(in srgb, var(--scheme-accent) 30%, transparent),
     inset 0 1px 0 rgba(0, 0, 0, 0.35);
 }
 
@@ -590,7 +590,7 @@
 .fleet-stat {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-family: 'JetBrains Mono', monospace;
   letter-spacing: 0.3px;
 }
@@ -666,7 +666,7 @@
 
 .tile-fav {
   left: 6px;
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .tile-fav.on {
@@ -682,7 +682,7 @@
 .folder-tile {
   position: relative;
   background: var(--panel);
-  border: 2px solid var(--brass-dim);
+  border: 2px solid var(--scheme-accent);
   border-radius: var(--radius);
   cursor: pointer;
   display: flex;
@@ -701,7 +701,7 @@
 }
 
 .folder-face {
-  color: var(--icon-pl, var(--main-lt));
+  color: var(--ink-text);
   margin-bottom: 10px;
 }
 
@@ -731,7 +731,7 @@
   font-family: 'Cinzel', serif;
   font-weight: 700;
   font-size: 16px;
-  color: var(--plate-ink, var(--icon-pl, var(--main-lt)));
+  color: var(--ink-text);
   text-align: center;
   line-height: 1.2;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
@@ -748,7 +748,7 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-size: 13px;
-  color: var(--brass);
+  color: var(--ink-text);
   margin: 14px 2px 8px;
 }
 
@@ -764,7 +764,7 @@
 .folder-crumb button {
   background: none;
   border: none;
-  color: var(--brass);
+  color: var(--ink-text);
   cursor: pointer;
   font-size: 14px;
   padding: 2px;
@@ -842,7 +842,7 @@
 .fp-crumb {
   background: none;
   border: none;
-  color: var(--brass);
+  color: var(--ink-text);
   cursor: pointer;
   font-size: 13.5px;
   padding: 2px;
@@ -850,7 +850,7 @@
 }
 
 .deck-tile:hover {
-  border-color: var(--brass-dim);
+  border-color: var(--scheme-accent);
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
 }
@@ -932,7 +932,7 @@
   vertical-align: -1px;
   margin-left: 3px;
   border: 1.5px solid var(--sub-text-2);
-  border-top-color: var(--brass);
+  border-top-color: var(--scheme-accent);
   border-radius: 50%;
   animation: sp 0.8s linear infinite;
 }
@@ -943,7 +943,7 @@
 }
 
 .deck-tile.active-marker {
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 /* ---- List view (My Decks, collection binders): Moxfield-style rows.
@@ -1124,9 +1124,9 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  border: 1.5px solid var(--brass-dim);
+  border: 1.5px solid var(--scheme-accent);
   background: var(--field);
-  color: var(--brass);
+  color: var(--ink-text);
   font:
     italic 700 14px/1 Georgia,
     serif;
@@ -1157,7 +1157,7 @@
   border-top: 1.5px solid var(--line);
   padding-top: 10px;
   margin-top: 2px;
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .want-tile {
@@ -1190,8 +1190,8 @@
 }
 
 .want-bell.on {
-  border-color: var(--gold);
-  color: var(--gold);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
 }
 
 .want-bell.hit {
@@ -1336,7 +1336,7 @@
 }
 
 .pt-card.token {
-  border: 1.5px dashed var(--gold);
+  border: 1.5px dashed var(--scheme-accent);
   padding: 3px;
 }
 
@@ -1469,12 +1469,12 @@
 }
 
 .pt-over {
-  outline: 2.5px solid var(--gold);
+  outline: 2.5px solid var(--scheme-accent);
   outline-offset: -2px;
 }
 
 .pt-armed {
-  box-shadow: 0 0 0 2.5px var(--gold);
+  box-shadow: 0 0 0 2.5px var(--scheme-accent);
   transform: scale(1.04);
 }
 
@@ -1519,7 +1519,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: var(--brass);
+  color: var(--ink-text);
   text-transform: uppercase;
 }
 
@@ -1539,7 +1539,7 @@
   font-style: normal;
   font-size: 11px;
   font-weight: 800;
-  color: var(--gold);
+  color: var(--ink-text);
 }
 
 .pt-msg {
@@ -1706,8 +1706,8 @@
 }
 
 .ci-foil-on {
-  color: var(--brass);
-  border-color: var(--brass);
+  color: var(--ink-text);
+  border-color: var(--scheme-accent);
 }
 
 .col-tile .foil-star.col-foil {
@@ -1727,7 +1727,7 @@
   border-radius: 50%;
   border: none;
   background-image: linear-gradient(var(--gold), var(--gold));
-  color: #241a04;
+  color: #111;
   font-size: 22px;
   font-weight: 800;
   line-height: 1;
@@ -1757,7 +1757,7 @@
   display: block;
   font-family: 'Cinzel', serif;
   font-size: 18px;
-  color: var(--brass);
+  color: var(--ink-text);
   margin-bottom: 4px;
 }
 
@@ -1787,7 +1787,7 @@
 .br-h #brPriceLab {
   font-family: 'JetBrains Mono', monospace;
   text-transform: none;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 13px;
 }
 
@@ -1815,7 +1815,7 @@
 .br-chip.active {
   background: var(--acc-fill);
   color: var(--on-acc);
-  border-color: var(--acc-fill);
+  border-color: var(--scheme-accent);
 }
 
 .br-actions {
@@ -1947,9 +1947,9 @@
   right: 8px;
   z-index: 3;
   background: rgba(10, 22, 36, 0.88);
-  border: 2.5px solid var(--brass);
+  border: 2.5px solid var(--scheme-accent);
   border-radius: 999px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 12px;
   line-height: 1;
   padding: 6px 9px;
@@ -2031,7 +2031,7 @@ body.dl-searching .dl-bridge {
 
 .dock-search:focus {
   outline: none;
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 #dockSearchBtn svg {

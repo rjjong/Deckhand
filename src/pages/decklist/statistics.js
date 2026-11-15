@@ -226,7 +226,7 @@ function statsTabHtml(d) {
           ></span
         ><span
           id="avgMvBadge"
-          style="text-transform:none;color:var(--brass);font-weight:700;white-space:nowrap;"
+          style="text-transform:none;color:var(--ink-text);font-weight:700;white-space:nowrap;"
         ></span>
       </div>
       <div class="curve-panel">
@@ -486,7 +486,7 @@ function wireStatsTab(d) {
                 .map((k) => {
                   const S = srcOf(k),
                     p = Math.round(pAtLeast(S, needs[k], draw) * 100);
-                  return `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;">${manaIconSvg(k, 18)}<span style="flex:1;font-size:13.5px;">${needs[k]} needed · ${S} source${S === 1 ? '' : 's'} in the deck</span><span style="font-family:'JetBrains Mono',monospace;color:${p >= 90 ? 'var(--brass)' : p >= 75 ? 'var(--ink-text)' : 'var(--danger)'};">${p}%</span></div>`;
+                  return `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;">${manaIconSvg(k, 18)}<span style="flex:1;font-size:13.5px;">${needs[k]} needed · ${S} source${S === 1 ? '' : 's'} in the deck</span><span style="font-family:'JetBrains Mono',monospace;color:${p >= 75 ? 'var(--ink-text)' : 'var(--danger)'};">${p}%</span></div>`;
                 })
                 .join('')
             : `<div class="hint">No coloured pips — castable on generic mana alone.</div>`);

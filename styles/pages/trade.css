@@ -39,7 +39,7 @@
 }
 
 .tr-eur {
-  color: var(--brass);
+  color: var(--ink-text);
   font-family: 'JetBrains Mono', monospace;
 }
 
@@ -107,7 +107,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: 2px solid var(--brass-dim);
+  border: 2px solid var(--scheme-accent);
   background: var(--acc-fill);
   color: var(--on-acc);
   display: flex;
@@ -132,8 +132,8 @@
 .dfc-flip.flipped {
   transform: rotate(180deg);
   background: linear-gradient(145deg, #2e4a66, #152a3f);
-  color: var(--brass);
-  border-color: var(--brass-dim);
+  color: var(--ink-text);
+  border-color: var(--scheme-accent);
   box-shadow:
     0 0 0 2px rgba(20, 14, 26, 0.55),
     0 3px 10px rgba(0, 0, 0, 0.6),
@@ -164,8 +164,8 @@
   height: 42px;
   border-radius: 50%;
   background: var(--field);
-  border: 2.5px solid var(--brass);
-  color: var(--brass);
+  border: 2.5px solid var(--scheme-accent);
+  color: var(--ink-text);
   font-size: 17px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
   display: flex;
@@ -202,7 +202,7 @@
   border-bottom: 2px solid var(--line);
   border-top: 1px solid var(--line);
   font-size: 14px;
-  -webkit-text-fill-color: var(--head-ink);
+  -webkit-text-fill-color: currentColor;
 }
 
 /* Overlays scroll inside <main>, whose top edge already sits under the
@@ -225,7 +225,7 @@
   margin-bottom: 0;
   padding: 7px 6px;
   border-bottom: 2px solid var(--line);
-  -webkit-text-fill-color: var(--head-ink);
+  -webkit-text-fill-color: currentColor;
 }
 
 #recoOverlay main {
@@ -291,9 +291,9 @@
   width: fit-content;
   margin: 0 auto 8px;
   padding: 6px 14px;
-  border: 2.5px solid var(--brass);
+  border: 2.5px solid var(--scheme-accent);
   border-radius: 999px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 14px;
   font-weight: 600;
   text-align: center;
@@ -328,12 +328,12 @@
 }
 
 .edh-rel-chip b {
-  color: var(--brass);
+  color: var(--ink-text);
   font-weight: 700;
 }
 
 .colfold-ico {
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .colfold-ico svg {
@@ -343,7 +343,7 @@
 }
 
 .col-tile.csel {
-  outline: 2.5px solid var(--brass);
+  outline: 2.5px solid var(--scheme-accent);
   outline-offset: -2px;
 }
 
@@ -356,7 +356,7 @@
   height: 20px;
   border-radius: 50%;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   font-size: 13px;
   font-weight: 800;
   display: flex;
@@ -479,7 +479,7 @@ body:has(#colSelFab) #colFab {
 }
 
 .trade-verdict.even {
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .ta-tile {
@@ -568,9 +568,9 @@ body:has(#colSelFab) #colFab {
 }
 
 .glog-frow .seg button.active {
-  border-color: var(--brass);
-  color: var(--brass);
-  background: color-mix(in srgb, var(--brass) 8%, transparent);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
+  background: color-mix(in srgb, var(--scheme-accent) 8%, transparent);
 }
 
 .glog-sel,
@@ -628,8 +628,8 @@ body:has(#colSelFab) #colFab {
 
 .glog-tag {
   background: color-mix(in srgb, var(--brass) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--brass) 40%, transparent);
-  color: var(--brass);
+  border: 1px solid color-mix(in srgb, var(--scheme-accent) 40%, transparent);
+  color: var(--ink-text);
   border-radius: 8px;
   padding: 3px 8px;
   font-size: 13px;
@@ -707,7 +707,7 @@ body:has(#colSelFab) #colFab {
 
 .glog-line2 {
   font-size: 13px;
-  color: var(--brass);
+  color: var(--ink-text);
   margin-top: 1px;
 }
 

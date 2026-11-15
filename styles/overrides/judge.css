@@ -103,7 +103,7 @@ html #crOverlay .cr-num {
 html #crOverlay .cr-toc-row .cr-num {
   min-width: 43px;
   padding: 0;
-  color: var(--gold);
+  color: var(--ink-text);
 }
 
 html #crOverlay :is(.cja, .cr-rule) {
@@ -149,7 +149,7 @@ html #crOverlay .cr-rule {
 html #crOverlay .cr-rule .cr-num {
   width: 100%;
   padding: 0;
-  color: var(--gold);
+  color: var(--ink-text);
 }
 
 html #crOverlay .cr-txt {
@@ -158,7 +158,7 @@ html #crOverlay .cr-txt {
 }
 
 html #crOverlay .cr-jump {
-  color: var(--gold);
+  color: var(--ink-text);
 }
 
 html #crOverlay .cr-bar {
@@ -177,7 +177,7 @@ html #crOverlay .cr-qwrap {
 }
 
 html #crOverlay .cr-qwrap:focus-within {
-  border-color: var(--gold);
+  border-color: var(--scheme-accent);
 }
 
 html #crOverlay #crQ {
@@ -194,7 +194,7 @@ html #crOverlay #crJudge {
   border: 0;
   border-radius: 14px;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   text-shadow: none;
 }
 
@@ -298,7 +298,7 @@ html #crOverlay > .app-navigation {
   border: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--gold);
+  color: var(--ink-text);
   cursor: pointer;
 }
 
@@ -308,7 +308,7 @@ html #crOverlay > .app-navigation {
 }
 
 #crOverlay #crOpenRules:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
@@ -341,8 +341,8 @@ html #crOverlay > .app-navigation {
 }
 
 .startup-option:has(input:checked) {
-  border-color: var(--gold);
-  background: var(--brass-glow);
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
 }
 
 .startup-option input {
@@ -354,7 +354,7 @@ html #crOverlay > .app-navigation {
 .startup-icon {
   display: flex;
   flex: none;
-  color: var(--gold);
+  color: var(--ink-text);
 }
 
 .startup-icon svg {

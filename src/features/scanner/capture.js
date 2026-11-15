@@ -4,8 +4,8 @@ function scannerCameraConstraints({ portrait = false } = {}) {
   return {
     video: {
       facingMode: { ideal: 'environment' },
-      width: { ideal: portrait ? 1080 : 1920 },
-      height: { ideal: portrait ? 1920 : 1080 },
+      width: { ideal: portrait ? 2160 : 3840 },
+      height: { ideal: portrait ? 3840 : 2160 },
       frameRate: { ideal: 30, max: 30 },
       resizeMode: { ideal: 'none' },
     },
@@ -31,7 +31,8 @@ function scannerConfigureCamera(
   { isCurrent, onChange = () => {}, pointsOfInterest = false },
 ) {
   let stopped = false,
-    queue = Promise.resolve();
+    queue = Promise.resolve(),
+    torch = false;
   let capabilities = {};
   try {
     capabilities = track?.getCapabilities?.() || {};
@@ -76,7 +77,10 @@ function scannerConfigureCamera(
         ...constraints,
         advanced: [
           ...advanced.filter((entry) => Object.keys(entry).length),
-          { focusMode, ...(point && pointsOfInterest ? { pointsOfInterest: [point] } : {}) },
+          {
+            focusMode: point && modes.includes('single-shot') ? 'single-shot' : focusMode,
+            ...(point && pointsOfInterest ? { pointsOfInterest: [point] } : {}),
+          },
         ],
       });
     });
@@ -87,9 +91,9 @@ function scannerConfigureCamera(
     // A portrait phone can negotiate a small stream from landscape ideals.
     // Retry once in the orientation actually supplied by this camera.
     const portrait = actual.height > actual.width;
-    const width = Math.min(portrait ? 1080 : 1920, capabilities.width?.max || Infinity);
-    const height = Math.min(portrait ? 1920 : 1080, capabilities.height?.max || Infinity);
-    if (actual.width >= width || actual.height >= height) return;
+    const width = capabilities.width?.max || (portrait ? 2160 : 3840);
+    const height = capabilities.height?.max || (portrait ? 3840 : 2160);
+    if (actual.width >= width && actual.height >= height) return;
     await track.applyConstraints({
       ...(track.getConstraints?.() || {}),
       width: { ideal: width },
@@ -101,6 +105,25 @@ function scannerConfigureCamera(
     ready,
     canFocus: !!focusMode && !!track?.applyConstraints,
     focus,
+    canTorch: capabilities.torch === true && !!track?.applyConstraints,
+    async toggleTorch() {
+      await enqueue(async () => {
+        if (!capabilities.torch || !track.applyConstraints) return;
+        const next = !torch;
+        const constraints = track.getConstraints?.() || {};
+        await track.applyConstraints({
+          ...constraints,
+          advanced: [
+            ...(constraints.advanced || [])
+              .map(({ torch, ...other }) => other)
+              .filter((entry) => Object.keys(entry).length),
+            { torch: next },
+          ],
+        });
+        torch = next;
+      });
+      return torch;
+    },
     stop() {
       stopped = true;
     },

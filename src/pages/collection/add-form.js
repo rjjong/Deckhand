@@ -1,6 +1,6 @@
 // pages / collection / add-form
 // Shared by the collection sheet and the scanner's integrated review page.
-function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder } = {}) {
+function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder, deck = false } = {}) {
   const selectedBinder = state.collection.binders.find((b) => b.id === binder)?.id;
   return /* HTML */ `<div class="collection-add-fields">
     <div class="adv-row">
@@ -17,6 +17,7 @@ function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder } = {}
       <span class="collection-field-label">Finish</span>
       <label class="ac-foil" for="acFoil"><input type="checkbox" id="acFoil" /> Foil</label>
     </div>
+    ${deck ? playingProxyOptionHtml('acProxy', false, 'Proxy · Add to Wants') : ''}
     <div class="adv-row">
       <label for="acQty">Amount</label>
       <div class="action-row collection-add-quantity" style="margin:0;">
@@ -50,7 +51,10 @@ function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder } = {}
         </button>
       </div>
     </div>
-    <div class="adv-row">
+    ${
+      deck
+        ? ''
+        : `<div class="adv-row">
       <label for="acBinder">Binder</label>
       <select id="acBinder" class="col-select">
         ${ruledBinders().length ? `<option value="__auto__"${selectedBinder ? '' : ' selected'}>✦ Automatic (binder rules)</option>` : ''}
@@ -59,11 +63,16 @@ function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder } = {}
         <option value="__wants__">🔖 Wants list</option>
         <option value="__new__">＋ New binder…</option>
       </select>
-    </div>
+    </div>`
+    }
   </div>`;
 }
 
-async function wireCollectionAddForm(root, card, { onAdded, onPrintingChange } = {}) {
+async function wireCollectionAddForm(
+  root,
+  card,
+  { onAdded, onPrintingChange, onSubmit, deck = false, submitId = 'acAdd' } = {},
+) {
   const find = (id) => root.querySelector('#' + id);
   let prints = [card],
     selected = 0,
@@ -88,13 +97,23 @@ async function wireCollectionAddForm(root, card, { onAdded, onPrintingChange } =
   find('acQminus').addEventListener('click', () => {
     find('acQty').value = Math.max(1, quantity() - 1);
   });
-  const submit = find('acAdd');
-  if (isCollectionBasicLand(card)) submit.disabled = true;
+  const submit = find(submitId);
+  if (!deck && isCollectionBasicLand(card)) submit.disabled = true;
   submit.addEventListener('click', () => {
-    if (busy || !root.isConnected) return;
+    if (busy || submit.disabled || !root.isConnected) return;
     const printing = prints[selected] || card;
-    if (isCollectionBasicLand(printing)) return;
-    const chosen = find('acBinder').value || null;
+    if (!deck && isCollectionBasicLand(printing)) return;
+    const chosen = find('acBinder')?.value || null;
+    if (onSubmit && (deck || !chosen || chosen === '__auto__')) {
+      onSubmit({
+        printing,
+        cond: find('acCond').value,
+        qty: quantity(),
+        foil: find('acFoil').checked,
+        ...(deck ? { proxy: find('acProxy').checked } : {}),
+      });
+      return;
+    }
     if (chosen === '__new__') {
       openInAppPrompt('New binder name', 'Binder name', '', (name) => {
         if (!name?.trim() || !root.isConnected) return;

@@ -11,3 +11,5 @@ Its IndexedDB adapter is unused; Deckhand persists atomic snapshots on disk.
 Catalog source: https://github.com/HanClinto/CollectorVisionCatalog
 Feed: https://hanclinto.github.io/CollectorVisionCatalog/catalog-v2/catalog-feed-v2.json
 Only milo1/scryfall/mtg is selected, with its model fingerprint verified.
+
+Local matcher change: optional allowed-row mask skips excluded sets before ranking; empty matches return an empty array.

@@ -48,7 +48,7 @@ export async function updateCatalog(previous, { fetchImpl = fetch } = {}) {
     fetchImpl: async url => new Response(String(url) === FEED_URL ? feedBytes
       : await download(url, 80 * 1024 * 1024, fetchImpl)),
   });
-  return client.loadCatalog(CATALOG_KEY, { previous, includeMetadata: false });
+  return client.loadCatalog(CATALOG_KEY, { previous, includeMetadata: true });
 }
 
 // A generation is fully written before the small pointer is atomically swapped.
@@ -106,6 +106,6 @@ export async function loadCatalog(directory) {
 }
 
 export function catalogStatus(catalog) {
-  return { ready: !!catalog, model: MODEL, dimensions: DIMENSIONS, catalog: CATALOG_KEY,
+  return { ready: !!catalog && catalog.metadataLoaded, model: MODEL, dimensions: DIMENSIONS, catalog: CATALOG_KEY,
     version: catalog?.version ?? null, rows: catalog?.rows ?? 0, sourceUpdatedAt: catalog?.sourceUpdatedAt ?? null };
 }

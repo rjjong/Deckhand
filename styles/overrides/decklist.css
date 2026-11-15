@@ -26,7 +26,7 @@ html .deck-workspace .deck-log :is(.primary-btn, .ghost-btn, .opp-chip, .glog-de
 
 html .deck-workspace .deck-log .primary-btn {
   background: var(--gold);
-  color: #241a04;
+  color: #111;
 }
 
 html .deck-workspace .deck-log :is(.ghost-btn, .opp-chip, .glog-del) {
@@ -44,7 +44,7 @@ html .deck-workspace .deck-log :is(.danger-ghost, .glog-del) {
 
 html .deck-workspace .deck-log :is(.ghost-btn, .opp-chip, .glog-del):is(:hover, :focus-visible),
 html .deck-workspace .deck-log .opp-chip.plan {
-  border-color: var(--accent-ink);
+  border-color: var(--scheme-accent);
 }
 
 html .deck-workspace .deck-log button:disabled {
@@ -86,7 +86,7 @@ html .app .deck-workspace .builder-tabs {
   left: 0;
   width: calc(100% / 3);
   height: 2px;
-  background: var(--accent-ink);
+  background: var(--scheme-accent);
   transform: translateX(calc(var(--deck-tab-index, 0) * 100%));
   transition: transform 180ms ease-out;
   pointer-events: none;
@@ -112,7 +112,7 @@ html .deck-workspace .b-tab {
 
 html .deck-workspace .b-tab.active {
   background: transparent;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   box-shadow: none;
 }
 
@@ -190,9 +190,28 @@ html .app .deck-workspace .deck-controls > .deck-dock {
   min-width: 0;
 }
 
+.deck-companion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 .deck-overview-leaders .vg-card {
   width: 100%;
   margin: 0;
+}
+
+/* Keep each leader's badges behind the card overlapping it. The first
+   leader's status belongs in its exposed top band, above the partner. */
+.deck-overview-leaders .leader-stack .vg-card {
+  isolation: isolate;
+}
+
+.deck-overview-leaders .leader-stack > .leader-wrap:first-child .card-badges {
+  aspect-ratio: auto;
+  align-items: flex-start;
+  padding: 5px;
 }
 
 .deck-overview-leaders .dl-leader-cat {
@@ -217,7 +236,7 @@ html .app .deck-workspace .deck-controls > .deck-dock {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   font:
     600 13px/1.5 'Inter',
     system-ui,
@@ -430,8 +449,8 @@ html #historyOverlay .undo-btn {
 
 html .deck-workspace :is(.undo-btn, .hist-more):is(:hover, :focus-visible),
 html #historyOverlay .undo-btn:is(:hover, :focus-visible) {
-  border-color: var(--accent-ink);
-  color: var(--accent-ink);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
 }
 
 .deck-editor-body .adv-go-row {
@@ -448,7 +467,7 @@ html #historyOverlay .undo-btn:is(:hover, :focus-visible) {
   border: 0;
   border-radius: 50%;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
 }
 
 .deck-workspace .deck-note,
@@ -698,7 +717,7 @@ html .deck-workspace .vg-row .vr-n {
 }
 
 .deck-view-menu button[aria-checked='true'] {
-  color: var(--accent-ink);
+  color: var(--ink-text);
   background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
 }
 
@@ -707,7 +726,7 @@ html .deck-workspace .vg-row .vr-n {
 }
 
 .deck-view-picker summary:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
@@ -726,7 +745,7 @@ html .app .deck-workspace #dockAddCards {
   border: 0;
   border-radius: 50%;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
 }
 
@@ -851,7 +870,7 @@ html .deck-inspiration .need-deck button {
   min-height: 44px;
   border-radius: 12px;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
 }
 
 .deck-inspiration #inspireResults {
@@ -905,7 +924,7 @@ html .deck-inspiration .deck-inspiration-category > summary {
   flex: 1;
 }
 .deck-inspiration-category > summary:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: -3px;
   border-radius: 18px;
 }
@@ -956,7 +975,7 @@ html .deck-inspiration .edh-jump {
   border: 0;
   border-radius: 50%;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
 }
 
@@ -1019,7 +1038,7 @@ html .deck-menu-intro h1 {
   border: 0;
   border-radius: 12px;
   background: none;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   cursor: pointer;
 }
 
@@ -1079,7 +1098,7 @@ html .deck-menu-intro h1 {
 
 .deck-workspace button:focus-visible,
 .deck-actions-page button:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
@@ -1090,11 +1109,32 @@ html .deck-menu-intro h1 {
   }
 }
 
-/* Clip every badge to its own card. Only the open card exposes its controls. */
+/* Clip badges to their own card; only fully revealed cards expose controls. */
+html.desk #decklistBox.deck-stack-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--deck-category-columns), minmax(0, 1fr));
+  align-items: start;
+}
+html.desk #decklistBox.deck-stack-columns > .deck-stack-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  width: auto;
+}
+html.desk #decklistBox.deck-stack-columns > :not(.deck-stack-column) {
+  grid-column: 1 / -1;
+}
+html.desk #decklistBox .deck-stack-column > .cat-group {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
 html #decklistBox .visual-grid.vg-stack {
   --stack-card-height: 300px;
   --stack-peek: 36px;
   flex-direction: column !important;
+  justify-content: flex-start;
   isolation: isolate;
 }
 
@@ -1113,20 +1153,21 @@ html #decklistBox .vg-stack.stack-ready > .vg-card {
   transition: height 160ms ease-out;
 }
 
-html #decklistBox .vg-stack > .vg-card.stack-active {
+/* The uncovered bottom card stays fully visible on mouse devices. */
+html #decklistBox .vg-stack > .vg-card:is(.stack-active, .stack-base) {
   height: var(--stack-card-height);
 }
 
 html
   #decklistBox
   .vg-stack
-  > .vg-card:not(.stack-active)
+  > .vg-card:not(.stack-active):not(.stack-base)
   > :is(.card-badges, .dfc-flip-box, .foil-star, .gc-mark) {
   visibility: hidden;
   pointer-events: none;
 }
 
-html #decklistBox .vg-stack > .vg-card:not(.stack-active) > .vg-qty {
+html #decklistBox .vg-stack > .vg-card:not(.stack-active):not(.stack-base) > .vg-qty {
   top: 4px;
   right: 4px;
   padding: 1px 4px;
@@ -1138,4 +1179,37 @@ html #decklistBox .vg-stack > .vg-card:not(.stack-active) > .vg-qty {
   html #decklistBox .vg-stack.stack-ready > .vg-card {
     transition: none;
   }
+}
+
+/* Direct access to the deck's cards outside the main deck. */
+.deck-maybeboard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--main-field-line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--main-text);
+  font:
+    500 12px/1.4 'Inter',
+    sans-serif;
+  cursor: pointer;
+}
+.deck-maybeboard-link span {
+  color: var(--main-sub);
+}
+.deck-maybeboard-link:is(:hover, :focus-visible) {
+  border-color: var(--scheme-accent);
+}
+#deckMaybeboardGroup {
+  scroll-margin-block: 12px;
+}
+#deckMaybeboardHeading {
+  scroll-margin-block: 12px;
+}
+#deckMaybeboardHeading:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 2px;
 }

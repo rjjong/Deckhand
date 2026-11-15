@@ -5,6 +5,8 @@ let scannerSessionPromise = null;
 let scannerSessionController = null;
 let scannerSessionGeneration = 0;
 let scannerSessionProgress = null;
+let scannerSessionLocalMatching = null;
+let scannerSessionSetFilters = null;
 const scannerProgressListeners = new Set();
 
 function scannerWaitFor(promise, signal) {
@@ -30,6 +32,19 @@ function scannerIsReady() {
 
 async function scannerGetEngine({ signal, onProgress } = {}) {
   signal?.throwIfAborted();
+  const localMatching = state.scannerLocalMatching === true;
+  const settings = normalizeScannerSettings(state);
+  const setFilters = {
+    excludeTheList: settings.scannerExcludeTheList,
+    excludePromoSets: settings.scannerExcludePromoSets,
+    excludedSets: settings.scannerExcludedSets,
+  };
+  const filterKey = JSON.stringify(setFilters);
+  if (scannerSessionLocalMatching !== localMatching || scannerSessionSetFilters !== filterKey) {
+    scannerReleaseSession();
+    scannerSessionLocalMatching = localMatching;
+    scannerSessionSetFilters = filterKey;
+  }
   if (onProgress) {
     scannerProgressListeners.add(onProgress);
     if (scannerSessionProgress) onProgress(scannerSessionProgress);
@@ -42,6 +57,8 @@ async function scannerGetEngine({ signal, onProgress } = {}) {
       scannerSessionProgress = null;
       scannerSessionPromise = scannerCreateEngine({
         signal: scannerSessionController.signal,
+        localMatching,
+        setFilters,
         onProgress: (progress) => {
           if (generation !== scannerSessionGeneration) return;
           scannerSessionProgress = progress;

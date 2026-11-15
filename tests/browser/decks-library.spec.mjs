@@ -26,7 +26,15 @@ test.beforeEach(async ({ page }) => {
         legalities: { commander: 'legal', modern: 'legal' },
       };
       state.priceCache[card.name] = { v: price, t: Date.now() };
-      return { id, name, format, updatedAt, cards: [card], maybeboard: [] };
+      return {
+        id,
+        name,
+        format,
+        createdAt: 500 - updatedAt,
+        updatedAt,
+        cards: [card],
+        maybeboard: [],
+      };
     };
     state.decksIndex = [
       make('alpha', 'Alpha archive', 'commander', 100, 2),
@@ -38,6 +46,7 @@ test.beforeEach(async ({ page }) => {
       { id: 'legacy', name: 'Projects', parentId: fmtFolderId('commander'), format: 'commander' },
     ];
     for (const deck of state.decksIndex) await persistDeck(deck);
+    for (const deck of state.decksIndex) clearTimeout(saveTimers[deck.id]);
     saveFolders();
     localStorage.setItem(LS_PREFIX + 'decksView', 'list');
     switchPage('decks');
@@ -55,11 +64,11 @@ async function sort(page, label) {
   await page.locator('#tileMenuPop').getByRole('button', { name: label, exact: false }).click();
 }
 
-test('overview shows every deck exactly once in expandable format groups and always uses tiles', async ({
+test('overview groups decks by format, includes favorite links and always uses tiles', async ({
   page,
 }) => {
-  await expect(page.locator('.deck-tile')).toHaveCount(4);
-  await expect(page.locator('[data-deckformat]')).toHaveCount(2);
+  await expect(page.locator('.deck-tile')).toHaveCount(5);
+  await expect(page.locator('[data-deckformat]')).toHaveCount(3);
   await expect(
     page.locator(
       '[data-fmtfolder], [data-folder^="__fmt__:"], #folderViewToggle, .deck-grid.as-list',
@@ -75,9 +84,9 @@ test('overview shows every deck exactly once in expandable format groups and alw
   await expect(page.locator('#deckFormat-modern')).toBeVisible();
   await toggle.click();
   await page.locator('#deckFilter').fill('Zulu');
-  await expect(page.locator('.deck-tile')).toHaveCount(1);
-  await expect(page.locator('[data-deckformat]')).toHaveCount(1);
-  await expect(page.locator('[data-id="zulu"]')).toBeVisible();
+  await expect(page.locator('.deck-tile')).toHaveCount(2);
+  await expect(page.locator('[data-deckformat]')).toHaveCount(2);
+  await expect(page.locator('[data-id="zulu"]')).toHaveCount(2);
 });
 
 test('deck sorting orders each format, updates with cached prices and survives reload', async ({
@@ -85,7 +94,7 @@ test('deck sorting orders each format, updates with cached prices and survives r
 }) => {
   await sort(page, 'Name A → Z');
   expect(await ids(page, 'commander')).toEqual(['alpha', 'zulu']);
-  await sort(page, 'Last changed: oldest first');
+  await sort(page, 'Modification date: oldest first');
   expect(await ids(page, 'modern')).toEqual(['beta', 'modern']);
   await sort(page, 'Price: low → high');
   expect(await ids(page, 'commander')).toEqual(['alpha', 'zulu']);
@@ -123,5 +132,49 @@ test('custom folders from legacy format folders remain accessible without virtua
   await expect(page.locator('[data-fpinto="legacy"]')).toBeVisible();
   await page.locator('#fpCancel').click();
   await expect(page.locator('#folderPicker')).toHaveCount(0);
-  await expect(page.locator('.deck-tile')).toHaveCount(4);
+  await expect(page.locator('.deck-tile')).toHaveCount(5);
+});
+
+test('deck overview offers exactly eight deck orders, keeps dates distinct and restores creation sorting', async ({
+  page,
+}) => {
+  const options = [
+    ['Name A → Z', ['alpha', 'zulu'], ['modern', 'beta']],
+    ['Name Z → A', ['zulu', 'alpha'], ['beta', 'modern']],
+    ['Price: low → high', ['alpha', 'zulu'], ['modern', 'beta']],
+    ['Price: high → low', ['zulu', 'alpha'], ['beta', 'modern']],
+    ['Creation date: oldest first', ['zulu', 'alpha'], ['modern', 'beta']],
+    ['Creation date: newest first', ['alpha', 'zulu'], ['beta', 'modern']],
+    ['Modification date: oldest first', ['alpha', 'zulu'], ['beta', 'modern']],
+    ['Modification date: newest first', ['zulu', 'alpha'], ['modern', 'beta']],
+  ];
+  await page.getByRole('button', { name: 'Sort decks', exact: true }).click();
+  expect(
+    await page
+      .locator('#tileMenuPop button')
+      .evaluateAll((buttons) => buttons.map((b) => b.textContent.replace('✓', '').trim())),
+  ).toEqual(options.map(([label]) => label));
+  await expect(
+    page
+      .locator('#tileMenuPop')
+      .getByRole('button', { name: 'Modification date: newest first', exact: false }),
+  ).toContainText('✓');
+  await page.keyboard.press('Escape');
+  for (const [label, commander, modern] of options) {
+    await sort(page, label);
+    expect(await ids(page, 'commander')).toEqual(commander);
+    expect(await ids(page, 'modern')).toEqual(modern);
+  }
+  await sort(page, 'Creation date: newest first');
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  await page.evaluate(() => switchPage('decks'));
+  expect(await ids(page, 'commander')).toEqual(['alpha', 'zulu']);
+  expect(await page.evaluate(() => deckSortChoice())).toEqual({ sort: 'created', sortDir: 'desc' });
+  await page.getByRole('button', { name: 'Sort decks', exact: true }).click();
+  await expect(
+    page
+      .locator('#tileMenuPop')
+      .getByRole('button', { name: 'Creation date: newest first', exact: false }),
+  ).toContainText('✓');
 });

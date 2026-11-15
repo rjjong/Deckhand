@@ -973,7 +973,7 @@ async function loadBudgetAlternatives(d) {
         style="flex:1;accent-color:var(--brass);"
       />
       <span
-        style="font-family:'JetBrains Mono',monospace;color:var(--brass);min-width:56px;text-align:right;"
+        style="font-family:'JetBrains Mono',monospace;color:var(--ink-text);min-width:56px;text-align:right;"
         id="bgFloorVal"
         >€${BUDGET_FLOOR.toFixed(2)}</span
       >`;
@@ -1177,7 +1177,7 @@ async function loadBudgetAlternatives(d) {
     if (totalCands.size < 25) {
       box.insertAdjacentHTML(
         'afterbegin',
-        `<p class="hint" style="text-align:center;margin:0 0 8px;color:var(--brass);">` +
+        `<p class="hint" style="text-align:center;margin:0 0 8px;color:var(--ink-text);">` +
           `Few cards under \u20ac${BUDGET_FLOOR} in these colours \u2014 slide the line up for more choice.` +
           `</p>`,
       );

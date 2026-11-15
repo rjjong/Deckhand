@@ -71,6 +71,29 @@
     400 11px/1.7 'Inter',
     sans-serif;
 }
+#scannerDestinationPicker .card-transfer-body {
+  gap: 10px;
+}
+#scannerDestinationPicker h3 {
+  margin: 12px 0 0;
+  color: var(--main-text);
+  font:
+    600 13px/1.5 'Inter',
+    system-ui,
+    sans-serif;
+}
+#scannerDestinationPicker .hub-card {
+  margin: 0;
+  min-height: 48px;
+}
+html #scannerSettingsDialog .scanner-setting-number input {
+  width: 100px;
+}
+html #scannerSettingsDialog .scanner-setting-toggle input {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
 @media (max-width: 359px) {
   .scanner-setting-field {
     flex-direction: column;
@@ -126,10 +149,10 @@ html #cardScannerOverlay .scanner-body {
 }
 .scanner-badge {
   display: inline-block;
-  border: 1px solid var(--accent-ink);
+  border: 1px solid var(--scheme-accent);
   border-radius: 20px;
   padding: 4px 10px;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   font:
     600 11px/1.5 'Inter',
     sans-serif;
@@ -139,20 +162,43 @@ html :is(#cardScannerOverlay, #cardScannerCamera) [hidden] {
 }
 .scanner-result {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--scanner-line);
   border-radius: 16px;
   background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
 }
-.scanner-result > img {
-  width: 90px;
+.scanner-review-images {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+}
+.scanner-review-images:not(:has(.scanner-review-capture)) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 180px;
+}
+.scanner-review-images figure {
+  margin: 0;
+  min-width: 0;
+}
+.scanner-review-images img {
+  display: block;
+  width: 100%;
   aspect-ratio: 5 / 7;
+  object-fit: contain;
   border-radius: 7px;
 }
-.scanner-result:not(:has(> img)) {
-  grid-template-columns: minmax(0, 1fr);
+.scanner-review-images figcaption {
+  margin-top: 5px;
+  text-align: center;
+  font:
+    400 11px/1.5 'Inter',
+    sans-serif;
+  color: var(--main-sub);
 }
 .scanner-result h2 {
   margin: 6px 0;
@@ -170,7 +216,7 @@ html :is(#cardScannerOverlay, #cardScannerCamera) [hidden] {
     sans-serif;
 }
 .scanner-eyebrow {
-  color: var(--accent-ink);
+  color: var(--ink-text);
   font:
     600 10px/1.4 'Inter',
     sans-serif;
@@ -193,7 +239,7 @@ html .scanner-screen .primary-btn {
   border: 0;
   border-radius: 12px;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
   font:
     600 14px/1.5 'Inter',
     sans-serif;
@@ -296,7 +342,7 @@ html:has(#cardScannerOverlay) #nselPop .cselect-opt {
 }
 html:has(#cardScannerOverlay) #nselPop .cselect-opt.on {
   background: color-mix(in srgb, var(--main-text) 8%, var(--ink));
-  color: var(--accent-ink);
+  color: var(--ink-text);
 }
 .scanner-credits {
   margin-top: 20px;
@@ -315,7 +361,7 @@ html:has(#cardScannerOverlay) #nselPop .cselect-opt.on {
   cursor: not-allowed;
 }
 .scanner-credits a {
-  color: var(--accent-ink);
+  color: var(--ink-text);
 }
 html #cardScannerCamera {
   position: fixed;
@@ -374,24 +420,35 @@ html #cardScannerCamera .scanner-camera-header {
   padding: 3px 7px;
   font-size: 9px;
 }
+.scanner-camera-header #scannerCameraSettings {
+  min-height: 44px;
+  background: transparent;
+  cursor: pointer;
+}
+.scanner-camera-header #scannerCameraSettings:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 2px;
+}
 html #cardScannerCamera .scanner-camera-stage {
-  position: relative;
-  height: clamp(120px, 44dvh, 480px);
-  min-height: 100px;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  touch-action: none;
   padding: 0 !important;
   margin: 0;
   overflow: hidden;
   isolation: isolate;
 }
 .scanner-camera-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
-  background: var(--page-backdrop);
+  background: #080b0d;
 }
-#scannerVideo,
-.scanner-camera-frozen {
+#scannerVideo {
   display: block;
   width: 100%;
   height: 100%;
@@ -410,7 +467,7 @@ html #cardScannerCamera .scanner-camera-stage {
   -webkit-tap-highlight-color: transparent;
 }
 .scanner-camera-focus:focus-visible {
-  outline: 2px solid #f1ce62;
+  outline: 2px solid var(--scheme-accent);
   outline-offset: -4px;
 }
 .scanner-camera-border {
@@ -469,8 +526,7 @@ html #cardScannerCamera .scanner-camera-stage {
   white-space: pre-line;
 }
 .scanner-camera-statusbar {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 2;
   flex: none;
   display: flex;
@@ -503,7 +559,7 @@ html #cardScannerCamera .scanner-camera-stage {
 .scanner-log-actions button.scanner-log-add {
   border: 0;
   background: var(--gold);
-  color: #241a04;
+  color: #111;
 }
 .scanner-log-actions button.scanner-log-add:disabled {
   border: 1px solid color-mix(in srgb, var(--main-text) 24%, transparent);
@@ -538,11 +594,11 @@ html #cardScannerCamera .scanner-camera-stage {
   min-width: 0;
   min-height: 18px;
   margin: 0;
-  text-align: left;
+  text-align: center;
   font:
     400 12px/1.5 'Inter',
     sans-serif;
-  color: var(--main-sub);
+  color: #fff;
 }
 .scanner-camera-statusbar .scanner-secondary {
   flex: none;
@@ -552,7 +608,8 @@ html #cardScannerCamera .scanner-camera-stage {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: var(--scanner-log-min, 72px);
+  min-height: 0;
+  overflow: hidden;
   box-sizing: border-box;
   background: var(--page-backdrop);
   color: var(--main-text);
@@ -579,13 +636,13 @@ html #cardScannerCamera .scanner-camera-stage {
     sans-serif;
 }
 .scanner-log-scroll {
-  flex: none;
+  flex: 1;
   min-height: 0;
   width: 100%;
   max-width: 900px;
   align-self: center;
   box-sizing: border-box;
-  overflow: visible;
+  overflow-y: auto;
   padding: 0 12px calc(12px + env(safe-area-inset-bottom));
 }
 #scannerLogEmpty {
@@ -605,7 +662,7 @@ html #cardScannerCamera .scanner-camera-stage {
 }
 .scanner-detection-button {
   display: grid;
-  grid-template-columns: 43px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -623,9 +680,9 @@ html #cardScannerCamera .scanner-camera-stage {
   touch-action: pan-y;
 }
 .scanner-detection.selected .scanner-detection-button {
-  border-color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 10%, var(--ink));
-  box-shadow: inset 0 0 0 1px var(--gold);
+  border-color: var(--scheme-accent);
+  background: color-mix(in srgb, var(--scheme-accent) 10%, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--scheme-accent);
 }
 .scanner-detection-owned {
   display: block;
@@ -684,11 +741,17 @@ html .scanner-deck-picker > .scanner-deck-sheet {
   width: 43px;
   height: 60px;
   border-radius: 4px;
+  object-fit: contain;
+}
+.scanner-detection-images {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .scanner-detection-art {
   display: grid;
   place-items: center;
-  color: var(--accent-ink);
+  color: var(--ink-text);
 }
 .scanner-detection-details {
   min-width: 0;
@@ -723,7 +786,7 @@ html .scanner-deck-picker > .scanner-deck-sheet {
   color: var(--main-sub);
 }
 .scanner-detection-meta > span {
-  color: var(--accent-ink);
+  color: var(--ink-text);
   font-size: 20px;
   line-height: 1;
 }
@@ -733,8 +796,252 @@ html .scanner-deck-picker > .scanner-deck-sheet {
     animation: none;
   }
 }
-@media (max-height: 500px) {
-  html #cardScannerCamera .scanner-camera-stage {
-    height: 36dvh;
-  }
+/* Camera workspace: only the title and navigation sit outside the live image. */
+html #cardScannerCamera > .app-navigation {
+  position: relative !important;
+  inset: auto !important;
+  flex: none;
+  width: 100%;
+  order: 2 !important;
+  height: calc(60px + env(safe-area-inset-bottom));
+}
+html #cardScannerCamera > .scanner-camera-header {
+  order: 0 !important;
+}
+html #cardScannerCamera > .scanner-camera-scroll {
+  order: 1 !important;
+}
+.scanner-floating-controls {
+  position: absolute;
+  z-index: 6;
+  right: 12px;
+  top: 12px;
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 16px;
+  background: rgb(5 9 14 / 0.42);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.scanner-floating-controls button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 9px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.scanner-floating-controls svg {
+  width: 24px;
+  height: 24px;
+}
+.scanner-floating-controls button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.2);
+  color: var(--gold);
+}
+#scannerHistoryCount {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-radius: 12px;
+  padding: 1px 4px;
+  background: var(--gold);
+  color: #111;
+  font:
+    600 10px/1.3 'Inter',
+    sans-serif;
+}
+.scanner-scan-toast {
+  position: absolute;
+  z-index: 5;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 12px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 18px;
+  background: rgb(5 9 14 / 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #fff;
+  pointer-events: none;
+  font:
+    500 14px/1.5 'Inter',
+    sans-serif;
+}
+.scanner-scan-toast img {
+  width: 48px;
+  height: 67px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.scanner-scan-toast span {
+  min-width: 0;
+}
+.scanner-scan-toast strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.scanner-scan-toast small {
+  display: block;
+  color: #ddd;
+  font-size: 12px;
+}
+.scanner-camera-health {
+  position: absolute;
+  z-index: 5;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  color: #fff;
+  font:
+    500 13px/1.5 'Inter',
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.scanner-camera-health p:not([hidden]),
+.scanner-camera-health button {
+  padding: 10px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.65);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  pointer-events: auto;
+}
+html #cardScannerCamera .scanner-framerate {
+  z-index: 5;
+  top: 12px;
+  left: 8px;
+  right: auto;
+  bottom: auto;
+  max-width: calc(100% - 128px);
+  padding: 7px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  text-align: left;
+}
+html #cardScannerCamera .scanner-framerate small {
+  text-align: left;
+  color: #ddd;
+}
+.scanner-focus-ring {
+  position: absolute;
+  z-index: 3;
+  width: 54px;
+  height: 54px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.scanner-history-panel {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--page-backdrop);
+  color: var(--main-text);
+}
+.scanner-history-panel .scanner-log-scroll {
+  padding-bottom: 24px;
+  overscroll-behavior-y: contain;
+}
+html #cardScannerCamera.scanner-wide .scanner-camera-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 38%);
+  grid-template-rows: minmax(0, 1fr);
+}
+html #cardScannerCamera.scanner-wide .scanner-camera-stage {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+html #cardScannerCamera.scanner-wide .scanner-history-panel {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--main-field-line);
+}
+html #cardScannerCamera.scanner-wide #scannerHistoryButton {
+  display: none;
+}
+.scanner-detection-score {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--main-sub);
+}
+.scanner-detection-score[hidden] {
+  display: none;
+}
+
+/* Set exclusions share the scanner preferences in Settings and quick settings. */
+.scanner-set-filters {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.scanner-set-filters legend {
+  color: var(--main-text);
+  font-weight: 700;
+  padding: 0 6px;
+}
+.scanner-set-search {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.scanner-set-search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.scanner-set-search button {
+  flex: 0 0 42px;
+}
+.scanner-set-search button svg,
+.scanner-set-selected svg {
+  width: 18px;
+  height: 18px;
+}
+.scanner-set-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.scanner-set-selected button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  white-space: normal;
+}
+.scanner-set-results {
+  max-height: 240px;
+  overflow-y: auto;
+  color: var(--main-sub);
 }

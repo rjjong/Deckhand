@@ -11,8 +11,8 @@ export function scannerFixture() {
       description: 'Test fixture', result_identifier: 'scryfall_card', recommended: true },
     embedding: { model: 'collectorvision:test:milo-1.0.0@' + MODEL,
       dimensions: 128, dtype: 'float16', byte_order: 'little', layout: 'row-major' },
-    records: [{ id: '7286819f-6c57-4503-898c-528786ad86e9', name: 'Scrying Glass', faceIndex: 0,
+    records: [{ id: '7286819f-6c57-4503-898c-528786ad86e9', name: 'Scrying Glass', faceIndex: 0, metadata: { set: 'uds', set_name: "Urza’s Destiny" },
       identifiers: { scryfall_oracle: 'ca16b32c-3f1e-4f8d-821a-064f922c45d8' } }],
-    embeddings: Uint16Array.from(vector), metadataLoaded: false,
+    embeddings: Uint16Array.from(vector), metadataLoaded: true,
   });
 }

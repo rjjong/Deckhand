@@ -1133,6 +1133,7 @@ async function scrollStackToCard(page, index) {
 }
 
 test('scrolling stacks reveals one full card without height jumps or badges leaking across cards', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Mouse devices reveal stacks on hover');
   await page.evaluate(() => {
     const base = workspaceDeck.cards[0];
     workspaceDeck.cards = Array.from({ length: 22 }, (_, i) => ({ ...base,
@@ -1179,7 +1180,8 @@ test('scrolling stacks reveals one full card without height jumps or badges leak
   await scrollStackToCard(page, 0);
 });
 
-test('the last three stacked cards remain fully reachable near the lower focus point', async ({ page }) => {
+test('the last three stacked cards remain fully reachable near the lower focus point', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'The scroll focus point applies to touch devices');
   await page.evaluate(() => {
     const base = workspaceDeck.cards[0];
     workspaceDeck.cards = Array.from({length:24}, (_,i) => ({...base,id:'tail-'+i,name:'Tail '+String(i).padStart(2,'0'),type_line:'Creature',proxy:true}));
@@ -1205,6 +1207,127 @@ test('the last three stacked cards remain fully reachable near the lower focus p
     await page.locator('.deck-workspace > .page-content').evaluate(el=>el.scrollTop=el.scrollHeight);
     await expect(page.locator('.vg-stack .stack-active').first()).toHaveAttribute('data-idx','23');
   }
+});
+
+test('desktop stacks reveal only the hovered card and never follow scrolling', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Mouse hover is exercised on desktop');
+  await page.mouse.move(2, 2);
+  await page.evaluate(() => {
+    const base = workspaceDeck.cards[0];
+    workspaceDeck.cards = Array.from({ length: 24 }, (_, i) => ({ ...base,
+      id: 'hover-' + i, name: `Hover ${String(i).padStart(2, '0')}`, type_line: 'Creature',
+      proxy: true, layout: 'transform', card_faces: [
+        { name: 'Front', type_line: 'Creature', image_uris: { normal: '/icon-192.png' } },
+        { name: 'Back', type_line: 'Creature', image_uris: { normal: '/icon-512.png' } },
+      ],
+    }));
+    workspaceDeck.maybeboard = [];
+    state.sortMode = 'name';
+    state.collapsed = {};
+    setDlView('stack');
+    refreshDecklistBox(workspaceDeck);
+  });
+  const stack = page.locator('#decklistBox .vg-stack').first();
+  await expect(stack).toHaveClass(/stack-hover/);
+  await expect(stack.locator('.stack-active')).toHaveCount(0);
+  const totalHeight = (await stack.boundingBox()).height;
+  const peek = await stack.evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue('--stack-peek')));
+  const scroll = async () => {
+    await page.evaluate(() => {
+      const viewport = pageScroller();
+      viewport.scrollTop = Math.min(viewport.scrollHeight - viewport.clientHeight, viewport.scrollTop + 100);
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  await scroll();
+  await expect(stack.locator('.stack-active')).toHaveCount(0);
+  for (const index of [5, 6, 16, 23]) {
+    const card = stack.locator('.vg-card').nth(index);
+    await card.hover({ position: { x: 30, y: 12 } });
+    await expect(stack.locator('.stack-active')).toHaveAttribute('data-idx', String(index));
+    await stack.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished)));
+    const bounds = await card.boundingBox();
+    expect(bounds.height).toBeCloseTo(bounds.width * 88 / 63, 0);
+    expect((await stack.boundingBox()).height).toBeCloseTo(totalHeight + (index === 23 ? 0 : bounds.height - peek), 0);
+    const base = await stack.locator('.stack-base').boundingBox();
+    expect(base.height).toBeCloseTo(base.width * 88 / 63, 0);
+    await expect(card.locator('.cb-proxy')).toBeVisible();
+    await expect(card.locator('.dfc-flip')).toBeVisible();
+    for (const badge of await stack.locator('.vg-card:not(.stack-active):not(.stack-base) .card-badges').all())
+      await expect(badge).toBeHidden();
+    await page.mouse.move(2, 2);
+    await expect(stack.locator('.stack-active')).toHaveCount(0);
+    await scroll();
+    await expect(stack.locator('.stack-active')).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => pageScroller().style.getPropertyValue('--deck-stack-tail'))).toBe('');
+  await mkdir('var/previews', { recursive: true });
+  await stack.locator('.vg-card').nth(16).hover({ position: { x: 30, y: 12 } });
+  await stack.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished)));
+  await page.screenshot({ path: 'var/previews/deck-desktop-hover.png' });
+  await page.mouse.move(2, 2);
+  await page.evaluate(() => { setDlView('grid'); refreshDecklistBox(workspaceDeck); });
+  await expect(page.locator('#decklistBox .vg-stack')).toHaveCount(0);
+  await page.evaluate(() => { setDlView('stack'); refreshDecklistBox(workspaceDeck); });
+  await expect(stack.locator('.stack-active')).toHaveCount(0);
+  await scroll();
+  await expect(stack.locator('.stack-active')).toHaveCount(0);
+  await stack.locator('.vg-card').nth(5).hover({ position: { x: 30, y: 12 } });
+  await expect(stack.locator('.stack-active')).toHaveAttribute('data-idx', '5');
+});
+
+test('desktop stack categories start beneath their headings and always reveal their bottom card', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop category columns');
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.mouse.move(2, 2);
+  await page.evaluate(() => {
+    const base = workspaceDeck.cards[0];
+    workspaceDeck.cards = ['Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land'].flatMap((type, group) =>
+      Array.from({ length: [18, 3, 2, 3, 20, 1, 24][group] }, (_, i) => ({ ...base,
+        id: `category-${group}-${i}`, name: `${type} ${String(i).padStart(2, '0')}`, type_line: type, proxy: true,
+      })),
+    );
+    for (const card of workspaceDeck.cards) state.priceCache[card.name] = { v: 1, t: Date.now() };
+    workspaceDeck.maybeboard = [];
+    state.sortMode = 'type-name';
+    state.collapsed = {};
+    setDlView('stack');
+    refreshDecklistBox(workspaceDeck);
+  });
+  const groups = page.locator('#decklistBox .cat-group');
+  await expect(groups).toHaveCount(7);
+  for (const group of await groups.all()) {
+    const header = await group.locator('.cat-head').boundingBox();
+    const stack = group.locator('.vg-stack');
+    const first = await stack.locator('.vg-card').first().boundingBox();
+    const last = await stack.locator('.vg-card').last().boundingBox();
+    expect(first.y - header.y - header.height).toBeCloseTo(12, 0);
+    expect(last.height).toBeCloseTo(last.width * 88 / 63, 0);
+    await expect(stack.locator('.stack-base .cb-proxy')).toBeVisible();
+    await expect(stack.locator('.stack-active')).toHaveCount(0);
+  }
+  const columns = page.locator('#decklistBox > .deck-stack-column');
+  expect(await columns.count()).toBeLessThan(7);
+  expect(await columns.evaluateAll(cols => cols.some(col => col.children.length > 1))).toBe(true);
+  for (const column of await columns.all()) {
+    const items = await column.locator('.cat-group').all();
+    for(let i=1; i<items.length; i++){
+      const before=await items[i-1].boundingBox(), next=await items[i].boundingBox();
+      expect(next.y).toBeGreaterThanOrEqual(before.y+before.height+15);
+    }
+  }
+  const membership = await groups.evaluateAll(nodes => nodes.map(node => ({category:node.querySelector('.cat-head').dataset.cat,column:[...node.parentElement.parentElement.children].indexOf(node.parentElement)})));
+  const creatureStack = groups.filter({has:page.locator('.cat-head[data-cat="Creatures"]')}).locator('.vg-stack');
+  await creatureStack.locator('.vg-card').nth(2).hover({ position: { x: 30, y: 12 } });
+  await creatureStack.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished)));
+  const last = await creatureStack.locator('.vg-card').last().boundingBox();
+  expect(last.height).toBeCloseTo(last.width * 88 / 63, 0);
+  expect(await groups.evaluateAll(nodes => nodes.map(node => ({category:node.querySelector('.cat-head').dataset.cat,column:[...node.parentElement.parentElement.children].indexOf(node.parentElement)})))).toEqual(membership);
+  await page.mouse.move(2, 2);
+  await creatureStack.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished)));
+  await groups.first().locator('.cat-head').scrollIntoViewIfNeeded();
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({ path: 'var/previews/desktop-stack-categories.png' });
 });
 
 test('deck issues are inline warnings, with no expandable validity popup', async ({ page }, info) => {
@@ -1430,3 +1553,46 @@ test('Stats owns the card-type counts and opens matching cards independently of 
   await page.getByRole('button',{name:'Filter deck cards',exact:true}).click();
   await expect(page.locator('#dfType')).toHaveValue('Artifact');
 });
+
+for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]) {
+  test(`${label} shortcut opens the collapsed section, clears hiding filters and preserves card actions`, async ({page}) => {
+    await page.evaluate((format) => {
+      workspaceDeck.format=format;
+      state.collapsed.Maybeboard=true;
+      state.collapsed.Sideboard=true;
+      state.dlSearchQ='No matching cards';
+      state.dlSearchOpen=true;
+      state.dlFilterOn=true;
+      state.dlFilter={name:'No matching cards'};
+      render();
+    },format);
+    await page.getByRole('button',{name:`${label} 1`,exact:true}).click();
+    const heading=page.locator('#deckMaybeboardHeading');
+    await expect(heading).not.toHaveClass(/collapsed/);
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    await expect(page.locator('#deckMaybeboardGroup')).toContainText(label);
+    await expect(page.locator('#deckMaybeboardGroup [data-loc="maybe"]')).toHaveCount(1);
+    await expect(page.locator('#dockSearchInput')).toHaveValue('');
+    expect(await page.evaluate(()=>state.dlFilterOn)).toBe(false);
+    await page.locator('#deckMaybeboardGroup [data-loc="maybe"]').click();
+    await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+    await expect(page.locator('#cardSheetOverlay')).toContainText('Sideboard adept');
+  });
+  test(`${label} is accessible from deck actions on another tab even when empty`, async ({page}) => {
+    await page.evaluate((format) => {
+      workspaceDeck.format=format;
+      workspaceDeck.maybeboard=[];
+      render();
+    },format);
+    await page.getByRole('tab',{name:'Stats',exact:true}).click();
+    await page.locator('#menuBtn').click();
+    await page.locator('#mMaybeboard').click();
+    await expect(page.locator('#menuPop')).toHaveCount(0);
+    await expect(page.getByRole('tab',{name:'Decklist',exact:true})).toHaveAttribute('aria-selected','true');
+    await expect(page.locator('#deckMaybeboardHeading')).toBeFocused();
+    await expect(page.locator('#deckMaybeboardHeading')).toBeInViewport();
+    await expect(page.locator('#deckMaybeboardGroup .empty-note')).toHaveText(`No cards in your ${label.toLowerCase()} yet. Move cards here from their deck options.`);
+    expect(await page.locator('.deck-list-tools').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  });
+}

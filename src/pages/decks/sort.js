@@ -1,8 +1,8 @@
-// The deck library shares the card search sort control and menu presentation.
+// Deck metadata sorting uses the shared menu presentation, with its own handler.
 function deckSortChoice() {
   try {
     const choice = JSON.parse(localStorage.getItem(LS_PREFIX + 'deckSort') || 'null');
-    if (choice && ['updated', 'name', 'price'].includes(choice.sort))
+    if (choice && ['name', 'created', 'updated', 'price'].includes(choice.sort))
       return { sort: choice.sort, sortDir: choice.sortDir === 'asc' ? 'asc' : 'desc' };
   } catch {}
   return { sort: 'updated', sortDir: 'desc' };
@@ -12,15 +12,16 @@ function sortLibraryDecks(decks, choice = deckSortChoice()) {
   const direction = choice.sortDir === 'asc' ? 1 : -1;
   const values = new Map(
     decks.map((deck) => {
-      const price = choice.sort === 'price' ? deckPriceFromCache(deck) : null;
-      const value =
-        choice.sort === 'price'
-          ? price.complete || price.total > 0
-            ? price.total
-            : null
-          : choice.sort === 'updated'
-            ? deck.updatedAt || deck.createdAt || 0
-            : deck.name || '';
+      let value;
+      if (choice.sort === 'price') {
+        const price = deckPriceFromCache(deck);
+        value = price.complete || price.total > 0 ? price.total : null;
+      } else if (choice.sort === 'created' || choice.sort === 'updated') {
+        const timestamp = Number(
+          choice.sort === 'created' ? deck.createdAt : deck.updatedAt || deck.createdAt,
+        );
+        value = Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
+      } else value = deck.name || '';
       return [deck.id, value];
     }),
   );
@@ -40,17 +41,19 @@ function sortLibraryDecks(decks, choice = deckSortChoice()) {
   });
 }
 
-function openDeckSortMenu(anchor) {
+function openDeckLibrarySortMenu(anchor) {
   const choice = deckSortChoice();
   openCardSortMenu(
     anchor,
     [
-      ['updated', 'desc', 'Last changed: newest first'],
-      ['updated', 'asc', 'Last changed: oldest first'],
       ['name', 'asc', 'Name A → Z'],
       ['name', 'desc', 'Name Z → A'],
       ['price', 'asc', 'Price: low → high'],
       ['price', 'desc', 'Price: high → low'],
+      ['created', 'asc', 'Creation date: oldest first'],
+      ['created', 'desc', 'Creation date: newest first'],
+      ['updated', 'asc', 'Modification date: oldest first'],
+      ['updated', 'desc', 'Modification date: newest first'],
     ],
     choice.sort,
     choice.sortDir,

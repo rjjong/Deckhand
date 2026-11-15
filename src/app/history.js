@@ -256,6 +256,11 @@ function appBackStep(viaHistory) {
     return true;
   }
   if (state.overlayStack.length) {
+    const pending = state.overlayStack.at(-1);
+    if (pending.beforeClose && !pending.beforeClose()) {
+      rearm({ overlay: pending.id }, '#' + pending.id);
+      return true;
+    }
     const top = state.overlayStack.pop();
     try {
       top.closeFn();
@@ -440,7 +445,12 @@ function appBackStep(viaHistory) {
 
 initialSettings.then(() => {
   render();
-  if (launchCollectionScanner && state.screen === 'collection' && !state.overlayStack?.length)
+  if (
+    !scannerReloadTarget &&
+    launchCollectionScanner &&
+    state.screen === 'collection' &&
+    !state.overlayStack?.length
+  )
     openCardScanner({ mode: 'collection' });
   try {
     ensureCmdrBans();

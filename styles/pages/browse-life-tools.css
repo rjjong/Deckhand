@@ -73,7 +73,7 @@
   width: 100%;
   background: var(--panel);
   border: 2px solid var(--line);
-  color: var(--brass);
+  color: var(--ink-text);
   padding: 11px;
   border-radius: 8px;
   font-size: 14px;
@@ -83,7 +83,7 @@
 }
 
 .inspire-cta:hover {
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 /* ---------- deck history ---------- */
@@ -162,8 +162,8 @@
 }
 
 .undo-btn:hover {
-  border-color: var(--brass);
-  color: var(--brass);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
 }
 
 .hist-more {
@@ -321,7 +321,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 2px solid var(--brass-dim);
+  border: 2px solid var(--scheme-accent);
   background: var(--ink-2);
   color: var(--ink-text);
   font-size: 17px;
@@ -371,7 +371,7 @@
   bottom: 100%;
   transform: translateX(-50%);
   width: clamp(30px, 17cqmin, 60px);
-  color: var(--gold);
+  color: var(--ink-text);
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
   pointer-events: none;
   line-height: 0;
@@ -452,8 +452,8 @@
 }
 
 .lf-x.on {
-  border-color: var(--gold);
-  color: var(--gold);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
   background: rgba(0, 0, 0, 0.45);
 }
 
@@ -516,7 +516,7 @@
   right: 0;
   text-align: center;
   font-weight: 800;
-  color: var(--gold);
+  color: var(--ink-text);
   font-size: 13px;
 }
 
@@ -543,8 +543,8 @@
 
 .dg-card.big .dg-spot.next {
   box-shadow:
-    0 0 0 2.5px var(--gold),
-    0 0 14px rgba(240, 200, 90, 0.55);
+    0 0 0 2.5px var(--scheme-accent),
+    0 0 14px color-mix(in srgb, var(--scheme-accent) 55%, transparent);
   background: rgba(240, 200, 90, 0.12);
 }
 
@@ -583,7 +583,7 @@
 }
 
 .dg-dot.me {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 1px;
 }
 
@@ -630,8 +630,8 @@
 }
 
 .dg-pl.on {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 1px var(--gold);
+  border-color: var(--scheme-accent);
+  box-shadow: 0 0 0 1px var(--scheme-accent);
 }
 
 .dg-pl .dg-dot {
@@ -687,7 +687,7 @@
 }
 
 .lr-row.cur {
-  border-color: var(--gold);
+  border-color: var(--scheme-accent);
 }
 
 #crScrim {
@@ -714,8 +714,8 @@
 
 .life-card-v2.winner {
   box-shadow:
-    0 0 0 3px var(--gold),
-    0 0 28px rgba(240, 200, 90, 0.75);
+    0 0 0 3px var(--scheme-accent),
+    0 0 28px color-mix(in srgb, var(--scheme-accent) 75%, transparent);
   animation: winGlow 1.6s ease-in-out infinite;
 }
 
@@ -723,13 +723,13 @@
   0%,
   100% {
     box-shadow:
-      0 0 0 3px var(--gold),
-      0 0 18px rgba(240, 200, 90, 0.5);
+      0 0 0 3px var(--scheme-accent),
+      0 0 18px color-mix(in srgb, var(--scheme-accent) 50%, transparent);
   }
   50% {
     box-shadow:
-      0 0 0 4px #fff3c4,
-      0 0 42px rgba(240, 200, 90, 0.95);
+      0 0 0 4px var(--scheme-accent),
+      0 0 42px color-mix(in srgb, var(--scheme-accent) 95%, transparent);
   }
 }
 
@@ -742,7 +742,7 @@
   padding: 5px 14px;
   border-radius: 999px;
   background: linear-gradient(180deg, #f6da82, #c9982e);
-  color: #241a04;
+  color: #111;
   font-weight: 900;
   font-size: clamp(13px, 6cqmin, 20px);
   letter-spacing: 0.04em;
@@ -816,7 +816,7 @@
   font-size: 27px;
   line-height: 1;
   z-index: 2;
-  color: var(--gold);
+  color: var(--ink-text);
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
 }
 
@@ -1040,7 +1040,7 @@
 
 .back-h {
   font-size: 11px;
-  color: var(--brass);
+  color: var(--ink-text);
   text-transform: uppercase;
   letter-spacing: 0.6px;
   margin: 6px 0 6px;
@@ -1105,7 +1105,7 @@
   border-radius: 50%;
   background: var(--ink-deep);
   border: 2px solid var(--brass);
-  color: var(--brass);
+  color: var(--ink-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1132,7 +1132,7 @@
 
 .life-panel h4 {
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 13.5px;
   text-transform: uppercase;
   letter-spacing: 0.5px;

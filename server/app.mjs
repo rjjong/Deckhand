@@ -143,7 +143,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         }
         if (api === 'scanner/lookup') {
           if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });
-          const body = await readBody(req, 8192);
+          const body = await readBody(req, 32768);
           if (!scanner) return json(res, 503, { ok: false, error: 'catalog_unavailable' });
           try { return json(res, 200, await scanner.lookup(body, req, env)); }
           catch (error) {

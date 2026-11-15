@@ -1,4 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
+import { scannerAllowedRows } from '../../assets/scanner/collectorvision/set-filters.mjs';
 import { loadCatalog, saveCatalog, updateCatalog, catalogStatus } from './catalog.mjs';
 
 let catalog = null, updating = null, timer, closed = false;
@@ -36,15 +37,16 @@ async function refresh() {
   return updating;
 }
 
-parentPort.on('message', ({ type, id, embedding }) => {
+parentPort.on('message', ({ type, id, embedding, filters }) => {
   if (type !== 'lookup') return;
-  if (!catalog) return parentPort.postMessage({ id, error: 'catalog_unavailable' });
+  if (!catalogStatus(catalog).ready) return parentPort.postMessage({ id, error: 'catalog_unavailable' });
   const started = performance.now();
-  const [match] = catalog.searchRecords(Float32Array.from(embedding), 1);
+  const [match] = catalog.searchRecords(Float32Array.from(embedding), 1, scannerAllowedRows(catalog, filters));
   // Send only the best printing; no need to transfer catalog records or photos.
   parentPort.postMessage({ id, result: {
-    match: { score: match.score, cardId: match.card_id, cardName: match.name,
-      secondaryId: match.identifiers.scryfall_oracle ?? null, secondaryIdField: 'scryfallOracleId' },
+    match: match ? { score: match.score, cardId: match.card_id, cardName: match.name,
+      secondaryId: match.identifiers.scryfall_oracle ?? null, secondaryIdField: 'scryfallOracleId' } :
+      { score: 0, cardId: null, cardName: '', secondaryId: null, secondaryIdField: 'scryfallOracleId' },
     catalog: catalogStatus(catalog), searchMs: performance.now() - started,
   } });
 });

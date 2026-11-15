@@ -22,7 +22,7 @@ const card = {
 test.beforeEach(async ({ page, context }) => {
   const requests = [];
   scannerRequests.set(page, requests);
-  context.on('request', request => {
+  context.on('request', (request) => {
     const path = new URL(request.url()).pathname;
     if (path === '/api/scanner/lookup' || path.includes('/assets/catalog/'))
       requests.push({ path, body: request.postDataJSON() });
@@ -35,7 +35,10 @@ test.beforeEach(async ({ page, context }) => {
     window.scannerFramesSent = 0;
     window.scannerCornerFrames = 0;
     window.scannerScanPulses = [];
-    navigator.vibrate = (pattern) => { if (pattern === 70) scannerScanPulses.push(pattern); return true; };
+    navigator.vibrate = (pattern) => {
+      if (pattern === 70) scannerScanPulses.push(pattern);
+      return true;
+    };
     window.scannerFramesCleared = 0;
     const OriginalWorker = window.Worker;
     window.Worker = class extends OriginalWorker {
@@ -138,7 +141,9 @@ async function mockCamera(page, { width, height, source } = {}) {
   );
 }
 
-test('scanner uses server catalog lookup, cached inference and live processing timings', async ({ page }, info) => {
+test('scanner uses server catalog lookup, cached inference and live processing timings', async ({
+  page,
+}, info) => {
   test.setTimeout(90000);
   const diagnostics = await page.evaluate(async () => ({
     isolated: crossOriginIsolated,
@@ -149,16 +154,20 @@ test('scanner uses server catalog lookup, cached inference and live processing t
   expect(diagnostics.catalogRows).toBe(1); // Deterministic server fixture; full catalog is verified separately.
   expect(diagnostics.catalogRows).toBe(diagnostics.catalogTotalRows);
   expect(diagnostics.inferenceMode).toMatch(/WASM|WebGPU/);
-  await page.evaluate(() => { state.scannerShowFramerate = true; });
+  await page.evaluate(() => {
+    state.scannerShowFramerate = true;
+  });
   await mockCamera(page);
   await openCollectionScanner(page);
-  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], { timeout: 15000 });
+  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], {
+    timeout: 15000,
+  });
   const requests = scannerRequests.get(page);
-  expect(requests.some(request => request.path.includes('/assets/catalog/'))).toBe(false);
-  const lookups = requests.filter(request => request.path === '/api/scanner/lookup');
+  expect(requests.some((request) => request.path.includes('/assets/catalog/'))).toBe(false);
+  const lookups = requests.filter((request) => request.path === '/api/scanner/lookup');
   expect(lookups.length).toBeGreaterThan(0);
   for (const { body } of lookups) {
-    expect(Object.keys(body).sort()).toEqual(['embedding', 'model']);
+    expect(Object.keys(body).sort()).toEqual(['embedding', 'filters', 'model']);
     expect(body.embedding).toHaveLength(128);
     expect(Math.hypot(...body.embedding)).toBeCloseTo(1, 3);
   }
@@ -166,39 +175,56 @@ test('scanner uses server catalog lookup, cached inference and live processing t
   await expect(page.locator('#scannerProcessing')).toContainText('Frame');
   await expect(page.locator('#scannerTimings')).toContainText('Lookup');
   await expect(page.locator('#scannerTimings')).toContainText('Warp');
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
 
-test('a temporary lookup outage retries live scanning without reloading models or reopening the camera', async ({ page }) => {
+test('a temporary lookup outage retries live scanning without reloading models or reopening the camera', async ({
+  page,
+}) => {
   let unavailable = true;
-  await page.route('**/api/scanner/lookup', route => unavailable
-    ? route.fulfill({ status: 503, json: { error: 'catalog_unavailable' } }) : route.continue());
+  await page.route('**/api/scanner/lookup', (route) =>
+    unavailable
+      ? route.fulfill({ status: 503, json: { error: 'catalog_unavailable' } })
+      : route.continue(),
+  );
   await mockCamera(page);
   await openCollectionScanner(page);
   await expect(page.locator('#scannerCameraStatus')).toContainText('Retrying', { timeout: 15000 });
   expect(await page.evaluate(() => scannerIsReady())).toBe(true);
   unavailable = false;
-  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], { timeout: 10000 });
+  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], {
+    timeout: 10000,
+  });
   await expect(page.locator('#scannerCameraStatus')).toBeHidden();
   expect(await page.evaluate(() => scannerCameraRequests)).toBe(1);
   expect(await page.evaluate(() => scannerWorkerCreates)).toBe(1);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
 
-test('thread isolation still loads external images without requiring cross-origin headers', async ({ page, context }) => {
+test('thread isolation still loads external images without requiring cross-origin headers', async ({
+  page,
+  context,
+}) => {
   const cookies = [];
   const imageServer = createServer((req, res) => {
     cookies.push(req.headers.cookie || '');
     res.writeHead(200, { 'content-type': 'image/png' });
-    res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB6kAAAAASUVORK5CYII=', 'base64'));
+    res.end(
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB6kAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
   });
   await new Promise((resolve) => imageServer.listen(0, '127.0.0.1', resolve));
   try {
     const url = `http://127.0.0.1:${imageServer.address().port}/pixel.png`;
-    await context.addCookies([{ name: 'image-test', value: 'private', domain: '127.0.0.1', path: '/' }]);
+    await context.addCookies([
+      { name: 'image-test', value: 'private', domain: '127.0.0.1', path: '/' },
+    ]);
     await page.route(url, (route) => route.continue());
     const width = await page.evaluate(async (url) => {
       const image = new Image();
@@ -208,10 +234,14 @@ test('thread isolation still loads external images without requiring cross-origi
     }, url);
     expect(width).toBe(1);
     expect(cookies).toEqual(['']);
-  } finally { await new Promise((resolve) => imageServer.close(resolve)); }
+  } finally {
+    await new Promise((resolve) => imageServer.close(resolve));
+  }
 });
 
-test('corners follow a moving card while identification is blocked, then success vibrates once', async ({ page }, info) => {
+test('corners follow a moving card while identification is blocked, then success vibrates once', async ({
+  page,
+}, info) => {
   test.setTimeout(90000);
   // This synthetic camera fits the card to the stage. A very wide desktop
   // stage shrinks it below the corner sharpness threshold; use a camera-shaped
@@ -228,9 +258,14 @@ test('corners follow a moving card while identification is blocked, then success
     engine.recognize = async (...args) => {
       scanMainMax = Math.max(scanMainMax, ++scanMainInFlight);
       try {
-        if (++scanMainCalls === 1) await new Promise(resolve => { window.releaseScanRecognition = resolve; });
+        if (++scanMainCalls === 1)
+          await new Promise((resolve) => {
+            window.releaseScanRecognition = resolve;
+          });
         return await recognize(...args);
-      } finally { scanMainInFlight--; }
+      } finally {
+        scanMainInFlight--;
+      }
     };
   });
   await mockCamera(page);
@@ -238,32 +273,44 @@ test('corners follow a moving card while identification is blocked, then success
   await expect.poll(() => page.evaluate(() => !!window.releaseScanRecognition)).toBe(true);
   const before = await page.evaluate(() => scannerCornerFrames);
   const points = await page.locator('#scannerDetectedBorder polygon').getAttribute('points');
-  await page.evaluate(() => { window.scannerTestOffset = 18; });
-  await expect.poll(() => page.evaluate(() => scannerCornerFrames)).toBeGreaterThanOrEqual(before + 4);
-  await expect.poll(() => page.locator('#scannerDetectedBorder polygon').getAttribute('points')).not.toBe(points);
+  await page.evaluate(() => {
+    window.scannerTestOffset = 18;
+  });
+  await expect
+    .poll(() => page.evaluate(() => scannerCornerFrames))
+    .toBeGreaterThanOrEqual(before + 4);
+  await expect
+    .poll(() => page.locator('#scannerDetectedBorder polygon').getAttribute('points'))
+    .not.toBe(points);
   expect(await page.evaluate(() => scanMainCalls)).toBe(1);
   expect(await page.evaluate(() => scannerScanPulses.length)).toBe(0);
   await expect(page.locator('#scannerCornerRate')).toContainText('Corners');
   await page.evaluate(() => releaseScanRecognition());
-  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], { timeout: 15000 });
+  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], {
+    timeout: 15000,
+  });
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70]);
   expect(await page.evaluate(() => scanMainMax)).toBe(1);
-  await expect(page.locator('#scannerCameraVibrationStatus')).toContainText('browser accepted request');
-  await page.locator('#scannerCameraBack').click();
+  await expect(page.locator('#scannerCameraVibrationStatus')).toContainText(
+    'browser accepted request',
+  );
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
 
 test('corner-worker failure keeps ordinary card scanning available', async ({ page }) => {
   test.setTimeout(90000);
-  await page.route('**/collectorvision/corner.worker.mjs*', route => route.abort());
+  await page.route('**/collectorvision/corner.worker.mjs*', (route) => route.abort());
   await page.evaluate(() => scannerReleaseSession());
   expect(await page.evaluate(async () => (await scannerGetEngine()).canPreviewCorners)).toBe(false);
   await mockCamera(page);
   await openCollectionScanner(page);
-  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], { timeout: 15000 });
+  await expect(page.locator('.scanner-detection-name')).toHaveText(['Scrying Glass'], {
+    timeout: 15000,
+  });
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70]);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -294,15 +341,15 @@ test('startup warms recognition without opening the camera; collection and binde
     await expect(page.getByRole('dialog', { name: 'Scan card camera', exact: true })).toBeVisible();
     await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-scanning', 'true');
     expect(await page.evaluate(() => scannerTestConstraints.video.width.ideal)).toBe(
-      info.project.name === 'mobile' ? 1080 : 1920,
+      info.project.name === 'mobile' ? 2160 : 3840,
     );
     expect(await page.evaluate(() => scannerTestConstraints.video.height.ideal)).toBe(
-      info.project.name === 'mobile' ? 1920 : 1080,
+      info.project.name === 'mobile' ? 3840 : 2160,
     );
     expect(await page.evaluate(() => scannerTestConstraints.video.resizeMode.ideal)).toBe('none');
     expect(await page.evaluate(() => scannerTestConstraints.video.frameRate.max)).toBe(30);
     await expect(page.locator('#scannerFile, #scannerPhoto, #scannerCamera')).toHaveCount(0);
-    await page.locator('#scannerCameraBack').click();
+    await closeScannerCamera(page);
     await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
     expect(
       await page.evaluate(() =>
@@ -321,16 +368,18 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
   page,
 }, info) => {
   test.setTimeout(90000);
+  if (page.viewportSize().width >= 900) await page.setViewportSize({ width: 640, height: 844 });
   const errors = [],
     uploads = [],
     lookups = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => {
-    if (request.method() !== 'GET') uploads.push({
-      path: new URL(request.url()).pathname,
-      body: request.postData(),
-      contentType: request.headers()['content-type'],
-    });
+    if (request.method() !== 'GET')
+      uploads.push({
+        path: new URL(request.url()).pathname,
+        body: request.postData(),
+        contentType: request.headers()['content-type'],
+      });
     if (new URL(request.url()).pathname === '/api/scryfall/cards/' + card.id)
       lookups.push(request.url());
   });
@@ -343,6 +392,43 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
   const names = page.locator('.scanner-detection-name');
   await expect(names).toHaveText(['Scrying Glass'], { timeout: 75000 });
   await expect(page.locator('#cardScannerOverlay')).toHaveCount(0);
+  const settingsButton = camera.getByRole('button', { name: 'Card scanner settings', exact: true });
+  await settingsButton.click();
+  const scannerSettings = page.getByRole('dialog', { name: 'Card scanner', exact: true });
+  await expect(scannerSettings).toBeVisible();
+  for (const input of await scannerSettings.locator('input[type="number"]').all())
+    expect((await input.boundingBox()).width).toBeLessThanOrEqual(101);
+  await expect(camera).toHaveAttribute('inert', '');
+  await expect(camera).toHaveAttribute('data-scanning', 'false');
+  const settingsFrames = await page.evaluate(() => scannerFramesSent);
+  await scannerSettings.locator('#scannerQuick-scannerIntervalMs').fill('500');
+  await scannerSettings.locator('#scannerQuick-scannerIntervalMs').press('Tab');
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem(LS_PREFIX + 'settings:app')).scannerIntervalMs,
+    ),
+  ).toBe(500);
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => scannerFramesSent)).toBe(settingsFrames);
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({ path: `var/previews/scanner-quick-settings-${info.project.name}.png` });
+  await expect(scannerSettings.getByRole('button', { name: 'Done', exact: true })).toBeInViewport();
+  await scannerSettings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(scannerSettings).toHaveCount(0);
+  await expect(
+    page.getByRole('alertdialog', { name: 'Reload scanner?', exact: true }),
+  ).toBeVisible();
+  await page.locator('#iacCancel').click();
+  await expect(camera).not.toHaveAttribute('inert', '');
+  await expect(page.locator('#scannerCameraBack')).toBeFocused();
+  await expect(names).toHaveText(['Scrying Glass']);
+  await expect(camera).toHaveAttribute('data-scanning', 'true');
+  await settingsButton.click();
+  await expect(scannerSettings.locator('#scannerQuick-scannerIntervalMs')).toHaveValue('500');
+  await page.goBack();
+  await expect(scannerSettings).toHaveCount(0);
+  await expect(camera).toBeVisible();
+  await expect(names).toHaveText(['Scrying Glass']);
   expect(
     await page.evaluate(() => scannerTestStream.getTracks().every((t) => t.readyState === 'live')),
   ).toBe(true);
@@ -361,16 +447,19 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
     .poll(() => page.evaluate(() => scannerFramesSent + scannerCornerFrames), { timeout: 10000 })
     .toBeGreaterThanOrEqual(blank + 4);
   // Removal is a time-based guard, independent of the now faster scan cadence.
-  await expect.poll(() => page.evaluate(() => performance.now() - scannerBlankStarted))
+  await expect
+    .poll(() => page.evaluate(() => performance.now() - scannerBlankStarted))
     .toBeGreaterThanOrEqual(1800);
   await page.evaluate(() => {
     scannerTestShowCard = true;
   });
   await expect(names).toHaveText(['Scrying Glass', 'Scrying Glass'], { timeout: 10000 });
   expect(await page.evaluate(() => scannerScanPulses.length)).toBe(2);
+  await openScanHistory(page);
   const stage = await camera.locator('.scanner-camera-stage').boundingBox();
   const log = await camera.locator('.scanner-log-scroll').boundingBox();
-  expect(log.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  expect(log.y).toBeGreaterThan(stage.y);
+  expect(log.y + log.height).toBeCloseTo(stage.y + stage.height, 0);
   const rows = camera.locator('.scanner-detection');
   expect((await rows.first().boundingBox()).y).toBeLessThan((await rows.last().boundingBox()).y);
   await mkdir('var/previews', { recursive: true });
@@ -391,7 +480,7 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
   expect(await page.evaluate(() => scannerFramesSent)).toBe(reviewing);
   await review.locator('#scannerClose').click();
   await expect(review).toHaveCount(0);
-  await expect(camera).toHaveAttribute('data-scanning', 'true');
+  await expect(camera).toHaveAttribute('data-scanning', 'false');
   await expect(names).toHaveCount(2);
   expect(await page.evaluate(() => state.collection.items)).toEqual([]);
   await rows.first().getByRole('button', { name: 'Review Scrying Glass', exact: true }).click();
@@ -403,6 +492,11 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
   await page.screenshot({ path: `var/previews/scanner-review-${info.project.name}.png` });
   await expect(page.locator('#addCollOverlay')).toHaveCount(0);
   await review.locator('#acAdd').click();
+  if (await page.locator('#scannerDestinationPicker').count()) {
+    await page
+      .locator('#scannerDestinationPicker [data-scan-destination="binder"][data-destination-id=""]')
+      .click();
+  }
   await expect(review).toHaveCount(0);
   await expect(page.locator('#addCollOverlay')).toHaveCount(0);
   await expect
@@ -413,10 +507,10 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
     cond: 'EX',
     foil: true,
   });
-  await expect(camera).toHaveAttribute('data-scanning', 'true');
+  await expect(camera).toHaveAttribute('data-scanning', 'false');
   await expect(names).toHaveCount(1);
   await expect(page.locator('.scanner-detection-owned')).toHaveText('✓ In collection: 2');
-  await camera.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(camera).toHaveCount(0);
   const closed = await page.evaluate(() => scannerFramesSent);
   await page.waitForTimeout(800);
@@ -433,7 +527,7 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
     if (request.path === '/api/scanner/lookup') {
       expect(request.contentType).toContain('application/json');
       const body = JSON.parse(request.body);
-      expect(Object.keys(body).sort()).toEqual(['embedding', 'model']);
+      expect(Object.keys(body).sort()).toEqual(['embedding', 'filters', 'model']);
       expect(body.embedding).toHaveLength(128);
       continue;
     }
@@ -442,7 +536,11 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
     const body = JSON.parse(request.body);
     expect(Object.keys(body)).toEqual(['identifiers']);
     for (const identifier of body.identifiers) {
-      expect(Object.keys(identifier).every((key) => ['name', 'set', 'id', 'collector_number'].includes(key))).toBe(true);
+      expect(
+        Object.keys(identifier).every((key) =>
+          ['name', 'set', 'id', 'collector_number'].includes(key),
+        ),
+      ).toBe(true);
       expect(JSON.stringify(identifier)).not.toMatch(/data:|base64|blob:/);
     }
   }
@@ -532,6 +630,11 @@ test('review applies printing and binder choices directly and merges matching co
   await review.locator('#acQty').fill('2');
   await selectOption('acBinder', 'Second foil binder');
   await review.locator('#acAdd').click();
+  if (await page.locator('#scannerDestinationPicker').count()) {
+    await page
+      .locator('#scannerDestinationPicker [data-scan-destination="binder"][data-destination-id=""]')
+      .click();
+  }
   await expect(review).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.items.map((item) => item.qty))).toEqual([5]);
   await page.evaluate((card) => openScannerReview({ thumb: '/icon-192.png' }, card), card);
@@ -599,7 +702,7 @@ test('log order follows detection time even when earlier card details arrive lat
   await page.evaluate(() => finishFirstDetails());
   await expect(names).toHaveText(['Sol Ring', 'Scrying Glass']);
   expect(await page.evaluate(() => detailLookups)).toBe(2);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -636,11 +739,12 @@ test('a failed card lookup stays in the log and retries only when tapped', async
     .poll(() => page.evaluate(() => fakeFrames), { timeout: 8000 })
     .toBeGreaterThanOrEqual(frames + 3);
   expect(await page.evaluate(() => detailLookups)).toBe(1);
+  await openScanHistory(page);
   await page.getByRole('button', { name: 'Retry card details', exact: true }).click();
   await expect(names).toHaveText(['Scrying Glass']);
   expect(await page.evaluate(() => detailLookups)).toBe(2);
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70]);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -670,8 +774,12 @@ test('session setting distinguishes sets and artwork with the same name and Orac
       ...card,
       id: result.cardId,
       set: result.cardId === '11111111-1111-4111-8111-111111111111' ? 'm3c' : card.set,
-      set_name: result.cardId === '11111111-1111-4111-8111-111111111111' ? 'Commander variant' : card.set_name,
-      collector_number: result.cardId === '11111111-1111-4111-8111-111111111111' ? '300' : card.collector_number,
+      set_name:
+        result.cardId === '11111111-1111-4111-8111-111111111111'
+          ? 'Commander variant'
+          : card.set_name,
+      collector_number:
+        result.cardId === '11111111-1111-4111-8111-111111111111' ? '300' : card.collector_number,
       illustration_id: result.cardId === card.id ? 'art-a' : 'art-b',
       name: result.cardId === '33333333-3333-4333-8333-333333333333' ? 'Sol Ring' : card.name,
     });
@@ -694,7 +802,10 @@ test('session setting distinguishes sets and artwork with the same name and Orac
     .toBeGreaterThanOrEqual(changed + 3);
   await expect(visibleNames).toHaveText(['Scrying Glass', 'Scrying Glass']);
   await expect(page.locator('#scannerLogCount')).toHaveText('2 cards');
-  await expect(page.locator('.scanner-detection-set')).toHaveText(['Commander variant · #300', "Urza's Destiny · #137"]);
+  await expect(page.locator('.scanner-detection-set')).toHaveText([
+    'Commander variant · #300',
+    "Urza's Destiny · #137",
+  ]);
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70, 70]);
   await page.evaluate(() => {
     liveResult = {
@@ -703,20 +814,24 @@ test('session setting distinguishes sets and artwork with the same name and Orac
       secondaryId: '44444444-4444-4444-8444-444444444444',
     };
   });
-  await expect(visibleNames).toHaveText(['Sol Ring', 'Scrying Glass', 'Scrying Glass'], { timeout: 10000 });
+  await expect(visibleNames).toHaveText(['Sol Ring', 'Scrying Glass', 'Scrying Glass'], {
+    timeout: 10000,
+  });
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70, 70, 70]);
-  await page.evaluate((card) => { liveResult = { ...liveResult, cardId: card.id, secondaryId: card.oracle_id }; }, card);
+  await page.evaluate((card) => {
+    liveResult = { ...liveResult, cardId: card.id, secondaryId: card.oracle_id };
+  }, card);
   await expect(page.locator('#scannerIgnored')).toContainText('Already scanned this printing');
   await expect(visibleNames).toHaveCount(3);
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70, 70, 70]);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
   await openCollectionScanner(page);
   await expect(visibleNames).toHaveText(['Scrying Glass'], { timeout: 10000 });
   expect(await page.evaluate(() => scannerScanPulses)).toEqual([70, 70, 70, 70]);
   expect(await page.evaluate(() => scannerWorkerCreates)).toBe(1);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -796,7 +911,7 @@ test('live scanning applies thresholds, interval and optional framerate using th
   ).toBe(true);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/scanner-framerate-${info.project.name}.png` });
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(async () => {
     clearInterval(scannerTestTimer);
@@ -831,15 +946,16 @@ test('live scanning applies thresholds, interval and optional framerate using th
     await page.evaluate(() => scanSettingsFrames.every((frame) => frame.cornerThreshold === 0.2)),
   ).toBe(true);
   expect(await page.evaluate(() => scannerWorkerCreates)).toBe(1);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
 
-test('scan log scroll releases and reopens the camera; multiple scans can be selected, added and deleted', async ({
+test('scan history releases and reopens the camera; multiple scans can be selected, added and deleted', async ({
   page,
 }, info) => {
   test.setTimeout(90000);
+  if (page.viewportSize().width >= 900) await page.setViewportSize({ width: 640, height: 844 });
   const other = {
     ...card,
     id: '11111111-1111-4111-8111-111111111111',
@@ -902,6 +1018,12 @@ test('scan log scroll releases and reopens the camera; multiple scans can be sel
   await expect(page.locator('#cardScannerCamera')).not.toContainText('Move a detected card away');
   await expect(page.locator('.scanner-detection-owned').first()).toHaveText('In collection: 0');
   await expect(page.locator('.scanner-detection-owned').nth(1)).toHaveText('✓ In collection: 3');
+  const stream = await page.evaluate(() => {
+    window.scanLogFirstStream = scannerTestStream;
+    window.scanLogFirstBuffer = scanLogBuffer;
+    return scannerCameraRequests;
+  });
+  await openScanHistory(page);
   const add = page.locator('#scannerAddAll');
   const selectAll = page.locator('#scannerSelectAll');
   await expect(add).toBeDisabled();
@@ -946,6 +1068,11 @@ test('scan log scroll releases and reopens the camera; multiple scans can be sel
     window.addedScanPhotos = [...document.querySelectorAll('.scanner-detection.selected img')];
   });
   await add.click();
+  await page.locator('#scannerRememberDestination').check();
+  await page
+    .locator('#scannerDestinationPicker [data-scan-destination="binder"][data-destination-id=""]')
+    .click();
+  await expect(page.locator('#scannerDestinationPicker')).toHaveCount(0);
   await expect(page.locator('.scanner-detection')).toHaveCount(6);
   await expect(page.locator('.scanner-detection.selected')).toHaveCount(0);
   await expect(add).toBeDisabled();
@@ -966,13 +1093,6 @@ test('scan log scroll releases and reopens the camera; multiple scans can be sel
   expect(
     await page.evaluate(() => state.collection.items.reduce((n, item) => n + item.qty, 0)),
   ).toBe(5);
-  const stream = await page.evaluate(() => {
-    window.scanLogFirstStream = scannerTestStream;
-    window.scanLogFirstBuffer = scanLogBuffer;
-    const root = document.querySelector('.scanner-camera-scroll');
-    root.scrollTop = root.scrollHeight;
-    return scannerCameraRequests;
-  });
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-camera-visible', 'false');
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-scanning', 'false');
   expect(
@@ -989,22 +1109,23 @@ test('scan log scroll releases and reopens the camera; multiple scans can be sel
   });
   expect(pinned.toolbar).toBeCloseTo(pinned.title, 0);
   await page.screenshot({ path: `var/previews/scanner-log-expanded-${info.project.name}.png` });
-  await page.evaluate(() => {
-    document.querySelector('.scanner-camera-scroll').scrollTop = 0;
-  });
+  await page.locator('#scannerCameraBack').click();
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-camera-visible', 'true');
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-scanning', 'true');
   expect(await page.evaluate(() => scannerCameraRequests)).toBe(stream + 1);
   expect(await page.evaluate(() => scannerWorkerCreates)).toBe(1);
+  await openScanHistory(page);
   await selectAll.click();
   await expect(page.locator('.scanner-detection.selected')).toHaveCount(4);
   await expect(selectAll).toBeDisabled();
   // New scans require a new selection; Select all is a snapshot of the log.
+  await page.locator('#scannerCameraBack').click();
   await page.evaluate((card) => {
     scanLogExtra = [card, card];
   }, card);
   await expect(page.locator('.scanner-detection')).toHaveCount(5);
   await expect(page.locator('.scanner-detection.selected')).toHaveCount(4);
+  await openScanHistory(page);
   await expect(selectAll).toBeEnabled();
   await selectAll.click();
   await expect(page.locator('#scannerClearSelection')).toHaveText('5 selected');
@@ -1027,7 +1148,7 @@ test('scan log scroll releases and reopens the camera; multiple scans can be sel
     window.retainedScanImages = Array.from(retainedScanRoot.querySelectorAll('img'));
     window.retainedScanBuffer = scanLogBuffer;
   });
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => scannerFramesCleared)).toBeGreaterThan(0);
   expect(
@@ -1051,6 +1172,7 @@ test('Scan deck preserves every physical copy and registers ownership for existi
   page,
 }, info) => {
   test.setTimeout(90000);
+  if (page.viewportSize().width >= 900) await page.setViewportSize({ width: 640, height: 844 });
   const other = {
     ...card,
     id: '11111111-1111-4111-8111-111111111111',
@@ -1096,9 +1218,8 @@ test('Scan deck preserves every physical copy and registers ownership for existi
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-mode', 'deck');
   await expect(page.locator('.scanner-camera-header .brand-txt')).toHaveText('Scan deck');
   await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(3);
-  expect(
-    await page.evaluate(() => state.scannerIgnoreSession),
-  ).toBe(true);
+  await openScanHistory(page);
+  expect(await page.evaluate(() => state.scannerIgnoreSession)).toBe(true);
   await expect(page.locator('#scannerAddAll')).toBeDisabled();
   await page.locator('#scannerAddAll').dispatchEvent('click');
   await expect(page.locator('#scannerDeckPicker')).toHaveCount(0);
@@ -1128,16 +1249,16 @@ test('Scan deck preserves every physical copy and registers ownership for existi
   expect(
     await page.evaluate(() => state.collection.items.reduce((total, item) => total + item.qty, 0)),
   ).toBe(3);
-  await expect(page.locator('.scanner-detection-owned').first()).toContainText(
-    'Added to Existing deck',
-  );
+  await expect(page.locator('.scanner-detection')).toHaveCount(0);
+  await page.locator('#scannerCameraBack').click();
   await page.evaluate(
     ({ card, other }) => {
       deckScanQueue = [other, other, card, card];
     },
     { card, other },
   );
-  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(5);
+  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(2);
+  await openScanHistory(page);
   await expect(page.locator('#scannerAddAll')).toBeDisabled();
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
@@ -1169,13 +1290,16 @@ test('Scan deck preserves every physical copy and registers ownership for existi
     await page.evaluate(() => state.collection.items.reduce((total, item) => total + item.qty, 0)),
   ).toBe(5);
   // Single-card review in deck mode also offers a deck destination.
+  await page.locator('#scannerCameraBack').click();
   await page.evaluate((other) => {
     deckScanQueue = [other, other];
   }, other);
-  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(6);
+  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
+  await openScanHistory(page);
   await page.locator('.scanner-detection-button').first().click();
   const review = page.locator('#cardScannerOverlay');
-  await expect(review.locator('#acAdd, .scanner-collection')).toHaveCount(0);
+  await expect(review.locator('#acAdd, #acBinder')).toHaveCount(0);
+  await expect(review.locator('#acFoil')).toBeVisible();
   await review.locator('#scannerReviewDeckAdd').click();
   await picker.getByRole('button', { name: 'Add to Existing deck', exact: true }).click();
   await expect(picker).toHaveCount(0);
@@ -1183,10 +1307,12 @@ test('Scan deck preserves every physical copy and registers ownership for existi
   expect(await page.evaluate(() => deckScanOriginal.cards.length)).toBe(5);
   await expect(page.locator('#scannerAddAll')).toBeDisabled();
   // Navigating away while the nested creation dialog is open cancels it too.
+  await page.locator('#scannerCameraBack').click();
   await page.evaluate((card) => {
     deckScanQueue = [card, card];
   }, card);
-  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(7);
+  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
+  await openScanHistory(page);
   await expect(page.locator('#scannerAddAll')).toBeDisabled();
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
@@ -1247,7 +1373,11 @@ test('slow inference preserves preview quality; refocus and resolution reporting
       const stream = await originalGetMedia(constraints);
       const track = stream.getVideoTracks()[0];
       navigator.mediaDevices.getSupportedConstraints = () => ({ pointsOfInterest: true });
-      track.getCapabilities = () => ({ focusMode: ['manual', 'continuous'] });
+      track.getCapabilities = () => ({
+        focusMode: ['manual', 'continuous'],
+        width: { max: 1920 },
+        height: { max: 1080 },
+      });
       track.getSettings = () => ({ ...captureSettings });
       track.getConstraints = () => captureCurrent;
       track.applyConstraints = async (value) => {
@@ -1309,7 +1439,7 @@ test('slow inference preserves preview quality; refocus and resolution reporting
   expect(result.workers).toBe(1);
   expect(result.interval).toBe(100);
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-scanning', 'true');
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   expect(
     await page.evaluate(() =>
@@ -1381,7 +1511,7 @@ test('Blank Card predictions never create rows, lookups, borders or ignore notic
   await expect(page.locator('#scannerIgnored')).toBeHidden();
   await expect(page.locator('#scannerDetectedBorder')).toBeHidden();
   expect(lookups).toEqual(['/api/scryfall/cards/' + card.id]);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -1482,7 +1612,7 @@ test('Fastweb recognizes smaller off-center cards in perspective and draws their
     scannerTestShowCard = false;
   });
   await expect(border).toBeHidden({ timeout: 10000 });
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -1546,7 +1676,7 @@ test('denial, back, backgrounding and late permission replies close only the cam
   await expect(page.locator('#scannerCameraStatus')).toContainText(
     'Camera permission was declined',
   );
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera, #cardScannerOverlay')).toHaveCount(0);
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () =>
@@ -1575,7 +1705,7 @@ test('denial, back, backgrounding and late permission replies close only the cam
     await page.evaluate(() => scannerTestStream.getTracks().every((t) => t.readyState === 'ended')),
   ).toBe(true);
   expect(await page.evaluate(() => scannerIsReady())).toBe(true);
-  await page.locator('#scannerCameraBack').click();
+  await closeScannerCamera(page);
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await page.evaluate(() => clearInterval(scannerTestTimer));
 });
@@ -1614,20 +1744,84 @@ test.describe('recognition cache across launches', () => {
       image.src = data;
       await image.decode();
       const engine = await scannerGetEngine();
-      try { await engine.recognize(scannerImageCanvas(image)); }
-      catch (error) { return { message: error.message, recoverable: error.recoverable, disposed: engine.disposed }; }
+      try {
+        await engine.recognize(scannerImageCanvas(image));
+      } catch (error) {
+        return {
+          message: error.message,
+          recoverable: error.recoverable,
+          disposed: engine.disposed,
+        };
+      }
     }, data);
     expect(offline.message).toContain('needs a connection');
     expect(offline.recoverable).toBe(true);
     expect(offline.disposed).toBe(false);
     await context.setOffline(false);
     await page.waitForTimeout(2100); // Lookup retry delay, models remain warm.
-    const id = await page.evaluate(async data => {
-      const image = new Image(); image.src = data; await image.decode();
+    const id = await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = data;
+      await image.decode();
       return (await (await scannerGetEngine()).recognize(scannerImageCanvas(image))).cardId;
     }, data);
     expect(id).toBe(card.id);
     expect(await page.evaluate(() => scannerCameraRequests)).toBe(0);
     expect(await page.evaluate(() => scannerWorkerCreates)).toBe(1);
   });
+});
+
+async function openScanHistory(page) {
+  if (
+    !(await page
+      .locator('#cardScannerCamera')
+      .evaluate((el) => el.classList.contains('scanner-wide')))
+  )
+    await page.locator('#scannerHistoryButton').click();
+  await page
+    .locator('#scannerHistoryPanel')
+    .evaluate(async (el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+}
+
+async function closeScannerCamera(page) {
+  if (await page.evaluate(() => state.overlayStack.at(-1)?.id === 'scanner-history'))
+    await page.locator('#scannerCameraBack').click();
+  await page.locator('#scannerCameraBack').click();
+  await expect
+    .poll(
+      async () =>
+        (await page.locator('#inAppConfirm').count()) ||
+        (await page.locator('#cardScannerCamera.leaving').count()) ||
+        !(await page.locator('#cardScannerCamera').count()),
+    )
+    .toBeTruthy();
+  if (await page.locator('#inAppConfirm').count()) await page.locator('#iacOk').click();
+}
+
+test('leaving a nonempty scan log warns on screen and hardware Back, while cancelling keeps scans', async ({
+  page,
+}) => {
+  if (page.viewportSize().width >= 900) await page.setViewportSize({ width: 640, height: 844 });
+  await mockCamera(page);
+  await openCollectionScanner(page);
+  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
+  await page.locator('#scannerCameraBack').click();
+  await expect(
+    page.getByRole('alertdialog', { name: 'Leave scanner?', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('#cardScannerCamera')).toHaveAttribute('inert', '');
+  await page.locator('#iacCancel').click();
+  await expect(page.locator('.scanner-detection')).toHaveCount(1);
+  await expect(page.locator('#cardScannerCamera')).not.toHaveAttribute('inert', '');
+  await page.goBack();
+  await expect(page.locator('#inAppConfirm')).toBeVisible();
+  await page.locator('#iacCancel').click();
+  await openScanHistory(page);
+  await page.locator('#scannerSelectAll').click();
+  await page.locator('#scannerDeleteSelected').click();
+  await page.locator('#scannerCameraBack').click();
+  await page.locator('#scannerCameraBack').click();
+  await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
+  await expect(page.locator('#inAppConfirm')).toHaveCount(0);
+  await page.evaluate(() => clearInterval(scannerTestTimer));
 });

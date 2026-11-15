@@ -26,7 +26,7 @@ html #advancedSearchScreen .advanced-search-header button,
 html #crOverlay #crOpenRules,
 html .trade-page .trade-total,
 html .trade-page .trade-verdict .tr-eur {
-  color: var(--accent-ink);
+  color: var(--ink-text);
 }
 
 html .app-header #tradeBtn,
@@ -57,7 +57,7 @@ html .pin-pill button {
 }
 
 html #backupNow {
-  color: #241a04;
+  color: #111;
   background: var(--gold);
 }
 
@@ -66,7 +66,7 @@ html .guild-opt.sel {
   color: var(--main-text);
   -webkit-text-fill-color: currentColor;
   background: color-mix(in srgb, var(--main-text) 8%, var(--ink));
-  border-color: var(--accent-ink);
+  border-color: var(--scheme-accent);
 }
 
 html .guild-opt.sel span {
@@ -82,7 +82,7 @@ html .rcheck .rpill {
 
 html .rcheck input:checked + .rpill {
   background: var(--ink-2);
-  border-color: var(--accent-ink);
+  border-color: var(--scheme-accent);
 }
 
 html #advancedSearchScreen .adv-hint {
@@ -156,16 +156,16 @@ html .draft-main :is(.dr-seg button, .dr-step button) {
 }
 
 html .draft-main :is(.dr-seg button.active, .dr-add > .primary-btn) {
-  color: #241a04;
+  color: #111;
   -webkit-text-fill-color: currentColor;
   background: var(--gold);
   background-image: none;
 }
 
 html .draft-main .dr-steps button.on {
-  color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
-  border-color: var(--accent-ink);
+  color: var(--ink-text);
+  background: color-mix(in srgb, var(--scheme-accent) 8%, transparent);
+  border-color: var(--scheme-accent);
 }
 
 html #crCount {
@@ -174,9 +174,9 @@ html #crCount {
 }
 
 html .life-radial .lm-opt {
-  color: var(--accent-ink);
+  color: var(--ink-text);
   background: var(--ink);
-  border-color: var(--accent-ink);
+  border-color: var(--scheme-accent);
 }
 
 html .life-setup-page .llay.on .llay-n {

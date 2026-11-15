@@ -3,9 +3,9 @@
 /* ---------- Spoilers page: every unreleased set with previews on Scryfall,
    shown as image grids — a normal app page with the standard top bar. ---------- */
 
-function openAppointSearch(d, onPick) {
+function openAppointSearch(d, onPick, options = {}) {
   document.getElementById('appointOverlay')?.remove();
-  const label = fmtName(d);
+  const label = options.companion ? 'companion' : fmtName(d);
   const glyph = fmtFolderGlyph(deckFormat(d), 15);
   const el = document.createElement('div');
   el.id = 'appointOverlay';
@@ -62,14 +62,18 @@ function openAppointSearch(d, onPick) {
     // commander family, an uncommon creature in Pauper Commander, a
 
     const fmt = deckFormat(d);
-    const clause = leaderSearchClause(fmt) + ' ' + q;
+    const clause = (options.companion ? 'keyword:companion' : leaderSearchClause(fmt)) + ' ' + q;
     let results = [];
     try {
-      const r = await searchAndVerifyLegal(clause, 'name', 40, { format: leaderSearchFmt(fmt) });
+      const r = await searchAndVerifyLegal(clause, 'name', 40, {
+        format: options.companion ? 'any' : leaderSearchFmt(fmt),
+      });
       results = r.results || [];
     } catch (e) {}
     if (mySeq !== seq) return; // superseded by a newer keystroke
-    results = results.filter((c) => leaderFitsFormat(c, fmt) && !isBanned(c, d));
+    results = results.filter((c) =>
+      options.companion ? companionEligible(c) : leaderFitsFormat(c, fmt) && !isBanned(c, d),
+    );
     if (!box()) return;
     if (!results.length) {
       box().innerHTML = /* HTML */ `<div class="empty-note" style="padding:14px 4px;">
@@ -1178,7 +1182,7 @@ async function renderShowcaseCards(payload, admiralCard) {
     <div class="panel-h">
       ${out.main.length + (admiralCard ? 1 : 0)}/${fmtSpec((payload && payload.f) || (admiralCard ? 'commander' : 'standard')).min}
       Mana Curve
-      <span style="text-transform:none;color:var(--brass);font-weight:700;float:right;"
+      <span style="text-transform:none;color:var(--ink-text);font-weight:700;float:right;"
         >avg mv ${avg}</span
       >
     </div>

@@ -247,7 +247,8 @@ function checkConstructedLegality(d) {
 }
 
 function checkDeckLegality(d) {
-  return deckIsConstructed(d) ? checkConstructedLegality(d) : checkCommanderLegality(d);
+  const issues = deckIsConstructed(d) ? checkConstructedLegality(d) : checkCommanderLegality(d);
+  return issues.concat(checkCompanionLegality(d));
 }
 
 /* ---- pricing ------------------------------------------------------------

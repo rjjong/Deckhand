@@ -25,7 +25,7 @@
 
 .deckpick h4 {
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 14px;
   margin: 0 0 4px;
   letter-spacing: 0.5px;
@@ -60,7 +60,7 @@
 }
 
 .dp-row:hover {
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 .dp-row .dp-meta {
@@ -97,13 +97,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
   border: 2px solid var(--line);
   border-radius: 20px;
   padding: 6px 8px 6px 14px;
   margin-bottom: 10px;
   font-size: 13px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-weight: 600;
 }
 
@@ -118,7 +118,7 @@
 .pin-pill button {
   background: none;
   border: none;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 16px;
   cursor: pointer;
   padding: 2px 6px;
@@ -152,7 +152,7 @@
 .cr-title {
   font-family: 'Cinzel', serif;
   font-size: 17px;
-  color: var(--brass);
+  color: var(--ink-text);
   letter-spacing: 0.04em;
 }
 
@@ -366,9 +366,9 @@ html:has(#crOverlay) {
   height: 52px;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--brass);
+  border: 2px solid var(--scheme-accent);
   border-radius: 50%;
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .cj-hero .cj-ico svg {
@@ -468,7 +468,7 @@ html:has(#crOverlay) {
 .cja {
   margin: 8px 8px 4px;
   padding: 12px 14px;
-  border: 2px solid var(--brass);
+  border: 2px solid var(--scheme-accent);
   border-radius: 12px;
   background: var(--ink-2);
 }
@@ -542,7 +542,7 @@ html:has(#crOverlay) {
   flex: none;
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
-  color: var(--brass);
+  color: var(--ink-text);
   min-width: 52px;
   padding-top: 2px;
 }
@@ -566,7 +566,7 @@ html:has(#crOverlay) {
   background: none;
   border: none;
   padding: 0;
-  color: var(--brass);
+  color: var(--ink-text);
   text-decoration: underline;
   cursor: pointer;
   font: inherit;
@@ -688,7 +688,7 @@ html:has(#crOverlay) {
 }
 
 .cs-cardgrid .cselect-opt.sel {
-  outline: 2.5px solid var(--brass);
+  outline: 2.5px solid var(--scheme-accent);
   background: none;
 }
 
@@ -816,7 +816,7 @@ html:has(#crOverlay) {
 }
 
 .cs-artgrid .cselect-opt.art-tile.sel {
-  outline: 2.5px solid var(--brass);
+  outline: 2.5px solid var(--scheme-accent);
   outline-offset: -2px;
   background: var(--ink-deep);
   color: var(--main-text);

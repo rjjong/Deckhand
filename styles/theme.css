@@ -590,28 +590,54 @@ html {
 }
 /* plain flat gold: page names and gold-faced buttons only */
 
-/* Headings/icons wear the OTHER theme color than their surroundings:
-   the side tint on the main ink, the main dark on side panels. */
+/* Scheme highlights are separate from gold icons and action buttons. Keep
+   these at the root so panel-specific brass overrides cannot recolor them.
+   Each secondary color has a vivid rim for dark pages and a deeper rim for
+   light pages (including white-main guilds in dark mode). */
+html {
+  --scheme-accent-light: #ff3030;
+  --scheme-accent-dark: #cb1717;
+  --scheme-accent: var(--scheme-accent-light);
+  --scheme-glow: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
+}
 
-/* ── THE INK LAW ────────────────────────────────────────────────────────
-   Seven colours exist per guild and no more. Ink is always a variant of
-   MAIN; WHICH variant is decided by the lightness of the surface under it,
-   so a dark tone can never land on a dark tone -- the surface itself makes
-   the choice. Sub's variants dress the surfaces; main's variants carry the
-   ink; gold is for headings.
-   A hierarchy of three needs no eighth colour: the quieter levels are the
-   SAME ink at less than full strength, mixed toward its own ground.
-   The page has room for three levels. A sub plate is a mid tone with less
-   headroom in both directions, so it carries TWO and lets size do the rest
-   -- measured, not guessed: a third level there cannot clear 4.5:1. */
+html[data-side='W'] {
+  --scheme-accent-light: #ede3c5;
+  --scheme-accent-dark: #756a4c;
+}
 
-/* An ACCENT is a PAIR of two of the seven, and they always sit opposite.
-   On the page the fill is the darker SUB and the ink the lighter one; on a
-   panel both flip. Naming both halves is what keeps them from colliding. */
+html[data-side='U'] {
+  --scheme-accent-light: #289fe6;
+  --scheme-accent-dark: #245f8d;
+}
+
+html[data-side='B'] {
+  --scheme-accent-light: #bbb6b2;
+  --scheme-accent-dark: #4a4441;
+}
+
+html[data-side='R'] {
+  --scheme-accent-light: #ff3030;
+  --scheme-accent-dark: #cb1717;
+}
+
+html[data-side='G'] {
+  --scheme-accent-light: #2ab969;
+  --scheme-accent-dark: #246d47;
+}
+
+html[data-main='W'],
+html[data-theme='light'] {
+  --scheme-accent: var(--scheme-accent-dark);
+}
+
+/* Text roles are resolved to neutral white, black and gray by
+   overrides/text.css. Surface aliases below keep labels paired with their
+   own page or panel. Solid accent buttons also need an opposite ink color. */
 
 html {
   --acc-fill: var(--panel-brass-dim);
-  --on-acc: var(--panel-brass);
+  --on-acc: #fff;
 }
 
 html {
@@ -727,7 +753,7 @@ html[data-main='W'] {
   --line: var(--panel-line);
   --head-ink: var(--plate-ink);
   --acc-fill: var(--panel-brass);
-  --on-acc: var(--panel-brass-dim);
+  --on-acc: #111;
 }
 
 .app > main > .adv-toggle,
@@ -760,9 +786,7 @@ html[data-main='W'] {
   color: var(--ink-text);
 }
 
-/* Gold, thicker: every Cinzel heading and gold label gets a hairline stroke
-   of its own colour (the loaded weights top out at 700), and gold rims are
-   1.5px instead of 1px. */
+/* Shared heading typography uses plain surface-appropriate text. */
 
 .tb-titles .t1,
 .brand-txt,
@@ -835,16 +859,12 @@ html[data-main='W'] {
 .deck-tile .dt-bracket {
   -webkit-text-stroke: 0;
   paint-order: stroke fill;
-  background: linear-gradient(var(--head-ink), var(--head-ink));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  background: none;
+  color: var(--ink-text);
+  -webkit-text-fill-color: currentColor;
 }
 
-/* Gold text that sits on its OWN background (buttons, chips, tiles) cannot
-   take the clipped gradient without erasing that background — it gets the
-   metal read from an embossed shadow pair instead. Both lists are generated
-   from every color:var(--brass) rule in this sheet. */
+/* Controls keep clear, unembossed text over their own backgrounds. */
 
 .icon-btn:hover,
 .banner-tab:hover,
@@ -881,13 +901,10 @@ html[data-main='W'] {
 .inspire-cta,
 .undo-btn:hover,
 .hist-more {
-  text-shadow:
-    0 1px 0 rgba(90, 55, 10, 0.55),
-    0 -0.5px 0 rgba(255, 244, 205, 0.45);
+  text-shadow: none;
 }
 
-/* On the cream (white-main) guilds the metallic sheen has nothing to shine
-   against — those pages keep solid dark gold. */
+/* White-main pages keep solid text on their light surfaces. */
 
 html[data-main='W'] .tb-titles .t1,
 html[data-main='W'] .brand-txt,
@@ -959,10 +976,10 @@ html[data-main='W'] .life-panel h4,
 html[data-main='W'] .folder-name,
 html[data-main='W'] .deck-tile .dt-bracket {
   background: none;
-  -webkit-text-fill-color: var(--head-ink);
+  -webkit-text-fill-color: currentColor;
   -webkit-text-stroke: 0;
 }
-/* light ink: headings wear the side dark accent -- the other theme color */
+/* Light surfaces retain their own foreground color. */
 
 html[data-mode='commander'][data-theme='light'] {
   --ink: #fbf3f1;

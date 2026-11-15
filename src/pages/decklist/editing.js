@@ -62,7 +62,7 @@ function leaderZoneHtml(d) {
   if (deckIsConstructed(d)) {
     const side = ensureMaybeboard(d).length;
     return /* HTML */ `<div class="dl-adm-empty dl-fmt-seat">
-      <span style="color:var(--brass);">${cardsSvg(30)}</span><br /><b
+      <span style="color:var(--ink-text);">${cardsSvg(30)}</span><br /><b
         >${fmtLabelOf(deckFormat(d))}</b
       ><br />${(d.cards || []).length}/60 · ${trS('Sideboard')} ${side}/15
     </div>`;
@@ -226,6 +226,16 @@ function openPartnerSearch(d, onDone, opts) {
 
 function wireDecklistInteractions(d, root = document) {
   root
+    .querySelector('#deckCompanionAdd')
+    ?.addEventListener('click', () =>
+      openAppointSearch(d, (card) => setDeckCompanion(d, card), { companion: true }),
+    );
+  root.querySelector('#deckCompanionRemove')?.addEventListener('click', () => {
+    delete d.companion;
+    scheduleSave(d);
+    render();
+  });
+  root
     .querySelector('#dlEmptyAdd')
     ?.addEventListener('click', (event) => openDeckAddMenu(d, event));
   root.querySelector('#pairAddBtn')?.addEventListener('click', (e) => {
@@ -382,6 +392,11 @@ function refreshCapDeckCount(d) {
   if (state.screen !== 'decklist') return;
   const deck = d?.id === state.activeDeckId ? d : getDeck(state.activeDeckId);
   if (!deck) return;
+  const sideCount = document.getElementById('deckMaybeboardCount');
+  if (sideCount)
+    sideCount.textContent = String(
+      ensureMaybeboard(deck).filter((card) => card !== deckCompanion(deck)).length,
+    );
   const value = document.getElementById('deckCardCountValue');
   if (value) value.textContent = deckSummaryCount(deck);
   const issues = checkDeckLegality(deck);
@@ -400,7 +415,7 @@ function refreshCapDeckCount(d) {
 
 function wireMeterRow(d) {
   document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {
-    openDeckSortMenu(event.currentTarget, d);
+    openDeckCardSortMenu(event.currentTarget, d);
   });
   const input = document.getElementById('dockSearchInput');
   input?.addEventListener('input', () => {

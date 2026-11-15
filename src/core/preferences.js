@@ -11,6 +11,20 @@ function normalizeScannerSettings(value = {}) {
     scannerCornerThreshold: number('scannerCornerThreshold', 0.02, 0, 1),
     scannerIntervalMs: Math.round(number('scannerIntervalMs', 200, 100, 10000)),
     scannerShowFramerate: value?.scannerShowFramerate === true,
+    scannerLocalMatching: value?.scannerLocalMatching === true,
+    scannerExcludeTheList: value?.scannerExcludeTheList !== false,
+    scannerExcludePromoSets: value?.scannerExcludePromoSets !== false,
+    scannerExcludedSets: Array.isArray(value?.scannerExcludedSets)
+      ? [
+          ...new Set(
+            value.scannerExcludedSets
+              .filter((code) => typeof code === 'string' && /^[a-z0-9]{2,12}$/i.test(code))
+              .map((code) => code.toLowerCase()),
+          ),
+        ]
+          .sort()
+          .slice(0, 1000)
+      : [],
   };
 }
 

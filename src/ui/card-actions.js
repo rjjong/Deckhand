@@ -146,7 +146,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
         : loc === 'maybe'
           ? d.maybeboard[idx]
           : d.cards[idx];
-  const inPlaying = loc !== 'maybe' || deckIsConstructed(d);
+  const inPlaying = loc !== 'maybe' || deckIsConstructed(d) || d.companion === card.name;
   el._playingDeckCopy = inPlaying ? deckCopy : null;
   const _reco = `<button class="ghost-btn" id="csReco" style="width:100%;"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
@@ -165,7 +165,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     actions.push(_coll, _sim);
     if (!d.partner && pairAbility(card)) {
       actions.push(
-        `<button class="ghost-btn" id="csAddPartner" style="width:100%;color:var(--brass);border-color:var(--brass);">＋ Add second ${fmtName(d)} (${escapeHtml(pairAbility(card).label)})</button>`,
+        `<button class="ghost-btn" id="csAddPartner" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);">＋ Add second ${fmtName(d)} (${escapeHtml(pairAbility(card).label)})</button>`,
         _shr,
       );
       actions.push(_prt, _pairTC);
@@ -190,7 +190,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     if (admiralEligible) {
       actions.push(
         _move,
-        `<button class="ghost-btn" id="csMakeCommander" style="width:100%;color:var(--brass);border-color:var(--brass);">${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(14)} Set as ${fmtName(d)}</button>`,
+        `<button class="ghost-btn" id="csMakeCommander" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);">${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(14)} Set as ${fmtName(d)}</button>`,
       );
       actions.push(_prt, _trio);
     } else {

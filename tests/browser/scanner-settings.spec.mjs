@@ -47,6 +47,8 @@ test('scanner preferences save, survive reload and keep other app preferences', 
     await page.locator('#' + id).press('Tab');
   }
   await page.locator('#scannerShowFramerate').check();
+  await page.locator('#scannerLocalMatching').check();
+  await expect(page.locator('#scannerSettingsBody')).toContainText('latest recognition catalog');
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem(LS_PREFIX + 'settings:app'))),
   ).toEqual({
@@ -59,6 +61,10 @@ test('scanner preferences save, survive reload and keep other app preferences', 
     scannerCornerThreshold: 0.08,
     scannerIntervalMs: 1000,
     scannerShowFramerate: true,
+    scannerLocalMatching: true,
+    scannerExcludeTheList: true,
+    scannerExcludePromoSets: true,
+    scannerExcludedSets: [],
   });
   await page.reload();
   await expect(page.locator('#brandTitle')).toHaveText('COLLECTION');
@@ -69,6 +75,7 @@ test('scanner preferences save, survive reload and keep other app preferences', 
   await expect(page.locator('#scannerCornerThreshold')).toHaveValue('0.08');
   await expect(page.locator('#scannerIntervalMs')).toHaveValue('1000');
   await expect(page.locator('#scannerShowFramerate')).toBeChecked();
+  await expect(page.locator('#scannerLocalMatching')).toBeChecked();
   await page.locator('#scannerSettingsBody').scrollIntoViewIfNeeded();
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/scanner-settings-${info.project.name}.png` });
@@ -149,7 +156,10 @@ test('session filtering preserves different printings and signals ready cards wi
     document.body.append(root);
     window.pendingCards = {};
     window.scanHaptics = [];
-    navigator.vibrate = pattern => { scanHaptics.push(pattern); return true; };
+    navigator.vibrate = (pattern) => {
+      scanHaptics.push(pattern);
+      return true;
+    };
     scannerResolveCard = (result) =>
       new Promise((resolve) => {
         pendingCards[result.cardId] = resolve;
@@ -167,12 +177,26 @@ test('session filtering preserves different printings and signals ready cards wi
   });
   await expect.poll(() => page.evaluate(() => Object.keys(pendingCards).length)).toBe(3);
   await page.evaluate(() => {
-    pendingCards['other-printing']({ id: 'other-printing', name: 'Sol Ring', set: 'm3c', collector_number: '300', illustration_id: 'art-b' });
+    pendingCards['other-printing']({
+      id: 'other-printing',
+      name: 'Sol Ring',
+      set: 'm3c',
+      collector_number: '300',
+      illustration_id: 'art-b',
+    });
     pendingCards.opt({ name: 'Opt' });
   });
   await expect(page.locator('#testScannerLog [data-state="ready"]')).toHaveCount(2);
   expect(await page.evaluate(() => scanHaptics)).toEqual([70, 70]);
-  await page.evaluate(() => pendingCards['first-printing']({ id: 'first-printing', name: 'Sol Ring', set: 'c21', collector_number: '121', illustration_id: 'art-a' }));
+  await page.evaluate(() =>
+    pendingCards['first-printing']({
+      id: 'first-printing',
+      name: 'Sol Ring',
+      set: 'c21',
+      collector_number: '121',
+      illustration_id: 'art-a',
+    }),
+  );
   const visibleNames = page.locator(
     '#testScannerLog .scanner-detection:not([hidden]) .scanner-detection-name',
   );
@@ -191,4 +215,41 @@ test('session filtering preserves different printings and signals ready cards wi
   await expect(visibleNames).toHaveText(['Opt', 'Sol Ring', 'Sol Ring']);
   await expect(page.locator('#testScannerLog #scannerLogCount')).toHaveText('3 cards');
   expect(await page.evaluate(() => scanHaptics)).toEqual([70, 70, 70]);
+});
+
+test('set exclusions default on, support searching by name/code and persist per-set choices', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    state.setsResolved = true;
+    state.allSetsRaw = [
+      { code: 'm20', name: 'Core Set 2020' },
+      { code: 'pm20', name: 'Core Set 2020 Promos' },
+      { code: 'plst', name: 'The List' },
+    ];
+  });
+  await openSettings(page);
+  await expect(page.locator('#scannerExcludeTheList')).toBeChecked();
+  await expect(page.locator('#scannerExcludePromoSets')).toBeChecked();
+  await page.locator('#scannerSetSearch').fill('Core Set 2020');
+  await expect(page.locator('#scannerSetResults input')).toHaveCount(2);
+  await page.locator('[data-exclude-set="m20"]').check();
+  await expect(page.locator('[data-remove-set="m20"]')).toContainText('Core Set 2020');
+  await page.locator('#scannerExcludeTheList').uncheck();
+  await page.locator('#scannerExcludePromoSets').uncheck();
+  await page.reload();
+  await openSettings(page);
+  await expect(page.locator('#scannerExcludeTheList')).not.toBeChecked();
+  await expect(page.locator('#scannerExcludePromoSets')).not.toBeChecked();
+  await expect(page.locator('[data-remove-set="m20"]')).toBeVisible();
+  await page.locator('#scannerSetSearch').fill('uds');
+  await page.locator('#scannerSetAdd').click();
+  expect(await page.evaluate(() => state.scannerExcludedSets)).toEqual(['m20', 'uds']);
+  await page.locator('[data-remove-set="m20"]').click();
+  expect(await page.evaluate(() => state.scannerExcludedSets)).toEqual(['uds']);
+  expect(
+    await page
+      .locator('#scannerSettingsBody')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
 });

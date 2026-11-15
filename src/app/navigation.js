@@ -296,6 +296,7 @@ function _promoteDeferredOverlay() {
 function closeTopOverlay() {
   if (!state.overlayStack.length) return;
   const top = state.overlayStack[state.overlayStack.length - 1];
+  if (top.beforeClose && !top.beforeClose()) return;
   if (!top.pushed) {
     // No history entry exists for this overlay — close it directly.
     state.overlayStack.pop();
@@ -418,7 +419,7 @@ function render() {
       root.innerHTML = /* HTML */ `<div
         style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;background:var(--ink);color:var(--ink-text);"
       >
-        <div style="font-family:'Cinzel',serif;font-size:19px;color:var(--brass);">
+        <div style="font-family:'Cinzel',serif;font-size:19px;color:var(--ink-text);">
           Something broke while drawing this screen
         </div>
         <div style="font-size:14px;opacity:.8;">

@@ -178,7 +178,7 @@ html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile:has(.br-info) .librar
 }
 
 html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile.active-marker {
-  border-color: #ffdc6a;
+  border-color: var(--scheme-accent);
 }
 
 html .deck-grid.as-list .library-tile {
@@ -328,7 +328,7 @@ html .library-cover-dialog .cover-opt {
 }
 
 html .library-cover-dialog .cover-opt.on {
-  border-color: var(--gold);
+  border-color: var(--scheme-accent);
 }
 
 html .library-cover-dialog .cover-opt img {

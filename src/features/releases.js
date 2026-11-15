@@ -5,10 +5,7 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Card-type counts move into deck Stats, where tapping a type filters the deck list',
-    'Deck actions group management, history and notes, and sharing, with Bulk edit removed from the menu',
-    'Proxy changes in deck card details update ownership without rebuilding the page or losing its scroll position',
-    'Collection Value shows rising card prices in green in both light and dark themes',
+    'Open Maybeboard or Sideboard directly from the deck toolbar or deck actions menu, including when it is empty',
   ],
 };
 
@@ -19,6 +16,146 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.1.24',
+    d: '2026-11-15',
+    en: [
+      'Companions can be selected even when illegal for the deck; issues appear in the deck validity text instead of blocking selection',
+    ],
+  },
+  {
+    v: '2.1.23',
+    d: '2026-11-15',
+    en: [
+      'Scanner set filters exclude The List and promo sets by default, with additional set exclusions in scanner settings for local and server matching',
+      'Deck scan review includes a Proxy option; cards added to decks are removed from scan history',
+      'Selected companions are checked against their deckbuilding restrictions, including commanders',
+    ],
+  },
+  {
+    v: '2.1.22',
+    d: '2026-11-15',
+    en: [
+      'Scan review shows the captured card beside its Scryfall image and updates the reference when a different printing is selected',
+      'Deck scan review supports printing, condition, foil and quantity before adding cards to a deck',
+      'Scan debugging shows match scores alongside timing information; wide layouts hide the redundant history button',
+    ],
+  },
+  {
+    v: '2.1.21',
+    d: '2026-11-15',
+    en: [
+      'Desktop deck categories share compact columns, with shorter categories placed beneath one another',
+      'Scan history shows the camera capture beside its Scryfall reference image',
+      'Wide scanner layouts keep history beside the live camera and navigation along the bottom',
+    ],
+  },
+  {
+    v: '2.1.20',
+    d: '2026-11-15',
+    en: [
+      'Deck sorting defaults to modification date, newest first, with price options above creation date',
+      'Swipe up from the scanner camera to history; pull down from the top of history to return to the camera',
+      'Changing scanner settings through Experimental reloads the page and reopens the scanner, with confirmation before clearing a nonempty scan list',
+    ],
+  },
+  {
+    v: '2.1.19',
+    d: '2026-11-15',
+    en: [
+      'The deck overview sorts by name, creation date, modification date and price in either direction, using its own menu instead of card-sorting options',
+    ],
+  },
+  {
+    v: '2.1.18',
+    d: '2026-11-15',
+    en: [
+      'Desktop stacks start beneath their category headings and keep their uncovered bottom card fully visible, including while hovering another card',
+    ],
+  },
+  {
+    v: '2.1.17',
+    d: '2026-11-15',
+    en: [
+      'Desktop deck stacks reveal cards on mouse hover instead of scrolling; mobile keeps its scroll-based reveal',
+    ],
+  },
+  {
+    v: '2.1.16',
+    d: '2026-11-15',
+    en: [
+      'Active navigation icons use the selected scheme’s secondary color, matching the tab highlights',
+    ],
+  },
+  {
+    v: '2.1.15',
+    d: '2026-11-15',
+    en: [
+      'The live camera fills the scanner workspace, with floating scan-history and flashlight controls',
+      'Swipe down for scan history; successful scans vibrate and briefly show the card and its Scryfall thumbnail',
+      'Camera capture requests the highest resolution exposed by the browser and supports tap focus, while analysis stays downsampled',
+      'Optional local matching downloads and caches the latest recognition catalog on the device',
+    ],
+  },
+  {
+    v: '2.1.14',
+    d: '2026-11-14',
+    en: [
+      'Leaving a nonempty scanner list asks for confirmation, including when using the phone Back action',
+      'Decks can add, change and remove a companion in a dedicated section outside the main-deck count',
+      'Favorites appear as identical links above the format groups, sharing the original deck and its changes',
+    ],
+  },
+  {
+    v: '2.1.13',
+    d: '2026-11-14',
+    en: [
+      'The scanner Add to deck dialog keeps Use proxies compact and aligned instead of stretching it like a text field',
+      'Collection scans ask for a binder, deck or Unsorted destination, with a new-binder option and a session-only remembered choice',
+      'Scans sent to a deck use owned copies, add missing copies and appear in Playing',
+    ],
+  },
+  {
+    v: '2.1.12',
+    d: '2026-11-13',
+    en: [
+      'Scheme highlights use stronger colors, including a vivid red for Rakdos instead of pale coral',
+      'Normal text uses white or black to suit its surface, with neutral gray for secondary text',
+    ],
+  },
+  {
+    v: '2.1.11',
+    d: '2026-11-13',
+    en: [
+      'Partner commanders keep collection markers on their own card, with the first marker visible above the overlap',
+    ],
+  },
+  {
+    v: '2.1.10',
+    d: '2026-11-13',
+    en: [
+      'Tap Experimental in the live scanner to open its settings without leaving the camera or losing the scan log',
+    ],
+  },
+  {
+    v: '2.1.9',
+    d: '2026-11-13',
+    en: [
+      'Selection borders, focus rings and active-tab indicators follow the secondary color of the selected scheme',
+      'Scroll-limit feedback uses the same scheme color, with readable shades for light and dark pages',
+      'Gold icons and action buttons keep their familiar appearance',
+    ],
+  },
+  {
+    v: '2.1.8',
+    d: '2026-11-12',
+    en: [
+      'Card-type counts move into deck Stats, where tapping a type filters the deck list',
+      'Deck actions group management, history and notes, and sharing, with Bulk edit removed from the menu',
+      'Proxy changes in deck card details update ownership without rebuilding the page or losing its scroll position',
+      'Collection Value shows rising card prices in green in both light and dark themes',
+    ],
+  },
   {
     v: '2.1.7',
     d: '2026-11-12',

@@ -34,7 +34,7 @@
 .tp-val {
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-weight: 600;
   flex: 0 0 auto;
 }
@@ -65,7 +65,7 @@
 }
 
 .legality.warn {
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
   border-color: var(--line);
 }
 
@@ -82,7 +82,7 @@
 }
 
 .legality.warn .lg-head {
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .lg-icon {
@@ -132,7 +132,7 @@
 
 .lg-item.warn .lg-label::before {
   content: '⚠ ';
-  color: var(--brass);
+  color: var(--ink-text);
   font-weight: 700;
 }
 
@@ -165,7 +165,7 @@
   font-family: 'Cinzel', serif;
   font-size: 17px;
   font-weight: 700;
-  color: var(--brass);
+  color: var(--ink-text);
 }
 
 .cp-sub {
@@ -415,7 +415,7 @@
 .detail-h {
   order: 99;
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 12.5px;
   text-transform: uppercase;
   letter-spacing: 0.7px;
@@ -447,7 +447,7 @@
 .oracle-cost {
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
-  color: var(--brass);
+  color: var(--ink-text);
   flex: 0 0 auto;
 }
 
@@ -515,7 +515,7 @@
 }
 
 .tag-chip.tag-scry {
-  border: 2px solid var(--gold);
+  border: 2px solid var(--scheme-accent);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
@@ -527,9 +527,9 @@ span.tag-chip.tag-scry:not(:has(button)) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: var(--brass-glow);
+  background: var(--scheme-glow);
   border: 2px solid var(--line);
-  color: var(--brass);
+  color: var(--ink-text);
   border-radius: 14px;
   padding: 4px 6px 4px 10px;
   font-size: 12.5px;
@@ -539,7 +539,7 @@ span.tag-chip.tag-scry:not(:has(button)) {
 .tag-chip button {
   background: none;
   border: none;
-  color: var(--brass);
+  color: var(--ink-text);
   cursor: pointer;
   font-size: 15px;
   line-height: 1;
@@ -575,7 +575,7 @@ span.tag-chip.tag-scry:not(:has(button)) {
 
 .tag-add-row input:focus {
   outline: none;
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 .info-i {
@@ -651,7 +651,7 @@ span.tag-chip.tag-scry:not(:has(button)) {
   width: 100%;
   background: none;
   border: none;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 13px;
   padding: 7px 0 0;
   cursor: pointer;
@@ -711,7 +711,7 @@ span.tag-chip.tag-scry:not(:has(button)) {
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--ink-text);
   pointer-events: none;
   border-bottom: 1.5px solid var(--pop-line);
 }
@@ -770,7 +770,7 @@ span.tag-chip.tag-scry:not(:has(button)) {
 
 .tag-drop-search input:focus {
   outline: none;
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
 }
 
 .tag-drop-none {
@@ -791,8 +791,8 @@ html .tag-drop .tag-drop-list > .tag-drop-h {
   background: linear-gradient(var(--gold), var(--gold)) !important;
   -webkit-background-clip: border-box !important;
   background-clip: border-box !important;
-  color: #241a04 !important;
-  -webkit-text-fill-color: #241a04 !important;
+  color: #111 !important;
+  -webkit-text-fill-color: #111 !important;
   text-shadow: none !important;
   font-weight: 800;
   font-size: 11.5px;
@@ -803,8 +803,8 @@ html .tag-drop .tag-drop-list > .tag-drop-h {
 html .tag-drop .tag-drop-list > .tag-drop-h * {
   font-weight: 800;
   font-size: 11px;
-  color: #241a04 !important;
-  -webkit-text-fill-color: #241a04 !important;
+  color: #111 !important;
+  -webkit-text-fill-color: #111 !important;
   background: none !important;
   text-shadow: none !important;
 }
@@ -858,8 +858,8 @@ html .tag-drop .tag-drop-list > .tag-drop-h b {
 }
 
 .tag-drop button:active {
-  background: var(--brass-glow);
-  color: var(--brass);
+  background: var(--scheme-glow);
+  color: var(--ink-text);
 }
 
 .tag-suggest {
@@ -882,6 +882,6 @@ html .tag-drop .tag-drop-list > .tag-drop-h b {
 
 .tag-sugg:hover {
   border-style: solid;
-  border-color: var(--brass);
-  color: var(--brass);
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
 }

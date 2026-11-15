@@ -1,3 +1,4 @@
+import { scannerAllowedRows } from './set-filters.mjs?v=__DECKHAND_BUILD__';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Vendored CollectorVision worker; provenance and local changes are in UPSTREAM.json.
 // scanner.worker.mjs
@@ -590,10 +591,16 @@ class WorkerRuntime {
     }
     this.inputNames.embedder = this.embedder.inputNames[0];
 
-    // Models remain warm on the device; the reference catalog lives on Deckhand.
-    // Warming inference is useful even while offline or the server is updating.
+    // Models remain warm on the device. Server matching is the default;
+    // optional local matching keeps a verified catalog in IndexedDB.
     onStage?.("catalog", 0, 0, 0, false);
-    await this.refreshCatalogStatus();
+    if (this.catalogMode === 'local-v2') {
+      const { loadLocalScannerCatalog } = await import('./local-catalog.mjs?v=__DECKHAND_BUILD__');
+      this.localCatalog = await loadLocalScannerCatalog(this.manifest.model_hashes.milo,
+        (ratio, loaded, total) => onStage?.('catalog', ratio, loaded, total, false));
+      this.catalogRows = this.catalogTotalRows = this.localCatalog.rows;
+      this.catalogVersion = this.localCatalog.version;
+    } else await this.refreshCatalogStatus();
     onStage?.("catalog", 1, 0, 0, false);
     void clearObsoleteCatalogCache();
   }
@@ -775,6 +782,12 @@ class WorkerRuntime {
   }
 
   async search(query) {
+    if (this.localCatalog) {
+      const [match] = this.localCatalog.searchRecords(query, 1, scannerAllowedRows(this.localCatalog, this.setFilters));
+      if (!match) return { score: 0, cardId: null, cardName: '', secondaryId: null };
+      return { score: match.score, cardId: match.card_id, cardName: match.name,
+        secondaryId: match.identifiers.scryfall_oracle ?? null, secondaryIdField: 'scryfallOracleId' };
+    }
     const unavailable = 'Card lookup needs a connection to Deckhand. Reconnecting…';
     if (this.lookupRetryAt > Date.now())
       throw Object.assign(new Error(this.lookupError || unavailable), { recoverable: true });
@@ -783,7 +796,7 @@ class WorkerRuntime {
       const response = await fetch('/api/scanner/lookup', {
         method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store',
         signal: AbortSignal.any([this.lookupController.signal, AbortSignal.timeout(7000)]),
-        body: JSON.stringify({ model: this.manifest.model_hashes.milo, embedding: Array.from(query) }),
+        body: JSON.stringify({ model: this.manifest.model_hashes.milo, embedding: Array.from(query), filters: this.setFilters }),
       });
       if (!response.ok) {
         const message = response.status === 429 ? 'Card lookup is busy. Retrying…'
@@ -1023,6 +1036,8 @@ self.onmessage = async ({ data }) => {
         data.minCornerConfidence,
       );
       runtime.detectorOnly = data.detectorOnly === true;
+      runtime.setFilters = data.setFilters;
+      runtime.catalogMode = data.catalogMode === 'local-v2' ? 'local-v2' : 'server-v2';
       await runtime.load((stage, ratio, loaded, total, cached) => {
         self.postMessage({ type: "progress", stage, ratio, loaded, total, cached });
       });

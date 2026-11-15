@@ -88,19 +88,22 @@ export class BrowserCatalogV2 {
     return this.searchRecords(query, topK).map(({ score, card_id }) => [score, card_id]);
   }
 
-  searchRecords(query, topK = 5) {
+  searchRecords(query, topK = 5, allowedRows = null) {
     if (!(query instanceof Float32Array) || query.length !== this.dimension) {
       throw new TypeError(`query must be Float32Array(${this.dimension})`);
     }
     if (!Number.isInteger(topK) || topK <= 0) {
       throw new RangeError("topK must be a positive integer");
     }
+    if (allowedRows && (!(allowedRows instanceof Uint8Array) || allowedRows.length !== this.rows))
+      throw new TypeError("allowedRows must contain one byte per catalog row");
     const resultCount = Math.min(topK, this.records.length);
     const bestScores = new Float64Array(resultCount);
     bestScores.fill(-Infinity);
     const bestIndexes = new Int32Array(resultCount);
     bestIndexes.fill(-1);
     for (let row = 0; row < this.records.length; row += 1) {
+      if (allowedRows && !allowedRows[row]) continue;
       let score = 0;
       const offset = row * this.dimension;
       for (let column = 0; column < this.dimension; column += 1) {
@@ -116,10 +119,9 @@ export class BrowserCatalogV2 {
       bestScores[position] = score;
       bestIndexes[position] = row;
     }
-    return Array.from(
-      { length: resultCount },
-      (_, index) => this.recordForIndex(bestIndexes[index], bestScores[index]),
-    );
+    return Array.from(bestIndexes, (row, index) =>
+      row < 0 ? null : this.recordForIndex(row, bestScores[index]),
+    ).filter(Boolean);
   }
 
   recordForIndex(index, score = undefined) {

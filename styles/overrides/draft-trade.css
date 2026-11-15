@@ -96,9 +96,9 @@ html .tools-page .panel-h {
 }
 
 .draft-main .dr-steps button.on {
-  color: var(--gold);
-  border-color: var(--gold);
-  background: var(--brass-glow);
+  color: var(--ink-text);
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
   font-weight: 700;
 }
 
@@ -109,7 +109,7 @@ html .tools-page .panel-h {
 }
 
 .draft-main .dr-steps button:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
@@ -190,7 +190,7 @@ html[data-main='U'][data-side='B']
 
 .trade-page .trade-total {
   flex: none;
-  color: var(--gold);
+  color: var(--ink-text);
   font:
     600 16px/1.2 'JetBrains Mono',
     monospace;
@@ -269,11 +269,11 @@ html[data-main='U'][data-side='B']
 }
 
 .trade-page .tr-market:hover {
-  border-color: var(--accent-ink);
+  border-color: var(--scheme-accent);
 }
 
 .trade-page .tr-market:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
@@ -339,11 +339,11 @@ html .trade-page .trade-toolbar {
   width: 20px;
   height: 20px;
   flex: none;
-  color: var(--accent-ink);
+  color: var(--ink-text);
 }
 
 .trade-page .trade-confirm:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
@@ -361,7 +361,7 @@ html .trade-page .trade-verdict {
 }
 
 html .trade-page .trade-verdict .tr-eur {
-  color: var(--gold);
+  color: var(--ink-text);
   white-space: nowrap;
 }
 

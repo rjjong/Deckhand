@@ -103,3 +103,56 @@ test('a commander-only new deck is saved even when all scans match a command slo
   assert.equal(saves.length, 1);
   assert.equal(deck.admiral, commander);
 });
+
+test('reviewed deck copies keep selected printing, foil and condition in new owned copies', async () => {
+  const { context } = await setup();
+  const deck = { id: 'deck', format: 'modern', cards: [], maybeboard: [] };
+  context.state.decksIndex = [deck];
+  const printing = {
+    id: 'chosen-print',
+    name: 'Reviewed card',
+    set: 'tst',
+    collector_number: '42',
+    _foilPick: true,
+    prices: { eur: '2', eur_foil: '7' },
+  };
+  context.scannerAddScansToDeck(deck, [printing, printing], new Set(), { cond: 'EX' });
+  assert.deepEqual(
+    deck.cards.map((c) => ({ id: c.id, foil: c._foilPick })),
+    [
+      { id: 'chosen-print', foil: true },
+      { id: 'chosen-print', foil: true },
+    ],
+  );
+  assert.deepEqual(
+    Array.from(context.state.collection.items, (c) => ({
+      set: c.set,
+      cn: c.cn,
+      foil: c.foil,
+      cond: c.cond,
+      qty: c.qty,
+    })),
+    [{ set: 'tst', cn: '42', foil: true, cond: 'EX', qty: 2 }],
+  );
+});
+
+test('a reviewed proxy commander becomes owned using its newly selected printing and condition', async () => {
+  const { context } = await setup();
+  const leader = { id: 'old-print', name: 'Commander', proxy: true };
+  const deck = { id: 'deck', cards: [], admiral: leader };
+  context.state.decksIndex = [deck];
+  const result = context.scannerAddScansToDeck(
+    deck,
+    [{ id: 'new-print', name: 'Commander', set: 'new', collector_number: '9', _foilPick: true }],
+    new Set(),
+    { cond: 'GD' },
+  );
+  assert.equal(result.matched, 1);
+  assert.equal(deck.admiral, leader);
+  assert.equal(leader.id, 'new-print');
+  assert.equal(leader._foilPick, true);
+  assert.equal(leader.proxy, false);
+  assert.equal(context.state.collection.items[0].set, 'new');
+  assert.equal(context.state.collection.items[0].cond, 'GD');
+  assert.equal(context.state.collection.items[0].foil, true);
+});

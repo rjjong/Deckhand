@@ -34,7 +34,7 @@ self.addEventListener('message', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('deckhand-') && k !== VERSION && k !== ASSETS && k !== SCANNER_ASSETS).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('deckhand-') && k !== VERSION && k !== ASSETS && k !== SCANNER_ASSETS && k !== 'deckhand-local-scanner-feed-v1').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -53,12 +53,14 @@ self.addEventListener('fetch', (e) => {
   // copy of roughly 11 MB that nothing ever read back.
   if (/\.(jsonl|tsv)\.gz$/.test(url.pathname)) return;
 
-  // Models already live in IndexedDB; the catalog stays on the server. Cache their manifest and the
-  // ONNX runtime here so restarting the app does not download WASM again.
+  // Models and optional local catalog snapshots live in IndexedDB. Cache their
+  // loaders and the ONNX runtime so restarting does not download WASM again.
   const scannerBase = '/assets/scanner/collectorvision/';
   if (url.origin === location.origin &&
       (url.pathname === scannerBase + 'assets/manifest.json' ||
-       url.pathname.startsWith(scannerBase + 'vendor/'))) {
+       url.pathname.startsWith(scannerBase + 'vendor/') ||
+       url.pathname === scannerBase + 'local-catalog.mjs' ||
+       url.pathname === scannerBase + 'catalog-v2.mjs')) {
     e.respondWith((async () => {
       const cache = await caches.open(SCANNER_ASSETS);
       const cached = await cache.match(e.request);

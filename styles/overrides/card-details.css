@@ -80,7 +80,7 @@ html .overlay.card-details-page > .overlay-inner > .app-navigation {
 }
 
 .card-details-metric:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -197,7 +197,7 @@ html
   border: 1px solid color-mix(in srgb, var(--main-text) 24%, transparent);
   border-radius: 9px;
   background: var(--ink);
-  color: var(--accent-ink);
+  color: var(--ink-text);
   font-size: 22px;
   line-height: 1;
 }
@@ -290,7 +290,7 @@ html .card-tags-dialog > .card-tags-sheet {
   box-shadow: none;
 }
 .card-tags-dialog .tag-chip.tag-scry {
-  border-color: var(--gold);
+  border-color: var(--scheme-accent);
 }
 .card-tags-dialog .tag-add-row {
   display: grid;

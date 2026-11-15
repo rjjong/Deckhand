@@ -167,7 +167,7 @@ function browsePageHtml() {
   if (browseIsMeta()) return metaBrowseHtml();
   const swd = state.switchSeat ? getDeck(state.switchSeat) : null;
   return /* HTML */ ` <main class="inspiration-page">
-    ${swd ? `<div class="panel-card" style="margin-bottom:10px;border-color:var(--brass);"><div class="panel-h">${modeGlyph()} Switching ${fmtName(swd)}</div><p class="hint" style="margin:4px 0 0;">Tap any leader below to make it the new ${fmtName(swd)} of <strong style="color:var(--head-ink);">${escapeHtml(swd.name)}</strong> — the current one returns to the deck${swd.partner ? ', and a still-compatible second seat stays' : ''}.</p></div>` : ''}
+    ${swd ? `<div class="panel-card" style="margin-bottom:10px;border-color:var(--scheme-accent);"><div class="panel-h">${modeGlyph()} Switching ${fmtName(swd)}</div><p class="hint" style="margin:4px 0 0;">Tap any leader below to make it the new ${fmtName(swd)} of <strong style="color:var(--ink-text);">${escapeHtml(swd.name)}</strong> — the current one returns to the deck${swd.partner ? ', and a still-compatible second seat stays' : ''}.</p></div>` : ''}
     <div class="searchbar page-searchbar sticky-searchbar">
       <input
         id="bsName"

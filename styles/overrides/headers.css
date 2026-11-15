@@ -73,7 +73,7 @@ html .app-titlebar .header-filter {
   border-radius: 8px;
   background: none;
   box-shadow: none;
-  color: var(--accent-ink);
+  color: var(--ink-text);
   cursor: pointer;
 }
 
@@ -83,7 +83,7 @@ html .app-titlebar .header-filter {
 }
 
 .app-titlebar .header-filter:focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 

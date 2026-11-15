@@ -255,7 +255,7 @@ html #deckPriceOverlay .dpp-row:last-child {
 }
 
 #deckPriceOverlay :is(button, input):focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 

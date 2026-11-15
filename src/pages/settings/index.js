@@ -444,11 +444,11 @@ function menuToolsHtml(preferences = false) {
     <div class="settings-section" id="appFootCell">
       <p class="hint" id="appFootNote" style="text-align:center;line-height:1.45;font-size:11px;">
         Deckhand v${APP_VERSION} · ${'cards'}
-        <a href="https://scryfall.com" target="_blank" rel="noopener" style="color:var(--head-ink);"
+        <a href="https://scryfall.com" target="_blank" rel="noopener" style="color:var(--ink-text);"
           >Scryfall</a
         >
         · ${'themes'}
-        <a href="https://edhrec.com" target="_blank" rel="noopener" style="color:var(--head-ink);"
+        <a href="https://edhrec.com" target="_blank" rel="noopener" style="color:var(--ink-text);"
           >EDHREC</a
         >
         · ${'prices'} Cardmarket<br />Unofficial Fan Content under the Fan Content Policy. Not

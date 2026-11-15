@@ -40,8 +40,9 @@ function deckPriceLabel(d) {
 
 function paintDeckPrice(d) {
   if (!d) return;
-  const el = document.querySelector(`[data-deckprice="${d.id}"]`);
-  if (el) el.innerHTML = deckPriceLabel(d);
+  document.querySelectorAll(`[data-deckprice="${d.id}"]`).forEach((el) => {
+    el.innerHTML = deckPriceLabel(d);
+  });
   queueDeckPriceSort();
 }
 
@@ -355,20 +356,33 @@ function deckLibraryFolders(nav) {
 
 function deckFormatGroupsHtml(decks, nav) {
   state.deckGroupCollapsed ||= {};
-  return FMT_ORDER.map((format) => {
-    const cards = sortLibraryDecks(decks.filter((deck) => deckFormat(deck) === format));
-    if (!cards.length) return '';
-    const key = encodeURIComponent(JSON.stringify([nav || null, format]));
-    const id = 'deckFormat-' + format;
-    const collapsed = !!state.deckGroupCollapsed[key];
-    return `<section class="deck-format-group" data-deckformat="${format}">
+  const groups = FMT_ORDER.map((format) => ({
+    format,
+    label: fmtLabelOf(format),
+    decks: decks.filter((deck) => deckFormat(deck) === format),
+  }));
+  if (!nav)
+    groups.unshift({
+      format: 'favorites',
+      label: 'Favorites',
+      decks: decks.filter((deck) => deck.fav),
+    });
+  return groups
+    .map(({ format, label, decks: members }) => {
+      const cards = sortLibraryDecks(members);
+      if (!cards.length) return '';
+      const key = encodeURIComponent(JSON.stringify([nav || null, format]));
+      const id = 'deckFormat-' + format;
+      const collapsed = !!state.deckGroupCollapsed[key];
+      return `<section class="deck-format-group" data-deckformat="${format}">
       <h2 class="section-label"><button type="button" class="col-group-toggle deck-group-toggle" data-deckgroup="${key}" aria-expanded="${!collapsed}" aria-controls="${id}">
-        <span class="col-group-name">${escapeHtml(fmtLabelOf(format))}</span><span class="cg-n">· ${cards.length}</span>
+        <span class="col-group-name">${escapeHtml(label)}</span><span class="cg-n">· ${cards.length}</span>
         <svg class="col-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button></h2>
       <div class="deck-grid deck-format-grid" id="${id}"${collapsed ? ' hidden' : ''}>${cards.map(deckTileHtml).join('')}</div>
     </section>`;
-  }).join('');
+    })
+    .join('');
 }
 
 function wireDeckGroups() {
@@ -541,7 +555,7 @@ function wireHome() {
   wireDeckGroups();
   document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {
     event.stopPropagation();
-    openDeckSortMenu(event.currentTarget);
+    openDeckLibrarySortMenu(event.currentTarget);
   });
   sweepDeckPrices();
   setTimeout(() => {
@@ -774,7 +788,7 @@ function openFolderIconPicker(f) {
   >
     <h4>Folder icon</h4>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px;">
-      ${FOLDER_ICONS.map((ic) => `<button class="icon-choice ${f.icon === ic ? 'sel' : ''}" data-ic="${ic}" style="display:flex;align-items:center;justify-content:center;padding:12px 0;background:var(--ink-2);border:1px solid ${f.icon === ic ? 'var(--brass)' : 'var(--line)'};border-radius:10px;color:var(--brass);">${folderIconSvg(ic, 32, folderIsNaval(f))}</button>`).join('')}
+      ${FOLDER_ICONS.map((ic) => `<button class="icon-choice ${f.icon === ic ? 'sel' : ''}" data-ic="${ic}" style="display:flex;align-items:center;justify-content:center;padding:12px 0;background:var(--ink-2);border:1px solid ${f.icon === ic ? 'var(--scheme-accent)' : 'var(--line)'};border-radius:10px;color:var(--ink-text);">${folderIconSvg(ic, 32, folderIsNaval(f))}</button>`).join('')}
     </div>
     <button class="dp-cancel" id="icCancel" style="margin:0;">Close</button>
   </div>`;
@@ -833,7 +847,7 @@ function openFormatPicker(d) {
   >
     <h4>Format of “${escapeHtml(d.name)}”</h4>
     <div class="deckpick-list" style="max-height:46vh;">
-      ${FMT_ORDER.map((f) => `<button class="dp-row ${f === cur ? 'active' : ''}" data-setfmt="${f}"><span style="color:var(--brass);display:inline-flex;vertical-align:middle;margin-right:8px;">${fmtFolderGlyph(f, 20)}</span><span class="dp-txt" style="display:inline;">${fmtLabelOf(f)}${f === cur ? ' <span style="color:var(--sub-text);">· current</span>' : ''}</span></button>`).join('')}
+      ${FMT_ORDER.map((f) => `<button class="dp-row ${f === cur ? 'active' : ''}" data-setfmt="${f}"><span style="color:var(--ink-text);display:inline-flex;vertical-align:middle;margin-right:8px;">${fmtFolderGlyph(f, 20)}</span><span class="dp-txt" style="display:inline;">${fmtLabelOf(f)}${f === cur ? ' <span style="color:var(--sub-text);">· current</span>' : ''}</span></button>`).join('')}
     </div>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button class="dp-cancel" id="fmtpCancel" style="flex:1;margin:0;">Cancel</button>

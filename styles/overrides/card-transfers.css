@@ -9,7 +9,16 @@ html .card-transfer-backdrop {
   backdrop-filter: blur(6px);
 }
 
-html :is(#addCollOverlay, #csAddSheet, #binderConflict, #dvSheet) > .card-transfer-dialog {
+html
+  :is(
+    #addCollOverlay,
+    #csAddSheet,
+    #binderConflict,
+    #dvSheet,
+    #scannerSettingsDialog,
+    #scannerDestinationPicker
+  )
+  > .card-transfer-dialog {
   display: flex;
   flex-direction: column;
   flex: 0 1 auto;
@@ -276,7 +285,7 @@ html .card-transfer-dialog .add-qty .ghost-btn {
 }
 
 .binder-printing-preview small {
-  color: var(--accent-ink);
+  color: var(--ink-text);
   font-size: 12px;
 }
 

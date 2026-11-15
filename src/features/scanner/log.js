@@ -78,7 +78,7 @@ function scannerCreateLog(
     for (const entry of entries) {
       if (!entry.card || entry.deleted || entry.row.hidden || entry.feedbackSent) continue;
       entry.feedbackSent = true;
-      onAccepted?.(entry.card);
+      onAccepted?.(entry.card, entry.result);
     }
     onChange({ total, selected: selected.size, addable: pending().length });
   }
@@ -167,6 +167,9 @@ function scannerCreateLog(
   }
   signal.addEventListener('abort', dispose, { once: true });
   return {
+    get remainingCount() {
+      return entries.filter((entry) => !entry.deleted && !entry.row.hidden).length;
+    },
     ignored,
     refresh,
     dispose,
@@ -218,9 +221,9 @@ function scannerCreateLog(
       row.className = 'scanner-detection';
       row.dataset.state = 'loading';
       row.innerHTML = `<button type="button" class="scanner-detection-button" aria-pressed="false" aria-busy="true">
-        ${result.thumb ? `<img src="${escapeHtml(result.thumb)}" alt="Scanned card" width="43" height="60" draggable="false">` : `<span class="scanner-detection-art" aria-hidden="true">${SCANNER_ICON}</span>`}
+        <span class="scanner-detection-images">${result.thumb ? `<img class="scanner-detection-scan" src="${escapeHtml(result.thumb)}" alt="Scanned card" width="43" height="60" draggable="false">` : `<span class="scanner-detection-art" aria-hidden="true">${SCANNER_ICON}</span>`}<img class="scanner-detection-reference" alt="Scryfall card" width="43" height="60" draggable="false" hidden></span>
         <span class="scanner-detection-details"><strong class="scanner-detection-name">Identifying card…</strong>
-          <small class="scanner-detection-set">Please wait</small><small class="scanner-detection-owned" hidden></small></span>
+          <small class="scanner-detection-set">Please wait</small><small class="scanner-detection-score"${settings.scannerShowFramerate && Number.isFinite(result.score) ? '' : ' hidden'}>${scannerMatchScoreText(result.score)}</small><small class="scanner-detection-owned" hidden></small></span>
         <span class="scanner-detection-meta"><time datetime="${at.toISOString()}">${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
           <span class="scanner-detection-mark" aria-hidden="true">›</span></span>
       </button>`;
@@ -248,6 +251,7 @@ function scannerCreateLog(
           }
           if (!entry.card) return;
           onReview(result, entry.card, button, {
+            debugging: settings.scannerShowFramerate === true,
             prepareAdd: () => prepareAdd([entry]),
             added: entry.added,
             onAdded: (added) => {
@@ -280,6 +284,12 @@ function scannerCreateLog(
             return;
           }
           entry.card = card;
+          const reference = row.querySelector('.scanner-detection-reference');
+          const referenceUrl = card.image_uris?.small || cardImageMed(card) || cardImage(card);
+          if (referenceUrl) {
+            reference.src = referenceUrl;
+            reference.hidden = false;
+          }
           if (identity) identifiedCards.set(identity, card);
           name.textContent = card.name;
           set.textContent =

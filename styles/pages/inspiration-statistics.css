@@ -35,13 +35,13 @@
 .chip.active {
   background: var(--acc-fill);
   color: var(--on-acc);
-  border-color: var(--brass);
+  border-color: var(--scheme-accent);
   font-weight: 700;
 }
 
 .rank-badge {
   font-size: 10px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-family: 'JetBrains Mono', monospace;
 }
 
@@ -73,7 +73,7 @@
 
 .curve-n {
   font-size: 11px;
-  color: var(--brass);
+  color: var(--ink-text);
   font-family: 'JetBrains Mono', monospace;
   margin-top: 3px;
   height: 12px;
@@ -139,7 +139,7 @@
 
 .rules-text h4 {
   font-family: 'Cinzel', serif;
-  color: var(--brass);
+  color: var(--ink-text);
   font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -196,8 +196,8 @@
 }
 
 .ban-item:hover {
-  background: var(--brass-glow);
-  color: var(--brass);
+  background: var(--scheme-glow);
+  color: var(--ink-text);
 }
 
 .ban-item:disabled {
