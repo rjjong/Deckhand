@@ -1,0 +1,201 @@
+import { test, expect } from '@playwright/test';
+import { markCurrentReleaseSeen } from './helpers/version.mjs';
+const hybrid = {
+  id: 'fixture-hybrid',
+  name: 'Hybrid Adept',
+  set: 'tst',
+  type_line: 'Creature — Wizard',
+  mana_cost: '{R/W}',
+  cmc: 1,
+  color_identity: ['R', 'W'],
+  oracle_text: '',
+  layout: 'normal',
+  border_color: 'black',
+  released_at: '2020-01-01',
+  legalities: { commander: 'legal' },
+  pin: true,
+  image_uris: { normal: '/icon-192.png' },
+};
+test.beforeEach(async ({ page }) => {
+  await markCurrentReleaseSeen(page);
+  await page.route('**/*', (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.startsWith('/assets/scanner/')) return r.abort();
+    if (u.pathname.startsWith('/api/'))
+      return r.fulfill({ json: { items: [], data: [], has_more: false } });
+    return u.origin === 'http://127.0.0.1:3100' ? r.continue() : r.abort();
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => state.homeLoaded);
+  await page.evaluate(async (c) => {
+    window.hybridCard = c;
+    const deck = {
+      id: 'hybrid-deck',
+      name: 'Hybrid deck',
+      format: 'commander',
+      admiral: {
+        ...c,
+        id: 'leader',
+        name: 'Red Captain',
+        mana_cost: '{R}',
+        type_line: 'Legendary Creature — Wizard',
+        color_identity: ['R'],
+      },
+      cards: [c],
+      maybeboard: [],
+    };
+    state.decksIndex = [deck];
+    state.activeDeckId = deck.id;
+    state.allowCommanderHybridColors = false;
+    await persistDeck(deck);
+    state.builderTab = 'list';
+    switchPage('decklist');
+  }, hybrid);
+});
+async function settings(page) {
+  await page.locator('#homeBtn').click();
+  await page.locator('#menuSettings').click();
+  await page.locator('#deckSettingsRow').click();
+}
+
+test('hybrid setting is optional, survives reload and updates deck validity without changing cards', async ({
+  page,
+}) => {
+  await expect(page.locator('#deckIssueText')).toContainText(
+    "Hybrid Adept is outside your Commanders' color identity",
+  );
+  if (page.viewportSize().width < 600) await page.setViewportSize({ width: 320, height: 640 });
+  await settings(page);
+  const checkbox = page.locator('#allowCommanderHybridColors');
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem(LS_PREFIX + 'settings:app')).allowCommanderHybridColors,
+    ),
+  ).toBe(true);
+  expect(
+    await page.locator('#deckSettingsBody').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  const box = await checkbox.boundingBox();
+  expect(box.width).toBeLessThanOrEqual(24);
+  await page.reload();
+  await page.waitForFunction(() => state.homeLoaded);
+  await settings(page);
+  await expect(checkbox).toBeChecked();
+  await page.evaluate(() => openDeck('hybrid-deck'));
+  await expect(page.locator('#deckIssueText')).not.toContainText(
+    "Hybrid Adept is outside your Commanders' color identity",
+  );
+  expect(await page.evaluate(() => getDeck('hybrid-deck').cards.map((c) => c.name))).toEqual([
+    'Hybrid Adept',
+  ]);
+  await settings(page);
+  await checkbox.uncheck();
+  await page.evaluate(() => openDeck('hybrid-deck'));
+  await expect(page.locator('#deckIssueText')).toContainText(
+    "Hybrid Adept is outside your Commanders' color identity",
+  );
+  expect(await page.evaluate(() => getDeck('hybrid-deck').cards.length)).toBe(1);
+});
+
+test('pinned search and card addition use the same hybrid rule and reject ordinary off-color costs', async ({
+  page,
+}) => {
+  const result = await page.evaluate(() => {
+    const deck = getDeck('hybrid-deck');
+    const candidate = { ...hybridCard, id: 'candidate', name: 'New Hybrid Adept' };
+    const ordinary = {
+      ...hybridCard,
+      id: 'ordinary',
+      name: 'Ordinary Multicolor',
+      mana_cost: '{R}{W}',
+    };
+    state.searchShowOffColor = false;
+    state.searchResults = [candidate, ordinary];
+    const before = searchVisiblePool(deck).map((c) => c.name);
+    state.allowCommanderHybridColors = true;
+    const after = searchVisiblePool(deck).map((c) => c.name);
+    const additions = [
+      addCardToDeckValidated(deck, candidate),
+      addCardToDeckValidated(deck, ordinary),
+    ];
+    refreshLegality(deck);
+    return { before, after, additions, cards: deck.cards.map((c) => c.name) };
+  });
+  expect(result).toEqual({
+    before: [],
+    after: ['New Hybrid Adept'],
+    additions: [true, false],
+    cards: ['Hybrid Adept', 'New Hybrid Adept'],
+  });
+  await expect(page.locator('#deckIssueText')).not.toContainText('outside your Commanders');
+});
+
+test('companions follow the preference while retaining companion deckbuilding requirements', async ({
+  page,
+}) => {
+  const result = await page.evaluate(() => {
+    const deck = getDeck('hybrid-deck');
+    deck.admiral = {
+      ...deck.admiral,
+      mana_cost: '{G}',
+      color_identity: ['G'],
+      type_line: 'Legendary Creature — Cat',
+    };
+    deck.cards = [
+      {
+        ...hybridCard,
+        name: 'Green Cat',
+        mana_cost: '{G}',
+        color_identity: ['G'],
+        type_line: 'Creature — Cat',
+      },
+    ];
+    const companion = {
+      ...hybridCard,
+      name: 'Kaheera, the Orphanguard',
+      mana_cost: '{1}{G/W}{G/W}',
+      color_identity: ['G', 'W'],
+      type_line: 'Legendary Creature — Cat Beast',
+      keywords: ['Companion'],
+    };
+    deck.maybeboard = [companion];
+    deck.companion = companion.name;
+    const before = checkCompanionLegality(deck).map((i) => i.text);
+    state.allowCommanderHybridColors = true;
+    const after = checkCompanionLegality(deck).map((i) => i.text);
+    deck.cards[0].type_line = 'Creature — Elf';
+    const badCreature = checkCompanionLegality(deck).map((i) => i.text);
+    return { before, after, badCreature };
+  });
+  expect(result.before.some((text) => text.includes('color identity'))).toBe(true);
+  expect(result.after).toEqual([]);
+  expect(result.badCreature.some((text) => text.includes('every creature must be a Cat'))).toBe(
+    true,
+  );
+});
+
+test('color indicators on either face survive saving and cannot be waived by hybrid mana', async ({
+  page,
+}) => {
+  const result = await page.evaluate(() => {
+    state.allowCommanderHybridColors = true;
+    const deck = getDeck('hybrid-deck');
+    const card = {
+      ...hybridCard,
+      color_indicator: ['W'],
+      card_faces: [
+        { name: 'Front', type_line: 'Creature — Wizard', mana_cost: '{R/W}', oracle_text: '' },
+        { name: 'Back', type_line: 'Creature — Wizard', color_indicator: ['W'], oracle_text: '' },
+      ],
+    };
+    const saved = slimCard(card);
+    return {
+      indicator: saved.color_indicator,
+      back: saved.card_faces[1].color_indicator,
+      allowed: colorIdentityOkDeck(saved, deck),
+    };
+  });
+  expect(result).toEqual({ indicator: ['W'], back: ['W'], allowed: false });
+});

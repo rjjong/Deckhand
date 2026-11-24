@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/HanClinto/CollectorVision",
+  "commit": "8b295ab80a997766afc00c640a616c1f2716df21",
+  "source": "examples/web_scanner/scanner.worker.mjs",
+  "license": "AGPL-3.0-or-later",
+  "changes": [
+    "Stamp worker import build placeholder with upstream commit.",
+    "Use one WASM thread when cross-origin isolation is unavailable.",
+    "Warm detector and embedder with empty tensors before reporting readiness; no camera frame is used.",
+    "Clear camera pixel buffers on request while retaining loaded models and reference data.",
+    "Benchmark CPU and WebGPU on a procedural image and the bundled card sample; reject inaccurate or slower GPU inference and fall back after driver failures.",
+    "Use up to two CPU threads on Android and four on desktop when cross-origin isolated; retain the single-thread iOS path.",
+    "Check a second orientation only for uncertain matches, remembering the last confidently matched orientation.",
+    "Optimize perspective sampling and exact packed-f16 catalog search without dropping any catalog rows; release inference tensors after each run.",
+    "Expose backend choice, benchmark results and per-frame processing timings.",
+    "Support a detector-only worker with one CPU thread and no embedder/catalog, so corner previews can run independently of identification.",
+    "Reuse precomputed corners with their exact captured frame and normalize RGB bytes through an exact float32 lookup table.",
+    "Send normalized Milo1 embeddings to Deckhand for lookup; keep models on the device and remove cached browser catalogs."
+  ],
+  "catalog": "milo1/scryfall/mtg (live CollectorVisionCatalog v2, server-side)",
+  "detector": "fastweb-single-1.39",
+  "detector_repository": "https://huggingface.co/HanClinto/ccgdetector-fastweb-single",
+  "detector_revision": "2ef37ff78ee80ad4c3558e4a15341e447ff8a1be",
+  "detector_sha256": "05d2b90b928a5a3bf0f49aa90aa86211b2103d9c347c238fd18b4f544b3cb8ca",
+  "embedder": "milo-1.0.0",
+  "onnxruntime_web": "1.24.3"
+}

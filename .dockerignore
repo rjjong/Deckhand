@@ -1,0 +1,16 @@
+.git
+node_modules
+.env
+.env.*
+var
+data
+*.sqlite*
+*.db*
+*.log
+Deckhand.apk
+deckhand-android.zip
+public
+.version.lock
+.version-*.tmp
+test-results
+playwright-report

@@ -1,0 +1,1215 @@
+/* Deck editing shares the menu's surfaces, spacing, and theme ink. */
+
+.deck-workspace,
+.deck-actions-page {
+  --ink-text: var(--main-text);
+  --sub-text: var(--main-sub);
+  --sub-text-2: var(--main-sub-2);
+  --line: var(--main-field-line);
+  --brass: var(--main-brass);
+  --brass-glow: var(--main-brass-glow);
+  color: var(--main-text);
+}
+
+html .app > main.deck-workspace.page-frame {
+  max-width: none;
+  padding-inline: var(--page-gutter, 8px) !important;
+  background: var(--page-backdrop);
+  background-attachment: fixed;
+}
+
+/* Deck Log actions keep their label and surface colors paired in every scheme. */
+html .deck-workspace .deck-log :is(.primary-btn, .ghost-btn, .opp-chip, .glog-del) {
+  -webkit-text-fill-color: currentColor;
+  text-shadow: none;
+}
+
+html .deck-workspace .deck-log .primary-btn {
+  background: var(--gold);
+  color: #111;
+}
+
+html .deck-workspace .deck-log :is(.ghost-btn, .opp-chip, .glog-del) {
+  --ink-text: var(--main-text);
+  --sub-text: var(--main-sub);
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--main-text) 24%, transparent);
+  color: var(--main-text);
+  opacity: 1;
+}
+
+html .deck-workspace .deck-log :is(.danger-ghost, .glog-del) {
+  color: var(--danger-ink);
+}
+
+html .deck-workspace .deck-log :is(.ghost-btn, .opp-chip, .glog-del):is(:hover, :focus-visible),
+html .deck-workspace .deck-log .opp-chip.plan {
+  border-color: var(--scheme-accent);
+}
+
+html .deck-workspace .deck-log button:disabled {
+  color: var(--main-sub);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+html .app > main.deck-workspace.page-frame > .page-content {
+  padding-top: 16px;
+  padding-bottom: max(96px, var(--deck-stack-tail, 0px));
+  overflow-x: hidden;
+}
+
+html .app .deck-workspace .deck-controls {
+  padding: 0;
+  margin-block: 0;
+  gap: 0;
+  border: 0;
+  background: var(--ink);
+}
+
+html .app .deck-workspace .builder-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+
+.deck-workspace .builder-tabs::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(100% / 3);
+  height: 2px;
+  background: var(--scheme-accent);
+  transform: translateX(calc(var(--deck-tab-index, 0) * 100%));
+  transition: transform 180ms ease-out;
+  pointer-events: none;
+}
+
+html .deck-workspace .b-tab {
+  min-height: 46px;
+  min-width: 0;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--main-text);
+  -webkit-text-fill-color: currentColor;
+  background-clip: border-box;
+  text-transform: none;
+  font:
+    600 13px/1.3 'Inter',
+    system-ui,
+    sans-serif;
+  box-shadow: none;
+}
+
+html .deck-workspace .b-tab.active {
+  background: transparent;
+  color: var(--ink-text);
+  box-shadow: none;
+}
+
+html .app .deck-workspace .deck-controls > .deck-dock {
+  display: block;
+  padding: 10px var(--page-gutter, 8px);
+  border: 0;
+  background: none;
+}
+
+.deck-selection {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 4px 0 12px;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 22%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+}
+
+.deck-selection button,
+.deck-sort {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--main-text);
+  cursor: pointer;
+}
+
+.deck-selection button svg,
+.deck-sort svg {
+  width: 22px;
+  height: 22px;
+}
+
+.deck-selection strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.deck-selection .deck-danger {
+  color: var(--danger-ink);
+}
+
+.deck-overview {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(88px, 28vw, 150px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--main-text) 5%, var(--ink));
+}
+
+.deck-overview-constructed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.deck-overview-leaders,
+.deck-overview-info {
+  min-width: 0;
+}
+
+.deck-companion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.deck-overview-leaders .vg-card {
+  width: 100%;
+  margin: 0;
+}
+
+/* Keep each leader's badges behind the card overlapping it. The first
+   leader's status belongs in its exposed top band, above the partner. */
+.deck-overview-leaders .leader-stack .vg-card {
+  isolation: isolate;
+}
+
+.deck-overview-leaders .leader-stack > .leader-wrap:first-child .card-badges {
+  aspect-ratio: auto;
+  align-items: flex-start;
+  padding: 5px;
+}
+
+.deck-overview-leaders .dl-leader-cat {
+  margin: 8px 0 0;
+  padding: 0;
+  color: var(--main-text);
+  font:
+    600 10px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.deck-overview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.deck-format {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-text);
+  font:
+    600 13px/1.5 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+.deck-format svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.deck-overview .dl-bracket {
+  margin: 0;
+  color: var(--main-text);
+  font:
+    500 12px/1.5 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+.deck-issue-preview {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--main-text);
+  font:
+    400 12px/1.6 'Inter',
+    system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-text-fill-color: currentColor;
+}
+
+.deck-overview.has-issues .deck-issue-preview,
+.deck-issue-flag {
+  color: var(--danger-ink);
+}
+
+.deck-overview.has-issues .deck-format {
+  padding-right: 28px;
+}
+
+.deck-issue-flag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.deck-issue-flag svg {
+  width: 22px;
+  height: 22px;
+}
+.deck-issue-flag[hidden] {
+  display: none;
+}
+
+#capDeckCount.deck-toolbar-metric {
+  cursor: default;
+}
+
+.deck-overview .dl-desc-text {
+  color: var(--main-text);
+  font:
+    400 12px/1.6 'Inter',
+    system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+html .deck-workspace .dl-bridge,
+html .deck-workspace .cat-group,
+html .deck-workspace .panel-card:not(.transfer-dialog) {
+  border: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 18px;
+  padding: 14px;
+  margin-bottom: 16px;
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  --ink-text: var(--main-text);
+  --sub-text: var(--main-sub);
+  --brass: var(--main-brass);
+}
+
+html .app > main.deck-workspace:has(#dlPanelBox.dl-cover) {
+  z-index: 200;
+  overflow: visible;
+}
+
+html .app > main.deck-workspace:has(#dlPanelBox.dl-cover) > :is(.deck-controls, #dockAddCards) {
+  visibility: hidden;
+}
+
+html .deck-workspace #dlPanelBox.dl-cover {
+  position: fixed;
+  z-index: 250;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--page-backdrop);
+}
+
+.deck-editor-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.deck-editor-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 16px 16px 96px;
+}
+
+html .deck-editor-body > .panel-card {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+html .deck-editor-body .df-compact {
+  display: flex;
+  flex-direction: column !important;
+  gap: 16px;
+}
+
+.deck-editor-body .adv-row {
+  margin: 0;
+}
+
+.deck-curve-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--main-text);
+  font:
+    400 13px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+.deck-curve-filter input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent-ink);
+}
+
+html .deck-workspace :is(.curve-col, .ms-big) {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+html .deck-workspace .curve-col:disabled {
+  cursor: default;
+}
+
+html .deck-workspace .curve-bar {
+  background: linear-gradient(
+    180deg,
+    var(--accent-ink),
+    color-mix(in srgb, var(--accent-ink) 75%, var(--ink))
+  );
+}
+
+html .deck-workspace .ms-prod {
+  padding: 0;
+  cursor: pointer;
+}
+
+.ms-prod-fill {
+  display: block;
+}
+
+html .deck-workspace :is(.undo-btn, .hist-more),
+html #historyOverlay .undo-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 32%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  color: var(--main-text);
+  font:
+    600 12px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  text-shadow: none;
+}
+
+html .deck-workspace :is(.undo-btn, .hist-more):is(:hover, :focus-visible),
+html #historyOverlay .undo-btn:is(:hover, :focus-visible) {
+  border-color: var(--scheme-accent);
+  color: var(--ink-text);
+}
+
+.deck-editor-body .adv-go-row {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  margin: 0;
+}
+
+.deck-editor-body .adv-go {
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #111;
+}
+
+.deck-workspace .deck-note,
+.deck-workspace .deck-game-summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  gap: 8px;
+  color: var(--main-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.deck-workspace .deck-note-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--main-text);
+  text-align: left;
+  font:
+    500 12px/1.5 'Inter',
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.deck-note-action svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+html .deck-workspace .dl-bridge .dl-desc-text {
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+html .deck-workspace .dl-bridge-desc,
+html .deck-workspace .dl-bridge-adm {
+  background: none;
+  border: 0;
+}
+
+.deck-workspace .dl-desc-text,
+.deck-workspace .dl-winrate,
+.deck-workspace .dl60-wr {
+  color: var(--main-text);
+}
+
+html .deck-workspace .cat-head {
+  min-height: 44px;
+  gap: 8px;
+  padding: 0 0 12px;
+  margin: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  background: none;
+  scroll-margin: 12px 0;
+}
+
+html .deck-workspace .cat-head .t {
+  min-width: 0;
+  color: var(--main-text);
+  font:
+    600 14px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html .deck-workspace .cat-head :is(.cat-price, .n) {
+  color: var(--main-text);
+  font-size: 11px;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+html .deck-workspace .vg-row {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--main-text) 12%, transparent);
+  border-radius: 0;
+  background: none;
+}
+
+html .deck-workspace .vg-row .vg-hit {
+  min-height: 48px;
+  color: var(--main-text);
+}
+
+html .deck-workspace .vg-row :is(.vr-n, .vr-q, .vr-p) {
+  color: var(--main-text);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+html .deck-workspace .vg-row .vr-n {
+  font:
+    500 13px/1.45 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+.deck-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+}
+
+.deck-list-tools h2 {
+  flex: none;
+  margin: 0 auto 0 2px;
+  color: var(--main-text);
+  font:
+    600 14px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+.deck-toolbar-metrics {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.deck-toolbar-metric {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--main-text);
+  cursor: pointer;
+}
+
+.deck-toolbar-metric strong {
+  color: inherit;
+  font:
+    500 12px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+
+.deck-toolbar-metric .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.deck-view-picker {
+  flex: none;
+  margin-left: 0;
+  min-width: 0;
+}
+
+.deck-view-picker summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 9px;
+  color: var(--main-text);
+  background: none;
+  font:
+    500 12px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  list-style: none;
+}
+
+.deck-view-picker summary::-webkit-details-marker {
+  display: none;
+}
+
+.deck-view-picker :is(.ib, svg) {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.deck-view-caret {
+  margin-left: auto;
+}
+
+.deck-view-menu {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  width: 156px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 22%, transparent);
+  border-radius: 12px;
+  background: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+}
+
+.deck-view-picker:not([open]) .deck-view-menu {
+  display: none;
+}
+
+.deck-view-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--main-text);
+  font:
+    500 13px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  text-align: left;
+}
+
+.deck-view-menu button[aria-checked='true'] {
+  color: var(--ink-text);
+  background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
+}
+
+.deck-view-menu button > span:last-child:not(:nth-child(2)) {
+  margin-left: auto;
+}
+
+.deck-view-picker summary:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 2px;
+}
+
+html .app .deck-workspace #dockAddCards {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #111;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+}
+
+#dockAddCards svg {
+  width: 28px;
+  height: 28px;
+}
+
+html #menuPop.deck-actions-page {
+  height: 100dvh;
+  padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: var(--page-backdrop);
+}
+
+html #menuPop.deck-actions-page > .overlay-inner {
+  max-width: none;
+  margin: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+html #deckLogOverlay {
+  padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: var(--page-backdrop);
+}
+
+html #deckLogOverlay > .overlay-inner {
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.deck-log-body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px var(--page-gutter, 8px) 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#deckLogBody {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.deck-inspiration {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  --ink-text: var(--main-text);
+  --sub-text: var(--main-sub);
+  --line: var(--main-field-line);
+}
+
+.deck-inspiration > .deck-title-row {
+  display: none;
+}
+
+html .deck-inspiration :is(.browse-selects, .need-deck, .edh-sec) {
+  position: static;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  color: var(--main-text);
+}
+
+html .deck-inspiration .browse-selects {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.deck-inspiration .bs-row {
+  margin: 0;
+  width: 100%;
+}
+.deck-inspiration .cselect {
+  width: 100%;
+}
+
+html .deck-inspiration :is(.ghost-btn, .cselect-btn) {
+  min-height: 44px;
+  border: 1px solid var(--main-field-line);
+  color: var(--main-text);
+  -webkit-text-fill-color: currentColor;
+  background-color: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  border-radius: 12px;
+  font:
+    500 14px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+html .deck-inspiration .cselect-btn .cs-label {
+  font: inherit;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+}
+
+html .deck-inspiration .cselect-btn .cs-car {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--main-sub);
+  box-shadow: none;
+}
+
+html .deck-inspiration .need-deck button {
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--gold);
+  color: #111;
+}
+
+.deck-inspiration #inspireResults {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+html .deck-inspiration .edh-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+html .deck-inspiration .section-label {
+  order: 0;
+  margin: 0 !important;
+  border: 0 !important;
+  color: var(--main-text);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  font:
+    600 12px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+}
+html .deck-inspiration .sr-grid {
+  order: 1;
+  flex-wrap: wrap;
+}
+html .deck-inspiration .edh-more {
+  order: 2;
+}
+html .deck-inspiration .deck-inspiration-category {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+html .deck-inspiration .deck-inspiration-category > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.deck-inspiration-category > summary::-webkit-details-marker {
+  display: none;
+}
+.deck-inspiration-category > summary > span:first-child {
+  flex: 1;
+}
+.deck-inspiration-category > summary:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: -3px;
+  border-radius: 18px;
+}
+.inspiration-category-count {
+  color: var(--main-sub);
+  font-variant-numeric: tabular-nums;
+}
+.inspiration-category-chevron {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 24px;
+  transform: rotate(0deg);
+  transition: transform 160ms ease;
+}
+.deck-inspiration-category[open] .inspiration-category-chevron {
+  transform: rotate(90deg);
+}
+.inspiration-category-chevron svg {
+  width: 20px;
+  height: 20px;
+}
+.inspiration-category-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .inspiration-category-chevron {
+    transition: none;
+  }
+}
+.deck-inspiration > .hint {
+  margin: 0;
+  color: var(--main-sub);
+}
+
+html .deck-inspiration .nopr {
+  color: var(--main-sub);
+  -webkit-text-fill-color: currentColor;
+}
+
+html .deck-inspiration .edh-jump {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #111;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+.deck-actions-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+html .deck-actions-body > main {
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 22px;
+}
+
+.deck-menu-intro {
+  margin-bottom: 28px;
+}
+
+.deck-menu-intro > span,
+.deck-menu-group > h2 {
+  color: var(--main-text);
+  font:
+    600 11px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+html .deck-menu-intro h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--main-text);
+  font:
+    600 24px/1.4 'Cinzel',
+    serif;
+  overflow-wrap: anywhere;
+}
+
+.deck-menu-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.deck-menu-rename {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-text);
+  cursor: pointer;
+}
+
+.deck-menu-rename svg {
+  width: 22px;
+  height: 22px;
+}
+
+.deck-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+
+.deck-menu-group > h2 {
+  margin: 0 0 2px;
+}
+
+.deck-type-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.deck-type-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  color: var(--main-text);
+  font:
+    500 11px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.deck-type-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.deck-type-link strong {
+  margin-left: auto;
+}
+
+.deck-danger-group :is(strong, .hub-icon) {
+  color: var(--danger-ink);
+}
+
+.deck-workspace button:focus-visible,
+.deck-actions-page button:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 379px) {
+  .deck-overview {
+    gap: 12px;
+    padding: 12px;
+  }
+}
+
+/* Clip badges to their own card; only fully revealed cards expose controls. */
+html.desk #decklistBox.deck-stack-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--deck-category-columns), minmax(0, 1fr));
+  align-items: start;
+}
+html.desk #decklistBox.deck-stack-columns > .deck-stack-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  width: auto;
+}
+html.desk #decklistBox.deck-stack-columns > :not(.deck-stack-column) {
+  grid-column: 1 / -1;
+}
+html.desk #decklistBox .deck-stack-column > .cat-group {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+html #decklistBox .visual-grid.vg-stack {
+  --stack-card-height: 300px;
+  --stack-peek: 36px;
+  flex-direction: column !important;
+  justify-content: flex-start;
+  isolation: isolate;
+}
+
+html #decklistBox .vg-stack > .vg-card {
+  flex: none;
+  height: var(--stack-peek);
+  min-height: 0;
+  margin: 0;
+  aspect-ratio: auto;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+html #decklistBox .vg-stack.stack-ready > .vg-card {
+  transition: height 160ms ease-out;
+}
+
+/* The uncovered bottom card stays fully visible on mouse devices. */
+html #decklistBox .vg-stack > .vg-card:is(.stack-active, .stack-base) {
+  height: var(--stack-card-height);
+}
+
+html
+  #decklistBox
+  .vg-stack
+  > .vg-card:not(.stack-active):not(.stack-base)
+  > :is(.card-badges, .dfc-flip-box, .foil-star, .gc-mark) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html #decklistBox .vg-stack > .vg-card:not(.stack-active):not(.stack-base) > .vg-qty {
+  top: 4px;
+  right: 4px;
+  padding: 1px 4px;
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-workspace .builder-tabs::after,
+  html #decklistBox .vg-stack.stack-ready > .vg-card {
+    transition: none;
+  }
+}
+
+/* Direct access to the deck's cards outside the main deck. */
+.deck-maybeboard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--main-field-line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--main-text);
+  font:
+    500 12px/1.4 'Inter',
+    sans-serif;
+  cursor: pointer;
+}
+.deck-maybeboard-link span {
+  color: var(--main-sub);
+}
+.deck-maybeboard-link:is(:hover, :focus-visible) {
+  border-color: var(--scheme-accent);
+}
+#deckMaybeboardGroup {
+  scroll-margin-block: 12px;
+}
+#deckMaybeboardHeading {
+  scroll-margin-block: 12px;
+}
+#deckMaybeboardHeading:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 2px;
+}
