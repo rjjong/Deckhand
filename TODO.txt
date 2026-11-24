@@ -1,0 +1,44 @@
+Refactor Inspiration page. (Add minor version)
+
+on desktop view, use right-side panel for advanced filters as well.
+
+Move the "Move to..." button left from the "Change Printing" button in the card details page from the collection page.
+This "Move to..." button should open a menu that is simular looking to the Add to... button for Card details page in Wants or Search page.
+
+In deck view, when selecting cards, remove the "Add to collection" button.
+
+Move Trend and Salt prices to the right of the title in the right-side panel view.
+
+In card details for deck view, reorder the buttons;
+- keep the In deck counter section but move the As Proxy checkbox to this section.
+- the In collection counter could be improved by showing how many of the card are in the collection, in a binder, or in other decks (Playing folder). Collection counter basically shows the total number of this card in the entire collection from either a binder or a deck. Cards cannot be removed from or added to collection from this page.
+
+Add the card images in the Recent Changes list for deck view in stats tab.
+
+Make the panels in stats tab for deck view in desktop mode divide its panels horizontally as well as vertically to better use the available space.
+
+Remove the maybeboard button in the Cards box in deck view.
+
+In desktop mode, the deck view has unused space right from the deck info section. Place the Cards box on the right of this section and provide more context to better fill the available space.
+
+Share deck is not working. The clipboarded link does copy and I can share the link. But when the user who got the link tries to open the deck, only the commander is displayed and the rest of the deck loads indefinitelly. Instead show a simular view to the deck view page but as readonly.
+
++ and - buttons in life tracker are not working in desktop mode.
+
+In Card details section of the Playing folder of the Collection page, show in which deck(s) it is in.
+
+The search bar in the #tradeAdd page is not correctly center aligned in desktop mode.
+The top bar in the trade page is not correctly center aligned.
+
+Remove the app info popup when pressing the logo in the news page.
+
+Compagnion should be displayed under the commander in the Deck Info section just like with Partners.
+
+Remove the select all button on top of the screen from the Wants page.
+
+When selecting cards in the Wants page, use the + button to make choices for the selected cards just like in other pages.
+
+Trade page should open as a right-side panel in desktop mode.
+Collection Value page should open as a right-side panel in desktop mode.
+Deck Actions page should open as a right-side panel in desktop mode.
+Binder Settings page should open as a right-side panel in desktop mode.
