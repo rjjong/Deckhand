@@ -172,11 +172,9 @@ function checkCommanderLegality(d) {
       issues.push({ level: 'error', text: `${d.partner.name} is banned in ${L}.` });
   }
   const seen = new Map();
-  const ci = new Set(deckColorIdentity(d));
   const unknown = [];
   (d.cards || []).forEach((c) => {
-    const basic = (c.type_line || '').includes('Basic Land');
-    if (!basic) {
+    if (!allowsDuplicates(c)) {
       const n = (seen.get(c.name) || 0) + 1;
       seen.set(c.name, n);
       if (n === 2)
@@ -193,7 +191,7 @@ function checkCommanderLegality(d) {
     else if (v === 'not_legal')
       issues.push({ level: 'error', text: `${c.name} isn't legal in ${L}.` });
     else if (v === 'unknown') unknown.push(c.name);
-    if (d.admiral && (c.color_identity || []).some((x) => !ci.has(x)))
+    if (d.admiral && !colorIdentityOkDeck(c, d))
       issues.push({
         level: 'error',
         text: `${c.name} is outside your Commanders' color identity.`,

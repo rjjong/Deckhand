@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/news') return route.fulfill({ json: { items: [] } });
     if (url.pathname.startsWith('/api/scryfall/'))
       return route.fulfill({ json: { object: 'list', data: [], has_more: false } });
-    return url.origin === 'http://127.0.0.1:3100' ? route.continue() : route.abort();
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { data: [], items: [] } });
+    return url.origin === new URL(baseURL).origin ? route.continue() : route.abort();
   });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
@@ -51,6 +52,24 @@ async function expectWithinBars(page) {
   expect(menu.x).toBeGreaterThanOrEqual(7);
   expect(menu.x + menu.width).toBeLessThanOrEqual(page.viewportSize().width - 7);
 }
+
+test('desktop right-click opens deck options immediately without opening the deck', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop mouse menu');
+  const tile = page.locator('.deck-tile').first();
+  await tile.click({ button: 'right' });
+  const menu = page.locator('#tileMenuPop');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('button')).toHaveCount(6);
+  await expectWithinBars(page);
+  expect(await page.evaluate(() => state.screen)).toBe('decks');
+  await menu.getByRole('button', { name: 'Set format…' }).click();
+  await expect(page.locator('#fmtpCancel')).toBeVisible();
+  await page.locator('#fmtpCancel').click();
+  await tile.click();
+  await expect(page.locator('.deck-workspace')).toBeVisible();
+});
 
 for (const view of ['list', 'tiles']) {
   test(`long-press menus keep every option visible at both ends of the ${view} view`, async ({

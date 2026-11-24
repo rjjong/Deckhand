@@ -594,7 +594,8 @@ function wireHome() {
   const wireLp = (t, onOpen, onTap) => {
     let lpT = null,
       lpFired = false;
-    const arm = () => {
+    const arm = (event) => {
+      if (event.pointerType === 'mouse' && pcFinePointer()) return;
       lpFired = false;
       clearTimeout(lpT);
       lpT = setTimeout(() => {
@@ -608,7 +609,14 @@ function wireHome() {
     const disarm = () => clearTimeout(lpT);
     t.addEventListener('pointerdown', arm);
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => t.addEventListener(ev, disarm));
-    t.addEventListener('contextmenu', (e) => e.preventDefault());
+    t.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (pcFinePointer() && e.pointerType !== 'touch') {
+        disarm();
+        e.stopPropagation();
+        onOpen();
+      }
+    });
     t.addEventListener('click', (e) => {
       if (lpFired) {
         lpFired = false;

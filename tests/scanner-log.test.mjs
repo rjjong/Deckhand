@@ -18,6 +18,7 @@ test('scan ownership totals all printings and finishes, excluding wants and zero
       },
     },
   });
+  vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);
   vm.runInContext(await source('src/features/scanner/collection.js'), context);
   const counts = context.scannerCollectionCounts();
@@ -31,6 +32,7 @@ test('collection scans skip basics and do not count older basic records as owned
     state: { collection: { items: [{ name: 'Forest', qty: 100 }], wantsManual: [] } },
     cardImageMed: () => '/reference-card.jpg',
   });
+  vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);
   context.saveCollection = () => {};
   vm.runInContext(await source('src/features/scanner/collection.js'), context);
@@ -63,6 +65,7 @@ test('quick add counts every scan copy, merges only matching regular stacks and 
     },
     cardImageMed: () => '/reference-card.jpg',
   });
+  vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);
   context.saveCollection = () => saves++;
   vm.runInContext(await source('src/features/scanner/collection.js'), context);
@@ -101,6 +104,7 @@ test('binder scanning merges only matching stacks in its destination binder', as
     state: { collection: { items, wantsManual: [] } },
     cardImageMed: () => '/reference-card.jpg',
   });
+  vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);
   context.saveCollection = () => saves++;
   vm.runInContext(await source('src/features/scanner/collection.js'), context);

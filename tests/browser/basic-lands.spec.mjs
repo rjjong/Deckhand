@@ -195,6 +195,8 @@ test('collection scans skip basic lands while deck scans retain them without reg
   await page.evaluate(() => basicScanLog.append({ ...basicDetection }));
   await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
   await expect(page.locator('.scanner-detection-owned')).toBeHidden();
+  if (await page.locator('#scannerHistoryButton').isVisible())
+    await page.locator('#scannerHistoryButton').click();
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
   await page.locator('#scannerDeckPicker [data-scanner-deck="lands-deck"]').click();
@@ -230,4 +232,37 @@ test('basic-only inventory displays as empty and CSV imports skip basics without
   expect(
     await page.evaluate(() => collectionTrackedItems().map((item) => [item.name, item.qty])),
   ).toEqual([['Hallowed Fountain', 1]]);
+});
+
+test('singleton legality allows repeated snow basics, ordinary basics and unlimited-copy cards but rejects nonbasic duplicates', async ({ page }) => {
+  for (const format of ['commander','paupercommander','predh','duel']) {
+    const result = await page.evaluate((format) => {
+      const types = ['Plains','Island','Swamp','Mountain','Forest'];
+      const basics = types.map((type) => ({...basicFixture,name:'Snow-Covered '+type,type_line:'Basic Snow Land — '+type}));
+      basics.push({...basicFixture,name:'Snow-Covered Wastes',type_line:'Basic Snow Land'});
+      basics.push({...basicFixture,name:'Wastes',type_line:'Basic Land'});
+      basics.push({...basicFixture,name:'Island',type_line:'Basic Land — Island'});
+      const rats = {...basicFixture,name:'Relentless Rats',type_line:'Creature — Rat',oracle_text:'A deck can have any number of cards named Relentless Rats.'};
+      const snowNonbasic = {...basicFixture,name:'Ice Tunnel',type_line:'Snow Land — Island Swamp'};
+      const deck = {
+        id:'singleton-snow',name:'Snow basics',format,
+        admiral:{...basicFixture,name:'Test Commander',type_line:'Legendary Creature — Wizard',color_identity:['W','U','B','R','G']},
+        cards:[...basics,rats,nonbasicFixture,snowNonbasic].flatMap(card => Array.from({length:3},()=>({...card}))),
+        maybeboard:[],
+      };
+      state.decksIndex=[deck];state.activeDeckId=deck.id;state.builderTab='list';
+      switchPage('decklist');
+      return {
+        duplicates:checkDeckLegality(deck).filter(issue=>(issue.text || '').includes('appears more than once')).map(issue=>issue.text),
+        limits:basics.map(card=>copyLimit(card,deck)===Infinity),
+      };
+    },format);
+    expect(result.duplicates).toHaveLength(2);
+    expect(result.duplicates[0]).toContain('Hallowed Fountain appears more than once');
+    expect(result.duplicates[1]).toContain('Ice Tunnel appears more than once');
+    expect(result.limits.every(Boolean)).toBe(true);
+    await expect(page.locator('#deckIssueText')).not.toContainText('Snow-Covered Island appears more than once');
+    await expect(page.locator('#deckIssueText')).not.toContainText('Relentless Rats appears more than once');
+    await expect(page.locator('#deckIssueText')).toContainText('Ice Tunnel appears more than once');
+  }
 });

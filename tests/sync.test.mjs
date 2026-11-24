@@ -8,6 +8,93 @@ import { openStorage } from '../server/storage.mjs';
 import { handle, idOf } from '../server/services/sync.mjs';
 import records from '../shared/sync-records.cjs';
 
+test('collection trends merge by scope and day, persist in account SQLite across restarts, and stay private', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'deckhand-trends-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'app.sqlite');
+  let storage = openStorage(path);
+  const owner = storage.accounts.create('owner@example.test', 'fixture-hash', 1);
+  const other = storage.accounts.create('other@example.test', 'fixture-hash', 1);
+  let ctx = { sync: storage.sync, accountScope: owner.sync_space };
+  const source = {
+    '__col:all': [
+      ['2026-11-20', 10],
+      ['2026-11-21', 20, 4],
+    ],
+    '__col:blue': [['2026-11-21', 5, 1]],
+  };
+  const projected = records.syncProjectStorage('collectionTrends', JSON.stringify(source));
+  const changes = Object.fromEntries(
+    Object.entries(projected).map(([key, v]) => [key, { t: 10, v }]),
+  );
+  assert.equal((await handle({ op: 'sync', changes }, ctx)).status, 200);
+  const latest = records.collectionTrendRecordKey('__col:all', '2026-11-21');
+  const next = records.collectionTrendRecordKey('__col:all', '2026-11-22');
+  await handle({ op: 'sync', changes: { [next]: { t: 11, v: '["2026-11-22",0,0]' } } }, ctx);
+  await handle({ op: 'sync', changes: { [latest]: { t: 12, v: '["2026-11-21",25,5]' } } }, ctx);
+  const rejected = await handle(
+    { op: 'sync', changes: { [latest]: { t: 9, v: '["2026-11-21",1,1]' } } },
+    ctx,
+  );
+  assert.equal(JSON.parse(rejected.json.current[latest].v)[2], 5);
+  storage.close();
+  storage = openStorage(path);
+  t.after(() => storage.close());
+  ctx = { sync: storage.sync, accountScope: owner.sync_space };
+  const saved = (await handle({ op: 'sync', since: 0 }, ctx)).json.changes;
+  const values = Object.fromEntries(Object.entries(saved).map(([key, record]) => [key, record.v]));
+  assert.deepEqual(JSON.parse(records.syncRestoreStorage('collectionTrends', values)), {
+    '__col:all': [
+      ['2026-11-20', 10],
+      ['2026-11-21', 25, 5],
+      ['2026-11-22', 0, 0],
+    ],
+    '__col:blue': [['2026-11-21', 5, 1]],
+  });
+  assert.deepEqual(
+    Object.keys(
+      (await handle({ op: 'sync' }, { sync: storage.sync, accountScope: other.sync_space })).json
+        .changes,
+    ),
+    [],
+  );
+  const db = new DatabaseSync(path, { readOnly: true });
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM sync_records WHERE code_hash = ? AND record_key LIKE 'collection-trend:%'",
+      )
+      .get(owner.sync_space).n,
+    4,
+  );
+  db.close();
+});
+
+test('collection trend records validate dates, scope, value and owned-copy counts before accepting a changeset', () => {
+  const key = records.collectionTrendRecordKey('__col:all', '2026-11-24');
+  assert.equal(records.syncRecordValid(key, '["2026-11-24",0,0]'), true);
+  assert.equal(records.syncRecordValid(key, '["2026-11-24",2]'), true);
+  for (const point of [
+    null,
+    {},
+    ['2026-11-23', 1, 1],
+    ['2026-11-24', -1, 1],
+    ['2026-11-24', '2', 1],
+    ['2026-11-24', 1, -1],
+    ['2026-11-24', 1, 1.5],
+    ['2026-11-24', 1, null],
+    ['2026-11-24', 1, 2, 3],
+  ])
+    assert.equal(records.syncRecordValid(key, JSON.stringify(point)), false);
+  for (const invalid of [
+    'collection-trend:2026-02-30:__col%3Aall',
+    'collection-trend:2026-11-24:%GG',
+    'collection-trend:2026-11-24:price-cache',
+    'collection-trend:2026-11-24:__proto__',
+  ])
+    assert.equal(records.syncRecordAllowed(invalid), false);
+});
+
 test('scanner preferences project, validate and persist as independent numeric/boolean settings', async (t) => {
   const storage = openStorage(':memory:');
   t.after(() => storage.close());
@@ -66,20 +153,32 @@ test('obsolete scanner debounce does not reject old-client batches or return in 
   t.after(() => storage.close());
   const ctx = { sync: storage.sync };
   const code = (await handle({ op: 'create' }, ctx)).json.code;
-  const reply = await handle({ op: 'sync', code, changes: {
-    'setting:scannerDebounceMs': { t: 1, v: '60000' },
-    'setting:scannerIgnoreSession': { t: 1, v: 'true' },
-    'setting:theme': { t: 1, v: '"dark"' },
-  } }, ctx);
+  const reply = await handle(
+    {
+      op: 'sync',
+      code,
+      changes: {
+        'setting:scannerDebounceMs': { t: 1, v: '60000' },
+        'setting:scannerIgnoreSession': { t: 1, v: 'true' },
+        'setting:theme': { t: 1, v: '"dark"' },
+      },
+    },
+    ctx,
+  );
   assert.equal(reply.status, 200);
   const saved = (await handle({ op: 'sync', code, since: 0 }, ctx)).json.changes;
   const values = Object.fromEntries(Object.entries(saved).map(([key, record]) => [key, record.v]));
   assert.deepEqual(JSON.parse(records.syncRestoreStorage('settings:app', values)), {
-    scannerIgnoreSession: true, theme: 'dark',
+    scannerIgnoreSession: true,
+    theme: 'dark',
   });
-  const projected = records.syncProjectStorage('settings:app', JSON.stringify({
-    scannerDebounceMs: 60000, scannerIgnoreSession: true,
-  }));
+  const projected = records.syncProjectStorage(
+    'settings:app',
+    JSON.stringify({
+      scannerDebounceMs: 60000,
+      scannerIgnoreSession: true,
+    }),
+  );
   assert.equal(projected['setting:scannerDebounceMs'], undefined);
   assert.equal(projected['setting:scannerIgnoreSession'], 'true');
 });
@@ -194,21 +293,34 @@ test('library cover choices survive sync for decks, folders, binders and automat
   t.after(() => storage.close());
   const ctx = { sync: storage.sync };
   const code = (await handle({ op: 'create' }, ctx)).json.code;
-  const coverArt = { key: 'printing', name: 'Cover card', image: 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg' };
+  const coverArt = {
+    key: 'printing',
+    name: 'Cover card',
+    image: 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg',
+  };
   const sources = {
     folders: [{ id: 'folder', name: 'Projects', coverArt }],
-    collection: { items: [], binders: [{ id: 'binder', name: 'Trades', coverArt }], wantsManual: [], wantsExclude: [] },
+    collection: {
+      items: [],
+      binders: [{ id: 'binder', name: 'Trades', coverArt }],
+      wantsManual: [],
+      wantsExclude: [],
+    },
     tileCovers: { 'collection:__all__': coverArt, 'deck:__fmt__:commander': coverArt },
     deckSort: { sort: 'price', sortDir: 'desc' },
   };
   const projected = {};
-  for (const [source, value] of Object.entries(sources)) Object.assign(projected, records.syncProjectStorage(source, JSON.stringify(value)));
+  for (const [source, value] of Object.entries(sources))
+    Object.assign(projected, records.syncProjectStorage(source, JSON.stringify(value)));
   projected['deck:deck'] = JSON.stringify({ id: 'deck', cards: [], coverArt });
-  const changes = Object.fromEntries(Object.entries(projected).map(([key, v]) => [key, { t: 1, v }]));
+  const changes = Object.fromEntries(
+    Object.entries(projected).map(([key, v]) => [key, { t: 1, v }]),
+  );
   assert.equal((await handle({ op: 'sync', code, changes }, ctx)).status, 200);
   const saved = (await handle({ op: 'sync', code, since: 0 }, ctx)).json.changes;
   const values = Object.fromEntries(Object.entries(saved).map(([key, record]) => [key, record.v]));
-  for (const [source, value] of Object.entries(sources)) assert.deepEqual(JSON.parse(records.syncRestoreStorage(source, values)), value);
+  for (const [source, value] of Object.entries(sources))
+    assert.deepEqual(JSON.parse(records.syncRestoreStorage(source, values)), value);
   assert.deepEqual(JSON.parse(values['deck:deck']).coverArt, coverArt);
 });
 

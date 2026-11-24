@@ -140,9 +140,9 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
   limit = limit || 40;
   opts = opts || {};
   await resolveLegalSets();
-  // The exact sorted pool is the cache key: any per-set choice change makes
-  // its own cache lane, so mixed selections can never serve each other's data.
-  const setsSig = 'all';
+  // Older query caches excluded all memorabilia and previews without game
+  // flags. Give the expanded card pool a new cache key.
+  const setsSig = 'paper-previews-gold-v1';
   // Format routing: callers that never said (name lookups, reco flows)
   // search in the format of the page in front of the player -- the open
   // deck, the recommendation, Inspiration; the Search page passes its filter.
@@ -204,9 +204,13 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
           !!opts.restrictSet &&
           (currentPreviewSets() || []).some((x) => x.code === opts.restrictSet);
       } catch (e) {}
+      const today = new Date().toISOString().slice(0, 10);
+      // Some previews have no game flags yet; gold paper printings live in
+      // memorabilia sets. Both remain available for deck building.
       const q =
-        `${base} ${rsPreview || fmtWanted === 'any' ? '' : sfLegalClause(fmtWanted) + ' '}game:paper -is:digital -st:memorabilia -st:token -st:minigame`.trim();
-      const url = `${SF_BASE}/cards/search?unique=cards&order=${orderParam}&dir=${dir}&q=${encodeURIComponent(q)}`;
+        `${base} ${rsPreview || fmtWanted === 'any' ? '' : sfLegalClause(fmtWanted) + ' '}(game:paper or date>${today}) -is:digital (-st:memorabilia or border:gold) -st:token -st:minigame`.trim();
+      // Scryfall hides gold memorabilia unless extra printings are requested.
+      const url = `${SF_BASE}/cards/search?unique=cards&include_extras=true&order=${orderParam}&dir=${dir}&q=${encodeURIComponent(q)}`;
       const out = [];
       let next = url,
         guard = 0;

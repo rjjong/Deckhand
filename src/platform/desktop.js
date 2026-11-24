@@ -149,7 +149,8 @@ document.addEventListener(
       return;
     } // 1.45
     if (!pcFinePointer()) return;
-    const tg = ctxCardTarget(e.target);
+    const deckCard = state.screen === 'decklist' && e.target.closest?.('.app .vg-card[data-loc]');
+    const tg = deckCard ? deckCard.querySelector('img, .vg-hit') : ctxCardTarget(e.target);
     if (!tg) {
       if (csPopTop() && !e.target.closest('.overlay.cs-pop')) csPopCloseNow();
       return;
@@ -163,7 +164,7 @@ document.addEventListener(
     )
       return;
     csPopCloseNow();
-    state._csPopAt = { x: e.clientX, y: e.clientY, t: Date.now() };
+    state._csPopAt = null;
     try {
       tg.click();
     } catch (err) {}
@@ -211,6 +212,7 @@ try {
         if (!n || n.nodeType !== 1) return;
         if (
           n.classList.contains('overlay') &&
+          n.id !== 'printOverlay' &&
           !n.classList.contains('cs-pop') &&
           !n.classList.contains('swipe-leaving')
         ) {
@@ -549,6 +551,7 @@ document.addEventListener(
       return;
     } // 1.45
     if (!isDesk() || !pcFinePointer() || !e.isTrusted || e.button !== 0) return;
+    if (cardPanelEnabled()) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = ctxCardTarget(e.target);
     if (!tg) return;

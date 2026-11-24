@@ -403,6 +403,7 @@ const SLIM_KEYS = [
   'oracle_text',
   'colors',
   'color_identity',
+  'color_indicator',
   'power',
   'toughness',
   'loyalty',
@@ -436,6 +437,7 @@ const SLIM_FACE_KEYS = [
   'toughness',
   'loyalty',
   'colors',
+  'color_indicator',
 ];
 
 function slimImageUris(iu) {
@@ -453,6 +455,11 @@ function slimCard(c) {
   SLIM_KEYS.forEach((k) => {
     if (c[k] !== undefined) out[k] = c[k];
   });
+  // Keep the set's release date when compact spoiler records lack their own.
+  if (!out.released_at) {
+    const released = cardSetReleaseDate(c.set);
+    if (released) out.released_at = released;
+  }
   if (c.image_uris) out.image_uris = slimImageUris(c.image_uris);
   if (Array.isArray(c.card_faces))
     out.card_faces = c.card_faces.map((f) => {

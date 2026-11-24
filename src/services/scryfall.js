@@ -783,6 +783,13 @@ async function resolveLegalSets(force) {
       localStorage.setItem(LS_PREFIX + 'setIcons', JSON.stringify(state.setIconMap));
     } catch (e) {}
     state.setsResolved = true;
+    if (state.screen === 'decklist') {
+      const deck = getDeck(state.activeDeckId);
+      if (deck) {
+        refreshLegality(deck);
+        if (state.builderTab === 'list') refreshDecklistBox(deck);
+      }
+    }
   } catch (e) {
     if (window.DECKHAND_CONFIG?.selfHosted && _netDown) sfJournal('sets: local server unavailable');
     else console.error('resolveLegalSets failed', e);
@@ -1007,17 +1014,30 @@ function ownedNames() {
 /* Spoiler season: sets whose release date is still ahead but whose previews
    are already on Scryfall. Their cards flow into the pool the moment they're
    spoiled, wearing a SPOILER marker until the set actually releases. */
-function isPreviewSet(code) {
-  const d = (autoSets.previewMeta || {})[(code || '').toLowerCase()];
-  return !!d && d > new Date().toISOString().slice(0, 10);
+let previewSetDateSource = null;
+let previewSetDates = new Map();
+
+function cardSetReleaseDate(code) {
+  const sets = state.allSetsRaw;
+  if (previewSetDateSource !== sets) {
+    previewSetDateSource = sets;
+    previewSetDates = new Map(
+      (sets || []).map((set) => [String(set.code || '').toLowerCase(), set.released_at || '']),
+    );
+  }
+  const key = String(code || '').toLowerCase();
+  return previewSetDates.get(key) || (autoSets.previewMeta || {})[key] || '';
 }
 
-function isPreviewCard(c) {
-  return (
-    !!c &&
-    (isPreviewSet(c.set) ||
-      (c.released_at && c.released_at > new Date().toISOString().slice(0, 10)))
-  );
+function isPreviewSet(code) {
+  const date = cardSetReleaseDate(code);
+  return !!date && date > new Date().toISOString().slice(0, 10);
+}
+
+function isPreviewCard(card) {
+  if (!card) return false;
+  const today = new Date().toISOString().slice(0, 10);
+  return !!((card.released_at && card.released_at > today) || isPreviewSet(card.set));
 }
 
 async function runLimited(items, worker, limit = 6) {

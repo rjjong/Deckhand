@@ -408,41 +408,6 @@ async function prefetchBudgetData(d) {
   } catch (e) {}
 }
 
-/* Value-over-time foundation: every cheapest-price write leaves a daily
-   breadcrumb per card, 30 days deep, saved debounced. The graphs arrive
-   next release — the history starts accruing NOW. */
-let _phist = null,
-  _phistT = null;
-
-function notePrice(name, v, allowZero = false) {
-  try {
-    if (!(v > 0 || (allowZero && v === 0))) return;
-    if (_phist == null) {
-      try {
-        _phist = JSON.parse(localStorage.getItem(LS_PREFIX + 'priceHist') || '{}');
-      } catch (e) {
-        _phist = {};
-      }
-    }
-    const k = String(name).toLowerCase();
-    const day = new Date().toISOString().slice(0, 10);
-    const arr = _phist[k] || (_phist[k] = []);
-    const last = arr[arr.length - 1];
-    if (last && last[0] === day) {
-      last[1] = v;
-    } else {
-      arr.push([day, v]);
-      if (arr.length > 30) arr.splice(0, arr.length - 30);
-    }
-    clearTimeout(_phistT);
-    _phistT = setTimeout(() => {
-      try {
-        localStorage.setItem(LS_PREFIX + 'priceHist', JSON.stringify(_phist));
-      } catch (e) {}
-    }, 2000);
-  } catch (e) {}
-}
-
 /* The euro a card's TILE will actually display: remembered printing first,
    then the shown printing's own price, then the cheap cache. One ladder,
    shared by every price gate, so no cap can ever disagree with the screen. */
@@ -451,9 +416,8 @@ function shownEurOf(x) {
     const pp = printPrefFor(x);
     if (pp && pp.p != null && isFinite(pp.p)) return pp.p;
   } catch (e) {}
-  const raw = x && x.prices && (x.prices.eur || x.prices.eur_foil);
-  const e = raw ? parseFloat(raw) : NaN;
-  if (isFinite(e)) return e;
+  const e = printEur(x);
+  if (e != null) return e;
   const hit = state.priceCache && x && state.priceCache[x.name];
   if (hit && typeof hit.v === 'number' && isFinite(hit.v)) return hit.v;
   return null;

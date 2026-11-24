@@ -324,12 +324,6 @@ function openDeckActions(d) {
             </button>
           </div>
         </div>
-        ${group('Manage deck', [
-          ['mMaybeboard', ICONS.maybe, sideName(d), 'View cards outside the main deck'],
-          ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
-          ['mAddFolder', ICONS.decks, 'Move to folder', 'Organize your decks'],
-          ['mDuplicate', ICONS.copy, 'Duplicate deck', 'Make a separate copy'],
-        ])}
         ${group('History & notes', [
           ['deckLog', ICONS.history, 'Deck Log', 'Games, playtesting and deck notes'],
           ['mVersions', ICONS.history || ICONS.save, 'Versions', 'Browse saved deck versions'],
@@ -337,6 +331,9 @@ function openDeckActions(d) {
         ${group('Share & export', [
           ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
           ['mExport', ICONS.exp, 'Export deck', 'Copy, download, or print your deck list'],
+        ])}
+        ${group('Deck settings', [
+          ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
         ])}
         <section class="deck-menu-group deck-danger-group">
           ${menuCardHtml('mDelete', ICONS.trash, 'Delete deck', 'Permanently remove this deck')}
@@ -368,7 +365,6 @@ function wireMenu(d) {
       run();
     });
   action('deckLog', () => openDeckLog(d));
-  action('mMaybeboard', () => openDeckMaybeboard(d));
   action('renameDeckBtn', () =>
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;
@@ -378,9 +374,7 @@ function wireMenu(d) {
     }),
   );
   action('mExport', () => toggleDlPanel(d, 'export'));
-  action('mAddFolder', () => openFolderPicker(d));
   action('mFormat', () => openFormatPicker(d));
-  action('mDuplicate', () => duplicateDeck(d));
   action('mVersions', () => openDeckVersions(d.id));
   action('mShare', () => shareDeck(d));
   action('mDelete', () => openModal('delete'));

@@ -16,6 +16,7 @@ function wireSettingsPage() {
   wirePreferences();
   wireSettingsChangelog();
   wireCollectionSettings();
+  wireDeckSettings();
   wireTradeHistorySettings();
 }
 
@@ -385,7 +386,7 @@ function menuToolsHtml(preferences = false) {
           </div>
         </div>
       </div>
-      ${scannerSettingsHtml()} ${collectionSettingsHtml()}
+      ${scannerSettingsHtml()} ${collectionSettingsHtml()} ${deckSettingsHtml()}
       <div class="settings-section">
         <div id="guildBody" class="guild-list xt-body" hidden>
           ${GUILDS.map((x) => `<button type="button" class="guild-opt ${x.k === state.guild ? 'sel' : ''}" data-guild="${x.k}"><span class="guild-swatch" style="--gm:${GUILD_SWATCH[x.main][0]};--gs:${GUILD_SWATCH[x.side][1]};"></span>${manaIconSvg(x.main, 16)}${manaIconSvg(x.side, 16)}<span>${x.n}</span></button>`).join('')}

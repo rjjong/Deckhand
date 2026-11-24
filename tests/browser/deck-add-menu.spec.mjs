@@ -85,9 +85,11 @@ async function expectAlignedActionCircles(page, anchor) {
   expect(await close.boundingBox()).toEqual(bounds);
   const icons = page.locator('#fabMenu .fab-action-icon');
   // End the entrance animations so geometry checks measure the resting layout.
-  await page.locator('#fabMenu').evaluate(menu => Promise.all(
-    menu.getAnimations({ subtree: true }).map(animation => animation.finished),
-  ));
+  await page
+    .locator('#fabMenu')
+    .evaluate((menu) =>
+      Promise.all(menu.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
   for (const icon of await icons.all()) {
     const circle = await icon.boundingBox();
     await expect(icon).toHaveCSS('border-radius', '50%');
@@ -146,7 +148,9 @@ test('add actions animate separately, close cleanly, and match the other floatin
   await expectAlignedActionCircles(page, page.locator('#colFab'));
 });
 
-test('Collection multiselect shares the circular animated actions and preserves selection on close', async ({ page }, info) => {
+test('Collection multiselect shares the circular animated actions and preserves selection on close', async ({
+  page,
+}, info) => {
   await page.evaluate(() => {
     state.collection.items.push({ ...state.collection.items[0], name: 'Second Adept', qty: 2 });
     switchPage('collection');
@@ -159,11 +163,17 @@ test('Collection multiselect shares the circular animated actions and preserves 
   await page.locator('#colSelFab').click();
   await expect(page.getByRole('dialog', { name: 'Selected cards', exact: true })).toBeVisible();
   await expect(page.locator('#fabMenu .fab-action')).toHaveCount(4);
-  expect(await page.locator('#fabMenu .fab-action').first().evaluate(button => getComputedStyle(button).animationName))
-    .toBe('fab-action-in');
+  expect(
+    await page
+      .locator('#fabMenu .fab-action')
+      .first()
+      .evaluate((button) => getComputedStyle(button).animationName),
+  ).toBe('fab-action-in');
   await expectAlignedActionCircles(page, page.locator('#colSelFab'));
   await mkdir('var/previews', { recursive: true });
-  await page.screenshot({ path: `var/previews/collection-selection-actions-${info.project.name}.png` });
+  await page.screenshot({
+    path: `var/previews/collection-selection-actions-${info.project.name}.png`,
+  });
   await page.keyboard.press('Escape');
   await expect(page.locator('#fabMenu')).toHaveCount(0);
   await expect(page.locator('#colSelFab')).toBeFocused();
@@ -283,6 +293,8 @@ test('deck scan bulk and review transfers stay on the opened deck and refresh th
   await expect(page.getByRole('dialog', { name: 'Scan deck camera', exact: true })).toBeVisible();
   await page.evaluate(() => addMenuLog.append({ ...addMenuDetection }));
   await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
+  const compact = await page.locator('#scannerHistoryButton').isVisible();
+  if (compact) await page.locator('#scannerHistoryButton').click();
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
   const picker = page.locator('#scannerDeckPicker');
@@ -295,14 +307,15 @@ test('deck scan bulk and review transfers stay on the opened deck and refresh th
   await expect(picker).toHaveCount(0);
   expect(await page.evaluate(() => getDeck('a').cards.length)).toBe(2);
   await page.evaluate(() => addMenuLog.append({ ...addMenuDetection }));
-  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(2);
+  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
   await page.locator('.scanner-detection-button').first().click();
+  await page.locator('#acProxy').check();
   await page.locator('#scannerReviewDeckAdd').click();
-  await page.locator('#scannerDeckProxy').check();
   await picker.getByRole('button', { name: 'Add to Deck A', exact: true }).click();
   await expect(page.locator('#cardScannerOverlay')).toHaveCount(0);
   expect(await page.evaluate(() => getDeck('a').cards.at(-1).proxy)).toBe(true);
   expect(await page.evaluate(() => getDeck('b').cards.length)).toBe(1);
+  if (compact) await page.locator('#scannerCameraBack').click();
   await page.locator('#scannerCameraBack').click();
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await expect(page.locator('#capDeckCount')).toContainText('3');
@@ -354,5 +367,12 @@ test('Import cards from Stats preserves commanders and adds to the existing mayb
   ]);
   expect(
     await page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0)),
-  ).toBe(1);
+  ).toBe(2);
+  expect(
+    await page.evaluate(() =>
+      computePlaying()
+        .filter((row) => row.name === addMenuCard.name)
+        .reduce((sum, row) => sum + row.qty, 0),
+    ),
+  ).toBe(2);
 });

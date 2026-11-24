@@ -98,7 +98,7 @@ function addToMaybeValidated(d, c, refreshFn) {
   }
   const copy = playingDeckCopy(c);
   ensureMaybeboard(d).push(copy);
-  if (deckIsConstructed(d)) ensurePlayingOwnership(d, [copy]);
+  ensurePlayingOwnership(d, [copy]);
   logDeckChange(d, { type: 'addMaybe', name: copy.name, card: copy });
   toast(`${c.name} added to ${d.name}'s ${sideName(d)}.`);
   scheduleSave(d);

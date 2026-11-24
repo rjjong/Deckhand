@@ -32,184 +32,6 @@ function bracketEstimate(d, combos2) {
   return { b, gc, c2 };
 }
 
-/* ── Price history ─ the daily breadcrumbs the recorder has been leaving
-   since v421, drawn as a brass line. Young histories say so honestly. ── */
-function priceHistOf(name) {
-  try {
-    if (_phist == null) {
-      _phist = JSON.parse(localStorage.getItem(LS_PREFIX + 'priceHist') || '{}');
-    }
-    return _phist[String(name).toLowerCase()] || [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function openPriceHistory(card, key) {
-  const _title = typeof card === 'string' ? card : (card && card.name) || '';
-  const _key = key || _title;
-  card = { name: _title, _k: _key };
-
-  // Dates on this page read day-month-year (26-8-2026), matching the app.
-  const dmy = (iso) => {
-    const p = String(iso).split('-');
-    return p.length === 3 ? +p[2] + '-' + +p[1] + '-' + p[0] : iso;
-  };
-  const ex = document.getElementById('phOverlay');
-  if (ex) ex.remove();
-  const el = document.createElement('div');
-  el.className = 'overlay';
-  el.id = 'phOverlay';
-  const pts = priceHistOf(card._k);
-  let body,
-    chart = null;
-  if (pts.length < 2) {
-    body = `<div class="empty-note" style="padding:24px 12px;text-align:center;">${pts.length ? 'One price point so far (' + dmy(pts[0][0]) + ' · €' + Number(pts[0][1]).toFixed(2) + ').' : 'No history yet.'}<br>Recording runs daily as prices load — the line grows from here.</div>`;
-  } else {
-    const vs = pts.map((p) => p[1]);
-    const lo = Math.min.apply(null, vs),
-      hi = Math.max.apply(null, vs);
-    const span = hi - lo || Math.max(0.05, hi * 0.1);
-    const y0 = lo - span * 0.15,
-      y1 = hi + span * 0.15;
-    const W = 320,
-      H = 170,
-      Lp = 8,
-      Rp = 8,
-      Tp = 10,
-      Bp = 22;
-    const x = (i) => Lp + (W - Lp - Rp) * (i / (pts.length - 1));
-    const y = (v) => Tp + (H - Tp - Bp) * (1 - (v - y0) / (y1 - y0));
-    const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
-    chart = { W, H, Tp, Bp, xs: pts.map((p, i) => x(i)), ys: pts.map((p) => y(p[1])) };
-    body = `<div id="phChart" style="position:relative;max-width:520px;margin:0 auto;touch-action:pan-y;">
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;">
-      <line id="phGuide" x1="0" x2="0" y1="${Tp}" y2="${H - Bp}" stroke="var(--sub-text)" stroke-width="0.8" stroke-dasharray="3 3" visibility="hidden"/>
-      <polyline points="${line}" fill="none" stroke="var(--brass)" stroke-width="2"/>
-      ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.6" fill="var(--brass)"/>`).join('')}
-      <text x="${Lp}" y="${H - 6}" fill="var(--sub-text)" font-size="9">${dmy(pts[0][0])}</text>
-      <text x="${W - Rp}" y="${H - 6}" fill="var(--sub-text)" font-size="9" text-anchor="end">${dmy(pts[pts.length - 1][0])}</text>
-      <text x="${Lp}" y="${Tp + 4}" fill="var(--sub-text)" font-size="9">€${hi.toFixed(2)}</text>
-      <text x="${Lp}" y="${H - Bp}" fill="var(--sub-text)" font-size="9">€${lo.toFixed(2)}</text>
-      <circle id="phDot" r="5" fill="var(--brass)" stroke="var(--ink)" stroke-width="2" visibility="hidden"/>
-    </svg>
-    <div id="phTip" style="position:absolute;display:none;pointer-events:none;background:var(--pop-bg);border:1.5px solid var(--pop-line);border-radius:8px;padding:5px 9px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,0.45);color:var(--ink-text);"></div>
-    </div>
-    <p class="hint" style="text-align:center;">${pts.length} ${'daily points'} · €${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}<br><span style="font-size:12px;">${'Tap the line to read a day.'}</span></p>`;
-  }
-  let movers = '';
-  if (_key.startsWith('__col:')) {
-    const b = _key.slice(6);
-    if (b !== '__wants__') {
-      const scope = collectionTrackedItems().filter((it) => (b === 'all' ? true : it.binder === b));
-      const seen = new Set();
-      const deltas = [];
-      scope.forEach((it) => {
-        const nm = String(it.name),
-          kk = nm.toLowerCase();
-        if (seen.has(kk)) return;
-        seen.add(kk);
-        const h = priceHistOf(nm);
-        if (h.length >= 2) {
-          const dlt = h[h.length - 1][1] - h[0][1];
-          if (Math.abs(dlt) >= 0.01) deltas.push([nm, dlt]);
-        }
-      });
-      deltas.sort((a2, z2) => z2[1] - a2[1]);
-      const up = deltas.filter((x) => x[1] > 0).slice(0, 20);
-      const down = deltas
-        .filter((x) => x[1] < 0)
-        .slice(-20)
-        .reverse();
-      const row = (nm, dv) =>
-        `<div data-phcard="${encodeURIComponent(nm)}" role="button" style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13.5px;cursor:pointer;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(nm)}</span><span style="font-family:'JetBrains Mono',monospace;color:${dv > 0 ? 'var(--success-ink)' : 'var(--danger)'};">${dv > 0 ? '+' : ''}€${dv.toFixed(2)}</span></div>`;
-      movers =
-        up.length || down.length
-          ? `<div style="max-width:520px;margin:14px auto 0;">
-            ${up.length ? `<div class="panel-h" style="margin:0 0 4px;">Biggest risers</div><div class="ph-movers">${up.map((x) => row(x[0], x[1])).join('')}</div>` : ''}
-            ${down.length ? `<div class="panel-h" style="margin:10px 0 4px;">Biggest fallers</div><div class="ph-movers">${down.map((x) => row(x[0], x[1])).join('')}</div>` : ''}
-          </div>`
-          : `<p class="hint" style="text-align:center;margin-top:12px;">No card has two recorded days yet — movers appear as histories grow.</p>`;
-    }
-  }
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(card.name)}
-    <main style="flex:1;overflow-y:auto;padding:16px 14px;">${body}${movers}</main>
-    ${overlayNavHtml()}
-  </div>`;
-  document.body.appendChild(el);
-  wireOverlayNav(el);
-  pushOverlay('pricehist', () => {
-    document.getElementById('phOverlay')?.remove();
-  });
-  // Five rows in view, like before; the rest (up to 20) scroll inside.
-  el.querySelectorAll('.ph-movers').forEach((box) => {
-    const r0 = box.firstElementChild;
-    const h = r0 ? r0.getBoundingClientRect().height : 0;
-    box.style.maxHeight = (h > 0 ? Math.round(h * 5) : 160) + 'px';
-  });
-  // A riser or faller opens its card, the owned copy first (its printing).
-  el.querySelectorAll('[data-phcard]').forEach((r) =>
-    r.addEventListener('click', () => {
-      let nm = '';
-      try {
-        nm = decodeURIComponent(r.dataset.phcard);
-      } catch (e) {
-        nm = r.dataset.phcard;
-      }
-      const idx = state.collection.items.findIndex((it) => it && it.name === nm);
-      if (idx >= 0) openCollectionCard(idx);
-      else
-        sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(nm)}`)
-          .then((x) => (x.ok ? x.json() : null))
-          .then((c) => {
-            if (c) openCardInfo(c);
-          })
-          .catch(() => {});
-    }),
-  );
-  // Tap or slide along the line: the nearest day lights up with its date
-  // and price, Cardmarket-style. The last pick stays up after you let go.
-  const box = chart && el.querySelector('#phChart');
-  if (box) {
-    const svg = box.querySelector('svg'),
-      tip = box.querySelector('#phTip');
-    const guide = box.querySelector('#phGuide'),
-      dot = box.querySelector('#phDot');
-    const show = (clientX) => {
-      const r = svg.getBoundingClientRect();
-      if (!r.width) return;
-      const vx = ((clientX - r.left) / r.width) * chart.W;
-      let i = 0;
-      chart.xs.forEach((xx, k) => {
-        if (Math.abs(xx - vx) < Math.abs(chart.xs[i] - vx)) i = k;
-      });
-      const px = chart.xs[i],
-        py = chart.ys[i];
-      guide.setAttribute('x1', px);
-      guide.setAttribute('x2', px);
-      guide.setAttribute('visibility', 'visible');
-      dot.setAttribute('cx', px);
-      dot.setAttribute('cy', py);
-      dot.setAttribute('visibility', 'visible');
-      tip.innerHTML = `<b>${dmy(pts[i][0])}</b><br>€${Number(pts[i][1]).toFixed(2)}`;
-      tip.style.display = 'block';
-      const fx = px / chart.W,
-        fy = py / chart.H;
-      tip.style.left = fx * 100 + '%';
-      tip.style.top = fy * 100 + '%';
-      const tx = fx < 0.18 ? '0%' : fx > 0.82 ? '-100%' : '-50%';
-      tip.style.transform = `translate(${tx}, ${fy < 0.4 ? '14px' : 'calc(-100% - 14px)'})`;
-    };
-    box.addEventListener('pointerdown', (e) => {
-      show(e.clientX);
-    });
-    box.addEventListener('pointermove', (e) => {
-      if (e.buttons || e.pointerType === 'touch') show(e.clientX);
-    });
-  }
-}
-
 /* ── Deck prices ─ the price in a deck's cap opens this page. ─────────────
    Average price per card, every card by price (a slider narrows the list),
    the deck's card budget and deck budget, and the way to Budget
@@ -638,9 +460,16 @@ const _legLiveCache = new Map();
 function legalityBlockHtml(card) {
   const L = (card && card.legalities) || {};
   const cached = card && _legLiveCache.get(card.name);
-  const use = cached || L;
+  const current = {};
+  if (card)
+    for (const [fmt] of LEG_GRID_ROWS) {
+      const verdict = liveLegality(card.name, fmt);
+      if (verdict) current[fmt] = verdict;
+    }
+  const complete = Object.keys(current).length === LEG_GRID_ROWS.length;
+  const use = { ...L, ...cached, ...current };
   const gid = 'leg' + Math.random().toString(36).slice(2, 9);
-  if (card && !cached) queueMicrotask(() => _legBlockRefresh(gid, card));
+  if (card && !cached && !complete) queueMicrotask(() => _legBlockRefresh(gid, card));
   return /* HTML */ `<div class="leg-grid" id="${gid}">
     ${_legRowsHtml(use, !Object.keys(use).length)}
   </div>`;
@@ -652,14 +481,19 @@ async function _legBlockRefresh(gid, card) {
       SF_BASE + '/cards/named?exact=' + encodeURIComponent(card.name),
       0,
       false,
+      true,
+      true,
     );
     if (!r || !r.ok) return;
     const f = await r.json();
     if (!f || !f.legalities) return;
+    rememberFormatLegality(f);
+    saveFormatLegalities();
     _legLiveCache.set(card.name, f.legalities);
     card.legalities = f.legalities; // in-memory heal for this session
     const el = document.getElementById(gid);
     if (el) el.innerHTML = _legRowsHtml(f.legalities, false);
+    _cmdrBansTouchUi();
   } catch (err) {}
 }
 

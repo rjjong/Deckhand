@@ -278,7 +278,8 @@ function wireDecklistInteractions(d, root = document) {
       lpFired = false;
     const selectable = loc === 'main' || loc === 'maybe';
     if (selectable) {
-      const arm = () => {
+      const arm = (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
         lpFired = false;
         clearTimeout(lpT);
         lpT = setTimeout(() => {

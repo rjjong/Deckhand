@@ -46,23 +46,62 @@ async function openPrintingGrid(card, onPick, gOpts) {
     el.id = 'printOverlay';
   }
   el.classList.add('printing-page');
+  el._cardPanelPrinting =
+    cardPanelEnabled() &&
+    ['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id) &&
+    !!document.querySelector('#cardSheetOverlay.card-details-panel');
+  applyPrintingPanel(el);
   el.style.zIndex = gOpts?.zIndex ? String(gOpts.zIndex) : '';
   const session = {};
   el._printingSession = session;
+  let afterClose = null;
+  let picked = false;
+  let closing = false;
   const trigger = document.activeElement;
   document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
   pushOverlay('printing', () => {
-    document.getElementById('printOverlay')?.remove();
+    el.remove();
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     gOpts?.onClose?.();
+    const next = afterClose;
+    afterClose = null;
+    if (next) queueMicrotask(next);
   });
+  const closePicker = () => {
+    if (closing) return;
+    closing = true;
+    closeTopOverlay();
+  };
+  // Choosing another deck card cancels this picker before replacing its source.
+  el._cancelPrintingThen = (next) => {
+    if (picked || closing) return;
+    afterClose = next;
+    closePicker();
+  };
+  const finish = (next) => {
+    if (picked || closing || !el.isConnected || el._printingSession !== session) return;
+    picked = true;
+    afterClose = next;
+    el.querySelectorAll('button').forEach((button) => {
+      button.disabled = true;
+    });
+    closePicker();
+  };
   el.innerHTML = /* HTML */ `<div
     class="overlay-inner"
     role="dialog"
     aria-modal="true"
     aria-label="Change printing"
   >
-    ${overlayCapHtml(trS('Change printing'), `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.back}</button>`, card.name)}
+    ${
+      el._cardPanelPrinting
+        ? `<div class="card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
+        : overlayCapHtml(
+            trS('Change printing'),
+            `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.back}</button>`,
+            card.name,
+          )
+    }
     <main class="printing-content">
       ${gOpts && gOpts.noCustom ? '' : `<button type="button" class="printing-action" id="ppCustom" aria-label="Use your own image">${inlIco('camera')}${trS('Use your own image…')}</button>`}
       <input type="file" id="ppCustomFile" accept="image/*" hidden />
@@ -73,8 +112,18 @@ async function openPrintingGrid(card, onPick, gOpts) {
     </main>
     ${overlayNavHtml()}
   </div>`;
+  applyPrintingPanel(el);
   wireOverlayNav(el);
-  el.querySelector('#ppClose').addEventListener('click', closeTopOverlay);
+  const closeButton = el.querySelector('#ppClose');
+  closeButton.addEventListener('click', closePicker);
+  closeButton.focus({ preventScroll: true });
+  el.onkeydown = (event) => {
+    if (event.key === 'Escape' && state.overlayStack.at(-1)?.id === 'printing') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!picked) closePicker();
+    }
+  };
   document.getElementById('ppCustom')?.addEventListener('click', () => {
     const inp = document.getElementById('ppCustomFile');
     if (inp) inp.click(); // Android's own sheet offers camera, gallery, and files
@@ -96,15 +145,12 @@ async function openPrintingGrid(card, onPick, gOpts) {
       // 1.18: the place decides: a deck slot or a collection copy takes the
       // image itself; anywhere else it is that place's pick
       if (gOpts && typeof gOpts.onCustom === 'function') {
-        gOpts.onCustom(custom);
-        closeTopOverlay();
-        closeTopOverlay();
-        toast(trS('Custom image set for this card.'));
-        setTimeout(() => {
-          try {
-            render();
-          } catch (err) {}
-        }, 30);
+        finish(() => {
+          gOpts.onCustom(custom);
+          toast(trS('Custom image set for this card.'));
+          if (['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id))
+            closeOverlayThen(() => render());
+        });
         return;
       }
       setPrintPref(custom);
@@ -118,14 +164,11 @@ async function openPrintingGrid(card, onPick, gOpts) {
         toast(trS('Not enough storage space for this image.'));
         return;
       }
-      closeTopOverlay(); // the printing sheet…
-      closeTopOverlay(); // …and the card sheet beneath, like a normal pick
-      toast(trS('Custom image set for this card.'));
-      setTimeout(() => {
-        try {
-          render();
-        } catch (err) {}
-      }, 30);
+      finish(() => {
+        toast(trS('Custom image set for this card.'));
+        if (['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id))
+          closeOverlayThen(() => render());
+      });
     } catch (err) {
       console.error(err);
       toast(trS('Could not read that image.'));
@@ -262,16 +305,14 @@ async function openPrintingGrid(card, onPick, gOpts) {
       fb.addEventListener('click', (e) => {
         e.stopPropagation();
         const chosen = asFoil(prints[+fb.dataset.fi]);
-        closeTopOverlay(); // pop the chooser only
-        onPick(chosen);
+        finish(() => onPick(chosen));
       });
     });
     box.querySelectorAll('.ta-tile').forEach((btn) => {
       btn.addEventListener('click', () => {
         const p = prints[+btn.dataset.i];
         const chosen = btn.dataset.foilonly === '1' ? asFoil(p) : p;
-        closeTopOverlay(); // pop the chooser only
-        onPick(chosen);
+        finish(() => onPick(chosen));
       });
     });
   };
@@ -295,15 +336,24 @@ function openPrintingPicker(d, card, loc, idx) {
       else if (loc === 'maybe') d.maybeboard[idx] = chosen;
       else d.cards[idx] = chosen;
       scheduleSave(d);
-      // Picking a printing finishes the errand: close the card sheet too and
-      // land back on the deck list, where the confirmation and new art show.
-      closeTopOverlay();
       toast(`Now showing the ${chosen.set_name}${chosen._foilPick ? ' ✨ foil' : ''} printing.`);
-      setTimeout(() => {
-        try {
-          render();
-        } catch (e) {}
-      }, 30);
+      const refresh = () => {
+        if (state.screen !== 'decklist' || state.activeDeckId !== d.id) return;
+        if (loc === 'admiral' || loc === 'partner') {
+          const leaders = document.querySelector('.deck-overview-leaders');
+          if (leaders) {
+            const label = leaders.querySelector('.dl-leader-cat')?.outerHTML || '';
+            leaders.innerHTML = leaderZoneHtml(d) + label;
+            wireDecklistInteractions(d, leaders);
+          }
+        }
+        refreshDecklistBox(d);
+      };
+      if (document.getElementById('cardSheetOverlay')?.classList.contains('card-details-panel')) {
+        renderCardSheet(d, chosen, loc, idx);
+        refresh();
+      } else if (state.overlayStack.at(-1)?.id === 'cardSheet') closeOverlayThen(refresh);
+      else refresh();
     },
     {
       onCustom: (custom) => {
@@ -770,8 +820,7 @@ async function applyTextToDeck(
     if (newPartner !== undefined) d.partner = newPartner;
     reconcilePartner(d);
   }
-  if (append)
-    ensurePlayingOwnership(d, appendedCards.concat(deckIsConstructed(d) ? appendedMaybe : []));
+  if (append) ensurePlayingOwnership(d, appendedCards.concat(appendedMaybe));
   scheduleSave(d);
   const added = report.filter((r) => r.status === 'ok').length;
   const retryable = report.filter((r) => r.status !== 'ok' && /network|try again/i.test(r.msg));

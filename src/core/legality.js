@@ -353,97 +353,183 @@ async function ensureFmtBans(fmt, force) {
   }
 }
 
-/* A card's standing in any format the weekly file carries (lx). */
+/* Canonical card legality, shared by deck checks and card details. Printed
+   snapshots can be from preview season, so current name-based data wins. */
 function bulkLegality(name, fmt) {
-  const i = LX_FORMATS.indexOf(fmt);
-  if (i < 0) return null;
   let ix = null;
   try {
     ix = _bulkIdx;
-  } catch (e) {}
-  if (!ix || !ix.byName || !ix.hasLx) return null;
-  const bc =
-    ix.byName.get(String(name || '').toLowerCase()) ||
-    ix.byName.get(
-      String(name || '')
-        .split(' // ')[0]
-        .toLowerCase(),
-    );
-  if (!bc) return null;
-  return LX_WORD[(bc.lx || '')[i]] || 'not_legal';
+  } catch {}
+  if (!ix?.byName) return null;
+  const key = String(name || '').toLowerCase();
+  const card = ix.byName.get(key) || ix.byName.get(key.split(' // ')[0]);
+  if (!card) return null;
+  if (fmt === 'commander') return card.lg || null;
+  const index = LX_FORMATS.indexOf(fmt);
+  if (index < 0 || !ix.hasLx) return null;
+  return LX_WORD[(card.lx || '')[index]] || null;
 }
 
-/* Live cache for cards the weekly file does not know yet (a set newer than
-   the build): one batched POST per 75 names, kept for a week. */
-const FMT_LEG_TTL = 7 * 24 * 60 * 60 * 1000;
-
+const FMT_LEG_TTL = 24 * 60 * 60 * 1000;
+const FMT_LEG_RETRY = 60 * 1000;
 let _fmtLegMem = null,
-  _fmtLegQueue = new Set(),
-  _fmtLegTimer = null;
+  _fmtLegQueue = new Map(),
+  _fmtLegTimer = null,
+  _fmtLegLoading = false;
+const _fmtLegAttempts = new Map();
+const legalityNameKey = (name) =>
+  String(name || '')
+    .trim()
+    .toLowerCase();
 
 function _fmtLegStore() {
   if (!_fmtLegMem) {
     try {
-      _fmtLegMem = JSON.parse(localStorage.getItem(LS_PREFIX + 'fmtLeg') || 'null') || {};
-    } catch (e) {
-      _fmtLegMem = {};
-    }
+      _fmtLegMem = JSON.parse(localStorage.getItem(LS_PREFIX + 'fmtLeg') || 'null');
+    } catch {}
+    if (!_fmtLegMem || typeof _fmtLegMem !== 'object' || Array.isArray(_fmtLegMem)) _fmtLegMem = {};
   }
   return _fmtLegMem;
 }
 
-function liveLegality(name, fmt) {
-  const i = LX_FORMATS.indexOf(fmt);
-  if (i < 0) return null;
-  const rec = _fmtLegStore()[String(name || '')];
-  if (!rec || Date.now() - (rec[0] || 0) > FMT_LEG_TTL) return null;
-  return LX_WORD[(rec[1] || '')[i]] || 'not_legal';
+function cachedFormatLegality(name) {
+  const store = _fmtLegStore();
+  const key = legalityNameKey(name);
+  const record = store[key] || store[String(name || '')] || store[key.split(' // ')[0]];
+  return Array.isArray(record) && Number.isFinite(record[0]) && Date.now() - record[0] < FMT_LEG_TTL
+    ? record
+    : null;
 }
 
-function lxLetters(leg) {
+function liveLegality(name, fmt) {
+  const record = cachedFormatLegality(name);
+  if (!record) return null;
+  // Keep the original format-letter order. Older records have no Commander
+  // field; absence means unknown, never an invented "not legal" verdict.
+  if (fmt === 'commander')
+    return ['legal', 'not_legal', 'banned', 'restricted'].includes(record[2]) ? record[2] : null;
+  const index = LX_FORMATS.indexOf(fmt);
+  const verdict = index < 0 ? null : LX_WORD[(record[1] || '')[index]] || null;
+  // Upgrade old negative-only snapshots through the canonical refresh path.
+  return verdict === 'not_legal' && record.length < 3 ? null : verdict;
+}
+
+function lxLetters(legalities) {
   return LX_FORMATS.map(
-    (f) => ({ legal: 'l', banned: 'b', restricted: 'r', not_legal: 'n' })[leg && leg[f]] || 'n',
+    (fmt) =>
+      ({ legal: 'l', banned: 'b', restricted: 'r', not_legal: 'n' })[legalities?.[fmt]] || '?',
   ).join('');
 }
 
-function queueFmtLegality(names) {
-  (names || []).forEach((n) => {
-    if (n) _fmtLegQueue.add(n);
-  });
-  if (!_fmtLegQueue.size || _fmtLegTimer) return;
-  _fmtLegTimer = setTimeout(async () => {
-    _fmtLegTimer = null;
-    const all = Array.from(_fmtLegQueue);
-    _fmtLegQueue.clear();
+function rememberFormatLegality(card) {
+  if (
+    !card?.name ||
+    !card.legalities ||
+    typeof card.legalities !== 'object' ||
+    Array.isArray(card.legalities)
+  )
+    return false;
+  if (
+    !Object.values(card.legalities).some((value) =>
+      ['legal', 'not_legal', 'banned', 'restricted'].includes(value),
+    )
+  )
+    return false;
+  const record = [Date.now(), lxLetters(card.legalities), card.legalities.commander || null];
+  const key = legalityNameKey(card.name);
+  const store = _fmtLegStore();
+  store[key] = record;
+  store[key.split(' // ')[0]] = record;
+  return true;
+}
+
+function saveFormatLegalities() {
+  try {
+    localStorage.setItem(LS_PREFIX + 'fmtLeg', JSON.stringify(_fmtLegStore()));
+  } catch {}
+}
+
+function knownCardLegality(card, fmt) {
+  let live = liveLegality(card.name, fmt);
+  // A negative lookup made before release must be checked again once that
+  // date passes, even if its normal cache lifetime has not ended yet.
+  const released = Date.parse(card.released_at || cardSetReleaseDate(card.set));
+  const record = cachedFormatLegality(card.name);
+  if (
+    live === 'not_legal' &&
+    record &&
+    Number.isFinite(released) &&
+    released <= Date.now() &&
+    record[0] < released
+  ) {
     const store = _fmtLegStore();
-    let got = 0;
-    for (let i = 0; i < all.length; i += 75) {
-      const chunk = all.slice(i, i + 75);
+    const name = legalityNameKey(card.name);
+    const front = name.split(' // ')[0];
+    for (const key of Object.keys(store))
+      if (store[key] === record || legalityNameKey(key) === name || legalityNameKey(key) === front)
+        delete store[key];
+    live = null;
+  }
+  if (live) {
+    if (card.legalities?.[fmt] !== live) card.legalities = { ...card.legalities, [fmt]: live };
+    return live;
+  }
+  const stored = card.legalities?.[fmt];
+  const bulk = bulkLegality(card.name, fmt);
+  const verdict = stored && stored !== 'not_legal' ? stored : bulk || stored || null;
+  if ((!verdict || verdict === 'not_legal') && !isPreviewCard(card)) queueFmtLegality([card.name]);
+  return verdict;
+}
+
+function queueFmtLegality(names) {
+  for (const name of names || []) {
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const record = cachedFormatLegality(name);
+    const key = legalityNameKey(name);
+    if (
+      record?.[2] &&
+      (record[1] || '').length === LX_FORMATS.length &&
+      /^[lbrn]+$/.test(record[1])
+    )
+      continue;
+    if (_fmtLegAttempts.has(key) && Date.now() - _fmtLegAttempts.get(key) < FMT_LEG_RETRY) continue;
+    _fmtLegQueue.set(key, name);
+  }
+  if (_fmtLegQueue.size && !_fmtLegTimer && !_fmtLegLoading)
+    _fmtLegTimer = setTimeout(flushFormatLegalities, 900);
+}
+
+async function flushFormatLegalities() {
+  _fmtLegTimer = null;
+  _fmtLegLoading = true;
+  const names = [..._fmtLegQueue.values()];
+  _fmtLegQueue.clear();
+  let changed = false;
+  try {
+    for (let i = 0; i < names.length; i += 75) {
+      const chunk = names.slice(i, i + 75);
+      chunk.forEach((name) => _fmtLegAttempts.set(legalityNameKey(name), Date.now()));
       try {
-        const r = await postWithTimeout(
+        const response = await postWithTimeout(
           `${SF_BASE}/cards/collection`,
-          { identifiers: chunk.map((n) => ({ name: n.split(' // ')[0] })) },
+          {
+            identifiers: chunk.map((name) => ({ name: name.split(' // ')[0] })),
+          },
           6000,
         );
-        if (!r || !r.ok) continue;
-        const j = await r.json();
-        (j.data || []).forEach((c) => {
-          if (!c || !c.name || !c.legalities) return;
-          const rec = [Date.now(), lxLetters(c.legalities)];
-          store[c.name] = rec;
-          const cut = c.name.indexOf(' // ');
-          if (cut > 0) store[c.name.slice(0, cut)] = rec;
-          got++;
-        });
-      } catch (e) {}
+        if (!response?.ok) continue;
+        const result = await response.json();
+        for (const card of result.data || []) if (rememberFormatLegality(card)) changed = true;
+      } catch {}
     }
-    if (got) {
-      try {
-        localStorage.setItem(LS_PREFIX + 'fmtLeg', JSON.stringify(store));
-      } catch (e) {}
+    if (changed) {
+      saveFormatLegalities();
       _cmdrBansTouchUi();
     }
-  }, 900);
+  } finally {
+    _fmtLegLoading = false;
+    if (_fmtLegQueue.size) queueFmtLegality([]);
+  }
 }
 
 /* The verdict for one card in one format: 'legal' | 'restricted' |
@@ -453,31 +539,16 @@ function queueFmtLegality(names) {
 function fmtVerdict(card, fmt) {
   if (!card) return 'legal';
   if (fmt === 'commander') return commanderVerdict(card);
-  if (isPreviewCard(card)) return 'preview';
   const nm = norm(String(card.name || '').split(' // ')[0]);
   if (isConstructedFmt(fmt)) {
     const B = fmtBanSets(fmt);
     if (B.banned.has(nm)) return 'banned';
     if (fmt === 'vintage' && B.restricted.has(nm)) return 'restricted';
   }
-  if (
-    ['funny', 'memorabilia', 'token', 'minigame', 'alchemy'].includes(card.set_type) ||
-    [
-      'token',
-      'art_series',
-      'emblem',
-      'planar',
-      'scheme',
-      'vanguard',
-      'double_faced_token',
-    ].includes(card.layout) ||
-    card.digital === true
-  )
-    return 'not_legal';
-  let v =
-    (card.legalities && card.legalities[fmt]) ||
-    bulkLegality(card.name, fmt) ||
-    liveLegality(card.name, fmt);
+  if (!isPlayableDeckCard(card)) return 'not_legal';
+  let v = knownCardLegality(card, fmt);
+  if (!isConstructedFmt(fmt) && v === 'banned') return 'banned';
+  if (isPreviewCard(card)) return 'preview';
   if (!v) return 'unknown';
   // Bans and restrictions are the list's call: a snapshot saying 'banned'
   // for a card the current list no longer carries means it came off.
@@ -708,7 +779,52 @@ function deckColorIdentity(d) {
 function colorIdentityOkDeck(card, d) {
   if (!d || !deckLeaders(d).length) return true;
   const need = new Set(deckColorIdentity(d));
-  return (card.color_identity || []).every((c) => need.has(c));
+  const identity = card.color_identity || [];
+  if (identity.every((color) => need.has(color))) return true;
+  if (state.allowCommanderHybridColors !== true || deckIsConstructed(d)) return false;
+
+  const faces = card.card_faces?.length ? card.card_faces : [card];
+  // A color indicator or basic land type is a required identity color,
+  // independent of how a hybrid mana symbol could be paid.
+  for (const face of [card, ...faces]) {
+    if ((face.color_indicator || []).some((color) => !need.has(color))) return false;
+    const type = face.type_line || '';
+    if (/\bLand\b/.test(type)) {
+      const subtypes = type.split(/[—–]/)[1] || '';
+      for (const [type, color] of Object.entries({
+        Plains: 'W',
+        Island: 'U',
+        Swamp: 'B',
+        Mountain: 'R',
+        Forest: 'G',
+      }))
+        if (new RegExp('\\b' + type + '\\b').test(subtypes) && !need.has(color)) return false;
+    }
+  }
+  const relaxed = new Set();
+  for (const face of faces) {
+    // Ignore reminder text, including nested parentheses. It does not add
+    // colors to identity (for example the hybrid symbol in extort's reminder).
+    let depth = 0,
+      oracle = '';
+    for (const char of face.oracle_text || '') {
+      if (char === '(') depth++;
+      else if (char === ')') depth = Math.max(0, depth - 1);
+      else if (!depth) oracle += char;
+    }
+    const source = (face.mana_cost || '') + ' ' + oracle;
+    for (const token of source.match(/\{[^}]+\}/g) || []) {
+      const symbol = token.slice(1, -1).toUpperCase();
+      const colors = symbol.split('/').filter((part) => /^[WUBRG]$/.test(part));
+      if (/^[WUBRG]\/[WUBRG](?:\/P)?$/.test(symbol)) {
+        if (!colors.some((color) => need.has(color))) return false;
+        colors.forEach((color) => relaxed.add(color));
+      } else if (colors.some((color) => !need.has(color))) return false;
+    }
+  }
+  // Missing or color-defining card data cannot be waived just because one
+  // unrelated hybrid symbol happens to overlap the commander's colors.
+  return identity.every((color) => need.has(color) || relaxed.has(color));
 }
 
 /* Second-in-command eligibility for the current mode. */

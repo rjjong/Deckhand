@@ -7,12 +7,7 @@ function playingNameKey(name) {
 }
 
 function playingDeckCards(deck) {
-  return deckLeaders(deck).concat(
-    deck.cards || [],
-    deckIsConstructed(deck)
-      ? deck.maybeboard || []
-      : (deck.maybeboard || []).filter((card) => card.name === deck.companion).slice(0, 1),
-  );
+  return deckLeaders(deck).concat(deck.cards || [], deck.maybeboard || []);
 }
 
 function playingDeckDemand(extraDeck) {
@@ -162,9 +157,9 @@ function collectionUnsortedItems() {
 
 function collectionMoveCopies(item, quantity, binder) {
   const destination = binder || null;
-  if ((item.binder || null) === destination) return;
+  if ((item.binder || null) === destination) return item;
   const amount = Math.min(quantity, Number(item.qty ?? 1) || 0);
-  if (amount <= 0) return;
+  if (amount <= 0) return null;
   const twin = state.collection.items.find(
     (candidate) =>
       candidate !== item &&
@@ -179,10 +174,16 @@ function collectionMoveCopies(item, quantity, binder) {
     twin.qty = (Number(twin.qty ?? 1) || 0) + amount;
     item.qty = (Number(item.qty ?? 1) || 0) - amount;
     if (!item.qty) state.collection.items.splice(state.collection.items.indexOf(item), 1);
+    return twin;
   } else if (amount < Number(item.qty ?? 1)) {
     item.qty -= amount;
-    state.collection.items.push({ ...item, qty: amount, binder: destination });
-  } else item.binder = destination;
+    const moved = { ...item, qty: amount, binder: destination };
+    state.collection.items.push(moved);
+    return moved;
+  } else {
+    item.binder = destination;
+    return item;
+  }
 }
 
 // Only new additions can create owned copies; opening/syncing old decks cannot.

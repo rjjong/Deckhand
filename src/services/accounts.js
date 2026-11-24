@@ -71,6 +71,7 @@ async function accountBindSync() {
   const user = accountSession?.user;
   if (!user || user.id !== ACCOUNT_OWNER || !accountWorkspaceCurrent()) return;
   if (syncState()?.accountId === user.id) return;
+  collectionTrendHistory(); // Migrate before seeding so cloud points still win on the initial join.
   _syncGeneration++;
   state._syncSt = { protocol: 2, accountId: user.id, email: user.email, rev: 0, sent: {}, last: 0 };
   state._syncMeta = {};

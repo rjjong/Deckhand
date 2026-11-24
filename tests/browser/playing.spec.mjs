@@ -80,6 +80,74 @@ test.beforeEach(async ({ page }) => {
 const totalOwned = (page) =>
   page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0));
 
+test('Commander maybeboard cards appear in Playing, keep proxy controls and retain ownership when moved or reloaded', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const deck = getDeck('a');
+    deck.format = 'commander';
+    deck.admiral = {
+      ...playingCard,
+      name: 'Captain',
+      type_line: 'Legendary Creature — Wizard',
+      proxy: false,
+    };
+    state.collection.items.push({ ...slimForCollection(deck.admiral), qty: 1, cond: 'NM' });
+    state.decksIndex = [deck];
+    saveCollection();
+    switchPage('search');
+    openDeckPickPopup(playingCard, 'maybe');
+  });
+  await page.locator('#deckPickScrim [data-deck="a"]').click();
+  await expect(page.locator('#deckPickScrim')).toHaveCount(0);
+  expect(await totalOwned(page)).toBe(2);
+  expect(await page.evaluate(() => getDeck('a').maybeboard[0].proxy)).toBe(false);
+  await page
+    .locator('.app > .app-navigation')
+    .getByRole('button', { name: 'Collection', exact: true })
+    .click();
+  await expect(page.locator('[data-binderopen="__playing__"]')).toContainText('2 cards');
+  await page.locator('[data-binderopen="__playing__"]').click();
+  await expect(page.locator('.col-tile').filter({ hasText: 'Playing Adept' })).toContainText(
+    'In Deck A',
+  );
+  await page.evaluate(() =>
+    openCardActionSheet(getDeck('a'), getDeck('a').maybeboard[0], 'maybe', 0),
+  );
+  const sheet = page.locator('#cardSheetOverlay');
+  await expect(sheet.locator('#csProxy')).not.toBeChecked();
+  await sheet.locator('#csProxy').check();
+  expect(await totalOwned(page)).toBe(2);
+  expect(
+    await page.evaluate(() => computeWants().find((card) => card.name === playingCard.name)?.qty),
+  ).toBe(1);
+  expect(
+    await page.evaluate(() => computePlaying().some((card) => card.name === playingCard.name)),
+  ).toBe(false);
+  await sheet.locator('#csProxy').uncheck();
+  expect(await totalOwned(page)).toBe(2);
+  expect(await page.evaluate(() => computeWants().length)).toBe(0);
+  await sheet.locator('#csToMain').click();
+  await expect(sheet).toHaveCount(0);
+  expect(await page.evaluate(() => getDeck('a').maybeboard.length)).toBe(0);
+  await page.evaluate(() => openCardActionSheet(getDeck('a'), getDeck('a').cards[0], 'main', 0));
+  await sheet.locator('#csToMaybe').click();
+  await expect(sheet).toHaveCount(0);
+  expect(await totalOwned(page)).toBe(2);
+  expect(await page.evaluate(() => computePlaying().reduce((sum, row) => sum + row.qty, 0))).toBe(
+    2,
+  );
+  await page.evaluate(async () => {
+    await persistDeck(getDeck('a'));
+    saveCollection();
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => getDeck('a')?.maybeboard?.[0]?.proxy)).toBe(false);
+  expect(
+    await page.evaluate(() => computePlaying().some((card) => card.name === 'Playing Adept')),
+  ).toBe(true);
+});
+
 test('pinned search reuses inventory, adds missing copies and sends explicit proxies to Wants', async ({
   page,
 }, info) => {
@@ -212,6 +280,8 @@ test('deck scanner defaults to physical copies, reuses owned cards and supports 
     playingLog.append({ ...playingDetection });
   });
   await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(2);
+  const compactHistory = await page.locator('#scannerHistoryButton').isVisible();
+  if (compactHistory) await page.locator('#scannerHistoryButton').click();
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
   await expect(page.locator('#scannerDeckProxy')).not.toBeChecked();
@@ -222,7 +292,7 @@ test('deck scanner defaults to physical copies, reuses owned cards and supports 
     2,
   );
   await page.evaluate(() => playingLog.append({ ...playingDetection }));
-  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(3);
+  await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(1);
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
   await page.locator('#scannerDeckProxy').check();
@@ -231,6 +301,7 @@ test('deck scanner defaults to physical copies, reuses owned cards and supports 
   expect(await totalOwned(page)).toBe(2);
   expect(await page.evaluate(() => getDeck('b').cards[0].proxy)).toBe(true);
   expect(await page.evaluate(() => computeWants()[0].qty)).toBe(1);
+  if (compactHistory) await page.locator('#scannerCameraBack').click();
   await page.locator('#scannerCameraBack').click();
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   expect(errors).toEqual([]);

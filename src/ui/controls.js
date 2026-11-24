@@ -707,8 +707,10 @@ document.addEventListener('click', (e) => {
   }
   if (e.target?.closest?.('#capNoteBtn') && state.screen === 'collection') {
     const key = collectionValueKey();
-    notePrice(key, collectionTotalValue(collectionValueItems()));
-    openPriceHistory('Collection Value', key);
+    openPriceHistory('Collection Value', key, {
+      recordItems: () => collectionValueItems(),
+      owned: state.colFilter.binder !== '__wants__',
+    });
   }
   if (e.target && e.target.id === 'blSuggestLands') {
     const d = getDeck(state.activeDeckId);
@@ -775,6 +777,7 @@ const _fitCache = new Map();
    sideways (scrollWidth) and the text may not need more lines (scrollHeight). */
 function fitTitleText(el) {
   try {
+    if (el?.closest('[data-title-fit="css"]')) return;
     if (!el || !el.isConnected || !el.clientWidth) return;
     // The main title has its own canvas fitter. Overlay titles fit their text
     // inside the shared header's fixed-size button, rather than measuring the button.
@@ -851,6 +854,7 @@ let _fitQueued = false;
    nearer corner item. */
 function fitCapRoom(cap) {
   try {
+    if (cap.dataset.titleFit === 'css') return;
     const t = cap.querySelector(':scope > .brand-txt');
     if (!t) return;
     const cr = cap.getBoundingClientRect();
@@ -993,6 +997,14 @@ function openNselMenu(btn) {
   pop.scrollTop = 0;
 }
 
+// Full-screen history temporarily skips rendering the collection underneath.
+// Its DOM and scroll position stay intact, but UI observers must not traverse
+// it or force its layout while processing changes in the visible overlay.
+function dynamicUiRoots() {
+  const suspended = document.querySelector('#root[data-render-suspended]');
+  return suspended ? [...document.body.children].filter((root) => root !== suspended) : [document];
+}
+
 try {
   let _enhQ = false;
   const enh = () => {
@@ -1000,9 +1012,11 @@ try {
     _enhQ = true;
     requestAnimationFrame(() => {
       _enhQ = false;
-      hardenInputs();
-      enhanceSelects();
-      enhanceSearchFields();
+      for (const root of dynamicUiRoots()) {
+        hardenInputs(root);
+        enhanceSelects(root);
+        enhanceSearchFields(root);
+      }
     });
   };
   new MutationObserver(enh).observe(document.body, { childList: true, subtree: true });
@@ -1025,12 +1039,14 @@ function fitTitleBars() {
   _fitQueued = true;
   requestAnimationFrame(() => {
     _fitQueued = false;
-    document.querySelectorAll('.page-cap, .ov-cap, .overlay .topbar').forEach(fitCapRoom);
-    document
-      .querySelectorAll(
-        '.page-cap .brand-txt, .ov-cap .brand-txt, .overlay .topbar .brand-txt, .tb-titles .t1',
-      )
-      .forEach(fitTitleText);
+    for (const root of dynamicUiRoots()) {
+      root.querySelectorAll('.page-cap, .ov-cap, .overlay .topbar').forEach(fitCapRoom);
+      root
+        .querySelectorAll(
+          '.page-cap .brand-txt, .ov-cap .brand-txt, .overlay .topbar .brand-txt, .tb-titles .t1',
+        )
+        .forEach(fitTitleText);
+    }
   });
 }
 

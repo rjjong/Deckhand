@@ -19,6 +19,10 @@ async function setup() {
     persistDeck: (deck) => saves.push(deck),
   });
   vm.runInContext(
+    await readFile(new URL('../src/services/price-history.js', import.meta.url), 'utf8'),
+    context,
+  );
+  vm.runInContext(
     await readFile(new URL('../src/services/collection-storage.js', import.meta.url), 'utf8'),
     context,
   );

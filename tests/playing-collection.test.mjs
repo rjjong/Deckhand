@@ -34,11 +34,14 @@ async function setup() {
     allowsDuplicates: () => true,
     colorIdentityOkDeck: () => true,
     atCopyLimit: () => false,
+    ensureMaybeboard: (deck) => (deck.maybeboard ||= []),
+    sideName: () => 'Maybeboard',
     logDeckChange() {},
     toast() {},
     sfFetch: async () => ({ ok: false }),
   });
   for (const path of [
+    'src/services/price-history.js',
     'src/services/collection-storage.js',
     'src/pages/collection/playing.js',
     'src/pages/collection/index.js',
@@ -54,8 +57,20 @@ test('Unsorted displays only spare copies without changing inventory or duplicat
   const { context, state } = await setup();
   const card = fixture();
   const item = { name: card.name, set: 'tst', cn: '1', cond: 'NM', qty: 4 };
-  state.collection.items.push(item, { name: 'Loose relic', qty: 1 }, { name: 'Filed relic', qty: 2, binder: 'safe' });
-  state.decksIndex.push({ id: 'a', name: 'A', format: 'modern', cards: [{ ...card, proxy: false }, { ...card, proxy: false }] });
+  state.collection.items.push(
+    item,
+    { name: 'Loose relic', qty: 1 },
+    { name: 'Filed relic', qty: 2, binder: 'safe' },
+  );
+  state.decksIndex.push({
+    id: 'a',
+    name: 'A',
+    format: 'modern',
+    cards: [
+      { ...card, proxy: false },
+      { ...card, proxy: false },
+    ],
+  });
   const rows = context.collectionUnsortedItems();
   assert.equal(rows.length, 2);
   assert.equal(rows[0].qty, 2);
@@ -65,10 +80,21 @@ test('Unsorted displays only spare copies without changing inventory or duplicat
   context.collectionMoveCopies(item, rows[0].qty, 'safe');
   assert.equal(item.qty, 2);
   assert.equal(item.binder, undefined);
-  assert.equal(state.collection.items.find((row) => row.name === item.name && row.binder === 'safe').qty, 2);
+  assert.equal(
+    state.collection.items.find((row) => row.name === item.name && row.binder === 'safe').qty,
+    2,
+  );
   assert.equal(context.computePlaying()[0].qty, 2);
-  assert.equal(context.collectionUnsortedItems().some((row) => row.name === item.name), false);
-  assert.equal(state.collection.items.filter((row) => row.name === item.name).reduce((sum, row) => sum + row.qty, 0), 4);
+  assert.equal(
+    context.collectionUnsortedItems().some((row) => row.name === item.name),
+    false,
+  );
+  assert.equal(
+    state.collection.items
+      .filter((row) => row.name === item.name)
+      .reduce((sum, row) => sum + row.qty, 0),
+    4,
+  );
 });
 
 test('cards shown in Wants are excluded from Unsorted while remaining in All cards', async () => {
@@ -76,7 +102,12 @@ test('cards shown in Wants are excluded from Unsorted while remaining in All car
   const card = fixture();
   const item = { name: card.name, set: 'tst', cn: '1', cond: 'NM', qty: 2 };
   state.collection.items.push(item);
-  state.decksIndex.push({ id: 'proxy', name: 'Proxy deck', format: 'modern', cards: [{ ...card, proxy: true }] });
+  state.decksIndex.push({
+    id: 'proxy',
+    name: 'Proxy deck',
+    format: 'modern',
+    cards: [{ ...card, proxy: true }],
+  });
   assert.equal(context.computeWants()[0].name, item.name);
   assert.equal(context.collectionUnsortedItems().length, 0);
   assert.equal(state.collection.items[0].qty, 2);
@@ -176,13 +207,13 @@ test('proxies always appear in Wants and changing an auto-added copy removes onl
   );
 });
 
-test('Playing allocates exact owned printings once across decks and excludes proxies and Commander maybeboard', async () => {
+test('Playing allocates exact owned printings once across main decks and all maybeboards, excluding proxies', async () => {
   const { context, state } = await setup();
   const first = fixture();
   const second = { ...first, set: 'new', collector_number: '2' };
   const older = { name: first.name, set: 'tst', cn: '1', qty: 5, cond: 'NM' };
   const newer = { name: first.name, set: 'new', cn: '2', qty: 1, cond: 'NM' };
-  state.collection.items.push(older, newer);
+  state.collection.items.push(older, newer, { name: 'Wishlist', set: 'tst', cn: '1', qty: 1 });
   state.decksIndex.push(
     {
       id: 'a',
@@ -201,12 +232,80 @@ test('Playing allocates exact owned printings once across decks and excludes pro
     },
   );
   const rows = context.computePlaying();
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.equal(rows.find((row) => row.set === 'tst').qty, 2);
   assert.equal(rows.find((row) => row.set === 'new').qty, 1);
   assert.equal(rows.find((row) => row.set === 'tst')._collectionItem, older);
   assert.equal(older.qty, 5);
+  assert.equal(rows.find((row) => row.name === 'Wishlist').qty, 1);
   assert.equal(context.computeWants()[0].qty, 1);
+});
+
+test('Commander maybeboard additions reuse owned copies and add only a missing copy to inventory', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const deck = {
+    id: 'commander-maybe',
+    name: 'Commander',
+    format: 'commander',
+    cards: [],
+    maybeboard: [],
+  };
+  state.decksIndex.push(deck);
+  state.collection.items.push({ name: card.name, set: 'tst', cn: '1', qty: 1 });
+  assert.equal(context.addToMaybeValidated(deck, card), true);
+  assert.equal(state.collection.items[0].qty, 1);
+  assert.equal(context.computePlaying()[0].qty, 1);
+  assert.equal(context.collectionUnsortedItems().length, 0);
+  assert.equal(context.computeWants().length, 0);
+  deck.cards.push(deck.maybeboard.pop());
+  assert.equal(
+    context.computePlaying()[0].qty,
+    1,
+    'moving between zones keeps the same owned copy',
+  );
+  context.addToMaybeValidated(deck, card);
+  assert.equal(
+    state.collection.items.reduce((sum, item) => sum + item.qty, 0),
+    2,
+  );
+  assert.equal(
+    context.computePlaying().reduce((sum, item) => sum + item.qty, 0),
+    2,
+  );
+  deck.maybeboard.pop();
+  assert.equal(
+    context.computePlaying().reduce((sum, item) => sum + item.qty, 0),
+    1,
+  );
+  assert.equal(
+    context.collectionUnsortedItems().reduce((sum, item) => sum + item.qty, 0),
+    1,
+  );
+});
+
+test('maybeboard proxies stay in Wants and legacy missing maybeboard copies never invent inventory', async () => {
+  const { context, state } = await setup();
+  const deck = {
+    id: 'maybe-proxy',
+    name: 'Maybe proxies',
+    format: 'commander',
+    cards: [],
+    maybeboard: [fixture('Legacy consideration')],
+  };
+  state.decksIndex.push(deck);
+  context.addToMaybeValidated(deck, { ...fixture('New proxy'), proxy: true });
+  context.reconcilePlayingOwnership();
+  assert.equal(state.collection.items.length, 0);
+  assert.equal(context.computePlaying().length, 0);
+  assert.equal(deck.maybeboard[0]._playingMissing, true);
+  assert.equal(context.computeWants().length, 2);
+  state.collection.items.push({ name: 'Legacy consideration', set: 'tst', cn: '1', qty: 1 });
+  context.reconcilePlayingOwnership();
+  assert.equal(deck.maybeboard[0].proxy, false);
+  assert.equal(deck.maybeboard[1].proxy, true);
+  assert.equal(context.computePlaying()[0].name, 'Legacy consideration');
+  assert.equal(context.computeWants()[0].name, 'New proxy');
 });
 
 test('legacy decks do not inflate inventory and future adds do not backfill unrelated missing copies', async () => {
@@ -239,6 +338,7 @@ test('acquiring a wanted card replaces a proxy using the acquired copy', async (
 
 test('proxy status and ownership links survive compact deck storage', async () => {
   const { context } = await setup();
+  context.cardSetReleaseDate = () => '';
   const storage = await read('src/core/deck-storage.js');
   vm.runInContext(
     storage.slice(storage.indexOf('const SLIM_KEYS'), storage.indexOf('function slimDeckForSave')),
@@ -300,8 +400,8 @@ test('each owned copy covers one slot across decks and removing inventory turns 
   assert.equal(slots.filter((card) => card.proxy === true).length, 2);
   assert.equal(
     b.maybeboard[0].proxy,
-    undefined,
-    'Commander considerations are outside the physical deck',
+    true,
+    'unowned Commander maybeboard cards are automatically proxied',
   );
   state.collection.items = [];
   context.reconcilePlayingOwnership();
@@ -311,7 +411,8 @@ test('each owned copy covers one slot across decks and removing inventory turns 
   state.collection.items.push({ name: 'Adept', qty: 2, set: 'tst', cn: '1', cond: 'NM' });
   context.reconcilePlayingOwnership();
   assert.equal(slots.filter((card) => card.proxy === false).length, 2);
-  assert.equal(context.computeWants()[0].qty, 1);
+  assert.equal(context.computeWants().find((row) => row.name === 'Adept').qty, 1);
+  assert.equal(context.computeWants().find((row) => row.name === 'Consideration').qty, 1);
 });
 
 test('inventory restores automatic proxies but leaves explicit proxies wanted', async () => {

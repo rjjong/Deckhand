@@ -1908,6 +1908,11 @@ test('Card Details keeps its title, metrics, subtitle and menu visible above scr
       image_uris:{normal:'/icon-192.png',large:'/icon-192.png',small:'/icon-192.png'}};
     openCardInfo(window.detailFixture);
   });
+  if(info.project.name==='desktop'){
+    await expect(page.locator('#cardSheetOverlay')).toHaveClass(/card-details-panel/);
+    await expect(page.locator('#cardPanelBack')).toBeVisible();
+    await page.setViewportSize({width:390,height:844});
+  }
   const sheet=page.locator('#cardSheetOverlay'), details=sheet.locator('main.card-detail');
   const header=sheet.locator('.card-details-header'), subtitle=sheet.locator('.card-details-subtitle');
   const title=header.getByRole('button',{name:'Go to home',exact:true});
@@ -1965,6 +1970,7 @@ test('Card Details keeps its title, metrics, subtitle and menu visible above scr
 });
 
 test('Deck card details share the header and retain editing, updated metrics and tab navigation', async ({page},info)=>{
+  if(info.project.name==='desktop') await page.setViewportSize({width:390,height:844});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   // Establish a user navigation before opening a fixture with history-backed actions.
@@ -2010,23 +2016,14 @@ test('Deck card details share the header and retain editing, updated metrics and
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   if(info.project.name==='desktop'){
-    for(const action of ['close','menu']){
-      await page.evaluate(()=>{
-        state._csPopAt={x:150,y:150,t:Date.now()};
-        openCardInfo(window.detailDeck.cards[0]);
-      });
-      await expect(sheet).toHaveClass(/cs-pop/);
-      const close=sheet.locator('.cs-pop-x'), menu=sheet.getByRole('button',{name:'Open menu',exact:true});
-      await expect(close).toBeVisible();
-      const x=await close.boundingBox(), metrics=await sheet.locator('.card-details-metrics').boundingBox();
-      const logo=await menu.boundingBox(), title=await sheet.locator('.brand-txt').boundingBox();
-      expect(logo.x+logo.width).toBeLessThanOrEqual(title.x);
-      expect(metrics.x+metrics.width).toBeLessThanOrEqual(x.x);
-      await expect(sheet.locator('.card-details-subtitle')).toBeVisible();
-      await (action==='close'?close:menu).click();
-      await expect(sheet).toHaveCount(0);
-      if(action==='menu') await expect(page.locator('#brandTitle')).toHaveText('MENU');
-    }
+    await page.setViewportSize({width:1280,height:900});
+    await page.evaluate(()=>openCardInfo(window.detailDeck.cards[0]));
+    await expect(sheet).toHaveClass(/card-details-panel/);
+    await expect(sheet.locator('.cs-pop-x, [data-app-menu]')).toHaveCount(0);
+    await sheet.locator('#cardPanelBack').click();
+    await expect(sheet).toHaveCount(0);
+    await page.locator('.app > .app-titlebar').getByRole('button',{name:'Open menu',exact:true}).click();
+    await expect(page.locator('#brandTitle')).toHaveText('MENU');
   }
   expect(errors).toEqual([]);
 });
@@ -2087,6 +2084,17 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
   await page.goBack();
   await expect(similar).toBeVisible();
   expect(await main.evaluate(el=>el.scrollTop)).toBeCloseTo(keep,0);
+  if(info.project.name==='desktop'){
+    await page.goBack();
+    await expect(similar).toHaveCount(0);
+    await expect(page.locator('#cardSheetOverlay.card-details-panel #ciImg')).toHaveAttribute('alt',source.name);
+    await page.locator('#ciPrint').click();
+    await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
+    await page.locator('#ppClose').click();
+    await expect(page.locator('#printOverlay')).toHaveCount(0);
+    await page.locator('#cardPanelBack').click();
+    await expect(page.locator('body > .overlay')).toHaveCount(0);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -2141,7 +2149,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(sheet).toBeVisible();
   await expect(page.locator('#ciImg')).toBeVisible();
   await expect.poll(()=>details.evaluate(el=>el.scrollTop)).toBe(0);
-  const image=await page.locator('#ciImg').boundingBox(), subtitle=await sheet.locator('.card-details-subtitle').boundingBox();
+  const image=await page.locator('#ciImg').boundingBox(), subtitle=await sheet.locator(info.project.name==='desktop'?'.card-details-panel-metrics':'.card-details-subtitle').boundingBox();
   expect(image.y).toBeGreaterThanOrEqual(subtitle.y+subtitle.height);
   expect(image.y).toBeLessThan(subtitle.y+subtitle.height+50);
   const oracle=await details.locator('.detail-sec:has(#sheetOracle)').boundingBox();

@@ -14,7 +14,7 @@ function closeLifeMenuOnce() {
 /* 1.45 desk: measure the free strip of the top bar (between Back and the
    page buttons) so the page's name can sit in it. */
 function deskCapFit() {
-  if (!isDesk()) return;
+  if (!isDesk() || document.getElementById('root')?.hasAttribute('data-render-suspended')) return;
   const nav =
     document.querySelector('.app .brand-banner:not(.ov-nav)') ||
     document.querySelector('.brand-banner');

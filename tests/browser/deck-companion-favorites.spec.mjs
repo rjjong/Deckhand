@@ -115,7 +115,7 @@ test('Add companion searches actual companions, stores a sideboard copy and pres
   expect(
     await page.evaluate(
       () =>
-        playingDeckCards(featureDeck).filter((c) => c.name === featureCompanion.name).length === 1,
+        playingDeckCards(featureDeck).filter((c) => c.name === featureCompanion.name).length === 2,
     ),
   ).toBe(true);
   await page.locator('#deckCompanionRemove').click();

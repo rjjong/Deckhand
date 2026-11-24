@@ -39,7 +39,10 @@ test('device appearance defaults use Rakdos in dark mode and Azorius in light mo
     await context.loadSettings();
     assert.equal(context.state.theme, 'dark');
     assert.equal(context.state.guild, 'dimir');
-    stored.set('test:settings:app', JSON.stringify({ theme: 'invalid', guild: 'missing', scannerIgnoreSession: true }));
+    stored.set(
+      'test:settings:app',
+      JSON.stringify({ theme: 'invalid', guild: 'missing', scannerIgnoreSession: true }),
+    );
     await context.loadSettings();
     assert.equal(context.state.theme, dark ? 'dark' : 'light');
     assert.equal(context.state.guild, dark ? 'rakdos' : 'azorius');
@@ -109,7 +112,10 @@ test('existing or malformed preferences show collection totals by default', asyn
 
 test('scanner timing upgrades the old default once while preserving custom and later choices', async () => {
   const { context, stored } = await setup();
-  stored.set('test:settings:app', JSON.stringify({ scannerIntervalMs: 650, scannerIdThreshold: 0.8 }));
+  stored.set(
+    'test:settings:app',
+    JSON.stringify({ scannerIntervalMs: 650, scannerIdThreshold: 0.8 }),
+  );
   await context.loadSettings();
   assert.equal(context.state.scannerIntervalMs, 200);
   assert.equal(context.state.scannerIdThreshold, 0.8);
@@ -126,14 +132,50 @@ test('scanner timing upgrades the old default once while preserving custom and l
 
 test('removed scanner debounce is discarded from saved and backed-up preferences', async () => {
   const { context, stored } = await setup();
-  stored.set('test:settings:app', JSON.stringify({
-    scannerDebounceMs: 60000, scannerIntervalMs: 500, scannerIgnoreSession: true,
-  }));
+  stored.set(
+    'test:settings:app',
+    JSON.stringify({
+      scannerDebounceMs: 60000,
+      scannerIntervalMs: 500,
+      scannerIgnoreSession: true,
+    }),
+  );
   await context.loadSettings();
   assert.equal(Object.hasOwn(context.state, 'scannerDebounceMs'), false);
-  assert.equal(Object.hasOwn(JSON.parse(stored.get('test:settings:app')), 'scannerDebounceMs'), false);
+  assert.equal(
+    Object.hasOwn(JSON.parse(stored.get('test:settings:app')), 'scannerDebounceMs'),
+    false,
+  );
   assert.equal(context.state.scannerIntervalMs, 500);
   assert.equal(context.state.scannerIgnoreSession, true);
   await context.persistSettings();
-  assert.equal(Object.hasOwn(JSON.parse(stored.get('test:settings:app')), 'scannerDebounceMs'), false);
+  assert.equal(
+    Object.hasOwn(JSON.parse(stored.get('test:settings:app')), 'scannerDebounceMs'),
+    false,
+  );
+});
+
+test('Commander hybrid preference defaults off, persists and syncs as a boolean', async () => {
+  const { context, stored } = await setup();
+  await context.loadSettings();
+  assert.equal(context.state.allowCommanderHybridColors, false);
+  context.state.allowCommanderHybridColors = true;
+  await context.persistSettings();
+  const projected = records.syncProjectStorage('settings:app', stored.get('test:settings:app'));
+  assert.equal(projected['setting:allowCommanderHybridColors'], 'true');
+  assert.equal(records.syncRecordValid('setting:allowCommanderHybridColors', 'true'), true);
+  assert.equal(records.syncRecordValid('setting:allowCommanderHybridColors', 'false'), true);
+  for (const value of ['true', 1, null, {}, []])
+    assert.equal(
+      records.syncRecordValid('setting:allowCommanderHybridColors', JSON.stringify(value)),
+      false,
+    );
+  stored.set('test:settings:app', records.syncRestoreStorage('settings:app', projected));
+  await context.loadSettings();
+  assert.equal(context.state.allowCommanderHybridColors, true);
+  for (const raw of ['{}', '{invalid', '{"allowCommanderHybridColors":"true"}']) {
+    stored.set('test:settings:app', raw);
+    await context.loadSettings();
+    assert.equal(context.state.allowCommanderHybridColors, false);
+  }
 });

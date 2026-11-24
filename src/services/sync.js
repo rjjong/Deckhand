@@ -171,6 +171,7 @@ function syncSnapshot() {
         guild: state.guild,
         startupPage: state.startupPage,
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
+        allowCommanderHybridColors: state.allowCommanderHybridColors === true,
         ...normalizeScannerSettings(state),
       });
     Object.assign(out, syncProjectStorage(source, raw));
@@ -179,6 +180,7 @@ function syncSnapshot() {
 }
 
 async function syncReadSnapshot() {
+  collectionTrendHistory(); // Upgrade this device's existing local history before seeding/uploading.
   let persisted;
   // A local save may finish while IndexedDB is returning an older read.
   // Retry in that case so each value travels with its own change marker.
@@ -333,6 +335,10 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
     linked.sent[key] = change.t;
   }
   if (sources.has('collection')) state.collection = loadCollection();
+  if (sources.has('collectionTrends')) {
+    _collectionTrends = null;
+    refreshCollectionHistoryPage();
+  }
   if (sources.has('folders')) state.folders = loadFolders();
   if (sources.has('globalTags')) state.globalTags = loadGlobalTags();
   if (sources.has('printPrefs')) state._printPrefs = null;
@@ -400,6 +406,12 @@ async function syncRun(why = 'manual') {
       linked.rev = 0;
       linked.sent = {};
       captured.meta = JSON.parse(JSON.stringify(syncMeta()));
+    }
+    if (linked.collectionTrendsVersion !== 1) {
+      // Older clients skipped this record type while still advancing their
+      // revision cursor. Re-read cloud-only dates once after upgrading.
+      linked.rev = 0;
+      linked.collectionTrendsVersion = 1;
     }
     const pending = syncPending(snapshot, captured.meta);
     if (!Object.keys(pending).length) {

@@ -42,6 +42,7 @@ async function loadSettings() {
   state.collection = loadCollection();
   state.startupPage = 'home';
   state.hideCollectionFolderPrices = false;
+  state.allowCommanderHybridColors = false;
   Object.assign(state, normalizeScannerSettings());
   try {
     const raw = localStorage.getItem(LS_PREFIX + 'settings:app');
@@ -65,6 +66,7 @@ async function loadSettings() {
       }
       if (STARTUP_PAGES.includes(s.startupPage)) state.startupPage = s.startupPage;
       state.hideCollectionFolderPrices = s.hideCollectionFolderPrices === true;
+      state.allowCommanderHybridColors = s.allowCommanderHybridColors === true;
       Object.assign(state, normalizeScannerSettings(s));
     }
   } catch (e) {
@@ -82,6 +84,7 @@ async function persistSettings() {
         guild: state.guild,
         startupPage: state.startupPage,
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
+        allowCommanderHybridColors: state.allowCommanderHybridColors === true,
         ...normalizeScannerSettings(state),
       }),
     );

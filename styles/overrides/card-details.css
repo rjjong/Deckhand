@@ -403,3 +403,134 @@ html .card-details-page.cs-pop > .overlay-inner > .card-details-header {
   left: auto;
   right: 8px;
 }
+
+:root {
+  --card-panel-width: min(460px, 44vw);
+}
+
+html.desk [id^='cardSheetOverlay'].overlay.card-details-panel,
+html.desk #printOverlay.card-printing-panel {
+  inset: var(--app-header-h) 0 calc(var(--nav-h) + env(safe-area-inset-bottom)) auto;
+  width: var(--card-panel-width);
+  height: auto;
+  padding: 0;
+  border-left: 1px solid var(--line);
+  box-shadow: -10px 0 28px rgb(0 0 0 / 0.2);
+  animation: card-details-panel-enter 180ms ease-out;
+}
+
+.card-details-panel-heading {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  padding: 10px 12px 4px;
+}
+
+.card-details-panel-heading h1 {
+  margin: 0;
+  text-align: center;
+  color: var(--main-text);
+  font:
+    600 17px/1.4 'Cinzel',
+    serif;
+  overflow-wrap: anywhere;
+}
+
+.card-details-panel-heading .header-filter {
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: var(--main-text);
+}
+
+.card-details-panel-metrics {
+  flex: none;
+  padding: 0 12px 8px;
+}
+
+.card-details-panel-metrics .card-details-metrics {
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+}
+
+.deck-printing-card-name {
+  flex: none;
+  padding: 0 16px 8px;
+  text-align: center;
+  color: var(--main-sub);
+  font-size: 13px;
+}
+
+html.desk #printOverlay.card-printing-panel > .overlay-inner {
+  width: 100%;
+  max-width: none;
+}
+
+html.desk #printOverlay.card-printing-panel .app-navigation {
+  display: none !important;
+}
+
+html.desk #printOverlay.card-printing-panel .pp-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html.desk .card-details-panel > .overlay-inner > main.card-detail {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 16px 16px 24px;
+  overflow-x: hidden;
+}
+
+html.desk .card-details-panel > .overlay-inner > main.card-detail > * {
+  grid-area: auto;
+  align-self: center;
+  width: 100%;
+  max-width: 400px;
+  margin-inline: auto;
+}
+html.desk .card-details-panel main.card-detail .cd-hero {
+  max-width: 280px;
+}
+
+html.desk #root .app > main.card-panel-source:is(.page-frame, .search-page) {
+  width: calc(100% - var(--card-panel-width));
+  right: var(--card-panel-width);
+  left: 0;
+  margin-inline: 0;
+}
+
+html.desk .card-panel-source.overlay > .overlay-inner > main {
+  width: calc(100% - var(--card-panel-width));
+  max-width: none;
+  margin-inline: 0 auto;
+}
+
+html.desk #root .card-panel-source :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab) {
+  right: calc(var(--card-panel-width) + 14px) !important;
+}
+
+@keyframes card-details-panel-enter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.desk [id^='cardSheetOverlay'].overlay.card-details-panel,
+  html.desk #printOverlay.card-printing-panel {
+    animation: none;
+  }
+}

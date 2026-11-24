@@ -657,38 +657,50 @@ function attachSwipeNav(el, onNext, onPrev, meta) {
 }
 
 /* Both the deck editor and standalone card view share this page header. */
-function cardDetailsHeaderHtml(card) {
+function cardDetailsHeaderHtml(card, { panel = false, backLabel = 'Back to deck' } = {}) {
+  const metrics = /* HTML */ `<div class="card-details-metrics">
+    <button
+      type="button"
+      class="card-details-metric"
+      id="csPrice"
+      aria-label="Price trend and history"
+    >
+      <span class="card-details-metric-label">${trS('Trend')}</span>
+      <span class="cp-val" data-card-price>…</span>
+    </button>
+    <button
+      type="button"
+      class="card-details-metric"
+      id="csSaltRow"
+      aria-label="Salt score"
+      disabled
+    >
+      <span class="card-details-metric-label">${trS('Salt')}</span>
+      <span class="cp-val" data-saltseat>—</span>
+    </button>
+  </div>`;
+  if (panel)
+    return /* HTML */ `<div class="card-details-panel-heading">
+        <button
+          type="button"
+          class="header-filter"
+          id="cardPanelBack"
+          aria-label="${escapeHtml(backLabel)}"
+          title="${escapeHtml(backLabel)}"
+        >
+          ${ICONS.back}
+        </button>
+        <h1 class="sheet-title">${escapeHtml(card.name)}</h1>
+      </div>
+      <div class="card-details-panel-metrics">${metrics}</div>`;
   return /* HTML */ `${appTitlebarHtml(
       'topbar app-overlay-header card-details-header',
-      /* HTML */ `
-        <button type="button" class="header-menu" data-app-menu aria-label="Open menu">
-          <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}
-        </button>
-        <button type="button" class="brand-txt two-line" data-app-home aria-label="Go to home">
-          ${trS('Card Details')}
-        </button>
-        <div class="card-details-metrics">
-          <button
-            type="button"
-            class="card-details-metric"
-            id="csPrice"
-            aria-label="Price trend and history"
-          >
-            <span class="card-details-metric-label">${trS('Trend')}</span>
-            <span class="cp-val" data-card-price>…</span>
-          </button>
-          <button
-            type="button"
-            class="card-details-metric"
-            id="csSaltRow"
-            aria-label="Salt score"
-            disabled
-          >
-            <span class="card-details-metric-label">${trS('Salt')}</span>
-            <span class="cp-val" data-saltseat>—</span>
-          </button>
-        </div>
-      `,
+      `<button type="button" class="header-menu" data-app-menu aria-label="Open menu">
+      <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}
+    </button>
+    <button type="button" class="brand-txt two-line" data-app-home aria-label="Go to home">
+      ${trS('Card Details')}
+    </button>${metrics}`,
     )}
     <div class="card-details-subtitle">
       <h1 class="sheet-title">${escapeHtml(card.name)}</h1>
@@ -701,8 +713,9 @@ function wireCardDetailsNav(el, card) {
   el.querySelector('#csSaltRow')?.addEventListener('click', openSaltiestOverlay);
 }
 
-function openCardInfo(card, opts) {
-  if (!(opts && opts._replace) && zoomTake(card)) return; // 1.28 desk: a click shows the card big
+function openCardInfo(card, opts, { scrollTop = null } = {}) {
+  if (!opts?._replace && cancelPrintingForCard(() => openCardInfo(card, opts))) return;
+  if (!cardPanelEnabled() && !opts?._replace && zoomTake(card)) return;
   _cardSheetGen++; // this render owns csPrice/csRulings from here on
   opts = opts || {};
   // A remembered printing upgrades the sheet to that exact printing — art,
@@ -730,7 +743,10 @@ function openCardInfo(card, opts) {
             // wore this printing's art with the canonical printing's price.
             // The full card is in hand right here: refresh the record once.
             if (pp.p == null && !pp.f) setPrintPref(full);
-            openCardInfo(full, Object.assign({}, opts, { _replace: true }));
+            openCardInfo(
+              { ...full, _foilPick: !!pp.f },
+              Object.assign({}, opts, { _replace: true }),
+            );
           }
         })
         .catch(() => {});
@@ -740,6 +756,7 @@ function openCardInfo(card, opts) {
   const collectionItem =
     colIdx != null ? opts.collectionItem || state.collection.items[colIdx] : null;
   if (collectionItem) opts.collectionItem = collectionItem;
+  if (collectionItem) card = { ...card, _foilPick: !!collectionItem.foil };
   if (!opts.colItems && Array.isArray(opts.colPool))
     opts.colItems = opts.colPool.map((index) => state.collection.items[index]).filter(Boolean);
   state._colSheetIdx = collectionItem ? state.collection.items.indexOf(collectionItem) : null;
@@ -755,6 +772,7 @@ function openCardInfo(card, opts) {
     ? state.overlayStack[state.overlayStack.length - 1].id
     : null;
   const _sheetOnTop = _topOv === 'cardInfo' || _topOv === 'cardSheet';
+  if (opts._replace && !_existingSheet) opts._replace = false;
   if (!opts._replace && _existingSheet && _sheetOnTop) opts._replace = true;
   if (!opts._replace && _existingSheet && !_sheetOnTop) {
     window._sheetBgSeq = (window._sheetBgSeq || 0) + 1;
@@ -779,6 +797,7 @@ function openCardInfo(card, opts) {
   if (!opts._replace)
     pushOverlay('cardInfo', () => {
       document.getElementById('cardSheetOverlay')?.remove();
+      syncCardPanelLayout();
     });
   let el = document.getElementById('cardSheetOverlay');
   if (!el) {
@@ -786,15 +805,12 @@ function openCardInfo(card, opts) {
     el.className = 'overlay card-details-page';
     el.id = 'cardSheetOverlay';
   }
-  csPopApply(el); // 1.26: a right-click opens this sheet as a popup by the mouse
+  const panel = applyCardPanel(el, { kind: 'info', card, opts });
   el._collectionItem = collectionItem;
-  // (Re)append only when this sheet is new or already on top — a background
-  // price/printing re-render must never climb above overlays opened later
-  // (the Similar page vanished behind exactly that on its first open).
+  // Append new sheets only. Reappending a live sheet restarts its entrance
+  // animation; background updates must also stay beneath pages opened later.
   {
-    const _ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving)');
-    if (!el.isConnected || (_ovs.length && _ovs[_ovs.length - 1] === el))
-      document.body.appendChild(el);
+    if (!el.isConnected) document.body.appendChild(el);
     el.classList.toggle(
       'sheet-over-overlay',
       Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving)')).some(
@@ -802,10 +818,14 @@ function openCardInfo(card, opts) {
       ),
     );
   }
-  const pinned =
-    state.searchPinnedDeckId && state.screen !== 'browse'
+  // Keep the originating deck through printing changes and card navigation.
+  if (!opts.deckId && state.screen === 'decklist' && state.builderTab === 'inspiration')
+    opts.deckId = state.activeDeckId;
+  const pinned = opts.deckId
+    ? getDeck(opts.deckId)
+    : state.searchPinnedDeckId && state.screen !== 'browse'
       ? getDeck(state.searchPinnedDeckId)
-      : null; // 1.7: not from the loose Inspiration page
+      : null;
   // In-deck test for the sheet's main button: leaders and duplicate-allowed
   // cards (basics etc.) stay on the Add side — only a removable main-deck
   // copy flips the button to Remove.
@@ -817,7 +837,7 @@ function openCardInfo(card, opts) {
         : pinned.cards.some((x) => x.name === card.name) && !allowsDuplicates(card))
     );
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${cardDetailsHeaderHtml(card)}
+    ${cardDetailsHeaderHtml(card, { panel, backLabel: 'Back to page' })}
     <main class="card-detail">
       <div style="text-align:center;">
         <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;"
@@ -838,6 +858,9 @@ function openCardInfo(card, opts) {
             const utilities = `<div class="card-secondary-actions"><button type="button" class="ghost-btn" id="ciShare"><span class="ib">${ICONS.share}</span>Share</button><button type="button" class="ghost-btn" id="ciTags"><span class="ib">${ICONS.tag}</span>Tags</button></div>`;
             const discovery = `<div class="card-discovery-actions" role="group" aria-label="Discover cards">${reco}${similar}</div>`;
             const printing = `<button type="button" class="ghost-btn${colIdx != null ? ' card-action-wide' : ''}" id="${colIdx != null ? 'ciPrint2' : 'ciPrint'}"><span class="ib">${ICONS.swap}</span>Change printing</button>`;
+            const move = collectionItem
+              ? `<button type="button" class="ghost-btn card-action-wide" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
+              : '';
             const add =
               colIdx != null
                 ? ''
@@ -846,7 +869,7 @@ function openCardInfo(card, opts) {
               opts.wantName && !playingWantsRequired(opts.wantName)
                 ? '<button type="button" class="ghost-btn card-action-wide" id="ciWantRm">Remove from Wants</button>'
                 : '';
-            return `${cardCollectionQuantityHtml(card)}${add}${printing}${wants}${utilities}${discovery}`;
+            return `${cardCollectionQuantityHtml(card)}${add}${move}${printing}${wants}${utilities}${discovery}`;
           })()}
         </div>
       </div>
@@ -872,10 +895,12 @@ function openCardInfo(card, opts) {
       </div>
       <div class="sheet-foot-spacer" aria-hidden="true"></div>
     </main>
-    ${el.classList.contains('cs-pop') ? '' : overlayNavHtml()}
+    ${panel || el.classList.contains('cs-pop') ? '' : overlayNavHtml()}
   </div>`;
-  pinSheetToTop(el);
+  if (scrollTop == null) pinSheetToTop(el);
+  else el.querySelector('main').scrollTop = scrollTop;
   wireCardDetailsNav(el, card);
+  el.querySelector('#cardPanelBack')?.addEventListener('click', closeTopOverlay);
   document
     .getElementById('ciImg')
     .addEventListener('click', () =>
@@ -887,6 +912,29 @@ function openCardInfo(card, opts) {
       if (opts.wantName && delta > 0) fulfillPlayingProxy(opts.wantName);
       if (collectionItem) state._colSheetIdx = state.collection.items.indexOf(collectionItem);
     },
+  });
+  el.querySelector('#ciMove')?.addEventListener('click', () => {
+    const scrollTop = el.querySelector('main').scrollTop;
+    openCollectionCardMove(card, collectionItem, (survivor) => {
+      if (!el.isConnected || el._collectionItem !== collectionItem) return;
+      const colItems = (opts.colItems || [collectionItem]).filter((item) =>
+        state.collection.items.includes(item),
+      );
+      if (!colItems.includes(survivor)) colItems.unshift(survivor);
+      if (state.screen === 'collection') render();
+      openCardInfo(
+        { ...card, ...colSlimCard(survivor) },
+        {
+          ...opts,
+          colIdx: state.collection.items.indexOf(survivor),
+          collectionItem: survivor,
+          colItems,
+          _replace: true,
+          _ppApplied: true,
+        },
+        { scrollTop },
+      );
+    });
   });
   try {
     paintPendingArt();
@@ -910,10 +958,7 @@ function openCardInfo(card, opts) {
             it.set_name = chosen.set_name || it.set_name;
             it.cn = chosen.collector_number || it.cn;
             if (iu.normal || iu.small) it.img = iu.normal || iu.small;
-            const pe =
-              chosen.prices &&
-              (chosen._foilPick ? chosen.prices.eur_foil || chosen.prices.eur : chosen.prices.eur);
-            if (pe != null) it.eur = parseFloat(pe);
+            it.eur = printEur(chosen);
             it.foil = chosen._foilPick ? true : undefined; // picking the foil version makes this copy a foil
             // 1.39: this copy is its own printing -- no app-wide pick from here
             saveCollection();

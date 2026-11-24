@@ -228,7 +228,7 @@ function wireResultButtons(list, d, refreshFn, opts) {
         return;
       }
       if (c) {
-        openCardInfo(c, { pool: list, refreshFn });
+        openCardInfo(c, { pool: list, refreshFn, deckId: d?.id });
         return;
       } // full details: price, Oracle text, rulings
       showPreview(img.dataset.preview, img.dataset.wb === '1');

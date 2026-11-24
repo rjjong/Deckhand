@@ -223,6 +223,71 @@ html #binderRulesSheet .binder-settings-body {
   outline-offset: 3px;
 }
 
+html #root[data-render-suspended='price-history'] {
+  content-visibility: hidden;
+  contain-intrinsic-size: auto 100vh;
+}
+
+#phOverlay {
+  contain: layout style paint;
+}
+
+.ph-loading {
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--sub-text);
+}
+
+.ph-loading.ph-refresh {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--pop-line);
+  border-radius: 12px;
+  background: var(--pop-bg);
+  white-space: nowrap;
+}
+
+.ph-movers-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 0;
+  color: var(--sub-text);
+  font-size: 13px;
+}
+
+.ph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  color: var(--ink-text);
+  font-size: 12px;
+}
+
+.ph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ph-legend i {
+  width: 22px;
+  border-top: 2px solid var(--accent-ink);
+}
+
+.ph-legend .ph-count-key {
+  border-top: 2px dashed var(--ink-text);
+}
+
 .collection-stats-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

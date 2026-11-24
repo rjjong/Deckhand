@@ -1183,14 +1183,6 @@ function setIcoHtml(code, rarity) {
   return `<img class="set-ico r-${r}" src="${url}" alt="" loading="lazy" data-c="${escapeHtml(c.toUpperCase())}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'set-chip',textContent:this.dataset.c}))">`;
 }
 
-function printEur(p) {
-  return p && p.prices
-    ? parseFloat(p.prices.eur) || parseFloat(p.prices.eur_foil) || null
-    : p && p.eur != null
-      ? p.eur
-      : null;
-}
-
 function printLabelHtml(p) {
   const eur = printEur(p);
   return `${setIcoHtml(p.set, p.rarity)}<span class="pd-l">${escapeHtml(String(p.set || '').toUpperCase())}${eur != null ? ` · <span style="color:var(--ink-text);font-family:'JetBrains Mono',monospace;">€${eur.toFixed(2)}</span>` : ''}</span>`;
@@ -1367,6 +1359,8 @@ function colSlimCard(it) {
     set: it.set || '',
     set_name: it.set_name || (it.set || '').toUpperCase(),
     collector_number: it.cn || '',
+    eur: it.eur,
+    _foilPick: !!it.foil,
     border_color: it.border_color,
     image_uris: { small: it.img, normal: it.img, large: it.img },
   };

@@ -46,14 +46,14 @@ function loadCollection() {
 /* Collection items froze their price (it.eur) on the day they were added —
    which made the total-value graph a flat recording of a number that could
    not move. Once a day, when the collection opens, every unique printing is
-   re-priced in batches through /cards/collection (name+set identifiers via
+   re-priced in batches through /cards/collection (exact set+number identifiers via
    postWithTimeout, honoring the POST rule), it.eur thaws to the live trend,
    per-card breadcrumbs are left, and the header total re-renders — so the
    graphs finally track the market instead of the import date. */
 async function repriceCollectionDaily() {
   try {
     // Price data is cached daily; opening the collection is not a live-price poll.
-    const KEY = LS_PREFIX + 'colRepriceAt';
+    const KEY = LS_PREFIX + 'colRepriceAt:printing-finish-v2';
     const last = parseInt(localStorage.getItem(KEY) || '0', 10) || 0;
     if (Date.now() - last < 24 * 3600 * 1000) return;
     const today = String(Date.now());
@@ -64,12 +64,16 @@ async function repriceCollectionDaily() {
     const uniq = new Map();
     items.forEach((it) => {
       if (it && it.name) {
-        const k = it.name + '|' + (it.set || '');
+        const k = it.name + '|' + (it.set || '') + '|' + (it.cn || '');
         if (!uniq.has(k)) uniq.set(k, it);
       }
     });
     const ids = Array.from(uniq.values()).map((it) =>
-      it.set ? { name: it.name, set: it.set } : { name: it.name },
+      it.set && it.cn
+        ? { set: it.set, collector_number: String(it.cn) }
+        : it.set
+          ? { name: it.name, set: it.set }
+          : { name: it.name },
     );
     let changed = false;
     for (let i = 0; i < ids.length; i += 75) {
@@ -84,18 +88,19 @@ async function repriceCollectionDaily() {
         const data = await r.json();
         const got = new Map();
         (data.data || []).forEach((f) => {
-          const raw = f.prices && (f.prices.eur || f.prices.eur_foil);
-          const e = raw ? parseFloat(raw) : NaN;
-          if (isFinite(e)) got.set(f.name + '|' + (f.set || ''), e);
+          got.set(f.name + '|' + (f.set || '') + '|' + (f.collector_number || ''), f);
+          // Only old rows without a collector number use the name fallback.
+          got.set(f.name + '|' + (f.set || ''), f);
         });
         items.forEach((it) => {
-          const e = got.get(it.name + '|' + (it.set || ''));
-          if (e == null) return;
+          const fresh = got.get(it.name + '|' + (it.set || '') + (it.cn ? '|' + it.cn : ''));
+          if (!fresh) return;
+          const e = printEur(fresh, !!it.foil);
           if (e !== it.eur) {
             it.eur = e;
             changed = true;
           }
-          notePrice(it.name, e);
+          if (e != null) noteCardPrice({ ...fresh, _foilPick: !!it.foil }, e);
         });
       } catch (err) {}
     }
@@ -106,6 +111,7 @@ async function repriceCollectionDaily() {
       } finally {
         _syncQuiet--;
       } // 1.26: a price refresh is not an edit
+      recordCollectionTotal(collectionTotalValue(state.collection.items));
       if (state.screen === 'collection') render(); // header total + '__col' breadcrumb re-record
     }
   } catch (err) {}
@@ -113,6 +119,14 @@ async function repriceCollectionDaily() {
 
 function saveCollection() {
   const changedDecks = reconcilePlayingOwnership();
+  // Also record edits made from card details, scans, decks or trades.
+  if (!_syncQuiet) {
+    try {
+      recordCollectionTotal(collectionTotalValue(state.collection.items));
+    } catch {
+      /* A damaged history cache must not stop inventory from being saved. */
+    }
+  }
   state._ownedSet = null;
   if (typeof refreshCardCollectionQuantities === 'function') refreshCardCollectionQuantities();
   if (state.screen === 'decklist' && state.builderTab === 'list') {
@@ -157,8 +171,7 @@ const COL_CONDS = [
 function colFoilSlim(slim, card, foil) {
   if (!foil) return slim;
   slim.foil = true;
-  const fe = card && card.prices && parseFloat(card.prices.eur_foil);
-  if (isFinite(fe)) slim.eur = fe;
+  slim.eur = printEur(card, true);
   return slim;
 }
 
@@ -169,7 +182,7 @@ function slimForCollection(card) {
     set_name: card.set_name || '',
     cn: card.collector_number || '',
     img: cardImageMed(card),
-    eur: (card.prices && (parseFloat(card.prices.eur) || parseFloat(card.prices.eur_foil))) || null,
+    eur: printEur(card, card._foilPick === true),
     type_line: card.type_line || '',
     colors: card.color_identity || card.colors || [],
     foil: card._foilPick ? true : undefined,

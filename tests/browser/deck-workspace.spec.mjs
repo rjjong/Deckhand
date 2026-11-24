@@ -272,9 +272,7 @@ test('promoting a filtered card refreshes the commander and partner across deck 
       { mode, from },
     );
     const card = page.locator(`#decklistBox .vg-card[data-loc="${from}"][data-idx="1"]`);
-    await card.locator(mode === 'text' ? '.vg-hit' : 'img').click({
-      button: mode === 'text' && info.project.name === 'desktop' ? 'right' : 'left',
-    });
+    await card.locator(mode === 'text' ? '.vg-hit' : 'img').click();
     await page.locator('#csMakeCommander').click();
     await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
     await expect(
@@ -553,9 +551,9 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   await actions.click();
   const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
   await expect(menu.locator('.deck-menu-group > h2')).toHaveText([
-    'Manage deck',
     'History & notes',
     'Share & export',
+    'Deck settings',
   ]);
   await expect(menu.getByRole('button', { name: /Rename deck/ })).toBeVisible();
   await expect(menu.locator('#deckBulkEdit, [data-deck-type]')).toHaveCount(0);
@@ -1532,9 +1530,9 @@ test('Stats owns the card-type counts and opens matching cards independently of 
     title:group.querySelector('h2').textContent,buttons:[...group.querySelectorAll('.hub-card')].map(button=>button.id),
   })));
   expect(groups).toEqual([
-    {title:'Manage deck',buttons:['mFormat','mAddFolder','mDuplicate']},
     {title:'History & notes',buttons:['deckLog','mVersions']},
     {title:'Share & export',buttons:['mShare','mExport']},
+    {title:'Deck settings',buttons:['mFormat']},
   ]);
   await menu.getByRole('button',{name:'Back to deck',exact:true}).click();
   await expect(menu).toHaveCount(0);
@@ -1579,7 +1577,7 @@ for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]
     await expect(page.locator('#cardSheetOverlay')).toBeVisible();
     await expect(page.locator('#cardSheetOverlay')).toContainText('Sideboard adept');
   });
-  test(`${label} is accessible from deck actions on another tab even when empty`, async ({page}) => {
+  test(`${label} is absent from deck actions and still opens from the decklist when empty`, async ({page}) => {
     await page.evaluate((format) => {
       workspaceDeck.format=format;
       workspaceDeck.maybeboard=[];
@@ -1587,8 +1585,11 @@ for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]
     },format);
     await page.getByRole('tab',{name:'Stats',exact:true}).click();
     await page.locator('#menuBtn').click();
-    await page.locator('#mMaybeboard').click();
+    await expect(page.locator('#mMaybeboard, #mAddFolder, #mDuplicate')).toHaveCount(0);
+    await page.getByRole('button',{name:'Back to deck',exact:true}).click();
     await expect(page.locator('#menuPop')).toHaveCount(0);
+    await page.getByRole('tab',{name:'Decklist',exact:true}).click();
+    await page.getByRole('button',{name:`${label} 0`,exact:true}).click();
     await expect(page.getByRole('tab',{name:'Decklist',exact:true})).toHaveAttribute('aria-selected','true');
     await expect(page.locator('#deckMaybeboardHeading')).toBeFocused();
     await expect(page.locator('#deckMaybeboardHeading')).toBeInViewport();

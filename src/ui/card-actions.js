@@ -90,10 +90,30 @@ function oracleBlockHtml(card) {
 }
 
 function openCardActionSheet(d, card, loc, idx) {
-  if (zoomTake(card)) return; // 1.28 desk: a click shows the card big
-  pushOverlay('cardSheet', () => {
+  if (
+    cancelPrintingForCard(() => {
+      if (state.screen === 'decklist' && state.activeDeckId === d.id)
+        openCardActionSheet(d, card, loc, idx);
+    })
+  )
+    return;
+  const panel = cardPanelEnabled();
+  if (!panel && zoomTake(card)) return;
+  if (panel) {
+    state._zoomAt = null;
+    state._csPopAt = null;
+  }
+  const trigger = document.activeElement;
+  const close = () => {
     document.getElementById('cardSheetOverlay')?.remove();
-  });
+    syncCardPanelLayout();
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  };
+  const top = state.overlayStack.at(-1);
+  if (document.getElementById('cardSheetOverlay') && ['cardInfo', 'cardSheet'].includes(top?.id)) {
+    top.id = 'cardSheet';
+    top.closeFn = close;
+  } else pushOverlay('cardSheet', close);
   renderCardSheet(d, card, loc, idx);
 }
 
@@ -120,15 +140,12 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     el.className = 'overlay card-details-page';
     el.id = 'cardSheetOverlay';
   }
-  csPopApply(el); // 1.26: a right-click opens this sheet as a popup by the mouse
+  const panel = applyCardPanel(el, { kind: 'deck', deck: d, card, loc, idx });
   el._collectionItem = null;
-  // (Re)append only when this sheet is new or already on top — a background
-  // price/printing re-render must never climb above overlays opened later
-  // (the Similar page vanished behind exactly that on its first open).
+  // Append new sheets only. Reappending a live sheet restarts its entrance
+  // animation; background updates must also stay beneath pages opened later.
   {
-    const _ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving)');
-    if (!el.isConnected || (_ovs.length && _ovs[_ovs.length - 1] === el))
-      document.body.appendChild(el);
+    if (!el.isConnected) document.body.appendChild(el);
     el.classList.toggle(
       'sheet-over-overlay',
       Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving)')).some(
@@ -146,8 +163,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
         : loc === 'maybe'
           ? d.maybeboard[idx]
           : d.cards[idx];
-  const inPlaying = loc !== 'maybe' || deckIsConstructed(d) || d.companion === card.name;
-  el._playingDeckCopy = inPlaying ? deckCopy : null;
+  el._playingDeckCopy = deckCopy;
   const _reco = `<button class="ghost-btn" id="csReco" style="width:100%;"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
   const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
@@ -203,7 +219,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     (action) => ![_reco, _sim, _shr, _tag, _trio].includes(action) && !!deckCopy,
   );
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${cardDetailsHeaderHtml(card)}
+    ${cardDetailsHeaderHtml(card, { panel })}
     <main class="card-detail">
       <div style="text-align:center;">
         <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;"
@@ -218,7 +234,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
       </div>
       <div class="cs-actions-grid">
         ${cardDeckQuantityHtml(d, card, loc)} ${cardCollectionQuantityHtml(card)}
-        ${inPlaying && deckCopy && !isCollectionBasicLand(deckCopy) ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Proxy in this deck · Add to Wants') : ''}
+        ${deckCopy && !isCollectionBasicLand(deckCopy) ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Proxy in this deck · Add to Wants') : ''}
         <div class="card-editing-actions">${editingActions.join('')}</div>
         <div class="card-secondary-actions">${_shr}${_tag}</div>
         <div class="card-discovery-actions" role="group" aria-label="Discover cards">
@@ -247,12 +263,13 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
       </div>
       <div class="sheet-foot-spacer" aria-hidden="true"></div>
     </main>
-    ${el.classList.contains('cs-pop') ? '' : overlayNavHtml()}
+    ${panel || el.classList.contains('cs-pop') ? '' : overlayNavHtml()}
   </div>`;
 
   if (scrollTop == null) pinSheetToTop(el);
   else el.querySelector('main').scrollTop = scrollTop;
   wireCardDetailsNav(el, card);
+  el.querySelector('#cardPanelBack')?.addEventListener('click', closeTopOverlay);
   document
     .getElementById('dcImg')
     ?.addEventListener('click', () => showCardPreview(card, cardImageLarge(card)));
@@ -334,7 +351,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
         return;
       const copy = playingDeckCopy(card);
       pool.push(copy);
-      if (inPlaying) ensurePlayingOwnership(d, [copy]);
+      ensurePlayingOwnership(d, [copy]);
       logDeckChange(d, { type: loc === 'maybe' ? 'addMaybe' : 'add', name: card.name, card: copy });
     } else {
       const target = pool.includes(deckCopy)
@@ -452,10 +469,15 @@ function syncCollectionPrice(card, eur) {
     if (!items || !card || !card.name) return;
     const set = String(card.set || '').toLowerCase(),
       cn = String(card.collector_number || '');
+    if (!set || !cn) return;
+    const foil =
+      card._foilPick === true ||
+      (card._foilPick == null && card.prices?.eur == null && card.prices?.eur_foil != null);
     let changed = false;
     items.forEach((it) => {
       if (it.name !== card.name || String(it.set || '').toLowerCase() !== set) return;
-      if (it.cn && cn && String(it.cn) !== cn) return;
+      if (String(it.cn || '') !== cn) return;
+      if (!!it.foil !== foil) return;
       if (it.eur !== eur) {
         it.eur = eur;
         changed = true;
@@ -503,7 +525,7 @@ async function loadCardPrice(card) {
   const own = printEur(card);
   const specific = own != null && !isNaN(own);
   if (specific) syncCollectionPrice(card, own);
-  const v = specific ? own : await cheapestEur(card, true, true);
+  const v = specific ? own : card.prices ? null : await cheapestEur(card, true, true);
   if (gen !== _cardSheetGen) return; // a different card owns the sheet now
   const live = document.getElementById('csPrice');
   if (!live) return; // sheet closed while fetching

@@ -257,6 +257,8 @@ test('Scan cards from a binder adds selected scans and reviewed cards to that bi
   await page.locator('#bfScanCards').click();
   const camera = page.getByRole('dialog', { name: 'Scan card camera', exact: true });
   await expect(camera).toBeVisible();
+  const compactHistory = await page.locator('#scannerHistoryButton').isVisible();
+  if (compactHistory) await page.locator('#scannerHistoryButton').click();
   await page.evaluate(() => {
     binderScanLog.append({ ...binderScanDetection });
     binderScanLog.append({ ...binderScanDetection });
@@ -285,6 +287,7 @@ test('Scan cards from a binder adds selected scans and reviewed cards to that bi
   expect(await page.evaluate(() => state.collection.items.find((item) => !item.binder).qty)).toBe(
     2,
   );
+  if (compactHistory) await page.locator('#scannerCameraBack').click();
   await page.locator('#scannerCameraBack').click();
   await expect(camera).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -296,6 +299,8 @@ test('All cards stats keep total value and old history when search filters hide 
   await page.evaluate(() => {
     const day = new Date();
     const iso = (days) => new Date(day.getTime() - days * 86400000).toISOString().slice(0, 10);
+    localStorage.removeItem(LS_PREFIX + 'collectionTrends');
+    _collectionTrends = null;
     _phist = {
       '__col:all': [[iso(2), 10]],
       '__col:__all__': [[iso(1), 12]],
@@ -314,6 +319,8 @@ test('All cards stats keep total value and old history when search filters hide 
   await expect(page.locator('#phOverlay .brand-txt')).toHaveText('Collection Value');
   await expect(page.locator('.collection-stats-summary strong')).toHaveText(['€15.00', '4']);
   await expect(page.locator('#phChart polyline')).toHaveCount(1);
+  await expect(page.locator('.ph-legend')).toContainText('Cards owned');
+  await expect(page.locator('#phChart circle[data-series="count"]')).toHaveCount(1);
   expect(await page.evaluate(() => priceHistOf('__col:all').map((p) => p[1]))).toEqual([
     10, 12, 15,
   ]);
@@ -341,6 +348,240 @@ test('All cards stats keep total value and old history when search filters hide 
   await page.locator('#collectionStatsBtn').click();
   await expect(page.locator('.collection-stats-summary strong')).toHaveText(['€0.00', '0']);
   expect(await page.evaluate(() => priceHistOf('__col:all').at(-1)[1])).toBe(0);
+  expect(await page.evaluate(() => priceHistOf('__col:all').at(-1)[2])).toBe(0);
+});
+
+test('Collection value opens its loading shell before reading data and safely cancels or retries loading', async ({
+  page,
+}) => {
+  const initial = await page.evaluate(() => {
+    window.realHistoryYield = priceHistoryYield;
+    window.historyContinue = null;
+    window.historyReads = 0;
+    const originalRead = priceHistOf;
+    window.realHistoryRead = originalRead;
+    priceHistOf = (...args) => {
+      historyReads++;
+      return originalRead(...args);
+    };
+    priceHistoryYield = () =>
+      new Promise((resolve) => {
+        historyContinue = resolve;
+      });
+    openCollectionStats();
+    return { loading: !!document.querySelector('#phLoading .spinner'), reads: historyReads };
+  });
+  expect(initial).toEqual({ loading: true, reads: 0 });
+  await expect(page.locator('#phOverlay .brand-txt')).toHaveText('Collection Value');
+  await expect(page.locator('#phLoading')).toBeVisible();
+  await expect(page.locator('#phOverlay main')).toHaveAttribute('aria-busy', 'true');
+  await page.evaluate(() => {
+    closeTopOverlay();
+  });
+  await expect(page.locator('#phOverlay')).toHaveCount(0);
+  await page.evaluate(() => historyContinue());
+  expect(await page.evaluate(() => historyReads)).toBe(0);
+  await page.evaluate(() => {
+    priceHistoryYield = realHistoryYield;
+    let fail = true;
+    priceHistOf = (...args) => {
+      if (fail) {
+        fail = false;
+        throw new Error('Fixture load failure');
+      }
+      return realHistoryRead(...args);
+    };
+    openCollectionStats();
+  });
+  await expect(page.locator('#phOverlay [role="alert"]')).toHaveText(
+    'History could not be loaded.',
+  );
+  await page.locator('#phRetry').click();
+  await expect(page.locator('#phOverlay main')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.collection-stats-summary strong')).toHaveText(['€15.00', '4']);
+  await expect(page.locator('#phLoading')).toHaveCount(0);
+});
+
+test('tapping collection stats paints loading frames without reprocessing the underlying card grid', async ({
+  page,
+}, info) => {
+  const activate = (button) => (info.project.name === 'mobile' ? button.tap() : button.click());
+  test.setTimeout(45000);
+  await page.evaluate(() => {
+    state.collection.items = Array.from({ length: 1000 }, (_, i) => ({
+      name: 'Paint fixture ' + i,
+      qty: 1,
+      eur: 2,
+      cond: 'NM',
+      set: 'tst',
+      cn: String(i),
+      img: '/icon-192.png',
+      type_line: 'Artifact',
+      legal_cmd: 'legal',
+    }));
+    openBinderIn('__all__');
+  });
+  await expect(page.locator('.collection-page .col-tile')).toHaveCount(1000);
+  await page.evaluate(() => {
+    window.collectionPaintFrames = [];
+    window.backgroundEnhancements = 0;
+    window.suspendedTitleReads = 0;
+    window.savedHeaderHeight = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--app-header-h'),
+    );
+    const title = document.getElementById('brandTitle');
+    const width = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth').get;
+    Object.defineProperty(title, 'clientWidth', {
+      configurable: true,
+      get() {
+        if (document.getElementById('root').hasAttribute('data-render-suspended'))
+          suspendedTitleReads++;
+        return width.call(this);
+      },
+    });
+    window.savedCollectionTile = document.querySelector('.collection-page .col-tile');
+    const scroller = document.querySelector('.collection-page .page-content');
+    scroller.scrollTop = 500;
+    window.savedCollectionScroll = scroller.scrollTop;
+    document.querySelector('#colSearchQ').value = 'Keep this input';
+    for (const name of ['hardenInputs', 'enhanceSelects', 'enhanceSearchFields']) {
+      const original = window[name];
+      window[name] = (...args) => {
+        if (
+          document.getElementById('phOverlay') &&
+          (!args[0] || args[0] === document || args[0] === document.getElementById('root'))
+        )
+          backgroundEnhancements++;
+        return original(...args);
+      };
+    }
+    const snapshot = () =>
+      collectionPaintFrames.push({
+        loading: !!document.querySelector('#phLoading .spinner'),
+        graphBusy: document.querySelector('#phOverlay main')?.getAttribute('aria-busy'),
+        background: getComputedStyle(document.getElementById('root')).contentVisibility,
+        headerHeight: parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--app-header-h'),
+        ),
+      });
+    document.querySelector('#collectionStatsBtn').addEventListener(
+      'click',
+      () => {
+        setTimeout(fitBrandTitle, 0); // A title-fit timer from the underlying collection may still be pending.
+        requestAnimationFrame(() => {
+          snapshot();
+          requestAnimationFrame(snapshot);
+        });
+      },
+      { capture: true, once: true },
+    );
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  try {
+    await activate(page.locator('#collectionStatsBtn'));
+    await expect.poll(() => page.evaluate(() => collectionPaintFrames.length)).toBe(2);
+    const headerHeight = await page.evaluate(() => savedHeaderHeight);
+    expect(await page.evaluate(() => collectionPaintFrames)).toEqual([
+      { loading: true, graphBusy: 'true', background: 'hidden', headerHeight },
+      { loading: true, graphBusy: 'true', background: 'hidden', headerHeight },
+    ]);
+    await expect(page.locator('.collection-stats-summary strong')).toHaveText(['€2000.00', '1000']);
+    expect(await page.evaluate(() => backgroundEnhancements)).toBe(0);
+    expect(await page.evaluate(() => suspendedTitleReads)).toBe(0);
+    await page.evaluate(() => closeTopOverlay());
+    await expect(page.locator('#phOverlay')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => ({
+        sameTile: document.querySelector('.collection-page .col-tile') === savedCollectionTile,
+        sameScroll:
+          document.querySelector('.collection-page .page-content').scrollTop ===
+          savedCollectionScroll,
+        suspended: document.getElementById('root').hasAttribute('data-render-suspended'),
+      })),
+    ).toEqual({ sameTile: true, sameScroll: true, suspended: false });
+    await expect(page.locator('#colSearchQ')).toHaveValue('Keep this input');
+    await activate(page.locator('#collectionStatsBtn'));
+    await expect(page.locator('#phOverlay')).toBeVisible();
+    await page.locator('#phOverlay [data-ovnav="page:decks"]').click();
+    await expect(page.locator('.decks-page')).toBeVisible();
+    await expect(page.locator('#root')).not.toHaveAttribute('data-render-suspended');
+  } finally {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  }
+});
+
+test('Collection value charts owned copies on a separate scale and reads both series by day', async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    const day = new Date();
+    const iso = (days) => new Date(day.getTime() - days * 86400000).toISOString().slice(0, 10);
+    localStorage.removeItem(LS_PREFIX + 'collectionTrends');
+    _collectionTrends = null;
+    _phist = {
+      '__col:all': [
+        [iso(3), 8],
+        [iso(2), 10, 2],
+        [iso(1), 12, 3],
+      ],
+    };
+    openCollectionStats();
+  });
+  await expect(page.locator('#phChart polyline[data-series="value"]')).toHaveCount(1);
+  await expect(page.locator('#phChart polyline[data-series="count"]')).toHaveCount(1);
+  await expect(page.locator('#phChart circle[data-series="count"]')).toHaveCount(3);
+  expect(await page.evaluate(() => priceHistOf('__col:all').at(-1).slice(1))).toEqual([15, 4]);
+  const valueLine = page.locator('#phChart polyline[data-series="value"]');
+  const points = await valueLine.evaluate((el) =>
+    el
+      .getAttribute('points')
+      .split(' ')
+      .map((p) => p.split(',').map(Number)),
+  );
+  const svg = await page.locator('#phChart svg').boundingBox();
+  const selectDay = async (index) => {
+    await page.locator('#phChart svg').dispatchEvent('pointerdown', {
+      clientX: svg.x + (points[index][0] / 380) * svg.width,
+    });
+  };
+  await selectDay(0);
+  await expect(page.locator('#phTip')).toContainText('€8.00');
+  await expect(page.locator('#phTip')).toContainText('Cards owned: not recorded');
+  await expect(page.locator('#phCountDot')).toHaveAttribute('visibility', 'hidden');
+  await selectDay(2);
+  await expect(page.locator('#phTip')).toContainText('€12.00');
+  await expect(page.locator('#phTip')).toContainText('Cards owned: 3');
+  await expect(page.locator('#phCountDot')).toHaveAttribute('visibility', 'visible');
+  await selectDay(3);
+  await expect(page.locator('#phTip')).toContainText('€15.00');
+  await expect(page.locator('#phTip')).toContainText('Cards owned: 4');
+  const overflow = await page
+    .locator('#phOverlay main')
+    .evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(overflow).toBe(false);
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((theme) => {
+      state.theme = theme;
+      applyTheme();
+    }, theme);
+    await expect(page.locator('.ph-legend')).toBeVisible();
+    const strokes = await page
+      .locator('#phChart polyline')
+      .evaluateAll((lines) => lines.map((line) => getComputedStyle(line).stroke));
+    expect(strokes[0]).not.toBe(strokes[1]);
+    await mkdir('var/previews', { recursive: true });
+    await page.screenshot({
+      path: `var/previews/collection-value-${theme}-${info.project.name}.png`,
+    });
+  }
+  await page.evaluate(() => {
+    closeTopOverlay();
+    openPriceHistory('Loose Adept');
+  });
+  await expect(page.locator('.ph-legend')).toHaveCount(0);
+  await expect(page.locator('#phChart [data-series="count"]')).toHaveCount(0);
 });
 
 test('new binder settings fill the screen, scroll between fixed bars and save layout and auto-fill', async ({

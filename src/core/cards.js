@@ -17,6 +17,12 @@ function _cmdrBansTouchUi() {
   // Extras: never redraw the whole page -- that folded every open list shut
   // the moment a ban list finished loading. An open list fills itself.
   if (state.screen === 'menu') return;
+  if (state.screen === 'search') {
+    try {
+      renderSearchResultsBox();
+    } catch {}
+    return;
+  }
   if (state.screen === 'collection' && colLegalFmt(state.colFilter)) {
     try {
       csRerender();
@@ -28,7 +34,7 @@ function _cmdrBansTouchUi() {
       const d = getDeck(state.activeDeckId);
       if (d) {
         refreshLegality(d);
-        if (state.builderTab === 'list') renderBuilderBody(d);
+        if (state.builderTab === 'list') refreshDecklistBox(d);
       }
     } catch (e) {}
   }
@@ -178,13 +184,28 @@ const NO_CARDS_SET_TYPES = new Set(['token', 'memorabilia', 'minigame']);
    inserts. They are printed paper, so game:paper alone let them in. */
 function isRealCard(c) {
   if (!c) return false;
-  if (NO_CARDS_SET_TYPES.has(c.set_type)) return false;
+  if (
+    NO_CARDS_SET_TYPES.has(c.set_type) &&
+    !(c.set_type === 'memorabilia' && c.border_color === 'gold')
+  )
+    return false;
   if (['token', 'double_faced_token', 'art_series', 'emblem'].includes(c.layout)) return false;
   const tl = String(
     c.type_line || (c.card_faces && c.card_faces[0] && c.card_faces[0].type_line) || '',
   ).trim();
   if (/^Card(\s|$|\/)/.test(tl) || /^(Token|Emblem)\b/.test(tl)) return false;
   return true;
+}
+
+// Gold-bordered paper reprints are accepted for Deckhand decks. Other
+// nonplayable products and layouts still do not become deck cards.
+function isPlayableDeckCard(card) {
+  return (
+    isRealCard(card) &&
+    !['funny', 'alchemy'].includes(card.set_type) &&
+    !['planar', 'scheme', 'vanguard'].includes(card.layout) &&
+    card.digital !== true
+  );
 }
 
 function cmdrBanSet() {
@@ -209,27 +230,13 @@ function cmdrBanSet() {
    never heals with time. No per-deck network, no stale verdicts. */
 function commanderVerdict(card) {
   if (!card) return 'legal';
-  if (isPreviewCard(card)) return 'preview';
   const bans = cmdrBanSet();
   const nm = norm((card.name || '').split(' // ')[0]);
   if (bans.size ? bans.has(nm) : !!(card.legalities && card.legalities.commander === 'banned'))
     return 'banned';
-  if (
-    ['funny', 'memorabilia', 'token', 'minigame', 'alchemy'].includes(card.set_type) ||
-    [
-      'token',
-      'art_series',
-      'emblem',
-      'planar',
-      'scheme',
-      'vanguard',
-      'double_faced_token',
-    ].includes(card.layout) ||
-    card.digital === true
-  )
-    return 'not_legal';
-  // 1.5: "not legal" (a playtest or promo-only card, never a ban) holds also
-  // once the ban list is in -- Myntasha showed up as addable in Search
-  if (card.legalities && card.legalities.commander === 'not_legal') return 'not_legal';
-  return 'legal';
+  if (!isPlayableDeckCard(card)) return 'not_legal';
+  if (isPreviewCard(card)) return 'preview';
+  const verdict = knownCardLegality(card, 'commander');
+  if (!bans.size && verdict === 'banned') return 'banned';
+  return verdict === 'not_legal' ? 'not_legal' : 'legal';
 }

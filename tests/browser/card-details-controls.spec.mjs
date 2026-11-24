@@ -174,11 +174,13 @@ test('collection quantities reach zero without closing details, restore the prin
   }
   await expect(sheet).toBeVisible();
   await expect(minus).toBeDisabled();
+  await expect(sheet.locator('#ciMove')).toBeDisabled();
   expect(await page.evaluate(() => state.collection.items.map((item) => item.name))).toEqual([
     cards[1].name,
   ]);
   await plus.click();
   await expect(amount).toHaveText('1');
+  await expect(sheet.locator('#ciMove')).toBeEnabled();
   expect(await page.evaluate(() => state.collection.items[0])).toMatchObject({
     cond: 'EX',
     foil: true,
@@ -265,8 +267,17 @@ test('card swipes move only content while both bars and in-bounds arrows remain 
   page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => openCardInfo(controlCards[1], { pool: controlCards, poolIdx: 1 }));
   const sheet = page.locator('#cardSheetOverlay');
-  const header = sheet.locator('.card-details-header'),
-    nav = sheet.locator('.app-navigation');
+  if (info.project.name === 'desktop')
+    await expect
+      .poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().right)))
+      .toBe(1280);
+  const header = sheet.locator(
+      info.project.name === 'desktop' ? '.card-details-panel-heading' : '.card-details-header',
+    ),
+    nav =
+      info.project.name === 'desktop'
+        ? page.locator('.app > .app-navigation')
+        : sheet.locator('.app-navigation');
   const fixed = { header: await header.boundingBox(), nav: await nav.boundingBox() };
   for (const arrow of [
     sheet.getByRole('button', { name: 'Previous card', exact: true }),

@@ -16,6 +16,7 @@ let state = {
   screen: 'home', // home | decks | decklist | search | inspiration | settings
   startupPage: 'home',
   hideCollectionFolderPrices: false,
+  allowCommanderHybridColors: false,
   scannerIgnoreSession: false,
   scannerIdThreshold: 0.6,
   scannerCornerThreshold: 0.02,

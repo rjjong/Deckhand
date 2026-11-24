@@ -1,6 +1,11 @@
 // A shared quantity control for cards opened from search, decks and collection.
 function refreshCardCollectionQuantities() {
   const sheet = document.getElementById('cardSheetOverlay');
+  const move = sheet?.querySelector('#ciMove');
+  if (move)
+    move.disabled =
+      !state.collection.items.includes(sheet._collectionItem) ||
+      !(Number(sheet._collectionItem?.qty ?? 1) > 0);
   const proxy = sheet?.querySelector('#csProxy');
   if (proxy && sheet._playingDeckCopy) proxy.checked = !!sheet._playingDeckCopy.proxy;
   const counts = new Map();

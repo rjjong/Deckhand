@@ -15,12 +15,20 @@ const SYNC_SCALARS = [
   'dlView',
   'ptSmart',
 ];
-const SYNC_SOURCES = ['collection', 'folders', 'settings:app', 'lifeSaves', ...SYNC_SCALARS];
+const SYNC_SOURCES = [
+  'collection',
+  'collectionTrends',
+  'folders',
+  'settings:app',
+  'lifeSaves',
+  ...SYNC_SCALARS,
+];
 const SYNC_SETTING_FIELDS = [
   'theme',
   'guild',
   'startupPage',
   'hideCollectionFolderPrices',
+  'allowCommanderHybridColors',
   'scannerIgnoreSession',
   'scannerIdThreshold',
   'scannerCornerThreshold',
@@ -34,6 +42,30 @@ const SYNC_SETTING_FIELDS = [
 // Older app versions may still submit this record in otherwise valid batches.
 // Accept it for compatibility, but never project or restore it in current clients.
 const SYNC_RETIRED_SETTING_FIELDS = ['scannerDebounceMs'];
+
+function collectionTrendRecordKey(scope, day) {
+  return 'collection-trend:' + day + ':' + encodeURIComponent(scope);
+}
+
+function collectionTrendRecordParts(key) {
+  const match = /^collection-trend:(\d{4}-\d{2}-\d{2}):(.+)$/.exec(key);
+  if (!match) return null;
+  try {
+    const scope = decodeURIComponent(match[2]);
+    if (
+      !/^__col:.+/.test(scope) ||
+      scope.length > 1000 ||
+      scope !== scope.toLowerCase() ||
+      scope === '__col:__all__'
+    )
+      return null;
+    if (collectionTrendRecordKey(scope, match[1]) !== key) return null;
+    if (new Date(match[1]).toISOString().slice(0, 10) !== match[1]) return null;
+    return { day: match[1], scope };
+  } catch {
+    return null;
+  }
+}
 
 function syncItemKey(item) {
   return (
@@ -52,6 +84,8 @@ function syncItemKey(item) {
 }
 
 function syncRecordSource(key) {
+  if (key.startsWith('collection-trend:'))
+    return collectionTrendRecordParts(key) ? 'collectionTrends' : null;
   if (key.startsWith('deck:')) return 'decks';
   if (
     key.startsWith('collection-item:') ||
@@ -92,7 +126,19 @@ function syncProjectStorage(source, raw) {
     return out;
   }
   const value = JSON.parse(raw);
-  if (source === 'collection') {
+  if (source === 'collectionTrends') {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Invalid collection history');
+    for (const [scope, points] of Object.entries(value)) {
+      if (!Array.isArray(points)) continue;
+      for (const point of points) {
+        if (!Array.isArray(point)) continue;
+        const key = collectionTrendRecordKey(scope, point[0]);
+        const serialized = JSON.stringify(point);
+        if (syncRecordValid(key, serialized)) out[key] = serialized;
+      }
+    }
+  } else if (source === 'collection') {
     if (!value || !Array.isArray(value.items) || !Array.isArray(value.binders))
       throw new Error('Invalid collection');
     for (const item of value.items) {
@@ -129,6 +175,16 @@ function syncProjectStorage(source, raw) {
 function syncRestoreStorage(source, records, previous) {
   if (SYNC_SCALARS.includes(source)) return records[source] ?? null;
   const entries = Object.entries(records).filter(([key]) => syncRecordSource(key) === source);
+  if (source === 'collectionTrends') {
+    const out = Object.create(null);
+    for (const [key, raw] of entries) {
+      if (!syncRecordValid(key, raw)) continue;
+      const { scope } = collectionTrendRecordParts(key);
+      (out[scope] ||= []).push(JSON.parse(raw));
+    }
+    for (const points of Object.values(out)) points.sort((a, b) => a[0].localeCompare(b[0]));
+    return JSON.stringify(out);
+  }
   if (source === 'settings:app') {
     const out = {};
     for (const [key, raw] of entries)
@@ -163,6 +219,19 @@ function syncRecordValid(key, raw) {
   if (SYNC_SCALARS.includes(key)) return true;
   try {
     const value = JSON.parse(raw);
+    if (key.startsWith('collection-trend:')) {
+      const parts = collectionTrendRecordParts(key);
+      return (
+        !!parts &&
+        Array.isArray(value) &&
+        (value.length === 2 || value.length === 3) &&
+        value[0] === parts.day &&
+        typeof value[1] === 'number' &&
+        Number.isFinite(value[1]) &&
+        value[1] >= 0 &&
+        (value.length === 2 || (Number.isSafeInteger(value[2]) && value[2] >= 0))
+      );
+    }
     if (key === 'setting:scannerExcludedSets')
       return (
         Array.isArray(value) &&
@@ -177,6 +246,7 @@ function syncRecordValid(key, raw) {
       return Number.isInteger(value) && value >= 100 && value <= 10000;
     if (
       key === 'setting:hideCollectionFolderPrices' ||
+      key === 'setting:allowCommanderHybridColors' ||
       key === 'setting:scannerIgnoreSession' ||
       key === 'setting:scannerShowFramerate' ||
       key === 'setting:scannerLocalMatching' ||
@@ -215,6 +285,7 @@ if (typeof module !== 'undefined' && module.exports)
     SYNC_SCALARS,
     SYNC_SOURCES,
     SYNC_SETTING_FIELDS,
+    collectionTrendRecordKey,
     syncItemKey,
     syncRecordSource,
     syncRecordAllowed,

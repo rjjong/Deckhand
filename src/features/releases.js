@@ -5,7 +5,8 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Open Maybeboard or Sideboard directly from the deck toolbar or deck actions menu, including when it is empty',
+    'Narrow desktop windows open full-screen card details on right-click, switching to the side panel when widened',
+    'Collection card details include Move to… for transferring copies between binders or adding their exact printing to a deck',
   ],
 };
 
@@ -16,6 +17,112 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.1.38',
+    d: '2026-11-24',
+    en: [
+      'Right-click deck cards to open their details panel in tile, stack and list views',
+      'Card details opened from deck inspiration add directly to that deck, retaining the destination through printing changes',
+    ],
+  },
+  {
+    v: '2.1.37',
+    d: '2026-11-24',
+    en: [
+      'On desktop, right-click a deck to open its options immediately; touch screens keep long-press menus',
+      'Card details use the same desktop side panel throughout collection, search, spoilers and inspiration, including printing selection and Back navigation',
+    ],
+  },
+  {
+    v: '2.1.36',
+    d: '2026-11-24',
+    en: [
+      'Deck Actions groups history, sharing and deck settings, without the Maybeboard, folder or duplicate shortcuts',
+      'Desktop card details use a compact back button and centered content; Change printing stays inside the side panel and Back returns to the card',
+    ],
+  },
+  {
+    v: '2.1.35',
+    d: '2026-11-24',
+    en: [
+      'Changing a collection printing keeps navigation working; deck printing changes stay in the selected deck',
+      'On desktop, left-click a deck card to edit its details in a closable panel on the right',
+    ],
+  },
+  {
+    v: '2.1.34',
+    d: '2026-11-24',
+    en: [
+      'Maybeboard cards count toward Playing in every deck format, reusing owned copies and keeping proxies in Wants',
+      'Card price history follows the exact printing and finish; collection repricing keeps foil, nonfoil and alternate printings separate',
+    ],
+  },
+  {
+    v: '2.1.33',
+    d: '2026-11-24',
+    en: [
+      'Collection Value paints its loading screen before graph work begins, while the collection underneath pauses rendering and keeps its scroll position',
+    ],
+  },
+  {
+    v: '2.1.32',
+    d: '2026-11-24',
+    en: [
+      'Devices upgrading to synced collection history automatically recover cloud-only dates that older app versions could not read',
+    ],
+  },
+  {
+    v: '2.1.31',
+    d: '2026-11-24',
+    en: [
+      'Collection Value opens immediately with a loading indicator; totals and price changes load in the background',
+      'Daily collection value and card counts sync with your account and are stored in server SQLite, preserving existing history across devices',
+    ],
+  },
+  {
+    v: '2.1.30',
+    d: '2026-11-23',
+    en: [
+      'Collection Value history charts cards owned alongside collection value, with separate scales and daily readouts for both',
+    ],
+  },
+  {
+    v: '2.1.29',
+    d: '2026-11-23',
+    en: [
+      'Deck legality automatically refreshes outdated preview-era statuses, including recently released cards such as Collation Trimatrix',
+      'Card details use fresh server legality data instead of repeatedly reading an older local catalog',
+    ],
+  },
+  {
+    v: '2.1.28',
+    d: '2026-11-23',
+    en: [
+      'Settings → Deck building adds an optional Commander hybrid-mana rule: each two-color hybrid symbol may match either commander color, while other identity colors still have to fit',
+    ],
+  },
+  {
+    v: '2.1.27',
+    d: '2026-11-23',
+    en: [
+      'Spoiler cards can be added to decks before release, including cards identified through upcoming set dates',
+      'Gold-bordered paper printings are accepted in decks while retaining the card’s format legality and deckbuilding checks',
+    ],
+  },
+  {
+    v: '2.1.26',
+    d: '2026-11-23',
+    en: [
+      'Singleton deck validation allows repeated snow-covered basic lands and respects card-specific unlimited-copy rules',
+    ],
+  },
+  {
+    v: '2.1.25',
+    d: '2026-11-15',
+    en: [
+      'Open Maybeboard or Sideboard directly from the deck toolbar or deck actions menu, including when it is empty',
+    ],
+  },
   {
     v: '2.1.24',
     d: '2026-11-15',

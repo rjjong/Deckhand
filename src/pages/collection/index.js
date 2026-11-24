@@ -126,6 +126,10 @@ function collectionTotalValue(items) {
   );
 }
 
+function collectionTotalQuantity(items = collectionTrackedItems()) {
+  return collectionTrackedItems(items).reduce((total, it) => total + (it.qty ?? 1), 0);
+}
+
 function collectionValueKey() {
   const f = state.colFilter;
   // Filtered snapshots must not overwrite the whole collection's price history.
@@ -146,31 +150,11 @@ function collectionHeaderActionHtml() {
 }
 
 function openCollectionStats() {
-  const items = collectionTrackedItems();
-  const value = collectionTotalValue(items);
-  const quantity = items.reduce((n, it) => n + (it.qty ?? 1), 0);
-  recordCollectionTotal(value);
-  openPriceHistory('Collection Value', '__col:all');
-  document.querySelector('#phOverlay main')?.insertAdjacentHTML(
-    'afterbegin',
-    `<section class="collection-stats-summary" aria-label="Total collection">
-      <div><span>Collection Value</span><strong>${fmtEur(value)}</strong></div>
-      <div><span>Cards owned</span><strong>${quantity}</strong></div>
-    </section>`,
-  );
+  openPriceHistory('Collection Value', '__col:all', { collectionStats: true });
 }
 
-function recordCollectionTotal(value) {
-  // Earlier All cards visits used a separate key. Keep those daily points
-  // alongside the overview's history, with its canonical points taking priority.
-  const legacy = priceHistOf('__col:__all__');
-  if (legacy.length) {
-    _phist['__col:all'] = [...new Map([...legacy, ...priceHistOf('__col:all')]).entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-30);
-    delete _phist['__col:__all__'];
-  }
-  notePrice('__col:all', value, true);
+function recordCollectionTotal(value, quantity = collectionTotalQuantity()) {
+  notePrice('__col:all', value, true, quantity);
 }
 
 function clearCollectionFilters(rerender = true) {
@@ -345,7 +329,13 @@ function collectionPageHtml() {
   const valueItems = !f.binder && !colFilterActive() ? collectionTrackedItems() : items;
   const totalEur = collectionTotalValue(valueItems);
   recordCollectionTotal(collectionTotalValue(state.collection.items));
-  if (!colFilterActive()) notePrice(collectionValueKey(), totalEur);
+  if (!colFilterActive())
+    notePrice(
+      collectionValueKey(),
+      totalEur,
+      true,
+      wantsMode ? null : collectionTotalQuantity(valueItems),
+    );
   return /* HTML */ `<main
     class="collection-page${wantsMode ? ' wants-page' : ''}${wantsMode && state.wantSel?.size ? ' wants-selecting' : ''}"
   >

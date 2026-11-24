@@ -476,11 +476,13 @@ ${msg}</pre>
 }
 
 const headerObserver = new ResizeObserver((entries) => {
-  for (const entry of entries)
+  for (const entry of entries) {
+    if (entry.target.closest('[data-render-suspended]')) continue;
     document.documentElement.style.setProperty(
       '--app-header-h',
       `${entry.target.getBoundingClientRect().height}px`,
     );
+  }
 });
 
 function layoutPageViewport(page) {
@@ -827,6 +829,7 @@ function navHtml() {
    measuring with the fallback font, which is narrower than Cinzel Decorative,
    so "fits" flipped to overflow once the real font arrived. */
 function fitBrandTitle() {
+  if (document.getElementById('root')?.hasAttribute('data-render-suspended')) return;
   // Shrink the title font (floor 8.5px) until the name truly fits: canvas
   // text metrics with the computed font, greedy word-wrap against the line
   // budget. Immune to -webkit-box's silent clipping.
