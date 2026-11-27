@@ -21,7 +21,21 @@ export function normalizeEmail(value) {
     ? email
     : null;
 }
-const publicUser = (user) => ({ id: user.id, email: user.email, verified: !!user.verified_at });
+function normalizeUsername(value) {
+  if (value == null) return null;
+  if (typeof value !== 'string') return undefined;
+  const name = value.normalize('NFC').trim();
+  if (!name) return null;
+  if (name.length > 40 || /[@\p{Cc}\p{Cf}]/u.test(name)) return undefined;
+  return name;
+}
+
+const publicUser = (user) => ({
+  id: user.id,
+  email: user.email,
+  verified: !!user.verified_at,
+  username: user.username,
+});
 
 export function createAccountService({ storage, env = {}, mailer = createMailer(env) }) {
   const db = storage.accounts;
@@ -95,6 +109,7 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
   }
   return {
     session,
+    clientIp,
     authorize(req) {
       const user = session(req);
       if (!user) return { failure: error(401, 'signin_required') };
@@ -119,13 +134,19 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
       const op = body?.op,
         ip = tokenHash(clientIp(req));
       if (limited('request:' + ip, 100, 15 * 60000)) return error(429, 'rate_limited');
-      if (op === 'logout' || op === 'migrate') {
+      if (['logout', 'migrate', 'username'].includes(op)) {
         const auth = this.authorize(req);
         if (auth.failure) return auth.failure;
         if (op === 'logout') {
           const raw = readCookie(req);
           if (raw) db.removeSession(tokenHash(raw));
           return result(200, { ok: true }, { 'set-cookie': cookie('', 0) });
+        }
+        if (op === 'username') {
+          const username = normalizeUsername(body.username);
+          if (username === undefined || !Object.hasOwn(body, 'username'))
+            return error(400, 'username');
+          return result(200, { ok: true, user: publicUser(db.setUsername(auth.user.id, username)) });
         }
         const hash = idOf(body.code);
         if (!hash) return error(400, 'code');
@@ -183,10 +204,12 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
         return error(429, 'rate_limited');
       let user = db.byEmail(email);
       if (op === 'register') {
+        const username = normalizeUsername(body.username);
+        if (username === undefined) return error(400, 'username');
         if (!validPassword(body.password)) return error(400, 'password');
         if (limited('register:global', 40, day)) return error(429, 'rate_limited');
         const hash = await hashPassword(body.password);
-        if (!user) user = db.create(email, hash, Date.now()) || db.byEmail(email);
+        if (!user) user = db.create(email, hash, Date.now(), username) || db.byEmail(email);
       }
       if (user && (op === 'forgot' || !user.verified_at))
         sendLink(user, op === 'forgot' ? 'reset' : 'verify');

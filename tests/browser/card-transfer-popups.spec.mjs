@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openDeckCard(page) {
   await page.evaluate(() => openCardActionSheet(transferDeck, transferDeck.cards[0], 'main', 0));
-  await expect(page.locator('.card-deck-quantity')).toBeVisible();
+  await expect(page.locator('#cardSheetOverlay [data-deck-count]')).toBeVisible();
 }
 
 async function expectFits(page, dialog) {
@@ -84,19 +84,23 @@ test('deck quantities sit above collection quantities and edit directly without 
   page.on('pageerror', (error) => errors.push(error.message));
   await openDeckCard(page);
   const sheet = page.locator('#cardSheetOverlay');
-  const deck = sheet.locator('.card-deck-quantity');
-  const collection = sheet.locator('.card-collection-quantity');
+  const deck = sheet.locator('.card-deck-quantity, .deck-card-count');
+  const collection = sheet.getByRole('region', { name: 'Collection breakdown', exact: true });
   const count = deck.locator('[data-deck-count]');
   await expect(count).toHaveText('1');
   const a = await deck.boundingBox(),
     b = await collection.boundingBox();
   expect(a.y + a.height).toBeLessThanOrEqual(b.y);
-  for (const button of ['#csAddOne', '#csRemove']) {
-    const deckButton = await deck.locator(button).boundingBox();
-    const collectionButton = await collection.locator('button').first().boundingBox();
-    expect(deckButton.width).toBe(collectionButton.width);
-    expect(deckButton.height).toBe(collectionButton.height);
-  }
+  const proxy = collection.getByRole('checkbox', { name: 'Make as proxy' });
+  await expect(proxy).toBeVisible();
+  const total = await collection.locator('[data-collection-count]').boundingBox();
+  const toggle = await proxy.boundingBox();
+  expect(toggle.x).toBeGreaterThan(total.x + total.width);
+  expect(Math.abs(toggle.y + toggle.height / 2 - (total.y + total.height / 2))).toBeLessThan(1);
+  await expect(collection.getByRole('button')).toHaveCount(0);
+  await expect(
+    sheet.locator('[data-collection-increase], [data-collection-decrease], #csCollSheet'),
+  ).toHaveCount(0);
   for (const n of ['2', '3', '4']) {
     await sheet.locator('#csAddOne').click();
     await expect(count).toHaveText(n);
@@ -142,7 +146,9 @@ test('deck quantity limits include the sideboard, and sideboard edits affect the
     openCardActionSheet(transferDeck, transferDeck.maybeboard[0], 'maybe', 0);
   });
   const sheet = page.locator('#cardSheetOverlay');
-  await expect(sheet.locator('.card-deck-quantity')).toContainText('In sideboard');
+  const compact = sheet.getByRole('group', { name: 'In sideboard', exact: true });
+  const desktop = sheet.locator('.card-deck-quantity').getByText('In sideboard');
+  await expect(compact.or(desktop)).toBeVisible();
   await expect(sheet.locator('[data-deck-count]')).toHaveText('1');
   await expect(sheet.locator('#csAddOne')).toBeDisabled();
   await sheet.locator('#csRemove').click();
@@ -193,22 +199,27 @@ test('collection popup retains chosen quantity, finish, condition and binder and
   expect(errors).toEqual([]);
 });
 
-test('selected deck cards share the collection popup and add the chosen amount per card', async ({
+test('selected deck cards offer move, remove and cancel without Add to collection', async ({
   page,
 }) => {
   await page.evaluate(() => {
     state._dlSel = new Set(['main:0', 'main:1']);
     render();
   });
-  await page.locator('#dlSelColl').click();
-  const dialog = page.getByRole('dialog', { name: 'Add to collection', exact: true });
-  await expect(dialog.locator('.transfer-heading')).toContainText('2 cards');
-  await expectFits(page, dialog);
-  await dialog.locator('#acQplus').click();
-  await dialog.locator('#acAdd').click();
-  await expect(dialog).toHaveCount(0);
-  expect(await page.evaluate(() => state.collection.items.map((card) => card.qty))).toEqual([2, 2]);
+  const fab = page.locator('#dockAddCards');
+  await expect(fab).toHaveAccessibleName('2 selected cards');
+  await fab.click();
+  const selection = page.getByRole('dialog', { name: 'Selected deck card actions' });
+  await expect(
+    selection.getByRole('button', { name: 'Move to Sideboard', exact: true }),
+  ).toBeVisible();
+  await expect(selection.getByRole('button', { name: 'Remove cards', exact: true })).toBeVisible();
+  await expect(selection.getByRole('button', { name: 'Add to collection' })).toHaveCount(0);
+  await selection.getByRole('button', { name: 'Deselect all', exact: true }).click();
+  await expect(selection).toHaveCount(0);
+  await expect(page.locator('#dockSearchInput')).toBeVisible();
   expect(await page.evaluate(() => transferDeck.cards.length)).toBe(2);
+  expect(await page.evaluate(() => state.collection.items.length)).toBe(0);
 });
 
 test('deck quantities and collection popup stay readable in every guild and light or dark mode', async ({
@@ -243,12 +254,11 @@ test('deck quantities and collection popup stay readable in every guild and ligh
       for (const target of ['deck', 'collection']) {
         if (target === 'deck') {
           await openDeckCard(page);
-          await page.locator('.card-deck-quantity').scrollIntoViewIfNeeded();
+          await page.locator('.deck-card-summary, .card-deck-quantity').scrollIntoViewIfNeeded();
         } else await page.evaluate(() => openAddToCollection(transferDeck.cards[0]));
-        const samples = await auditContrast(
-          page,
-          target === 'deck' ? '.cs-actions-grid' : '.card-transfer-dialog',
-        );
+        let surface = '.card-transfer-dialog';
+        if (target === 'deck') surface = '.deck-card-summary, .card-details-panel .cs-actions-grid';
+        const samples = await auditContrast(page, surface);
         expect(samples.length).toBeGreaterThan(2);
         expect(
           samples.filter((sample) => sample.ratio < sample.minimum),
@@ -282,11 +292,10 @@ test('proxy toggles preserve the card-details scroll position and update ownersh
     proxy = sheet.locator('#csProxy');
   await expect(proxy).not.toBeChecked();
   await expect(sheet.locator('[data-collection-count]')).toHaveText('1');
+  await expect(sheet.locator('[data-owned-location="notInDecks"]')).toHaveText('0');
   await page.evaluate(() => document.fonts.ready);
   await sheet.locator('#dcImg').evaluate((img) => img.decode());
-  await content.hover();
-  await page.mouse.wheel(0, 400);
-  await proxy.scrollIntoViewIfNeeded();
+  await content.evaluate((el) => { el.scrollTop = 100; });
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
@@ -296,6 +305,7 @@ test('proxy toggles preserve the card-details scroll position and update ownersh
   await expect(proxy).toBeChecked();
   await expect(proxy).toBeFocused();
   await expect(sheet.locator('[data-collection-count]')).toHaveText('0');
+  await expect(sheet.locator('[data-owned-location="notInDecks"]')).toHaveText('0');
   expect(
     await page.evaluate(() => computeWants().some((card) => card.name === 'Archive Adept')),
   ).toBe(true);

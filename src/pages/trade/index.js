@@ -100,7 +100,7 @@ async function refreshTradePrices() {
       return;
     }
     saveTrade();
-    if (changed && state.screen === 'trade') render();
+    if (changed && tradeViewOpen()) renderTradeView();
   } catch (e) {
     _tradeFailAt = Date.now();
   }
@@ -301,7 +301,7 @@ function wireTradePage() {
       if (!it) return;
       it.qty = Math.max(1, Math.min(99, it.qty + parseInt(d, 10)));
       saveTrade();
-      render();
+      renderTradeView();
     }),
   );
   document.querySelectorAll('[data-tdel]').forEach((b) =>
@@ -310,14 +310,22 @@ function wireTradePage() {
       if (!state.trade[k]) return;
       state.trade[k].splice(+i, 1);
       saveTrade();
-      render();
+      renderTradeView();
     }),
   );
   document.querySelectorAll('[data-tprev]').forEach((img) =>
     img.addEventListener('click', () => {
       const [k, i] = img.dataset.tprev.split(':');
-      const it = state.trade[k] && state.trade[k][+i];
-      if (it && it.img) showPreview(it.img, !!it.wb);
+      const side = state.trade[k];
+      const item = side?.[+i];
+      if (!item?.img) return;
+      if (cardPanelEnabled()) showPreview(item.img, !!item.wb);
+      else {
+        const cards = side.filter((copy) => copy.img);
+        const pool = cards.map(colSlimCard);
+        const poolIdx = cards.indexOf(item);
+        openCardInfo(pool[poolIdx], { pool, poolIdx, readOnly: true });
+      }
     }),
   );
   document.getElementById('tradeConfirm')?.addEventListener('click', confirmTrade);
@@ -332,7 +340,7 @@ function wireTradePage() {
         if (name === null) return;
         state.trade.partnerName = normalizeTradePartnerName(name);
         saveTrade();
-        render();
+        renderTradeView();
       },
       { maxLength: 99 },
     );
@@ -345,7 +353,7 @@ function wireTradePage() {
         if (!ok) return;
         resetCurrentTrade();
         saveTrade();
-        render();
+        renderTradeView();
       },
       { danger: true, ok: trS('Clear trade'), title: trS('Clear trade'), icon: 'trash' },
     );
@@ -452,7 +460,7 @@ function confirmTrade() {
         toast('Could not complete the trade. Please try again.');
       } finally {
         tradeConfirmBusy = false;
-        if (state.screen === 'trade') render();
+        if (tradeViewOpen()) renderTradeView();
       }
     },
     { ok: trS('Confirm trade'), title: trS('Confirm trade'), icon: 'trade' },

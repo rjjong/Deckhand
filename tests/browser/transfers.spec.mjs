@@ -3,14 +3,14 @@ import { test, expect } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { auditContrast } from './helpers/contrast.mjs';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/news') return route.fulfill({ json: { items: [] } });
     if (url.pathname.startsWith('/api/scryfall/'))
       return route.fulfill({ json: { object: 'list', data: [], has_more: false } });
-    if (url.origin === 'http://127.0.0.1:3100') return route.continue();
+    if (url.origin === baseURL) return route.continue();
     return route.abort();
   });
   await page.goto('/');
@@ -40,14 +40,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openDeckTransfer(page, mode) {
-  await page.locator('#menuBtn').click();
-  const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
-  await expect(menu.locator('#mImport')).toBeVisible();
-  await expect(menu.locator('#mExport')).toBeVisible();
-  await menu.locator(mode === 'import' ? '#mImport' : '#mExport').click();
+  if (mode === 'import') {
+    await page.locator('#dockAddCards').click();
+    await page.locator('#deckAddImport').click();
+  } else {
+    await page.locator('#menuBtn').click();
+    await page.locator('#menuPop #mExport').click();
+  }
   await expect(
     page.getByRole('dialog', {
-      name: mode === 'import' ? 'Import deck' : 'Export deck',
+      name: mode === 'import' ? 'Import cards' : 'Export deck',
       exact: true,
     }),
   ).toBeVisible();
@@ -55,6 +57,10 @@ async function openDeckTransfer(page, mode) {
 
 async function expectFits(page, dialog) {
   const viewport = page.viewportSize();
+  const backdrop = dialog.locator('..');
+  await expect(backdrop).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.55)');
+  await expect(backdrop).toHaveCSS('backdrop-filter', 'blur(6px)');
+  expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
   const bounds = await dialog.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(15);
   expect(bounds.y).toBeGreaterThanOrEqual(19);
@@ -80,27 +86,37 @@ async function expectFits(page, dialog) {
   ).toBe(true);
 }
 
-test('deck transfers use themed cards and retain formats, downloads, file loading and confirmation', async ({
+test('deck transfers use themed cards and retain formats, downloads and file loading', async ({
   page,
 }, info) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.evaluate(() => {
+    getDeck(state.activeDeckId).maybeboard = [{ name: 'Negate' }];
+  });
   await openDeckTransfer(page, 'export');
-  let dialog = page.locator('#dlPanelBox .transfer-dialog');
+  const dialog = page.locator('#dlPanelBox .transfer-dialog');
   await expectFits(page, dialog);
   await mkdir('var/previews', { recursive: true });
   await expect(dialog).toHaveAttribute('aria-label', 'Export deck');
-  await expect(page.locator('#exportText')).toHaveValue('1 Sol Ring\n1 Arcane Signet');
-  for (const format of ['moxfield', 'cockatrice', 'plain']) {
-    await dialog.locator(`[data-expfmt="${format}"]`).click();
-    await expect(dialog.locator(`[data-expfmt="${format}"]`)).toHaveClass('active');
-    await expect(page.locator('#exportText')).toHaveValue(/Sol Ring/);
+  const list = '1 Sol Ring\n1 Arcane Signet';
+  const preview = dialog.locator('#exportText');
+  const picker = dialog.getByRole('button', { name: /^Export format/ });
+  await expect(preview).toHaveValue(list + '\n\nSideboard\n1 Negate');
+  for (const [label, sideboardHeading] of [['Moxfield', 'SIDEBOARD:'], ['Plain text', 'Sideboard']]) {
+    await picker.click();
+    const choices = page.locator('#nselPop').getByRole('button');
+    await expect(choices).toHaveText(['Moxfield', 'Plain text']);
+    await page.locator('#nselPop').getByRole('button', { name: label, exact: true }).click();
+    await expect(picker).toHaveAccessibleName('Export format ' + label);
+    const output = list + '\n\n' + sideboardHeading + '\n1 Negate';
+    await expect(preview).toHaveValue(output);
+    const downloading = page.waitForEvent('download');
+    await dialog.locator('#downloadExport').click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('Transfer fixture.txt');
+    expect(await readFile(await download.path(), 'utf8')).toBe(output);
   }
-  const downloadPromise = page.waitForEvent('download');
-  await page.locator('#downloadExport').click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('Transfer fixture.txt');
-  expect(await readFile(await download.path(), 'utf8')).toBe('1 Sol Ring\n1 Arcane Signet');
   const original = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 480 });
   await expectFits(page, dialog);
@@ -112,19 +128,22 @@ test('deck transfers use themed cards and retain formats, downloads, file loadin
   await dialog.getByRole('button', { name: 'Close import/export' }).click();
   await expect(page.locator('#dlPanelBox .transfer-dialog')).toHaveCount(0);
   await openDeckTransfer(page, 'import');
-  dialog = page.locator('#dlPanelBox .transfer-dialog');
   await page
     .locator('#importFile')
     .setInputFiles({ name: 'deck.txt', mimeType: 'text/plain', buffer: Buffer.from('1 Sol Ring') });
   await expect(page.locator('#importText')).toHaveValue('1 Sol Ring');
-  expect(await page.evaluate(() => getDeck(state.activeDeckId).cards.length)).toBe(2);
-  await page.locator('#applyImportBtn').click();
-  await expect(page.locator('#inAppConfirm')).toContainText('replaces');
-  await page.locator('#iacCancel').click();
+  await expect(page.locator('#applyImportBtn')).toHaveText('Add cards');
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards.length)).toBe(2);
   await expectFits(page, dialog);
   await page.setViewportSize(original);
   await page.screenshot({ path: `var/previews/transfers-import-${info.project.name}.png` });
+  await dialog.getByRole('button', { name: 'Close import/export' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => {
+    switchPage('decks');
+    openPasteListSheet();
+  });
+  await expectFits(page, page.getByRole('dialog', { name: 'Import deck', exact: true }));
   expect(errors).toEqual([]);
 });
 
@@ -139,6 +158,7 @@ test('collection transfers fit small screens, keep the header visible, and expor
   });
   const dialog = page.getByRole('dialog', { name: 'Collection import / export', exact: true });
   await expectFits(page, dialog);
+  await expect(dialog.getByRole('link', { name: /ManaBox|Delver Lens/ })).toHaveCount(0);
   await expect(page.locator('#ciBinder')).toHaveValue('transfer-binder');
   await page.locator('#ciFile').setInputFiles({
     name: 'cards.csv',

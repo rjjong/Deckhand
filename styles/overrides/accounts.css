@@ -98,7 +98,7 @@
   display: grid;
   gap: 10px;
 }
-.account-dialog button {
+.account-dialog button:not(.transfer-close) {
   min-height: 44px;
 }
 

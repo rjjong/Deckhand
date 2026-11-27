@@ -84,13 +84,21 @@ function openLifeCounters(idx) {
   if (!ensureLifePlayers()[idx]) return;
   const open = state.life.counterPicker?.idx === idx;
   state.life.counterPicker = open ? null : { idx, view: 'counters' };
-  renderLifeGrid();
-  if (!open) animateLifeCounterPicker(idx);
-  document
-    .querySelector(
-      `.life-card-v2[data-idx="${idx}"] ${open ? '[data-lcounters]' : '.life-counter-picker button'}`,
-    )
-    ?.focus({ preventScroll: true });
+  const redraw = () => {
+    renderLifeGrid();
+    if (!open) animateLifeCounterPicker(idx);
+    document
+      .querySelector(
+        `.life-card-v2[data-idx="${idx}"] ${open ? '[data-lcounters]' : '.life-counter-picker button'}`,
+      )
+      ?.focus({ preventScroll: true });
+  };
+  if (open) {
+    const picker = document.getElementById('lifeCounterPicker-' + idx);
+    fadeDialog(picker, () => {
+      if (picker?.isConnected) redraw();
+    });
+  } else redraw();
 }
 
 function animateLifeCounterPicker(idx) {
@@ -174,8 +182,7 @@ function wireLifeCounterPicker(card, idx) {
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
-    state.life.counterPicker = null;
-    repaint('[data-lcounters]');
+    openLifeCounters(idx);
   });
 }
 

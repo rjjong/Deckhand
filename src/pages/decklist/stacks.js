@@ -9,14 +9,17 @@ function cleanupDeckStacks() {
 function wireDeckStacks() {
   cleanupDeckStacks();
   const stopColumns = wireDeckCategoryColumns();
-  const stacks = [...document.querySelectorAll('#decklistBox .vg-stack')].filter(
-    (stack) => stack.children.length,
-  );
-  if (!stacks.length) {
+  const stopStacks = wireCardStacks(document.getElementById('decklistBox'), pageScroller());
+  stopDeckStacks = () => {
+    stopStacks?.();
     stopColumns();
-    return;
-  }
-  const viewport = pageScroller();
+  };
+}
+
+function wireCardStacks(root, viewport) {
+  if (!root || !viewport) return;
+  const stacks = [...root.querySelectorAll('.vg-stack')].filter((stack) => stack.children.length);
+  if (!stacks.length) return;
   const hover = matchMedia('(hover: hover) and (pointer: fine)');
   const controller = new AbortController();
   let frame = 0;
@@ -122,7 +125,8 @@ function wireDeckStacks() {
     const tail = Math.max(
       0,
       ...groups.map(
-        (group) => Math.max(0, viewport.clientHeight - group.height) * (1 - DECK_STACK_FOCUS) + 16,
+        (group) =>
+          Math.max(0, viewport.clientHeight - (group.height || 0)) * (1 - DECK_STACK_FOCUS) + 16,
       ),
     );
     if (hover.matches) {
@@ -147,13 +151,12 @@ function wireDeckStacks() {
   observer.observe(viewport);
   hover.addEventListener('change', changeMode);
   changeMode();
-  stopDeckStacks = () => {
+  return () => {
     controller.abort();
     hover.removeEventListener('change', changeMode);
     observer.disconnect();
     viewport.removeEventListener('scroll', schedule);
     cancelAnimationFrame(frame);
     viewport.style.removeProperty('--deck-stack-tail');
-    stopColumns();
   };
 }

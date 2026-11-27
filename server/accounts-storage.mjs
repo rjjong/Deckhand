@@ -5,7 +5,7 @@ export function createAccountsStorage(db) {
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
       verified_at INTEGER, sync_space TEXT NOT NULL UNIQUE REFERENCES sync_links(code_hash),
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL, username TEXT
     ) STRICT;
     CREATE TABLE IF NOT EXISTS account_sessions (
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -34,28 +34,41 @@ export function createAccountsStorage(db) {
       throw error;
     }
   };
+  const hasUsername = () =>
+    db.prepare('PRAGMA table_info(accounts)').all().some((column) => column.name === 'username');
+  if (!hasUsername()) transaction(() => {
+    if (!hasUsername()) db.exec('ALTER TABLE accounts ADD COLUMN username TEXT');
+  });
   const byEmail = db.prepare('SELECT * FROM accounts WHERE email = ?');
   const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
+  const setUsername = db.prepare('UPDATE accounts SET username = ? WHERE id = ?');
   const deleteToken = db.prepare('DELETE FROM account_tokens WHERE token_hash = ?');
   const clean = db.prepare('DELETE FROM account_limits WHERE expires_at <= ?');
   return {
     byEmail: (email) => byEmail.get(email) || null,
     byId: (id) => byId.get(id) || null,
-    create(email, passwordHash, now) {
+    create(email, passwordHash, now, username = null) {
       return transaction(() => {
         if (byEmail.get(email)) return null;
         const id = randomUUID(),
           space = randomBytes(32).toString('hex');
         db.prepare('INSERT INTO sync_links VALUES (?, 0, ?)').run(space, now);
-        db.prepare('INSERT INTO accounts VALUES (?, ?, ?, NULL, ?, ?)').run(
+        db.prepare(
+          'INSERT INTO accounts (id, email, password_hash, sync_space, created_at, username) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(
           id,
           email,
           passwordHash,
           space,
           now,
+          username,
         );
         return byId.get(id);
       });
+    },
+    setUsername(id, username) {
+      setUsername.run(username, id);
+      return byId.get(id);
     },
     session(hash, now) {
       return (

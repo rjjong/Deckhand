@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
     if (url.pathname.startsWith('/assets/scanner/')) return route.abort();
     if (url.pathname.startsWith('/api/'))
       return route.fulfill({ json: { items: [], data: [], object: 'list', has_more: false } });
-    return url.origin === 'http://127.0.0.1:3100' ? route.continue() : route.abort();
+    return url.origin === baseURL ? route.continue() : route.abort();
   });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
@@ -105,7 +105,12 @@ async function hold(page, selector, menu) {
   await tile.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 100, clientY: 250 });
   await expect(page.locator(menu)).toBeVisible();
   await tile.dispatchEvent('pointerup');
-  await page.locator(menu).getByRole('button', { name: 'Cover art…', exact: true }).click();
+  if (selector.startsWith('[data-id=')) {
+    await page.locator(menu).getByRole('button', { name: 'Edit deck…', exact: true }).click();
+    await page.getByRole('button', { name: 'Cover art', exact: true }).click();
+  } else {
+    await page.locator(menu).getByRole('button', { name: 'Cover art…', exact: true }).click();
+  }
   await expect(page.getByRole('dialog', { name: 'Cover art', exact: true })).toBeVisible();
 }
 
@@ -130,6 +135,13 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
     'src',
     '/tile-art/first.svg',
   );
+  const deck = page.locator('[data-id="display"]');
+  const tile = await deck.boundingBox();
+  const colors = await deck.locator('.library-tile-details .pips-mini').boundingBox();
+  const price = await deck.locator('[data-deckprice]').boundingBox();
+  expect(colors.x).toBeGreaterThan(price.x + price.width);
+  expect(tile.x + tile.width - (colors.x + colors.width)).toBeLessThan(20);
+  expect(tile.y + tile.height - (colors.y + colors.height)).toBeLessThan(20);
   await expect(page.locator('[data-folder="projects"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/first.svg',
@@ -180,7 +192,10 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
         .locator('[data-binderopen="blue"] .folder-name')
         .evaluate((element) => getComputedStyle(element).color),
     ).toBe(theme === 'light' ? 'rgb(17, 17, 17)' : 'rgb(255, 255, 255)');
-    if (theme === 'light') await page.screenshot({ path: `var/previews/library-collection-light-${info.project.name}.png` });
+    if (theme === 'light')
+      await page.screenshot({
+        path: `var/previews/library-collection-light-${info.project.name}.png`,
+      });
   }
   await page.evaluate(() => {
     state.theme = 'dark';
@@ -215,6 +230,13 @@ test('deck and folder cover choices survive reload and can return to Automatic',
   await hold(page, '[data-id="display"]', '#tileMenuPop');
   await page.getByRole('button', { name: 'Stormbound Mage · TWO', exact: true }).click();
   await expect(page.locator('#tileCoverPicker')).toHaveCount(0);
+  expect(await page.evaluate(() => getDeck('display').coverArt)).toBeUndefined();
+  const edit = page.getByRole('dialog', { name: 'Edit deck', exact: true });
+  await edit.getByLabel('Deck name').fill('Stormbound projects');
+  await edit.getByLabel('Format').selectOption('modern');
+  await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-id="display"] .nm')).toHaveText('Stormbound projects');
+  await expect(page.locator('[data-id="display"] .library-tile-format')).toHaveText('Modern');
   await expect(page.locator('[data-id="display"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/second.svg',
@@ -233,6 +255,7 @@ test('deck and folder cover choices survive reload and can return to Automatic',
   );
   await hold(page, '[data-id="display"]', '#tileMenuPop');
   await page.getByRole('button', { name: 'Automatic', exact: true }).click();
+  await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('[data-id="display"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/first.svg',
@@ -263,4 +286,41 @@ test('binder and automatic folder cover choices persist without changing their c
   await hold(page, '[data-binderopen="__all__"]', '#binderLongPop');
   await page.getByRole('button', { name: 'Automatic', exact: true }).click();
   expect(await page.evaluate(() => libraryFolderCovers()['collection:__all__'])).toBeUndefined();
+});
+
+test('desktop library top feedback stays in the gutter when wheeling back to the first tiles', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop library feedback');
+  await page.evaluate(() => {
+    const deck = state.decksIndex[0];
+    for (let i = 0; i < 30; i++) {
+      state.decksIndex.push({ ...deck, id: 'scroll-deck-' + i, name: 'Scroll deck ' + i });
+      state.collection.binders.push({ id: 'scroll-binder-' + i, name: 'Scroll binder ' + i });
+    }
+    render();
+  });
+  for (const library of ['Decks', 'Collection']) {
+    await page
+      .locator('.app > .app-navigation')
+      .getByRole('button', { name: library, exact: true })
+      .click();
+    const viewport = page.locator('.app > main .tab-viewport');
+    await viewport.hover();
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.mouse.wheel(0, -5000);
+    const pulse = page.locator('.scroll-boundary-feedback[data-edge="top"]');
+    await expect(pulse).toHaveClass(/desktop-top-edge/);
+    const area = await viewport.boundingBox();
+    const highlight = await pulse.boundingBox();
+    expect(highlight.y).toBe(area.y);
+    expect(highlight.height).toBeLessThanOrEqual(
+      await viewport.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop)),
+    );
+    expect(highlight.y + highlight.height).toBeLessThan(
+      (await viewport.locator('.library-tile').first().boundingBox()).y,
+    );
+    await expect(pulse).toHaveCount(0);
+  }
 });

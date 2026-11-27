@@ -1296,21 +1296,6 @@ html[data-theme='light'] img.set-ico.r-bonus {
   border-radius: 14px;
 }
 
-.dl-popup {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 120;
-  max-height: 82vh;
-  overflow: auto;
-  background: var(--ink-deep);
-  border: 1.5px solid var(--pop-line);
-  border-radius: 14px;
-  box-shadow: 0 12px 44px rgba(0, 0, 0, 0.6);
-}
-
 .dl-cover .panel-card {
   margin: 0;
   flex: 1 0 auto;

@@ -18,20 +18,6 @@ function deckFormat(d) {
   return d.format;
 }
 
-function bracketEstimate(d, combos2) {
-  let gc = 0;
-  d.cards.concat(deckLeaders(d)).forEach((c) => {
-    try {
-      if (isGameChanger(c)) gc++;
-    } catch (e) {}
-  });
-  const c2 = combos2 == null ? 0 : combos2;
-  let b = 2;
-  if (gc > 0 || c2 > 0) b = 3;
-  if (gc > 3 || c2 >= 2) b = 4;
-  return { b, gc, c2 };
-}
-
 /* ── Deck prices ─ the price in a deck's cap opens this page. ─────────────
    Average price per card, every card by price (a slider narrows the list),
    the deck's card budget and deck budget, and the way to Budget
@@ -157,7 +143,7 @@ function openDeckPricePage(d) {
   document.body.appendChild(el);
   wireOverlayNav(el);
   pushOverlay('deckprice', () => {
-    document.getElementById('deckPriceOverlay')?.remove();
+    fadeDialog(el);
     const target = trigger?.isConnected
       ? trigger
       : state.screen === 'decklist' && state.activeDeckId === d.id
@@ -660,10 +646,7 @@ function openNewsPreview(a) {
     </button>
     <button class="ghost-btn" id="newsPrevClose" style="width:100%;margin-top:8px;">Close</button>
   </div>`;
-  const close = () => {
-    const el = document.getElementById('newsPrevPop');
-    if (el) el.remove();
-  };
+  const close = () => fadeDialog(bd);
   const closeAndPop = () => {
     close();
     const st = state.overlayStack;
@@ -858,7 +841,7 @@ async function openSaltiestOverlay() {
   document.body.appendChild(el);
   pushOverlay('saltiest', () => {
     el._saltObserver?.disconnect();
-    el.remove();
+    fadeDialog(el);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   });
   el.innerHTML = /* HTML */ `<div

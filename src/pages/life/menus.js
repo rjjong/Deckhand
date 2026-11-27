@@ -39,7 +39,7 @@ function lifeMenuPopHtml() {
   const option = (id, icon, label) =>
     `<button type="button" class="lm-opt" id="${id}"><span aria-hidden="true">${icon}</span><span>${escapeHtml(label)}</span></button>`;
   return /* HTML */ `<div
-    class="life-radial"
+    class="life-radial dialog-fade"
     id="lifeMenuPop"
     role="dialog"
     aria-modal="true"
@@ -94,7 +94,7 @@ function dicePopHtml() {
   return /* HTML */ `<div id="diceShield"></div>
     <section
       id="dicePop"
-      class="life-panel life-popup"
+      class="life-panel life-popup dialog-fade"
       role="dialog"
       aria-modal="true"
       aria-label="${trS('Dice')}"
@@ -164,7 +164,7 @@ function renderLifeOverlay() {
       renderLifeOverlay();
       pushOverlay(id, () => {
         state.life[key] = false;
-        renderLifeOverlay();
+        fadeDialog(el.querySelector('.life-popup'), renderLifeOverlay);
       });
     };
     document
@@ -193,10 +193,7 @@ function renderLifeOverlay() {
           (e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (state.life.menuOpen) {
-              state.life.menuOpen = false;
-              renderLifeOverlay();
-            }
+            if (state.life.menuOpen) closeLifeMenuOnce();
           },
           { passive: false },
         );
@@ -297,7 +294,7 @@ function renderLifeToolsPanel() {
   const tool = (id, icon, label) =>
     `<button type="button" class="hub-card life-tool" id="${id}"><span class="hub-icon" aria-hidden="true">${icon}</span><strong>${escapeHtml(label)}</strong></button>`;
   box.innerHTML = /* HTML */ `<section
-    class="life-panel life-popup"
+    class="life-panel life-popup dialog-fade"
     role="dialog"
     aria-modal="true"
     aria-label="${trS('Tools')}"
@@ -314,7 +311,7 @@ function renderLifeToolsPanel() {
     renderLifeOverlay();
     pushOverlay('lifeDice', () => {
       state.life.diceOpen = false;
-      renderLifeOverlay();
+      fadeDialog(document.getElementById('dicePop'), renderLifeOverlay);
     });
   });
   box.querySelector('#lifeJudgeBtn').addEventListener('click', openJudgePopup);
@@ -330,7 +327,7 @@ function renderHistoryPanel() {
     return;
   }
   box.innerHTML = /* HTML */ `<section
-    class="life-panel life-popup"
+    class="life-panel life-popup dialog-fade"
     role="dialog"
     aria-modal="true"
     aria-label="${trS('History')}"
@@ -376,7 +373,7 @@ function renderSettingsPanel() {
     { key: 'salty', label: 'Salty Defeat Messages', sub: 'Show a flavor message on defeat' },
   ];
   box.innerHTML = /* HTML */ `<section
-    class="life-panel life-popup"
+    class="life-panel life-popup dialog-fade"
     role="dialog"
     aria-modal="true"
     aria-label="${trS('Settings')}"
@@ -427,7 +424,7 @@ function renderSettingsPanel() {
 /* In-app sheet for typing an exact life total (no ugly native prompt). */
 function openSetLifePopup(idx) {
   const p = ensureLifePlayers()[idx];
-  let el = document.getElementById('setLifePopup');
+  let el = reusableDialog('setLifePopup');
   if (!el) {
     el = document.createElement('div');
     el.className = 'deckpick-scrim';
@@ -453,7 +450,7 @@ function openSetLifePopup(idx) {
       <button type="button" class="primary-btn dialog-primary" id="setLifeOk">${'Set'}</button>
     </div>
   </div>`;
-  const close = () => el.remove();
+  const close = () => fadeDialog(el);
   const commit = () => {
     const target = parseInt(document.getElementById('setLifeInput').value, 10);
     if (isNaN(target)) {

@@ -111,7 +111,7 @@ function openBinderRules(b, isNew) {
   </section>`;
   let afterClose = null;
   document.body.appendChild(el);
-  if (parent) parent.inert = true;
+  if (parent) parent.inert = !cardPanelEnabled();
   pushOverlay('binderRulesSheet', () => {
     if (parent?.isConnected) parent.inert = wasInert;
     el.inert = true;

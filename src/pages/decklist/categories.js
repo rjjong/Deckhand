@@ -37,8 +37,7 @@ function wireDeckCategoryColumns() {
       target.items.push(item);
       target.weight += item.weight;
     }
-    // Retain the familiar category order within each packed column and keep
-    // leading sections, such as Companion, at the beginning of the page.
+    // Retain the familiar category order within and across packed columns.
     next.forEach((target) => target.items.sort((a, b) => a.index - b.index));
     next.sort((a, b) => a.items[0].index - b.items[0].index);
     next.forEach((target) => target.column.append(...target.items.map((item) => item.group)));

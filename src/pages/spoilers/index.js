@@ -9,6 +9,7 @@ function openAppointSearch(d, onPick, options = {}) {
   const glyph = fmtFolderGlyph(deckFormat(d), 15);
   const el = document.createElement('div');
   el.id = 'appointOverlay';
+  el.classList.add('dialog-fade');
   el.innerHTML = /* HTML */ ` <div class="appoint-sheet">
     <div class="appoint-head">
       <span>${glyph} Appoint a ${escapeHtml(label)}</span
@@ -31,7 +32,7 @@ function openAppointSearch(d, onPick, options = {}) {
   </div>`;
   document.body.appendChild(el);
   pushOverlay('appoint', () => {
-    document.getElementById('appointOverlay')?.remove();
+    fadeDialog(el);
   });
   // Tap outside the sheet closes; taps inside don't bubble out to close.
   el.addEventListener('click', (e) => {
@@ -913,286 +914,6 @@ async function wireSpoilersPage() {
   }
 }
 
-async function openShowcase(payload, opts) {
-  opts = opts || {};
-  let el = document.getElementById('showcaseOverlay');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'overlay';
-    el.id = 'showcaseOverlay';
-  }
-  document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
-  // From a link, the back press must land on the app's home page — never exit
-  // the browser. CloseWatcher (Chrome 120+) consumes exactly one back press
-  // for a modal with no history tricks and no prior interaction needed; the
-  // deferred history entry below remains as the fallback for older browsers.
-  let cw = null;
-  const closeFn = () => {
-    document.getElementById('showcaseOverlay')?.remove();
-    if (cw) {
-      try {
-        cw.destroy();
-      } catch (e) {}
-      cw = null;
-    }
-  };
-  pushOverlay('showcase', closeFn, !!opts.fromLink);
-  if (opts.fromLink && typeof CloseWatcher !== 'undefined') {
-    try {
-      cw = new CloseWatcher();
-      cw.onclose = () => {
-        cw = null;
-        const top = state.overlayStack[state.overlayStack.length - 1];
-        if (top && top.id === 'showcase') {
-          if (top.pushed) {
-            try {
-              history.back();
-              return;
-            } catch (e) {}
-          }
-          state.overlayStack.pop();
-          top.closeFn();
-          state.screen = 'home';
-          render();
-        }
-      };
-    } catch (e) {
-      cw = null;
-    }
-  }
-  const count = (payload.c || []).length + (payload.a ? 1 : 0) + (payload.a2 ? 1 : 0);
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(payload.n || 'Shared Deck', `<button type="button" class="header-filter" id="scBack" aria-label="Back">${ICONS.back}</button>`, payload.by ? `Created by ${payload.by}` : `${count} cards`)}
-    <main>
-      <div id="scBody">
-        <div class="status">
-          <div class="spinner"></div>
-          Loading the deck…
-        </div>
-      </div>
-    </main>
-  </div>`;
-  document.getElementById('scBack').addEventListener('click', closeTopOverlay);
-
-  const box = document.getElementById('scBody');
-  let admiralCard = null,
-    partnerCard = null;
-  if (payload.a) {
-    try {
-      const r = await resolveCardByName(payload.a);
-      if (r && r.found) admiralCard = r.card;
-    } catch (e) {}
-  }
-  if (payload.a2) {
-    try {
-      const r = await resolveCardByName(payload.a2);
-      if (r && r.found) partnerCard = r.card;
-    } catch (e) {}
-  }
-  if (!document.getElementById('scBody')) return;
-  const names = payload.c || [];
-  box.innerHTML = `
-    ${
-      admiralCard
-        ? `<div class="sc-hero">
-      <img class="${wbClass(admiralCard)}" src="${cardImageLarge(admiralCard) || cardImage(admiralCard)}" alt="${escapeHtml(admiralCard.name)}">
-      ${partnerCard ? `<img class="${wbClass(partnerCard)}" src="${cardImageLarge(partnerCard) || cardImage(partnerCard)}" alt="${escapeHtml(partnerCard.name)}" style="margin-top:10px;">` : ''}
-      <div class="sc-adm-price" id="scAdmPrice"></div>
-    </div>`
-        : ''
-    }
-    ${payload.p && payload.p.trim() ? `<div class="sc-primer">${escapeHtml(payload.p.trim())}</div>` : ''}
-    <div class="action-row" style="margin:14px 0;">
-      <button class="primary-btn" id="scSave" style="flex:1;">♥ Save to my decks</button>
-    </div>
-    <div id="scGridWrap"><div class="status"><div class="spinner"></div>Loading the deck…</div></div>
-    ${(payload.m || []).length ? `<div class="chip-label" style="margin-top:12px;">Maybeboard — ${payload.m.length}</div><div id="scMaybeWrap"></div>` : ''}
-    <div id="scStats" style="margin-top:14px;"></div>
-  `;
-  appReady(); // the deck page is on screen — the app is open
-  if (admiralCard) {
-    box.querySelector('.sc-hero img')?.addEventListener('click', () => openCardInfo(admiralCard));
-  }
-  const scReady = renderShowcaseCards(payload, admiralCard);
-  document.getElementById('scSave')?.addEventListener('click', async () => {
-    const btn = document.getElementById('scSave');
-    btn.disabled = true;
-    btn.textContent = 'Saving…';
-    // The showcase already resolved every card for its grid — file the deck
-    // directly from those, on the TOP LEVEL of My Decks (no folder), then
-    // navigate there once the overlay has fully closed.
-    let res = null;
-    try {
-      res = await scReady;
-    } catch (e) {}
-    if (payload.t) {
-      // legacy links: their tags still join the registry
-      const g = ensureGlobalTags();
-      Object.entries(payload.t).forEach(([name, list]) => {
-        const cur = g[name] || (g[name] = []);
-        (list || []).forEach((t) => {
-          if (t && !cur.some((x) => x.toLowerCase() === String(t).toLowerCase()))
-            cur.push(String(t));
-        });
-      });
-      saveGlobalTags();
-    }
-    const d = {
-      id: uid(),
-      name: payload.n || 'Shared deck',
-      admiral: (res && res.admiral) || null,
-      partner: partnerCard || null,
-      cards: (res && res.main) || [],
-      maybeboard: (res && res.maybe) || [],
-      tags: {},
-      primer: payload.p || '',
-      description: payload.ds || '',
-      playLog: payload.wr
-        ? Array.from({ length: payload.wr.w }, () => ({ res: 'W' })).concat(
-            Array.from({ length: payload.wr.l }, () => ({ res: 'L' })),
-          )
-        : [],
-      author: payload.by || '',
-      collected: true,
-      folderId: null,
-      format: payload.f && FMT_SPEC[payload.f] ? payload.f : 'commander',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    state.decksIndex.unshift(d);
-    await persistDeck(d);
-    closeOverlayThen(() => {
-      toast('♥ Saved to your decks.');
-      switchPage('decks');
-    });
-  });
-}
-
-/* Resolve the shared names on the receiver's device and show the deck the way
-   the app always shows cards — image tiles plus live stats — instead of a
-   text list. Names that can't be resolved are listed rather than dropped. */
-async function renderShowcaseCards(payload, admiralCard) {
-  const names = payload.c || [];
-  const maybe = payload.m || [];
-  let resolved;
-  try {
-    resolved = await namesToLegalCards(names.concat(maybe));
-  } catch (e) {
-    resolved = [];
-  }
-  const byName0 = new Map(resolved.map((c) => [c.name.toLowerCase(), c]));
-  const out = {
-    admiral: admiralCard,
-    main: names.map((n) => byName0.get(n.toLowerCase())).filter(Boolean),
-    maybe: maybe.map((n) => byName0.get(n.toLowerCase())).filter(Boolean),
-  };
-  const wrap = document.getElementById('scGridWrap');
-  if (!wrap) return out; // showcase was closed mid-resolve
-  const missing = names.concat(maybe).filter((n) => !byName0.get(n.toLowerCase()));
-
-  const tile = (c) =>
-    `<div class="sc-tile" role="button" tabindex="0" data-scn="${escapeHtml(c.name)}"><img loading="lazy" class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}">${cardBadgesHtml(c)}</div>`;
-
-  // Grouped and sorted exactly like the decklist page's default view: the
-  // same categories in the same order, each with its price and count, cards
-  // sorted by mana value then name — with the whole-deck total on top.
-  const byCat = {};
-  CATS_CMDR.forEach((c) => (byCat[c] = []));
-  out.main.forEach((c, i) => byCat[categoryOf(c, pseudo)].push(i));
-  let html = `<div class="cat-head" style="margin-bottom:4px;"><span class="t">Total deck price</span><span class="cat-price" id="scDeckTotal">…</span><span class="n">${out.main.length + (admiralCard ? 1 : 0)}</span></div>
-    <p class="hint" style="margin:0 0 10px;">Cardmarket trend price, cheapest printing of each card.</p>`;
-  CATS_CMDR.forEach((cat) => {
-    let idxs = byCat[cat];
-    if (!idxs.length) return;
-    idxs = sortIdxs(idxs, out.main, 'type-cmc-name');
-    const cards = idxs.map((i) => out.main[i]);
-    html += `<div class="cat-group">
-      <div class="cat-head"><span class="t">${cat}</span><span class="cat-price">${groupPriceLabel(cards)}</span><span class="n">${cards.length}</span></div>
-      <div class="cat-body"><div class="sc-grid">${cards.map(tile).join('')}</div></div>
-    </div>`;
-  });
-  wrap.innerHTML = html;
-  const mw = document.getElementById('scMaybeWrap');
-  if (mw) {
-    const midx = sortIdxs(
-      out.maybe.map((_, i) => i),
-      out.maybe,
-      'type-cmc-name',
-    );
-    mw.innerHTML = /* HTML */ `<div class="sc-grid">
-      ${midx.map((i) => tile(out.maybe[i])).join('')}
-    </div>`;
-  }
-  if (missing.length) {
-    wrap.insertAdjacentHTML(
-      'beforeend',
-      `<p class="hint" style="margin-top:10px;">Couldn't show: ${missing.map(escapeHtml).join(', ')}</p>`,
-    );
-  }
-  const wireRoot = (root, list) => {
-    root.querySelectorAll('.sc-tile:not([data-w])').forEach((b) => {
-      b.dataset.w = '1';
-      b.addEventListener('click', () => {
-        const card = list.find((c) => c.name === b.dataset.scn);
-        if (card) openCardInfo(card, { pool: list });
-      });
-    });
-  };
-  wireRoot(wrap, out.main);
-  if (mw) wireRoot(mw, out.maybe);
-
-  // Whole-deck total: the same Cardmarket-trend cheapest-printing pricing the
-  // decklist page uses, streaming its progress into the header line.
-  (async () => {
-    try {
-      const pseudo = { admiral: admiralCard || null, cards: out.main, maybeboard: [] };
-      const { total } = await priceDeck(pseudo, (done, all) => {
-        const t = document.getElementById('scDeckTotal');
-        if (t && done < all) t.textContent = `${done}/${all}…`;
-      });
-      const t = document.getElementById('scDeckTotal');
-      if (t) t.textContent = fmtEur(total);
-      if (admiralCard) {
-        const hit = state.priceCache[admiralCard.name];
-        const ap = document.getElementById('scAdmPrice');
-        if (ap && hit && typeof hit.v === 'number') ap.textContent = fmtEur(hit.v);
-      }
-    } catch (e) {
-      const t = document.getElementById('scDeckTotal');
-      if (t) t.textContent = '—';
-    }
-  })();
-
-  // ---- Mana Curve (Overview card removed — curve carries the average) ----
-  const statsBox = document.getElementById('scStats');
-  if (!statsBox) return out;
-  const curveCards = out.main.concat(admiralCard ? [admiralCard] : []);
-  const curve = [0, 0, 0, 0, 0, 0, 0];
-  let mvSum = 0,
-    mvN = 0;
-  curveCards.forEach((c) => {
-    const mv = Math.round(c.cmc || 0);
-    curve[Math.min(6, mv)]++;
-    mvSum += c.cmc || 0;
-    mvN++;
-  });
-  const maxB = Math.max(1, ...curve);
-  const avg = mvN ? (mvSum / mvN).toFixed(2) : '—';
-  statsBox.innerHTML = /* HTML */ ` <div class="panel-card" style="margin:0;">
-    <div class="panel-h">
-      ${out.main.length + (admiralCard ? 1 : 0)}/${fmtSpec((payload && payload.f) || (admiralCard ? 'commander' : 'standard')).min}
-      Mana Curve
-      <span style="text-transform:none;color:var(--ink-text);font-weight:700;float:right;"
-        >avg mv ${avg}</span
-      >
-    </div>
-    <div class="curve-panel">
-      ${curve.map((n, i) => `<div class="curve-col"><div class="curve-bar" style="height:${n ? 14 + (n / maxB) * 54 : 2}px"></div><div class="curve-n">${n || ''}</div><div class="curve-lbl">${i === 6 ? '6+' : i}</div></div>`).join('')}
-    </div>
-  </div>`;
-  return out;
-}
-
 function syncTabsUI() {
   document.querySelectorAll('.b-tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.btab === state.builderTab);
@@ -1223,10 +944,8 @@ function renderBuilderBody(d) {
   cleanupDeckStacks();
   const box = document.getElementById('builderBody');
   if (!box) return;
-  box.classList.toggle('deck-log', state.builderTab === 'primer');
-  if (state.builderTab === 'list') box.innerHTML = listTabHtml(d);
-  else if (state.builderTab === 'stats') box.innerHTML = statsTabHtml(d);
+  if (state.builderTab === 'stats') box.innerHTML = statsTabHtml(d);
   else if (state.builderTab === 'inspiration') box.innerHTML = deckInspirationTabHtml(d);
-  else box.innerHTML = primerTabHtml(d);
+  else box.innerHTML = listTabHtml(d);
   wireBuilderBody(d);
 }

@@ -55,7 +55,9 @@ test('Clear sits beside Confirm, History replaces it in the header, and the You 
   const toolbar = page.locator('.trade-toolbar');
   await expect(toolbar.locator('#tradeClear')).toBeVisible();
   await expect(page.locator('.app-header #tradeClear')).toHaveCount(0);
-  await expect(page.locator('.app-header #tradeHistory')).toBeVisible();
+  await expect(
+    page.locator('.app-header #tradeHistory, #desktopTradePanel #tradeHistory'),
+  ).toBeVisible();
   await expect(page.locator('#tradePartnerName')).toHaveText('You');
   await renamePartner(page, 'Riley');
   await expect(page.locator('.trade-verdict')).toHaveText('Riley adds €2.00');
@@ -83,6 +85,8 @@ test('confirm saves a read-only trade with agreed prices, and history survives d
   await renamePartner(page, 'Riley');
   await page.locator('#tradeConfirm').click();
   await page.locator('#iacOk').click();
+  if (info.project.name === 'desktop')
+    await expect(page.locator('#desktopTradePanel')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => state.screen)).toBe('collection');
   expect(
     await page.evaluate(() => state.collection.items.map((card) => [card.name, card.qty])),
@@ -148,9 +152,9 @@ test('history and the compact trade toolbar remain readable in every color schem
     render();
   });
   await page.setViewportSize({ width: 320, height: 640 });
-  expect(
-    await page.locator('.trade-toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth),
-  ).toBe(true);
+  await expect
+    .poll(() => page.locator('.trade-toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth))
+    .toBe(true);
   for (const theme of ['dark', 'light'])
     for (const guild of [
       'azorius',

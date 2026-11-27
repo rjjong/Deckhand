@@ -43,6 +43,7 @@ function refreshDecklistBox(d) {
   const box = document.getElementById('decklistBox');
   const se = pageScroller();
   const fromTop = se.scrollTop;
+  refreshDeckOverviewCards(d);
   if (box) {
     box.innerHTML = categorizedListHtml(d);
     wireDecklistInteractions(d, box);
@@ -54,36 +55,51 @@ function refreshDecklistBox(d) {
   updateDeckMeter(d);
 }
 
-/* The command zone in the deck header: first leader, then either the second
-   leader or — when the first one's ability allows a pairing — a big + that
-   opens the partner picker. */
-function leaderZoneHtml(d) {
-  // The 60s have no leader: the seat shows the format and its numbers.
-  if (deckIsConstructed(d)) {
-    const side = ensureMaybeboard(d).length;
-    return /* HTML */ `<div class="dl-adm-empty dl-fmt-seat">
-      <span style="color:var(--ink-text);">${cardsSvg(30)}</span><br /><b
-        >${fmtLabelOf(deckFormat(d))}</b
-      ><br />${(d.cards || []).length}/60 · ${trS('Sideboard')} ${side}/15
-    </div>`;
+// Companions keep their maybeboard index so the regular card actions work.
+function deckOverviewCardsHtml(d, { readOnly = false, renderCard = cardTileHtml } = {}) {
+  const constructed = deckIsConstructed(d);
+  const companion = deckCompanion(d);
+  const slots = [];
+  const labels = [];
+  const addCard = (card, index, location, label) => {
+    const overlap = readOnly && slots.length ? ' leader-overlap' : '';
+    const group = label === 'Companion' ? ' deck-companion-group' : '';
+    const caption = readOnly ? '' : `<div class="dl-leader-cat">${label}</div>`;
+    slots.push(
+      `<div class="leader-wrap${group}${overlap}" role="group" aria-label="${label}">${renderCard(card, index, location)}${caption}</div>`,
+    );
+  };
+  if (!constructed && d.admiral) {
+    addCard(d.admiral, -1, 'admiral', 'Commander');
+    if (d.partner) addCard(d.partner, -1, 'partner', 'Partner');
+    labels.push(leaderNoun(deckFormat(d), !!d.partner));
   }
-  if (!d.admiral)
-    return /* HTML */ `<div class="dl-adm-empty" id="findCommanderBtn">
-      ${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(26)}<br />No ${fmtName(d)} appointed.<br />Tap
-      to find one.
-    </div>`;
-  const A = pairAbility(d.admiral);
-  let inner = cardTileHtml(d.admiral, -1, 'admiral');
-  if (!d.partner && A)
-    inner += `<button class="pair-add" id="pairAddBtn" title="Add a second ${fmtName(d)} — ${escapeHtml(A.label)}">+</button>`;
-  if (!d.partner) return /* HTML */ `<div class="leader-wrap">${inner}</div>`;
-  // Two seats: the second card overlaps the first diagonally, so the command
-  // zone stays compact — the first card's name band remains visible and
-  // tappable above the overlap.
-  return /* HTML */ `<div class="leader-stack">
-    <div class="leader-wrap">${inner}</div>
-    <div class="leader-wrap leader-overlap">${cardTileHtml(d.partner, -1, 'partner')}</div>
-  </div>`;
+  if (companion) {
+    addCard(companion, d.maybeboard.indexOf(companion), 'maybe', 'Companion');
+    labels.push('Companion');
+  }
+  const findCommander =
+    !readOnly && !constructed && !d.admiral
+      ? `<div class="dl-adm-empty" id="findCommanderBtn">${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(26)}<br />No ${fmtName(d)} appointed.<br />Tap to find one.</div>`
+      : '';
+  if (!slots.length) return findCommander;
+  const caption = readOnly
+    ? `<div class="dl-leader-cat">${escapeHtml(labels.join(' · '))}</div>`
+    : '';
+  const layout = readOnly ? 'leader-stack' : 'leader-row visual-grid';
+  return `${findCommander}<div class="${layout}">${slots.join('')}</div>${caption}`;
+}
+
+function refreshDeckOverviewCards(d) {
+  if (state.activeDeckId !== d.id) return;
+  const zone = document.getElementById('deckCommandZone');
+  if (!zone) return;
+  const markup = deckCommandZoneHtml(d);
+  if (zone._deckCardMarkup === markup) return;
+  zone._deckCardMarkup = markup;
+  zone.innerHTML = markup;
+  zone.hidden = !markup;
+  wireDecklistInteractions(d, zone);
 }
 
 function setPartner(d, c) {
@@ -102,22 +118,6 @@ function setPartner(d, c) {
   toast(`${c.name} joins ${d.admiral ? d.admiral.name : 'the deck'} in command.`);
 }
 
-function removePartner(d) {
-  if (!d.partner) return;
-  const p = d.partner;
-  d.partner = null;
-  if (!d.cards.some((x) => x.name === p.name) || allowsDuplicates(p)) {
-    d.cards.push(p);
-    logDeckChange(d, { type: 'add', name: p.name, card: p });
-    toast(`${p.name} steps down into the deck.`);
-  } else {
-    logDeckChange(d, { type: 'remove', name: p.name, card: p });
-    toast(`${p.name} steps down — a copy was already in the deck.`);
-  }
-  state.inspireCache = {};
-  scheduleSave(d);
-}
-
 /* Partner picker: opens pre-filled with every leader that can legally share
    command with the sitting one; typing narrows the list by name. */
 function openPartnerSearch(d, onDone, opts) {
@@ -128,6 +128,7 @@ function openPartnerSearch(d, onDone, opts) {
   const A = pairAbility(d.admiral);
   const el = document.createElement('div');
   el.id = 'appointOverlay';
+  el.classList.add('dialog-fade');
   el.innerHTML = /* HTML */ ` <div class="appoint-sheet">
     <div class="appoint-head">
       <span
@@ -154,7 +155,7 @@ function openPartnerSearch(d, onDone, opts) {
   </div>`;
   document.body.appendChild(el);
   pushOverlay('appoint', () => {
-    document.getElementById('appointOverlay')?.remove();
+    fadeDialog(el);
   });
   el.addEventListener('click', (e) => {
     if (!e.target.closest('.appoint-sheet')) closeTopOverlay();
@@ -226,27 +227,34 @@ function openPartnerSearch(d, onDone, opts) {
 
 function wireDecklistInteractions(d, root = document) {
   root
-    .querySelector('#deckCompanionAdd')
-    ?.addEventListener('click', () =>
-      openAppointSearch(d, (card) => setDeckCompanion(d, card), { companion: true }),
-    );
-  root.querySelector('#deckCompanionRemove')?.addEventListener('click', () => {
-    delete d.companion;
-    scheduleSave(d);
-    render();
-  });
-  root
     .querySelector('#dlEmptyAdd')
     ?.addEventListener('click', (event) => openDeckAddMenu(d, event));
-  root.querySelector('#pairAddBtn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openPartnerSearch(d);
-  });
   root.querySelector('#findCommanderBtn')?.addEventListener('click', () => {
     openAppointSearch(d);
   });
-  root.querySelectorAll('.cat-head').forEach((h) => {
+  root.querySelectorAll('.cat-head[data-cat]').forEach((h) => {
+    let pending;
+    let held = false;
+    h.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0 || !h.dataset.selectCards) return;
+      held = false;
+      pending = setTimeout(() => {
+        if (!h.isConnected) return;
+        held = true;
+        state._dlSel ||= new Set();
+        for (const key of h.dataset.selectCards.split(' ')) state._dlSel.add(key);
+        navigator.vibrate?.(8);
+        paintDeckSelection();
+      }, 480);
+    });
+    for (const event of ['pointerup', 'pointercancel', 'pointerleave'])
+      h.addEventListener(event, () => clearTimeout(pending));
+    h.addEventListener('contextmenu', (event) => event.preventDefault());
     h.addEventListener('click', () => {
+      if (held) {
+        held = false;
+        return;
+      }
       const key = h.dataset.cat;
       // The heading you tapped keeps its exact place on screen; the section
       // opens around it, upward, instead of the page jumping to the top.
@@ -267,16 +275,15 @@ function wireDecklistInteractions(d, root = document) {
     });
   });
   // LONG-PRESS a card = start multi-select; short taps then toggle more.
-  // Main-deck and maybeboard cards select; leaders stay out of it.
   root.querySelectorAll('.vg-card img, .vg-card .vg-hit').forEach((img) => {
     const parent = img.closest('[data-idx]');
     if (!parent) return;
     const idx = +parent.dataset.idx;
     const loc = parent.dataset.loc;
-    const key = loc + ':' + idx;
+    const keys = parent.dataset.selectCards?.split(' ') || [`${loc}:${idx}`];
     let lpT = null,
       lpFired = false;
-    const selectable = loc === 'main' || loc === 'maybe';
+    const selectable = !!deckSelectionCard(d, loc, idx);
     if (selectable) {
       const arm = (event) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -287,7 +294,7 @@ function wireDecklistInteractions(d, root = document) {
           try {
             navigator.vibrate && navigator.vibrate(8);
           } catch (err) {}
-          dlSelToggle(d, key, parent);
+          dlSelToggle(keys);
         }, 480);
       };
       const disarm = () => clearTimeout(lpT);
@@ -303,72 +310,113 @@ function wireDecklistInteractions(d, root = document) {
         return;
       }
       if (state._dlSel) {
-        if (selectable) dlSelToggle(d, key, parent);
+        if (selectable) dlSelToggle(keys);
         return;
       }
-      const card =
-        loc === 'admiral'
-          ? d.admiral
-          : loc === 'partner'
-            ? d.partner
-            : loc === 'maybe'
-              ? d.maybeboard[idx]
-              : d.cards[idx];
+      const card = deckSelectionCard(d, loc, idx);
       openCardActionSheet(d, card, loc, idx);
     });
-    if (state._dlSel && state._dlSel.has(key)) parent.classList.add('dl-msel');
+    parent.classList.toggle('dl-msel', selectable && keys.every((key) => state._dlSel?.has(key)));
   });
-  wireDeckStacks();
+  if (root === document || root.id === 'decklistBox') wireDeckStacks();
 }
 
-function dlSelToggle(d, key, tile) {
-  if (!state._dlSel) state._dlSel = new Set();
-  if (state._dlSel.has(key)) {
-    state._dlSel.delete(key);
-    tile.classList.remove('dl-msel');
-  } else {
-    state._dlSel.add(key);
-    tile.classList.add('dl-msel');
+function paintDeckSelection() {
+  const button = document.getElementById('dockAddCards');
+  if (!button) return;
+  const count = state._dlSel?.size || 0;
+  for (const tile of document.querySelectorAll('.deck-workspace .vg-card[data-select-cards]')) {
+    const keys = tile.dataset.selectCards?.split(' ') || [];
+    tile.classList.toggle(
+      'dl-msel',
+      !!count && keys.length > 0 && keys.every((key) => state._dlSel.has(key)),
+    );
+  }
+  const label = count
+    ? `${count} selected card${count === 1 ? '' : 's'}`
+    : 'Add cards to this deck';
+  button.innerHTML = count ? selFabLabel(count, true) : ICONS.plus;
+  button.setAttribute('aria-label', label);
+  button.title = count ? label : 'Add cards';
+}
+
+function dlSelToggle(keys) {
+  state._dlSel ||= new Set();
+  const remove = keys.every((key) => state._dlSel.has(key));
+  for (const key of keys) {
+    if (remove) state._dlSel.delete(key);
+    else state._dlSel.add(key);
   }
   if (!state._dlSel.size) state._dlSel = null;
-  const dd = getDeck(state.activeDeckId);
-  if (dd) updateDeckMeter(dd);
+  paintDeckSelection();
+}
+
+function dlSelClear() {
+  state._dlSel = null;
+  paintDeckSelection();
+}
+
+function isCommandSlot(loc) {
+  return loc === 'admiral' || loc === 'partner';
+}
+
+function deckSelectionCard(d, loc, idx) {
+  if (isCommandSlot(loc)) return d[loc];
+  if (loc === 'main') return d.cards[idx];
+  if (loc === 'maybe') return d.maybeboard?.[idx];
+  return null;
+}
+
+function selectedDeckSlots(d) {
+  return Array.from(state._dlSel || [], (key) => {
+    const [loc, index] = key.split(':');
+    const idx = Number(index);
+    return { loc, idx, card: deckSelectionCard(d, loc, idx) };
+  }).filter(({ card }) => !!card);
+}
+
+function selectedDeckProxyCopies(d) {
+  if (d.virtual) return [];
+  return selectedDeckSlots(d)
+    .map(({ card }) => card)
+    .filter((card) => !isCollectionBasicLand(card) && (!card.proxy || card._playingMissing));
+}
+
+function proxySelectedDeckCopies(d) {
+  const cards = selectedDeckProxyCopies(d);
+  for (const card of cards) releaseDeckCopyAsProxy(card);
+  state._dlSel = null;
+  if (cards.length) scheduleSave(d);
+  refreshDecklistBox(d);
 }
 
 function dlSelApply(d, mode) {
-  const es = Array.from(state._dlSel || []).map((k) => {
-    const [loc, i] = k.split(':');
-    return { loc, idx: parseInt(i, 10) };
-  });
-  if (mode === 'maybe') {
-    ensureMaybeboard(d);
-    es.filter((e) => e.loc === 'main')
-      .sort((a, b) => b.idx - a.idx)
-      .forEach((e) => {
-        const [c] = d.cards.splice(e.idx, 1);
-        if (c) d.maybeboard.push(c);
-      });
-  } else if (mode === 'main') {
-    ensureMaybeboard(d);
-    const moved = [];
-    es.filter((e) => e.loc === 'maybe')
-      .sort((a, b) => b.idx - a.idx)
-      .forEach((e) => {
-        const [c] = d.maybeboard.splice(e.idx, 1);
-        if (c) {
-          d.cards.push(c);
-          moved.push(c);
-        }
-      });
-    if (moved.length) budgetNoteAdded(d, moved, 'toMain');
-  } else {
-    es.filter((e) => e.loc === 'main')
-      .sort((a, b) => b.idx - a.idx)
-      .forEach((e) => d.cards.splice(e.idx, 1));
-    es.filter((e) => e.loc === 'maybe')
-      .sort((a, b) => b.idx - a.idx)
-      .forEach((e) => d.maybeboard.splice(e.idx, 1));
+  const slots = selectedDeckSlots(d).filter(
+    ({ loc }) => mode === 'del' || (mode === 'maybe' ? loc !== 'maybe' : loc === 'maybe'),
+  );
+  const companion = deckCompanion(d);
+  slots.sort((a, b) => b.idx - a.idx);
+  for (const { loc, idx, card } of slots) {
+    if (card === companion) delete d.companion;
+    if (mode === 'del') {
+      removePlayingDeckCopy(d, card, { loc, index: idx });
+    } else {
+      if (isCommandSlot(loc)) {
+        d[loc] = null;
+        state.inspireCache = {};
+      } else {
+        (loc === 'maybe' ? d.maybeboard : d.cards).splice(idx, 1);
+      }
+      (mode === 'maybe' ? ensureMaybeboard(d) : d.cards).push(card);
+    }
   }
+  if (slots.some(({ loc }) => isCommandSlot(loc))) reconcilePartner(d);
+  if (mode === 'main' && slots.length)
+    budgetNoteAdded(
+      d,
+      slots.map(({ card }) => card),
+      'toMain',
+    );
   state._dlSel = null;
   scheduleSave(d);
   render();
@@ -377,9 +425,10 @@ function dlSelApply(d, mode) {
 function updateDeckMeter(d) {
   const row = document.getElementById('deckMeterRow');
   if (row) {
-    row.outerHTML = deckMeterHtml(d);
+    row.outerHTML = deckMeterHtml();
     wireMeterRow(d);
   }
+  paintDeckSelection();
   refreshLegality(d);
   refreshCapPrice();
 }
@@ -393,25 +442,32 @@ function refreshCapDeckCount(d) {
   if (state.screen !== 'decklist') return;
   const deck = d?.id === state.activeDeckId ? d : getDeck(state.activeDeckId);
   if (!deck) return;
-  const sideCount = document.getElementById('deckMaybeboardCount');
-  if (sideCount)
-    sideCount.textContent = String(
-      ensureMaybeboard(deck).filter((card) => card !== deckCompanion(deck)).length,
-    );
+  const subtitle = document.getElementById('deckTitleSubtitle');
+  if (subtitle) subtitle.textContent = deckTitleSubtitle(deck);
   const value = document.getElementById('deckCardCountValue');
   if (value) value.textContent = deckSummaryCount(deck);
+  const breakdown = document.querySelector('.deck-cards-breakdown');
+  if (breakdown) breakdown.innerHTML = deckCardBreakdownHtml(deck);
   const issues = checkDeckLegality(deck);
   const hint = document.getElementById('deckCountHint');
   if (hint)
     hint.textContent = deckIsConstructed(deck)
       ? `${ensureMaybeboard(deck).length} in sideboard`
       : 'Including commander';
+  const warning = document.getElementById('deckActionsWarning');
+  const dots = document.getElementById('deckActionsDots');
+  if (warning && dots) {
+    warning.hidden = !issues.length;
+    dots.hidden = !!issues.length;
+    const button = warning.closest('button');
+    if (issues.length) button.setAttribute('aria-describedby', warning.id);
+    else button.removeAttribute('aria-describedby');
+  }
   const issue = document.getElementById('deckIssueText');
-  if (issue) issue.textContent = deckIssueMessage(issues);
-  const frame = document.querySelector('.deck-overview');
-  frame?.classList.toggle('has-issues', !!issues.length);
-  const flag = frame?.querySelector('.deck-issue-flag');
-  if (flag) flag.hidden = !issues.length;
+  if (issue) {
+    issue.hidden = !issues.length;
+    issue.textContent = issues.length ? deckIssueMessage(issues) : '';
+  }
 }
 
 function wireMeterRow(d) {
@@ -457,40 +513,4 @@ function wireMeterRow(d) {
       .getElementById('dockFilterChev')
       ?.setAttribute('aria-expanded', String(state.dlPanel === 'dsearch'));
   });
-  document.getElementById('dlSelX')?.addEventListener('click', dlSelClear);
-  document
-    .getElementById('dlSelColl')
-    ?.addEventListener('click', () => openAddManyToCollection(dlSelCards(d), () => dlSelClear()));
-  document.getElementById('dlSelMaybe')?.addEventListener('click', () => {
-    const toSide = [...(state._dlSel || [])].some((key) => key.startsWith('main:'));
-    dlSelApply(d, toSide ? 'maybe' : 'main');
-  });
-  document.getElementById('dlSelDel')?.addEventListener('click', () => {
-    const n = state._dlSel?.size || 0;
-    openInAppConfirm(
-      `Remove ${n} card${n === 1 ? '' : 's'} from the deck?`,
-      (ok) => {
-        if (ok) dlSelApply(d, 'del');
-      },
-      { title: 'Remove cards', danger: true, ok: 'Remove' },
-    );
-  });
-  // Bracket chip: refine with 2-card combos when the fast lane answers
-  (async () => {
-    try {
-      const chip = document.getElementById('dlBracket');
-      if (!chip) return;
-      const ix = await combosReady();
-      const names = new Set(
-        d.cards
-          .map((c) => String(c.name).toLowerCase())
-          .concat(deckLeaders(d).map((c) => String(c.name).toLowerCase())),
-      );
-      const c2 = (combosInNames(ix, names) || []).filter(
-        (c) => c.nm.length === 2 && comboEndsGames(c),
-      ).length;
-      const e = bracketEstimate(d, c2);
-      chip.textContent = `⚔ Bracket ~${e.b} · ${e.gc} GC`;
-    } catch (err) {}
-  })();
 }

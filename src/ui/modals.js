@@ -119,9 +119,9 @@ function closeModal() {
 function renderModal() {
   newDeckViewportCleanup?.();
   newDeckViewportCleanup = null;
-  let el = document.getElementById('modalRoot');
+  let el = state.modal ? reusableDialog('modalRoot') : document.getElementById('modalRoot');
   if (!state.modal) {
-    if (el) el.remove();
+    fadeDialog(el, undefined, el?.firstElementChild);
     return;
   }
   if (!el) {
@@ -193,6 +193,7 @@ function renderModal() {
             />
             <div id="ndCmd2Pop" class="otag-pop" hidden></div>
           </div>
+          ${playingProxyOptionHtml('newDeckVirtual', false, 'Virtual deck · All cards are proxies')}
         </div>
         <div class="modal-actions nd-actions">
           <button class="cancel" id="cancelBtn">Cancel</button
@@ -357,9 +358,10 @@ function renderModal() {
       const fmt = window._ndFmt || 'commander';
       const cmd = window._ndPick,
         p2 = window._ndPick2;
+      const virtual = document.getElementById('newDeckVirtual').checked;
       closeModal();
-      if (m.onCreate) m.onCreate({ name, format: fmt, commander: cmd, partner: p2 });
-      else createNewDeck(name, fmt, cmd, p2);
+      if (m.onCreate) m.onCreate({ name, format: fmt, commander: cmd, partner: p2, virtual });
+      else createNewDeck(name, fmt, cmd, p2, { virtual });
     });
   } else if (m.type === 'delete') {
     const d = getDeck(state.activeDeckId);
@@ -458,11 +460,13 @@ function renderModal() {
   });
 }
 
-function showPreview(src, wb) {
-  state.preview = { src, wb: !!wb };
+function showPreview(src, wb, { quickClose = false, flip, fallbackSources = [], alt = '' } = {}) {
+  const trigger = quickClose ? document.activeElement : null;
+  state.preview = { src, wb: !!wb, quickClose, flip, fallbackSources, alt };
   pushOverlay('preview', () => {
     state.preview = null;
     renderPreview();
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   });
   renderPreview();
 }
@@ -471,7 +475,7 @@ function showPreview(src, wb) {
    used so touch and mouse behave alike; the backdrop takes touch-action:none
    so the browser never claims the gesture. A tap that did not move and did
    not zoom closes the preview, as it always has. */
-function _wirePreviewZoom(bd) {
+function _wirePreviewZoom(bd, closeOnBackdrop) {
   // A two-faced card zooms as one piece: the card and its flip button.
   const img = bd.querySelector('.pv-card') || bd.querySelector('img');
   if (!img) return;
@@ -482,6 +486,7 @@ function _wirePreviewZoom(bd) {
   let start = null,
     moved = false,
     lastTap = 0;
+  let outsideTap = null;
   const apply = () => {
     img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
   };
@@ -503,7 +508,13 @@ function _wirePreviewZoom(bd) {
   };
   bd.addEventListener('pointerdown', (e) => {
     // The flip button is a button: it flips, it never closes or zooms.
-    if (e.target.closest && e.target.closest('.dfc-flip')) return;
+    if (e.target.closest?.('.dfc-flip, .preview-close')) return;
+    if (closeOnBackdrop && e.target === bd) {
+      if (e.isPrimary && e.button === 0 && !pts.size)
+        outsideTap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
+    outsideTap = null;
     bd.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
@@ -534,6 +545,13 @@ function _wirePreviewZoom(bd) {
     }
   });
   const up = (e) => {
+    if (outsideTap?.id === e.pointerId) {
+      const { x, y } = outsideTap;
+      outsideTap = null;
+      if (e.type === 'pointerup' && e.target === bd && Math.hypot(e.clientX - x, e.clientY - y) < 8)
+        closeOnBackdrop();
+      return;
+    }
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (pts.size === 1) {
@@ -570,11 +588,12 @@ function _wirePreviewZoom(bd) {
     // 1.12: only a tap ABOVE or BELOW the card closes it. Beside it is where
     // gesture navigation's back swipe begins: a tap there closed the big
     // card and the back swipe then closed the page beneath as well.
+    if (closeOnBackdrop) return;
     const cr = img.getBoundingClientRect();
     if (e.clientY >= cr.top && e.clientY <= cr.bottom) return;
     // a plain tap closes -- but only once we know it is not half a double tap
     setTimeout(() => {
-      if (lastTap === now && scale === 1) {
+      if (bd.isConnected && lastTap === now && scale === 1) {
         try {
           closeTopOverlay();
         } catch (err) {}
@@ -586,9 +605,9 @@ function _wirePreviewZoom(bd) {
 }
 
 function renderPreview() {
-  let el = document.getElementById('previewRoot');
+  let el = state.preview ? reusableDialog('previewRoot') : document.getElementById('previewRoot');
   if (!state.preview) {
-    if (el) el.remove();
+    fadeDialog(el, undefined, el?.firstElementChild);
     return;
   }
   if (!el) {
@@ -597,6 +616,7 @@ function renderPreview() {
     document.body.appendChild(el);
   }
   const fl = state.preview.flip;
+  const alt = escapeHtml(state.preview.alt).replaceAll('"', '&quot;');
   if (fl) {
     // data-front carries the card id too, so the remembered face applies here.
     el.innerHTML = /* HTML */ `<div
@@ -605,7 +625,7 @@ function renderPreview() {
       style="touch-action:none;"
     >
       <span class="pv-card" style="transform-origin:center center;will-change:transform;"
-        ><img class="${state.preview.wb ? 'wb-card' : ''}" src="${fl.front}" /><span
+        ><img class="${state.preview.wb ? 'wb-card' : ''}" src="${fl.front}" alt="${alt}" /><span
           class="dfc-flip-box"
           ><button
             class="dfc-flip"
@@ -630,23 +650,47 @@ function renderPreview() {
       <img
         class="${state.preview.wb ? 'wb-card' : ''}"
         src="${state.preview.src}"
+        alt="${alt}"
         style="transform-origin:center center;will-change:transform;"
       />
     </div>`;
-  _wirePreviewZoom(document.getElementById('pbd'));
+  const backdrop = el.firstElementChild;
+  let closing = false;
+  const closePreview = () => {
+    if (closing || state.overlayStack.at(-1)?.id !== 'preview') return;
+    closing = true;
+    closeTopOverlay();
+  };
+  _wirePreviewZoom(backdrop, state.preview.quickClose ? closePreview : null);
+  if (state.preview.quickClose) {
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', 'Card preview');
+    backdrop.insertAdjacentHTML(
+      'afterbegin',
+      '<button class="preview-close" type="button" aria-label="Close card preview">×</button>',
+    );
+    const close = backdrop.querySelector('.preview-close');
+    close.addEventListener('click', closePreview);
+    wireAppDialogKeys(backdrop, closePreview);
+    close.focus({ preventScroll: true });
+  }
   // A dead image URL must not strand the person behind a dim scrim with a
   // broken icon — note it and take the preview down.
-  el.querySelector('img').addEventListener(
-    'error',
-    () => {
-      _noteCrash(
-        'preview img 404',
-        state.preview && state.preview.src ? state.preview.src.split('/').slice(-3).join('/') : '',
-      );
-      try {
-        closeTopOverlay();
-      } catch (e) {}
-    },
-    { once: true },
-  );
+  const image = el.querySelector('img');
+  const tried = new Set();
+  image.addEventListener('error', () => {
+    if (!image.isConnected) return;
+    tried.add(image.getAttribute('src'));
+    const fallback = state.preview.fallbackSources.find((src) => !tried.has(src));
+    if (fallback) {
+      image.src = fallback;
+      return;
+    }
+    _noteCrash(
+      'preview img 404',
+      state.preview && state.preview.src ? state.preview.src.split('/').slice(-3).join('/') : '',
+    );
+    closePreview();
+  });
 }

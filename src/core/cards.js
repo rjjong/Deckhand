@@ -17,6 +17,10 @@ function _cmdrBansTouchUi() {
   // Extras: never redraw the whole page -- that folded every open list shut
   // the moment a ban list finished loading. An open list fills itself.
   if (state.screen === 'menu') return;
+  if (state.screen === 'decks') {
+    refreshDeckTileWarnings();
+    return;
+  }
   if (state.screen === 'search') {
     try {
       renderSearchResultsBox();

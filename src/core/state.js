@@ -39,7 +39,7 @@ let state = {
   cotd: null, // card of the day (per-session cache; persisted per-date in localStorage)
   inspireDeckId: null, // deck targeted by Inspiration page
 
-  builderTab: 'list', // list | stats | primer
+  builderTab: 'list', // list | stats | inspiration
   sortMode: 'type-cmc-name',
   dlPanel: null, // null | 'bulk' | 'import' | 'export'
   dlSearchOpen: false, // dock magnifier: live find-in-deck bar

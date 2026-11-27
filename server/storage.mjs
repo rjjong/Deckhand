@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { createSyncStorage } from './sync-storage.mjs';
 import { createAccountsStorage } from './accounts-storage.mjs';
+import { createDeckShareStorage } from './deck-share-storage.mjs';
 
 // AI caches and legacy documents use the small key/value store. Device sync
 // uses dedicated tables and transactions through createSyncStorage().
@@ -57,5 +58,6 @@ export function openStorage(path) {
     };
   }
   const sync = createSyncStorage(db);
-  return { store, sync, accounts: createAccountsStorage(db), close: () => db.close(), healthy: () => db.prepare('SELECT 1').get() };
+  return { store, sync, accounts: createAccountsStorage(db), deckShares: createDeckShareStorage(db),
+    close: () => db.close(), healthy: () => db.prepare('SELECT 1').get() };
 }

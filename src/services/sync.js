@@ -31,6 +31,7 @@ function syncSaveState() {
 
 function syncPaintStatus() {
   paintAccountWarnings();
+  paintBackupReminder();
 }
 
 function syncMeta() {

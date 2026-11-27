@@ -32,7 +32,7 @@ function ctxCardTarget(t) {
 }
 
 function csPopTop() {
-  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving)');
+  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)');
   const top = ovs[ovs.length - 1];
   return top && top.classList.contains('cs-pop') ? top : null;
 }
@@ -252,7 +252,7 @@ function deskAddCross(n) {
     if (
       !sheet ||
       sheet.querySelector(
-        '.desk-x, .life-popup-close, #appointClose, #cwClose, .appoint-head .icon-btn',
+        '.desk-x, .transfer-close, .life-popup-close, #appointClose, #cwClose, .appoint-head .icon-btn',
       )
     )
       return;
@@ -283,7 +283,7 @@ function deskAddCross(n) {
    picked card to this one -- the same selection a long-press makes. */
 (function shiftSelect() {
   const SEL =
-    '.sr-tile[data-name], .sc-tile, .col-tile[data-ci], .vg-card[data-loc="main"][data-idx], .vg-card[data-loc="maybe"][data-idx]';
+    '.sr-tile[data-name], .sc-tile, .col-tile[data-ci], .deck-workspace .vg-card[data-select-cards]';
   const isSel = (t) =>
     t.classList.contains('selected') ||
     t.classList.contains('dl-msel') ||
@@ -394,7 +394,7 @@ document.addEventListener('keydown', (e) => {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
-  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving)');
+  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)');
   const top = ovs[ovs.length - 1];
   let f = null;
   if (top) f = Array.from(top.querySelectorAll('input[type="text"], input:not([type])')).find(vis);
@@ -453,12 +453,53 @@ document.addEventListener('paste', (e) => {
   } catch (err) {}
 });
 
-/* Mouse hover preview (PC / laptop only -- a real mouse, not touch): resting
-   the pointer on any card picture shows a big copy beside the pointer, on
-   whichever side has room: right, left, then below or above. It never
-   catches clicks. The big card page's own picture is skipped. */
-/* 1.28 PC: a click on a card shows it BIG beside the mouse; the right
-   mouse button opens its menu. (The hover preview of 1.24 is gone.) */
+// Preview the printing beside the pointer in the desktop deck list.
+(() => {
+  const selector = '.deck-workspace #decklistBox .vg-row .vg-hit[data-himg]';
+  let row = null;
+  let box;
+  let image;
+  const hide = () => {
+    if (box) box.hidden = true;
+    row = null;
+  };
+  document.addEventListener('pointermove', (event) => {
+    const target = event.target.closest?.(selector);
+    if (!target?.dataset.himg || event.pointerType !== 'mouse' || !cardPanelEnabled()) {
+      hide();
+      return;
+    }
+    if (row === target) return;
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'hoverPrevBox';
+      box.setAttribute('aria-hidden', 'true');
+      image = document.createElement('img');
+      image.alt = '';
+      box.append(image);
+      document.body.append(box);
+    }
+    row = target;
+    image.src = row.dataset.himg;
+    box.hidden = false;
+    const pad = 12;
+    const gap = 18;
+    const width = box.offsetWidth;
+    const height = box.offsetHeight;
+    const right = event.clientX + gap;
+    const left = right + width <= innerWidth - pad ? right : event.clientX - gap - width;
+    box.style.left = `${Math.max(pad, left)}px`;
+    box.style.top = `${Math.max(pad, Math.min(innerHeight - pad - height, event.clientY - height / 2))}px`;
+  });
+  document.addEventListener('pointerout', (event) => {
+    if (row?.contains(event.target) && !row.contains(event.relatedTarget)) hide();
+  });
+  for (const event of ['pointerdown', 'keydown', 'scroll', 'resize']) {
+    window.addEventListener(event, hide, { capture: true, passive: true });
+  }
+})();
+
+// Keep the click-to-zoom fallback for layouts without the desktop details panel.
 const cardZoom = (function () {
   let box = null,
     open = false;

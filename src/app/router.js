@@ -69,6 +69,14 @@ function searchFiltersActive() {
 }
 
 function switchPage(p, topnav) {
+  if (cardPanelEnabled() && Object.hasOwn(workspacePanelPages, p)) {
+    openWorkspacePanel(p);
+    return;
+  }
+  if (p === 'trade' && cardPanelEnabled()) {
+    openDesktopTradePanel();
+    return;
+  }
   // Navigation is absolute: a nav-bar jump dismisses any overlays still
   // floating (card sheets leave the nav bar exposed and tappable now).
   dismissAllOverlays();
@@ -111,7 +119,6 @@ function switchPage(p, topnav) {
   if (p !== 'search' && p !== 'browse') {
     state.searchPinnedDeckId = null;
   }
-  if (p !== 'browse') state.switchSeat = null;
   if (p !== 'search') {
     // Every visit to Search starts completely fresh: results cleared AND all
     // advanced filters wiped, so no invisible filter quietly hides cards.

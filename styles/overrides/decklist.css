@@ -12,6 +12,7 @@
 }
 
 html .app > main.deck-workspace.page-frame {
+  --deck-section-gap: 8px;
   max-width: none;
   padding-inline: var(--page-gutter, 8px) !important;
   background: var(--page-backdrop);
@@ -57,6 +58,10 @@ html .app > main.deck-workspace.page-frame > .page-content {
   padding-top: 16px;
   padding-bottom: max(96px, var(--deck-stack-tail, 0px));
   overflow-x: hidden;
+}
+
+html .app > main.deck-workspace.page-frame > .page-content:has(#builderBody[aria-labelledby='deckTab-list']) {
+  padding-top: 0;
 }
 
 html .app .deck-workspace .deck-controls {
@@ -118,25 +123,15 @@ html .deck-workspace .b-tab.active {
 
 html .app .deck-workspace .deck-controls > .deck-dock {
   display: block;
-  padding: 10px var(--page-gutter, 8px);
+  padding: var(--deck-section-gap) var(--page-gutter, 8px);
   border: 0;
   background: none;
 }
 
-.deck-selection {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  width: 100%;
-  min-height: 46px;
-  padding: 0 4px 0 12px;
-  gap: 4px;
-  border: 1px solid color-mix(in srgb, var(--main-text) 22%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+html .app .deck-workspace .deck-controls > .deck-dock[hidden] {
+  display: none;
 }
 
-.deck-selection button,
 .deck-sort {
   display: flex;
   align-items: center;
@@ -152,20 +147,9 @@ html .app .deck-workspace .deck-controls > .deck-dock {
   cursor: pointer;
 }
 
-.deck-selection button svg,
 .deck-sort svg {
   width: 22px;
   height: 22px;
-}
-
-.deck-selection strong {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-}
-
-.deck-selection .deck-danger {
-  color: var(--danger-ink);
 }
 
 .deck-overview {
@@ -190,13 +174,6 @@ html .app .deck-workspace .deck-controls > .deck-dock {
   min-width: 0;
 }
 
-.deck-companion-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 12px;
-}
-
 .deck-overview-leaders .vg-card {
   width: 100%;
   margin: 0;
@@ -208,10 +185,206 @@ html .app .deck-workspace .deck-controls > .deck-dock {
   isolation: isolate;
 }
 
-.deck-overview-leaders .leader-stack > .leader-wrap:first-child .card-badges {
+.deck-overview-leaders .leader-stack > .leader-wrap:not(:last-of-type) .card-badges {
   aspect-ratio: auto;
   align-items: flex-start;
   padding: 5px;
+}
+
+.deck-overview-leaders .leader-overlap + .leader-overlap {
+  transform: translateX(8%);
+}
+
+#sharedDeck {
+  background: var(--page-backdrop);
+}
+
+#sharedDeck main {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+  margin-inline: auto;
+  padding: 12px var(--page-gutter, 12px) max(24px, var(--deck-stack-tail, 0px));
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.shared-deck-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.shared-deck-tools .app-search-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-deck-tools .shared-deck-view {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+}
+
+.shared-deck-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shared-deck-actions button {
+  margin: 0;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.shared-deck-actions svg {
+  width: 16px;
+  height: 16px;
+}
+
+.shared-collection-detail,
+#sharedCollectionStatus {
+  margin: 0;
+  color: var(--main-sub);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#sharedCollectionDialog .playing-proxy-option {
+  margin: 0;
+}
+
+.shared-deck-status:not(:empty) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  color: var(--main-sub);
+  font-size: 13px;
+}
+
+.shared-deck-primer p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#sharedDeck summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+#sharedDeck summary::-webkit-details-marker {
+  display: none;
+}
+
+.shared-deck-group {
+  margin: 0 0 10px;
+}
+
+html.desk #sharedDeckGroups[data-deck-view='stack'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 240px));
+  align-items: start;
+  gap: 12px;
+}
+
+html.desk #sharedDeckGroups .vg-stack {
+  width: 100%;
+}
+
+html #sharedDeck .shared-deck-group > .cat-head {
+  margin-bottom: 7px;
+  min-height: 32px;
+  padding-bottom: 6px;
+}
+
+.shared-deck-group:not([open]) .car {
+  transform: none;
+}
+
+html #sharedDeck .shared-deck-grid:not(.vg-stack) {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+html #sharedDeck .shared-deck-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  aspect-ratio: 488 / 680;
+  border: 0;
+  border-radius: 4.75% / 3.5%;
+  background: none;
+  box-shadow: none;
+}
+
+#sharedDeck .shared-deck-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  aspect-ratio: 488 / 680;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+#sharedDeck .vg-stack .shared-deck-card img {
+  height: var(--stack-card-height);
+}
+
+#sharedDeck .shared-deck-text-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--main-text);
+  text-align: start;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+
+.shared-deck-text-qty {
+  min-width: 3ch;
+  color: var(--main-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+#sharedDeck .shared-deck-card:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 2px;
+}
+
+#sharedDeck .shared-deck-placeholder {
+  background-size: cover;
+  background-position: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .deck-overview-leaders .leader-stack {
+    isolation: isolate;
+  }
+
+  .deck-overview-leaders .leader-stack > .leader-wrap:hover {
+    z-index: 3;
+  }
+}
+
+.deck-overview-leaders #findCommanderBtn + .leader-stack {
+  margin-top: 12px;
 }
 
 .deck-overview-leaders .dl-leader-cat {
@@ -249,56 +422,23 @@ html .app .deck-workspace .deck-controls > .deck-dock {
   flex: none;
 }
 
-.deck-overview .dl-bracket {
-  margin: 0;
-  color: var(--main-text);
-  font:
-    500 12px/1.5 'Inter',
-    system-ui,
-    sans-serif;
+#menuBtn > :is(#deckActionsDots, #deckActionsWarning):not([hidden]) {
+  display: flex;
 }
 
-.deck-issue-preview {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  color: var(--main-text);
+#deckActionsWarning {
+  color: var(--danger-ink);
+}
+
+.deck-menu-intro #deckIssueText {
+  margin: 6px 0 0;
+  color: var(--danger-ink);
   font:
     400 12px/1.6 'Inter',
     system-ui,
     sans-serif;
   overflow-wrap: anywhere;
   white-space: pre-line;
-  -webkit-text-fill-color: currentColor;
-}
-
-.deck-overview.has-issues .deck-issue-preview,
-.deck-issue-flag {
-  color: var(--danger-ink);
-}
-
-.deck-overview.has-issues .deck-format {
-  padding-right: 28px;
-}
-
-.deck-issue-flag {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-}
-
-.deck-issue-flag svg {
-  width: 22px;
-  height: 22px;
-}
-.deck-issue-flag[hidden] {
-  display: none;
 }
 
 #capDeckCount.deck-toolbar-metric {
@@ -453,6 +593,45 @@ html #historyOverlay .undo-btn:is(:hover, :focus-visible) {
   color: var(--ink-text);
 }
 
+html.desk .deck-stats-layout {
+  columns: 360px 2;
+  column-gap: 16px;
+}
+
+html.desk .deck-stats-layout > .panel-card {
+  break-inside: avoid;
+}
+
+html.desk .deck-stats-layout .ms-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+}
+
+:is(.deck-stats-layout, #historyOverlay) .hist-row {
+  border-bottom: 1px solid var(--main-field-line);
+}
+
+:is(.deck-stats-layout, #historyOverlay) .ht-n.card-link {
+  color: var(--main-text);
+}
+
+.hist-thumbnail {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+.hist-thumbnail img {
+  display: block;
+  width: 42px;
+  height: 59px;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
 .deck-editor-body .adv-go-row {
   position: fixed;
   right: 16px;
@@ -547,6 +726,39 @@ html .deck-workspace .cat-head .t {
   text-transform: none;
 }
 
+.deck-workspace .cat-head[data-select-cards] {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html .deck-workspace .deck-command-header {
+  cursor: default;
+}
+
+.deck-command-header .t {
+  flex: 0 1 auto;
+  margin: 0;
+}
+
+.deck-command-zone .leader-row.visual-grid {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.deck-command-zone #findCommanderBtn {
+  width: min(145px, 100%);
+}
+
+html .deck-workspace .deck-command-zone[hidden] {
+  display: none;
+}
+
+html .deck-workspace #builderBody > :is(.deck-list-tools, .deck-command-zone) {
+  margin-bottom: var(--deck-section-gap);
+}
+
 html .deck-workspace .cat-head :is(.cat-price, .n) {
   color: var(--main-text);
   font-size: 11px;
@@ -600,6 +812,85 @@ html .deck-workspace .vg-row .vr-n {
     600 14px/1.4 'Inter',
     system-ui,
     sans-serif;
+}
+
+.deck-metric-label,
+.deck-cards-breakdown {
+  display: none;
+}
+
+html.desk .deck-overview-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+html.desk .deck-overview-layout > :is(.deck-overview, .deck-list-tools) {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+html.desk .deck-list-tools {
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+}
+
+html.desk .deck-list-tools > .deck-toolbar-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  width: 100%;
+  gap: 10px;
+}
+
+html.desk .deck-list-tools .deck-toolbar-metric {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+}
+
+html.desk .deck-list-tools .deck-toolbar-metric strong {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: normal;
+}
+
+html.desk .deck-metric-label,
+html.desk .deck-cards-breakdown dt {
+  display: block;
+  color: var(--main-sub);
+  font:
+    500 12px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+}
+
+html.desk .deck-cards-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 8px 16px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.deck-cards-breakdown > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deck-cards-breakdown dd {
+  margin: 0;
+  color: var(--main-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .deck-toolbar-metrics {
@@ -768,32 +1059,47 @@ html #menuPop.deck-actions-page > .overlay-inner {
   overflow: hidden;
 }
 
-html #deckLogOverlay {
-  padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
-  overflow: hidden;
-  background: var(--page-backdrop);
+.deck-dialog-scrim {
+  align-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  backdrop-filter: blur(6px);
 }
 
-html #deckLogOverlay > .overlay-inner {
-  max-width: none;
-  height: 100%;
+html .deck-dialog-scrim .deck-dialog {
+  max-width: 540px;
+  max-height: 100%;
+  border: 1px solid var(--transfer-line);
+}
+
+html #deckLogOverlay .deck-dialog {
+  max-width: 640px;
+}
+
+html #deckLogBody > .panel-card {
+  margin-bottom: 0;
+}
+
+#deckDescriptionOverlay .transfer-body label {
+  font: 600 13px/1.4 'Inter', system-ui, sans-serif;
+}
+
+html #deckDescriptionOverlay .bulk-textarea {
+  min-height: 64px;
+  max-height: none;
   margin: 0;
-  padding: 0;
-  overflow: hidden;
+  border: 1px solid var(--transfer-line);
+  background: var(--main-field);
+  color: var(--main-text);
+  font-size: 16px;
 }
 
-.deck-log-body {
-  flex: 1;
-  min-height: 0;
-  padding: 16px var(--page-gutter, 8px) 24px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-#deckLogBody {
-  width: 100%;
-  max-width: 900px;
-  margin: 0 auto;
+.deck-dialog-actions:not([hidden]) {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 12px 20px;
+  border-top: 1px solid var(--transfer-line);
 }
 
 .deck-inspiration {
@@ -1109,10 +1415,17 @@ html .deck-menu-intro h1 {
   }
 }
 
-/* Clip badges to their own card; only fully revealed cards expose controls. */
+/* Stack columns stay compact even when a wide window has only a few groups. */
+html.desk #decklistBox {
+  --deck-stack-max-card: 240px;
+}
+
 html.desk #decklistBox.deck-stack-columns {
   display: grid;
-  grid-template-columns: repeat(var(--deck-category-columns), minmax(0, 1fr));
+  grid-template-columns: repeat(
+    var(--deck-category-columns),
+    minmax(0, calc(var(--deck-stack-max-card) + 30px))
+  );
   align-items: start;
 }
 html.desk #decklistBox.deck-stack-columns > .deck-stack-column {
@@ -1130,7 +1443,13 @@ html.desk #decklistBox .deck-stack-column > .cat-group {
   min-width: 0;
   margin: 0;
 }
-html #decklistBox .visual-grid.vg-stack {
+
+html.desk #decklistBox .cat-group .visual-grid.vg-stack {
+  max-width: var(--deck-stack-max-card);
+}
+
+/* Clip badges to their own card; only fully revealed cards expose controls. */
+html :is(#decklistBox, #sharedDeckGroups) .visual-grid.vg-stack {
   --stack-card-height: 300px;
   --stack-peek: 36px;
   flex-direction: column !important;
@@ -1138,7 +1457,7 @@ html #decklistBox .visual-grid.vg-stack {
   isolation: isolate;
 }
 
-html #decklistBox .vg-stack > .vg-card {
+html :is(#decklistBox, #sharedDeckGroups) .vg-stack > .vg-card {
   flex: none;
   height: var(--stack-peek);
   min-height: 0;
@@ -1149,12 +1468,12 @@ html #decklistBox .vg-stack > .vg-card {
   border-radius: 8px;
 }
 
-html #decklistBox .vg-stack.stack-ready > .vg-card {
+html :is(#decklistBox, #sharedDeckGroups) .vg-stack.stack-ready > .vg-card {
   transition: height 160ms ease-out;
 }
 
 /* The uncovered bottom card stays fully visible on mouse devices. */
-html #decklistBox .vg-stack > .vg-card:is(.stack-active, .stack-base) {
+html :is(#decklistBox, #sharedDeckGroups) .vg-stack > .vg-card:is(.stack-active, .stack-base) {
   height: var(--stack-card-height);
 }
 
@@ -1167,7 +1486,11 @@ html
   pointer-events: none;
 }
 
-html #decklistBox .vg-stack > .vg-card:not(.stack-active):not(.stack-base) > .vg-qty {
+html
+  :is(#decklistBox, #sharedDeckGroups)
+  .vg-stack
+  > .vg-card:not(.stack-active):not(.stack-base)
+  > .vg-qty {
   top: 4px;
   right: 4px;
   padding: 1px 4px;
@@ -1176,33 +1499,11 @@ html #decklistBox .vg-stack > .vg-card:not(.stack-active):not(.stack-base) > .vg
 
 @media (prefers-reduced-motion: reduce) {
   .deck-workspace .builder-tabs::after,
-  html #decklistBox .vg-stack.stack-ready > .vg-card {
+  html :is(#decklistBox, #sharedDeckGroups) .vg-stack.stack-ready > .vg-card {
     transition: none;
   }
 }
 
-/* Direct access to the deck's cards outside the main deck. */
-.deck-maybeboard-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 6px 8px;
-  border: 1px solid var(--main-field-line);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--main-text);
-  font:
-    500 12px/1.4 'Inter',
-    sans-serif;
-  cursor: pointer;
-}
-.deck-maybeboard-link span {
-  color: var(--main-sub);
-}
-.deck-maybeboard-link:is(:hover, :focus-visible) {
-  border-color: var(--scheme-accent);
-}
 #deckMaybeboardGroup {
   scroll-margin-block: 12px;
 }

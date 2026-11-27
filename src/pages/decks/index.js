@@ -53,20 +53,6 @@ function deckCoverCard(d) {
   return cards.find((card) => card && card.name === d.cover) || cards.find(Boolean) || null;
 }
 
-function openCoverPicker(d) {
-  openLibraryCoverPicker({
-    title: d.name,
-    cards: deckLeaders(d).concat(d.cards || [], d.maybeboard || []),
-    selected: d.coverArt,
-    onSelect(cover) {
-      if (cover) d.coverArt = cover;
-      else delete d.coverArt;
-      delete d.cover;
-      persistDeck(d);
-    },
-  });
-}
-
 /* Tiles or a Moxfield-style list, per page, remembered on this phone. */
 function folderView(page) {
   if (page === 'decks') return 'tiles';
@@ -161,161 +147,53 @@ function cardSaltPut(name, v) {
   ];
 }
 
-// The cards that count: every distinct nonland card, leaders included.
-function deckSaltNames(d) {
-  const out = [],
-    seen = new Set();
-  deckLeaders(d)
-    .concat(d.cards || [])
-    .forEach((c) => {
-      if (!c || !c.name || seen.has(c.name)) return;
-      const tl = String(
-        c.type_line || (c.card_faces && c.card_faces[0] && c.card_faces[0].type_line) || '',
-      ).split('//')[0];
-      if (/\bLand\b/.test(tl)) return;
-      seen.add(c.name);
-      out.push(c.name);
-    });
-  return out;
-}
-
-function deckSalt(d) {
-  const names = deckSaltNames(d);
-  let sum = 0,
-    n = 0,
-    pending = 0;
-  names.forEach((nm) => {
-    const v = cardSaltKnown(nm);
-    if (v === undefined) pending++;
-    else if (typeof v === 'number') {
-      sum += v;
-      n++;
-    }
-  });
-  return { avg: n ? sum / n : null, known: n, pending, total: names.length };
-}
-
-function deckHasSalt(d) {
-  const k = d && deckKind(d);
-  return k === 'cmdr';
-}
-
-function deckSaltLabel(d) {
-  if (!d || !deckHasSalt(d)) return '';
-  const s = deckSalt(d);
-  // Shown once at least 80% of the deck has been looked up.
-  if (s.avg == null || s.pending > s.total * 0.2) return '';
-  const t = 'Average salt score (EDHREC) of the nonland cards';
-  return `<span class="dk-salt" title="${t}">🧂 ${s.avg.toFixed(2)}</span>`;
-}
-
-function paintDeckSalts() {
-  document.querySelectorAll('[data-decksalt]').forEach((el) => {
-    const d = getDeck(el.dataset.decksalt);
-    el.innerHTML = deckSaltLabel(d);
-  });
-}
-
-async function saltFromEdhrec(name) {
-  // Network straight, no page cache: only the number is kept.
-  const data = await edhrecFetchNetwork('/pages/cards/' + edhrecSlug(name) + '.json');
-  if (!data) return undefined;
-  const c2 = ((data.container || {}).json_dict || {}).card || {};
-  let v = Number(c2.salt);
-  if (!isFinite(v)) {
-    const m = /"salt":\s*([0-9.]+)/.exec(JSON.stringify(c2) || '');
-    v = m ? Number(m[1]) : NaN;
-  }
-  return isFinite(v) ? v : null;
-}
-
-let _saltRun = false;
-
-/* Fills the salt of every Commander deck in the background, one card at a
-   time, deck by deck (so whole decks finish early). Stops when the app is
-   hidden or EDHREC stops answering; picks up where it left off next time. */
-async function saltFillDecks() {
-  if (_saltRun) return;
-  _saltRun = true;
-  try {
-    const decks = (state.decksIndex || []).filter(deckHasSalt);
-    const todo = [],
-      seen = new Set();
-    decks.forEach((d) =>
-      deckSaltNames(d).forEach((n) => {
-        if (!seen.has(n) && cardSaltKnown(n) === undefined) {
-          seen.add(n);
-          todo.push(n);
-        }
-      }),
-    );
-    if (!todo.length) return;
-    let misses = 0,
-      done = 0;
-    for (const n of todo) {
-      if (document.hidden || (typeof _netDown !== 'undefined' && _netDown)) break;
-      let v;
-      try {
-        v = await saltFromEdhrec(n);
-      } catch (e) {
-        v = undefined;
-      }
-      if (v === undefined) {
-        if (++misses >= 8) break;
-        await new Promise((r) => setTimeout(r, 400));
-        continue;
-      }
-      misses = 0;
-      cardSaltPut(n, v);
-      if (++done % 12 === 0) {
-        saltStoreSave();
-        paintDeckSalts();
-      }
-      await new Promise((r) => setTimeout(r, 350));
-    }
-  } finally {
-    _saltRun = false;
-    saltStoreSave();
-    paintDeckSalts();
-  }
-}
-
 function deckTileHtml(d) {
   const isActive = state.activeDeckId === d.id;
+  const format = deckFormat(d);
+  const issues = checkDeckLegality(d);
+  const identity = deckColorIdentity(d);
   return /* HTML */ `<div
-    class="deck-tile library-tile ${isActive ? 'active-marker' : ''}"
+    class="deck-tile library-tile${isActive ? ' active-marker' : ''}${d.fav ? ' deck-favorite' : ''}"
     data-id="${d.id}"
   >
-    ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(deckFormat(d), 42))}
-    <button
-      class="tile-fav ${d.fav ? 'on' : ''}"
-      data-fav="${d.id}"
-      aria-label="${d.fav ? 'Unfavorite' : 'Favorite'}"
-      title="${d.fav ? 'Unfavorite' : 'Favorite'}"
-    >
-      ${d.fav ? '★' : '☆'}
-    </button>
+    ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
     <div class="body library-tile-body">
       <div class="library-tile-heading">
         <div class="nm">${escapeHtml(d.name || 'Untitled deck')}</div>
-        <div class="library-tile-format">${escapeHtml(fmtLabelOf(deckFormat(d)))}</div>
-      </div>
-      <div class="library-tile-details">
-        <div class="meta">
-          <span class="${deckCountState(d) === 'bad' ? 'library-count-bad' : ''}"
-            >${deckCountLabel(d)}${d.primer && d.primer.trim() ? ' · ✎' : ''}</span
-          ><span class="library-deck-identity"
-            ><span class="pips-mini">${pipsHtml(deckColorIdentity(d), 'sm')}</span
-            >${deckKind(d) === 'cmdr' ? `<span class="bkt-mini" title="Bracket estimate">B${bracketEstimate(d, null).b}</span>` : ''}</span
+        <div class="library-tile-format">
+          ${escapeHtml(fmtLabelOf(format))}
+          <span
+            class="library-deck-warning"
+            role="img"
+            aria-label="Deck needs attention"
+            ${issues.length ? `title="${escapeHtml(deckIssueMessage(issues)).replaceAll('"', '&quot;')}"` : 'hidden'}
+            >${ICONS.warn}</span
           >
         </div>
-        <div class="edited">
-          <span data-deckprice="${d.id}">${deckPriceLabel(d)}</span
-          ><span data-decksalt="${d.id}">${deckSaltLabel(d)}</span>
-        </div>
+      </div>
+      <div class="library-tile-details">
+        <div class="edited"><span data-deckprice="${d.id}">${deckPriceLabel(d)}</span></div>
+        <div class="meta"><span class="pips-mini">${pipsHtml(identity, 'sm')}</span></div>
       </div>
     </div>
   </div>`;
+}
+
+function refreshDeckTileWarnings() {
+  const messages = new Map();
+  for (const tile of document.querySelectorAll('.deck-tile[data-id]')) {
+    const id = tile.dataset.id;
+    const warning = tile.querySelector('.library-deck-warning');
+    if (!warning) continue;
+    if (!messages.has(id)) {
+      const deck = getDeck(id);
+      const issues = deck ? checkDeckLegality(deck) : [];
+      messages.set(id, issues.length ? deckIssueMessage(issues) : '');
+    }
+    const message = messages.get(id);
+    warning.hidden = !message;
+    warning.title = message;
+  }
 }
 
 function folderTileHtml(f) {
@@ -456,6 +334,12 @@ function homeHtml() {
 /* Gentle persistence guidance: a one-time note that decks live in this
    browser, and a recurring nudge to back up once the collection grows. */
 function backupReminder() {
+  if (
+    ACCOUNT_OWNER &&
+    accountSession?.user?.id === ACCOUNT_OWNER &&
+    syncState()?.accountId === ACCOUNT_OWNER
+  )
+    return null;
   try {
     const last = parseInt(localStorage.getItem(LS_PREFIX + 'lastBackup') || '0', 10);
     const snooze = parseInt(localStorage.getItem(LS_PREFIX + 'backupSnooze') || '0', 10);
@@ -475,9 +359,11 @@ function backupBadgeHtml() {
 }
 
 function updateBackupBadges() {
+  const badge = backupBadgeHtml();
   document.querySelectorAll('[data-app-menu]').forEach((button) => {
-    button.querySelector('.menu-alert')?.remove();
-    button.insertAdjacentHTML('beforeend', backupBadgeHtml());
+    const existing = button.querySelector('.menu-alert');
+    if (!badge) existing?.remove();
+    else if (!existing) button.insertAdjacentHTML('beforeend', badge);
   });
 }
 
@@ -504,13 +390,25 @@ function menuNoticeHtml() {
 }
 
 function wireMenuNotice() {
-  document.getElementById('backupLater')?.addEventListener('click', () => {
-    try {
-      localStorage.setItem(LS_PREFIX + 'backupSnooze', String(Date.now()));
-    } catch (e) {}
-    render();
+  document.getElementById('backupNoticeSlot')?.addEventListener('click', (event) => {
+    if (event.target.closest('#backupNow')) openBackupSheet();
+    if (event.target.closest('#backupLater')) {
+      try {
+        localStorage.setItem(LS_PREFIX + 'backupSnooze', String(Date.now()));
+      } catch (e) {}
+      paintBackupReminder();
+    }
   });
-  document.getElementById('backupNow')?.addEventListener('click', () => openBackupSheet());
+}
+
+function paintBackupReminder() {
+  updateBackupBadges();
+  const slot = document.getElementById('backupNoticeSlot');
+  if (!slot) return;
+  const notice = menuNoticeHtml();
+  if (!notice) slot.replaceChildren();
+  else if (!slot.firstElementChild) slot.innerHTML = notice;
+  slot.hidden = !notice;
 }
 
 /* Walks the decks on screen and finishes their prices, one deck at a time, in
@@ -558,9 +456,6 @@ function wireHome() {
     openDeckLibrarySortMenu(event.currentTarget);
   });
   sweepDeckPrices();
-  setTimeout(() => {
-    if (state.screen === 'decks') saltFillDecks();
-  }, 2500);
   document.getElementById('newDeckBtn2')?.addEventListener('click', () => openModal('newdeck'));
   document
     .querySelector('[data-opencollection]')
@@ -630,10 +525,7 @@ function wireHome() {
     wireLp(
       t,
       () => openDeckTileMenu(t.dataset.id, t),
-      (e) => {
-        if (e.target.closest('.tile-fav')) return;
-        openDeck(t.dataset.id);
-      },
+      () => openDeck(t.dataset.id),
     ),
   );
   document.querySelectorAll('.folder-tile').forEach((t) => {
@@ -644,17 +536,6 @@ function wireHome() {
       () => navToFolder(t.dataset.folder),
     );
   });
-  document.querySelectorAll('[data-fav]').forEach((b) =>
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const d = getDeck(b.dataset.fav);
-      if (d) {
-        d.fav = !d.fav;
-        persistDeck(d);
-        render();
-      }
-    }),
-  );
   document.querySelectorAll('[data-menu]').forEach((b) =>
     b.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -718,10 +599,14 @@ function openDeckTileMenu(id, anchorEl) {
   if (!d) return;
   openTileMenu(anchorEl, [
     { label: mIco('folder') + trS('Move to…'), fn: () => openFolderPicker(d) },
-    { label: '⚔ Set format…', fn: () => openFormatPicker(d) },
+    { label: mIco('edit') + 'Edit deck…', fn: () => openDeckTileEdit(d) },
     {
-      label: mIco('image') + 'Cover art…',
-      fn: () => openCoverPicker(d),
+      label: d.fav ? '★ Remove from favorites' : '☆ Add to favorites',
+      fn: () => {
+        d.fav = !d.fav;
+        persistDeck(d);
+        render();
+      },
     },
     {
       label: mIco('copy') + trS('Duplicate deck'),
@@ -739,6 +624,83 @@ function openDeckTileMenu(id, anchorEl) {
       },
     },
   ]);
+}
+
+function openDeckTileEdit(deck) {
+  if (document.getElementById('deckTileEdit')) return;
+  const trigger = document.activeElement;
+  const dialog = document.createElement('div');
+  dialog.id = 'deckTileEdit';
+  dialog.className = 'deckpick-scrim card-transfer-backdrop';
+  const format = deckFormat(deck);
+  let cover = deck.coverArt;
+  let coverChanged = false;
+  dialog.innerHTML = cardTransferDialogHtml(
+    'Edit deck',
+    '',
+    `<form id="deckTileEditForm" class="deck-tile-edit-fields">
+      <label for="deckTileName">Deck name</label>
+      <input class="col-filter-input" id="deckTileName" maxlength="${MAX_DECK_NAME_LENGTH}" required>
+      <label for="deckTileFormat">Format</label>
+      <select class="col-filter-input" id="deckTileFormat" data-nsel="native">${FMT_ORDER.map((key) => `<option value="${key}"${key === format ? ' selected' : ''}>${escapeHtml(fmtLabelOf(key))}</option>`).join('')}</select>
+      <label for="deckTileCover">Cover art</label>
+      <button class="ghost-btn" type="button" id="deckTileCover"></button>
+    </form>`,
+    '<button type="button" class="ghost-btn dialog-secondary" id="deckTileEditCancel">Cancel</button><button type="submit" form="deckTileEditForm" class="primary-btn">Save</button>',
+  );
+  const name = dialog.querySelector('#deckTileName');
+  name.value = deck.name;
+  const coverButton = dialog.querySelector('#deckTileCover');
+  const paintCover = () => {
+    const label = cover?.name || (!coverChanged && deck.cover) || 'Automatic';
+    coverButton.textContent = label;
+  };
+  paintCover();
+  brSheetOpen(dialog, 'deck-tile-edit', () => {
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  });
+  wireCardTransferDialog(dialog);
+  dialog.querySelector('#deckTileEditCancel').onclick = closeTopOverlay;
+  coverButton.onclick = () => {
+    dialog.inert = true;
+    openLibraryCoverPicker({
+      title: normalizeDeckName(name.value),
+      cards: playingDeckCards(deck),
+      selected: cover,
+      refresh: false,
+      onClose() {
+        dialog.inert = false;
+        coverButton.focus({ preventScroll: true });
+      },
+      onSelect(value) {
+        cover = value;
+        coverChanged = true;
+        paintCover();
+      },
+    });
+  };
+  dialog.querySelector('form').onsubmit = (event) => {
+    event.preventDefault();
+    const save = dialog.querySelector('button[type="submit"]');
+    if (save.disabled) return;
+    save.disabled = true;
+    const nextName = normalizeDeckName(name.value);
+    const nextFormat = dialog.querySelector('#deckTileFormat').value;
+    closeOverlayThen(() => {
+      deck.name = nextName;
+      if (coverChanged) {
+        if (cover) deck.coverArt = cover;
+        else delete deck.coverArt;
+        delete deck.cover;
+      }
+      if (deckFormat(deck) !== nextFormat) setDeckFormat(deck, nextFormat);
+      else {
+        deck.updatedAt = Date.now();
+        persistDeck(deck);
+        render();
+      }
+    });
+  };
 }
 
 function openFolderMenu(id, anchorEl) {
@@ -1115,7 +1077,7 @@ function openPasteListSheet(opts) {
     document.getElementById('appointOverlay')?.remove();
     const el = document.createElement('div');
     el.id = 'appointOverlay';
-    el.className = 'deck-import-overlay';
+    el.className = 'deck-import-overlay deckpick-scrim';
     el.innerHTML = /* HTML */ `<div
       class="appoint-sheet transfer-dialog"
       role="dialog"
@@ -1152,7 +1114,7 @@ function openPasteListSheet(opts) {
     </div>`;
     document.body.appendChild(el);
     pushOverlay('appoint', () => {
-      document.getElementById('appointOverlay')?.remove();
+      fadeDialog(el);
       const target = trigger?.isConnected ? trigger : document.getElementById('deckFab');
       target?.focus({ preventScroll: true });
     });
@@ -1222,7 +1184,13 @@ function openPasteListSheet(opts) {
   }, 60);
 }
 
-function createNewDeck(name, fmt, cmd, partner, { open = true, persist = true } = {}) {
+function createNewDeck(
+  name,
+  fmt,
+  cmd,
+  partner,
+  { open = true, persist = true, virtual = false } = {},
+) {
   // Born where you stand: creating a deck while inside a folder files it there.
   const homeFolder =
     state.screen === 'decks' && !isFmtFolder(state.folderNav) ? state.folderNav || null : null;
@@ -1234,6 +1202,7 @@ function createNewDeck(name, fmt, cmd, partner, { open = true, persist = true } 
     maybeboard: [],
     tags: {},
     primer: '',
+    virtual,
     format: fmt || fmtAncestorOf(state.screen === 'decks' ? state.folderNav : null) || 'commander',
     folderId: homeFolder,
     createdAt: Date.now(),

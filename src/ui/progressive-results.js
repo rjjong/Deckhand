@@ -108,24 +108,6 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
 function wireResultButtons(list, d, refreshFn, opts) {
   opts = opts || {};
 
-  // any way of choosing an eligible leader performs the swap and returns to
-  // the deck — nothing gets silently added to the main deck instead.
-  const swd = state.switchSeat ? getDeck(state.switchSeat) : null;
-  const leaderReady = (c) =>
-    swd
-      ? leaderFitsFormat(c, deckFormat(swd)) && !isBanned(c, swd)
-      : isLegendary(c) && isNonlandFront(c) && !isBanned(c);
-  const doSwitch = (c) => {
-    if (!swd) return false;
-    if (!leaderReady(c)) {
-      toast(`${c.name} can't take command.`);
-      return true;
-    }
-    promoteToCommander(swd, c);
-    state.switchSeat = null;
-    openDeck(swd.id);
-    return true;
-  };
   // d = a specific deck (pinned search, inspiration, browse-with-pin) → direct adds.
   // d = null → Add offers deck and collection destinations in the popup.
   const _has = (nm) => list.some((x) => x.name === nm); // 1.7: only claim tiles whose card this list holds
@@ -137,10 +119,6 @@ function wireResultButtons(list, d, refreshFn, opts) {
       btn.addEventListener('click', () => {
         const c = list.find((x) => x.name === decodeURIComponent(btn.dataset.name));
         if (!c) return;
-        if (swd) {
-          doSwitch(c);
-          return;
-        }
         if (d)
           addCardToDeckValidated(
             d,
@@ -204,10 +182,6 @@ function wireResultButtons(list, d, refreshFn, opts) {
     btn.addEventListener('click', () => {
       const c = list.find((x) => x.name === decodeURIComponent(btn.dataset.name));
       if (!c) return;
-      if (swd) {
-        doSwitch(c);
-        return;
-      }
       if (d) setCommanderValidated(d, c, refreshFn);
       else openDeckPickPopup(c, 'admiral', refreshFn);
     });
@@ -219,10 +193,6 @@ function wireResultButtons(list, d, refreshFn, opts) {
     img.addEventListener('click', () => {
       const tile = img.closest('[data-name]');
       const c = tile && list.find((x) => x.name === decodeURIComponent(tile.dataset.name));
-      if (swd && c && leaderReady(c)) {
-        doSwitch(c);
-        return;
-      }
       if (opts.onCardTap && c) {
         opts.onCardTap(c);
         return;

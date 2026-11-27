@@ -74,7 +74,7 @@ function draftSave() {
 function draftRecentNames() {
   try {
     const a = JSON.parse(localStorage.getItem(DRAFT_NAMES_KEY) || '[]');
-    return Array.isArray(a) ? a : [];
+    return Array.isArray(a) ? a.filter((name) => typeof name === 'string' && name.trim()) : [];
   } catch (e) {
     return [];
   }
@@ -93,6 +93,14 @@ function draftRememberNames(names) {
   try {
     localStorage.setItem(DRAFT_NAMES_KEY, JSON.stringify(out.slice(0, 30)));
   } catch (e) {}
+}
+
+function draftForgetName(name) {
+  const key = name.trim().toLowerCase();
+  const names = draftRecentNames().filter((previous) => previous.trim().toLowerCase() !== key);
+  try {
+    localStorage.setItem(DRAFT_NAMES_KEY, JSON.stringify(names));
+  } catch (error) {}
 }
 
 // 8 players play 3 rounds, 4 play 2, 16 play 4 -- enough to find one unbeaten.
@@ -553,13 +561,30 @@ function draftStepHtml(act, val) {
   </div>`;
 }
 
+function draftRecentNamesHtml(players) {
+  const taken = new Set(players.map((player) => player.name.toLowerCase()));
+  const recent = draftRecentNames()
+    .filter((name) => !taken.has(name.toLowerCase()))
+    .slice(0, 12);
+  if (!recent.length) return '';
+  return /* HTML */ `<div class="dr-recent-h">Played before</div>
+    <div class="dr-chips">
+      ${recent
+        .map((name) => {
+          const label = escapeHtml(name);
+          const attr = label.replaceAll('"', '&quot;');
+          return `<span class="dr-chip recent">
+          <button type="button" data-dr="recent" data-name="${attr}">+ ${label}</button>
+          <button type="button" data-dr="forget-recent" data-name="${attr}" aria-label="Remove ${attr} from previous names">${ICONS.close}</button>
+        </span>`;
+        })
+        .join('')}
+    </div>`;
+}
+
 function draftPhaseHtml(d) {
   const nm = (id) => escapeHtml(draftName(d, id));
   if (d.phase === 'setup') {
-    const taken = new Set(d.players.map((p) => p.name.toLowerCase()));
-    const recent = draftRecentNames()
-      .filter((n) => !taken.has(n.toLowerCase()))
-      .slice(0, 12);
     const seg = (cur, opts) =>
       `<div class="seg seg-inline dr-seg">${opts.map(([v, l, act]) => `<button type="button" class="${cur === v ? 'active' : ''}" data-dr="${act}">${l}</button>`).join('')}</div>`;
     return /* HTML */ `<div class="panel-card">
@@ -569,7 +594,7 @@ function draftPhaseHtml(d) {
             ? `<div class="dr-chips">${d.players.map((p) => `<span class="dr-chip">${escapeHtml(p.name)}<button type="button" data-dr="del" data-id="${p.id}" aria-label="${'Remove'}">✕</button></span>`).join('')}</div>`
             : `<p class="hint">${'Add everyone at the table. Two players is enough; a pod of 8 is classic.'}</p>`
         }
-        ${recent.length ? `<div class="dr-recent-h">${'Played before'}</div><div class="dr-chips">${recent.map((n) => `<button type="button" class="dr-chip recent" data-dr="recent" data-name="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`).join('')}</div>` : ''}
+        <div id="draftRecentNames">${draftRecentNamesHtml(d.players)}</div>
         <div class="dr-add">
           <input
             id="drName"
@@ -968,6 +993,16 @@ function draftAction(act, el) {
     case 'recent':
       if (addName(el && el.dataset.name)) save();
       return;
+    case 'forget-recent': {
+      const list = document.getElementById('draftRecentNames');
+      const index = [...list.querySelectorAll('[data-dr="forget-recent"]')].indexOf(el);
+      draftForgetName(el.dataset.name);
+      list.innerHTML = draftRecentNamesHtml(d.players);
+      const remaining = list.querySelectorAll('[data-dr="forget-recent"]');
+      const next = remaining[Math.min(index, remaining.length - 1)];
+      (next || document.querySelector('[data-dr="add"]'))?.focus({ preventScroll: true });
+      return;
+    }
     case 'del':
       d.players = d.players.filter((p) => p.id !== el.dataset.id);
       if (d.roundsAuto) d.rounds = draftAutoRounds(d.players.length);

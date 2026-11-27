@@ -432,11 +432,18 @@ function undoDeckChange(d, entryId) {
 
 function histRowHtml(e) {
   const l = histLabel(e);
-  const img = e.card ? cardImageLarge(e.card) || cardImage(e.card) : '';
+  const img = e.card ? cardImageMedRaw(e.card) || cardImageLarge(e.card) || cardImage(e.card) : '';
+  const imageAttr = img ? escapeHtml(img).replace(/"/g, '&quot;') : '';
+  const small = e.card?.image_uris?.small || e.card?.card_faces?.[0]?.image_uris?.small;
+  const thumbnailAttr = small ? escapeHtml(small).replace(/"/g, '&quot;') : imageAttr;
+  const thumbnail = img
+    ? `<button type="button" class="hist-thumbnail" data-himg="${imageAttr}" aria-label="Preview ${escapeHtml(e.card.name || e.name).replace(/"/g, '&quot;')}"><img src="${thumbnailAttr}" alt="" width="42" height="59" loading="lazy" decoding="async"></button>`
+    : '';
   return /* HTML */ `<div class="hist-row ${e.undone ? 'undone' : ''}">
+    ${thumbnail}
     <span class="hist-ico">${l.ico}</span>
     <span class="hist-txt"
-      ><span class="ht-n ${img ? 'card-link' : ''}" ${img ? `data-himg="${img}"` : ''}
+      ><span class="ht-n ${img ? 'card-link' : ''}" ${img ? `data-himg="${imageAttr}"` : ''}
         >${l.html}</span
       ><span class="ht-s"
         >${histWhen(e.ts)}${e.undone ? ' · undone' : ''}${e.viaUndo ? ' · undo' : ''}</span
@@ -450,7 +457,7 @@ function histRowHtml(e) {
 }
 
 function wireHistImages(root) {
-  (root || document).querySelectorAll('.ht-n[data-himg]').forEach((n) => {
+  (root || document).querySelectorAll('.hist-row [data-himg]').forEach((n) => {
     if (n.dataset.w) return;
     n.dataset.w = '1';
     n.addEventListener('click', () => showPreview(n.dataset.himg));

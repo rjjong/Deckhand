@@ -82,6 +82,7 @@ for (const format of ['commander', 'modern']) {
     await seedDeck(page, format);
     const warning =
       format === 'commander' ? "Collation Trimatrix isn't legal" : 'Not legal in Modern';
+    await page.getByRole('button', { name: 'Deck actions', exact: true }).click();
     await expect(page.locator('#deckIssueText')).toContainText(warning);
     await expect(page.locator('#deckIssueText')).not.toContainText(warning, { timeout: 10000 });
     await expect(page.locator('#decklistBox .vg-illegal')).toHaveCount(0);
@@ -92,6 +93,7 @@ for (const format of ['commander', 'modern']) {
     await page.reload();
     await page.waitForFunction(() => state.homeLoaded);
     await page.evaluate(() => openDeck('stale-legality'));
+    await page.getByRole('button', { name: 'Deck actions', exact: true }).click();
     await expect(page.locator('#deckIssueText')).not.toContainText(warning);
     await expect(page.locator('#decklistBox .vg-illegal')).toHaveCount(0);
     expect(lookups).toBe(1);
@@ -195,5 +197,8 @@ test('Search reveals a newly legal card automatically when its old legality refr
   }, previewEraTrimatrix());
   await expect(page.locator('#searchResultsBox .sr-tile')).toHaveCount(0);
   await expect(page.locator('#searchResultsBox .sr-tile')).toHaveCount(1, { timeout: 10000 });
-  await expect(page.locator('#searchResultsBox .sr-tile')).toHaveAttribute('data-name', encodeURIComponent('Collation Trimatrix'));
+  await expect(page.locator('#searchResultsBox .sr-tile')).toHaveAttribute(
+    'data-name',
+    encodeURIComponent('Collation Trimatrix'),
+  );
 });

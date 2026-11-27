@@ -61,9 +61,11 @@ async function settings(page) {
 test('hybrid setting is optional, survives reload and updates deck validity without changing cards', async ({
   page,
 }) => {
+  await page.locator('#menuBtn').click();
   await expect(page.locator('#deckIssueText')).toContainText(
     "Hybrid Adept is outside your Commanders' color identity",
   );
+  await page.locator('#deckActionsClose').click();
   if (page.viewportSize().width < 600) await page.setViewportSize({ width: 320, height: 640 });
   await settings(page);
   const checkbox = page.locator('#allowCommanderHybridColors');
@@ -84,15 +86,18 @@ test('hybrid setting is optional, survives reload and updates deck validity with
   await settings(page);
   await expect(checkbox).toBeChecked();
   await page.evaluate(() => openDeck('hybrid-deck'));
+  await page.locator('#menuBtn').click();
   await expect(page.locator('#deckIssueText')).not.toContainText(
     "Hybrid Adept is outside your Commanders' color identity",
   );
   expect(await page.evaluate(() => getDeck('hybrid-deck').cards.map((c) => c.name))).toEqual([
     'Hybrid Adept',
   ]);
+  await page.locator('#deckActionsClose').click();
   await settings(page);
   await checkbox.uncheck();
   await page.evaluate(() => openDeck('hybrid-deck'));
+  await page.locator('#menuBtn').click();
   await expect(page.locator('#deckIssueText')).toContainText(
     "Hybrid Adept is outside your Commanders' color identity",
   );
@@ -129,6 +134,7 @@ test('pinned search and card addition use the same hybrid rule and reject ordina
     additions: [true, false],
     cards: ['Hybrid Adept', 'New Hybrid Adept'],
   });
+  await page.locator('#menuBtn').click();
   await expect(page.locator('#deckIssueText')).not.toContainText('outside your Commanders');
 });
 

@@ -2,3 +2,44 @@
   opacity: 0.55;
   cursor: default;
 }
+
+#settingsCategoryDialog :is(.startup-hint, #backupBody p) {
+  color: var(--main-sub);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#settingsCategoryDialog .guild-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  padding: 0;
+  border: 0;
+}
+
+#settingsCategoryDialog .guild-opt {
+  min-height: 44px;
+}
+
+#backupBody p {
+  margin: 0 0 8px;
+}
+
+.backup-category-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+#settingsCategoryDialog .backup-category-actions button {
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+html :is(#backupSheet, #dvSheet) {
+  z-index: 205;
+}
+
+html #settingsCategoryDialog ~ :is(#backupSheet, #dvSheet) {
+  z-index: 1301;
+}

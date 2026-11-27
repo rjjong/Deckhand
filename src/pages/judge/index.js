@@ -401,7 +401,8 @@ async function judgeOpenCard(name) {
     toast('Card not found.');
     return;
   }
-  showCardPreview(card, cardImageLarge(card));
+  if (cardPanelEnabled()) showCardPreview(card, cardImageLarge(card));
+  else openCardInfo(card);
 }
 
 // Rule numbers the AI cited -> the real rules, and the ones that do not exist.
@@ -563,16 +564,16 @@ function judgeAnswerHtml(res, rules, q) {
 }
 
 function openCROverlay(startMode) {
-  document.getElementById('crOverlay')?._cancelJudge?.();
-  document.getElementById('crOverlay')?.remove();
+  if (reusableDialog('crOverlay')) return;
   const el = document.createElement('div');
   el.id = 'crOverlay';
   el.className = 'overlay';
+  el.setAttribute('role', 'dialog');
 
   // 1.35: the judge first; the Comprehensive Rules behind a button.
   let mode = startMode === 'rules' ? 'rules' : 'judge';
   el.innerHTML = `
-    ${overlayCapHtml('Ask AI judge', `<button type="button" id="crOpenRules" aria-label="${'Read the Comprehensive Rules'}" title="${'Read the Comprehensive Rules'}">${inlIco('library', 24)}</button>`)}
+    ${overlayCapHtml('Ask AI judge', `<button type="button" class="header-filter" id="crBack" data-tool-back aria-label="Back">${ICONS.back}</button><button type="button" id="crOpenRules" aria-label="Read the Comprehensive Rules" title="Read the Comprehensive Rules">${inlIco('library', 24)}</button>`)}
     <div id="crBody"></div>
     <div class="cr-bar">
       <div class="cr-qwrap"><div class="cr-qmirror" id="crQMirror" aria-hidden="true"></div><textarea id="crQ" rows="3" maxlength="500" enterkeyhint="send" autocomplete="off" spellcheck="false"></textarea></div>
@@ -581,7 +582,9 @@ function openCROverlay(startMode) {
     </div>
     ${overlayNavHtml()}`;
   document.body.appendChild(el);
+  const trigger = document.activeElement;
   wireOverlayNav(el);
+  el.querySelector('#crBack').addEventListener('click', closeTopOverlay);
   const body = el.querySelector('#crBody');
   let judgeBusy = false,
     judgeController = null,
@@ -652,7 +655,9 @@ function openCROverlay(startMode) {
   pushOverlay('cr', () => {
     el._cancelJudge();
     state._crqArmed = false;
-    document.getElementById('crOverlay')?.remove();
+    fadeDialog(el);
+    syncCardPanelLayout();
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     if (state.screen === keepScreen) {
       try {
         pageScroller().scrollTo({ top: keepY, behavior: 'instant' });
@@ -724,6 +729,7 @@ function openCROverlay(startMode) {
     availability.refresh();
     el.classList.toggle('cr-mode-rules', m === 'rules');
     title.textContent = m === 'rules' ? 'Comprehensive Rules' : 'Ask AI judge';
+    el.setAttribute('aria-label', title.textContent);
     q.rows = m === 'rules' ? 1 : 3;
     q.placeholder =
       m === 'rules' ? 'Words or rule (601.2)…' : 'Ask your rules question… tag cards with @';
@@ -1126,6 +1132,8 @@ function openCROverlay(startMode) {
   };
   el.querySelector('#crJudge').addEventListener('click', askJudge);
   setMode(mode);
+  syncCardPanelLayout();
+  if (cardPanelEnabled()) el.querySelector('#crBack').focus({ preventScroll: true });
   // the rules load in the background: the judge needs them, the rules page shows them
   ensureCR().then((rules) => {
     if (!document.getElementById('crOverlay')) return;

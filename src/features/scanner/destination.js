@@ -47,7 +47,7 @@ function scannerCreateDestinationRouter({ binder = null, claimedLeaders = new Ma
 }
 
 function openScannerDestinationPicker(batch, { signal, returnFocus, onChoose, onDone }) {
-  if (signal.aborted || !batch.isValid() || document.getElementById('scannerDestinationPicker'))
+  if (signal.aborted || !batch.isValid() || reusableDialog('scannerDestinationPicker'))
     return;
   const el = document.createElement('div');
   el.id = 'scannerDestinationPicker';
@@ -81,7 +81,7 @@ function openScannerDestinationPicker(batch, { signal, returnFocus, onChoose, on
     closed = true;
     controller.abort();
     prompt?.remove();
-    el.remove();
+    fadeDialog(el);
     if (parent?.isConnected) parent.inert = wasInert;
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
     if (completed) onDone?.();

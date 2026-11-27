@@ -1,0 +1,354 @@
+html [id^='cardSheetOverlay'].overlay.card-details-page.deck-card-overlay {
+  background: transparent;
+}
+
+.deck-card-shade {
+  position: absolute;
+  inset: 0;
+  background: rgb(6 9 13 / 0.62);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+
+.deck-card-overlay > .overlay-inner {
+  position: relative;
+}
+
+html .deck-card-overlay > .overlay-inner > main.deck-card-content {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  overscroll-behavior-y: none;
+  scrollbar-gutter: auto;
+  touch-action: pan-y pinch-zoom;
+}
+
+html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
+  touch-action: pan-down pinch-zoom;
+}
+
+.deck-card-overview {
+  display: grid;
+  grid-template-rows: auto minmax(min(190px, 44dvh), 1fr) auto;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+.deck-card-backdrop-target {
+  min-height: calc(32px + env(safe-area-inset-top));
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.deck-card-stage {
+  --deck-card-gap: 6px;
+  --deck-card-step-ratio: 0.95;
+  --deck-card-side-scale: 0.9;
+  --deck-card-side-opacity: 0.74;
+  display: flex;
+  align-items: flex-end;
+  container-type: size;
+  padding-block: 5px 10px;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.deck-card-track {
+  position: relative;
+  width: min(84%, 408px, calc(100cqh * 0.7176));
+  margin-inline: auto;
+}
+
+.deck-card-overlay .deck-card-track .cd-hero {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 488 / 680;
+  margin: 0 !important;
+  border-radius: 5% / 3.6%;
+  background: #141619;
+}
+
+.deck-card-track :is(.cd-hero img, .deck-card-peek img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 488 / 680;
+  object-fit: contain;
+  border-radius: 5% / 3.6%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.deck-card-peek {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  aspect-ratio: 488 / 680;
+  scale: var(--deck-card-side-scale);
+  padding: 0;
+  border: 0;
+  border-radius: 5% / 3.6%;
+  background: #141619;
+  opacity: var(--deck-card-side-opacity);
+  cursor: pointer;
+}
+
+.deck-card-peek.previous {
+  right: calc(100% * var(--deck-card-step-ratio) + var(--deck-card-gap));
+}
+
+.deck-card-peek.next {
+  left: calc(100% * var(--deck-card-step-ratio) + var(--deck-card-gap));
+}
+
+.deck-card-peek-beyond {
+  pointer-events: none;
+}
+
+.deck-card-peek-beyond.previous {
+  right: calc(200% * var(--deck-card-step-ratio) + 2 * var(--deck-card-gap));
+}
+
+.deck-card-peek-beyond.next {
+  left: calc(200% * var(--deck-card-step-ratio) + 2 * var(--deck-card-gap));
+}
+
+/* A mouse-driven window can still be too narrow for a docked card panel. */
+@media (min-width: 600px) and (hover: hover) and (pointer: fine) {
+  .deck-card-stage {
+    --deck-card-gap: 16px;
+    --deck-card-step-ratio: 0.92;
+    --deck-card-side-scale: 0.78;
+  }
+
+  .deck-card-track {
+    width: min(56%, 384px, calc(100cqh * 0.7176));
+  }
+
+  .deck-card-overlay :is(.deck-card-summary, .deck-card-rules) {
+    width: min(100% - 40px, 640px);
+  }
+}
+
+.deck-card-heading button svg,
+.deck-card-tags svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.deck-card-summary,
+.deck-card-rules {
+  width: min(100% - 16px, 520px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  color: var(--main-text);
+  background: var(--ink);
+  border: 1px solid var(--main-field-line);
+}
+
+.deck-card-summary {
+  border-top-color: var(--scheme-accent);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+}
+
+.deck-card-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.deck-card-heading h1 {
+  margin: 0;
+  text-align: center;
+  color: var(--main-text);
+  font:
+    650 clamp(13px, 4vw, 18px) / 1.2 'Inter',
+    system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.deck-card-heading:not(:has(.deck-card-count)) {
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+}
+
+.deck-card-primary-action > .ghost-btn {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 4px;
+  border: 1px solid var(--main-field-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--main-text) 5%, var(--ink));
+  color: var(--main-text);
+}
+
+.deck-card-heading button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 44px;
+  padding: 0;
+  color: var(--main-text);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.deck-card-heading button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.deck-card-options svg {
+  transform: rotate(90deg);
+}
+
+.deck-card-count {
+  display: grid;
+  grid-template-columns: auto minmax(12px, max-content) auto;
+  align-items: center;
+  text-align: center;
+  color: var(--main-text);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+
+.deck-card-summary .card-deck-collection {
+  gap: 2px;
+  padding: 6px 4px;
+  border: 0;
+  border-block: 1px solid var(--main-field-line);
+  border-radius: 0;
+  background: none;
+}
+
+.deck-card-summary .card-deck-collection strong {
+  margin-left: 4px;
+  font-size: 14px;
+}
+
+.deck-card-summary .card-deck-collection dl {
+  gap: 2px 16px;
+  padding: 0;
+  border: 0;
+  font-size: 11px;
+}
+
+.deck-card-summary .card-deck-collection dl > div {
+  justify-content: flex-start;
+}
+
+.deck-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-inline: 4px;
+}
+
+.deck-card-meta button {
+  min-height: 40px;
+  color: var(--main-text);
+}
+
+.deck-card-prices {
+  display: flex;
+  gap: 12px;
+  flex: none;
+}
+
+.deck-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font:
+    500 12px / 1.5 'Inter',
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.deck-card-tags span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-card-rules {
+  margin-block: 0 24px;
+  padding-block: 0 10px;
+  border-top: 0;
+  border-radius: 0 0 18px 18px;
+}
+
+.deck-card-overlay .deck-card-rules > .detail-sec {
+  padding: 14px 4px;
+  border: 0;
+  border-top: 1px solid var(--main-field-line);
+  border-radius: 0;
+  background: none;
+}
+
+.deck-card-menu:not([hidden]) {
+  position: fixed;
+  z-index: 5;
+  display: grid;
+  width: max-content;
+  min-width: min(200px, 100vw - 16px);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - var(--nav-h) - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--main-field-line);
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--main-text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+}
+
+.deck-card-menu > button.ghost-btn {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--main-text);
+  font:
+    500 13px / 1.4 'Inter',
+    system-ui,
+    sans-serif;
+  text-align: left;
+}
+
+.deck-card-menu .ghost-btn .ib svg {
+  width: 18px;
+  height: 18px;
+}
+
+.deck-card-menu > :is(button, label):focus-within {
+  background: color-mix(in srgb, var(--main-text) 8%, var(--ink));
+}
+
+.deck-card-overlay button:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: -2px;
+}

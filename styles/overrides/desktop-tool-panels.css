@@ -1,0 +1,210 @@
+/* The same panel shell can dock to either edge of the current page. */
+html.desk #root #advancedSearchScreen.desktop-tool-panel,
+html.desk #root #dlPanelBox.desktop-tool-panel,
+html.desk
+  body
+  > :is(
+    #menuPop,
+    #binderRulesSheet,
+    #phOverlay,
+    #desktopTradePanel,
+    .workspace-tool-overlay,
+    #crOverlay
+  ).desktop-tool-panel {
+  position: fixed;
+  z-index: 100;
+  inset: var(--app-header-h) 0 calc(var(--nav-h) + env(safe-area-inset-bottom)) auto;
+  width: var(--card-panel-width);
+  height: auto;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--page-backdrop);
+  overflow: hidden;
+  box-shadow: -10px 0 28px rgb(0 0 0 / 0.2);
+}
+html.desk body > :is(#menu-panel, #settings-panel).desktop-tool-panel {
+  left: 0;
+  right: auto;
+  border-left: 0;
+  border-right: 1px solid var(--line);
+  box-shadow: 10px 0 28px rgb(0 0 0 / 0.2);
+}
+
+.workspace-tool-overlay {
+  background: var(--page-backdrop);
+}
+
+html body > .overlay.workspace-panel-covered {
+  display: none !important;
+}
+
+html:has(.workspace-tool-overlay:not(.desktop-tool-panel):not(.workspace-panel-covered)) #root {
+  visibility: hidden;
+}
+
+html .workspace-tool-overlay .app-titlebar > [data-app-menu] {
+  display: none;
+}
+
+html .workspace-tool-overlay .app-titlebar > [data-tool-back] {
+  grid-area: 1 / 1;
+}
+
+html .workspace-tool-overlay #menuSettings,
+html #crOverlay.desktop-tool-panel #crOpenRules {
+  grid-area: 1 / 3;
+}
+
+html .workspace-tool-overlay > .overlay-inner > .hub-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 18px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.workspace-tool-overlay .hub-page > * {
+  flex-shrink: 0;
+}
+
+html.desk .workspace-tool-overlay .reference-page .reference-list {
+  padding-inline: 0;
+}
+
+html #crOverlay:not(.desktop-tool-panel) #crBack {
+  display: none;
+}
+
+html.desk #crOverlay.desktop-tool-panel > .app-navigation,
+html.desk:has(#crOverlay.desktop-tool-panel) #crScrim {
+  display: none !important;
+}
+
+html.desk #crOverlay.desktop-tool-panel :is(#crBody, .cr-bar) {
+  max-width: 100%;
+  padding-inline: 14px;
+}
+
+html.desk #crOverlay.desktop-tool-panel #crBody {
+  min-height: 0;
+}
+
+html.desk #crOverlay.cr-popup.desktop-tool-panel {
+  z-index: 9600;
+  top: 0;
+  bottom: 0;
+  transform: none;
+}
+html.desk .desktop-tool-panel > .overlay-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+html.desk .desktop-tool-panel > .overlay-inner > .app-navigation {
+  display: none !important;
+}
+html.desk .desktop-tool-panel .app-titlebar {
+  position: relative !important;
+  inset: auto !important;
+  width: 100%;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  padding-inline: 10px;
+}
+html.desk .desktop-tool-panel .app-titlebar > [data-app-menu] {
+  display: none;
+}
+html.desk
+  .desktop-tool-panel
+  .app-titlebar
+  > :is(#deckActionsClose, #phBack, #desktopTradeBack, .dl-panel-x, [data-tool-back]) {
+  grid-area: 1 / 1;
+}
+html.desk .desktop-tool-panel .app-titlebar > .brand-txt {
+  grid-area: 1 / 2;
+  opacity: 1;
+  color: var(--main-text);
+}
+html.desk .desktop-tool-panel .app-titlebar > #tradeHistory {
+  grid-area: 1 / 3;
+}
+html.desk .desktop-tool-panel :is(main, .deck-actions-body, .binder-settings-body) {
+  min-width: 0;
+}
+html.desk .desktop-tool-panel .hub-page {
+  max-width: 100%;
+}
+html.desk
+  #root
+  .deck-workspace:has(#dlPanelBox.desktop-tool-panel)
+  > :is(.deck-controls, #dockAddCards) {
+  visibility: visible;
+}
+html.desk #advancedSearchScreen.desktop-tool-panel #advGo {
+  position: absolute;
+  bottom: 18px;
+}
+html.desk #desktopTradePanel > .overlay-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+}
+html.desk #desktopTradePanel.desktop-tool-panel > .overlay-inner {
+  height: 100%;
+  padding-bottom: 0;
+}
+#desktopTradePanel > .overlay-inner > main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+  padding: 0 12px;
+  overflow: hidden;
+}
+#desktopTradePanel main > .page-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 20px;
+}
+#desktopTradePanel .trade-toolbar-shell {
+  flex: none;
+}
+#desktopTradePanel .tool-sections {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Keep the collection painted without resizing its potentially large grid.
+   The suspension marker still skips background UI scans while history loads. */
+html.desk:has(#phOverlay.collection-value-page) #root[data-render-suspended='price-history'] {
+  content-visibility: visible;
+}
+html.desk #root[data-render-suspended='price-history'] .app > main.card-panel-source {
+  width: 100%;
+  right: 0;
+  margin-inline: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.desk .desktop-tool-panel {
+    animation: none !important;
+  }
+}

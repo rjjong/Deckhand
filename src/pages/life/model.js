@@ -796,12 +796,12 @@ function showDiceResult(title, big, sub, small) {
   document.getElementById('diceResultPop')?.remove();
   const el = document.createElement('div');
   el.id = 'diceResultPop';
-  el.className = 'life-panel';
+  el.className = 'life-panel dialog-fade';
   el.innerHTML = `<h4>${title}</h4><div class="dice-result${small ? ' small' : ''}">${big}</div>${sub ? `<div class="dice-result-sub">${sub}</div>` : ''}`;
   document.body.appendChild(el);
   const kill = () => {
     clearTimeout(t);
-    el.remove();
+    fadeDialog(el);
   };
   const t = setTimeout(kill, 2200);
   el.addEventListener('click', kill);

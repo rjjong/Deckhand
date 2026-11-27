@@ -603,14 +603,3 @@ function openProxySheet(d) {
 </style></head><body>${imgs.map((u) => `<img src="${u}">`).join('')}<script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
   w.document.close();
 }
-
-/* ── Bracket estimate ─ the WotC power brackets, approximated from local
-   signals: Game Changer count and 2-card combos. No GC and no combo ≈
-   bracket 2 (core); a few of either ≈ 3 (upgraded); heavy ≈ 4 (optimized).
-   Bracket 5 (cEDH) is a human claim, never an app's — we cap at 4. ── */
-function comboEndsGames(c) {
-  const r = String((c && c.r) || '').toLowerCase();
-  if (!r) return false;
-  if (/win(s)? the game|lose(s)? the game/.test(r)) return true;
-  return /(near-)?infinite/.test(r) && /(mana|damage|draw|life)/.test(r);
-}

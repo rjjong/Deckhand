@@ -74,8 +74,7 @@ function backupMarkDone() {
   } catch (e) {}
   const l = document.getElementById('lastBackupLine');
   if (l) l.textContent = backupAgeLabel();
-  document.getElementById('backupNote')?.remove();
-  updateBackupBadges();
+  paintBackupReminder();
 }
 
 function backupAgeLabel() {
@@ -162,10 +161,14 @@ function openBackupSheet() {
   const el = document.createElement('div');
   el.className = 'deckpick-scrim';
   el.id = 'backupSheet';
-  el.style.zIndex = 205;
   el.style.alignItems = 'flex-end';
   // column-reverse sheet: DOM-first = foot.
-  el.innerHTML = /* HTML */ `<div class="deckpick br-sheet bk-sheet">
+  el.innerHTML = /* HTML */ `<div
+    class="deckpick br-sheet bk-sheet"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Make a backup"
+  >
     <div class="br-actions bk-actions">
       <button type="button" class="primary-btn" id="bkShare">☁ ${'To your cloud or mail'}</button>
       <button type="button" class="ghost-btn" id="bkSave">⬇ ${'Save to Downloads'}</button>
@@ -180,8 +183,10 @@ function openBackupSheet() {
       ><span>${escapeHtml(backupAgeLabel())}</span>
     </div>
   </div>`;
-  brSheetOpen(el, 'backupSheet');
+  brSheetOpen(el, 'backupSheet', pauseBackupCategory());
   const close = () => brSheetClose('backupSheet');
+  wireAppDialogKeys(el, close);
+  el.querySelector('#bkShare').focus({ preventScroll: true });
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
   });
@@ -360,59 +365,45 @@ async function restoreFromFile(file) {
   switchPage('decks');
 }
 
-function wirePreferences() {
-  wireBackupControls();
-  wireScannerSettings();
-  document.querySelectorAll('input[name="startupPage"]').forEach((input) =>
-    input.addEventListener('change', () => {
-      if (!input.checked || !STARTUP_PAGES.includes(input.value)) return;
-      state.startupPage = input.value;
-      persistSettings();
-      const label = startupPageOptions().find((item) => item.k === state.startupPage)?.l;
-      const detail = document.querySelector('#startupRow .l2');
-      if (detail) detail.textContent = label;
-    }),
-  );
-  document.querySelectorAll('[data-theme-choice]').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.theme = b.dataset.themeChoice;
-      applyTheme();
-      persistSettings();
-      document
-        .querySelectorAll('[data-theme-choice]')
-        .forEach((x) => x.classList.toggle('active', x === b));
-    });
-  });
+function backupSettingsFieldsHtml() {
+  return /* HTML */ `<div id="backupBody">
+    <p>Back up decks, collection and settings in one file.</p>
+    <p id="lastBackupLine">${backupAgeLabel()}</p>
+    <p>
+      ${
+        state._persisted === true
+          ? inlIco('shield', 14) + 'Storage protected'
+          : state._persisted === false
+            ? inlIco('warn', 14) + 'Storage unprotected — install the app and back up'
+            : 'Checking storage…'
+      }
+    </p>
+    <div class="backup-category-actions">
+      <button type="button" class="ghost-btn" id="backupBtn">${inlIco('save')}Make a backup</button>
+      <button type="button" class="ghost-btn" id="restoreBtn">${inlIco('restore')}Restore</button>
+      <button type="button" class="ghost-btn" id="deletedDecksBtn">
+        ${inlIco('restore')}Deleted decks
+      </button>
+    </div>
+    <input
+      type="file"
+      id="restoreFile"
+      accept="application/json,.json,application/octet-stream,text/plain"
+      hidden
+    />
+  </div>`;
 }
 
-function wireBackupControls() {
-  document.getElementById('backupBtn').addEventListener('click', () => openBackupSheet());
-  document
-    .getElementById('restoreBtn')
-    .addEventListener('click', () => document.getElementById('restoreFile').click());
-  document.getElementById('restoreFile').addEventListener('change', (e) => {
+function wireBackupControls(dialog) {
+  const restoreFile = dialog.querySelector('#restoreFile');
+  dialog.querySelector('#backupBtn').addEventListener('click', () => openBackupSheet());
+  dialog.querySelector('#restoreBtn').addEventListener('click', () => restoreFile.click());
+  restoreFile.addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];
     if (f) restoreFromFile(f);
     e.target.value = ''; // let the same file be picked again
   });
-  [['backupRow', 'backupBody']].forEach(([r, b]) => {
-    const row = document.getElementById(r),
-      body = document.getElementById(b);
-    if (row && body)
-      row.addEventListener('click', (e) => {
-        const control = e.target.closest('button, input, label, select');
-        if (control && control !== row) return;
-        keepAnchored(
-          row,
-          () => foldToggle(body, null, row),
-          () => (row.isConnected ? row : null),
-        );
-      });
-  });
-  document.getElementById('deletedDecksBtn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openDeckVersions(null);
-  });
+  dialog.querySelector('#deletedDecksBtn').addEventListener('click', () => openDeckVersions(null));
 }
 
 function wireMenuTools() {

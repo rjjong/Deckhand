@@ -189,7 +189,7 @@ document.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (document.getElementById('nselPop')) return;
-  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving)');
+  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)');
   const top = ovs[ovs.length - 1];
   if (!top) return;
   const b = top.querySelector('.ci-nav-arrow.' + (e.key === 'ArrowRight' ? 'right' : 'left'));

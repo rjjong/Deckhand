@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.mjs';
 import { idOf } from '../server/services/sync.mjs';
 import { normalizeEmail } from '../server/services/accounts.mjs';
+import { openStorage } from '../server/storage.mjs';
 import { createMailer } from '../server/mail.mjs';
 import syncRecords from '../shared/sync-records.cjs';
 
@@ -59,8 +60,8 @@ async function fixture(t, options = {}) {
     new URL(messages.findLast((message) => message.kind === kind && message.to === email).url).hash
       .split('=')
       .at(-1);
-  const register = async (email) => {
-    assert.equal((await call({ op: 'register', email, password })).status, 202);
+  const register = async (email, username) => {
+    assert.equal((await call({ op: 'register', email, password, username })).status, 202);
     await app.storage.accounts.byEmail(email);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal((await call({ op: 'verify', token: token('verify', email) })).status, 200);
@@ -77,6 +78,59 @@ async function fixture(t, options = {}) {
   };
   return { app, directory, base, messages, call, token, register, login };
 }
+
+test('existing accounts gain the optional username without losing their sessions', async (t) => {
+  const f = await fixture(t);
+  const session = await f.register('older@example.test');
+  assert.equal(session.user.username, null);
+  await f.app.close();
+  const path = join(f.directory, 'app.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec('ALTER TABLE accounts DROP COLUMN username');
+  old.close();
+  const storage = openStorage(path);
+  t.after(() => storage.close());
+  const existing = storage.accounts.session(digest(session.cookie.split('=')[1]), Date.now());
+  assert.equal(existing.id, session.user.id);
+  assert.equal(existing.username, null);
+  assert.equal(storage.accounts.setUsername(existing.id, 'Previously registered').username, 'Previously registered');
+});
+
+test('deck shares are short, carry only their snapshot and use the account username when set', async (t) => {
+  const f = await fixture(t);
+  const deck = {
+    n: 'Large deck',
+    c: ['Sol Ring', 'Island'],
+    m: [],
+    ds: 'A detailed deck description. '.repeat(220),
+    by: 'Old name',
+    email: 'private@example.test',
+  };
+  const publish = (deck, session) => f.call(deck, session, '/api/deck-share');
+  const read = (url) =>
+    f.call(null, null, '/api/deck-share/' + new URL(url).searchParams.get('deck').slice(1));
+  const anonymous = await publish(deck);
+  assert.equal(anonymous.status, 200);
+  assert.match(anonymous.body.url, /\/\?deck=s[A-Za-z0-9_-]{22}$/);
+  assert.match(anonymous.body.qrCode, /^data:image\/png;base64,iVBOR/);
+  assert.equal((await publish(deck)).body.url, anonymous.body.url);
+  const saved = (await read(anonymous.body.url)).body.payload;
+  assert.deepEqual(saved.c, deck.c);
+  assert.equal(saved.ds, deck.ds);
+  assert.equal(saved.by, '');
+  assert.equal(Object.hasOwn(saved, 'email'), false);
+  assert.equal((await publish({ ...deck, c: [56] })).status, 400);
+  assert.equal((await f.call({ op: 'username', username: 'No session' })).status, 401);
+
+  const session = await f.register('share@example.test', '  Éowyn  ');
+  assert.equal(session.user.username, 'Éowyn');
+  const named = await publish(deck, session);
+  assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
+  assert.equal((await f.call({ op: 'username', username: 'share@example.test' }, session)).status, 400);
+  assert.equal((await f.call({ op: 'username', username: '' }, session)).body.user.username, null);
+  assert.equal((await publish(deck, session)).body.url, anonymous.body.url);
+  assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
+});
 
 test('authenticated sync accepts both values of the collection-price preference without blocking decks or collection', async (t) => {
   const f = await fixture(t);

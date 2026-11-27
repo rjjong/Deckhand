@@ -263,28 +263,6 @@ function deckTotal(d) {
   return deckSpec(d).min;
 }
 
-/* The deck's count: a 60-card format with a sideboard has no maximum to
-   count toward, so it reads "main + sideboard"; the rest "have/need". */
-function deckCountLabel(d) {
-  if (deckIsConstructed(d)) return (d.cards || []).length + ' + ' + ensureMaybeboard(d).length;
-  return (d.cards || []).length + deckLeaders(d).length + '/' + deckTotal(d);
-}
-
-function deckCountState(d, issues) {
-  issues = issues || checkDeckLegality(d);
-  const SP = deckSpec(d),
-    con = deckIsConstructed(d);
-  const n = (d.cards || []).length + (con ? 0 : deckLeaders(d).length);
-  if (n > SP.max || n < SP.min) return 'bad';
-  if (SP.side && ensureMaybeboard(d).length > SP.side) return 'bad';
-  if (issues.some((i) => i.level === 'error')) return 'bad';
-  return 'ok';
-}
-
-function deckCountColor(st) {
-  return st === 'bad' ? 'var(--count-bad)' : 'var(--head-ink)';
-}
-
 function brandTitle() {
   return 'Deckhand';
 }

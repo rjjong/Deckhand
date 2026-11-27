@@ -1,14 +1,5 @@
 // pages / settings / scanner
 
-function scannerSettingsHtml() {
-  return /* HTML */ ` <div class="settings-section">
-    ${menuCardHtml('scannerSettingsRow', SCANNER_ICON, 'Card scanner', 'Recognition, scan speed and repeat detection')}
-    <div id="scannerSettingsBody" class="menu-tool-body scanner-settings" hidden>
-      ${scannerSettingsFieldsHtml()}
-    </div>
-  </div>`;
-}
-
 function scannerSettingsFieldsHtml(prefix = '') {
   const settings = normalizeScannerSettings(state);
   return /* HTML */ ` <label class="scanner-setting-field" for="${prefix}scannerIdThreshold">
@@ -169,9 +160,6 @@ function scannerSettingsFieldsHtml(prefix = '') {
 
 function wireScannerSettings(root = document, prefix = '') {
   const field = (id) => root.querySelector('#' + prefix + id);
-  field('scannerSettingsRow')?.addEventListener('click', () =>
-    foldToggle(field('scannerSettingsBody'), null, field('scannerSettingsRow')),
-  );
   for (const [id, key, scale] of [
     ['scannerIdThreshold', 'scannerIdThreshold', 1],
     ['scannerCornerThreshold', 'scannerCornerThreshold', 1],
@@ -283,7 +271,7 @@ function wireScannerSetFilters(root, prefix) {
 }
 
 function openScannerSettingsDialog(trigger, onChanged, onClosed) {
-  if (document.getElementById('scannerSettingsDialog')) return;
+  if (reusableDialog('scannerSettingsDialog')) return;
   const original = JSON.stringify(normalizeScannerSettings(state));
   const el = document.createElement('div');
   el.id = 'scannerSettingsDialog';
@@ -301,7 +289,7 @@ function openScannerSettingsDialog(trigger, onChanged, onClosed) {
   document.body.appendChild(el);
   pushOverlay('scanner-settings', () => {
     if (el.contains(document.activeElement)) document.activeElement.blur();
-    el.remove();
+    fadeDialog(el);
     if (camera?.isConnected) camera.inert = wasInert;
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     onClosed?.();

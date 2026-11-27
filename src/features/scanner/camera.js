@@ -94,6 +94,7 @@ function openScannerCamera({
         ...options,
         mode,
         binder,
+        deckId,
         onAdd: (batch, more) => onAdd?.(batch, { ...more, signal: controller.signal }),
         onClose() {
           options.onClose();

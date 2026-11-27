@@ -5,8 +5,8 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Narrow desktop windows open full-screen card details on right-click, switching to the side panel when widened',
-    'Collection card details include Move to… for transferring copies between binders or adding their exact printing to a deck',
+    'Share decks using a QR code or short link, without a name prompt',
+    'An optional account username appears on new shared decks',
   ],
 };
 
@@ -17,6 +17,283 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.2.32',
+    d: '2026-11-27',
+    en: [
+      'Deck export uses a dropdown for Moxfield and plain text',
+      'Desktop scroll feedback stays at the top edge instead of flashing across page content',
+    ],
+  },
+  {
+    v: '2.2.31',
+    d: '2026-11-27',
+    en: [
+      'Deck and collection import and export dialogs dim the page behind them',
+    ],
+  },
+  {
+    v: '2.2.30',
+    d: '2026-11-27',
+    en: [
+      'Dialogs can reopen immediately while their previous copy fades out',
+    ],
+  },
+  {
+    v: '2.2.29',
+    d: '2026-11-27',
+    en: [
+      'Aligned Set as commander with the other card options',
+      'Card details slide up on opening, and dialogs fade in and out',
+    ],
+  },
+  {
+    v: '2.2.28',
+    d: '2026-11-27',
+    en: [
+      'Set as commander is in Card options, and collection counts sit next to their labels',
+    ],
+  },
+  {
+    v: '2.2.27',
+    d: '2026-11-27',
+    en: [
+      'Card details keep the artwork steady when swiping between cards with different summary heights',
+    ],
+  },
+  {
+    v: '2.2.26',
+    d: '2026-11-26',
+    en: [
+      'Card details fit the artwork and controls above the navigation bar in narrow desktop windows',
+      'Cards grow smoothly as they move into focus and shrink as they slide to the side',
+    ],
+  },
+  {
+    v: '2.2.25',
+    d: '2026-11-26',
+    en: [
+      'The center card is larger, and Make as proxy sits beside the collection count',
+      'The decklist uses consistent spacing, and the deck search bar appears only on Decklist',
+      'Deck Log and Deck Description open in separate dialogs. Playtest is hidden',
+    ],
+  },
+  {
+    v: '2.2.24',
+    d: '2026-11-26',
+    en: [
+      'The mobile card overlay now opens from Search, Collection, Spoilers, Inspiration, and other card views',
+      'Swipe through cards from the current page, with contextual actions for collection copies, Wants, and decks',
+    ],
+  },
+  {
+    v: '2.2.23',
+    d: '2026-11-26',
+    en: [
+      'Mobile deck card details have larger art and a lighter backdrop. Tap above the card to close',
+      'The next card preview enters while you swipe, and the rules flow directly below the card summary',
+      'Card options include Share and Similar cards. Salt sits next to Trend, and collection counts show spare copies under Not in decks',
+    ],
+  },
+  {
+    v: '2.2.22',
+    d: '2026-11-26',
+    en: [
+      'Mobile deck cards open over the decklist with neighboring cards visible at the sides',
+      'Swipe sideways to browse cards, up for rules and rulings, or down from the top to close',
+      'Deck card quantities, collection counts, price and tags sit together, with printing, proxy and board changes in Card options',
+    ],
+  },
+  {
+    v: '2.2.21',
+    d: '2026-11-26',
+    en: [
+      'Deck Actions uses a warning icon when the deck needs attention',
+      'Remove commanders and partners with the In deck minus button. Command-zone cards use tile sizing in every deck view',
+      'Hover over a card in the desktop List view to see its image',
+      'Deck Stats opens without a search bar, and the deck search bar sits closer to the tabs',
+    ],
+  },
+  {
+    v: '2.2.20',
+    d: '2026-11-26',
+    en: [
+      'Commanders can be selected and removed through the reordered deck selection menu',
+      'Partner and companion options are in the deck’s main add menu',
+      'Command-zone cards match the regular card size in Tiles view, and the deck warning sits closer to the actions icon',
+    ],
+  },
+  {
+    v: '2.2.19',
+    d: '2026-11-26',
+    en: [
+      'Deck colors sit at the bottom right of deck tiles',
+      'The Deck Actions button shows a warning badge and opens the details below the deck name',
+      'Commanders, partners and companions appear side by side in the deck editor',
+    ],
+  },
+  {
+    v: '2.2.18',
+    d: '2026-11-26',
+    en: [
+      'Deck tiles show rules warnings and gold favorite borders, with editing and favorites in the hold menu',
+      'Hold a decklist category to select its cards, then use the selection menu to make proxies',
+      'Open decks show their format and card count under the title, with a dedicated Commander category',
+    ],
+  },
+  {
+    v: '2.2.17',
+    d: '2026-11-25',
+    en: [
+      'Move to… rows expand for rule warnings, and you can confirm a move that breaks deck rules',
+    ],
+  },
+  {
+    v: '2.2.16',
+    d: '2026-11-25',
+    en: [
+      'The floating add button shows how many deck cards are selected and opens their actions',
+      'Account & Sync uses the settings close button style, and collection import drops external scanner links',
+      'Move to… disables deck destinations that cannot legally accept the selected copies',
+    ],
+  },
+  {
+    v: '2.2.15',
+    d: '2026-11-25',
+    en: [
+      'Shared decks offer Tiles, Stacks and Text views, with a close button for card previews',
+      'Create virtual decks that use proxies for every card, or change an existing deck in Deck Actions',
+    ],
+  },
+  {
+    v: '2.2.14',
+    d: '2026-11-25',
+    en: [
+      'Draft lets you remove names from the Played before list',
+      'Account & Sync moves to Settings and linked accounts stop seeing the backup reminder',
+      'Shared decks can be added to your collection, with proxies selected by default',
+    ],
+  },
+  {
+    v: '2.2.13',
+    d: '2026-11-25',
+    en: ['Shared decks load artwork for split and double-faced cards by looking up the front face'],
+  },
+  {
+    v: '2.2.12',
+    d: '2026-11-25',
+    en: [
+      'Save a copy in shared Deck Info downloads the default plain-text decklist immediately',
+      'Shared decks show aligned card art with compact spacing and retry missing images',
+    ],
+  },
+  {
+    v: '2.2.11',
+    d: '2026-11-25',
+    en: [
+      'The main menu uses the same Deckhand logo header as News',
+      'On desktop, Menu and Settings open on the left, and Ask AI Judge, Format Rules and Ban Lists open on the right',
+    ],
+  },
+  {
+    v: '2.2.10',
+    d: '2026-11-25',
+    en: [
+      'Shared deck links open a read-only decklist with card previews, search and an option to save a copy',
+      'The floating button in Wants shows the selected card count and opens bulk actions',
+    ],
+  },
+  {
+    v: '2.2.9',
+    d: '2026-11-25',
+    en: [
+      'Hover over a commander, partner or companion to bring that card to the front on desktop',
+      'Settings categories open in scrollable dialogs',
+    ],
+  },
+  {
+    v: '2.2.8',
+    d: '2026-11-25',
+    en: [
+      'Full deck history shows card thumbnails that open a larger preview',
+      'Companions are shown below commanders and partners in Deck Info',
+      'Desktop deck stacks cap cards at 240 pixels wide, including in decks with only a few categories',
+    ],
+  },
+  {
+    v: '2.2.7',
+    d: '2026-11-25',
+    en: [
+      'Recent Changes in deck Stats show card thumbnails that open a larger preview',
+      'Desktop deck Stats arrange panels in balanced columns, and the Cards box shows a count breakdown beside the deck overview',
+    ],
+  },
+  {
+    v: '2.2.6',
+    d: '2026-11-25',
+    en: [
+      'Move to… identifies the current location, disables it as a destination and confirms before removing a copy from its source deck',
+      'Move owned copies between decks and binders without adding inventory, and follow deck names in Playing card details directly to the card',
+    ],
+  },
+  {
+    v: '2.2.5',
+    d: '2026-11-25',
+    en: [
+      'Desktop card details and Change printing align their Back buttons with the other panels',
+      'Desktop Decks and Collection keep the top scroll feedback within the page gutter',
+      'Life tracker life, poison and commander damage buttons respond to mouse clicks',
+    ],
+  },
+  {
+    v: '2.2.4',
+    d: '2026-11-25',
+    en: [
+      'Trend and Salt sit beside the card title in the desktop details panel',
+      'Deck card details group the proxy checkbox with the deck counter and show a read-only breakdown of owned copies across binders, decks and unfiled cards',
+    ],
+  },
+  {
+    v: '2.2.3',
+    d: '2026-11-25',
+    en: [
+      'Collection card details put Move to… beside Change printing and use the same destination-picker style as Add to…',
+      'Playing card details show which decks contain the owned copies, including commanders and maybeboard cards',
+      'Trade summary and Add card search use centered layouts on desktop and mobile',
+    ],
+  },
+  {
+    v: '2.2.2',
+    d: '2026-11-25',
+    en: [
+      'Settings moves to the top-right of the main menu title bar; tapping the news logo no longer opens app information',
+      'Deck selection and the Cards toolbar lose their collection and maybeboard shortcuts; Wants no longer shows Select all above the cards',
+    ],
+  },
+  {
+    v: '2.2.1',
+    d: '2026-11-25',
+    en: [
+      'Desktop advanced filters, Trade, Collection Value, Deck Actions and Binder Settings open in right-side panels while keeping the source page visible',
+      'Trade also switches from a full-screen page to a side panel when a narrow window is widened, preserving its cards and quantities',
+    ],
+  },
+  {
+    v: '2.2.0',
+    d: '2026-11-25',
+    en: [
+      'Desktop advanced filters, Trade, Collection Value, Deck Actions and Binder Settings open in right-side panels while keeping the source page visible',
+      'Narrow screens keep full-screen tools; Trade updates and graph loading remain available inside their panels',
+    ],
+  },
+  {
+    v: '2.1.39',
+    d: '2026-11-24',
+    en: [
+      'Narrow desktop windows open full-screen card details on right-click, switching to the side panel when widened',
+      'Collection card details include Move to… for transferring copies between binders or adding their exact printing to a deck',
+    ],
+  },
   {
     v: '2.1.38',
     d: '2026-11-24',
@@ -1274,7 +1551,7 @@ function maybeShowChangelog() {
         localStorage.setItem(LS_PREFIX + 'seenVersion', APP_VERSION);
         if (apkCur) localStorage.setItem(LS_PREFIX + 'apkSeen', apkCur);
       } catch (e) {}
-      el.remove();
+      fadeDialog(el);
       noticeNext();
     };
     const done = () => {

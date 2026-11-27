@@ -245,10 +245,35 @@
 }
 
 .dr-chip.recent {
-  padding: 6px 12px;
-  cursor: pointer;
-  color: var(--sub-text);
+  gap: 0;
+  max-width: 100%;
+  padding: 0;
   border-style: dashed;
+}
+
+.dr-chip.recent button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  color: var(--main-text);
+  overflow-wrap: anywhere;
+}
+
+.dr-chip.recent button:first-child {
+  padding-inline-start: 12px;
+}
+
+.dr-chip.recent button:last-child {
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-inline-start: 1px solid var(--field-line);
+  color: var(--main-sub);
+}
+
+.dr-chip.recent button svg {
+  width: 16px;
+  height: 16px;
 }
 
 .dr-recent-h {

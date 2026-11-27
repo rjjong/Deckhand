@@ -55,6 +55,26 @@ html .app-titlebar > .header-menu {
   position: relative !important;
 }
 
+html .app-titlebar > .brand-txt.has-deck-subtitle {
+  padding-bottom: 12px;
+}
+
+html .app-titlebar > .deck-title-subtitle {
+  position: absolute !important;
+  grid-area: 1 / 2 / 2 / 3;
+  inset: auto 0 0;
+  overflow: hidden;
+  color: var(--main-sub);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  font:
+    500 11px/1.25 'Inter',
+    system-ui,
+    sans-serif;
+}
+
 .app-title-text {
   display: block;
   width: 100%;

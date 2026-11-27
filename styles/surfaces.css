@@ -719,7 +719,8 @@ main.card-detail {
   left: 0;
   top: 0;
   z-index: 400;
-  display: none;
+  width: min(240px, calc((100dvh - 24px) * 0.7176));
+  aspect-ratio: 488 / 680;
   pointer-events: none;
   border-radius: 4.75% / 3.5%;
   box-shadow: 0 10px 36px rgba(0, 0, 0, 0.7);

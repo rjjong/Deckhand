@@ -6,7 +6,7 @@ function openTradeAdd(side) {
   pushOverlay('tradeAdd', () => {
     closeNameSuggest();
     document.getElementById('tradeAddOverlay')?.remove();
-    if (state.screen === 'trade') render();
+    if (tradeViewOpen()) renderTradeView();
   });
   let el = document.getElementById('tradeAddOverlay');
   if (!el) {
@@ -18,7 +18,7 @@ function openTradeAdd(side) {
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
     ${overlayCapHtml(side === 'a' ? trS('Mine to receive') : trS('Yours to receive'))}
     <main style="display:flex;flex-direction:column-reverse;">
-      <div class="searchbar" style="margin:8px 0 0;">
+      <div class="searchbar trade-add-search">
         <input
           id="taName"
           enterkeyhint="search"

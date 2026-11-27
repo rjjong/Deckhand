@@ -10,18 +10,19 @@ function playingDeckCards(deck) {
   return deckLeaders(deck).concat(deck.cards || [], deck.maybeboard || []);
 }
 
-function playingDeckDemand(extraDeck) {
+function playingDeckDemand(extraDeck, nameKey) {
   const decks = (state.decksIndex || []).slice();
   if (extraDeck && !decks.some((deck) => deck.id === extraDeck.id)) decks.push(extraDeck);
   const demand = new Map();
   for (const deck of decks) {
     for (const card of playingDeckCards(deck)) {
-      if (!card?.name || isCollectionBasicLand(card)) continue;
+      if (!card?.name) continue;
       const key = playingNameKey(card.name);
+      if ((nameKey != null && key !== nameKey) || isCollectionBasicLand(card)) continue;
       if (!demand.has(key))
         demand.set(key, { name: card.name, card, physical: [], proxies: [], decks: new Set() });
       const entry = demand.get(key);
-      (card.proxy ? entry.proxies : entry.physical).push({ card, deck });
+      (deck.virtual || card.proxy ? entry.proxies : entry.physical).push({ card, deck });
       entry.decks.add(deck.name || 'Untitled deck');
     }
   }
@@ -40,9 +41,33 @@ function playingOwnedCounts() {
 function playingDeckCopy(card, proxy = !!card.proxy) {
   const copy = { ...card, proxy };
   delete copy._playingOwned;
+  delete copy._playingMovedCondition;
   delete copy._playingMissing;
   delete copy._wantsDismissed;
   return copy;
+}
+
+function releaseDeckCopyAsProxy(card) {
+  if (!card.proxy || card._playingMissing) delete card._wantsDismissed;
+  const changed =
+    card.proxy !== true ||
+    '_playingOwned' in card ||
+    '_playingMovedCondition' in card ||
+    '_playingMissing' in card;
+  card.proxy = true;
+  delete card._playingOwned;
+  delete card._playingMovedCondition;
+  delete card._playingMissing;
+  return changed;
+}
+
+function setDeckVirtual(deck, virtual) {
+  deck.virtual = virtual;
+  if (virtual) {
+    for (const card of playingDeckCards(deck)) releaseDeckCopyAsProxy(card);
+  }
+  state._colDirty = true;
+  scheduleSave(deck);
 }
 
 // Never invent inventory when an old deck, a restore or a collection change
@@ -54,8 +79,12 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
   const changed = new Set();
   const decks = (state.decksIndex || []).slice();
   if (extraDeck && !decks.some((deck) => deck.id === extraDeck.id)) decks.push(extraDeck);
-  for (const deck of decks)
-    for (const card of playingDeckCards(deck))
+  for (const deck of decks) {
+    for (const card of playingDeckCards(deck)) {
+      if (deck.virtual) {
+        if (releaseDeckCopyAsProxy(card)) changed.add(deck);
+        continue;
+      }
       if (
         isCollectionBasicLand(card) &&
         (card.proxy || card._playingMissing || card._playingOwned || card._wantsDismissed)
@@ -66,13 +95,15 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
         delete card._wantsDismissed;
         changed.add(deck);
       }
+    }
+  }
   const owned = playingOwnedCounts();
   for (const [key, entry] of playingDeckDemand(extraDeck)) {
     let remaining = owned.get(key) || 0;
     const eligible = entry.physical
       .slice()
       .sort((a, b) => Number(b.card.proxy === false) - Number(a.card.proxy === false))
-      .concat(entry.proxies.filter(({ card }) => card._playingMissing));
+      .concat(entry.proxies.filter(({ card, deck }) => !deck.virtual && card._playingMissing));
     for (const { card, deck } of eligible) {
       const proxy = remaining <= 0;
       if (!proxy) remaining--;
@@ -109,6 +140,60 @@ function playingStackMatches(item, card) {
   );
 }
 
+function* allocatePlayingCopies(owned, physical) {
+  const remaining = new Map(owned.map((item) => [item, Number(item.qty ?? 1)]));
+  // Explicit physical additions take priority over legacy deck slots.
+  const slots = physical
+    .slice()
+    .sort((a, b) => Number(b.card.proxy === false) - Number(a.card.proxy === false));
+  const reserve = (item) => remaining.set(item, remaining.get(item) - 1);
+  const transferred = new Map();
+  // Reserve transferred copies before legacy assignments can claim the newly
+  // unfiled stack. The condition distinguishes otherwise identical printings.
+  for (const slot of slots) {
+    const condition = slot.card._playingMovedCondition;
+    if (!condition) continue;
+    const item = owned.find(
+      (candidate) =>
+        !candidate.binder &&
+        remaining.get(candidate) > 0 &&
+        (candidate.cond || 'NM') === condition &&
+        playingStackMatches(candidate, slot.card),
+    );
+    if (!item) continue;
+    transferred.set(slot, item);
+    reserve(item);
+  }
+  for (const slot of slots) {
+    const { card, deck } = slot;
+    let item = transferred.get(slot);
+    if (!item) {
+      const available = owned.filter((candidate) => remaining.get(candidate) > 0);
+      item = available.find((candidate) => playingStackMatches(candidate, card)) || available[0];
+      if (!item) continue;
+      reserve(item);
+    }
+    yield { item, deck, card };
+  }
+}
+
+// Per-stack deck assignments use the same rules as the Playing folder.
+function playingStackDecks(item) {
+  const key = playingNameKey(item.name);
+  const owned = collectionTrackedItems().filter(
+    (candidate) => playingNameKey(candidate.name) === key,
+  );
+  const physical = playingDeckDemand(undefined, key).get(key)?.physical || [];
+  const decks = new Map();
+  for (const assignment of allocatePlayingCopies(owned, physical)) {
+    if (assignment.item !== item) continue;
+    const { deck, card } = assignment;
+    if (!decks.has(deck.id)) decks.set(deck.id, { deck, cards: [] });
+    decks.get(deck.id).cards.push(card);
+  }
+  return decks;
+}
+
 function computePlaying() {
   const allocated = new Map();
   const byName = new Map();
@@ -117,19 +202,8 @@ function computePlaying() {
     if (!byName.has(key)) byName.set(key, []);
     byName.get(key).push(item);
   }
-  const remaining = new Map(
-    state.collection.items.map((item) => [item, Math.max(0, Number(item.qty ?? 1) || 0)]),
-  );
   for (const [key, entry] of playingDeckDemand()) {
-    const owned = byName.get(key) || [];
-    // Explicit physical additions take priority over legacy deck slots whose
-    // ownership was never recorded, keeping newly assigned copies in their deck.
-    entry.physical.sort((a, b) => Number(b.card.proxy === false) - Number(a.card.proxy === false));
-    for (const { card, deck } of entry.physical) {
-      const available = owned.filter((item) => remaining.get(item) > 0);
-      const item = available.find((item) => playingStackMatches(item, card)) || available[0];
-      if (!item) continue;
-      remaining.set(item, remaining.get(item) - 1);
+    for (const { item, deck } of allocatePlayingCopies(byName.get(key) || [], entry.physical)) {
       if (!allocated.has(item))
         allocated.set(item, { ...item, qty: 0, decks: [], _collectionItem: item });
       const row = allocated.get(item);
@@ -139,6 +213,23 @@ function computePlaying() {
     }
   }
   return Array.from(allocated.values());
+}
+
+function playingCardBreakdown(card, currentDeck) {
+  const key = playingNameKey(card.name);
+  const items = collectionTrackedItems().filter((item) => playingNameKey(item.name) === key);
+  const counts = { total: 0, binders: 0, unfiled: 0, currentDeck: 0, otherDecks: 0 };
+  for (const item of items) {
+    const quantity = Math.max(0, Number(item.qty ?? 1) || 0);
+    counts.total += quantity;
+    counts[item.binder ? 'binders' : 'unfiled'] += quantity;
+  }
+  const physical = playingDeckDemand(currentDeck, key).get(key)?.physical || [];
+  for (const { item, deck } of allocatePlayingCopies(items, physical)) {
+    counts[item.binder ? 'binders' : 'unfiled']--;
+    counts[deck.id === currentDeck.id ? 'currentDeck' : 'otherDecks']++;
+  }
+  return counts;
 }
 
 // Unsorted contains unfiled spare copies, excluding the visible Wants list.
@@ -186,12 +277,134 @@ function collectionMoveCopies(item, quantity, binder) {
   }
 }
 
+function collectionMoveSources(item, playingOnly) {
+  const sources = Array.from(playingStackDecks(item).values(), ({ deck, cards }) => ({
+    type: 'deck',
+    id: deck.id,
+    name: deck.name || 'Untitled deck',
+    deck,
+    cards,
+    quantity: cards.length,
+  }));
+  const spare =
+    Math.floor(Number(item.qty ?? 1)) - sources.reduce((sum, source) => sum + source.quantity, 0);
+  if ((!playingOnly || !sources.length) && spare > 0) {
+    const id = item.binder || '';
+    sources.unshift({
+      type: 'binder',
+      id,
+      name: id ? brBinderName(id) : 'Unsorted',
+      quantity: spare,
+    });
+  }
+  return sources;
+}
+
+function playingDeckSlot(deck, card) {
+  if (deck.admiral === card) return { loc: 'admiral', index: -1 };
+  if (deck.partner === card) return { loc: 'partner', index: -1 };
+  const index = deck.cards.indexOf(card);
+  if (index >= 0) return { loc: 'main', index };
+  const maybeIndex = (deck.maybeboard || []).indexOf(card);
+  return maybeIndex < 0 ? null : { loc: 'maybe', index: maybeIndex };
+}
+
+function removePlayingDeckCopy(deck, card, { loc, index } = playingDeckSlot(deck, card)) {
+  if (loc === 'admiral' || loc === 'partner') {
+    deck[loc] = null;
+    state.inspireCache = {};
+  } else (loc === 'maybe' ? deck.maybeboard : deck.cards).splice(index, 1);
+  const type = loc === 'admiral' ? 'admiralOff' : loc === 'maybe' ? 'removeMaybe' : 'remove';
+  logDeckChange(deck, { type, name: card.name, card });
+}
+
+function planCollectionDeckMove(deck, card, item, source, quantity) {
+  if (!deck) return { error: 'This deck is no longer available.' };
+  if (deck.virtual) return { error: 'Virtual decks only accept proxies.' };
+  const format = deckFormat(deck);
+  const maximum = deckSpec(deck).max;
+  let warning = '';
+  let unverified = false;
+  if (deck.cards.length + deckLeaders(deck).length + quantity > maximum)
+    warning = `This move would exceed the ${maximum}-card limit.`;
+  const preview = { ...deck, cards: deck.cards.slice() };
+  const printing = colSlimCard(item);
+  const copies = [];
+  for (let i = 0; i < quantity; i++) {
+    const slot = source.cards?.[i];
+    const copy = playingDeckCopy(
+      {
+        ...slot,
+        ...card,
+        ...printing,
+        type_line: card.type_line || slot?.type_line || item.type_line,
+        color_identity: card.color_identity ?? slot?.color_identity ?? item.colors,
+        legalities: {
+          commander: item.legal_cmd,
+          standard: item.legal_std,
+          ...slot?.legalities,
+          ...card.legalities,
+        },
+        pin: 1,
+      },
+      false,
+    );
+    if (!warning) {
+      const reason =
+        !deck.admiral && !deckIsConstructed(deck)
+          ? 'This deck has no commander.'
+          : deckAddError(preview, copy);
+      if (reason) {
+        warning =
+          i > 0 && atCopyLimit(preview, copy)
+            ? `This move would exceed the ${copyLimit(copy, deck)}-copy limit.`
+            : reason;
+      } else {
+        const verdict = fmtVerdict(copy, format);
+        unverified =
+          verdict === 'unknown' ||
+          (format === 'commander' && verdict !== 'preview' && !knownCardLegality(copy, format)) ||
+          (!deckIsConstructed(deck) && !Array.isArray(copy.color_identity));
+        if (unverified) warning = `Could not verify this card’s legality in ${fmtLabelOf(format)}.`;
+      }
+    }
+    copy._playingMovedCondition = item.cond || 'NM';
+    copies.push(copy);
+    preview.cards.push(copy);
+  }
+  return { copies, warning, unverified };
+}
+
+// Deck additions here use existing stock. Confirm the current warning before any mutation.
+function transferCollectionCopies(card, item, source, destination, quantity, acceptedWarning) {
+  const deck = destination.type === 'deck' ? getDeck(destination.id) : null;
+  const plan =
+    destination.type === 'deck' ? planCollectionDeckMove(deck, card, item, source, quantity) : null;
+  if (plan?.error) return { error: plan.error };
+  if (plan?.warning && plan.warning !== acceptedWarning) return { warning: plan.warning };
+  const slots = source.cards?.slice(0, quantity) || [];
+  for (const slot of slots) removePlayingDeckCopy(source.deck, slot);
+  if (source.deck) reconcilePartner(source.deck);
+  const survivor = collectionMoveCopies(item, quantity, deck ? null : destination.id);
+  if (deck) {
+    deck.cards.push(...plan.copies);
+    for (const copy of plan.copies)
+      logDeckChange(deck, { type: 'add', name: copy.name, card: copy });
+  }
+  if (source.deck) scheduleSave(source.deck);
+  if (deck) scheduleSave(deck);
+  saveCollection();
+  state._colDirty = true;
+  return { survivor };
+}
+
 // Only new additions can create owned copies; opening/syncing old decks cannot.
 function ensurePlayingOwnership(deck, cards, { cond = 'NM' } = {}) {
   const demand = playingDeckDemand(deck);
   const owned = playingOwnedCounts();
   let changed = false;
   for (const card of cards) {
+    if (deck.virtual) releaseDeckCopyAsProxy(card);
     if (isCollectionBasicLand(card)) continue;
     delete card._playingMissing;
     delete card._wantsDismissed;
@@ -233,6 +446,7 @@ function ensurePlayingOwnership(deck, cards, { cond = 'NM' } = {}) {
 }
 
 function setPlayingProxy(deck, card, proxy, ownershipOptions) {
+  if (deck.virtual) return;
   if (!!card.proxy === proxy && !card._playingMissing) return;
   delete card._playingMissing;
   delete card._wantsDismissed;
@@ -259,8 +473,13 @@ function setPlayingProxy(deck, card, proxy, ownershipOptions) {
   scheduleSave(deck);
 }
 
-function playingProxyOptionHtml(id, checked = false, label = 'Use proxies · Add to Wants') {
-  return `<label class="playing-proxy-option" for="${id}"><input type="checkbox" id="${id}"${checked ? ' checked' : ''}><span>${label}</span></label>`;
+function playingProxyOptionHtml(
+  id,
+  checked = false,
+  label = 'Use proxies · Add to Wants',
+  locked = false,
+) {
+  return `<label class="playing-proxy-option" for="${id}"><input type="checkbox" id="${id}"${checked || locked ? ' checked' : ''}${locked ? ' disabled' : ''}><span>${locked ? 'Virtual deck · Proxies only' : label}</span></label>`;
 }
 
 function playingWantsRequired(name) {
@@ -282,7 +501,7 @@ function fulfillPlayingProxy(name, quantity = 1) {
     (playingOwnedCounts().get(playingNameKey(name)) || 0) - entry.physical.length,
   );
   const proxies = entry.proxies
-    .slice()
+    .filter(({ deck }) => !deck.virtual)
     .sort((a, b) => Number(!!a.card._wantsDismissed) - Number(!!b.card._wantsDismissed));
   for (const { card, deck } of proxies) {
     if (quantity <= 0 || available <= 0) break;

@@ -483,8 +483,8 @@ test('tapping collection stats paints loading frames without reprocessing the un
     await expect.poll(() => page.evaluate(() => collectionPaintFrames.length)).toBe(2);
     const headerHeight = await page.evaluate(() => savedHeaderHeight);
     expect(await page.evaluate(() => collectionPaintFrames)).toEqual([
-      { loading: true, graphBusy: 'true', background: 'hidden', headerHeight },
-      { loading: true, graphBusy: 'true', background: 'hidden', headerHeight },
+      { loading: true, graphBusy: 'true', background: info.project.name==='desktop'?'visible':'hidden', headerHeight },
+      { loading: true, graphBusy: 'true', background: info.project.name==='desktop'?'visible':'hidden', headerHeight },
     ]);
     await expect(page.locator('.collection-stats-summary strong')).toHaveText(['€2000.00', '1000']);
     expect(await page.evaluate(() => backgroundEnhancements)).toBe(0);
@@ -503,7 +503,8 @@ test('tapping collection stats paints loading frames without reprocessing the un
     await expect(page.locator('#colSearchQ')).toHaveValue('Keep this input');
     await activate(page.locator('#collectionStatsBtn'));
     await expect(page.locator('#phOverlay')).toBeVisible();
-    await page.locator('#phOverlay [data-ovnav="page:decks"]').click();
+    if(info.project.name==='desktop') await page.locator('.app > .app-navigation').getByRole('button',{name:'Decks',exact:true}).click();
+    else await page.locator('#phOverlay [data-ovnav="page:decks"]').click();
     await expect(page.locator('.decks-page')).toBeVisible();
     await expect(page.locator('#root')).not.toHaveAttribute('data-render-suspended');
   } finally {
@@ -603,8 +604,11 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
     .poll(() => page.locator('#binderRulesSheet').evaluate((el) => getComputedStyle(el).transform))
     .toBe('none');
   const rect = await editor.boundingBox();
-  expect(rect).toEqual({ x: 0, y: 0, ...page.viewportSize() });
-  expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(true);
+  if(info.project.name==='desktop'){
+    expect(rect.x+rect.width).toBe(page.viewportSize().width);
+    expect(rect.width).toBe(459);
+  } else expect(rect).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(info.project.name!=='desktop');
   const head = editor.locator('.app-titlebar'),
     footer = editor.locator('footer');
   const fixed = { head: await head.boundingBox(), footer: await footer.boundingBox() };

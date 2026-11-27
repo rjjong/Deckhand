@@ -38,6 +38,7 @@ test.beforeEach(async ({ page }) => {
             edge: node.dataset.edge,
             top: rect.top,
             bottom: rect.bottom,
+            depth: rect.height,
             animation: getComputedStyle(node, '::before').animationName,
           });
         }
@@ -83,7 +84,7 @@ test('news scrolls with the page and the logo leaves while title and tabs stay f
 
 test('scroll boundary feedback stays in the viewport and never moves title or tabs', async ({
   page,
-}) => {
+}, info) => {
   const viewport = page.locator('.home-page .tab-viewport');
   const bounds = await viewport.boundingBox();
   const header = await page.locator('.app-header').boundingBox();
@@ -102,6 +103,7 @@ test('scroll boundary feedback stays in the viewport and never moves title or ta
     expect(event.top).toBeGreaterThanOrEqual(bounds.y);
     expect(event.bottom).toBeLessThanOrEqual(bounds.y + bounds.height);
     expect(event.animation).toBe('scroll-boundary-pulse');
+    expect(event.depth).toBe(event.edge === 'top' && info.project.name === 'desktop' ? 6 : 28);
   }
   expect(await page.locator('.app-header').boundingBox()).toEqual(header);
   expect(await page.locator('.app-navigation').boundingBox()).toEqual(nav);

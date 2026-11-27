@@ -12,7 +12,7 @@ function ownedPrintingOf(name) {
 
 async function useOwnedPrinting(d, arr, c) {
   try {
-    if (!c || c.proxy || c.pin || c._foilPick) return;
+    if (!c || d.virtual || c.proxy || c.pin || c._foilPick) return;
     const it = ownedPrintingOf(c.name);
     if (!it) return;
     if (
@@ -25,7 +25,7 @@ async function useOwnedPrinting(d, arr, c) {
     const full = await r.json();
     if (!full || full.name !== c.name) return;
     const i = arr.indexOf(c);
-    if (i < 0) return; // moved or removed meanwhile
+    if (i < 0 || d.virtual || c.proxy) return; // moved, removed or made a proxy meanwhile
     if (it.foil && !items_hasNonFoil(c.name)) full._foilPick = true;
     full.proxy = !!c.proxy;
     if (c._playingOwned) full._playingOwned = c._playingOwned;
@@ -43,34 +43,26 @@ function items_hasNonFoil(name) {
   return collectionTrackedItems().some((it) => it && it.name === name && !it.foil);
 }
 
-function addCardToDeckValidated(d, c, refreshFn) {
-  {
-    const why = deckBlockReason(c, d);
-    if (why) {
-      toast(`${c.name}: ${why.toLowerCase()}.`);
-      return false;
-    }
-  }
-  if (!d.admiral && !deckIsConstructed(d)) {
-    toast(`Appoint an Commander for ${d.name} first.`);
-    return false;
-  }
-  if (deckLeaders(d).some((L) => L.name === c.name) && !allowsDuplicates(c)) {
-    toast(`${c.name} is already in command of this deck.`);
-    return false;
-  }
-  if (!colorIdentityOkDeck(c, d)) {
-    toast(`${c.name} is off-color for your leader${d.partner ? 's' : ''}.`);
-    return false;
-  }
+function deckAddError(d, c) {
+  const why = deckBlockReason(c, d);
+  if (why) return `${c.name}: ${why.toLowerCase()}.`;
+  if (!d.admiral && !deckIsConstructed(d)) return `Appoint a commander for ${d.name} first.`;
+  if (deckLeaders(d).some((leader) => leader.name === c.name) && !allowsDuplicates(c))
+    return `${c.name} is already in command of this deck.`;
+  if (!colorIdentityOkDeck(c, d))
+    return `${c.name} is off-color for your leader${d.partner ? 's' : ''}.`;
   if (atCopyLimit(d, c)) {
-    toast(
-      deckIsConstructed(d)
-        ? copyLimit(c, d) === 1
-          ? `${c.name} is restricted — one copy only.`
-          : `${d.name} already runs four ${c.name}.`
-        : `${c.name} is already in ${d.name}.`,
-    );
+    if (!deckIsConstructed(d)) return `${c.name} is already in ${d.name}.`;
+    if (copyLimit(c, d) === 1) return `${c.name} is restricted — one copy only.`;
+    return `${d.name} already runs four ${c.name}.`;
+  }
+  return '';
+}
+
+function addCardToDeckValidated(d, c, refreshFn) {
+  const error = deckAddError(d, c);
+  if (error) {
+    toast(error);
     return false;
   }
   const copy = playingDeckCopy(c);
@@ -168,7 +160,7 @@ function deckPickRowsHtml() {
   // Each row carries the mana symbols of its leader's color identity, the
   // same pips the deck tiles wear; a deck without a leader shows none.
   const row = (d) => `<button class="dp-row" data-deck="${d.id}">
-        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.admiral ? escapeHtml(d.admiral.name) : deckIsConstructed(d) ? fmtLabelOf(deckFormat(d)) : 'No ' + fmtName(d) + ' yet'} · ${d.cards.length + deckLeaders(d).length} cards</div></div>
+        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.admiral ? escapeHtml(d.admiral.name) : deckIsConstructed(d) ? fmtLabelOf(deckFormat(d)) : 'No ' + fmtName(d) + ' yet'} · ${d.cards.length + deckLeaders(d).length} cards${d.virtual ? ' · Proxies only' : ''}</div></div>
         ${dpPipsHtml(d)}
       </button>`;
   // Most recently edited first, freshly sorted at open time — the load-time
@@ -231,7 +223,7 @@ function openFolderPickPopup(d, onPick) {
 }
 
 function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
-  closeDeckPickPopup();
+  document.getElementById('deckPickScrim')?.remove();
   const nm = pairWith ? `${card.name} & ${pairWith.name}` : card.name;
   const act = (d) => {
     const proxy = !!el.querySelector('#dpProxy')?.checked;
@@ -422,5 +414,5 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
 }
 
 function closeDeckPickPopup() {
-  document.getElementById('deckPickScrim')?.remove();
+  fadeDialog(document.getElementById('deckPickScrim'));
 }

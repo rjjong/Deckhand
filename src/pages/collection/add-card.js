@@ -23,14 +23,14 @@ function openAddManyToCollection(cards, onDone) {
     return;
   }
   const n = cards.length;
-  pushOverlay('addColl', () => document.getElementById('addCollOverlay')?.remove());
-  let el = document.getElementById('addCollOverlay');
+  let el = reusableDialog('addCollOverlay');
   if (!el) {
     el = document.createElement('div');
     el.className = 'overlay card-transfer-backdrop';
     el.id = 'addCollOverlay';
   }
   document.body.appendChild(el);
+  pushOverlay('addColl', () => fadeDialog(el));
   el.innerHTML = cardTransferDialogHtml(
     'Add to collection',
     `${n} cards`,
@@ -204,7 +204,7 @@ function openMultiDeckChooser(cards, onDone) {
         state.decksIndex
           .map(
             (d) => `<button class="dp-row" data-deck="${d.id}">
-        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.cards.length} cards${d.admiral ? ` \u00B7 ${escapeHtml(d.admiral.name)}` : ''}</div></div>
+        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.cards.length} cards${d.admiral ? ` \u00B7 ${escapeHtml(d.admiral.name)}` : ''}${d.virtual ? ' · Proxies only' : ''}</div></div>
         ${dpPipsHtml(d)}
       </button>`,
           )
@@ -213,7 +213,7 @@ function openMultiDeckChooser(cards, onDone) {
     </div>
     <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;
-  const close = () => el.remove();
+  const close = () => fadeDialog(el);
   document.getElementById('dpCancel').addEventListener('click', close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
@@ -231,22 +231,6 @@ function openMultiDeckChooser(cards, onDone) {
 }
 
 /* ---- clearing a multi-select (back press, ✕, after an action) ---- */
-function dlSelCards(d) {
-  return Array.from(state._dlSel || [])
-    .map((k) => {
-      const [loc, i] = k.split(':');
-      return loc === 'maybe' ? (d.maybeboard || [])[+i] : d.cards[+i];
-    })
-    .filter(Boolean);
-}
-
-function dlSelClear() {
-  state._dlSel = null;
-  document.querySelectorAll('.vg-card.dl-msel').forEach((t) => t.classList.remove('dl-msel'));
-  const dd = getDeck(state.activeDeckId);
-  if (dd) updateDeckMeter(dd);
-}
-
 function colSelClear() {
   state.colSel = null;
   document.querySelectorAll('.col-tile.csel').forEach((t) => t.classList.remove('csel'));
@@ -441,14 +425,14 @@ async function openAddToCollection(card) {
     toast('Basic lands are excluded from Collection and Wants.');
     return;
   }
-  pushOverlay('addColl', () => document.getElementById('addCollOverlay')?.remove());
-  let el = document.getElementById('addCollOverlay');
+  let el = reusableDialog('addCollOverlay');
   if (!el) {
     el = document.createElement('div');
     el.className = 'overlay card-transfer-backdrop';
     el.id = 'addCollOverlay';
   }
   document.body.appendChild(el);
+  pushOverlay('addColl', () => fadeDialog(el));
   el.innerHTML = cardTransferDialogHtml(
     'Add to collection',
     card.name,

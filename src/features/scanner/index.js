@@ -82,7 +82,7 @@ function openCardScanner({ mode = 'collection', binder = null, deckId = null } =
 }
 
 function openScannerReview(result, card, trigger, options = {}) {
-  if (document.getElementById('cardScannerOverlay')) return;
+  if (reusableDialog('cardScannerOverlay')) return;
   const el = document.createElement('div');
   el.id = 'cardScannerOverlay';
   el.className = 'overlay';
@@ -90,6 +90,7 @@ function openScannerReview(result, card, trigger, options = {}) {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Review scanned card');
   const deckMode = options.mode === 'deck';
+  const virtual = deckMode && !!getDeck(options.deckId)?.virtual;
   const debugging = options.debugging ?? state.scannerShowFramerate;
   const referenceUrl =
     card.image_uris?.normal || card.image_uris?.small || cardImageMed(card) || cardImage(card);
@@ -105,7 +106,7 @@ function openScannerReview(result, card, trigger, options = {}) {
           <p>${escapeHtml(card.set_name || card.set?.toUpperCase() || '')}${card.collector_number ? ' · #' + escapeHtml(card.collector_number) : ''}</p>${debugging && Number.isFinite(result.score) ? `<small class="scanner-review-score">${scannerMatchScoreText(result.score)}</small>` : ''}
         </div>
       </section>
-      <section class="scanner-collection" aria-label="${deckMode ? 'Deck card details' : 'Collection details'}">${collectionAddFieldsHtml(card, { binder: options.binder, deck: deckMode })}</section>
+      <section class="scanner-collection" aria-label="${deckMode ? 'Deck card details' : 'Collection details'}">${collectionAddFieldsHtml(card, { binder: options.binder, deck: deckMode, virtual })}</section>
       <div class="scanner-credits"><span class="scanner-badge">Experimental</span>
         <p>Photos stay on your device. Recognition needs a connection. Powered by <a href="https://github.com/HanClinto/CollectorVision" target="_blank" rel="noopener">CollectorVision</a> · <a href="${SCANNER_ASSET_BASE}/NOTICE.txt" target="_blank" rel="noopener">Licenses &amp; source</a></p>
       </div>
@@ -116,8 +117,7 @@ function openScannerReview(result, card, trigger, options = {}) {
   if (camera) camera.inert = true;
   document.body.appendChild(el);
   pushOverlay('scanner-review', () => {
-    for (const image of el.querySelectorAll('.scanner-result img')) image.removeAttribute('src');
-    el.remove();
+    fadeDialog(el);
     if (camera?.isConnected) {
       camera.inert = false;
       const target = trigger?.isConnected

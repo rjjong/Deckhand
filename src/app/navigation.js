@@ -212,6 +212,7 @@ document.addEventListener(
   'pointerdown',
   (e) => {
     if (state.screen !== 'decklist' || !state.dlSearchOpen || state.dlPanel !== 'dsearch') return;
+    if (cardPanelEnabled()) return;
     const t = e.target;
     if (!t || !t.closest) return;
     if (
@@ -564,6 +565,7 @@ function renderInner() {
     console.error('page wiring failed', state.screen, e);
   }
   wireNav(); // the header (nav, home, mode long-press) must survive any page's failure
+  if (document.getElementById('desktopTradePanel')) renderTradeView();
   renderModal();
   renderPreview();
   renderLifeOverlay();
@@ -758,12 +760,8 @@ function navHtml() {
     const _it = inspirationCapTitle();
     if (_it) title = _it;
   }
-  if (state.screen === 'decklist') {
-    const d = getDeck(state.activeDeckId);
-    if (d) {
-      title = d.name || 'Untitled deck';
-    }
-  }
+  const deck = state.screen === 'decklist' ? getDeck(state.activeDeckId) : null;
+  if (deck) title = deck.name || 'Untitled deck';
   if (state.screen === 'collection' && state.colFilter && state.colFilter.binder) {
     // Inside a binder the page word IS the binder: its name in the top-left,
     // prefixed with a chevron that (like the hardware back button) returns
@@ -796,7 +794,7 @@ function navHtml() {
         </button>
         <button
           type="button"
-          class="brand-txt two-line"
+          class="brand-txt two-line${deck ? ' has-deck-subtitle' : ''}"
           id="brandTitle"
           data-app-home
           aria-label="Go to home"
@@ -804,12 +802,14 @@ function navHtml() {
         >
           <span id="brandTitleInner">${capInner}</span>
         </button>
+        ${deck ? `<span id="deckTitleSubtitle" class="deck-title-subtitle">${escapeHtml(deckTitleSubtitle(deck))}</span>` : ''}
         <div class="cap-tools">
           ${netChipHtml()}
+          ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
           ${state.screen === 'search' ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
           ${state.screen === 'spoilers' ? `<button type="button" id="spAdvToggle" class="header-filter" aria-label="Advanced spoiler filters" title="${trS('Advanced filters')}" aria-haspopup="dialog" aria-expanded="${state.spAdvOpen}">${ICONS.filter}</button>` : ''}
           ${state.screen === 'draft' && state.draft?.phase !== 'setup' ? `<button type="button" id="draftResetBtn" class="header-filter" aria-label="${'Reset draft'}" title="${'Reset draft'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"/></svg></button>` : ''}
-          ${state.screen === 'decklist' && getDeck(state.activeDeckId) ? `<button type="button" class="header-filter" id="menuBtn" aria-label="Deck actions" title="Deck actions" aria-haspopup="dialog" aria-expanded="${!!state.menuOpen}">${ICONS.dots}</button>` : ''}
+          ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}
           ${state._capNote ? `<span class="cap-note${state.screen === 'collection' || state.screen === 'decklist' ? ' cap-tap' : ''}" id="capNoteBtn"${state.screen === 'decklist' ? ' role="button"' : ''}>${state._capNote}</span>` : ''}
@@ -879,7 +879,8 @@ function fitBrandTitle() {
   };
   // Break where the browser breaks: ordinary spaces, never a no-break one.
   const words = text.split(/[^\S\u00a0]+/).filter(Boolean);
-  let size = 18;
+  const withSubtitle = box.classList.contains('has-deck-subtitle');
+  let size = withSubtitle && measure(text, 18) > avail ? 14 : 18;
   for (; size >= 8.5; size -= 0.5) {
     if (words.some((w0) => measure(w0, size) > avail)) continue; // a word can never break
     if (maxLines === 1) {
@@ -901,7 +902,7 @@ function fitBrandTitle() {
   // A one- or two-word title on a phone can never truly need single digits
   // — if the measurer says so, it was measuring the wrong font or a
   // half-laid-out box. Floor it.
-  if (words.length <= 2 && text.length <= 16) size = Math.max(size, 15);
+  if (!withSubtitle && words.length <= 2 && text.length <= 16) size = Math.max(size, 15);
   box.style.fontSize = size + 'px';
   state._brandSize = size + 'px';
 }
@@ -911,7 +912,10 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitB
 window.addEventListener('resize', fitBrandTitle);
 
 document.addEventListener('click', (e) => {
-  if (e.target.closest?.('[data-app-menu]')) {
+  const menuButton = e.target.closest?.('[data-app-menu]');
+  if (menuButton) {
+    if (cardPanelEnabled() && menuButton.closest('.overlay:not(.desktop-tool-panel)'))
+      dismissAllOverlays();
     switchPage('menu', true);
     return;
   }
@@ -1004,39 +1008,6 @@ function banListsBodyHtml() {
         `<div class="settings-row" data-banfmt="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><div class="l1 sub-fold">${labels[id]}${foldIcoHtml(false)}</div><div class="l2" data-banbox="${id}" hidden></div></div></div>`,
     )
     .join('');
-}
-
-function wirePreferenceCards() {
-  const tools = document.querySelector('.menu-tools');
-  for (const group of tools.querySelectorAll(':scope > .settings-section')) {
-    const card = group.querySelector(':scope > .hub-card');
-    if (card) group.prepend(card);
-  }
-  const syncCards = () => {
-    for (const group of tools.querySelectorAll(':scope > .settings-section')) {
-      const card = group.querySelector(':scope > .hub-card');
-      const body = group.querySelector(':scope > .xt-body, :scope > .menu-tool-body');
-      if (card && body) {
-        card.setAttribute('aria-controls', body.id);
-        card.setAttribute('aria-expanded', String(!body.hidden));
-      }
-    }
-  };
-  syncCards();
-  new MutationObserver(syncCards).observe(tools, {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['hidden'],
-  });
-  document
-    .getElementById('startupRow')
-    ?.addEventListener('click', () =>
-      foldToggle(
-        document.getElementById('startupBody'),
-        null,
-        document.getElementById('startupRow'),
-      ),
-    );
 }
 
 function wireNeedDeck() {

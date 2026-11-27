@@ -4,7 +4,7 @@ function cardPanelEnabled() {
 }
 
 function cancelPrintingForCard(openCard) {
-  const printing = document.querySelector('#printOverlay.card-printing-panel');
+  const printing = document.querySelector('#printOverlay.card-printing-panel:not(.dialog-leaving)');
   if (!printing) return false;
   printing._cancelPrintingThen?.(openCard);
   return true;
@@ -25,7 +25,7 @@ function applyCardPanel(el, context) {
     el.setAttribute('role', 'complementary');
     el.setAttribute('aria-label', context.kind === 'deck' ? 'Deck card details' : 'Card details');
     if (!el._cardPanelHost?.isConnected) {
-      const overlays = [...document.querySelectorAll('body > .overlay:not(.swipe-leaving)')];
+      const overlays = [...document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')];
       const source = overlays.at(-1);
       el._cardPanelHost =
         source && source !== el && !source.matches('[id^="cardSheetOverlay"], #printOverlay')
@@ -56,23 +56,22 @@ function renderCardPanelContext(el, scrollTop) {
 }
 
 function syncCardPanelLayout() {
-  let sheet = document.getElementById('cardSheetOverlay');
+  let sheet = activeDialog('cardSheetOverlay');
   // Nested discovery pages temporarily park the earlier card. Restore its
   // controls and handlers when Back returns to that card, without a new entry.
-  if (
-    !sheet &&
-    cardPanelEnabled() &&
-    ['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id)
-  ) {
+  if (!sheet && ['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id)) {
     sheet = [...document.querySelectorAll('body > [id^="cardSheetOverlay_bg"]')].at(-1);
     if (sheet?._cardPanelContext) {
+      reusableDialog('cardSheetOverlay');
       const scrollTop = sheet.querySelector('main')?.scrollTop || 0;
       sheet.id = 'cardSheetOverlay';
       renderCardPanelContext(sheet, scrollTop);
     }
   }
-  const top = [...document.querySelectorAll('body > .overlay:not(.swipe-leaving)')].at(-1);
+  const tool = syncDesktopToolPanels();
+  const top = [...document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')].at(-1);
   let host = null;
+  let side = 'right';
   if (
     sheet?.classList.contains('card-details-panel') &&
     (top === sheet || top?.classList.contains('card-printing-panel'))
@@ -81,9 +80,14 @@ function syncCardPanelLayout() {
       sheet._cardPanelHost = document.querySelector('.app > main');
     host = sheet._cardPanelHost;
   }
+  if (!host && tool) {
+    host = tool._toolPanelHost;
+    side = tool.dataset.panelSide || 'right';
+  }
   document.querySelectorAll('.card-panel-source').forEach((source) => {
     if (source === host) return;
     source.classList.remove('card-panel-source');
+    delete source.dataset.cardPanelSide;
     const saved = source._cardPanelScroll;
     if (saved?.element.isConnected) {
       saved.element.scrollTop = saved.top;
@@ -91,6 +95,7 @@ function syncCardPanelLayout() {
     }
     delete source._cardPanelScroll;
   });
+  if (host) host.dataset.cardPanelSide = side;
   if (host && !host.classList.contains('card-panel-source')) {
     const scroller = host.matches('main')
       ? host.querySelector('.tab-viewport') || host
@@ -128,9 +133,9 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('resize', () => {
-  const printing = document.getElementById('printOverlay');
+  const printing = activeDialog('printOverlay');
   if (printing) applyPrintingPanel(printing);
-  const el = document.getElementById('cardSheetOverlay');
+  const el = activeDialog('cardSheetOverlay');
   if (el?._cardPanelContext && cardPanelEnabled() !== el.classList.contains('card-details-panel'))
     renderCardPanelContext(el, el.querySelector('main')?.scrollTop || 0);
   syncCardPanelLayout();

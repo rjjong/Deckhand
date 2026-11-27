@@ -6,6 +6,7 @@ function accountErrorMessage(error) {
       credentials: 'The email or password is incorrect.',
       email: 'Enter a valid email address.',
       password: 'Use a password with 15–128 characters.',
+      username: 'Enter a username of up to 40 characters without an @ sign.',
       email_unverified:
         'Verify your email before signing in. You can request another verification email below.',
       email_not_configured:
@@ -84,11 +85,16 @@ function openAccountSheet(mode, token, startup = false) {
         ${
           profile
             ? `<p class="account-email">${escapeHtml(accountSession.user.email)}</p><p id="syncLastLine" role="status">${escapeHtml(syncLastLabel())}</p><p>Decks, collection, settings and saved games sync between devices signed in to this account.</p>
+        <form id="accountUsernameForm" class="account-form">
+          ${accountUsernameHtml(accountSession.user.username)}
+          <button type="submit" class="ghost-btn">Save username</button>
+        </form>
         ${localStorage.getItem(LS_PREFIX + 'migrationNotice') ? `<p>${escapeHtml(localStorage.getItem(LS_PREFIX + 'migrationNotice'))}</p>` : ''}
         <div class="sync-actions"><button class="primary-btn" type="button" id="accountSync">Sync now</button><button class="ghost-btn" type="button" id="accountLegacy">Import old sync data</button><button class="ghost-btn" type="button" id="accountLogout">Sign out</button></div>`
             : `${mode === 'login' ? '' : `<p>${mode === 'register' ? 'Verify your email, then sign in on each device. A cloud account is optional.' : mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
       <form id="accountForm" class="account-form">
         ${email ? `<label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required value="${escapeHtml(syncState()?.email || '')}" />` : ''}
+        ${mode === 'register' ? accountUsernameHtml() : ''}
         ${password ? `<label for="accountPassword">${mode === 'login' ? 'Password' : 'New password'}</label><input id="accountPassword" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode !== 'login' ? 'minlength="15"' : ''} maxlength="128" required />` : ''}
         ${['register', 'reset'].includes(mode) ? `<label for="accountConfirm">Confirm password</label><input id="accountConfirm" name="confirm" type="password" autocomplete="new-password" minlength="15" maxlength="128" required /><small>Use 15–128 characters. Spaces and password managers are welcome.</small>` : ''}
         ${mode === 'login' && !ACCOUNT_OWNER ? `<label class="account-include"><input type="checkbox" id="accountInclude" checked /><span>Include local decks and collection on first sign-in.</span></label>` : ''}
@@ -127,6 +133,7 @@ function openAccountSheet(mode, token, startup = false) {
       event.preventDefault();
       const emailValue = root.querySelector('#accountEmail')?.value.trim();
       const passwordValue = root.querySelector('#accountPassword')?.value;
+      const username = root.querySelector('#accountUsername')?.value;
       const confirm = root.querySelector('#accountConfirm');
       if (confirm && confirm.value !== passwordValue) {
         status.textContent = 'The passwords do not match.';
@@ -138,6 +145,7 @@ function openAccountSheet(mode, token, startup = false) {
           op: mode,
           email: emailValue,
           password: passwordValue,
+          username,
           token,
         });
         root.querySelectorAll('input[type="password"]').forEach((input) => {
@@ -164,6 +172,17 @@ function openAccountSheet(mode, token, startup = false) {
               ? 'Email verified. You can sign in now.'
               : 'Password saved. Sign in with your new password.';
         } else status.textContent = result.message;
+      });
+    });
+    root.querySelector('#accountUsernameForm')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = root.querySelector('#accountUsername');
+      run(async () => {
+        const { user } = await accountCall({ op: 'username', username: input.value });
+        accountSessionGeneration++;
+        accountSession = { ...accountSession, user };
+        input.value = user.username || '';
+        status.textContent = user.username ? 'Username saved.' : 'Username cleared.';
       });
     });
     root.querySelector('#accountSync')?.addEventListener('click', () =>
@@ -209,4 +228,12 @@ function openAccountSheet(mode, token, startup = false) {
   draw(mode);
   root.querySelector('#accountClose').focus({ preventScroll: true });
   if (!['verify', 'reset'].includes(mode)) accountRefresh();
+}
+
+function accountUsernameHtml(username = '') {
+  return `<label for="accountUsername">Username (optional)</label>
+    <input id="accountUsername" name="username" type="text" autocomplete="nickname"
+      maxlength="40" aria-describedby="accountUsernameHint"
+      value="${escapeHtml(username).replace(/"/g, '&quot;')}" />
+    <small id="accountUsernameHint">Shown on decks you share. Leave blank to share anonymously.</small>`;
 }

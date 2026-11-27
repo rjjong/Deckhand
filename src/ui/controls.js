@@ -434,20 +434,20 @@ try {
 
 /* The full view of a card: a two-faced card opens on the face that is
    showing, and carries the same flip button at the same spot on the card. */
-function showCardPreview(card, src) {
+function showCardPreview(card, src, options) {
   const d = card ? dfcBackFace(card) : null;
   if (!d) {
-    showPreview(src, card && card.border_color === 'white');
+    showPreview(src, card && card.border_color === 'white', options);
     return;
   }
   const big = (u) => String(u).replace('/normal/', '/large/');
   // The card's own two faces (its printing), large; the id in their paths
   // ties this view to the remembered face.
   const front = big(d.front);
-  state.preview = null;
-  showPreview(front, card.border_color === 'white');
-  state.preview.flip = { front, back: big(d.back), key: dfcKey(d.front) };
-  renderPreview();
+  showPreview(front, card.border_color === 'white', {
+    ...options,
+    flip: { front, back: big(d.back), key: dfcKey(d.front) },
+  });
 }
 
 /* An unfolded Extras accordion joins the overlay ladder, so hardware back
@@ -491,13 +491,14 @@ function foldToggle(body, onChange, row) {
   foldSet(body, !!(body && body.hidden), onChange, row);
 }
 
-function closeLastFold() {
+function closeLastFold(root = document) {
   while (_folds.length) {
     const f = _folds[_folds.length - 1];
     if (!f.body.isConnected || f.body.hidden) {
       _folds.pop();
       continue;
     }
+    if (!root.contains(f.body)) return false;
     const shut = () => foldSet(f.body, false, f.onChange);
     if (f.row && f.row.isConnected)
       keepAnchored(f.row, shut, () => (f.row.isConnected ? f.row : null));
@@ -521,10 +522,9 @@ function closeAllFolds() {
 
 function toggleAccordionBody(body, id) {
   const ico = {
-    guild: '#guildCur .fold-ico',
     about: '#aboutRow .fold-ico',
   }[id];
-  const row = { guild: 'guildRow', about: 'aboutRow' }[id];
+  const row = { about: 'aboutRow' }[id];
   foldToggle(
     body,
     (open) => {
@@ -536,17 +536,6 @@ function toggleAccordionBody(body, id) {
 }
 
 document.addEventListener('click', (e) => {
-  const gRow = e.target.closest && e.target.closest('#guildRow');
-  if (gRow) {
-    const b = document.getElementById('guildBody');
-    if (b)
-      keepAnchored(
-        gRow,
-        () => toggleAccordionBody(b, 'guild'),
-        () => (gRow.isConnected ? gRow : null),
-      );
-    return;
-  }
   const abRow = e.target.closest && e.target.closest('#aboutRow');
   if (abRow) {
     const b = document.getElementById('aboutBody');
@@ -557,23 +546,6 @@ document.addEventListener('click', (e) => {
         () => (abRow.isConnected ? abRow : null),
       );
       if (!b.hidden) dropReveal(abRow);
-    }
-    return;
-  }
-  const gOpt = e.target.closest && e.target.closest('[data-guild]');
-  if (gOpt) {
-    const g = GUILDS.find((x) => x.k === gOpt.dataset.guild);
-    if (g) {
-      state.guild = g.k;
-      applyTheme();
-      persistSettings();
-      document
-        .querySelectorAll('[data-guild]')
-        .forEach((x) => x.classList.toggle('sel', x.dataset.guild === g.k));
-      const cur = document.getElementById('guildCur');
-      if (cur) cur.innerHTML = manaIconSvg(g.main, 22) + manaIconSvg(g.side, 22);
-      const b = document.getElementById('guildBody');
-      if (b && !b.hidden) toggleAccordionBody(b, 'guild');
     }
     return;
   }
@@ -645,11 +617,15 @@ document.addEventListener('click', (e) => {
       });
     // A long read, top to bottom: once open, its first line sits just under
     // the page title (inside a floating Extras fold: at the fold's top).
-    if (!wbox.hidden && bw.closest('main.xt-tiles .xt-body')) {
+    if (
+      wbox &&
+      !wbox.hidden &&
+      bw.closest('main.xt-tiles .xt-body, .workspace-tool-overlay main')
+    ) {
       dropReveal(bw);
       return;
     }
-    if (!wbox.hidden)
+    if (wbox && !wbox.hidden)
       requestAnimationFrame(() => {
         try {
           // The page title bar is the element at the very top of the screen.
@@ -1073,9 +1049,10 @@ try {
 } catch (e) {}
 
 document.addEventListener('click', (e) => {
-  // A tap anywhere outside the deck's ⋯ menu folds it away.
+  // The deck menu can dismiss from an outside tap when it owns the view.
   if (
     state.menuOpen &&
+    state.overlayStack.at(-1)?.id === 'deckMenu' &&
     !(e.target.closest && (e.target.closest('#menuPop') || e.target.closest('#menuBtn')))
   ) {
     popDeckMenu();

@@ -229,9 +229,10 @@ function openMatchupEditor(d, idx, presetOpp) {
     mainPool = uniq(d.cards || []);
   const el = document.createElement('div');
   el.id = 'muOverlay';
+  el.classList.add('dialog-fade');
   document.body.appendChild(el);
   pushOverlay('matchup', () => {
-    document.getElementById('muOverlay')?.remove();
+    fadeDialog(el);
   });
   const asArr = (which) =>
     Array.from(local[which].entries())
@@ -399,7 +400,7 @@ ${escapeHtml(local.notes)}</textarea>
       scheduleSave(d);
       history.back();
       setTimeout(() => {
-        if (document.getElementById('deckLogBody') || state.builderTab === 'primer')
+        if (document.getElementById('deckLogBody'))
           rerenderMatchupPanel(d);
         else if (state.builderTab === 'list') renderBuilderBody(d);
       }, 60);
@@ -418,11 +419,13 @@ ${escapeHtml(local.notes)}</textarea>
       .catch(() => {});
 }
 
-/* The overview contains deck identity and review; controls sit above the cards. */
 function listTabHtml(d) {
-  return /* HTML */ `${deckSummaryHtml(d)}
+  const command = deckCommandZoneHtml(d);
+  return /* HTML */ `${deckListToolsHtml(d)}
+    <section id="deckCommandZone" class="cat-group deck-command-zone" ${command ? '' : 'hidden'}>
+      ${command}
+    </section>
     <div id="dlPanelBox" class="${dlBoxClass()}">${dlPanelHtml(d)}</div>
-    ${deckListToolsHtml(d)}
     <div id="decklistBox">${categorizedListHtml(d)}</div>`;
 }
 
@@ -678,7 +681,7 @@ ${escapeHtml(lines.join('\n'))}</textarea>
         <button type="button" class="ghost-btn" id="importFileBtn">
           ${inlIco('file')}${trS('Load a .txt file')}
         </button>
-        ${append ? playingProxyOptionHtml('importCardsProxy') : ''}
+        ${append ? playingProxyOptionHtml('importCardsProxy', false, undefined, !!d.virtual) : ''}
         <button
           type="button"
           class="primary-btn${append ? '' : ' transfer-danger'}"
@@ -691,7 +694,7 @@ ${escapeHtml(lines.join('\n'))}</textarea>
     </div>`;
   }
   if (state.dlPanel === 'export') {
-    const fmt = state.exportFmt || 'plain';
+    const fmt = state.exportFmt;
     const text = buildExport(d, fmt);
     return /* HTML */ `<div
       class="panel-card transfer-dialog"
@@ -700,9 +703,10 @@ ${escapeHtml(lines.join('\n'))}</textarea>
     >
       ${transferHeaderHtml('Export deck', 'Choose a format, then copy or save your list.', '', 'dl-panel-x')}
       <div class="transfer-body">
-        <div class="seg transfer-formats" role="group" aria-label="Export format">
-          ${EXPORT_FORMATS.map((f) => `<button data-expfmt="${f.key}" class="${fmt === f.key ? 'active' : ''}">${f.label}</button>`).join('')}
-        </div>
+        <label class="transfer-label" id="exportFormatLabel" for="exportFormat">Export format</label>
+        <select class="deck-select" id="exportFormat">
+          ${EXPORT_FORMATS.map(({ key, label }) => `<option value="${key}"${fmt === key ? ' selected' : ''}>${label}</option>`).join('')}
+        </select>
         <label class="transfer-label" for="exportText">Deck list</label>
         <textarea class="bulk-textarea" id="exportText" readonly>${escapeHtml(text)}</textarea>
         <div class="transfer-actions">
@@ -711,7 +715,7 @@ ${escapeHtml(lines.join('\n'))}</textarea>
             ${inlIco('printer')}Proxies
           </button>
           <button type="button" class="primary-btn" id="downloadExport">
-            ${inlIco('save')}Download .${exportExt(fmt)}
+            ${inlIco('save')}Download .txt
           </button>
         </div>
       </div>
@@ -722,8 +726,7 @@ ${escapeHtml(lines.join('\n'))}</textarea>
 
 const EXPORT_FORMATS = [
   { key: 'moxfield', label: 'Moxfield' },
-  { key: 'cockatrice', label: 'Cockatrice' },
-  { key: 'plain', label: 'Plain' },
+  { key: 'plain', label: 'Plain text' },
 ];
 
 function buildExport(d, fmt) {
@@ -738,31 +741,6 @@ function buildExport(d, fmt) {
       mb.forEach((c) => lines.push(`1 ${c.name}`));
     }
     return lines.join('\n');
-  }
-  if (fmt === 'cockatrice') {
-    const esc = (s) =>
-      String(s || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    const rows = [];
-    rows.push('<?xml version="1.0" encoding="UTF-8"?>');
-    rows.push('<cockatrice_deck version="1">');
-    rows.push(`  <deckname>${esc(d.name || 'Deckhand deck')}</deckname>`);
-    rows.push(`  <comments>${esc((d.primer || '').slice(0, 500))}</comments>`);
-    rows.push('  <zone name="main">');
-    if (d.admiral) rows.push(`    <card number="1" price="0" name="${esc(d.admiral.name)}"/>`);
-    if (d.partner) rows.push(`    <card number="1" price="0" name="${esc(d.partner.name)}"/>`);
-    d.cards.forEach((c) => rows.push(`    <card number="1" price="0" name="${esc(c.name)}"/>`));
-    rows.push('  </zone>');
-    if (mb.length) {
-      rows.push('  <zone name="side">');
-      mb.forEach((c) => rows.push(`    <card number="1" price="0" name="${esc(c.name)}"/>`));
-      rows.push('  </zone>');
-    }
-    rows.push('</cockatrice_deck>');
-    return rows.join('\n');
   }
   // The 60s travel with their sideboard, the way MTGO and Arena write it:
   // a blank line, then "Sideboard", then the fifteen.
@@ -802,8 +780,17 @@ function buildExport(d, fmt) {
   return lines.join('\n');
 }
 
-function exportExt(fmt) {
-  return fmt === 'cockatrice' ? 'cod' : 'txt';
+function downloadDeckExport(deck, format = 'plain') {
+  const blob = new Blob([buildExport(deck, format)], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const name = (deck.name || '').replace(/[^\w\- ]+/g, '').trim() || 'deckhand-deck';
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${name}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 function sortIdxs(idxs, cards, mode) {
@@ -918,7 +905,7 @@ function categorizedListHtml(d) {
       const key = 'tag:' + tag;
       const collapsed = _dlq ? false : !!state.collapsed[key];
       html += `<div class="cat-group">
-        <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${escapeHtml(key)}"><span class="t">${escapeHtml(tag)}</span><span class="cat-price">${groupPriceLabel(sorted.map((i) => d.cards[i]))}</span><span class="n">${sorted.length}</span><span class="car">▾</span></div>
+        <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${escapeHtml(key)}" data-select-cards="${sorted.map((i) => `main:${i}`).join(' ')}"><span class="t">${escapeHtml(tag)}</span><span class="cat-price">${groupPriceLabel(sorted.map((i) => d.cards[i]))}</span><span class="n">${sorted.length}</span><span class="car">▾</span></div>
         <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(sorted, d.cards), d.cards, 'main')}</div>
       </div>`;
     });
@@ -945,7 +932,7 @@ function categorizedListHtml(d) {
         if (mdfcN) nLabel = `${idxs.length} (${idxs.length + mdfcN} incl. ${mdfcN} mdfc)`;
       }
       html += `<div class="cat-group">
-        <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${cat}"><span class="t">${cat}</span><span class="cat-price">${groupPriceLabel(idxs.map((i) => d.cards[i]))}</span><span class="n">${nLabel}</span><span class="car">▾</span></div>
+        <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${cat}" data-select-cards="${idxs.map((i) => `main:${i}`).join(' ')}"><span class="t">${cat}</span><span class="cat-price">${groupPriceLabel(idxs.map((i) => d.cards[i]))}</span><span class="n">${nLabel}</span><span class="car">▾</span></div>
         <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(idxs, d.cards), d.cards, 'main')}</div>
       </div>`;
     });
@@ -960,18 +947,12 @@ function categorizedListHtml(d) {
     if (!idxs.length) idxs = [];
     const collapsed = _dlq ? false : !!state.collapsed['AllCards'];
     html += `<div class="cat-group">
-      <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="AllCards"><span class="t">All Cards</span><span class="cat-price">${groupPriceLabel(idxs.map((i) => d.cards[i]))}</span><span class="n">${idxs.length}</span><span class="car">▾</span></div>
+      <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="AllCards" data-select-cards="${idxs.map((i) => `main:${i}`).join(' ')}"><span class="t">All Cards</span><span class="cat-price">${groupPriceLabel(idxs.map((i) => d.cards[i]))}</span><span class="n">${idxs.length}</span><span class="car">▾</span></div>
       <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(idxs, d.cards), d.cards, 'main')}</div>
     </div>`;
   }
 
   const companion = deckCompanion(d);
-  if (companion && (!_dlq || companion.name.toLowerCase().includes(_dlq))) {
-    const index = d.maybeboard.indexOf(companion);
-    html =
-      `<div class="cat-group deck-companion-group"><div class="cat-head"><span class="t">Companion</span><span class="n">1</span></div><div class="cat-body">${dlGroupGridHtml(dedupeIdxs([index], d.maybeboard), d.maybeboard, 'maybe')}</div></div>` +
-      html;
-  }
   {
     let mIdxs = d.maybeboard
       .map((_, i) => i)
@@ -987,7 +968,7 @@ function categorizedListHtml(d) {
           ? !!state.collapsed['Sideboard']
           : !!state.collapsed['Maybeboard'];
       html += `<div class="cat-group" id="deckMaybeboardGroup">
-        <div id="deckMaybeboardHeading" tabindex="-1" class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard'}"><span class="t">${trS(sideName(d))}</span><span class="cat-price">${groupPriceLabel(mIdxs.map((i) => d.maybeboard[i]))}</span><span class="n">${mIdxs.length}</span><span class="car">▾</span></div>
+        <div id="deckMaybeboardHeading" tabindex="-1" class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard'}" data-select-cards="${mIdxs.map((i) => `maybe:${i}`).join(' ')}"><span class="t">${trS(sideName(d))}</span><span class="cat-price">${groupPriceLabel(mIdxs.map((i) => d.maybeboard[i]))}</span><span class="n">${mIdxs.length}</span><span class="car">▾</span></div>
         <div class="cat-body ${collapsed ? 'collapsed' : ''}">${mIdxs.length ? dlGroupGridHtml(dedupeIdxs(mIdxs, d.maybeboard), d.maybeboard, 'maybe') : `<p class="empty-note">No cards in your ${sideName(d).toLowerCase()} yet. Move cards here from their deck options.</p>`}</div>
       </div>`;
     }
@@ -1063,10 +1044,13 @@ function dedupeIdxs(idxs, arr) {
   const out = [];
   idxs.forEach((i) => {
     const n = arr[i].name + (arr[i].proxy ? '\u0000proxy' : '');
-    if (seen.has(n)) out[seen.get(n)].qty++;
-    else {
+    if (seen.has(n)) {
+      const group = out[seen.get(n)];
+      group.qty++;
+      group.indices.push(i);
+    } else {
       seen.set(n, out.length);
-      out.push({ i, qty: 1 });
+      out.push({ i, qty: 1, indices: [i] });
     }
   });
   return out;
@@ -1100,14 +1084,14 @@ function dlGroupGridHtml(groups, arr, loc) {
   // One card opens in place; the total stack height stays constant.
   if (v === 'stack')
     return /* HTML */ `<div class="visual-grid vg-stack">
-      ${groups.map((g, index) => cardTileHtml(arr[g.i], g.i, loc, g.qty, index === 0)).join('')}
+      ${groups.map((g, index) => cardTileHtml(arr[g.i], g.i, loc, g.qty, index === 0, g.indices)).join('')}
     </div>`;
   if (v === 'text')
     return /* HTML */ `<div class="visual-grid vg-text">
-      ${groups.map((g) => cardRowHtml(arr[g.i], g.i, loc, g.qty)).join('')}
+      ${groups.map((g) => cardRowHtml(arr[g.i], g.i, loc, g.qty, g.indices)).join('')}
     </div>`;
   return /* HTML */ `<div class="visual-grid">
-    ${groups.map((g) => cardTileHtml(arr[g.i], g.i, loc, g.qty)).join('')}
+    ${groups.map((g) => cardTileHtml(arr[g.i], g.i, loc, g.qty, false, g.indices)).join('')}
   </div>`;
 }
 
@@ -1154,7 +1138,7 @@ function manaHybridSvg(a, b, px) {
   );
 }
 
-function cardRowHtml(card, idx, loc, qty) {
+function cardRowHtml(card, idx, loc, qty, indices = [idx]) {
   const _rd = getDeck(state.activeDeckId);
   const _v = !_rd
     ? 'legal'
@@ -1170,6 +1154,7 @@ function cardRowHtml(card, idx, loc, qty) {
     class="vg-card vg-row${_ill ? ' vg-illegal' : ''}"
     data-idx="${idx}"
     data-loc="${loc}"
+    data-select-cards="${indices.map((i) => `${loc}:${i}`).join(' ')}"
   >
     <button type="button" class="vg-hit" data-himg="${escapeHtml(cardImageMed(card))}">
       <span class="vr-q">${qty || 1}</span
@@ -1181,7 +1166,7 @@ function cardRowHtml(card, idx, loc, qty) {
   </div>`;
 }
 
-function cardTileHtml(card, idx, loc, qty, stackActive = false) {
+function cardTileHtml(card, idx, loc, qty, stackActive = false, indices = [idx]) {
   // No quick-remove cross on tiles: it was too easy to hit by accident.
   // Removing a card is a deliberate act — tap the card, then Remove.
   // A card the format check would flag (banned, or not legal and not a
@@ -1199,6 +1184,7 @@ function cardTileHtml(card, idx, loc, qty, stackActive = false) {
     class="vg-card${_ill ? ' vg-illegal' : ''}${stackActive ? ' stack-active' : ''}"
     data-idx="${idx}"
     data-loc="${loc}"
+    data-select-cards="${indices.map((i) => `${loc}:${i}`).join(' ')}"
   >
     <img
       class="${wbClass(card)}"

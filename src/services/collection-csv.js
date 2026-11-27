@@ -290,6 +290,7 @@ function openCollectionImport(presetBinder) {
   document.getElementById('colImportOverlay')?.remove();
   const el = document.createElement('div');
   el.id = 'colImportOverlay';
+  el.classList.add('deckpick-scrim');
   el.innerHTML = /* HTML */ `<div
     class="appoint-sheet transfer-dialog"
     role="dialog"
@@ -314,15 +315,6 @@ function openCollectionImport(presetBinder) {
       </button>
       <button type="button" class="primary-btn" id="ciGo">${inlIco('imp')}Import cards</button>
       <div id="ciReport" class="transfer-report" role="status"></div>
-      <p class="transfer-help">No file yet? Scan your cards with a free app:</p>
-      <a
-        class="ghost-btn"
-        target="_blank"
-        rel="noopener"
-        href="${/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'https://apps.apple.com/app/manabox-mtg/id1460407674' : 'https://play.google.com/store/apps/details?id=skilldevs.com.manabox'}"
-        >ManaBox</a
-      >
-      ${/iPhone|iPad|iPod/i.test(navigator.userAgent) ? '' : `<a class="ghost-btn" target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=delverlab.delverlens">Delver Lens</a>`}
       <div class="transfer-export">
         <button type="button" class="ghost-btn" id="ciExport">
           ${inlIco('exp')}Export collection
@@ -332,7 +324,7 @@ function openCollectionImport(presetBinder) {
   </div>`;
   document.body.appendChild(el);
   pushOverlay('colImport', () => {
-    document.getElementById('colImportOverlay')?.remove();
+    fadeDialog(el);
   });
   el.addEventListener('click', (e) => {
     if (!e.target.closest('.appoint-sheet')) closeTopOverlay();

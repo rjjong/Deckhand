@@ -58,7 +58,7 @@ function setLibraryFolderCover(id, cover) {
   }
 }
 
-function openLibraryCoverPicker({ title, cards, selected, onSelect }) {
+function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, refresh = true }) {
   document.getElementById('tileCoverPicker')?.remove();
   const seen = new Set();
   // Empty folders can still choose a cover from cards elsewhere in the library.
@@ -85,12 +85,12 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect }) {
     <div class="library-cover-results"><div class="cover-grid"></div><p class="library-cover-empty" hidden>No cards available. Add cards to choose their artwork.</p><button type="button" class="ghost-btn library-cover-more" hidden>Show more</button></div>
     <footer><button type="button" class="ghost-btn" id="tileCoverAutomatic">Automatic</button><button type="button" class="dp-cancel" id="tileCoverCancel">Cancel</button></footer>
   </section>`;
-  brSheetOpen(el, 'tileCoverPicker');
+  brSheetOpen(el, 'tileCoverPicker', onClose);
   const close = () => brSheetClose('tileCoverPicker');
   const choose = (cover) => {
     onSelect(cover);
     close();
-    render();
+    if (refresh) render();
   };
   let limit = 80;
   const search = el.querySelector('#tileCoverSearch');
@@ -132,6 +132,8 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect }) {
   el.addEventListener('click', (event) => {
     if (event.target === el) close();
   });
+  wireAppDialogKeys(el, close);
+  el.querySelector('.library-cover-close').focus({ preventScroll: true });
   paint();
 }
 

@@ -14,6 +14,7 @@ import { handle as deckai, DECKAI_V } from './services/deckai.mjs';
 import { handle as news } from './services/news.mjs';
 import { scannerAssets } from '../scripts/scanner-assets.mjs';
 import { createAccountService } from './services/accounts.mjs';
+import { DECK_SHARE_ID, publishDeckShare } from './services/deck-sharing.mjs';
 import { createMailer } from './mail.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -157,6 +158,20 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           const body = req.method === 'POST' ? await readBody(req, 4096) : null;
           const result = await accounts.handle(req, body);
           return json(res, result.status, result.json, result.headers);
+        }
+        if (api === 'deck-share') {
+          if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });
+          const body = await readBody(req, 1024 * 1024);
+          const result = await publishDeckShare(body, req, { storage, accounts, env });
+          return json(res, result.status, result.json);
+        }
+        if (api.startsWith('deck-share/')) {
+          if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'method' });
+          const id = api.slice('deck-share/'.length);
+          const payload = DECK_SHARE_ID.test(id) ? storage.deckShares.get(id) : null;
+          return payload
+            ? json(res, 200, { ok: true, payload }, { 'cache-control': 'private, max-age=3600' })
+            : json(res, 404, { ok: false, error: 'not_found' });
         }
         if (api === 'news' && req.method === 'GET') {
           if (!newsCache || newsCache.expires < Date.now()) {

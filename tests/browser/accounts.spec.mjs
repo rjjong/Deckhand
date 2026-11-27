@@ -18,6 +18,37 @@ test('guest use is optional and clearly warns about local-only data', async ({ p
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(2);
 });
 
+test('a guest can share a deck with a QR code and no name prompt', async ({ page, context }) => {
+  await prepare(page);
+  await seed(page, 'Guest share');
+  await page.evaluate(() => {
+    const deck = state.decksIndex[0];
+    deck.author = 'Previous byline';
+    openDeck(deck.id);
+  });
+  await page.locator('#menuBtn').click();
+  await page.getByRole('button', { name: /Share deck/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share deck', exact: true });
+  await expect(dialog.getByRole('status')).toHaveText('Sharing anonymously');
+  await expect(page.locator('#inAppPrompt')).toHaveCount(0);
+  await expect(dialog.getByAltText('QR code for the shared deck')).toBeVisible();
+  await expect.poll(() => dialog.locator('#deckShareQr').evaluate((img) => img.naturalWidth)).toBe(256);
+  await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
+  const url = await dialog.getByLabel('Share link').inputValue();
+  expect(url).toMatch(/\?deck=s[A-Za-z0-9_-]{22}$/);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  const visitor = await context.newPage();
+  await visitor.goto(url);
+  await expect(visitor.locator('#sharedDeck')).toContainText('Guest share deck');
+  await expect(visitor.locator('#sharedDeck')).toContainText('Read-only deck');
+  await expect(visitor.locator('#sharedDeck')).not.toContainText('Previous byline');
+  await visitor.close();
+  await dialog.getByRole('button', { name: 'Close share dialog' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('signup, email verification and sign-in copy guest data into a private account', async ({
   page,
   context,
@@ -28,6 +59,7 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await page.locator('[data-account-open]').click();
   await page.locator('[data-account-mode="register"]').click();
   await page.locator('#accountEmail').fill('new@example.test');
+  await page.getByLabel('Username (optional)').fill('Tidewalker');
   await page.locator('#accountPassword').fill(PASSWORD);
   await page.locator('#accountConfirm').fill(PASSWORD);
   await page.locator('#accountSubmit').click();
@@ -64,10 +96,19 @@ test('signup, email verification and sign-in copy guest data into a private acco
     state.guild = 'dimir';
     applyTheme();
     switchPage('decks');
-    openAccountSheet();
   });
+  await expect(page.locator('#homeBtn .menu-alert')).toHaveCount(0);
+  await page.locator('#homeBtn').click();
+  await expect(page.locator('.menu-page')).toBeVisible();
+  await expect(page.locator('#backupNote')).toHaveCount(0);
+  await page.locator('#menuSettings').click();
+  await page.locator('#settingsAccount').click();
   await expect(page.locator('#accountEmail')).toHaveCount(0);
   await expect(page.locator('.account-email')).toHaveText('new@example.test');
+  await expect(page.getByLabel('Username (optional)')).toHaveValue('Tidewalker');
+  await page.getByLabel('Username (optional)').fill('Harbor Mage');
+  await page.getByRole('button', { name: 'Save username' }).click();
+  await expect(page.locator('#accountStatus')).toHaveText('Username saved.');
   await page.setViewportSize({ width: 320, height: 480 });
   expect(
     await page
@@ -76,6 +117,13 @@ test('signup, email verification and sign-in copy guest data into a private acco
   ).toBe(true);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/account-profile-${info.project.name}.png` });
+  await page.getByRole('button', { name: 'Close account' }).click();
+  await page.evaluate(() => shareDeck(state.decksIndex[0]));
+  const share = page.getByRole('dialog', { name: 'Share deck', exact: true });
+  await expect(share.getByRole('status')).toHaveText('Sharing as Harbor Mage');
+  const url = await share.getByLabel('Share link').inputValue();
+  const snapshot = await page.evaluate((link) => decodeShareToken(new URL(link).searchParams.get('deck')), url);
+  expect(snapshot.by).toBe('Harbor Mage');
 });
 
 test('password recovery email changes the password and requires signing in again', async ({

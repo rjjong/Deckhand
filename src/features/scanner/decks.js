@@ -7,6 +7,7 @@ function scannerAddScansToDeck(
   claimedLeaders = new Set(),
   { proxy = false, cond = 'NM' } = {},
 ) {
+  proxy ||= !!deck.virtual;
   const leaders = deckLeaders(deck);
   const copies = cards.map((card) => ({ ...playingDeckCopy(card, proxy), pin: true }));
   const addedCopies = [];
@@ -42,7 +43,7 @@ function openScannerDeckChooser(
   batch,
   { signal, returnFocus, onDone, claimedLeaders = new Map(), deckId = null, collectionDetails },
 ) {
-  if (signal.aborted || !batch.isValid() || document.getElementById('scannerDeckPicker')) return;
+  if (signal.aborted || !batch.isValid() || reusableDialog('scannerDeckPicker')) return;
   const targetDeck = deckId ? getDeck(deckId) : null;
   if (deckId && !targetDeck) {
     toast('This deck is no longer available.');
@@ -57,7 +58,7 @@ function openScannerDeckChooser(
   const n = batch.cards.length;
   el.innerHTML = `<div class="deckpick app-dialog scanner-deck-sheet" role="dialog" aria-modal="true" aria-labelledby="scannerDeckPickerTitle">
     <header class="nd-heading"><span class="hub-icon" aria-hidden="true">${ICONS.decks}</span><div><h2 id="scannerDeckPickerTitle">Add to deck</h2><p>${n} ${n === 1 ? 'card' : 'cards'}${collectionDetails ? '' : ' · One copy per scan'}</p></div></header>
-    ${typeof collectionDetails?.proxy === 'boolean' ? '' : playingProxyOptionHtml('scannerDeckProxy')}
+    ${typeof collectionDetails?.proxy === 'boolean' && !targetDeck?.virtual ? '' : playingProxyOptionHtml('scannerDeckProxy', false, undefined, !!targetDeck?.virtual)}
     ${targetDeck ? '' : '<button type="button" class="hub-card" id="scannerCreateDeck"><span class="hub-icon" aria-hidden="true">' + ICONS.plus + '</span><span><strong>Create new deck</strong><small>Choose a name, format and commander</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>'}
     <div class="scanner-deck-list" aria-label="${targetDeck ? 'Current deck' : 'Existing decks'}">${decks.map((deck) => `<button type="button" class="hub-card" data-scanner-deck="${escapeHtml(deck.id)}" aria-label="Add to ${escapeHtml(deck.name)}"><span class="hub-icon" aria-hidden="true">${ICONS.decks}</span><span class="scanner-deck-copy"><strong>${escapeHtml(targetDeck ? 'Add to ' + deck.name : deck.name)}</strong><small>${escapeHtml(fmtLabelOf(deckFormat(deck)))} · ${deck.cards.length + deckLeaders(deck).length} cards</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('') || '<p class="scanner-deck-empty">Your decks will appear here.</p>'}</div>
     <button type="button" class="dp-cancel dialog-secondary" id="scannerDeckCancel">Cancel</button>
@@ -77,7 +78,7 @@ function openScannerDeckChooser(
     closed = true;
     if (state.modal?.scannerPicker === el) closeModal();
     controller.abort();
-    el.remove();
+    fadeDialog(el);
     if (parent?.isConnected) parent.inert = wasInert;
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
     if (completed) onDone?.(completed);
@@ -113,9 +114,15 @@ function openScannerDeckChooser(
         onClose() {
           if (!closed) el.inert = false;
         },
-        onCreate({ name, format, commander, partner }) {
+        onCreate({ name, format, commander, partner, virtual }) {
           if (!current()) return;
-          finish(createNewDeck(name, format, commander, partner, { open: false, persist: false }));
+          finish(
+            createNewDeck(name, format, commander, partner, {
+              open: false,
+              persist: false,
+              virtual,
+            }),
+          );
         },
       });
     };

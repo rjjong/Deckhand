@@ -12,12 +12,88 @@ function settingsPageHtml() {
 }
 
 function wireSettingsPage() {
-  wirePreferenceCards();
-  wirePreferences();
-  wireSettingsChangelog();
-  wireCollectionSettings();
-  wireDeckSettings();
+  wireSettingsCategory(
+    'startupRow',
+    'Startup page',
+    startupSettingsFieldsHtml,
+    wireStartupSettings,
+  );
+  wireSettingsCategory(
+    'scannerSettingsRow',
+    'Card scanner',
+    () =>
+      `<div id="scannerSettingsBody" class="scanner-settings">${scannerSettingsFieldsHtml()}</div>`,
+    wireScannerSettings,
+  );
+  wireSettingsCategory(
+    'collectionSettingsRow',
+    'Collection',
+    collectionSettingsFieldsHtml,
+    wireCollectionSettings,
+  );
+  wireSettingsCategory(
+    'deckSettingsRow',
+    'Deck building',
+    deckSettingsFieldsHtml,
+    wireDeckSettings,
+  );
+  wireSettingsCategory(
+    'guildRow',
+    'Color scheme',
+    colorSchemeSettingsFieldsHtml,
+    wireColorSchemeSettings,
+  );
+  wireSettingsCategory('backupRow', 'Backup', backupSettingsFieldsHtml, wireBackupControls);
+  wireSettingsCategory(
+    'settingsChangelogRow',
+    'Version & changelog',
+    settingsChangelogFieldsHtml,
+    wireSettingsChangelog,
+  );
   wireTradeHistorySettings();
+}
+
+function wireSettingsCategory(id, title, fieldsHtml, wireFields) {
+  const row = document.getElementById(id);
+  row.setAttribute('aria-haspopup', 'dialog');
+  row.addEventListener('click', () => {
+    if (reusableDialog('settingsCategoryDialog')) return;
+    const dialog = document.createElement('div');
+    dialog.id = 'settingsCategoryDialog';
+    dialog.className = 'deckpick-scrim card-transfer-backdrop';
+    dialog.innerHTML = cardTransferDialogHtml(
+      title,
+      '',
+      fieldsHtml(),
+      '<button type="button" class="ghost-btn dialog-secondary settings-category-done">Done</button>',
+    );
+    const background = [
+      ...document.querySelectorAll('#root, body > .workspace-tool-overlay'),
+    ].filter((element) => !element.inert);
+    background.forEach((element) => {
+      element.inert = true;
+    });
+    brSheetOpen(dialog, 'settings-category', () => {
+      background.forEach((element) => {
+        element.inert = false;
+      });
+      (row.isConnected ? row : document.getElementById(id))?.focus({ preventScroll: true });
+    });
+    wireFields(dialog);
+    dialog.querySelector('.settings-category-done').addEventListener('click', closeTopOverlay);
+    wireCardTransferDialog(dialog);
+  });
+}
+
+function pauseBackupCategory() {
+  const dialog = document.getElementById('backupBody')?.closest('#settingsCategoryDialog');
+  if (!dialog) return;
+  const trigger = document.activeElement;
+  dialog.inert = true;
+  return () => {
+    dialog.inert = false;
+    trigger.focus({ preventScroll: true });
+  };
 }
 
 /* ---------------- SETTINGS PAGE ---------------- */
@@ -306,7 +382,7 @@ window.addEventListener('resize', () => {
    fold the fold itself scrolls the opened part to its top. */
 function dropReveal(row) {
   if (row && row.classList && row.classList.contains('xt-tile')) return;
-  const pop = row && row.closest ? row.closest('main.xt-tiles .xt-body') : null;
+  const pop = row?.closest('main.xt-tiles .xt-body, .workspace-tool-overlay main');
   if (pop) {
     requestAnimationFrame(() => {
       try {
@@ -353,6 +429,55 @@ function startupPageOptions() {
   );
 }
 
+function startupSettingsFieldsHtml() {
+  return /* HTML */ `<div id="startupBody">
+    <p class="hint startup-hint">
+      Choose which page opens when you launch the app. Scan cards opens collection scanning.
+    </p>
+    <div class="startup-options" role="group" aria-label="Startup page">
+      ${startupPageOptions()
+        .map(
+          (item) =>
+            `<label class="startup-option"><input type="radio" name="startupPage" value="${item.k}"${state.startupPage === item.k ? ' checked' : ''}><span class="startup-icon" aria-hidden="true">${item.i}</span><span>${item.l}</span></label>`,
+        )
+        .join('')}
+    </div>
+  </div>`;
+}
+
+function wireStartupSettings(dialog) {
+  dialog.querySelectorAll('input[name="startupPage"]').forEach((input) => {
+    input.addEventListener('change', () => {
+      if (!input.checked || !STARTUP_PAGES.includes(input.value)) return;
+      state.startupPage = input.value;
+      persistSettings();
+      const detail = document.querySelector('#startupRow .l2');
+      if (detail)
+        detail.textContent = startupPageOptions().find((item) => item.k === input.value).l;
+    });
+  });
+}
+
+function colorSchemeSettingsFieldsHtml() {
+  return `<div id="guildBody" class="guild-list">
+    ${GUILDS.map((g) => `<button type="button" class="guild-opt ${g.k === state.guild ? 'sel' : ''}" data-guild="${g.k}" aria-pressed="${g.k === state.guild}"><span class="guild-swatch" style="--gm:${GUILD_SWATCH[g.main][0]};--gs:${GUILD_SWATCH[g.side][1]};"></span>${manaIconSvg(g.main, 16)}${manaIconSvg(g.side, 16)}<span>${g.n}</span></button>`).join('')}
+  </div>`;
+}
+
+function wireColorSchemeSettings(dialog) {
+  dialog.querySelectorAll('[data-guild]').forEach((option) => {
+    option.addEventListener('click', () => {
+      const g = GUILDS.find((item) => item.k === option.dataset.guild);
+      state.guild = g.k;
+      applyTheme();
+      persistSettings();
+      const current = document.getElementById('guildCur');
+      if (current) current.innerHTML = manaIconSvg(g.main, 22) + manaIconSvg(g.side, 22);
+      closeTopOverlay();
+    });
+  });
+}
+
 function menuToolsHtml(preferences = false) {
   const hints = {
     lifeRow: 'Start or resume a game',
@@ -371,67 +496,24 @@ function menuToolsHtml(preferences = false) {
   if (preferences)
     return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Preferences">
       <div class="settings-section">
-        ${menuCardHtml('startupRow', ICONS.home, 'Startup page', startupPageOptions().find((item) => item.k === state.startupPage)?.l || 'Home')}
-        <div id="startupBody" class="menu-tool-body" hidden>
-          <p class="hint startup-hint">
-            Choose which page opens when you launch the app. Scan cards opens collection scanning.
-          </p>
-          <div class="startup-options" role="group" aria-label="${'Startup page'}">
-            ${startupPageOptions()
-              .map(
-                (item) =>
-                  `<label class="startup-option"><input type="radio" name="startupPage" value="${item.k}"${state.startupPage === item.k ? ' checked' : ''}><span class="startup-icon" aria-hidden="true">${item.i}</span><span>${item.l}</span></label>`,
-              )
-              .join('')}
-          </div>
-        </div>
+        ${menuCardHtml('settingsAccount', SYNC_ICON, 'Account & Sync', escapeHtml(accountStatusLabel()))}
       </div>
-      ${scannerSettingsHtml()} ${collectionSettingsHtml()} ${deckSettingsHtml()}
       <div class="settings-section">
-        <div id="guildBody" class="guild-list xt-body" hidden>
-          ${GUILDS.map((x) => `<button type="button" class="guild-opt ${x.k === state.guild ? 'sel' : ''}" data-guild="${x.k}"><span class="guild-swatch" style="--gm:${GUILD_SWATCH[x.main][0]};--gs:${GUILD_SWATCH[x.side][1]};"></span>${manaIconSvg(x.main, 16)}${manaIconSvg(x.side, 16)}<span>${x.n}</span></button>`).join('')}
-        </div>
+        ${menuCardHtml('startupRow', ICONS.home, 'Startup page', startupPageOptions().find((item) => item.k === state.startupPage)?.l || 'Home')}
+      </div>
+      <div class="settings-section">
+        ${menuCardHtml('scannerSettingsRow', SCANNER_ICON, 'Card scanner', 'Recognition, scan speed and repeat detection')}
+      </div>
+      <div class="settings-section">
+        ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display')}
+      </div>
+      <div class="settings-section">
+        ${menuCardHtml('deckSettingsRow', ICONS.decks, 'Deck building', 'Commander house rules')}
+      </div>
+      <div class="settings-section">
         ${tile('guildRow', `<span id="guildCur">${manaIconSvg(g.main, 22)}${manaIconSvg(g.side, 22)}</span>`, 'Color scheme')}
       </div>
-      <div class="settings-section">
-        <div id="backupBody" class="acc-up xt-body" hidden style="padding:4px 14px 2px;">
-          <div class="l2">
-            ${'Decks, collection and settings in one file — keep it in your own cloud.'}
-          </div>
-          <div class="l2" id="lastBackupLine" style="margin-top:5px;">${backupAgeLabel()}</div>
-          <div class="l2" style="margin-top:5px;">
-            ${
-              state._persisted === true
-                ? inlIco('shield', 14) + 'Storage protected'
-                : state._persisted === false
-                  ? inlIco('warn', 14) + 'Storage unprotected — install the app and back up'
-                  : 'Checking storage…'
-            }
-          </div>
-          <div style="display:flex;gap:8px;margin:10px 0 4px;">
-            <button class="ghost-btn" id="backupBtn" style="padding:9px 12px;font-size:13px;">
-              ${inlIco('save')}${'Make a backup'}
-            </button>
-            <button class="ghost-btn" id="restoreBtn" style="padding:9px 12px;font-size:13px;">
-              ${inlIco('restore')}${'Restore'}
-            </button>
-          </div>
-          <button
-            class="ghost-btn"
-            id="deletedDecksBtn"
-            style="padding:9px 12px;font-size:13px;margin:0 0 6px;"
-          >
-            ${inlIco('restore')}${'Deleted decks'}
-          </button>
-          <input
-            type="file"
-            id="restoreFile"
-            accept="application/json,.json,application/octet-stream,text/plain"
-            style="display:none;"
-          />
-        </div>
-        ${tile('backupRow', ICONS.shield, 'Backup')}
-      </div>
+      <div class="settings-section">${tile('backupRow', ICONS.shield, 'Backup')}</div>
       ${tradeHistorySettingsHtml()} ${settingsChangelogHtml()}
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">

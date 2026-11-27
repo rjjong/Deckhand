@@ -5,22 +5,25 @@
 // and launcher shortcuts still open their requested destinations afterwards.
 const initialSettings = loadSettings();
 const scannerReloadTarget = scannerTakeReloadTarget();
+const initialDeckShare = pendingShareToken();
 
 const scannerLaunchQuery = new URLSearchParams(location.search);
 const launchCollectionScanner =
   state.startupPage === 'scan-collection' &&
-  !pendingShareToken() &&
+  !initialDeckShare &&
   !accountIncomingLink &&
   !['card', 'go', 'share_text', 'share_url', 'share_title'].some((key) =>
     scannerLaunchQuery.has(key),
   );
-state.screen = scannerReloadTarget
-  ? scannerReloadTarget.mode === 'deck'
-    ? 'decks'
-    : 'collection'
-  : state.startupPage === 'scan-collection'
-    ? 'collection'
-    : state.startupPage;
+state.screen = initialDeckShare
+  ? 'home'
+  : scannerReloadTarget
+    ? scannerReloadTarget.mode === 'deck'
+      ? 'decks'
+      : 'collection'
+    : state.startupPage === 'scan-collection'
+      ? 'collection'
+      : state.startupPage;
 
 state.navLadder = state.screen === 'home' ? ['home'] : ['home', state.screen];
 

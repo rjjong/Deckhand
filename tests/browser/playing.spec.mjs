@@ -1,3 +1,4 @@
+import { revealDeckCardActions } from './helpers/deck-card.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -21,7 +22,7 @@ const card = {
   image_uris: { small: '/icon-192.png', normal: '/icon-192.png', large: '/icon-192.png' },
 };
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -34,7 +35,7 @@ test.beforeEach(async ({ page }) => {
       return route.fulfill({ json: card });
     if (url.pathname.startsWith('/api/scryfall/'))
       return route.fulfill({ json: { object: 'list', data: [], has_more: false } });
-    return url.origin === 'http://127.0.0.1:3100' ? route.continue() : route.abort();
+    return url.origin === baseURL ? route.continue() : route.abort();
   });
   await page.goto('/');
   await page
@@ -79,6 +80,61 @@ test.beforeEach(async ({ page }) => {
 
 const totalOwned = (page) =>
   page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0));
+
+test('virtual decks persist, block owned moves and warn before conversion', async ({ page }) => {
+  await page.locator('.app-navigation').getByRole('button', { name: 'Decks', exact: true }).click();
+  await page.evaluate(() => openModal('newdeck'));
+  await page.locator('#newDeckFmtBtn').click();
+  await page.locator('[data-ndfmt="modern"]').click();
+  await page.locator('#newDeckName').fill('Virtual fixture');
+  await page.getByRole('checkbox', { name: /Virtual deck/ }).check();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  const deckId = await page.evaluate(() => state.activeDeckId);
+  await expect(page.locator('#deckTitleSubtitle')).toContainText('Modern · Virtual');
+  await page.evaluate(() => addCardToDeckValidated(getDeck(state.activeDeckId), playingCard));
+  expect(await totalOwned(page)).toBe(1);
+  expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(true);
+  await page.waitForFunction((id) => getDeck(id)?._saveStatus === 'saved', deckId);
+  await page.reload();
+  await page.waitForFunction((id) => state.homeLoaded && !!getDeck(id), deckId);
+  expect(
+    await page.evaluate((id) => [getDeck(id).virtual, getDeck(id).cards[0].proxy], deckId),
+  ).toEqual([true, true]);
+
+  await page.evaluate(() => {
+    const item = state.collection.items[0];
+    openCollectionCardMove({ ...item }, item);
+  });
+  const picker = page.getByRole('dialog', { name: 'Move to…' });
+  await expect(
+    picker.getByRole('button', { name: /Virtual fixture.*Proxies only/ }),
+  ).toBeDisabled();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toHaveCount(0);
+  await page.evaluate((id) => openDeck(id), deckId);
+  const actions = page.getByRole('button', { name: 'Deck actions', exact: true });
+  await actions.click();
+  await page.getByRole('button', { name: /Convert to normal deck/ }).click();
+  expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(true);
+
+  await page.evaluate(() => {
+    const deck = getDeck(state.activeDeckId);
+    setPlayingProxy(deck, deck.cards[0], false);
+  });
+  await actions.click();
+  await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
+  const warning = page.getByRole('alertdialog', { name: 'Convert to virtual deck?' });
+  await expect(warning).toContainText('stay in your collection');
+  await warning.getByRole('button', { name: 'Cancel' }).click();
+  expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(false);
+  await actions.click();
+  await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
+  await warning.getByRole('button', { name: 'Convert to virtual', exact: true }).click();
+  await expect(page.locator('#deckTitleSubtitle')).toContainText('Virtual');
+  expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(true);
+  expect(await page.evaluate(() => computePlaying().length)).toBe(0);
+  expect(await totalOwned(page)).toBe(1);
+});
 
 test('Commander maybeboard cards appear in Playing, keep proxy controls and retain ownership when moved or reloaded', async ({
   page,
@@ -127,10 +183,12 @@ test('Commander maybeboard cards appear in Playing, keep proxy controls and reta
   await sheet.locator('#csProxy').uncheck();
   expect(await totalOwned(page)).toBe(2);
   expect(await page.evaluate(() => computeWants().length)).toBe(0);
+  await revealDeckCardActions(page);
   await sheet.locator('#csToMain').click();
   await expect(sheet).toHaveCount(0);
   expect(await page.evaluate(() => getDeck('a').maybeboard.length)).toBe(0);
   await page.evaluate(() => openCardActionSheet(getDeck('a'), getDeck('a').cards[0], 'main', 0));
+  await revealDeckCardActions(page);
   await sheet.locator('#csToMaybe').click();
   await expect(sheet).toHaveCount(0);
   expect(await totalOwned(page)).toBe(2);
@@ -447,7 +505,11 @@ test('missing deck copies are proxies, collection removals update Card Details, 
     false,
     true,
   ]);
-  await page.locator('#cardSheetOverlay [data-collection-decrease]').click();
+  await expect(page.locator('#cardSheetOverlay [data-collection-decrease]')).toHaveCount(0);
+  await page.evaluate(() => {
+    state.collection.items = [];
+    saveCollection();
+  });
   await expect(page.locator('#csProxy')).toBeChecked();
   expect(await totalOwned(page)).toBe(0);
   expect(await page.evaluate(() => computeWants()[0].qty)).toBe(3);

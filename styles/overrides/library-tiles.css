@@ -65,10 +65,6 @@ html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-details {
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.75);
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .deck-tile .library-tile-heading {
-  padding-right: 35px;
-}
-
 html .library-tile :is(.nm, .folder-name) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -107,40 +103,39 @@ html .library-tile .edited {
   line-height: 1.3;
 }
 
-html .library-tile .edited:has(> span:empty + span:empty) {
+html .library-tile .edited:has(> span:only-child:empty) {
   display: none;
 }
 
-.library-deck-identity {
+.deck-tile .library-tile-details {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.deck-tile .library-tile-details .meta {
+  margin-inline-start: auto;
+}
+
+.library-tile-format {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex: none;
 }
 
-html .library-tile .bkt-mini {
-  background: none;
-  color: #fff;
-  -webkit-text-fill-color: currentColor;
+.library-deck-warning {
+  display: flex;
+  color: var(--danger-ink);
+  pointer-events: auto;
 }
 
-html .library-tile .library-count-bad {
-  color: #ffc8bd;
+.library-deck-warning svg {
+  width: 14px;
+  height: 14px;
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile .tile-fav {
-  left: auto;
-  right: 5px;
-  top: 5px;
-  width: 26px;
-  height: 26px;
-  background: rgb(0 0 0 / 0.2);
-  color: #fff;
-  font-size: 19px;
-}
-
-html .deck-grid .library-tile .tile-fav.on {
-  color: #ffdc6a;
+.library-deck-warning[hidden] {
+  display: none;
 }
 
 html .library-tile .binder-glyph-row {
@@ -179,6 +174,23 @@ html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile:has(.br-info) .librar
 
 html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile.active-marker {
   border-color: var(--scheme-accent);
+}
+
+html .deck-grid:not(.as-list) .library-tile.deck-favorite {
+  border: 3px solid var(--gold);
+}
+
+.deck-tile-edit-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.deck-tile-edit-fields label:not(:first-child) {
+  margin-top: 6px;
+}
+
+html #deckTileEdit ~ #tileCoverPicker {
+  z-index: 1301;
 }
 
 html .deck-grid.as-list .library-tile {

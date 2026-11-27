@@ -48,11 +48,14 @@ export const scripts = [
   'src/services/collection-storage.js',
   'src/services/collection-csv.js',
   'src/services/deck-sharing.js',
+  'src/pages/decklist/shared.js',
   'src/pages/spoilers/index.js',
   'src/pages/decklist/matchups.js',
   'src/pages/decklist/statistics.js',
   'src/pages/decklist/editing.js',
   'src/ui/card-actions.js',
+  'src/ui/compact-card-overlay.js',
+  'src/ui/desktop-tool-panels.js',
   'src/ui/card-panel.js',
   'src/ui/printing-picker.js',
   'src/pages/search/index.js',
@@ -159,6 +162,7 @@ export const styles = [
   'styles/navigation.css',
   'styles/overrides/viewports.css',
   'styles/overrides/card-details.css',
+  'styles/overrides/deck-card-overlay.css',
   'styles/overrides/printing-picker.css',
   'styles/overrides/saltiest-cards.css',
   'styles/overrides/judge.css',
@@ -189,6 +193,7 @@ export const styles = [
   'styles/overrides/fab-menu.css',
   'styles/overrides/page-spacing.css',
   'styles/overrides/text.css',
+  'styles/overrides/desktop-tool-panels.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp'];

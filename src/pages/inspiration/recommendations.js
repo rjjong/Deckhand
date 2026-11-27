@@ -1585,7 +1585,7 @@ function openRecoDeckChooser() {
     </div>
     <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;
-  const close = () => el.remove();
+  const close = () => fadeDialog(el);
   document.getElementById('dpCancel').addEventListener('click', close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();

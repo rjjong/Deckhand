@@ -1,5 +1,27 @@
 /* Shared popup surfaces follow the menu, including older sheets and menus. */
 
+@keyframes dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.deckpick-scrim, .modal-backdrop, .card-preview-backdrop, .dialog-fade, .dl-cover),
+  .overlay:is([role='dialog'], :has(> [role='dialog'])):not(.deck-card-overlay) {
+    animation: dialog-fade-in 160ms ease-out;
+  }
+}
+
+/* Keep the outgoing surface visible without blocking the page beneath it. */
+.dialog-leaving,
+.dialog-leaving * {
+  pointer-events: none !important;
+}
+
 html :is(.deckpick-scrim, .modal-backdrop, .cj-notice) {
   background: rgb(0 0 0 / 0.55);
   backdrop-filter: blur(6px);
@@ -200,14 +222,16 @@ html :is(.deckpick .dp-row, .deckpick .dp-cancel, .modal-actions .cancel) {
 }
 
 /* Give cancellation a distinct red tint in the card destination picker. */
-html :is(#deckPickScrim, #deckPickPopup) .dp-cancel {
+html :is(#deckPickScrim, #deckPickPopup, #collectionCardMove) .dp-cancel {
   background: color-mix(in srgb, var(--danger-ink) 6%, var(--ink));
   border-color: color-mix(in srgb, var(--danger-ink) 55%, transparent);
   color: color-mix(in srgb, var(--danger-ink) 70%, var(--main-text));
   -webkit-text-fill-color: currentColor;
 }
 
-html :is(#deckPickScrim, #deckPickPopup) .dp-cancel:is(:hover, :focus-visible) {
+html
+  :is(#deckPickScrim, #deckPickPopup, #collectionCardMove)
+  .dp-cancel:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--danger-ink) 10%, var(--ink));
   border-color: var(--danger-ink);
 }

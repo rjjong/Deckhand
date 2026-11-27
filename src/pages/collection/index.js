@@ -370,10 +370,10 @@ function collectionPageHtml() {
       </button>
     </div>
     <div id="colAdvSlot">${state.colAdvOpen ? advancedSearchScreenHtml() : ''}</div>
-    ${wantsMode ? wantsSelectionHtml(items) : ''}
+    ${wantsMode ? '<span class="sr-only" id="wantSelectionCount" role="status"></span>' : ''}
     ${f.binder || colFilterActive() ? '' : collectionBindersGridHtml()}
     ${!f.binder && !colFilterActive() ? '<h2 class="section-label collection-unsorted-title">Unsorted</h2>' : ''}
-    ${f.binder ? `<button class="deck-fab" id="binderFab" title="${trS('Add cards to collection…')}">${ICONS.plus}</button>` : ''}
+    ${f.binder ? `<button type="button" class="deck-fab" id="binderFab" aria-haspopup="dialog" title="${trS('Add cards to collection…')}">${ICONS.plus}</button>` : ''}
     ${
       items.length
         ? colGridsHtml(items, (it) =>
@@ -481,6 +481,10 @@ function wireCollectionPage() {
   document.getElementById('binderFab')?.addEventListener('click', (e) => {
     e.stopPropagation();
     const bid = state.colFilter.binder;
+    if (bid === '__wants__' && state.wantSel?.size) {
+      openWantsSelectionMenu(e.currentTarget);
+      return;
+    }
     if (bid === '__playing__') {
       openFabMenu(
         [

@@ -170,6 +170,7 @@ function deckTypeCountsHtml(d) {
 
 function statsTabHtml(d) {
   const typeLinks = deckTypeCountsHtml(d);
+  const recentChanges = ensureChangelog(d).slice(0, 5);
   const curve = [0, 0, 0, 0, 0, 0, 0];
   const typeCounts = {};
   const rarityCounts = {};
@@ -204,123 +205,125 @@ function statsTabHtml(d) {
   };
 
   return /* HTML */ `
-    <div class="panel-card">
-      <div class="panel-h">Recent Changes</div>
+    <div class="deck-stats-layout">
+      <section class="panel-card" aria-labelledby="deckRecentChangesHeading">
+        <div class="panel-h" id="deckRecentChangesHeading">Recent Changes</div>
+        ${
+          recentChanges.length
+            ? recentChanges.map(histRowHtml).join('') +
+              `<button class="hist-more" id="histMoreBtn">View full history →</button>`
+            : `<div class="empty-note" style="padding:8px 0;">No changes logged yet — new edits will appear here.</div>`
+        }
+      </section>
+      ${typeLinks ? `<section class="panel-card deck-card-types" aria-label="Card types"><div class="panel-h">Card types</div><div class="deck-type-links">${typeLinks}</div></section>` : ''}
+      <div class="panel-card">
+        <div
+          class="panel-h"
+          style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;"
+        >
+          <span
+            >Mana Curve
+            <span style="text-transform:none;color:var(--sub-text);font-weight:400;"
+              >— tap a bar to filter the deck list</span
+            ></span
+          ><span
+            id="avgMvBadge"
+            style="text-transform:none;color:var(--ink-text);font-weight:700;white-space:nowrap;"
+          ></span>
+        </div>
+        <div class="curve-panel">
+          ${curve.map((n, i) => `<button type="button" class="curve-col" data-cmc="${i}" aria-label="Filter deck by mana value ${i === 6 ? '6 or more' : i}: ${n} card${n === 1 ? '' : 's'}" ${n ? '' : 'disabled'}><span class="curve-bar" style="height:${n ? 14 + (n / maxB) * 54 : 2}px"></span><span class="curve-n">${n || ''}</span><span class="curve-lbl">${i === 6 ? '6+' : i}</span></button>`).join('')}
+        </div>
+      </div>
       ${
-        ensureChangelog(d).length
-          ? ensureChangelog(d).slice(0, 5).map(histRowHtml).join('') +
-            `<button class="hist-more" id="histMoreBtn">View full history →</button>`
-          : `<div class="empty-note" style="padding:8px 0;">No changes logged yet — new edits will appear here.</div>`
-      }
-    </div>
-    ${typeLinks ? `<section class="panel-card deck-card-types" aria-label="Card types"><div class="panel-h">Card types</div><div class="deck-type-links">${typeLinks}</div></section>` : ''}
-    <div class="panel-card">
-      <div
-        class="panel-h"
-        style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;"
-      >
-        <span
-          >Mana Curve
-          <span style="text-transform:none;color:var(--sub-text);font-weight:400;"
-            >— tap a bar to filter the deck list</span
-          ></span
-        ><span
-          id="avgMvBadge"
-          style="text-transform:none;color:var(--ink-text);font-weight:700;white-space:nowrap;"
-        ></span>
-      </div>
-      <div class="curve-panel">
-        ${curve.map((n, i) => `<button type="button" class="curve-col" data-cmc="${i}" aria-label="Filter deck by mana value ${i === 6 ? '6 or more' : i}: ${n} card${n === 1 ? '' : 's'}" ${n ? '' : 'disabled'}><span class="curve-bar" style="height:${n ? 14 + (n / maxB) * 54 : 2}px"></span><span class="curve-n">${n || ''}</span><span class="curve-lbl">${i === 6 ? '6+' : i}</span></button>`).join('')}
-      </div>
-    </div>
-    ${
-      d.cards.length
-        ? `<div class="panel-card"><div class="panel-h">Cast-ability</div>
+        d.cards.length
+          ? `<div class="panel-card"><div class="panel-h">Cast-ability</div>
       ${castabilitySummaryHtml(d)}
       <div id="castResult" class="hint" style="margin:0 0 8px;">Pick a card from this deck to see its odds.</div>
       <div class="otag-wrap"><input id="castPick" class="col-filter-input" placeholder="Card in this deck…" autocomplete="off"><div id="castPop" class="otag-pop" hidden></div></div>
     </div>`
-        : ''
-    }
-    ${(() => {
-      // Moxfield-proper: each colour gets its BIG mana pip with the symbol
-      // percentage inside it, and (Commander mode) a bar in that colour below
-      // showing production — "White production", percentage inside the bar.
-      // Two columns, fixed W|U / B|R / G|C order; vertical room well spent.
-      const prod = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
-      let prodAny = false,
-        prodTotal = 1; // prodTotal = sum of colour hits, for share-of-production bars
-      {
-        const all = deckLeaders(d).concat(d.cards);
-        all.forEach((c) => {
-          const pm = producedManaOf(c);
-          const seen = new Set(pm);
-          Object.keys(prod).forEach((k) => {
-            if (seen.has(k)) prod[k]++;
+          : ''
+      }
+      ${(() => {
+        // Moxfield-proper: each colour gets its BIG mana pip with the symbol
+        // percentage inside it, and (Commander mode) a bar in that colour below
+        // showing production — "White production", percentage inside the bar.
+        // Two columns, fixed W|U / B|R / G|C order; vertical room well spent.
+        const prod = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+        let prodAny = false,
+          prodTotal = 1; // prodTotal = sum of colour hits, for share-of-production bars
+        {
+          const all = deckLeaders(d).concat(d.cards);
+          all.forEach((c) => {
+            const pm = producedManaOf(c);
+            const seen = new Set(pm);
+            Object.keys(prod).forEach((k) => {
+              if (seen.has(k)) prod[k]++;
+            });
           });
-        });
-        prodAny = Object.keys(prod).some((k) => prod[k] > 0);
-      }
-      if (!symTotal && !prodAny) {
-        return /* HTML */ `<div class="panel-card">
-          <div class="panel-h">Color Distribution</div>
-          <div class="empty-note" style="padding:10px 0;">No colored mana symbols yet.</div>
-        </div>`;
-      }
-      const CNAME = {
-        W: 'White',
-        U: 'Blue',
-        B: 'Black',
-        R: 'Red',
-        G: 'Green',
-        GEN: 'Generic',
-        C: 'Colorless',
-      };
-      // Identity colours plus GENERIC, always. The Eldrazi diamond {C} appears
-      // only when the maindeck truly demands it in a mana cost — and it shows
-      // symbols only, since colourless production already backs Generic.
-      const idSet = new Set();
-      deckLeaders(d).forEach((l) => (l.color_identity || []).forEach((c) => idSet.add(c)));
-      const order = ['W', 'U', 'B', 'R', 'G']
-        .filter((k) => (idSet.size ? idSet.has(k) : true))
-        .concat(['GEN']);
-      if ((symCounts.C || 0) > 0) order.push('C');
-      // Bars are shares of production across the SHOWN bars (identity colours
-      // + Generic, fed by colourless producers) — together one full 100% bar.
-      const prodKeyOf = (k) => (k === 'GEN' ? 'C' : k);
-      prodTotal = order.filter((k) => k !== 'C').reduce((t, k) => t + prod[prodKeyOf(k)], 0) || 1;
-      const cell = (k) => {
-        const symPct = symTotal ? Math.round(((symCounts[k] || 0) / symTotal) * 100) : 0;
-        const pk = prodKeyOf(k);
-        const prodPct = Math.round((prod[pk] / prodTotal) * 100);
-        const showBar = prodAny && k !== 'C';
-        return /* HTML */ `<div class="ms-cell">
-          <button
-            type="button"
-            class="ms-big"
-            data-msym="${k}"
-            aria-label="Filter deck by ${CNAME[k].toLowerCase()} mana symbols"
-          >
-            ${manaIconSvg(k, 92)}<span class="ms-pct"><i>${symPct}%</i></span>
-          </button>
-          ${
-            showBar
-              ? `<div class="ms-prod-lbl">${CNAME[k]} production</div>
+          prodAny = Object.keys(prod).some((k) => prod[k] > 0);
+        }
+        if (!symTotal && !prodAny) {
+          return /* HTML */ `<div class="panel-card">
+            <div class="panel-h">Color Distribution</div>
+            <div class="empty-note" style="padding:10px 0;">No colored mana symbols yet.</div>
+          </div>`;
+        }
+        const CNAME = {
+          W: 'White',
+          U: 'Blue',
+          B: 'Black',
+          R: 'Red',
+          G: 'Green',
+          GEN: 'Generic',
+          C: 'Colorless',
+        };
+        // Identity colours plus GENERIC, always. The Eldrazi diamond {C} appears
+        // only when the maindeck truly demands it in a mana cost — and it shows
+        // symbols only, since colourless production already backs Generic.
+        const idSet = new Set();
+        deckLeaders(d).forEach((l) => (l.color_identity || []).forEach((c) => idSet.add(c)));
+        const order = ['W', 'U', 'B', 'R', 'G']
+          .filter((k) => (idSet.size ? idSet.has(k) : true))
+          .concat(['GEN']);
+        if ((symCounts.C || 0) > 0) order.push('C');
+        // Bars are shares of production across the SHOWN bars (identity colours
+        // + Generic, fed by colourless producers) — together one full 100% bar.
+        const prodKeyOf = (k) => (k === 'GEN' ? 'C' : k);
+        prodTotal = order.filter((k) => k !== 'C').reduce((t, k) => t + prod[prodKeyOf(k)], 0) || 1;
+        const cell = (k) => {
+          const symPct = symTotal ? Math.round(((symCounts[k] || 0) / symTotal) * 100) : 0;
+          const pk = prodKeyOf(k);
+          const prodPct = Math.round((prod[pk] / prodTotal) * 100);
+          const showBar = prodAny && k !== 'C';
+          return /* HTML */ `<div class="ms-cell">
+            <button
+              type="button"
+              class="ms-big"
+              data-msym="${k}"
+              aria-label="Filter deck by ${CNAME[k].toLowerCase()} mana symbols"
+            >
+              ${manaIconSvg(k, 92)}<span class="ms-pct"><i>${symPct}%</i></span>
+            </button>
+            ${
+              showBar
+                ? `<div class="ms-prod-lbl">${CNAME[k]} production</div>
           <button type="button" class="ms-prod" data-mprod="${k}" aria-label="Filter deck by ${CNAME[pk].toLowerCase()} mana production"><span class="ms-prod-fill" style="width:${(prod[pk] / prodTotal) * 100}%;background:${colorFill[pk] || '#8a8f98'}"></span><span class="ms-prod-n"><b>${prodPct}%</b></span></button>`
-              : ''
-          }
+                : ''
+            }
+          </div>`;
+        };
+        return /* HTML */ `<div class="panel-card">
+          <div class="panel-h">
+            Color Distribution
+            <span style="text-transform:none;color:var(--sub-text);font-weight:400;"
+              >— tap a symbol or bar to filter the deck list</span
+            >
+          </div>
+          <div class="ms-grid">${order.map(cell).join('')}</div>
         </div>`;
-      };
-      return /* HTML */ `<div class="panel-card">
-        <div class="panel-h">
-          Color Distribution
-          <span style="text-transform:none;color:var(--sub-text);font-weight:400;"
-            >— tap a symbol or bar to filter the deck list</span
-          >
-        </div>
-        <div class="ms-grid">${order.map(cell).join('')}</div>
-      </div>`;
-    })()}
+      })()}
+    </div>
   `;
 }
 
@@ -623,124 +626,6 @@ const LOG_ENDINGS = [
   'Other',
 ];
 
-function primerTabHtml(d) {
-  const st = logStatsFor(d);
-  const log = (d.playLog || []).slice().reverse();
-  const statHtml = st
-    ? `<div class="glog-stats">
-      <div class="glog-chip"><b>${st.games}</b>Games</div>
-      <div class="glog-chip"><b>${st.wins}–${st.losses}</b>Winrate ${st.winrate}%</div>
-      ${st.avgTurns !== null ? `<div class="glog-chip"><b>${st.avgTurns}</b>Avg turns</div>` : ''}
-      ${st.avgDead !== null ? `<div class="glog-chip"><b>${st.avgDead}</b>Avg dead turns</div>` : ''}
-      <div class="glog-chip"><b>${st.troublePct}%</b>Mana trouble</div>
-      ${(() => {
-        if (!deckIsConstructed(d)) return '';
-        const pd = (k) => {
-          const gs = (d.playLog || []).filter((g) => g.play === k);
-          return gs.length
-            ? Math.round((gs.filter((g) => g.res === 'W').length / gs.length) * 100) + '%'
-            : null;
-        };
-        return ['play', 'draw']
-          .map((k) =>
-            pd(k)
-              ? `<div class="glog-chip"><b>${pd(k)}</b>${k === 'play' ? 'On the play' : 'On the draw'}</div>`
-              : '',
-          )
-          .join('');
-      })()}
-    </div>
-    ${st.topMvp.length ? `<div class="glog-tally"><span class="glog-tally-h">Top performers</span>${st.topMvp.map(([n, c]) => `<span class="glog-tag">${escapeHtml(n)} ×${c}</span>`).join('')}</div>` : ''}
-    ${st.topWeak.length ? `<div class="glog-tally"><span class="glog-tally-h">Cut candidates</span>${st.topWeak.map(([n, c]) => `<span class="glog-tag weak">${escapeHtml(n)} ×${c}</span>`).join('')}</div>` : ''}`
-    : `<p class="empty-note" style="padding:8px 0 4px;">No games logged yet — every logged game sharpens the picture: winrate, dead turns, which cards earn their slot and which don't.</p>`;
-  const rows = log
-    .map((g, i) => {
-      const idx = d.playLog.length - 1 - i;
-      const dt = new Date(g.t || Date.now());
-      const bits = [];
-      if (g.opp) bits.push('vs ' + g.opp);
-      if (g.play) bits.push(g.play === 'draw' ? 'draw' : 'play');
-      if (g.by) bits.push(g.by);
-      if (g.pod && !g.opp && !g.play) bits.push(g.pod + 'p');
-      if (typeof g.turns === 'number') bits.push('T' + g.turns);
-      if (g.mana === 'screw') bits.push('screw');
-      else if (g.mana === 'flood') bits.push('flood');
-      if (typeof g.dead === 'number' && g.dead > 0) bits.push(g.dead + ' dead');
-      // Collapsed: one summary line. Tapping the row unfolds EVERY field the
-      // log dialog offers — result, ending, pod, turns, mulligans, mana, dead
-      // turns, MVP, weakest, notes — right here in place.
-      const manaTxt =
-        g.mana === 'screw' ? trS('Screwed') : g.mana === 'flood' ? trS('Flooded') : trS('Smooth');
-      const det =
-        [
-          [trS('Result'), g.res === 'W' ? trS('Won') : trS('Lost')],
-          [trS('Ended by'), g.by || '—'],
-          ...(deckIsConstructed(d)
-            ? [
-                [trS('Opponent'), g.opp || '—'],
-                [
-                  trS('Start'),
-                  g.play === 'draw' ? 'On the draw' : g.play === 'play' ? 'On the play' : '—',
-                ],
-              ]
-            : [[trS('Pod size'), g.pod ? g.pod + 'p' : '—']]),
-          [trS('Turns'), typeof g.turns === 'number' ? g.turns : '—'],
-          [trS('Mulligans'), typeof g.mull === 'number' ? g.mull : '—'],
-          [trS('Mana'), manaTxt],
-          [trS('Dead turns'), typeof g.dead === 'number' ? g.dead : '—'],
-          [trS('MVP card'), g.mvp || '—'],
-          [trS('Weakest card'), g.weak || '—'],
-        ]
-          .map(([k, v]) => `<div><b>${escapeHtml(String(k))}:</b> ${escapeHtml(String(v))}</div>`)
-          .join('') + (g.note ? `<div><b>${'Notes'}:</b> ${escapeHtml(g.note)}</div>` : '');
-      return /* HTML */ `<div class="glog-row">
-        <span class="glog-res ${g.res === 'W' ? 'w' : 'l'}">${g.res}</span>
-        <div class="glog-mid">
-          <div class="glog-line1">
-            ${dt.getDate()}/${dt.getMonth() + 1} · ${bits.map(escapeHtml).join(' · ') || '—'}
-          </div>
-          <div class="glog-detail">${det}</div>
-        </div>
-        <button class="icon-btn glog-del" data-dellog="${idx}" title="Delete">✕</button>
-      </div>`;
-    })
-    .join('');
-  // Bottom-up: the container is column-reverse, so the combined
-  // Description & primer panel FIRST in the DOM lands at the page FOOT,
-  // with Play Log rendering ABOVE it. The old Preview panel stays
-  // retired: the SAVED state IS the rendered view.
-  const dpEditing =
-    state._dpEdit != null
-      ? !!state._dpEdit
-      : !String((d.description || '') + (d.primer || '')).trim();
-  const playLogPanel = `<div class="panel-card"><div class="panel-h">Play Log</div>
-    ${statHtml}
-    <button class="primary-btn" id="logGameBtn" style="margin-top:6px;">⊕ Log a game</button>
-    ${rows ? `<button class="ghost-btn" id="glogToggle" data-lbl="${'Games'} (${log.length})" style="width:100%;margin-top:8px;">${foldIcoHtml(state._glogOpen)} ${'Games'} (${log.length})</button><div class="glog-list" id="glogList"${state._glogOpen ? '' : ' style="display:none;"'}>${rows}</div>` : ''}
-  </div>`;
-  const handPanel = `<div class="panel-card"><div class="panel-h">${'Hand tester'}</div>
-    <div id="htHand" style="display:flex;flex-wrap:wrap;gap:6px;min-height:44px;align-items:flex-start;"></div>
-    <div style="margin-top:8px;display:flex;gap:8px;">
-      <button type="button" class="primary-btn" id="htNew" style="flex:1;">${'Draw 7'}</button>
-      <button type="button" class="ghost-btn" id="htMull" style="flex:1;" disabled>Mulligan</button>
-      <button type="button" class="ghost-btn" id="htDraw" style="flex:1;" disabled>+1</button>
-    </div>
-    <button type="button" class="primary-btn" id="ptOpen" style="width:100%;margin-top:8px;">▶ ${'Playtest: play a game'}</button></div>`;
-  // The 60s: the matchup guide sits right above the hand tester, nearest the thumb.
-  return `${handPanel}${deckIsConstructed(d) ? matchupPanelHtml(d) : ''}${playLogPanel}<div class="panel-card"><div class="panel-h">${'Description & primer'}</div>
-    ${
-      dpEditing
-        ? `
-      <textarea id="deckDescText" class="bulk-textarea" style="min-height:70px;" placeholder="${escapeHtml(trS('A few lines about this deck — shown on the Decklist page.'))}">${escapeHtml(d.description || '')}</textarea>
-      <textarea id="primerText" class="bulk-textarea" style="min-height:200px;margin-top:8px;" placeholder="${escapeHtml(trS('Primer — strategy notes'))}">${escapeHtml(d.primer || '')}</textarea>
-      <p class="hint" style="margin:4px 0 2px;"># headers, **bold**, *italics*, - lists · ${'a card name between &quot;quotes&quot; becomes a link'}</p>
-    `
-        : `<div class="rules-text" id="dpView">${renderPrimerHtml([String(d.description || '').trim(), String(d.primer || '').trim()].filter(Boolean).join('\n\n'))}</div>`
-    }
-    <button class="primary-btn" id="dpSaveEdit" style="margin-top:8px;">${dpEditing ? trS('Save') : '✎ ' + trS('Edit')}</button>
-  </div>`;
-}
-
 function openLogGameOverlay(d) {
   const trigger = document.activeElement;
   document.getElementById('logGameOverlay')?.remove();
@@ -792,10 +677,11 @@ function openLogGameOverlay(d) {
   };
   const el = document.createElement('div');
   el.id = 'logGameOverlay';
+  el.classList.add('dialog-fade');
   document.body.appendChild(el);
   pushOverlay('gamelog', () => {
     state._localCsClose = null;
-    document.getElementById('logGameOverlay')?.remove();
+    fadeDialog(el);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   });
   const csLocal = (id, options, value, ph, cls) => {
@@ -1059,10 +945,16 @@ ${escapeHtml(local.note)}</textarea>
 function dlBoxClass() {
   const p = state.dlPanel;
   if (!p) return '';
-  return p === 'import' || p === 'import-cards' || p === 'export' ? 'dl-popup' : 'dl-cover';
+  return p === 'import' || p === 'import-cards' || p === 'export'
+    ? 'dl-popup deckpick-scrim'
+    : 'dl-cover';
 }
 
 function toggleDlPanel(d, panelKey) {
+  if (panelKey === 'dsearch' && cardPanelEnabled() && state.overlayStack.length) {
+    closeOverlayThen(() => toggleDlPanel(d, panelKey));
+    return;
+  }
   // Dock tools always work ON the decklist: pressed from Stats or Deck
   // Log, the page first returns to the Decklist tab (rebuilding
   // #dlPanelBox), then the pressed tool opens exactly as normal.
@@ -1115,9 +1007,6 @@ function toggleDlPanel(d, panelKey) {
 function wireBuilderBody(d) {
   syncDeckEditorModal();
   if (state.builderTab === 'list') {
-    document
-      .querySelector('.dl-desc-text')
-      ?.addEventListener('click', () => openDeckLog(d, { editDescription: true }));
     ensureDeckPriced(d);
     wireDeckListTools(d);
     wireDlPanel(d);
@@ -1126,8 +1015,6 @@ function wireBuilderBody(d) {
     wireStatsTab(d);
   } else if (state.builderTab === 'inspiration') {
     wireInspirationPage();
-  } else if (state.builderTab === 'primer') {
-    wireDeckLog(d, document.getElementById('builderBody'));
   }
 }
 
@@ -1361,35 +1248,25 @@ function wireDlPanel(d) {
     });
   }
   if (state.dlPanel === 'export') {
-    document.querySelectorAll('[data-expfmt]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.exportFmt = b.dataset.expfmt;
-        document.getElementById('dlPanelBox').innerHTML = dlPanelHtml(d);
-        wireDlPanel(d);
-      }),
-    );
+    const format = document.getElementById('exportFormat');
+    const preview = document.getElementById('exportText');
+    enhanceSelects(format.parentElement);
+    const picker = format.nextElementSibling;
+    picker.querySelector('.nsel-lbl').id = 'exportFormatValue';
+    picker.setAttribute('aria-labelledby', 'exportFormatLabel exportFormatValue');
+    format.addEventListener('change', () => {
+      state.exportFmt = format.value;
+      preview.value = buildExport(d, format.value);
+      picker.focus({ preventScroll: true });
+    });
     document.getElementById('copyExport').addEventListener('click', () => {
-      const text = document.getElementById('exportText').value;
       navigator.clipboard
-        ?.writeText(text)
+        ?.writeText(preview.value)
         .then(() => toast('Copied.'))
         .catch(() => toast('Select and copy manually.'));
     });
     document.getElementById('downloadExport').addEventListener('click', () => {
-      const fmt = state.exportFmt || 'plain';
-      const text = document.getElementById('exportText').value;
-      const blob = new Blob([text], {
-        type: fmt === 'cockatrice' ? 'application/xml' : 'text/plain',
-      });
-      const url = URL.createObjectURL(blob);
-      const safe = (d.name || 'deckhand-deck').replace(/[^\w\- ]+/g, '').trim() || 'deckhand-deck';
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${safe}.${exportExt(fmt)}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      downloadDeckExport(d, format.value);
     });
   }
 }

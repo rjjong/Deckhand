@@ -272,11 +272,6 @@
   height: 1em;
 }
 
-.dk-tool#dlSelDel svg {
-  width: 20px;
-  height: 20px;
-}
-
 .inl-ico svg {
   width: var(--ii, 15px);
   height: var(--ii, 15px);
@@ -633,6 +628,25 @@ body:has(main.xt-tiles > .xt-scrim) .card-preview-backdrop {
   max-height: 90vh;
   border-radius: 4.75% / 3.5%;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+.card-preview-backdrop .preview-close {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: max(12px, env(safe-area-inset-top, 0px));
+  inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #ffffff45;
+  border-radius: 50%;
+  background: #161616e8;
+  color: white;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .card-preview-backdrop .pv-card {

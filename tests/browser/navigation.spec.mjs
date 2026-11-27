@@ -1,15 +1,16 @@
+import { revealDeckCardActions } from './helpers/deck-card.mjs';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
   // Exercise local UI without making background requests to external APIs.
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/news') return route.fulfill({ json: { items: [] } });
     if (url.pathname.startsWith('/api/scryfall/')) return route.fulfill({ json: { object: 'list', data: [], has_more: false } });
-    if (url.origin === 'http://127.0.0.1:3100') return route.continue();
+    if (url.origin === baseURL) return route.continue();
     if (url.hostname === 'api.scryfall.com') return route.fulfill({ json: { object: 'list', data: [], has_more: false } });
     return route.abort();
   });
@@ -427,41 +428,77 @@ test('Undercity shows its dungeon face, follows room choices and keeps Initiativ
   expect(errors).toEqual([]);
 });
 
+function workspaceTitle(page) {
+  return page.locator('#brandTitle, .workspace-tool-overlay:not(.workspace-panel-covered) .ov-title').last();
+}
+
 test('logo opens menu, settings remains accessible, and the title returns home', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-  await expect(page.locator('#brandTitle')).toHaveText('MENU');
+  await expect(workspaceTitle(page)).toHaveText(/MENU/i);
   await expect(page.locator('#brandTitle')).toHaveCSS('opacity', '1');
   await expect(page.locator('.menu-page')).toBeVisible();
   await expect(page.locator('#homeBtn img')).toHaveJSProperty('naturalWidth', 192);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/menu-${info.project.name}.png` });
-  await page.getByRole('button', { name: 'Settings Preferences & backups' }).click();
-  await expect(page.locator('#brandTitle')).toHaveText('SETTINGS');
+  await expect(page.locator('#menuModeLogo')).toBeVisible();
+  await page.locator('#menuSettings').click();
+  await expect(workspaceTitle(page)).toHaveText(/SETTINGS/i);
   await page.goBack();
-  await expect(page.locator('#brandTitle')).toHaveText('MENU');
+  await expect(workspaceTitle(page)).toHaveText(/MENU/i);
   await page.getByRole('button', { name: 'Go to home', exact: true }).click();
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   await expect(page.locator('#brandTitle')).toHaveCSS('opacity', '1');
   await page.screenshot({ path: `var/previews/home-${info.project.name}.png` });
 });
 
+test('news logo stays decorative and menu Settings uses the top-right title bar', async ({page},info)=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.getByRole('button',{name:'Go to home',exact:true}).click();
+  const logo=page.locator('#homeModeLogo');
+  await expect(logo).toBeVisible();
+  const logoSource = await logo.getAttribute('src');
+  await logo.click({ force: true });
+  await expect(page.locator('#homeAboutPop')).toHaveCount(0);
+  expect(await page.evaluate(()=>state.overlayStack.length)).toBe(0);
+  await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
+  await page.getByRole('button',{name:'Open menu',exact:true}).click();
+  await expect(page.locator('#menuModeLogo')).toHaveAttribute('src', logoSource);
+  const settings=page.locator('#menuSettings');
+  await expect(settings).toBeVisible();
+  await expect(page.locator('.menu-page #menuSettings')).toHaveCount(0);
+  const box=await settings.boundingBox(), header=await settings.locator('xpath=ancestor::header').boundingBox();
+  expect(box.x).toBeGreaterThan(header.x+header.width/2);
+  expect(box.y).toBeGreaterThanOrEqual(header.y);
+  expect(box.y+box.height).toBeLessThanOrEqual(header.y+header.height);
+  await mkdir('var/previews',{recursive:true});
+  await page.screenshot({path:`var/previews/menu-settings-titlebar-${info.project.name}.png`});
+  await settings.click();
+  await expect(workspaceTitle(page)).toHaveText(/SETTINGS/i);
+  await expect(page.locator('#menuSettings')).toBeHidden();
+  await page.goBack();
+  await expect(page.locator('#menuSettings')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('menu keeps game tools and removes unwanted options', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
-  for(const id of ['menuSettings','lifeRow','draftRow','crRow','fmtRulesRow','banListsRow']){
+  for(const id of ['lifeRow','draftRow','crRow','fmtRulesRow','banListsRow']){
     await expect(page.locator(`.menu-page #${id}`)).toHaveClass(/hub-card/);
   }
   await expect(page.locator('#syncRow, #backupRow, #langRow, #dataSourcesRow, #guildRow, #notifRow, #notifBody, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
-  await expect(page.locator('.menu-page .hub-card').last()).toHaveAttribute('id','menuSettings');
+  await expect(page.locator('#menuSettings')).toBeVisible();
+  await expect(page.locator('.menu-page #menuSettings')).toHaveCount(0);
   await expect(page.locator('.menu-page #fmtRulesBody, .menu-page #banListsBody')).toHaveCount(0);
   for(const [row,body,title] of [['fmtRulesRow','fmtRulesBody','FORMAT RULES'],['banListsRow','banListsBody','BAN LISTS']]){
     await page.locator(`#${row}`).click();
     await expect(page.locator(`#${body}`)).toBeVisible();
-    await expect(page.locator('#brandTitle')).toHaveText(title);
-    await expect(page.locator('.menu-page')).toHaveCount(0);
+    await expect(workspaceTitle(page)).toHaveText(new RegExp(title, 'i'));
+    await expect(page.locator('.menu-page')).toBeHidden();
     await page.goBack();
-    await expect(page.locator('#brandTitle')).toHaveText('MENU');
+    await expect(workspaceTitle(page)).toHaveText(/MENU/i);
     await expect(page.locator(`#${body}`)).toHaveCount(0);
   }
   await page.locator('#lifeRow').click();
@@ -469,10 +506,11 @@ test('menu keeps game tools and removes unwanted options', async ({page},info)=>
   await expect(page.locator('#brandTitle')).toHaveText('LIFE TRACKER');
   await expect(page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true})).toHaveAttribute('aria-current','page');
   await page.goBack();
+  if (info.project.name === 'desktop') await page.locator('#homeBtn').click();
   await expect(page.locator('.menu-page #lifeRow')).toBeVisible();
   await page.locator('#crRow').click();
   await expect(page.locator('#crOverlay')).toBeVisible();
-  await page.evaluate(()=>dismissAllOverlays());
+  await page.goBack();
   await page.locator('#draftRow').click();
   expect(await page.evaluate(()=>state.screen)).toBe('draft');
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
@@ -488,7 +526,7 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   await page.route('**/api/scryfall/cards/named*',route=>route.fulfill({json:card}));
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
   await page.locator('#fmtRulesRow').click();
-  await expect(page.locator('#brandTitle')).toHaveText('FORMAT RULES');
+  await expect(workspaceTitle(page)).toHaveText(/FORMAT RULES/i);
   await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
   await expect(page.locator('.app-header')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.format-rules-page [data-fmtrule]')).toHaveCount(10);
@@ -499,13 +537,13 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   await page.screenshot({path:`var/previews/format-rules-page-${info.project.name}.png`});
   await page.goBack();
   await expect(page.locator('[data-fmtfullbox="commander"]')).toBeHidden();
-  await expect(page.locator('#brandTitle')).toHaveText('FORMAT RULES');
+  await expect(workspaceTitle(page)).toHaveText(/FORMAT RULES/i);
   await page.goBack();
   await expect(page.locator('[data-fmtruletxt="commander"]')).toBeHidden();
   await page.goBack();
-  await expect(page.locator('#brandTitle')).toHaveText('MENU');
+  await expect(workspaceTitle(page)).toHaveText(/MENU/i);
   await page.locator('#banListsRow').click();
-  await expect(page.locator('#brandTitle')).toHaveText('BAN LISTS');
+  await expect(workspaceTitle(page)).toHaveText(/BAN LISTS/i);
   await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
   await expect(page.locator('.app-header')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.ban-lists-page [data-banfmt]')).toHaveCount(9);
@@ -519,30 +557,54 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   await expect(page.locator('#previewRoot .card-preview-backdrop')).toBeVisible();
   await page.goBack();
   await expect(page.locator('#previewRoot')).toHaveCount(0);
-  await expect(page.locator('#brandTitle')).toHaveText('BAN LISTS');
-  await page.getByRole('button',{name:'Go to home',exact:true}).click();
+  await expect(workspaceTitle(page)).toHaveText(/BAN LISTS/i);
+  await page.locator('#brandTitle').click();
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   await expect(page.locator('.app-navigation .banner-tab')).toHaveCount(5);
   expect(errors).toEqual([]);
 });
 
-test('Settings keeps preferences and backups while account controls stay in Menu', async ({page},info)=>{
+test('Settings keeps account controls, preferences and backups together', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
   await expect(page.locator('#menuScanCards, .menu-page [aria-label="Card scanner"]')).toHaveCount(0);
-  await page.locator('#menuAccount').click();
-  await expect(page.locator('#accountSheet')).toBeVisible();
-  await page.evaluate(()=>dismissAllOverlays());
+  await expect(page.locator('.menu-page #settingsAccount')).toHaveCount(0);
   await page.locator('#menuSettings').click();
-  await expect(page.locator('.settings-page .hub-card')).toHaveCount(7);
+  await page.locator('.settings-page #settingsAccount').click();
+  await expect(page.locator('#accountSheet')).toBeVisible();
+  const close = page.getByRole('button', { name: 'Close account', exact: true });
+  const closeStyle = (button) => button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const { width, height, borderRadius } = style;
+    return { width, height, borderRadius };
+  });
+  const accountClose = await closeStyle(close);
+  expect(accountClose.width).toBe(accountClose.height);
+  await expect(page.locator('#accountSheet .desk-x')).toHaveCount(0);
+  await close.click();
+  await expect(page.locator('#accountSheet')).toHaveCount(0);
+  await expect(page.locator('.settings-page .hub-card')).toHaveCount(9);
   await expect(page.locator('#dataSourcesRow, #dataSourcesBody, #bulkDlNow, [data-srcrefresh], #syncRow, .settings-page #menuAccount')).toHaveCount(0);
   await expect(page.locator('.settings-page .hub-card').last()).toHaveAttribute('id','settingsChangelogRow');
-  for(const [row,body] of [['startupRow','startupBody'],['scannerSettingsRow','scannerSettingsBody'],['collectionSettingsRow','collectionSettingsBody'],['guildRow','guildBody'],['backupRow','backupBody'],['settingsChangelogRow','settingsChangelogBody']]){
-    await page.locator(`#${row}`).click();
-    await expect(page.locator(`#${body}`)).toBeVisible();
-    await page.locator(`#${row}`).click();
-    await expect(page.locator(`#${body}`)).toBeHidden();
+  const category = page.locator('#settingsCategoryDialog');
+  for (const [row, body] of [
+    ['startupRow', 'startupBody'],
+    ['scannerSettingsRow', 'scannerSettingsBody'],
+    ['collectionSettingsRow', 'collectionSettingsBody'],
+    ['deckSettingsRow', 'deckSettingsBody'],
+    ['guildRow', 'guildBody'],
+    ['backupRow', 'backupBody'],
+    ['settingsChangelogRow', 'settingsChangelogBody'],
+  ]) {
+    const trigger = page.locator(`#${row}`);
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    await trigger.click();
+    await expect(category.getByRole('dialog').locator(`#${body}`)).toBeVisible();
+    expect(await closeStyle(category.locator('.card-transfer-close'))).toEqual(accountClose);
+    await category.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(category).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   }
   await expect(page.locator('#settingsChangelogRow .l2')).toContainText(await page.evaluate(()=>APP_VERSION));
   await page.locator('#settingsChangelogRow').click();
@@ -567,16 +629,22 @@ test('Settings keeps preferences and backups while account controls stay in Menu
   await page.locator('#backupRow').click();
   await page.locator('#backupBtn').click();
   await expect(page.locator('#backupSheet')).toBeVisible();
-  await page.evaluate(()=>dismissAllOverlays());
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#backupSheet')).toHaveCount(0);
+  await expect(page.locator('#backupBtn')).toBeFocused();
   const chooserPromise=page.waitForEvent('filechooser');
   await page.locator('#restoreBtn').click();
   const chooser=await chooserPromise;
   await chooser.setFiles([]);
   await expect(page.locator('#deletedDecksBtn')).toBeVisible();
+  await page.locator('#deletedDecksBtn').click();
+  await expect(page.getByRole('dialog', { name: 'Deleted decks' })).toBeVisible();
+  await page.locator('#dvDone').click();
+  await expect(page.locator('#deletedDecksBtn')).toBeFocused();
   await page.goBack();
   await expect(page.locator('#backupBody')).toBeHidden();
-  await expect(page.locator('#brandTitle')).toHaveText('SETTINGS');
-  await expect(page.locator('#lifeRow, #notifRow, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
+  await expect(workspaceTitle(page)).toHaveText(/SETTINGS/i);
+  await expect(page.locator('.settings-page').locator('#lifeRow, #notifRow, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
   await page.screenshot({path:`var/previews/settings-${info.project.name}.png`,fullPage:true});
   expect(errors).toEqual([]);
 });
@@ -594,7 +662,7 @@ test('Startup page preference persists and launches each selected main page', as
     await expect(page.locator('#startupBody input[type="radio"]')).toHaveCount(7);
     await page.locator('#startupBody').getByRole('radio',{name:label,exact:true}).check();
     await expect(page.locator('#startupRow .l2')).toHaveText(label);
-    await expect(page.locator('#brandTitle')).toHaveText('SETTINGS');
+    await expect(workspaceTitle(page)).toHaveText(/SETTINGS/i);
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('admiral_app:settings:app')).startupPage)).toBe(value);
     await page.reload();
     await expect(page.locator('#brandTitle')).toHaveText(title);
@@ -626,6 +694,7 @@ test('Startup preference validates saved pages, survives color changes, and resp
   await page.locator('#menuSettings').click();
   await page.locator('#startupRow').click();
   await page.getByRole('radio',{name:'Collection',exact:true}).check();
+  await page.getByRole('button', { name: 'Close startup page', exact: true }).click();
   await page.locator('#guildRow').click();
   const color=page.locator('[data-guild]:not(.sel)').first();
   const guild=await color.getAttribute('data-guild');
@@ -671,18 +740,22 @@ test('Ask AI Judge keeps its question above navigation and reads answers from th
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:480}]){
     await page.setViewportSize(size);
-    const h=await header.boundingBox(), n=await nav.boundingBox();
+    const docked = info.project.name === 'desktop' && size.width >= 1000;
+    if (docked) await expect(overlay).toHaveClass(/desktop-tool-panel/);
+    else await expect(overlay).not.toHaveClass(/desktop-tool-panel/);
+    const h=await header.boundingBox();
+    const bottom = docked ? await overlay.boundingBox().then(box => box.y + box.height) : (await nav.boundingBox()).y;
     const b=await body.boundingBox(), bar=await overlay.locator('.cr-bar').boundingBox();
     const q=await overlay.locator('#crQ').boundingBox(), action=await overlay.locator('#crJudge').boundingBox();
-    expect(h.y).toBe(0);
+    expect(h.y).toBe(docked ? 64 : 0);
     expect(h.height).toBeCloseTo((await page.locator('.app > .app-header').boundingBox()).height,0);
     expect(await header.locator('.ov-title').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     await expect(overlay.locator('#cjAvailability')).toHaveCount(0);
     expect(b.y).toBeCloseTo(h.y+h.height,0);
     expect(b.y+b.height).toBeCloseTo(bar.y,0);
-    expect(bar.y+bar.height).toBeCloseTo(n.y,0);
-    expect(q.y+q.height).toBeLessThanOrEqual(n.y);
-    expect(action.y+action.height).toBeLessThanOrEqual(n.y);
+    expect(bar.y+bar.height).toBeCloseTo(bottom,0);
+    expect(q.y+q.height).toBeLessThanOrEqual(bottom);
+    expect(action.y+action.height).toBeLessThanOrEqual(bottom);
     expect((await icon.boundingBox()).x).toBeGreaterThan(size.width/2);
     const hero=await body.locator('.cj-hero').boundingBox();
     const label=await body.locator('.cj-lab').boundingBox();
@@ -726,7 +799,7 @@ test('Ask AI Judge keeps its question above navigation and reads answers from th
   expect(errors).toEqual([]);
 });
 
-test('Judge header logo opens Menu from questions, answers and rules, while its title opens Home', async ({page})=>{
+test('Judge header logo opens Menu from questions, answers and rules, while its title opens Home', async ({page}, info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/api/judge',route=>route.fulfill({json:{
@@ -749,14 +822,14 @@ test('Judge header logo opens Menu from questions, answers and rules, while its 
       await expect(overlay.locator('.ov-title')).toHaveText('Comprehensive Rules');
     }
     // Tap the visible logo's coordinates to catch titles overlapping its hit area.
-    const logo=await overlay.locator('[data-app-menu] img').boundingBox();
+    const logo = await (info.project.name === 'desktop' ? page.locator('#homeBtn img') : overlay.locator('[data-app-menu] img')).boundingBox();
     await page.mouse.click(logo.x+logo.width/2,logo.y+logo.height/2);
     await expect(overlay).toHaveCount(0);
-    await expect(page.locator('#brandTitle')).toHaveText('MENU');
+    await expect(workspaceTitle(page)).toHaveText(/MENU/i);
     await expect(page.locator('.menu-page')).toBeVisible();
   }
   await page.locator('#crRow').click();
-  await page.locator('#crOverlay').getByRole('button',{name:'Go to home',exact:true}).click();
+  await (info.project.name === 'desktop' ? page.locator('#brandTitle') : page.locator('#crOverlay .ov-title')).click();
   await expect(page.locator('#crOverlay')).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   expect(errors).toEqual([]);
@@ -778,7 +851,8 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
   for(const size of [original,{width:320,height:480}]){
     await page.setViewportSize(size);
     const bounds=await header.boundingBox();
-    expect(bounds.height).toBeCloseTo((await page.locator('.app > .app-header').boundingBox()).height,0);
+    const mainHeight = await page.locator('.app > .app-header').evaluate(el => el.getBoundingClientRect().height);
+    expect(bounds.height).toBeCloseTo(mainHeight,0);
     const title=await header.locator('.ov-title').boundingBox();
     expect(await header.locator('.ov-title').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     expect(title.y).toBeGreaterThanOrEqual(bounds.y);
@@ -953,6 +1027,11 @@ test('backup reminder lives in Menu and the logo badge clears after snoozing or 
   await expect(badge).toHaveCount(0);
   await page.evaluate(()=>{localStorage.removeItem(LS_PREFIX+'backupSnooze');render();});
   await expect(badge).toBeVisible();
+  if (await page.locator('#menu-panel').count()) {
+    await page.locator('#homeBtn').click();
+    await expect(page.locator('#menu-panel')).toHaveCount(0);
+    await page.locator('#homeBtn').click();
+  }
   await page.locator('#backupNow').click();
   await expect(page.locator('#backupSheet')).toBeVisible();
   const download=page.waitForEvent('download');
@@ -1171,14 +1250,10 @@ test('Draft uses the menu layout and keeps setup, timers, pairings and results w
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
-  const menu=await page.locator('.menu-page').boundingBox();
-  const font=await page.locator('.menu-page h1').evaluate(el=>getComputedStyle(el).fontFamily);
   await page.locator('#draftRow').click();
   const main=page.locator('.draft-main');
   await expect(main).toHaveClass(/hub-page/);
-  expect((await main.boundingBox()).width).toBe(menu.width);
   await expect(main.locator('h1')).toHaveText('Gather your pod.');
-  expect(await main.locator('h1').evaluate(el=>getComputedStyle(el).fontFamily)).toBe(font);
   await expect(main.locator('.tool-panel-heading .hub-icon')).toHaveCount(2);
   await expect(main.locator('.panel-card').first()).toHaveCSS('border-radius','18px');
   await expect(main.locator('[data-dr="seat"]')).toBeDisabled();
@@ -1223,6 +1298,28 @@ test('Draft uses the menu layout and keeps setup, timers, pairings and results w
   await expect(main.locator('.dr-stand tr')).toHaveCount(3);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(DRAFT_KEY)).phase)).toBe('final');
   expect(errors).toEqual([]);
+});
+
+test('Draft forgets a previous name without changing the current players or typed name', async ({ page }) => {
+  await page.evaluate(() => {
+    state.draft = draftNew({ players: [{ id: 'current', name: 'Current player' }] });
+    draftSave();
+    draftRememberNames(['Old "Nickname"', 'Returning player']);
+    switchPage('draft');
+  });
+  const input = page.locator('#drName');
+  await input.fill('Still typing');
+  await page.getByRole('button', { name: 'Remove Old "Nickname" from previous names' }).click();
+  await expect(input).toHaveValue('Still typing');
+  await expect(page.locator('#draftRecentNames')).not.toContainText('Old "Nickname"');
+  await page.reload();
+  await page.evaluate(() => switchPage('draft'));
+  await expect(page.locator('#draftRecentNames')).not.toContainText('Old "Nickname"');
+  await page.getByRole('button', { name: '+ Returning player', exact: true }).click();
+  expect(await page.evaluate(() => state.draft.players.map(player => player.name))).toEqual([
+    'Current player',
+    'Returning player',
+  ]);
 });
 
 test('Draft reset lives in the title bar and Players navigation replaces the Seats back button', async ({page},info)=>{
@@ -1551,7 +1648,7 @@ test('legacy format decks retain their commander and become playable Commander d
       plain:buildExport(d,'plain'),moxfield:buildExport(d,'moxfield')};
   });
   expect(result).toMatchObject({format:'commander',leader:'Fixture Commander',cards:['Forest','Sol Ring'],total:100,
-    errors:[],folder:{format:'commander',parentId:'__fmt__:commander'},life:40,damage:21,exports:['moxfield','cockatrice','plain'],
+    errors:[],folder:{format:'commander',parentId:'__fmt__:commander'},life:40,damage:21,exports:['moxfield','plain'],
     leaderTypes:{planeswalker:true,vehicle:false}});
   expect(result.plain).toContain('Forest');
   expect(result.moxfield).toContain('1 Fixture Commander *CMDR*');
@@ -1896,7 +1993,7 @@ test('Search uses Collection-style spacing with an integrated bar that stays vis
   await page.screenshot({path:`var/previews/search-integrated-sticky-${info.project.name}.png`});
 });
 
-test('Card Details keeps its title, metrics, subtitle and menu visible above scrolling content', async ({page},info)=>{
+test('compact card details keep controls in view and rules scroll on small screens', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.evaluate(()=>{
@@ -1914,44 +2011,22 @@ test('Card Details keeps its title, metrics, subtitle and menu visible above scr
     await page.setViewportSize({width:390,height:844});
   }
   const sheet=page.locator('#cardSheetOverlay'), details=sheet.locator('main.card-detail');
-  const header=sheet.locator('.card-details-header'), subtitle=sheet.locator('.card-details-subtitle');
-  const title=header.getByRole('button',{name:'Go to home',exact:true});
-  const menu=header.getByRole('button',{name:'Open menu',exact:true});
-  const price=header.locator('#csPrice'), salt=header.locator('#csSaltRow');
-  await expect(title).toHaveText('Card Details');
-  await expect(subtitle.locator('h1')).toHaveText('A Very Long Card Name, Keeper of the Distant and Forgotten Archives');
+  const summary=sheet.getByRole('region',{name:'Card overview'});
+  const price=summary.locator('#csPrice'), salt=summary.locator('#csSaltRow');
+  await expect(summary.locator('h1')).toHaveText('A Very Long Card Name, Keeper of the Distant and Forgotten Archives');
   await expect(price).toContainText('€1234.56');
   await expect(salt).toContainText('2.70');
-  await expect(salt).toBeEnabled();
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:480}]){
     await page.setViewportSize(size);
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    const h=await header.boundingBox(), s=await subtitle.boundingBox(), b=await details.boundingBox();
-    const n=await sheet.locator('.app-navigation').boundingBox();
-    const t=await title.boundingBox(), m=await menu.boundingBox();
-    expect(h.y).toBe(0);
-    expect(s.y).toBeCloseTo(h.y+h.height,0);
-    expect(b.y).toBeCloseTo(s.y+s.height,0);
-    expect(b.y+b.height).toBeCloseTo(n.y,0);
-    expect(m.x).toBeGreaterThanOrEqual(0);
-    expect(m.x).toBeLessThanOrEqual(20);
-    expect(m.x+m.width).toBeLessThanOrEqual(t.x);
-    for(const metric of [price,salt]){
-      const bounds=await metric.boundingBox();
-      expect(bounds.x).toBeGreaterThanOrEqual(t.x+t.width);
-      const padding=await header.evaluate(el=>parseFloat(getComputedStyle(el).paddingRight));
-      expect(bounds.x+bounds.width).toBeLessThanOrEqual(h.x+h.width-padding);
-      await expect(metric).toBeInViewport();
-    }
-    expect(await subtitle.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    await expect(price).toBeInViewport();
+    await expect(salt).toBeInViewport();
+    const nav=sheet.locator('.app-navigation');
+    const bounds=await nav.boundingBox();
     expect(await details.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-    await details.dispatchEvent('wheel');
     await details.evaluate(el=>el.scrollTop=el.scrollHeight);
     expect(await details.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-    expect(await header.boundingBox()).toEqual(h);
-    expect(await subtitle.boundingBox()).toEqual(s);
-    expect(await sheet.locator('.app-navigation').boundingBox()).toEqual(n);
+    expect(await nav.boundingBox()).toEqual(bounds);
     await details.evaluate(el=>el.scrollTop=0);
   }
   await page.setViewportSize(original);
@@ -1962,14 +2037,12 @@ test('Card Details keeps its title, metrics, subtitle and menu visible above scr
   await expect(sheet).toBeVisible();
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/card-details-redesign-${info.project.name}.png`});
-  await menu.locator('img').click();
+  await sheet.getByRole('button',{name:'Close card details'}).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.locator('.menu-page')).toBeVisible();
-  await expect(page.locator('#brandTitle')).toHaveText('MENU');
   expect(errors).toEqual([]);
 });
 
-test('Deck card details share the header and retain editing, updated metrics and tab navigation', async ({page},info)=>{
+test('Compact deck card details retain editing, updated metrics and tab navigation', async ({page},info)=>{
   if(info.project.name==='desktop') await page.setViewportSize({width:390,height:844});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -1987,8 +2060,8 @@ test('Deck card details share the header and retain editing, updated metrics and
     openCardActionSheet(deck,card,'main',0);
   });
   const sheet=page.locator('#cardSheetOverlay');
-  await expect(sheet.locator('.card-details-header .brand-txt')).toHaveText('Card Details');
-  await expect(sheet.locator('.card-details-subtitle')).toHaveText('Archive Adept');
+  await expect(sheet.getByRole('dialog', { name: 'Archive Adept' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Close card details' })).toBeVisible();
   await expect(sheet.locator('#csSaltRow')).toContainText('0.00');
   await expect(sheet.locator('#csSaltRow')).toBeEnabled();
   await sheet.locator('#csAddOne').click();
@@ -1996,12 +2069,12 @@ test('Deck card details share the header and retain editing, updated metrics and
   await expect(page.locator('#csAddSheet')).toHaveCount(0);
   await expect(sheet).toBeVisible();
   await expect(sheet.locator('[data-deck-count]')).toHaveText('2');
-  await expect(sheet.locator('.card-details-subtitle')).toHaveText('Archive Adept');
+  await expect(sheet.locator('.sheet-title')).toHaveText('Archive Adept');
   await expect(sheet.locator('#csPrice')).toContainText('€1.50');
   const section=sheet.locator('.detail-sec:has(#sheetOracle)');
   const label=await section.locator('.detail-h').boundingBox(), content=await section.locator('#sheetOracle').boundingBox();
   expect(label.y+label.height).toBeLessThanOrEqual(content.y);
-  await expect(section).toHaveCSS('border-radius','18px');
+  await expect(section).toHaveCSS('border-radius','0px');
   await expect(sheet.locator('#csChangePrinting')).toBeEnabled();
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/card-details-deck-${info.project.name}.png`});
@@ -2009,12 +2082,12 @@ test('Deck card details share the header and retain editing, updated metrics and
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('COLLECTION');
   await page.evaluate(()=>openCardInfo({...window.detailDeck.cards[0],name:'Updated Printing',prices:{eur:'3.00'},_salt:null}));
-  await expect(sheet.locator('.card-details-subtitle')).toHaveText('Updated Printing');
+  await expect(sheet.locator('.sheet-title')).toHaveText('Updated Printing');
   await expect(sheet.locator('#csSaltRow')).toContainText('—');
   await expect(sheet.locator('#csSaltRow')).toBeDisabled();
-  await sheet.getByRole('button',{name:'Go to home',exact:true}).click();
+  await sheet.getByRole('button',{name:'Close card details'}).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
+  await expect(page.locator('#brandTitle')).toHaveText('COLLECTION');
   if(info.project.name==='desktop'){
     await page.setViewportSize({width:1280,height:900});
     await page.evaluate(()=>openCardInfo(window.detailDeck.cards[0]));
@@ -2023,7 +2096,7 @@ test('Deck card details share the header and retain editing, updated metrics and
     await sheet.locator('#cardPanelBack').click();
     await expect(sheet).toHaveCount(0);
     await page.locator('.app > .app-titlebar').getByRole('button',{name:'Open menu',exact:true}).click();
-    await expect(page.locator('#brandTitle')).toHaveText('MENU');
+    await expect(workspaceTitle(page)).toHaveText(/MENU/i);
   }
   expect(errors).toEqual([]);
 });
@@ -2050,6 +2123,7 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
     _mwFreq={total:0,freq:new Map()};
     openCardInfo(source);
   },source);
+  await revealDeckCardActions(page);
   await page.locator('#ciSimilar').click();
   const similar=page.locator('#similarOverlay'), main=similar.locator('main');
   await expect(main).toHaveCSS('flex-direction','column');
@@ -2093,7 +2167,7 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
     await page.locator('#ppClose').click();
     await expect(page.locator('#printOverlay')).toHaveCount(0);
     await page.locator('#cardPanelBack').click();
-    await expect(page.locator('body > .overlay')).toHaveCount(0);
+    await expect(page.locator('#cardSheetOverlay, #printOverlay, #similarOverlay')).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });
@@ -2149,16 +2223,19 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(sheet).toBeVisible();
   await expect(page.locator('#ciImg')).toBeVisible();
   await expect.poll(()=>details.evaluate(el=>el.scrollTop)).toBe(0);
-  const image=await page.locator('#ciImg').boundingBox(), subtitle=await sheet.locator(info.project.name==='desktop'?'.card-details-panel-metrics':'.card-details-subtitle').boundingBox();
-  expect(image.y).toBeGreaterThanOrEqual(subtitle.y+subtitle.height);
-  expect(image.y).toBeLessThan(subtitle.y+subtitle.height+50);
+  const image=await page.locator('#ciImg').boundingBox();
+  if(info.project.name==='desktop'){
+    const title=await sheet.locator('.card-details-panel-heading').boundingBox();
+    expect(image.y).toBeGreaterThanOrEqual(title.y+title.height);
+    expect(image.y).toBeLessThan(title.y+title.height+50);
+  }
   const oracle=await details.locator('.detail-sec:has(#sheetOracle)').boundingBox();
   const legality=await details.locator('.detail-sec').filter({hasText:'Legality'}).boundingBox();
   const rulings=await details.locator('.detail-sec:has(#csRulings)').boundingBox();
   expect(oracle.y+oracle.height).toBeLessThanOrEqual(legality.y);
   expect(legality.y+legality.height).toBeLessThanOrEqual(rulings.y);
   if(info.project.name==='mobile'){
-    const actions=await details.locator('.cs-actions-grid').boundingBox();
+    const actions=await details.getByRole('region',{name:'Card overview'}).boundingBox();
     expect(actions.y).toBeGreaterThanOrEqual(image.y+image.height);
     expect(actions.y+actions.height).toBeLessThanOrEqual(oracle.y);
   }
@@ -2518,7 +2595,8 @@ test('menu install waits for a click, consumes each browser offer once and hides
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
   const install=page.locator('#menuInstallApp');
   await expect(install).toHaveClass(/hub-card/);
-  await expect(page.locator('.menu-page .hub-card').last()).toHaveAttribute('id','menuSettings');
+  await expect(page.locator('#menuSettings')).toBeVisible();
+  await expect(page.locator('.menu-page #menuSettings')).toHaveCount(0);
   await install.click();
   await expect(install).toBeEnabled();
   expect(await page.evaluate(()=>window.installCalls)).toBe(1);

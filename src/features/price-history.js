@@ -33,14 +33,16 @@ function openPriceHistory(card, key, options = {}) {
     : '';
   card = { name: title, _k: key || printingKey || title };
   document.getElementById('phOverlay')?.historyClose();
+  reusableDialog('phOverlay');
   const background = document.getElementById('root');
   const previousSuspension = background?.getAttribute('data-render-suspended');
   background?.setAttribute('data-render-suspended', 'price-history');
   const el = document.createElement('div');
-  el.className = 'overlay';
+  el.className = 'overlay dialog-fade';
   el.id = 'phOverlay';
+  if (card._k.startsWith('__col:')) el.classList.add('collection-value-page');
   el.innerHTML = `<div class="overlay-inner">
-    ${overlayCapHtml(title, null, subtitle)}
+    ${overlayCapHtml(title, card._k.startsWith('__col:') ? `<button type="button" class="header-filter" id="phBack" aria-label="Back to collection">${ICONS.back}</button>` : null, subtitle)}
     <main style="flex:1;overflow-y:auto;padding:16px 14px;" aria-busy="true">${priceHistoryLoadingHtml()}</main>
     ${overlayNavHtml()}
   </div>`;
@@ -49,8 +51,10 @@ function openPriceHistory(card, key, options = {}) {
   if (card.name === 'Collection Value') el.querySelector('.app-titlebar').dataset.titleFit = 'css';
   document.body.appendChild(el);
   wireOverlayNav(el);
+  el.querySelector('#phBack')?.addEventListener('click', closeTopOverlay);
+  syncDesktopToolPanels();
   el.historyClose = () => {
-    el.remove();
+    fadeDialog(el);
     if (background?.getAttribute('data-render-suspended') === 'price-history') {
       if (previousSuspension == null) background.removeAttribute('data-render-suspended');
       else background.setAttribute('data-render-suspended', previousSuspension);
@@ -59,12 +63,13 @@ function openPriceHistory(card, key, options = {}) {
           fitBrandTitle();
       });
     }
+    syncCardPanelLayout();
   };
   pushOverlay('pricehist', el.historyClose);
   let generation = 0;
   const load = () => {
     const current = ++generation;
-    const active = () => el.isConnected && generation === current;
+    const active = () => el.isConnected && !el.inert && generation === current;
     const main = el.querySelector('main');
     main.setAttribute('aria-busy', 'true');
     if (!main.querySelector('#phLoading')) {

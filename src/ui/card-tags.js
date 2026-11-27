@@ -1,6 +1,6 @@
 // The editor is shared by deck cards and standalone card details.
-function openCardTagPopup(deck, card, trigger) {
-  if (document.getElementById('cardTagsDialog')) return;
+function openCardTagPopup(deck, card, trigger, onClose) {
+  if (reusableDialog('cardTagsDialog')) return;
   const parent = trigger.closest('.overlay');
   const wasInert = parent?.inert;
   const el = document.createElement('div');
@@ -34,9 +34,12 @@ function openCardTagPopup(deck, card, trigger) {
   pushOverlay('card-tags', () => {
     controller.abort();
     box._tagAbort?.abort();
-    el.remove();
+    fadeDialog(el);
     if (parent?.isConnected) parent.inert = wasInert;
-    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+    if (trigger.isConnected) {
+      onClose?.(trigger);
+      trigger.focus({ preventScroll: true });
+    }
   });
   wireAppDialogKeys(el, closeTopOverlay);
   el.querySelector('#cardTagsDone').onclick = closeTopOverlay;

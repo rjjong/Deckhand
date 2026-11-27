@@ -107,6 +107,7 @@ test('spoilers with a card or set release date can be added and remain accepted 
       persistedVerdicts: ['preview', 'preview'],
       printingStatus: 'preview',
     });
+    await page.getByRole('button', { name: 'Deck actions', exact: true }).click();
     await expect(page.locator('#deckIssueText')).not.toContainText("isn't legal");
     await expect(page.locator('#deckIssueText')).not.toContainText('Not legal in');
     await expect(page.locator('#decklistBox .vg-illegal')).toHaveCount(0);
@@ -154,6 +155,7 @@ test('gold-bordered memorabilia printings can be added when the card is legal in
     expect(result.real).toBe(true);
     expect(result.modern).toBe('Not legal in Modern');
     await expect(page.locator('#decklistBox .vg-illegal')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Deck actions', exact: true }).click();
     await expect(page.locator('#deckIssueText')).not.toContainText("Gold Adept isn't legal");
   }
 });

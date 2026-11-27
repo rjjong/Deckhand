@@ -261,6 +261,7 @@ test('singleton legality allows repeated snow basics, ordinary basics and unlimi
     expect(result.duplicates[0]).toContain('Hallowed Fountain appears more than once');
     expect(result.duplicates[1]).toContain('Ice Tunnel appears more than once');
     expect(result.limits.every(Boolean)).toBe(true);
+    await page.getByRole('button', { name: 'Deck actions', exact: true }).click();
     await expect(page.locator('#deckIssueText')).not.toContainText('Snow-Covered Island appears more than once');
     await expect(page.locator('#deckIssueText')).not.toContainText('Relentless Rats appears more than once');
     await expect(page.locator('#deckIssueText')).toContainText('Ice Tunnel appears more than once');

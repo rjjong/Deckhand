@@ -39,7 +39,7 @@ async function processCustomCardImage(file) {
 }
 
 async function openPrintingGrid(card, onPick, gOpts) {
-  let el = document.getElementById('printOverlay');
+  let el = reusableDialog('printOverlay');
   if (!el) {
     el = document.createElement('div');
     el.className = 'overlay';
@@ -60,7 +60,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
   const trigger = document.activeElement;
   document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
   pushOverlay('printing', () => {
-    el.remove();
+    fadeDialog(el);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     gOpts?.onClose?.();
     const next = afterClose;
@@ -95,7 +95,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
   >
     ${
       el._cardPanelPrinting
-        ? `<div class="card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
+        ? `<div class="app-titlebar card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
         : overlayCapHtml(
             trS('Change printing'),
             `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.back}</button>`,
@@ -339,14 +339,6 @@ function openPrintingPicker(d, card, loc, idx) {
       toast(`Now showing the ${chosen.set_name}${chosen._foilPick ? ' ✨ foil' : ''} printing.`);
       const refresh = () => {
         if (state.screen !== 'decklist' || state.activeDeckId !== d.id) return;
-        if (loc === 'admiral' || loc === 'partner') {
-          const leaders = document.querySelector('.deck-overview-leaders');
-          if (leaders) {
-            const label = leaders.querySelector('.dl-leader-cat')?.outerHTML || '';
-            leaders.innerHTML = leaderZoneHtml(d) + label;
-            wireDecklistInteractions(d, leaders);
-          }
-        }
         refreshDecklistBox(d);
       };
       if (document.getElementById('cardSheetOverlay')?.classList.contains('card-details-panel')) {
@@ -372,6 +364,7 @@ function openPrintingPicker(d, card, loc, idx) {
         else if (loc === 'maybe') d.maybeboard[idx] = chosen;
         else d.cards[idx] = chosen;
         scheduleSave(d);
+        if (state.screen === 'decklist' && state.activeDeckId === d.id) refreshDecklistBox(d);
       },
     },
   );

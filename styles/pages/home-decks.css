@@ -60,7 +60,7 @@
    from the APK drawing a SECOND copy behind Android's splash; that copy is
    gone as of APK 1.8, and the launcher icon now simply stays until the app is
    there.) z-index keeps it above the glow, which is positioned and would
-   otherwise paint over it and swallow the tap. */
+   otherwise paint over it. */
 
 .home-logo {
   position: relative;
@@ -78,7 +78,7 @@
   border-radius: 50%;
   overflow: hidden;
   z-index: 1;
-  cursor: pointer;
+  cursor: default;
   filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.6));
   animation: logoIdle 3.4s ease-in-out infinite;
 }
@@ -90,7 +90,7 @@
   animation: none;
   transform: scale(1.24);
   transform-origin: 50% 50%;
-  cursor: pointer;
+  cursor: default;
 }
 
 .home-logo-txt {

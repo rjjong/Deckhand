@@ -41,7 +41,7 @@ function searchPageHtml() {
       </div>
       ${
         pinned
-          ? `<div class="pin-pill"><span class="pp-txt">Adding straight to <strong>${escapeHtml(pinned.name)}</strong></span><button id="unpinBtn" title="Stop adding to this deck">✕</button></div>${playingProxyOptionHtml('pinnedDeckProxy', state.searchProxy)}`
+          ? `<div class="pin-pill"><span class="pp-txt">Adding straight to <strong>${escapeHtml(pinned.name)}</strong></span><button id="unpinBtn" title="Stop adding to this deck">✕</button></div>${playingProxyOptionHtml('pinnedDeckProxy', state.searchProxy, undefined, !!pinned.virtual)}`
           : ''
       }
       <div id="searchResultsBox"></div>
@@ -175,14 +175,16 @@ function openAdvancedSearch(mode) {
       else if (collection) state.colAdvOpen = false;
       else state.advOpen = false;
       state.openCSelect = null;
-      render();
-      document
-        .getElementById(
-          browse ? 'bsChev' : collection ? 'colChev' : spoilers ? 'spAdvToggle' : 'qChev',
-        )
-        ?.focus({ preventScroll: true });
-      if (apply && collection) scrollToPageFoot();
-      else if (apply && !spoilers && !browse) runAdvancedSearch();
+      fadeDialog(document.getElementById('advancedSearchScreen'), () => {
+        render();
+        document
+          .getElementById(
+            browse ? 'bsChev' : collection ? 'colChev' : spoilers ? 'spAdvToggle' : 'qChev',
+          )
+          ?.focus({ preventScroll: true });
+        if (apply && collection) scrollToPageFoot();
+        else if (apply && !spoilers && !browse) runAdvancedSearch();
+      });
     },
   );
   render();
@@ -624,7 +626,7 @@ function wireAdvancedPanel() {
       '.app > .app-header, .app > .app-navigation, .app > main > :not(#advSlot):not(#spAdvSlot):not(#colAdvSlot):not(#bsAdvSlot)',
     )
     .forEach((el) => {
-      el.inert = true;
+      el.inert = !cardPanelEnabled();
     });
   document
     .getElementById('advancedSearchClose')

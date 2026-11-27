@@ -108,7 +108,7 @@ function appBackStep(viaHistory) {
   // the caller's onResult(false) fires — and never navigates underneath it.
   // (The EXIT question is handled before this chain: there, back means Exit.)
   const iac = document.getElementById('inAppConfirm');
-  if (iac && !state._exitAsk) {
+  if (iac && !iac.inert && !state._exitAsk) {
     const c = document.getElementById('iacCancel');
     if (c) c.click();
     else iac.remove();
@@ -119,7 +119,7 @@ function appBackStep(viaHistory) {
   // and a sheet from openModal (new deck, delete, sort, a new life game)
   // closes -- the page underneath stays where it is.
   const iap = document.getElementById('inAppPrompt');
-  if (iap) {
+  if (iap && !iap.inert) {
     const c = document.getElementById('iapCancel');
     if (c) c.click();
     else iap.remove();
@@ -127,7 +127,7 @@ function appBackStep(viaHistory) {
     return true;
   }
   const setLife = document.getElementById('setLifePopup');
-  if (setLife) {
+  if (setLife && !setLife.inert) {
     document.getElementById('setLifeCancel')?.click();
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
@@ -174,12 +174,12 @@ function appBackStep(viaHistory) {
     return true;
   }
   const tileMenu = document.getElementById('tileMenuPop');
-  const deckPick = document.getElementById('deckPickScrim');
+  const deckPick = activeDialog('deckPickScrim');
   const bindersPopEl = document.getElementById('bindersPop');
   const openPd = Array.from(document.querySelectorAll('.pd-panel')).find((p) => !p.hidden);
   if (tileMenu || deckPick || bindersPopEl || openPd) {
     if (tileMenu) tileMenu.remove();
-    if (deckPick) deckPick.remove();
+    if (deckPick) fadeDialog(deckPick);
     if (bindersPopEl) bindersPopEl.remove();
     if (openPd) openPd.hidden = true;
     rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
@@ -257,6 +257,13 @@ function appBackStep(viaHistory) {
   }
   if (state.overlayStack.length) {
     const pending = state.overlayStack.at(-1);
+    if (['formatrules-panel', 'banlists-panel'].includes(pending.id)) {
+      const reference = document.getElementById(pending.id);
+      if (reference && closeLastFold(reference)) {
+        rearm({ overlay: pending.id }, '#' + pending.id);
+        return true;
+      }
+    }
     if (pending.beforeClose && !pending.beforeClose()) {
       rearm({ overlay: pending.id }, '#' + pending.id);
       return true;
@@ -357,29 +364,33 @@ function appBackStep(viaHistory) {
     state.dlPanel = null;
     const box = document.getElementById('dlPanelBox');
     if (box) {
-      box.className = '';
-      syncDeckEditorModal();
-      const d = getDeck(state.activeDeckId);
-      if (d) {
-        box.innerHTML = dlPanelHtml(d);
-        document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active'));
-        // Closing Search deck clears the search whole: the full deck returns.
-        if (wasSearch) {
-          if (!state.dlSearchOpen) {
-            state.dlFilter = { ci: [] };
-            state.dlFilterOn = false;
+      fadeDialog(box, () => {
+        if (!box.isConnected || state.dlPanel) return;
+        box.className = '';
+        box.inert = false;
+        box.removeAttribute('aria-hidden');
+        syncDeckEditorModal();
+        const d = getDeck(state.activeDeckId);
+        if (d) {
+          box.innerHTML = dlPanelHtml(d);
+          document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active'));
+          // Restore the list and the filter button when the tool closes.
+          if (wasSearch) {
+            if (!state.dlSearchOpen) {
+              state.dlFilter = { ci: [] };
+              state.dlFilterOn = false;
+            }
+            try {
+              refreshDecklistBox(d);
+            } catch (err) {}
+            scrollToPageFoot();
           }
-          try {
-            refreshDecklistBox(d);
-          } catch (err) {}
-          scrollToPageFoot();
+          document.getElementById('dockFilterChev')?.setAttribute('aria-expanded', 'false');
+          document
+            .getElementById(wasSearch ? 'dockFilterChev' : 'menuBtn')
+            ?.focus({ preventScroll: true });
         }
-        const _chv = document.getElementById('dockFilterChev');
-        _chv?.setAttribute('aria-expanded', 'false');
-        document
-          .getElementById(wasSearch ? 'dockFilterChev' : 'menuBtn')
-          ?.focus({ preventScroll: true });
-      }
+      });
       rearm({ screen: state.screen }, '#' + state.screen);
       return true;
     }

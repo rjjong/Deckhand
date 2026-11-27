@@ -321,18 +321,22 @@ html #root[data-render-suspended='price-history'] {
 
 @keyframes binder-settings-enter {
   from {
+    opacity: 0;
     transform: translateX(100%);
   }
   to {
+    opacity: 1;
     transform: translateX(0);
   }
 }
 
 @keyframes binder-settings-exit {
   from {
+    opacity: 1;
     transform: translateX(0);
   }
   to {
+    opacity: 0;
     transform: translateX(100%);
   }
 }

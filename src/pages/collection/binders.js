@@ -475,7 +475,7 @@ function binderTileGlyphs(b) {
 function brSheetOpen(el, id, onClose, noHist) {
   document.body.appendChild(el);
   const fn = () => {
-    el.remove();
+    fadeDialog(el);
     if (onClose) onClose();
   };
   // noHist: a popup the app opens by itself at start-up. The history entries
@@ -496,7 +496,7 @@ function brSheetClose(id) {
   const st = state.overlayStack,
     top = st[st.length - 1];
   if (top && top.id === id) closeTopOverlay();
-  else document.getElementById(id)?.remove();
+  else fadeDialog(document.getElementById(id));
 }
 
 // Resolves once the pending history back-step (a sheet that just closed) has
@@ -1366,6 +1366,25 @@ function colSlimCard(it) {
   };
 }
 
+const collectionCardLookups = new WeakMap();
+
+function fetchCollectionCard(item) {
+  const pending = collectionCardLookups.get(item);
+  if (pending) return pending;
+  const load = async () => {
+    let response =
+      item.set && item.cn
+        ? await sfFetch(`${SF_BASE}/cards/${item.set}/${encodeURIComponent(item.cn)}`)
+        : null;
+    if (!response?.ok)
+      response = await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(item.name)}`);
+    return response.ok ? response.json() : null;
+  };
+  const request = load().finally(() => collectionCardLookups.delete(item));
+  collectionCardLookups.set(item, request);
+  return request;
+}
+
 async function refreshColCardSheet(idx) {
   // After Manage copy changes something, the card page beneath must show the
   // copy as it now is — instantly from stored data, then the full card.
@@ -1374,13 +1393,8 @@ async function refreshColCardSheet(idx) {
   const colOpts = { colIdx: idx, _replace: true };
   if (it.img) openCardInfo(colSlimCard(it), colOpts);
   try {
-    let r =
-      it.set && it.cn
-        ? await sfFetch(`${SF_BASE}/cards/${it.set}/${encodeURIComponent(it.cn)}`)
-        : { ok: false };
-    if (!r.ok) r = await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(it.name)}`);
-    if (r.ok && document.getElementById('cardSheetOverlay') && state._colSheetIdx === idx) {
-      const full = await r.json();
+    const full = await fetchCollectionCard(it);
+    if (full && document.getElementById('cardSheetOverlay') && state._colSheetIdx === idx) {
       // Heal older copies whose stored art was poisoned by the preference
       // override: the image must always match the copy's own set/number.
       const rawImg = cardImageMedRaw(full);
@@ -1413,16 +1427,9 @@ async function openCollectionCard(idx, pool) {
   if (it.img) {
     openCardInfo(colSlimCard(it), colOpts);
   }
-  let card = null;
+  let card;
   try {
-    if (it.set && it.cn) {
-      const r = await sfFetch(`${SF_BASE}/cards/${it.set}/${encodeURIComponent(it.cn)}`);
-      if (r.ok) card = await r.json();
-    }
-    if (!card) {
-      const r2 = await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(it.name)}`);
-      if (r2.ok) card = await r2.json();
-    }
+    card = await fetchCollectionCard(it);
   } catch (e) {}
   if (card) {
     // Only upgrade if the sheet is still showing this copy.

@@ -424,6 +424,7 @@ const SLIM_KEYS = [
   '_foilPick',
   'proxy',
   '_playingOwned',
+  '_playingMovedCondition',
   '_playingMissing',
   '_wantsDismissed',
 ];
@@ -723,7 +724,6 @@ async function openDeckVersions(id) {
   const el = document.createElement('div');
   el.className = 'deckpick-scrim card-transfer-backdrop deck-versions-backdrop';
   el.id = 'dvSheet';
-  el.style.zIndex = 205;
   const d = id ? getDeck(id) : null;
   const rows = recs
     .map((r, i) => {
@@ -746,7 +746,7 @@ async function openDeckVersions(id) {
     <div class="dv-list">${rows || `<p class="dv-empty">${id ? 'No earlier versions yet — they appear as you edit the deck.' : 'No deleted decks to restore.'}</p>`}</div>`,
     '<button type="button" class="ghost-btn" id="dvDone">Done</button>',
   );
-  brSheetOpen(el, 'dvSheet');
+  brSheetOpen(el, 'dvSheet', id ? undefined : pauseBackupCategory());
   const close = () => brSheetClose('dvSheet');
   wireCardTransferDialog(el, close);
   el.querySelector('#dvDone').addEventListener('click', close);
@@ -772,8 +772,8 @@ async function openDeckVersions(id) {
   );
 }
 
-function persistDeck(d) {
-  reconcilePlayingOwnership(d, { skipDeck: d });
+function persistDeck(d, { reconcile = true } = {}) {
+  if (reconcile) reconcilePlayingOwnership(d, { skipDeck: d });
   d.name = normalizeDeckName(d.name);
   return queueDeckStorage(d.id, () => persistDeckLocally(d));
 }
@@ -797,11 +797,12 @@ async function persistDeckLocally(d) {
     try {
       if (localStorage.getItem(key) !== null) localStorage.removeItem(key);
     } catch (e) {}
-    return;
+    return true;
   }
   try {
     localStorage.setItem(LS_PREFIX + 'deck:' + d.id, payload);
     syncTouchDeck(d.id, false);
+    return true;
   } catch (e) {
     if (e && e.name === 'QuotaExceededError') {
       // Emergency: compact every other deck (older saves may still be fat),
@@ -820,16 +821,17 @@ async function persistDeckLocally(d) {
         localStorage.setItem(LS_PREFIX + 'deck:' + d.id, payload);
         syncTouchDeck(d.id, false);
         toast('Storage was full — everything was compacted and this deck IS saved.');
-        return;
+        return true;
       } catch (e2) {
         toast(
           '⚠ Storage is completely full — this deck could NOT be saved. Delete an old deck, then edit this one again.',
         );
-        return;
+        return false;
       }
     }
     console.error('Save failed', e);
     warnStorageOnce();
+    return false;
   }
 }
 

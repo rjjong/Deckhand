@@ -12,7 +12,7 @@ setTimeout(() => {
 
 // Safety: the shell may never be left holding an icon over a working app.
 // Later than it was -- the point is to lose to the real signal, not beat it.
-setTimeout(appReady, pendingShareToken() ? 6000 : 5000);
+setTimeout(appReady, initialDeckShare ? 6000 : 5000);
 
 setTimeout(() => {
   try {
@@ -47,18 +47,13 @@ resolveLegalSets()
 loadDecksIndex().then(async () => {
   if (state.screen === 'decks') render();
   syncStart();
-  // A share link keeps the splash up until the deck page itself is drawn —
-  // flashing the home screen first made receivers doubt the link worked.
-  // render() now sends the signal on the first painted frame; this is only a
-  // backstop for a start that somehow never paints.
-  if (!pendingShareToken()) setTimeout(appReady, 1500);
-  maybeShowChangelog();
-  // A share link needs the legal-set list before it can resolve any cards
-  if (pendingShareToken()) {
-    await resolveLegalSets();
-    checkShareLink();
+  if (initialDeckShare) {
+    checkShareLink(initialDeckShare);
+    return;
   }
-  if (scannerReloadTarget && !pendingShareToken() && !accountIncomingLink) {
+  setTimeout(appReady, 1500);
+  maybeShowChangelog();
+  if (scannerReloadTarget && !accountIncomingLink) {
     if (scannerReloadTarget.mode === 'deck' && getDeck(scannerReloadTarget.deckId))
       openDeck(scannerReloadTarget.deckId);
     openCardScanner(scannerReloadTarget);

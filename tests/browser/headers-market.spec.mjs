@@ -161,9 +161,9 @@ test('pages and full-screen tools share the themed header at desktop and narrow 
       ['#historyOverlay .app-titlebar', () => openHistoryOverlay(headerDeck)],
       ['#phOverlay .app-titlebar', () => openPriceHistory(headerCard)],
       [
-        '#showcaseOverlay .app-titlebar',
+        '#sharedDeck .app-titlebar',
         () => {
-          openShowcase({ n: 'Shared Deck', by: 'A friend', c: [] });
+          openSharedDeck({ n: 'Shared Deck', by: 'A friend', c: [] });
         },
       ],
       ['#cardSheetOverlay .app-titlebar', () => openCardInfo(headerCard)],

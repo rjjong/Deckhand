@@ -64,7 +64,13 @@ function installScrollBoundaryFeedback() {
     effect.className = 'scroll-boundary-feedback';
     effect.dataset.edge = edge;
     effect.setAttribute('aria-hidden', 'true');
-    const height = Math.min(28, bottom - top);
+    // Keep the desktop top pulse in the scroller's gutter. An edge line
+    // still gives feedback where content begins flush with the viewport.
+    const desktopTop = edge === 'top' && isDesk();
+    const topPadding = desktopTop ? parseFloat(getComputedStyle(element).paddingTop) : 0;
+    const depth = desktopTop ? Math.min(6, Math.max(2, topPadding)) : 28;
+    effect.classList.toggle('desktop-top-edge', desktopTop);
+    const height = Math.min(depth, bottom - top);
     Object.assign(effect.style, {
       left: left + 'px',
       width: right - left + 'px',

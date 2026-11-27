@@ -97,6 +97,89 @@ test('Unsorted displays only spare copies without changing inventory or duplicat
   );
 });
 
+test('converting to virtual releases owned copies and leaves every deck slot as a proxy', async () => {
+  const { context, state, deckSaves } = await setup();
+  const deck = {
+    id: 'a',
+    name: 'Example',
+    format: 'commander',
+    admiral: fixture('Captain'),
+    partner: fixture('Partner'),
+    cards: [fixture('Adept'), { ...fixture('Mountain'), type_line: 'Basic Land — Mountain' }],
+    maybeboard: [fixture('Companion')],
+    companion: 'Companion',
+  };
+  state.decksIndex.push(deck);
+  context.ensurePlayingOwnership(deck, context.playingDeckCards(deck));
+  assert.equal(context.computePlaying().length, 4);
+  const owned = JSON.stringify(state.collection.items);
+  context.setDeckVirtual(deck, true);
+  assert.equal(deck.virtual, true);
+  assert.equal(context.computePlaying().length, 0);
+  assert.equal(JSON.stringify(state.collection.items), owned);
+  assert.ok(context.playingDeckCards(deck).every((card) => card.proxy && !card._playingOwned));
+  assert.equal(context.computeWants().length, 4);
+
+  context.setPlayingProxy(deck, deck.admiral, false);
+  context.fulfillPlayingProxy(deck.admiral.name);
+  assert.equal(deck.admiral.proxy, true);
+  assert.equal(context.addCardToDeckValidated(deck, fixture('New card')), true);
+  assert.equal(deck.cards.at(-1).proxy, true);
+  assert.equal(JSON.stringify(state.collection.items), owned);
+
+  context.getDeck = () => deck;
+  const move = context.transferCollectionCopies(
+    deck.admiral,
+    state.collection.items[0],
+    {},
+    { type: 'deck', id: deck.id },
+    1,
+  );
+  assert.match(move.error, /only accept proxies/);
+  assert.equal(JSON.stringify(state.collection.items), owned);
+
+  context.setDeckVirtual(deck, false);
+  context.reconcilePlayingOwnership();
+  assert.equal(deck.virtual, false);
+  assert.equal(deck.admiral.proxy, true);
+  context.setPlayingProxy(deck, deck.admiral, false);
+  assert.equal(context.computePlaying().length, 1);
+  assert.equal(JSON.stringify(state.collection.items), owned);
+  assert.ok(deckSaves.includes(deck.id));
+});
+
+test('deck collection breakdown assigns each owned copy once across binders, decks and unfiled stock', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const current = { id: 'a', name: 'Current', cards: [{ ...card, proxy: false }] };
+  state.decksIndex.push(current, {
+    id: 'b',
+    name: 'Other',
+    maybeboard: [{ ...card, collector_number: '2', proxy: false }],
+    cards: [{ ...card, proxy: true }],
+  });
+  state.collection.items.push(
+    { name: card.name, set: 'tst', cn: '1', qty: 2, binder: 'safe' },
+    { name: card.name, set: 'tst', cn: '2', qty: 2 },
+    { name: card.name, set: 'tst', cn: '3', qty: 2, binder: 'safe' },
+  );
+  assert.deepEqual(
+    { ...context.playingCardBreakdown(card, current) },
+    {
+      total: 6,
+      binders: 3,
+      unfiled: 1,
+      currentDeck: 1,
+      otherDecks: 1,
+    },
+  );
+  assert.equal(
+    context.computePlaying().reduce((sum, row) => sum + row.qty, 0),
+    2,
+  );
+  assert.equal(state.collection.items[0].qty, 2);
+});
+
 test('cards shown in Wants are excluded from Unsorted while remaining in All cards', async () => {
   const { context, state } = await setup();
   const card = fixture();

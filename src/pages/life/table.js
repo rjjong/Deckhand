@@ -7,7 +7,7 @@ function closeLifeMenuOnce() {
   }
   if (state.life.menuOpen) {
     state.life.menuOpen = false;
-    renderLifeOverlay();
+    fadeDialog(document.getElementById('lifeMenuPop'), renderLifeOverlay);
   }
 }
 
@@ -134,6 +134,10 @@ function lifePlayerFooterHtml(p, idx) {
   </div>`;
 }
 
+function lifeTapZoneHtml(side, attributes, label) {
+  return `<button type="button" class="tap-zone ${side === 'minus' ? 'left' : 'right'}" ${attributes} aria-label="${escapeHtml(label)}"><span class="tap-glyph" aria-hidden="true">${side === 'minus' ? '−' : '+'}</span></button>`;
+}
+
 function lifeCardHtml(p, idx, count) {
   const rot = state.life.rotate ? (lifeLayout().rot[idx] ?? seatRotation(idx, count)) : 0;
   const open = state.life.expandedIdx === idx;
@@ -157,8 +161,8 @@ function lifeCardHtml(p, idx, count) {
           data-dmgfrom="${idx}"
         >
           ${lifePlayerNameHtml(p, idx, false)}
-          <div class="tap-zone left" data-dmgside="minus"><span class="tap-glyph">−</span></div>
-          <div class="tap-zone right" data-dmgside="plus"><span class="tap-glyph">+</span></div>
+          ${lifeTapZoneHtml('minus', 'data-dmgside="minus"', 'Remove commander damage')}
+          ${lifeTapZoneHtml('plus', 'data-dmgside="plus"', 'Add commander damage')}
           <div class="lval-row">
             ${ldeltaHtml((fp._dmgDelta || {})[idx], !!(fp._dmgFresh || {})[idx])}
             <div class="dmg-ov-val">${taken}</div>
@@ -180,8 +184,8 @@ function lifeCardHtml(p, idx, count) {
         <div class="life-face front pz-face">
           ${
             pz
-              ? `<div class="tap-zone left" data-poison="${idx}" data-side="minus"><span class="tap-glyph">−</span></div>
-        <div class="tap-zone right" data-poison="${idx}" data-side="plus"><span class="tap-glyph">+</span></div>`
+              ? `${lifeTapZoneHtml('minus', `data-poison="${idx}" data-side="minus"`, 'Remove poison')}
+                 ${lifeTapZoneHtml('plus', `data-poison="${idx}" data-side="plus"`, 'Add poison')}`
               : ''
           }
           <div class="focus-name life-focus-name">
@@ -249,12 +253,8 @@ function lifeCardHtml(p, idx, count) {
       ${won ? `<div class="win-fx" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="win-banner">\u{1F3C6} ${'Winner!'}</div>` : ''}
       <div class="life-face front life-total-face ${p.defeated ? 'defeated' : ''}">
         ${p.medal ? `<div class="medal-badge" title="High roll winner">${modeGlyph()}</div>` : ''}
-        <div class="tap-zone left" data-idx="${idx}" data-side="minus">
-          <span class="tap-glyph">−</span>
-        </div>
-        <div class="tap-zone right" data-idx="${idx}" data-side="plus">
-          <span class="tap-glyph">+</span>
-        </div>
+        ${lifeTapZoneHtml('minus', `data-idx="${idx}" data-side="minus"`, `Remove life from ${p.name}`)}
+        ${lifeTapZoneHtml('plus', `data-idx="${idx}" data-side="plus"`, `Add life to ${p.name}`)}
         ${lifePlayerFooterHtml(p, idx)}
         ${p.dg ? `<div class="ldungeon">${DUNGEON_SVG}<span>${escapeHtml(p.dg.room)}</span></div>` : ''}
         <div class="lval-row">
@@ -546,10 +546,18 @@ function wireTapHold(el, onTap, onHold, holdMs, repeatMs) {
     },
     { passive: true },
   );
-  el.addEventListener('touchend', () => {
-    clear();
-    if (!moved && !held) onTap();
-  });
+  el.addEventListener(
+    'touchend',
+    (event) => {
+      // This gesture already handles touch, including holds. Suppress the
+      // compatibility click so a single tap changes the counter only once.
+      if (event.cancelable) event.preventDefault();
+      clear();
+      if (!moved && !held) onTap();
+    },
+    { passive: false },
+  );
+  el.addEventListener('click', () => onTap());
   el.addEventListener('touchcancel', clear);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }

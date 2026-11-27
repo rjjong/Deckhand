@@ -83,7 +83,7 @@ test.beforeEach(async ({ page }) => {
 async function settings(page) {
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   await page.locator('#menuSettings').click();
-  await expect(page.locator('#brandTitle')).toHaveText('SETTINGS');
+  await expect(page.locator('.settings-page')).toBeVisible();
 }
 
 test('clearing trade history requires confirmation and preserves the active trade and collection after reload', async ({
@@ -139,6 +139,7 @@ test('the collection preference hides every binder and automatic-folder total wh
   await settings(page);
   await page.locator('#collectionSettingsRow').click();
   await page.getByRole('checkbox', { name: 'Hide binder and folder prices' }).check();
+  await page.getByRole('button', { name: 'Close collection', exact: true }).click();
   await page
     .locator('.app > .app-navigation')
     .getByRole('button', { name: 'Collection', exact: true })
@@ -160,6 +161,7 @@ test('the collection preference hides every binder and automatic-folder total wh
   await settings(page);
   await page.locator('#collectionSettingsRow').click();
   await page.getByRole('checkbox', { name: 'Hide binder and folder prices' }).uncheck();
+  await page.getByRole('button', { name: 'Close collection', exact: true }).click();
   await page
     .locator('.app > .app-navigation')
     .getByRole('button', { name: 'Collection', exact: true })
@@ -246,7 +248,6 @@ test('Settings displays the current major changelog and keeps older history out 
 
 test('new settings controls remain readable across themes on small screens', async ({ page }) => {
   await settings(page);
-  await page.locator('#collectionSettingsRow').click();
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addStyleTag({
     content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
@@ -272,14 +273,14 @@ test('new settings controls remain readable across themes on small screens', asy
         },
         { theme, guild },
       );
-      if (!(await page.locator('#collectionSettingsBody').isVisible()))
-        await page.locator('#collectionSettingsRow').click();
+      await page.locator('#collectionSettingsRow').click();
       await page.locator('#collectionSettingsBody').scrollIntoViewIfNeeded();
       const display = await auditContrast(page, '#collectionSettingsBody');
       expect(
         display.filter((sample) => sample.ratio < sample.minimum),
         `${theme} ${guild} collection`,
       ).toEqual([]);
+      await page.getByRole('button', { name: 'Close collection', exact: true }).click();
       await page.locator('#clearTradeHistoryRow').scrollIntoViewIfNeeded();
       const clear = await auditContrast(page, '#clearTradeHistoryRow');
       expect(

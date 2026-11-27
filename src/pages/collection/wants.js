@@ -9,18 +9,6 @@ function selectedWantedRows() {
   return computeWants().filter((item) => state.wantSel?.has(playingNameKey(item.name)));
 }
 
-function wantsSelectionHtml(items) {
-  if (!items.length) return '';
-  return `<div class="wants-select-tools"><button type="button" class="ghost-btn" id="wantSelectAll">${ICONS.selectAll}<span>Select all</span></button></div>
-    <div class="wants-selection-bar" id="wantSelectionBar" role="group" aria-label="Selected Wants actions"${state.wantSel?.size ? '' : ' hidden'}>
-      <span id="wantSelectionCount" role="status"></span>
-      <button type="button" id="wantSelectionAll" aria-label="Select all Wants" title="Select all">${ICONS.selectAll}</button>
-      <button type="button" id="wantSelectionAdd" aria-label="Add selected cards to a binder" title="Add to binder">${ICONS.binder}</button>
-      <button type="button" id="wantSelectionRemove" aria-label="Remove selected cards from Wants" title="Remove from Wants">${ICONS.trash}</button>
-      <button type="button" id="wantSelectionClear" aria-label="Clear Wants selection" title="Deselect all">${ICONS.close}</button>
-    </div>`;
-}
-
 let wantsBulkBusy = false;
 
 function paintWantsSelection() {
@@ -37,16 +25,18 @@ function paintWantsSelection() {
     if (on && !mark) tile.insertAdjacentHTML('beforeend', '<span class="csel-mark">✓</span>');
     if (!on) mark?.remove();
   });
-  const bar = root.querySelector('#wantSelectionBar');
-  if (!bar) return;
-  bar.hidden = !selected;
   const count = rows.reduce((sum, row) => sum + row.qty, 0);
-  root.querySelector('#wantSelectionCount').textContent = wantsBulkBusy
-    ? 'Adding…'
-    : `${count} selected`;
-  root.querySelectorAll('#wantSelectionBar button, #wantSelectAll').forEach((button) => {
-    button.disabled = wantsBulkBusy;
-  });
+  const label = wantsBulkBusy
+    ? 'Adding selected cards…'
+    : selected
+      ? `${count} selected cards`
+      : 'Add cards to collection';
+  const button = root.querySelector('#binderFab');
+  button.disabled = wantsBulkBusy;
+  button.innerHTML = selected ? selFabLabel(count, true) : ICONS.plus;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  root.querySelector('#wantSelectionCount').textContent = selected ? label : '';
 }
 
 function clearWantsSelection() {
@@ -155,18 +145,9 @@ async function openWantedCard(name) {
   else openWantSheet(name);
 }
 
-function wireWantsSelection() {
-  const root = document.querySelector('.wants-page');
-  if (!root) return;
-  const toggle = (name) => {
-    if (wantsBulkBusy || !root.isConnected) return;
-    const key = playingNameKey(name);
-    if (!state.wantSel) state.wantSel = new Set();
-    if (state.wantSel.has(key)) state.wantSel.delete(key);
-    else state.wantSel.add(key);
-    if (!state.wantSel.size) state.wantSel = null;
-    paintWantsSelection();
-  };
+function openWantsSelectionMenu(anchor) {
+  if (wantsBulkBusy || !state.wantSel?.size) return;
+  const root = anchor.closest('.wants-page');
   const selectAll = () => {
     state.wantSel = new Set(
       Array.from(root.querySelectorAll('.want-tile')).map((tile) =>
@@ -175,11 +156,7 @@ function wireWantsSelection() {
     );
     paintWantsSelection();
   };
-  root.querySelector('#wantSelectAll')?.addEventListener('click', selectAll);
-  root.querySelector('#wantSelectionAll')?.addEventListener('click', selectAll);
-  root.querySelector('#wantSelectionClear')?.addEventListener('click', clearWantsSelection);
-  root.querySelector('#wantSelectionAdd')?.addEventListener('click', addSelectedWantsToBinder);
-  root.querySelector('#wantSelectionRemove')?.addEventListener('click', () => {
+  const remove = () => {
     const rows = selectedWantedRows();
     const count = rows.reduce((sum, row) => sum + row.qty, 0);
     openInAppConfirm(
@@ -192,7 +169,31 @@ function wireWantsSelection() {
       },
       { danger: true, ok: 'Remove' },
     );
-  });
+  };
+  openFabMenu(
+    [
+      { label: ICONS.selectAll + 'Select all', fn: selectAll },
+      { label: ICONS.binder + 'Add to binder…', fn: addSelectedWantsToBinder },
+      { label: ICONS.trash + 'Remove from Wants', fn: remove, danger: true },
+      { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
+    ],
+    anchor,
+    { label: 'Selected Wants actions', closeLabel: 'Close selection menu' },
+  );
+}
+
+function wireWantsSelection() {
+  const root = document.querySelector('.wants-page');
+  if (!root) return;
+  const toggle = (name) => {
+    if (wantsBulkBusy || !root.isConnected) return;
+    const key = playingNameKey(name);
+    if (!state.wantSel) state.wantSel = new Set();
+    if (state.wantSel.has(key)) state.wantSel.delete(key);
+    else state.wantSel.add(key);
+    if (!state.wantSel.size) state.wantSel = null;
+    paintWantsSelection();
+  };
   root.querySelectorAll('.want-tile').forEach((tile) => {
     let timer,
       held = false,

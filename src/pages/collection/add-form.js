@@ -1,6 +1,9 @@
 // pages / collection / add-form
 // Shared by the collection sheet and the scanner's integrated review page.
-function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder, deck = false } = {}) {
+function collectionAddFieldsHtml(
+  card,
+  { binder = state.colFilter?.binder, deck = false, virtual = false } = {},
+) {
   const selectedBinder = state.collection.binders.find((b) => b.id === binder)?.id;
   return /* HTML */ `<div class="collection-add-fields">
     <div class="adv-row">
@@ -17,7 +20,7 @@ function collectionAddFieldsHtml(card, { binder = state.colFilter?.binder, deck 
       <span class="collection-field-label">Finish</span>
       <label class="ac-foil" for="acFoil"><input type="checkbox" id="acFoil" /> Foil</label>
     </div>
-    ${deck ? playingProxyOptionHtml('acProxy', false, 'Proxy · Add to Wants') : ''}
+    ${deck ? playingProxyOptionHtml('acProxy', false, 'Proxy · Add to Wants', virtual) : ''}
     <div class="adv-row">
       <label for="acQty">Amount</label>
       <div class="action-row collection-add-quantity" style="margin:0;">

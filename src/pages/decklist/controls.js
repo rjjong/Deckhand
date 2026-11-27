@@ -2,6 +2,11 @@
 
 function openDeckAddMenu(d, event) {
   event.stopPropagation();
+  const anchor = event.currentTarget;
+  if (state._dlSel?.size) {
+    openDeckSelectionMenu(d, anchor);
+    return;
+  }
   openFabMenu(
     [
       [
@@ -19,8 +24,47 @@ function openDeckAddMenu(d, event) {
         `<span class="ib">${SCANNER_ICON}</span>Scan cards`,
         () => openCardScanner({ mode: 'deck', deckId: d.id }),
       ],
+      ...deckSetupAddActions(d),
     ],
-    document.getElementById('dockAddCards') || event.currentTarget,
+    anchor,
+  );
+}
+
+function openDeckSelectionMenu(d, anchor) {
+  const slots = selectedDeckSlots(d);
+  if (!slots.length) {
+    dlSelClear();
+    return;
+  }
+  const toSide = slots.some(({ loc }) => loc !== 'maybe');
+  const movesPartner =
+    d.partner &&
+    slots.some(({ loc }) => loc === 'admiral') &&
+    !slots.some(({ loc }) => loc === 'partner');
+  const remove = () => {
+    const count = slots.length;
+    openInAppConfirm(
+      `Remove ${count} card${count === 1 ? '' : 's'} from the deck?${movesPartner ? ' The partner will leave the command zone.' : ''}`,
+      (ok) => {
+        if (ok) dlSelApply(d, 'del');
+      },
+      { title: 'Remove cards', danger: true, ok: 'Remove' },
+    );
+  };
+  openFabMenu(
+    [
+      { label: ICONS.trash + 'Remove cards', fn: remove, danger: true },
+      {
+        label: ICONS.maybe + (toSide ? `Move to ${sideName(d)}` : 'Move to main deck'),
+        fn: () => dlSelApply(d, toSide ? 'maybe' : 'main'),
+      },
+      ...(selectedDeckProxyCopies(d).length
+        ? [{ label: ICONS.copy + 'Make proxies', fn: () => proxySelectedDeckCopies(d) }]
+        : []),
+      { label: ICONS.close + 'Deselect all', fn: dlSelClear },
+    ],
+    anchor,
+    { label: 'Selected deck card actions', closeLabel: 'Close selection menu' },
   );
 }
 
@@ -47,40 +91,53 @@ function deckIssueMessage(issues) {
     : 'No deck-building issues found.';
 }
 
-function deckSummaryHtml(d) {
-  const issues = checkDeckLegality(d);
+function deckTitleSubtitle(d) {
+  const total = d.cards.length + deckLeaders(d).length;
+  return `${fmtLabelOf(deckFormat(d))}${d.virtual ? ' · Virtual' : ''} · ${total} ${total === 1 ? 'card' : 'cards'}`;
+}
+
+function deckActionsButtonHtml(deck) {
+  const issues = checkDeckLegality(deck);
+  return `<button type="button" class="header-filter" id="menuBtn" aria-label="Deck actions" title="Deck actions" aria-haspopup="dialog" aria-expanded="${!!state.menuOpen}" ${issues.length ? 'aria-describedby="deckActionsWarning"' : ''}>
+    <span id="deckActionsDots" aria-hidden="true" ${issues.length ? 'hidden' : ''}>${ICONS.dots}</span>
+    <span id="deckActionsWarning" role="img" aria-label="Deck needs attention" ${issues.length ? '' : 'hidden'}>${ICONS.warn}</span>
+  </button>`;
+}
+
+function deckCommandZoneHtml(d) {
   const constructed = deckIsConstructed(d);
-  const bracket = deckFormat(d) === 'commander' ? bracketEstimate(d, null) : null;
-  return /* HTML */ `<section
-    class="deck-overview ${constructed ? 'deck-overview-constructed' : ''}${issues.length ? ' has-issues' : ''}"
-    aria-label="Deck overview"
-  >
-    <span
-      class="deck-issue-flag"
-      role="img"
-      aria-label="Deck needs attention"
-      title="Deck needs attention"
-      ${issues.length ? '' : ' hidden'}
-      >${ICONS.warn}</span
-    >
-    ${constructed ? '' : `<div class="deck-overview-leaders">${leaderZoneHtml(d)}<div class="dl-leader-cat">${leaderNoun(deckFormat(d), deckLeaders(d).length > 1)}</div></div>`}
-    <div class="deck-overview-info">
-      <span class="deck-format">${ICONS.shield}${escapeHtml(fmtLabelOf(deckFormat(d)))}</span>
-      ${bracket ? `<span class="dl-bracket" id="dlBracket" title="Estimate from Game Changers and 2-card combos">⚔ Bracket ~${bracket.b} · ${bracket.gc} GC</span>` : ''}
-      <p class="deck-issue-preview" id="deckIssueText" role="status">
-        ${escapeHtml(deckIssueMessage(issues))}
-      </p>
-      <div class="dl-desc-text">
-        ${d.description ? escapeHtml(d.description).replace(/\n/g, '<br>') : `<button type="button" class="deck-note-action" id="descAddBtn">${ICONS.edit}<span>Add deck description</span></button>`}
-      </div>
-      <div class="deck-companion-actions">
-        <button type="button" class="deck-note-action" id="deckCompanionAdd">
-          ${ICONS.plus}<span>${deckCompanion(d) ? 'Change companion' : 'Add companion'}</span>
-        </button>
-        ${deckCompanion(d) ? '<button type="button" class="deck-note-action" id="deckCompanionRemove">Remove companion</button>' : ''}
-      </div>
-    </div>
-  </section>`;
+  if (constructed && !deckCompanion(d)) return '';
+  const heading = constructed ? 'Companion' : leaderNoun(deckFormat(d), !!d.partner);
+  const colors = d.admiral ? deckColorIdentity(d) : [];
+  return `<header class="cat-head deck-command-header">
+    <h2 class="t">${escapeHtml(heading)}</h2>
+    ${d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
+  </header><div class="deck-overview-leaders">${deckOverviewCardsHtml(d)}</div>`;
+}
+
+function deckSetupAddActions(d) {
+  const companion = deckCompanion(d);
+  const actions = [];
+  if (!deckIsConstructed(d)) {
+    if (!d.admiral)
+      actions.push({ label: ICONS.plus + 'Appoint commander', fn: () => openAppointSearch(d) });
+    else if (!d.partner && pairAbility(d.admiral))
+      actions.push({ label: ICONS.plus + 'Add partner commander', fn: () => openPartnerSearch(d) });
+  }
+  actions.push({
+    label: ICONS.plus + (companion ? 'Change companion' : 'Add companion'),
+    fn: () => openAppointSearch(d, (card) => setDeckCompanion(d, card), { companion: true }),
+  });
+  if (companion)
+    actions.push({
+      label: ICONS.minus + 'Remove companion',
+      fn: () => {
+        delete d.companion;
+        scheduleSave(d);
+        render();
+      },
+    });
+  return actions;
 }
 
 function deckViewPickerHtml() {
@@ -105,18 +162,8 @@ function deckListToolsHtml(d) {
   const hint = deckIsConstructed(d)
     ? `${ensureMaybeboard(d).length} in sideboard`
     : 'Including commander';
-  return /* HTML */ `<div class="deck-list-tools">
-    <h2>Cards</h2>
-    <button
-      type="button"
-      class="deck-maybeboard-link"
-      id="deckMaybeboardBtn"
-      aria-controls="deckMaybeboardGroup"
-    >
-      ${escapeHtml(sideName(d))}<span
-        >${ensureMaybeboard(d).filter((card) => card !== deckCompanion(d)).length}</span
-      >
-    </button>
+  return /* HTML */ `<section class="deck-list-tools" aria-labelledby="deckCardsHeading">
+    <h2 id="deckCardsHeading">Cards</h2>
     <div class="deck-toolbar-metrics">
       <span
         class="deck-toolbar-metric"
@@ -124,7 +171,8 @@ function deckListToolsHtml(d) {
         aria-label="Deck card count"
         title="${hint}"
       >
-        <strong id="deckCardCountValue">${deckSummaryCount(d)}</strong
+        <span class="deck-metric-label">Deck size</span
+        ><strong id="deckCardCountValue">${deckSummaryCount(d)}</strong
         ><span class="sr-only" id="deckCountHint">${hint}</span>
       </span>
       <button
@@ -134,11 +182,26 @@ function deckListToolsHtml(d) {
         aria-label="Deck value and price history"
         title="Deck value and price history"
       >
-        <strong id="deckPriceValue">${deckSummaryPriceHtml(d)}</strong>
+        <span class="deck-metric-label">Est. value</span
+        ><strong id="deckPriceValue">${deckSummaryPriceHtml(d)}</strong>
       </button>
       ${deckViewPickerHtml()}
     </div>
-  </div>`;
+    <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(d)}</dl>
+  </section>`;
+}
+
+function deckCardBreakdownHtml(d, { showProxies = true } = {}) {
+  const companion = deckCompanion(d);
+  const counts = [['Main deck', d.cards.length]];
+  if (!deckIsConstructed(d)) counts.push(['Command zone', deckLeaders(d).length]);
+  counts.push([sideName(d), ensureMaybeboard(d).length - Number(!!companion)]);
+  if (companion) counts.push(['Companion', 1]);
+  if (showProxies)
+    counts.push(['Proxies', playingDeckCards(d).filter((card) => card.proxy).length]);
+  return counts
+    .map(([label, quantity]) => `<div><dt>${escapeHtml(label)}</dt><dd>${quantity}</dd></div>`)
+    .join('');
 }
 
 function deckEditorPanelHtml(title, content, { className = '', footer = '' } = {}) {
@@ -159,8 +222,8 @@ let deckEditorInertElements = [];
 function syncDeckEditorModal() {
   for (const element of deckEditorInertElements) element.inert = false;
   deckEditorInertElements = [];
-  const panel = document.querySelector('#dlPanelBox.dl-cover');
-  if (!panel) return;
+  const panel = document.querySelector('#dlPanelBox:is(.dl-cover, .dl-popup)');
+  if (!panel || (cardPanelEnabled() && state.dlPanel === 'dsearch')) return;
   stopDeckTabMotion();
   // Keep the panel's ancestor chain active while disabling the editor and
   // navigation behind it. Preserve elements that were already inert.
@@ -180,31 +243,6 @@ function syncDeckEditorModal() {
 
 function wireDeckListTools(d) {
   wireDeckViewPicker(d);
-  document
-    .getElementById('deckMaybeboardBtn')
-    ?.addEventListener('click', () => openDeckMaybeboard(d));
-}
-
-function openDeckMaybeboard(d) {
-  const category = deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard';
-  state.collapsed[category] = false;
-  state._maybeboardDeckId = d.id;
-  state.dlSearchQ = '';
-  state.dlSearchOpen = false;
-  state.dlFilterOn = false;
-  state.dlPanel = null;
-  state.builderTab = 'list';
-  renderBuilderBody(d);
-  updateDeckMeter(d);
-  syncTabsUI();
-  requestAnimationFrame(() => {
-    const heading = document.getElementById('deckMaybeboardHeading');
-    heading?.scrollIntoView({
-      block: 'start',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    });
-    heading?.focus({ preventScroll: true });
-  });
 }
 
 function openDeckCardSortMenu(anchor, d) {
@@ -297,12 +335,14 @@ function showDeckList(d) {
 
 function openDeckActions(d) {
   if (state.menuOpen) return;
+  reusableDialog('menuPop');
   const root = document.createElement('div');
   root.id = 'menuPop';
   root.className = 'overlay deck-actions-page';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Deck actions');
+  const issues = checkDeckLegality(d);
   const group = (title, items) =>
     `<section class="deck-menu-group"><h2>${title}</h2>${items.map(([id, icon, label, detail]) => menuCardHtml(id, icon, label, detail)).join('')}</section>`;
   root.innerHTML = /* HTML */ `<div class="overlay-inner">
@@ -323,9 +363,18 @@ function openDeckActions(d) {
               ${ICONS.edit}
             </button>
           </div>
+          <p id="deckIssueText" role="status" ${issues.length ? '' : 'hidden'}>
+            ${issues.length ? escapeHtml(deckIssueMessage(issues)) : ''}
+          </p>
         </div>
         ${group('History & notes', [
-          ['deckLog', ICONS.history, 'Deck Log', 'Games, playtesting and deck notes'],
+          ['deckLog', ICONS.history, 'Deck Log', 'Games and matchup plans'],
+          [
+            'deckDescription',
+            ICONS.edit,
+            'Deck description',
+            'Add or edit the description included in shared decks',
+          ],
           ['mVersions', ICONS.history || ICONS.save, 'Versions', 'Browse saved deck versions'],
         ])}
         ${group('Share & export', [
@@ -334,6 +383,14 @@ function openDeckActions(d) {
         ])}
         ${group('Deck settings', [
           ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
+          [
+            'mVirtual',
+            ICONS.decks,
+            d.virtual ? 'Convert to normal deck' : 'Convert to virtual deck',
+            d.virtual
+              ? 'Keep existing proxies and allow owned copies'
+              : 'Use proxies for every card',
+          ],
         ])}
         <section class="deck-menu-group deck-danger-group">
           ${menuCardHtml('mDelete', ICONS.trash, 'Delete deck', 'Permanently remove this deck')}
@@ -347,7 +404,7 @@ function openDeckActions(d) {
   document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'true');
   pushOverlay('deckMenu', () => {
     state.menuOpen = false;
-    root.remove();
+    fadeDialog(root);
     document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'false');
     document.getElementById('menuBtn')?.focus({ preventScroll: true });
   });
@@ -364,7 +421,8 @@ function wireMenu(d) {
       popDeckMenu();
       run();
     });
-  action('deckLog', () => openDeckLog(d));
+  document.getElementById('deckLog')?.addEventListener('click', (event) => openDeckLog(d, event.currentTarget));
+  document.getElementById('deckDescription')?.addEventListener('click', (event) => openDeckDescription(d, event.currentTarget));
   action('renameDeckBtn', () =>
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;
@@ -375,6 +433,24 @@ function wireMenu(d) {
   );
   action('mExport', () => toggleDlPanel(d, 'export'));
   action('mFormat', () => openFormatPicker(d));
+  action('mVirtual', () => {
+    const convert = (virtual) => {
+      setDeckVirtual(d, virtual);
+      render();
+      toast(virtual ? 'Converted to a virtual deck.' : 'Converted to a normal deck.');
+    };
+    if (d.virtual) {
+      convert(false);
+      return;
+    }
+    openInAppConfirm(
+      'Every card in this deck will become a proxy. Owned copies will be released from this deck and stay in your collection.',
+      (ok) => {
+        if (ok) convert(true);
+      },
+      { title: 'Convert to virtual deck?', ok: 'Convert to virtual', icon: 'decks' },
+    );
+  });
   action('mVersions', () => openDeckVersions(d.id));
   action('mShare', () => shareDeck(d));
   action('mDelete', () => openModal('delete'));
@@ -384,6 +460,6 @@ function popDeckMenu() {
   const stack = state.overlayStack;
   if (stack.at(-1)?.id === 'deckMenu') stack.pop();
   state.menuOpen = false;
-  document.getElementById('menuPop')?.remove();
+  fadeDialog(document.getElementById('menuPop'));
   document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'false');
 }

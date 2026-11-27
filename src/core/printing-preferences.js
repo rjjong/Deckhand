@@ -115,7 +115,7 @@ function setPrintPref(chosen) {
   // sweep the images of this card IN THIS PLACE ONLY (the list under the
   // sheet: its overlay, or the page) and swap the art in place.
   const SHEET_EL = new Set(['printOverlay', 'cardSheetOverlay', 'cardPeekOverlay']);
-  const ovs = Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving)')).filter(
+  const ovs = Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')).filter(
     (el) => !SHEET_EL.has(el.id),
   );
   const root =

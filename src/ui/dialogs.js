@@ -1,5 +1,39 @@
 // ui / dialogs
 
+function fadeDialog(root, onClosed = () => root?.remove(), surface = root) {
+  if (root?.classList.contains('dialog-leaving')) return;
+  if (!surface?.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    onClosed();
+    return;
+  }
+  const opacity = getComputedStyle(surface).opacity;
+  root.classList.add('dialog-leaving');
+  root.inert = true;
+  root.setAttribute('aria-hidden', 'true');
+  const fade = surface.animate([{ opacity }, { opacity: 0 }], {
+    duration: 150,
+    easing: 'ease-out',
+    fill: 'forwards',
+  });
+  const finish = () => {
+    fade.cancel();
+    onClosed();
+  };
+  fade.finished.then(finish, finish);
+}
+
+function activeDialog(id) {
+  const root = document.getElementById(id);
+  return root?.classList.contains('dialog-leaving') ? null : root;
+}
+
+function reusableDialog(id) {
+  const root = document.getElementById(id);
+  if (!root?.classList.contains('dialog-leaving')) return root;
+  root.remove();
+  return null;
+}
+
 /* Small reusable in-app text prompt (replaces native prompt). */
 function wireAppDialogKeys(el, close) {
   el.addEventListener('keydown', (e) => {
@@ -11,7 +45,9 @@ function wireAppDialogKeys(el, close) {
     }
     if (e.key !== 'Tab') return;
     const controls = Array.from(
-      el.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]'),
+      el.querySelectorAll(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',
+      ),
     ).filter((n) => n.getClientRects().length);
     const first = controls[0],
       last = controls[controls.length - 1];
@@ -66,7 +102,7 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
   const finish = (v) => {
     if (settled) return;
     settled = true;
-    el.remove();
+    fadeDialog(el);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     onOk(v);
   };
@@ -132,7 +168,7 @@ function openInAppConfirm(msg, onResult, o) {
   const finish = (v) => {
     if (settled) return;
     settled = true;
-    el.remove();
+    fadeDialog(el);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     onResult(v);
   };

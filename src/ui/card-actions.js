@@ -105,7 +105,7 @@ function openCardActionSheet(d, card, loc, idx) {
   }
   const trigger = document.activeElement;
   const close = () => {
-    document.getElementById('cardSheetOverlay')?.remove();
+    closeCardDetailsSurface();
     syncCardPanelLayout();
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   };
@@ -117,131 +117,31 @@ function openCardActionSheet(d, card, loc, idx) {
   renderCardSheet(d, card, loc, idx);
 }
 
-function cardDeckQuantityHtml(d, card, loc) {
+function cardDeckQuantityHtml(d, card, loc, compact) {
   const leader = loc === 'admiral' || loc === 'partner';
   const pool = loc === 'maybe' ? ensureMaybeboard(d) : d.cards;
   const count = leader ? 1 : copiesIn(pool, card.name);
   const label = loc === 'maybe' ? `In ${sideName(d).toLowerCase()}` : 'In deck';
   const limited =
     leader || atCopyLimit(d, card) || (loc === 'maybe' && !deckIsConstructed(d) && count > 0);
+  const remove = `<button type="button" id="csRemove" aria-label="Remove one from deck" title="Remove one from deck" ${count === 0 ? 'disabled' : ''}>${ICONS.minus}</button>`;
+  const add = `<button type="button" id="csAddOne" aria-label="Add one to deck" title="Add one to deck" ${limited ? 'disabled' : ''}>${ICONS.plus}</button>`;
+  if (compact)
+    return `<div class="deck-card-count" role="group" aria-label="${escapeHtml(label)}">
+      ${remove}<strong data-deck-count aria-live="polite">${count}</strong>${add}
+    </div>`;
   return `<div class="card-quantity card-deck-quantity">
-    <span>${escapeHtml(label)} <strong data-deck-count aria-live="polite">${count}</strong></span>
-    <div><button type="button" id="csAddOne" aria-label="Add one to deck" title="Add one to deck" ${limited ? 'disabled' : ''}>${ICONS.plus}</button>
-    <button type="button" id="csRemove" aria-label="Remove one from deck" title="Remove one from deck" ${leader || count === 0 ? 'disabled' : ''}>${ICONS.minus}</button></div>
+    <div class="card-quantity-row">
+      <span>${escapeHtml(label)} <strong data-deck-count aria-live="polite">${count}</strong></span>
+      <div class="card-quantity-buttons">
+        ${add}${remove}
+      </div>
+    </div>
   </div>`;
 }
 
-function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
-  reconcilePlayingOwnership(d);
-  _cardSheetGen++; // this render owns csPrice/csRulings from here on
-  let el = document.getElementById('cardSheetOverlay');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'overlay card-details-page';
-    el.id = 'cardSheetOverlay';
-  }
-  const panel = applyCardPanel(el, { kind: 'deck', deck: d, card, loc, idx });
-  el._collectionItem = null;
-  // Append new sheets only. Reappending a live sheet restarts its entrance
-  // animation; background updates must also stay beneath pages opened later.
-  {
-    if (!el.isConnected) document.body.appendChild(el);
-    el.classList.toggle(
-      'sheet-over-overlay',
-      Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving)')).some(
-        (o) => o !== el,
-      ),
-    );
-  }
-  const admiralEligible = leaderFitsFormat(card, deckFormat(d)) && !isBanned(card, d);
-  const actions = [];
-  const deckCopy =
-    loc === 'admiral'
-      ? d.admiral
-      : loc === 'partner'
-        ? d.partner
-        : loc === 'maybe'
-          ? d.maybeboard[idx]
-          : d.cards[idx];
-  el._playingDeckCopy = deckCopy;
-  const _reco = `<button class="ghost-btn" id="csReco" style="width:100%;"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
-  const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
-  const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
-  const _prt = `<button class="ghost-btn" id="csChangePrinting" style="width:100%;"><span class="ib">${ICONS.swap}</span>${trS('Change printing')}</button>`;
-  const _tag = `<button class="ghost-btn" id="csTags" style="width:100%;"><span class="ib">${ICONS.tag}</span>${trS('Tags')}</button>`;
-  // Editing, sharing/tagging and discovery get their own rows below the quantity.
-  const _pairTC = _tag;
-  const _trio = `<div class="card-secondary-actions">${_shr}${_tag}</div>`;
-  const _coll = `<button class="ghost-btn" id="csCollSheet" style="width:100%;"><span class="ib">${ICONS.collection}</span>${trS('Add to collection')}</button>`;
-  if (loc === 'admiral') {
-    actions.push(
-      `<button class="ghost-btn" id="csSwitchCommander" style="width:100%;">${fmtFolderGlyph(deckFormat(d), 14)} Switch ${fmtName(d)}</button>`,
-      _reco,
-    );
-    actions.push(_coll, _sim);
-    if (!d.partner && pairAbility(card)) {
-      actions.push(
-        `<button class="ghost-btn" id="csAddPartner" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);">＋ Add second ${fmtName(d)} (${escapeHtml(pairAbility(card).label)})</button>`,
-        _shr,
-      );
-      actions.push(_prt, _pairTC);
-    } else actions.push(_prt, _trio);
-  } else if (loc === 'partner') {
-    actions.push(
-      `<button class="ghost-btn" id="csSwitchPartner" style="width:100%;">${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(14)} Switch second ${fmtName(d)}</button>`,
-      _reco,
-    );
-    actions.push(_coll, _sim);
-    actions.push(
-      `<button class="ghost-btn" id="csRemovePartner" style="width:100%;color:var(--danger);border-color:var(--danger);">Step down (to main deck)</button>`,
-      _shr,
-    );
-    actions.push(_prt, _pairTC);
-  } else {
-    // Deck quantities live above collection quantities; editing stays below.
-    const _move =
-      loc === 'main'
-        ? `<button class="ghost-btn" id="csToMaybe" style="width:100%;"><span class="ib">${ICONS.maybe}</span>${trS('To maybeboard')}</button>`
-        : `<button class="ghost-btn" id="csToMain" style="width:100%;"><span class="ib">${ICONS.maybe}</span>${trS('To main deck')}</button>`;
-    if (admiralEligible) {
-      actions.push(
-        _move,
-        `<button class="ghost-btn" id="csMakeCommander" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);">${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(14)} Set as ${fmtName(d)}</button>`,
-      );
-      actions.push(_prt, _trio);
-    } else {
-      actions.push(_move, _shr);
-      actions.push(_prt, _pairTC);
-    }
-  }
-
-  const editingActions = actions.filter(
-    (action) => ![_reco, _sim, _shr, _tag, _trio].includes(action) && !!deckCopy,
-  );
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${cardDetailsHeaderHtml(card, { panel })}
-    <main class="card-detail">
-      <div style="text-align:center;">
-        <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;"
-          ><img
-            class="${wbClass(card)}"
-            src="${cardImageLarge(card)}"
-            id="dcImg"
-            alt="${escapeHtml(card.name)}"
-            style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;"
-          />${dfcFlipHtml(card)}</span
-        >
-      </div>
-      <div class="cs-actions-grid">
-        ${cardDeckQuantityHtml(d, card, loc)} ${cardCollectionQuantityHtml(card)}
-        ${deckCopy && !isCollectionBasicLand(deckCopy) ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Proxy in this deck · Add to Wants') : ''}
-        <div class="card-editing-actions">${editingActions.join('')}</div>
-        <div class="card-secondary-actions">${_shr}${_tag}</div>
-        <div class="card-discovery-actions" role="group" aria-label="Discover cards">
-          ${_reco}${_sim}
-        </div>
-      </div>
-      <div id="csTagBox"></div>
+function cardSheetRulesHtml(card) {
+  return /* HTML */ `
       <div class="detail-sec sel-text">
         <div class="detail-h">Oracle Text</div>
         <div id="sheetOracle" data-cardname="${escapeHtml(card.name || '')}">
@@ -260,20 +160,108 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
             Loading rulings…
           </div>
         </div>
-      </div>
-      <div class="sheet-foot-spacer" aria-hidden="true"></div>
-    </main>
-    ${panel || el.classList.contains('cs-pop') ? '' : overlayNavHtml()}
-  </div>`;
+      </div>`;
+}
 
-  if (scrollTop == null) pinSheetToTop(el);
-  else el.querySelector('main').scrollTop = scrollTop;
+function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
+  reconcilePlayingOwnership(d);
+  _cardSheetGen++; // this render owns csPrice/csRulings from here on
+  let el = reusableDialog('cardSheetOverlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'overlay card-details-page';
+    el.id = 'cardSheetOverlay';
+  }
+  const opening = !el.isConnected;
+  const panel = applyCardPanel(el, { kind: 'deck', deck: d, card, loc, idx });
+  const compact = !panel;
+  const focusedId = el.contains(document.activeElement) ? document.activeElement.id : '';
+  el.classList.toggle('deck-card-overlay', compact);
+  el._collectionItem = null;
+  // Append new sheets only. Reappending a live sheet restarts its entrance
+  // animation; background updates must also stay beneath pages opened later.
+  {
+    if (!el.isConnected) document.body.appendChild(el);
+    el.classList.toggle(
+      'sheet-over-overlay',
+      Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')).some(
+        (o) => o !== el,
+      ),
+    );
+  }
+  const deckCopy = deckSelectionCard(d, loc, idx);
+  el._playingDeckCopy = deckCopy;
+  const _reco = `<button class="ghost-btn" id="csReco" style="width:100%;"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
+  const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
+  const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
+  const _prt = `<button class="ghost-btn" id="csChangePrinting" style="width:100%;"><span class="ib">${ICONS.swap}</span>${trS('Change printing')}</button>`;
+  const _tag = `<button class="ghost-btn" id="csTags" style="width:100%;"><span class="ib">${ICONS.tag}</span>${trS('Tags')}</button>`;
+  const proxy = deckCopy && (d.virtual || !isCollectionBasicLand(deckCopy))
+    ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Make as proxy', !!d.virtual)
+    : '';
+  let boardAction = '';
+  let makeCommander = '';
+  let addPartner = '';
+  if (deckCopy && !isCommandSlot(loc)) {
+    boardAction = loc === 'main'
+      ? `<button class="ghost-btn" id="csToMaybe" type="button"><span class="ib">${ICONS.maybe}</span>${compact ? `Move to ${sideName(d).toLowerCase()}` : trS('To maybeboard')}</button>`
+      : `<button class="ghost-btn" id="csToMain" type="button"><span class="ib">${ICONS.maybe}</span>${compact ? 'Return to mainboard' : trS('To main deck')}</button>`;
+    if (leaderFitsFormat(card, deckFormat(d)) && !isBanned(card, d))
+      makeCommander = `<button type="button" class="ghost-btn" id="csMakeCommander" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);"><span class="ib" aria-hidden="true">${deckFormat(d) === 'commander' ? ICONS.shield : anchorSvg(18)}</span>Set as ${fmtName(d)}</button>`;
+  } else if (deckCopy && loc === 'admiral' && !d.partner) {
+    const ability = pairAbility(card);
+    if (ability)
+      addPartner = `<button class="ghost-btn" id="csAddPartner" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);">＋ Add second ${fmtName(d)} (${escapeHtml(ability.label)})</button>`;
+  }
+
+  const image = cardImageLarge(card) || cardImageMed(card);
+  const art = `<img class="${wbClass(card)}" src="${escapeHtml(image)}" id="dcImg"
+    alt="${escapeHtml(card.name)}" draggable="false"
+    style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;">${dfcFlipHtml(card)}`;
+  const quantity = cardDeckQuantityHtml(d, card, loc, compact);
+  const discovery = `<div class="card-discovery-actions" role="group" aria-label="Discover cards">${_reco}${_sim}</div>`;
+  const rules = cardSheetRulesHtml(card);
+
+  if (compact) {
+    const neighbors = deckCardNeighbors(d, card, loc, idx);
+    el.innerHTML = compactCardHtml(card, {
+      art,
+      quantity,
+      options: (deckCopy ? _prt + boardAction + makeCommander : '') + _shr + _sim,
+      summary: deckCollectionBreakdownHtml(card, { compact: true, proxy }),
+      rules: rules + (addPartner ? `<div class="cs-actions-grid"><div class="card-editing-actions">${addPartner}</div></div>` : ''),
+      neighbors,
+      tagDeck: d,
+      tagId: 'csTags',
+    });
+    wireCompactCard(el, neighbors, (slot) => renderCardSheet(d, slot.card, slot.loc, slot.idx), { opening });
+    focusCompactCard(el, focusedId);
+  } else {
+    el.innerHTML = /* HTML */ `<div class="overlay-inner">
+      ${cardDetailsHeaderHtml(card)}
+      <main class="card-detail">
+        <div style="text-align:center;">
+          <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;">${art}</span>
+        </div>
+        <div class="cs-actions-grid">
+          ${quantity} ${deckCollectionBreakdownHtml(card, { proxy })}
+          ${deckCopy ? `<div class="card-editing-actions">${boardAction}${makeCommander}${addPartner}${_prt}</div>` : ''}
+          <div class="card-secondary-actions">${_shr}${_tag}</div>
+          ${discovery}
+        </div>
+        ${rules}
+      </main>
+    </div>`;
+  }
+
+  if (scrollTop != null) el.querySelector('main').scrollTop = scrollTop;
+  else if (!compact) pinSheetToTop(el);
   wireCardDetailsNav(el, card);
   el.querySelector('#cardPanelBack')?.addEventListener('click', closeTopOverlay);
   document
     .getElementById('dcImg')
     ?.addEventListener('click', () => showCardPreview(card, cardImageLarge(card)));
-  wireCardCollectionQuantity(el, card);
+  refreshDeckCollectionBreakdown(el);
   // Saving updates the checkbox and quantities in place; rebuilding this
   // sheet would reset the user's scroll position.
   el.querySelector('#csProxy')?.addEventListener('change', (event) => {
@@ -289,15 +277,15 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   document.getElementById('csSimilar')?.addEventListener('click', () => openSimilarCards(card, d)); // 1.9: the deck's colours
   document.getElementById('csReco')?.addEventListener('click', () => openCardReco(card, d));
   document.getElementById('csShare')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openTileMenu(e.currentTarget, [
+    if (!compact) e.stopPropagation();
+    openTileMenu(compact ? el.querySelector('#deckCardOptions') : e.currentTarget, [
       { label: trS('Share image'), fn: () => shareCardImage(card) },
       { label: trS('Share link'), fn: () => shareCardLink(card) },
     ]);
   });
-  document
-    .getElementById('csTags')
-    ?.addEventListener('click', (event) => openCardTagPopup(d, card, event.currentTarget));
+  const tagsButton = el.querySelector('#csTags');
+  if (compact) wireCompactCardTags(tagsButton, d, card);
+  else tagsButton.addEventListener('click', () => openCardTagPopup(d, card, tagsButton));
   document.getElementById('csToMaybe')?.addEventListener('click', () => {
     d.cards.splice(idx, 1);
     ensureMaybeboard(d).push(card);
@@ -335,13 +323,17 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     closeTopOverlay();
     refreshDecklistBox(d);
   });
-  document
-    .getElementById('csCollSheet')
-    ?.addEventListener('click', () => openAddToCollection(card));
   // Keep the sheet open and resolve a remaining copy after every edit. Indices
   // change when the final copy is removed or another card moves into its slot.
   const changeDeckQuantity = (delta) => {
-    if (loc === 'admiral' || loc === 'partner') return;
+    if (loc === 'admiral' || loc === 'partner') {
+      if (delta > 0 || !deckCopy || d[loc] !== deckCopy) return;
+      removePlayingDeckCopy(d, deckCopy, { loc });
+      reconcilePartner(d);
+      scheduleSave(d);
+      closeOverlayThen(() => refreshDecklistBox(d));
+      return;
+    }
     const pool = loc === 'maybe' ? ensureMaybeboard(d) : d.cards;
     if (delta > 0) {
       if (
@@ -388,35 +380,11 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   document.getElementById('csAddPartner')?.addEventListener('click', () => {
     closeOverlayThen(() => openPartnerSearch(d));
   });
-  document.getElementById('csSwitchPartner')?.addEventListener('click', () => {
-    closeOverlayThen(() =>
-      openPartnerSearch(d, (c) => {
-        removePartner(d);
-        setPartner(d, c);
-        render();
-      }),
-    );
-  });
-  document.getElementById('csRemovePartner')?.addEventListener('click', () => {
-    removePartner(d);
-    closeOverlayThen(() => render()); // the command zone itself changed — full redraw
-  });
-  document.getElementById('csSwitchCommander')?.addEventListener('click', () => {
-    // Head to the browse page in switch mode: tapping ANY eligible leader
-    // there — its art, its ⚔ button, or + — swaps command directly, and the
-    // current leader joins the main deck. A compatible partner stays seated.
-    state.searchPinnedDeckId = d.id;
-    state._pinArm = true;
-    state.searchFormat = deckFormat(d);
-    state.switchSeat = d.id;
-    closeTopOverlay();
-    toast(`Choosing a new ${fmtName(d)} for ${d.name} — tap any leader to swap.`);
-    switchPage('browse');
-  });
   loadRulings(card);
   loadCardPrice(card);
   const swPool = loc === 'maybe' ? d.maybeboard : loc === 'main' ? d.cards : null;
-  if (swPool && swPool.length > 1) {
+  if (compact) removeSwipeNav(el);
+  else if (swPool && swPool.length > 1) {
     const order = displayOrderIdxs(d, loc);
     let pos = order.indexOf(idx);
     if (pos < 0) pos = order.findIndex((i) => swPool[i] && swPool[i].name === card.name);

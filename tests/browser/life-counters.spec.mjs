@@ -633,3 +633,39 @@ test('counter popup grows from the right-corner hash in each orientation and res
   });
   expect(animations).toBe(0);
 });
+
+test('life, poison and commander damage buttons step once with mouse or touch', async ({
+  page,
+}, info) => {
+  async function press(button) {
+    const glyph = await button.locator('.tap-glyph').boundingBox();
+    const x = glyph.x + glyph.width / 2;
+    const y = glyph.y + glyph.height / 2;
+    expect(
+      await button.evaluate(
+        (el, point) => el.contains(document.elementFromPoint(point.x, point.y)),
+        { x, y },
+      ),
+    ).toBe(true);
+    if (info.project.name === 'mobile') await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  }
+  const first = player(page);
+  const life = first.locator('[data-setlife]');
+  await expect(life).toHaveText('40');
+  await press(first.getByRole('button', { name: 'Add life to Player 1', exact: true }));
+  await expect(life).toHaveText('41');
+  await press(first.getByRole('button', { name: 'Remove life from Player 1', exact: true }));
+  await expect(life).toHaveText('40');
+  await first.locator('.lbadge').click();
+  await press(first.getByRole('button', { name: 'Add poison', exact: true }));
+  await expect(first.locator('.pz-val')).toHaveText('1');
+  await press(first.getByRole('button', { name: 'Remove poison', exact: true }));
+  await expect(first.locator('.pz-val')).toHaveText('0');
+  const second = player(page, 1);
+  await press(second.getByRole('button', { name: 'Add commander damage', exact: true }));
+  await expect(second.locator('.dmg-ov-val')).toHaveText('1');
+  await press(second.getByRole('button', { name: 'Remove commander damage', exact: true }));
+  await expect(second.locator('.dmg-ov-val')).toHaveText('0');
+  expect(await page.evaluate(() => ensureLifePlayers()[0].life)).toBe(40);
+});

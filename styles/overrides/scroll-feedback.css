@@ -43,6 +43,10 @@
   transform-origin: center bottom;
 }
 
+.scroll-boundary-feedback.desktop-top-edge::before {
+  border-radius: 0;
+}
+
 @keyframes scroll-boundary-pulse {
   0% {
     transform: scaleY(0.15);

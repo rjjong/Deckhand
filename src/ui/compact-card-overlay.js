@@ -1,0 +1,454 @@
+// Compact card details share the desktop sheet’s editing and data handlers.
+function deckCardNeighbors(deck, card, loc, idx) {
+  let slots = [];
+  if (state.screen === 'decklist' && state.activeDeckId === deck.id) {
+    const seen = new Set();
+    for (const tile of document.querySelectorAll(
+      '#deckCommandZone .vg-card, #decklistBox .vg-card',
+    )) {
+      if (tile.closest('.cat-body.collapsed')) continue;
+      const key = `${tile.dataset.loc}:${tile.dataset.idx}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const location = tile.dataset.loc;
+      const index = Number(tile.dataset.idx);
+      const copy = deckSelectionCard(deck, location, index);
+      if (copy) slots.push({ card: copy, loc: location, idx: index });
+    }
+  }
+  const find = () => {
+    const exact = slots.findIndex((slot) => slot.loc === loc && slot.idx === idx);
+    return exact >= 0
+      ? exact
+      : slots.findIndex(
+          (slot) =>
+            slot.loc === loc && slot.card.name === card.name && !!slot.card.proxy === !!card.proxy,
+        );
+  };
+  let position = find();
+  if (position < 0 && !isCommandSlot(loc)) {
+    slots = displayOrderIdxs(deck, loc).map((index) => ({
+      card: deckSelectionCard(deck, loc, index),
+      loc,
+      idx: index,
+    }));
+    position = find();
+  }
+  return {
+    previous: position > 0 ? slots[position - 1] : null,
+    next: position >= 0 ? slots[position + 1] : null,
+    previousBeyond: position > 1 ? slots[position - 2] : null,
+    nextBeyond: position >= 0 ? slots[position + 2] : null,
+  };
+}
+
+function compactCardTagLabel(deck, card) {
+  const tags = getCardTags(deck, card.name);
+  const auto = deck ? [] : loadOtagCache()[card.name] || [];
+  const labels = new Map([...auto, ...tags].map((tag) => [tag.toLowerCase(), tag]));
+  return [...labels.values()].join(' · ') || 'No tags';
+}
+
+function compactCardHtml(
+  card,
+  { art, quantity, options, summary = '', rules, neighbors, tagDeck = null, tagId = 'ciTags' },
+) {
+  const peek = (slot, direction, label) => {
+    if (!slot) return '';
+    const url = slot.image ?? (cardImageLarge(slot.card) || cardImageMed(slot.card));
+    const image = url ? `<img src="${escapeHtml(url)}" alt="" draggable="false">` : '';
+    const position = (direction === 'previous' ? -1 : 1) * (label ? 1 : 2);
+    return label
+      ? `<button type="button" class="deck-card-peek ${direction}" data-card-position="${position}" data-card-step="${direction}" aria-label="${label}">${image}</button>`
+      : `<div class="deck-card-peek ${direction} deck-card-peek-beyond" data-card-position="${position}" aria-hidden="true">${image}</div>`;
+  };
+  const tags = compactCardTagLabel(tagDeck, card);
+  return /* HTML */ `<div class="deck-card-shade" aria-hidden="true"></div>
+    <div
+      class="overlay-inner"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="deckCardName"
+      tabindex="-1"
+    >
+      <main class="card-detail deck-card-content">
+        <div class="deck-card-overview">
+          <button
+            class="deck-card-backdrop-target"
+            type="button"
+            aria-label="Close card details"
+          ></button>
+          <div class="deck-card-stage">
+            <div class="deck-card-track">
+              ${peek(neighbors.previousBeyond, 'previous')}
+              ${peek(neighbors.previous, 'previous', 'Previous card')}
+              <div class="cd-hero" data-card-position="0">${art}</div>
+              ${peek(neighbors.next, 'next', 'Next card')} ${peek(neighbors.nextBeyond, 'next')}
+            </div>
+          </div>
+          <section class="deck-card-summary" aria-label="Card overview">
+            <div class="deck-card-heading">
+              <button
+                type="button"
+                class="deck-card-options"
+                id="deckCardOptions"
+                aria-label="Card options"
+                aria-expanded="false"
+                aria-controls="deckCardMenu"
+              >
+                ${ICONS.dots}
+              </button>
+              <h1 id="deckCardName" class="sheet-title">${escapeHtml(card.name)}</h1>
+              ${quantity}
+            </div>
+            ${summary}
+            <div class="deck-card-meta">
+              <div class="deck-card-prices">${cardDetailsPriceHtml()}${cardDetailsSaltHtml()}</div>
+              <button
+                id="${tagId}"
+                class="deck-card-tags"
+                type="button"
+                aria-label="Edit tags"
+                title="${escapeHtml(tags)}"
+              >
+                ${ICONS.tag}<span>${escapeHtml(tags)}</span>
+              </button>
+            </div>
+          </section>
+        </div>
+        <section class="deck-card-rules" aria-label="Card rules">${rules}</section>
+      </main>
+      ${overlayNavHtml()}
+      <div class="deck-card-menu" id="deckCardMenu" role="group" aria-label="Card actions" hidden>
+        ${options}
+      </div>
+    </div>`;
+}
+
+function wireCompactCardMenu(inner, main) {
+  const options = inner.querySelector('#deckCardOptions');
+  const menu = inner.querySelector('#deckCardMenu');
+  const close = (restoreFocus = false) => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    options.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) options.focus({ preventScroll: true });
+  };
+  const position = () => {
+    if (menu.hidden) return;
+    const anchor = options.getBoundingClientRect();
+    const { width, height } = menu.getBoundingClientRect();
+    const top = main.getBoundingClientRect().top + 8;
+    const bottom = main.getBoundingClientRect().bottom - 8;
+    const below = anchor.bottom + 6;
+    const above = anchor.top - 6 - height;
+    menu.style.top = `${Math.max(top, Math.min(bottom - height, below + height <= bottom ? below : above))}px`;
+    menu.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, anchor.left))}px`;
+  };
+  options.onclick = () => {
+    if (!menu.hidden) return close();
+    menu.hidden = false;
+    position();
+    options.setAttribute('aria-expanded', 'true');
+    menu.querySelector('button').focus({ preventScroll: true });
+  };
+  inner.addEventListener('click', (event) => {
+    if (options.contains(event.target)) return;
+    if (!menu.contains(event.target)) close();
+    else if (event.target.closest('button')) close(true);
+  });
+  main.addEventListener('scroll', position, { passive: true });
+  return () => {
+    if (menu.hidden) return false;
+    close(true);
+    return true;
+  };
+}
+
+function compactCardCarousel(track, reduced) {
+  const cards = [...track.querySelectorAll('[data-card-position]')];
+  const measure = () => {
+    const style = getComputedStyle(track);
+    const gap = parseFloat(style.getPropertyValue('--deck-card-gap'));
+    const ratio = Number(style.getPropertyValue('--deck-card-step-ratio'));
+    return {
+      step: track.getBoundingClientRect().width * ratio + gap,
+      sideScale: Number(style.getPropertyValue('--deck-card-side-scale')),
+      sideOpacity: Number(style.getPropertyValue('--deck-card-side-opacity')),
+    };
+  };
+  const position = (offset) => ({ transform: `translateX(${offset}px)` });
+  const appearance = (card, offset, { step, sideScale, sideOpacity }) => {
+    // Each card reaches full size at the center of the stage.
+    const distance = Math.abs(Number(card.dataset.cardPosition) + offset / step);
+    const focus = Math.max(0, 1 - distance);
+    return {
+      scale: sideScale + (1 - sideScale) * focus,
+      opacity: sideOpacity + (1 - sideOpacity) * focus,
+    };
+  };
+  const paint = (offset, metrics) => {
+    Object.assign(track.style, position(offset));
+    for (const card of cards) Object.assign(card.style, appearance(card, offset, metrics));
+  };
+  const reset = () => {
+    track.style.transform = '';
+    for (const card of cards) card.style.scale = card.style.opacity = '';
+  };
+  const animate = async (from, to, metrics) => {
+    if (reduced) return;
+    const timing = {
+      duration: to ? 240 : 160,
+      easing: 'cubic-bezier(.22,.73,.28,1)',
+      fill: 'forwards',
+    };
+    const animations = [track.animate([position(from), position(to)], timing)];
+    for (const card of cards)
+      animations.push(
+        card.animate([appearance(card, from, metrics), appearance(card, to, metrics)], timing),
+      );
+    await Promise.allSettled(animations.map((animation) => animation.finished));
+    paint(to, metrics);
+    for (const animation of animations) animation.cancel();
+  };
+  return { measure, paint, reset, animate };
+}
+
+function settleCompactCardHandoff(el, main, track, summary, reduced) {
+  const handoff = el._compactCardHandoff;
+  if (!handoff) return;
+  delete el._compactCardHandoff;
+  main.scrollTop = handoff.scrollTop;
+  if (reduced) return;
+
+  // The new summary can wrap or omit controls. Start with the geometry of
+  // the incoming image, then ease into the space the new summary leaves.
+  const from = handoff.card;
+  const to = track.getBoundingClientRect();
+  if (!from.width || !to.width || from.bottom <= main.getBoundingClientRect().top) return;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const scale = from.width / to.width;
+  const summaryOffset = handoff.summaryTop - summary.getBoundingClientRect().top;
+  const timing = { duration: 190, easing: 'cubic-bezier(.22,.73,.28,1)' };
+  const animations = [];
+  if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(from.width - to.width)) > 0.5)
+    animations.push(
+      track.animate(
+        [{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }],
+        timing,
+      ),
+    );
+  if (Math.abs(summaryOffset) > 0.5)
+    animations.push(
+      summary.animate(
+        [{ transform: `translateY(${summaryOffset}px)` }, { transform: 'none' }],
+        timing,
+      ),
+    );
+  if (animations.length)
+    return Promise.allSettled(animations.map((animation) => animation.finished));
+}
+
+function wireCompactCard(el, neighbors, onCard, { opening }) {
+  const inner = el.querySelector('.overlay-inner');
+  const main = inner.querySelector('main');
+  const track = main.querySelector('.deck-card-track');
+  const summary = main.querySelector('.deck-card-summary');
+  const shade = el.querySelector('.deck-card-shade');
+  const closeMenu = wireCompactCardMenu(inner, main);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let settling = settleCompactCardHandoff(el, main, track, summary, reduced);
+  settling?.then(() => {
+    settling = null;
+  });
+  const carousel = compactCardCarousel(track, reduced);
+  let gesture = null;
+  let moving = false;
+  let verticalAnimation;
+  let shadeAnimation;
+  const translateY = (offset) => `translateY(${offset}px)`;
+  const slideVertically = async (from, to) => {
+    verticalAnimation?.cancel();
+    main.style.transform = '';
+    if (reduced) return;
+    const animation = main.animate(
+      [{ transform: translateY(from) }, { transform: translateY(to) }],
+      { duration: 200, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'forwards' },
+    );
+    verticalAnimation = animation;
+    await animation.finished.catch(() => {});
+    animation.cancel();
+  };
+  if (opening && !reduced) {
+    main.inert = true;
+    slideVertically(main.clientHeight, 0).then(() => {
+      if (!moving) main.inert = false;
+    });
+    shadeAnimation = shade.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  }
+  const active = () =>
+    main.isConnected && ['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id);
+  const dismiss = async (offset = 0) => {
+    if (moving || !active()) return;
+    moving = true;
+    closeMenu();
+    document.getElementById('tileMenuPop')?.remove();
+    if (!reduced) {
+      const opacity = getComputedStyle(shade).opacity;
+      const transform = getComputedStyle(main).transform;
+      if (transform !== 'none') offset = new DOMMatrixReadOnly(transform).m42;
+      shadeAnimation?.cancel();
+      shade.animate([{ opacity }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    }
+    await slideVertically(offset, main.clientHeight);
+    if (active()) {
+      main.style.visibility = 'hidden';
+      el.dataset.dismissed = '';
+      closeTopOverlay();
+    }
+  };
+  const navigate = async (direction, offset = 0, metrics) => {
+    if (moving || !active()) return;
+    moving = true;
+    closeMenu();
+    const slot = neighbors[direction];
+    let handoff;
+    try {
+      if (settling) await settling;
+      if (!active()) return;
+      metrics ||= carousel.measure();
+      const destination = slot ? (direction === 'next' ? -metrics.step : metrics.step) : 0;
+      await carousel.animate(offset, destination, metrics);
+      if (slot && active()) {
+        const incoming = track.querySelector(`[data-card-step="${direction}"]`);
+        handoff = {
+          card: incoming.getBoundingClientRect(),
+          summaryTop: summary.getBoundingClientRect().top,
+          scrollTop: main.scrollTop,
+        };
+        el._compactCardHandoff = handoff;
+        await onCard(slot);
+      }
+    } finally {
+      if (handoff && el._compactCardHandoff === handoff) delete el._compactCardHandoff;
+      if (track.isConnected) carousel.reset();
+      moving = false;
+    }
+  };
+  inner.querySelector('.deck-card-backdrop-target').onclick = () => dismiss();
+  track.parentElement.addEventListener('click', (event) => {
+    if (event.target === event.currentTarget && event.clientY < track.getBoundingClientRect().top)
+      dismiss();
+  });
+  track.querySelectorAll('[data-card-step]').forEach((button) => {
+    button.onclick = () => navigate(button.dataset.cardStep);
+  });
+  wireAppDialogKeys(inner, () => {
+    const share = document.getElementById('tileMenuPop');
+    if (share) {
+      share.remove();
+      return;
+    }
+    if (!closeMenu()) dismiss();
+  });
+  inner.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.target.closest('#deckCardMenu')) return;
+    const direction = { ArrowRight: 'next', ArrowLeft: 'previous' }[event.key];
+    if (!direction || !neighbors[direction]) return;
+    event.preventDefault();
+    navigate(direction);
+  });
+
+  // At the top, let the browser scroll farther into the sheet. A pull in
+  // the other direction belongs to the overlay and follows the finger.
+  const syncScrollEdge = () => main.classList.toggle('deck-card-at-top', main.scrollTop <= 1);
+  syncScrollEdge();
+  main.addEventListener('scroll', syncScrollEdge, { passive: true });
+
+  main.addEventListener(
+    'touchstart',
+    (event) => {
+      if (moving || settling) return;
+      if (event.touches.length !== 1) {
+        gesture = null;
+        carousel.reset();
+        main.style.transform = '';
+        return;
+      }
+      if (
+        event.target.closest('button, input, label') &&
+        !event.target.closest('.deck-card-stage, .deck-card-backdrop-target')
+      )
+        return;
+      const touch = event.touches[0];
+      gesture = { x: touch.clientX, y: touch.clientY, offset: 0, atTop: main.scrollTop <= 1 };
+    },
+    { passive: true },
+  );
+  main.addEventListener(
+    'touchmove',
+    (event) => {
+      if (!gesture || event.touches.length !== 1) return;
+      const dx = event.touches[0].clientX - gesture.x;
+      const dy = event.touches[0].clientY - gesture.y;
+      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+          gesture.axis = 'X';
+          gesture.metrics = carousel.measure();
+        } else if (Math.abs(dy) > Math.abs(dx))
+          gesture.axis = gesture.atTop && dy > 0 ? 'Y' : 'scroll';
+      }
+      if (!gesture.axis || gesture.axis === 'scroll') return;
+      if (event.cancelable) event.preventDefault();
+      if (gesture.axis === 'X') {
+        const hasNeighbor = dx < 0 ? neighbors.next : neighbors.previous;
+        const { step } = gesture.metrics;
+        gesture.offset = hasNeighbor ? Math.max(-step, Math.min(step, dx)) : dx * 0.16;
+        if (!reduced) carousel.paint(gesture.offset, gesture.metrics);
+      } else {
+        gesture.offset = Math.max(0, dy);
+        if (!reduced) main.style.transform = translateY(gesture.offset);
+      }
+    },
+    { passive: false },
+  );
+  const release = (commit) => {
+    const drag = gesture;
+    gesture = null;
+    if (!drag?.offset) return;
+    if (drag.axis === 'X') {
+      const direction =
+        commit && Math.abs(drag.offset) >= 42 ? (drag.offset < 0 ? 'next' : 'previous') : null;
+      navigate(direction, drag.offset, drag.metrics);
+    } else if (commit && drag.offset >= 64) dismiss(drag.offset);
+    else slideVertically(drag.offset, 0);
+  };
+  main.addEventListener('touchend', () => release(true), { passive: true });
+  main.addEventListener('touchcancel', () => release(false), { passive: true });
+}
+
+function closeCardDetailsSurface() {
+  const el = document.getElementById('cardSheetOverlay');
+  if (el?.hasAttribute('data-dismissed')) el.remove();
+  else fadeDialog(el);
+}
+
+function wireCompactCardTags(button, deck, card) {
+  button.addEventListener('click', () => {
+    openCardTagPopup(deck, card, button, (trigger) => {
+      const tags = compactCardTagLabel(deck, card);
+      trigger.querySelector('span').textContent = tags;
+      trigger.title = tags;
+    });
+  });
+}
+
+function focusCompactCard(el, focusedId) {
+  const previous = focusedId && el.querySelector(`#${CSS.escape(focusedId)}`);
+  const focus =
+    previous && !previous.disabled && previous.getClientRects().length
+      ? previous
+      : el.querySelector('.overlay-inner');
+  focus.focus({ preventScroll: true });
+}

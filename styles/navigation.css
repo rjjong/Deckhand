@@ -369,24 +369,6 @@ html .app > main.hub-page::before {
   color: var(--sub-text);
   font-size: 11px;
 }
-.menu-tools .guild-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
-}
-.menu-tools .hub-card[aria-expanded='true'] .hub-arrow {
-  transform: rotate(90deg);
-}
-.menu-tools .xt-body:not([hidden]),
-.menu-tools .menu-tool-body:not([hidden]) {
-  position: static;
-  width: 100%;
-  max-height: none;
-  margin: 0;
-  padding: 16px !important;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
-}
 .menu-tools [hidden] {
   display: none !important;
 }

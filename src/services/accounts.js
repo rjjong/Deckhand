@@ -186,12 +186,12 @@ function paintAccountWarnings() {
     el.innerHTML = accountWarningHtml();
   });
   document
-    .querySelector('#menuAccount .l2')
+    .querySelector('#settingsAccount .l2')
     ?.replaceChildren(document.createTextNode(accountStatusLabel()));
 }
 
 document.addEventListener('click', (event) => {
-  if (event.target.closest('[data-account-open], #menuAccount')) openAccountSheet();
+  if (event.target.closest('[data-account-open], #settingsAccount')) openAccountSheet();
   if (event.target.closest('[data-account-backup]')) openBackupSheet();
 });
 window.addEventListener('storage', (event) => {

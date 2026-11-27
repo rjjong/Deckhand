@@ -41,6 +41,21 @@ function pinSheetToTop(root) {
   }, 1600);
 }
 
+function removeSwipeNav(el) {
+  const handlers = el._swipeNavHandlers;
+  if (handlers) {
+    el.removeEventListener('touchstart', handlers.ts);
+    el.removeEventListener('touchmove', handlers.tm);
+    el.removeEventListener('touchend', handlers.te);
+    el.removeEventListener('touchcancel', handlers.tc);
+    delete el._swipeNavHandlers;
+  }
+  if (el._swipeWheel) {
+    el.removeEventListener('wheel', el._swipeWheel);
+    delete el._swipeWheel;
+  }
+}
+
 function attachSwipeNav(el, onNext, onPrev, meta) {
   meta = meta || {};
   const can = (dir) =>
@@ -293,16 +308,10 @@ function attachSwipeNav(el, onNext, onPrev, meta) {
   // render's touch listeners must come off before new ones go on — otherwise
   // every card viewed stacks another handler and one swipe navigates them
   // all at once (or stale closures cancel out and the sheet jams).
-  if (el._swipeNavHandlers) {
-    el.removeEventListener('touchstart', el._swipeNavHandlers.ts);
-    if (el._swipeNavHandlers.tm) el.removeEventListener('touchmove', el._swipeNavHandlers.tm);
-    el.removeEventListener('touchend', el._swipeNavHandlers.te);
-    if (el._swipeNavHandlers.tc) el.removeEventListener('touchcancel', el._swipeNavHandlers.tc);
-  }
+  removeSwipeNav(el);
   let curDx = 0; // the fallback glide (slideCommit) reads it
   // 1.39: a laptop trackpad's two-finger sideways swipe steps too -- the
   // same glide as the chevrons, one card per gesture.
-  if (el._swipeWheel) el.removeEventListener('wheel', el._swipeWheel);
   {
     let acc = 0,
       last = 0;
@@ -656,10 +665,8 @@ function attachSwipeNav(el, onNext, onPrev, meta) {
   }, 250);
 }
 
-/* Both the deck editor and standalone card view share this page header. */
-function cardDetailsHeaderHtml(card, { panel = false, backLabel = 'Back to deck' } = {}) {
-  const metrics = /* HTML */ `<div class="card-details-metrics">
-    <button
+function cardDetailsPriceHtml() {
+  return /* HTML */ `<button
       type="button"
       class="card-details-metric"
       id="csPrice"
@@ -667,8 +674,11 @@ function cardDetailsHeaderHtml(card, { panel = false, backLabel = 'Back to deck'
     >
       <span class="card-details-metric-label">${trS('Trend')}</span>
       <span class="cp-val" data-card-price>…</span>
-    </button>
-    <button
+    </button>`;
+}
+
+function cardDetailsSaltHtml() {
+  return /* HTML */ `<button
       type="button"
       class="card-details-metric"
       id="csSaltRow"
@@ -677,33 +687,24 @@ function cardDetailsHeaderHtml(card, { panel = false, backLabel = 'Back to deck'
     >
       <span class="card-details-metric-label">${trS('Salt')}</span>
       <span class="cp-val" data-saltseat>—</span>
-    </button>
-  </div>`;
-  if (panel)
-    return /* HTML */ `<div class="card-details-panel-heading">
-        <button
-          type="button"
-          class="header-filter"
-          id="cardPanelBack"
-          aria-label="${escapeHtml(backLabel)}"
-          title="${escapeHtml(backLabel)}"
-        >
-          ${ICONS.back}
-        </button>
-        <h1 class="sheet-title">${escapeHtml(card.name)}</h1>
-      </div>
-      <div class="card-details-panel-metrics">${metrics}</div>`;
-  return /* HTML */ `${appTitlebarHtml(
-      'topbar app-overlay-header card-details-header',
-      `<button type="button" class="header-menu" data-app-menu aria-label="Open menu">
-      <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}
-    </button>
-    <button type="button" class="brand-txt two-line" data-app-home aria-label="Go to home">
-      ${trS('Card Details')}
-    </button>${metrics}`,
-    )}
-    <div class="card-details-subtitle">
-      <h1 class="sheet-title">${escapeHtml(card.name)}</h1>
+    </button>`;
+}
+
+/* Both the deck editor and standalone card view share this page header. */
+function cardDetailsHeaderHtml(card, backLabel = 'Back to deck') {
+  const metrics = `<div class="card-details-metrics">${cardDetailsPriceHtml()}${cardDetailsSaltHtml()}</div>`;
+  return /* HTML */ `<div class="app-titlebar card-details-panel-heading">
+      <button
+        type="button"
+        class="header-filter"
+        id="cardPanelBack"
+        aria-label="${escapeHtml(backLabel)}"
+        title="${escapeHtml(backLabel)}"
+      >
+        ${ICONS.back}
+      </button>
+      <h1 class="sheet-title" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</h1>
+      ${metrics}
     </div>`;
 }
 
@@ -711,6 +712,17 @@ function wireCardDetailsNav(el, card) {
   wireOverlayNav(el);
   el.querySelector('#csPrice')?.addEventListener('click', () => openPriceHistory(card));
   el.querySelector('#csSaltRow')?.addEventListener('click', openSaltiestOverlay);
+}
+
+function syncCardInfoCollectionPool(el, opts, collectionItem, card) {
+  if (!opts.colItems) return;
+  const live = opts.colItems.filter(
+    (item) => item === collectionItem || state.collection.items.includes(item),
+  );
+  if (live.length === opts.colItems.length) return;
+  openCardInfo(card, { ...opts, colItems: live, _replace: true, _ppApplied: true }, {
+    scrollTop: el.querySelector('main').scrollTop,
+  });
 }
 
 function openCardInfo(card, opts, { scrollTop = null } = {}) {
@@ -723,7 +735,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // sheet re-renders in place when the preferred one arrives.
   // A collection copy is a physical printing — never "upgrade" it to the
   // remembered one; that made the sheet disagree with the binder tile.
-  if (!opts._ppApplied && opts.colIdx == null) {
+  if (!opts._ppApplied && !opts.readOnly && opts.colIdx == null) {
     const pp = printPrefFor(card);
     if (pp) {
       opts._ppApplied = true;
@@ -767,7 +779,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // its stack entry re-bound to its own element, so each back press closes
   // exactly one layer in order: new sheet, then the reco page, then the
   // original sheet.
-  const _existingSheet = document.getElementById('cardSheetOverlay');
+  const _existingSheet = reusableDialog('cardSheetOverlay');
   const _topOv = state.overlayStack.length
     ? state.overlayStack[state.overlayStack.length - 1].id
     : null;
@@ -796,15 +808,16 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   }
   if (!opts._replace)
     pushOverlay('cardInfo', () => {
-      document.getElementById('cardSheetOverlay')?.remove();
+      closeCardDetailsSurface();
       syncCardPanelLayout();
     });
-  let el = document.getElementById('cardSheetOverlay');
+  let el = reusableDialog('cardSheetOverlay');
   if (!el) {
     el = document.createElement('div');
     el.className = 'overlay card-details-page';
     el.id = 'cardSheetOverlay';
   }
+  const opening = !el.isConnected;
   const panel = applyCardPanel(el, { kind: 'info', card, opts });
   el._collectionItem = collectionItem;
   // Append new sheets only. Reappending a live sheet restarts its entrance
@@ -813,7 +826,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     if (!el.isConnected) document.body.appendChild(el);
     el.classList.toggle(
       'sheet-over-overlay',
-      Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving)')).some(
+      Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')).some(
         (o) => o !== el,
       ),
     );
@@ -836,81 +849,78 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
         ? atCopyLimit(pinned, card)
         : pinned.cards.some((x) => x.name === card.name) && !allowsDuplicates(card))
     );
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${cardDetailsHeaderHtml(card, { panel, backLabel: 'Back to page' })}
-    <main class="card-detail">
-      <div style="text-align:center;">
-        <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;"
-          ><img
-            class="${wbClass(card)}"
-            src="${colIdx != null ? cardImageLargeRaw(card) : cardImageLarge(card)}"
-            id="ciImg"
-            alt="${escapeHtml(card.name)}"
-            style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;"
-          />${dfcFlipHtml(card)}</span
-        >
-      </div>
-      <div class="card-details-actions">
-        <div class="cs-actions-grid" style="margin:0;">
-          ${(() => {
-            const reco = `<button type="button" class="ghost-btn" id="ciReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
-            const similar = `<button type="button" class="ghost-btn" id="ciSimilar"><span class="ib">${ICONS.similar}</span>Similar cards</button>`;
-            const utilities = `<div class="card-secondary-actions"><button type="button" class="ghost-btn" id="ciShare"><span class="ib">${ICONS.share}</span>Share</button><button type="button" class="ghost-btn" id="ciTags"><span class="ib">${ICONS.tag}</span>Tags</button></div>`;
-            const discovery = `<div class="card-discovery-actions" role="group" aria-label="Discover cards">${reco}${similar}</div>`;
-            const printing = `<button type="button" class="ghost-btn${colIdx != null ? ' card-action-wide' : ''}" id="${colIdx != null ? 'ciPrint2' : 'ciPrint'}"><span class="ib">${ICONS.swap}</span>Change printing</button>`;
-            const move = collectionItem
-              ? `<button type="button" class="ghost-btn card-action-wide" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
-              : '';
-            const add =
-              colIdx != null
-                ? ''
-                : `<button type="button" class="ghost-btn" id="ciAdd" ${ciBlockWhy(card, pinned) ? 'disabled' : ''}>${ciBlockWhy(card, pinned) ? escapeHtml(trS(ciBlockWhy(card, pinned))) : pinned ? (pinnedHasCard() ? `− Remove from ${escapeHtml(pinned.name)}` : `+ Add to ${escapeHtml(pinned.name)}`) : `${modeGlyph()} ${trS('Add to…')}`}</button>`;
-            const wants =
-              opts.wantName && !playingWantsRequired(opts.wantName)
-                ? '<button type="button" class="ghost-btn card-action-wide" id="ciWantRm">Remove from Wants</button>'
-                : '';
-            return `${cardCollectionQuantityHtml(card)}${add}${move}${printing}${wants}${utilities}${discovery}`;
-          })()}
+  const compact = !panel;
+  const focusedId = el.contains(document.activeElement) ? document.activeElement.id : '';
+  el.classList.toggle('deck-card-overlay', compact);
+  el._playingDeckCopy = null;
+  const carousel = cardInfoCarousel(el, card, opts, collectionItem);
+  const image = infoCardImage(card, colIdx != null || opts.readOnly);
+  const art = `<img class="${wbClass(card)}" src="${escapeHtml(image)}" id="ciImg" alt="${escapeHtml(card.name)}"
+    draggable="false" style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;">${dfcFlipHtml(card)}`;
+  const quantity = opts.readOnly ? '' : cardCollectionQuantityHtml(card, { compact });
+  const reco = `<button type="button" class="ghost-btn" id="ciReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
+  const similar = `<button type="button" class="ghost-btn" id="ciSimilar"><span class="ib">${ICONS.similar}</span>Similar cards</button>`;
+  const share = `<button type="button" class="ghost-btn" id="ciShare"><span class="ib">${ICONS.share}</span>Share</button>`;
+  const tags = `<button type="button" class="ghost-btn" id="ciTags"><span class="ib">${ICONS.tag}</span>Tags</button>`;
+  const printing = opts.readOnly ? '' :
+    `<button type="button" class="ghost-btn" id="${colIdx != null ? 'ciPrint2' : 'ciPrint'}"><span class="ib">${ICONS.swap}</span>Change printing</button>`;
+  const move = collectionItem
+    ? `<button type="button" class="ghost-btn" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
+    : '';
+  const block = colIdx != null || opts.readOnly ? '' : ciBlockWhy(card, pinned);
+  const add = colIdx != null || opts.readOnly ? '' :
+    `<button type="button" class="ghost-btn" id="ciAdd" ${block ? 'disabled' : ''}>${block ? escapeHtml(trS(block)) : pinned ? (pinnedHasCard() ? `− Remove from ${escapeHtml(pinned.name)}` : `+ Add to ${escapeHtml(pinned.name)}`) : `${modeGlyph()} ${trS('Add to…')}`}</button>`;
+  const wants = opts.wantName && !playingWantsRequired(opts.wantName)
+    ? '<button type="button" class="ghost-btn card-action-wide" id="ciWantRm">Remove from Wants</button>'
+    : '';
+  const location = cardPlayingDecksHtml(collectionItem);
+  const rules = cardSheetRulesHtml(card);
+  if (compact) {
+    el.innerHTML = compactCardHtml(card, {
+      art,
+      quantity,
+      summary: add ? `<div class="deck-card-primary-action">${add}</div>` : '',
+      options: move + printing + share + similar + wants,
+      rules: location + rules,
+      neighbors: carousel.neighbors,
+    });
+    wireCompactCard(el, carousel.neighbors, carousel.open, { opening });
+    focusCompactCard(el, focusedId);
+  } else {
+    const destinations = move
+      ? `<div class="card-editing-actions" role="group" aria-label="Manage collection card">${move}${printing}</div>`
+      : add + printing;
+    el.innerHTML = /* HTML */ `<div class="overlay-inner">
+      ${cardDetailsHeaderHtml(card, 'Back to page')}
+      <main class="card-detail">
+        <div style="text-align:center;">
+          <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;">${art}</span>
         </div>
-      </div>
-      <div id="ciTagBox"></div>
-      <div class="detail-sec sel-text">
-        <div class="detail-h">Oracle Text</div>
-        <div id="sheetOracle" data-cardname="${escapeHtml(card.name || '')}">
-          ${oracleBlockHtml(card)}
-        </div>
-      </div>
-      <div class="detail-sec">
-        <div class="detail-h">Legality</div>
-        ${legalityBlockHtml(card)}
-      </div>
-      <div class="detail-sec sel-text">
-        <div class="detail-h">Rulings</div>
-        <div id="csRulings">
-          <div class="status">
-            <div class="spinner"></div>
-            Loading rulings…
+        <div class="card-details-actions">
+          <div class="cs-actions-grid" style="margin:0;">
+            ${quantity}${destinations}${wants}
+            <div class="card-secondary-actions">${share}${tags}</div>
+            <div class="card-discovery-actions" role="group" aria-label="Discover cards">${reco}${similar}</div>
           </div>
         </div>
-      </div>
-      <div class="sheet-foot-spacer" aria-hidden="true"></div>
-    </main>
-    ${panel || el.classList.contains('cs-pop') ? '' : overlayNavHtml()}
-  </div>`;
-  if (scrollTop == null) pinSheetToTop(el);
-  else el.querySelector('main').scrollTop = scrollTop;
+        ${location}${rules}
+      </main>
+    </div>`;
+  }
+  if (scrollTop != null) el.querySelector('main').scrollTop = scrollTop;
+  else if (!compact) pinSheetToTop(el);
   wireCardDetailsNav(el, card);
+  wirePlayingLocationLinks(el);
   el.querySelector('#cardPanelBack')?.addEventListener('click', closeTopOverlay);
   document
     .getElementById('ciImg')
-    .addEventListener('click', () =>
-      showCardPreview(card, colIdx != null ? cardImageLargeRaw(card) : cardImageLarge(card)),
-    );
+    .addEventListener('click', () => showCardPreview(card, image));
   wireCardCollectionQuantity(el, card, {
     item: collectionItem,
     onChange(delta) {
       if (opts.wantName && delta > 0) fulfillPlayingProxy(opts.wantName);
       if (collectionItem) state._colSheetIdx = state.collection.items.indexOf(collectionItem);
+      syncCardInfoCollectionPool(el, opts, collectionItem, card);
     },
   });
   el.querySelector('#ciMove')?.addEventListener('click', () => {
@@ -992,9 +1002,9 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     .getElementById('ciPrint')
     ?.addEventListener('click', () => openPrintingBrowse(card, opts));
   document.getElementById('ciSimilar')?.addEventListener('click', () => openSimilarCards(card));
-  document.getElementById('ciShare')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openTileMenu(e.currentTarget, [
+  el.querySelector('#ciShare').addEventListener('click', (e) => {
+    if (!compact) e.stopPropagation();
+    openTileMenu(compact ? el.querySelector('#deckCardOptions') : e.currentTarget, [
       { label: trS('Share image'), fn: () => shareCardImage(card) },
       { label: trS('Share link'), fn: () => shareCardLink(card) },
     ]);
@@ -1043,139 +1053,93 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
       }
     } else openDeckPickPopup(card, 'main', opts.refreshFn, null, true); // Add to…: Collection rides along
   });
-  document
-    .getElementById('ciTags')
-    ?.addEventListener('click', (event) => openCardTagPopup(null, card, event.currentTarget));
+  const tagsButton = el.querySelector('#ciTags');
+  if (compact) wireCompactCardTags(tagsButton, null, card);
+  else tagsButton.addEventListener('click', () => openCardTagPopup(null, card, tagsButton));
   loadRulings(card);
   loadCardPrice(card);
-  const pool = Array.isArray(opts.pool) ? opts.pool : null;
-  if (pool && pool.length > 1) {
-    let pi =
-      opts.poolIdx != null && pool[opts.poolIdx] && pool[opts.poolIdx].name === card.name
-        ? opts.poolIdx
-        : pool.findIndex((x) => x && x.name === card.name);
-    const go = (dir) => {
-      let n = pi + dir;
-      while (n >= 0 && n < pool.length && pool[n].name === card.name) n += dir; // skip duplicate copies
-      if (n < 0 || n >= pool.length) return;
-      try {
-        navigator.vibrate && navigator.vibrate(6);
-      } catch (e) {}
-      openCardInfo(pool[n], Object.assign({}, opts, { poolIdx: n, _replace: true }));
+  const { previous, next } = carousel.neighbors;
+  if (compact || (!previous && !next)) removeSwipeNav(el);
+  else attachSwipeNav(el, () => carousel.open(next), () => carousel.open(previous), {
+    canNext: () => !!next,
+    canPrev: () => !!previous,
+    peekNext: () => next?.image,
+    peekPrev: () => previous?.image,
+  });
+}
+
+function infoCardImage(card, exactPrinting) {
+  return exactPrinting
+    ? cardImageLargeRaw(card) || cardImageMedRaw(card)
+    : cardImageLarge(card) || cardImageMed(card);
+}
+
+function cardInfoCarousel(el, card, opts, collectionItem) {
+  let slots = [];
+  let position = -1;
+  let open;
+  const context = el._cardPanelContext;
+  const active = () =>
+    el.isConnected &&
+    el._cardPanelContext === context &&
+    ['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id);
+  const display = (nextCard, extra) => {
+    if (active()) openCardInfo(nextCard, { ...opts, ...extra, _replace: true, _ppApplied: false });
+  };
+  const pool = opts.pool;
+  if (Array.isArray(pool)) {
+    slots = pool.flatMap((entry, index) => entry ? [{
+      card: entry, index, image: infoCardImage(entry, opts.readOnly),
+    }] : []);
+    position = slots.findIndex((slot) => slot.index === opts.poolIdx && slot.card.name === card.name);
+    if (position < 0)
+      position = slots.findIndex((slot) => slot.card === card || (card.id && slot.card.id === card.id));
+    if (position < 0) position = slots.findIndex((slot) => slot.card.name === card.name);
+    open = (slot) => display(slot.card, { poolIdx: slot.index });
+  } else if (Array.isArray(opts.wantPool)) {
+    slots = opts.wantPool.map((name) => {
+      const cached = state._wantsSrc?.get(name);
+      return { name, image: cached ? cardImageLarge(cached) || cardImageMed(cached) : '' };
+    });
+    position = slots.findIndex((slot) => slot.name === card.name);
+    open = async (slot) => {
+      const nextCard = await wantCardFor(slot.name);
+      if (nextCard) display(nextCard, { wantName: slot.name });
     };
-    const peekIdx = (dir) => {
-      let n = pi + dir;
-      while (n >= 0 && n < pool.length && pool[n].name === card.name) n += dir;
-      return n < 0 || n >= pool.length ? -1 : n;
-    };
-    attachSwipeNav(
-      el,
-      () => go(1),
-      () => go(-1),
-      {
-        canNext: () => peekIdx(1) >= 0,
-        canPrev: () => peekIdx(-1) >= 0,
-        peekNext: () => {
-          const n = peekIdx(1);
-          return n >= 0 ? cardImageMed(pool[n]) : null;
-        },
-        peekPrev: () => {
-          const n = peekIdx(-1);
-          return n >= 0 ? cardImageMed(pool[n]) : null;
-        },
-      },
-    );
-    // 1.25: the neighbours' big pictures load ahead -- stepping on shows the
-    // next card at once instead of an empty frame that fills in late.
-    try {
-      [peekIdx(1), peekIdx(-1)].forEach((n) => {
-        if (n >= 0) {
-          const u = cardImageLarge(pool[n]);
-          if (u) {
-            const im = new Image();
-            im.decoding = 'async';
-            im.src = u;
-          }
-        }
-      });
-    } catch (e) {}
-  }
-  // From Wants the pool is a list of names, resolved one card at a time —
-  // exact same chevrons and swipe, with wantName tracking the shown card so
-  // Add to my collection and Remove from Wants always act on it.
-  // From the collection grid the pool is a list of item indices — the same
-  // chevrons and swipe, resolving each stack's exact printing as it comes
-  // into view, with colIdx following so Manage copy acts on the shown copy.
-  const cpool =
-    !pool && !Array.isArray(opts.wantPool) && Array.isArray(opts.colItems) ? opts.colItems : null;
-  if (cpool && cpool.length > 1 && collectionItem) {
-    const ci0 = cpool.indexOf(collectionItem);
-    const neighbor = (dir) => {
-      let next = ci0 + dir;
-      while (next >= 0 && next < cpool.length && !state.collection.items.includes(cpool[next]))
-        next += dir;
-      return next >= 0 && next < cpool.length ? cpool[next] : null;
-    };
-    const go = (dir) => {
-      const next = neighbor(dir);
-      if (!next) return;
-      openCollectionCard(
-        state.collection.items.indexOf(next),
-        cpool.map((item) => state.collection.items.indexOf(item)).filter((index) => index >= 0),
+  } else if (Array.isArray(opts.colItems) && collectionItem) {
+    slots = opts.colItems
+      .filter((item) => item === collectionItem || state.collection.items.includes(item))
+      .map((item) => ({ item, image: item.img || '' }));
+    position = slots.findIndex((slot) => slot.item === collectionItem);
+    open = (slot) => {
+      const offset = slots.indexOf(slot);
+      const direction = offset < position ? -1 : 1;
+      const nearby = direction < 0 ? slots.slice(0, offset + 1).reverse() : slots.slice(offset);
+      const item = nearby.find((entry) => state.collection.items.includes(entry.item))?.item;
+      if (item) return openCollectionCard(
+        state.collection.items.indexOf(item),
+        slots.map((entry) => state.collection.items.indexOf(entry.item)).filter((index) => index >= 0),
       );
     };
-    attachSwipeNav(
-      el,
-      () => go(1),
-      () => go(-1),
-      {
-        canNext: () => !!neighbor(1),
-        canPrev: () => !!neighbor(-1),
-        peekNext: () => neighbor(1)?.img,
-        peekPrev: () => neighbor(-1)?.img,
-      },
-    );
   }
-  const wpool = !pool && !cpool && Array.isArray(opts.wantPool) ? opts.wantPool : null;
-  if (wpool && wpool.length > 1) {
-    const wi =
-      opts.wantIdx != null && wpool[opts.wantIdx] === card.name
-        ? opts.wantIdx
-        : wpool.indexOf(card.name);
-    const go = async (dir) => {
-      const n = wi + dir;
-      if (n < 0 || n >= wpool.length) return;
-      try {
-        navigator.vibrate && navigator.vibrate(6);
-      } catch (e) {}
-      try {
-        // Generation guard: with two quick swipes, the earlier fetch can land
-        // after the later one — a stale resolve must never repaint the sheet.
-        const myGen = _cardSheetGen;
-        const c = await wantCardFor(wpool[n]);
-        if (c && _cardSheetGen === myGen)
-          openCardInfo(
-            c,
-            Object.assign({}, opts, { wantName: wpool[n], wantIdx: n, _replace: true }),
-          );
-      } catch (e) {}
-    };
-    const peekW = (k) => {
-      const c = state._wantsSrc && state._wantsSrc.get(wpool[k]);
-      return c ? cardImageMed(c) : null;
-    };
-    attachSwipeNav(
-      el,
-      () => go(1),
-      () => go(-1),
-      {
-        canNext: () => wi + 1 < wpool.length,
-        canPrev: () => wi - 1 >= 0,
-        peekNext: () => peekW(wi + 1),
-        peekPrev: () => peekW(wi - 1),
-      },
-    );
-  }
+  const neighbor = (index, direction) => {
+    if (index < 0) return -1;
+    const name = slots[index]?.card?.name;
+    let next = index + direction;
+    while (name && slots[next]?.card?.name === name) next += direction;
+    return slots[next] ? next : -1;
+  };
+  const previous = neighbor(position, -1);
+  const next = neighbor(position, 1);
+  return {
+    neighbors: {
+      previous: slots[previous],
+      next: slots[next],
+      previousBeyond: slots[neighbor(previous, -1)],
+      nextBeyond: slots[neighbor(next, 1)],
+    },
+    open: (slot) => slot && active() ? open(slot) : undefined,
+  };
 }
 
 /* Printing chooser for the read-only card sheet: not tied to any deck — the

@@ -1,0 +1,344 @@
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { markCurrentReleaseSeen } from './helpers/version.mjs';
+
+const cards = [
+  ['Deck Leader', 'Legendary Creature', 'legal'],
+  ['Partner Leader', 'Legendary Creature', 'legal'],
+  ['Copper Myr', 'Artifact Creature', 'legal'],
+  ['Test Spell', 'Instant', 'not_legal'],
+  ['Test Companion', 'Creature', 'legal'],
+  ['Sideboard Spell', 'Sorcery', 'legal'],
+  ['Front Spell // Back Spell', 'Instant', 'legal'],
+].map(([name, type_line, commander], index) => ({
+  id: 'shared-' + index,
+  name,
+  type_line,
+  cmc: index,
+  legalities: { commander },
+  image_uris:
+    index === 2
+      ? { normal: '/missing-shared-art.png', large: '/icon-192.png' }
+      : { normal: '/icon-192.png' },
+}));
+cards[6].card_faces = [
+  { name: 'Front Spell', type_line: 'Instant', image_uris: cards[6].image_uris },
+  { name: 'Back Spell', type_line: 'Instant', image_uris: cards[6].image_uris },
+];
+delete cards[6].image_uris;
+
+test.beforeEach(async ({ page, baseURL }) => {
+  await markCurrentReleaseSeen(page);
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith('/assets/scanner/')) return route.abort();
+    if (url.pathname.startsWith('/api/'))
+      return route.fulfill({ json: { object: 'list', data: [], items: [], has_more: false } });
+    return url.origin === baseURL ? route.continue() : route.abort();
+  });
+});
+
+test('a shared link downloads the default decklist before loading and shows aligned card art', async ({
+  page,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.waitForFunction(() => state.homeLoaded);
+  const link = await page.evaluate(
+    (cards) =>
+      buildShareUrl(deckSharePayload({
+        name: 'Shared fixture',
+        format: 'commander',
+        admiral: cards[0],
+        partner: cards[1],
+        cards: [cards[2], cards[2], cards[3], cards[6]],
+        maybeboard: [cards[4], cards[5]],
+        companion: cards[4].name,
+        description: 'A shared snapshot',
+      }), 'Riley'),
+    cards,
+  );
+  let allowLookup;
+  const lookupReady = new Promise((resolve) => {
+    allowLookup = resolve;
+  });
+  await page.route('**/missing-shared-art.png', (route) => route.fulfill({ status: 404 }));
+  await page.route('**/api/scryfall/cards/named?exact=Test%20Spell', (route) =>
+    route.fulfill({ json: cards[3] }),
+  );
+  await page.route('**/api/scryfall/cards/collection', async (route) => {
+    await lookupReady;
+    const names = route
+      .request()
+      .postDataJSON()
+      .identifiers.map((item) => item.name);
+    await route.fulfill({
+      json: {
+        data: cards.filter(
+          (card) => card !== cards[3] && names.includes(card.card_faces?.[0]?.name || card.name),
+        ),
+      },
+    });
+  });
+  await page.goto(link);
+  const view = page.locator('#sharedDeck');
+  await expect(view).toContainText('Shared by Riley · Read-only deck');
+  await expect(view).toContainText('Loading card images');
+  await expect(view.locator('#sharedDeckGroups')).toContainText('Test Spell');
+  const save = view
+    .getByRole('region', { name: 'Deck overview' })
+    .getByRole('button', { name: 'Save a copy' });
+  await expect(save).toBeEnabled();
+  const downloadEvent = page.waitForEvent('download');
+  await save.click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe('Shared fixture.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe(
+    [
+      'Deck Leader',
+      'Partner Leader',
+      '2 Copper Myr',
+      'Test Spell',
+      'Front Spell // Back Spell',
+      '',
+      'Companion',
+      '1 Test Companion',
+    ].join('\n'),
+  );
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
+  allowLookup();
+  await expect(view.getByRole('group', { name: 'Companion' })).toContainText('Test Companion');
+  await expect(view.locator('#sharedDeckGroups .cat-head')).toHaveText([
+    'Creatures2▾',
+    'Instants2▾',
+    'Maybeboard1▾',
+  ]);
+  await expect(view.locator('#sharedDeckSave')).toBeEnabled();
+  await expect(view.getByRole('button', { name: cards[6].name })).toBeVisible();
+  await expect(view.locator('#dockAddCards, #pairAddBtn, #descAddBtn')).toHaveCount(0);
+  await expect(view.locator('#sharedDeckGroups .cat-group')).toHaveCount(0);
+  const original = page.viewportSize();
+  for (const width of [320, original.width]) {
+    await page.setViewportSize({ width, height: original.height });
+    expect(await view.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(
+      0,
+    );
+    const metrics = await view
+      .locator('.shared-deck-grid [data-shared-card]')
+      .first()
+      .evaluate((card) => {
+        const tile = card.getBoundingClientRect();
+        const img = card.querySelector('img').getBoundingClientRect();
+        return {
+          x: tile.x - img.x,
+          y: tile.y - img.y,
+          width: tile.width - img.width,
+          height: tile.height - img.height,
+        };
+      });
+    expect(metrics).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+  }
+  const search = view.getByRole('searchbox', { name: 'Search shared deck' });
+  const picker = view.getByRole('combobox', { name: 'Deck view' });
+  await expect(picker).toHaveValue('grid');
+  await picker.selectOption('stack');
+  const instants = view.locator('.shared-deck-group').filter({ hasText: 'Instants' });
+  await expect(instants.locator('.vg-stack.stack-ready > .vg-card')).toHaveCount(2);
+  if (info.project.name === 'desktop') {
+    await expect(instants.locator('.stack-base')).toHaveCount(1);
+    expect(
+      await instants
+        .locator('.vg-card')
+        .first()
+        .evaluate((card) => card.clientHeight),
+    ).toBeLessThan(50);
+  }
+  await picker.selectOption('text');
+  await search.fill('Copper');
+  const row = view.locator('.shared-deck-text').getByRole('button', { name: '2× Copper Myr' });
+  await expect(row).toBeVisible();
+  await row.click();
+  const desktop = info.project.name === 'desktop';
+  const preview = page.getByRole('dialog', { name: desktop ? 'Card preview' : 'Copper Myr', exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview.locator('img').first()).toHaveAttribute('src', /\/icon-192\.png$/);
+  if (desktop) {
+    const image = await preview.locator('img').boundingBox();
+    await page.mouse.click(image.x / 2, image.y + image.height / 2);
+  } else {
+    await expect(preview.locator('[data-collection-increase], #ciAdd, #ciPrint')).toHaveCount(0);
+    await preview.getByRole('button', { name: 'Close card details' }).click();
+  }
+  await expect(preview).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await picker.selectOption('grid');
+  await search.fill('Copper');
+  const tile = view.getByRole('button', { name: /Copper Myr/ });
+  await expect(tile).toContainText('×2');
+  await tile.scrollIntoViewIfNeeded();
+  await expect(tile.locator('img')).toHaveAttribute('src', '/icon-192.png');
+  await expect
+    .poll(() => tile.locator('img').evaluate((img) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(view.getByRole('button', { name: 'Test Spell' })).toHaveCount(0);
+  await tile.click();
+  await expect(preview).toBeVisible();
+  await page.goBack();
+  await expect(preview).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await page.reload();
+  await expect(view.locator('#sharedDeckSave')).toBeEnabled();
+  await expect(view.getByRole('status')).toBeEmpty();
+  await page.screenshot({ path: `var/shared-deck-${info.project.name}.png` });
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('legacy share links keep all card names visible when a batch fails and allow retry', async ({
+  page,
+}) => {
+  const payload = { n: 'Old link', f: 'modern', c: [cards[3].name], m: [cards[5].name] };
+  const token = 'r' + Buffer.from(JSON.stringify(payload)).toString('base64url');
+  let available = false;
+  await page.route('**/api/scryfall/cards/collection', (route) =>
+    available
+      ? route.fulfill({ json: { data: [cards[3], cards[5]] } })
+      : route.fulfill({ status: 503, json: { error: 'Offline' } }),
+  );
+  await page.goto('/#deck=' + token);
+  const view = page.locator('#sharedDeck');
+  await expect(view.getByRole('status')).toContainText('Couldn’t load details for 2 cards');
+  await expect(view.locator('#sharedDeckGroups')).toContainText('Sideboard Spell');
+  const downloadEvent = page.waitForEvent('download');
+  await view.locator('#sharedDeckSave').click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe('Old link.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe(
+    '1 Test Spell\n\nSideboard\n1 Sideboard Spell',
+  );
+  available = true;
+  await view.getByRole('button', { name: 'Retry' }).click();
+  await expect(view.getByRole('button', { name: 'Test Spell' })).toBeVisible();
+  await expect(view.getByRole('status')).toBeEmpty();
+  await expect(view.locator('#sharedDeckSave')).toBeEnabled();
+  await view.getByRole('button', { name: 'Close shared deck' }).click();
+  await expect(view).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('deck')).toBe(false);
+});
+
+test('shared deck collection import defaults to proxies and reuses owned copies when unchecked', async ({
+  page,
+}) => {
+  const basic = {
+    name: 'Island',
+    type_line: 'Basic Land — Island',
+    set: 'tst',
+    collector_number: '7',
+    image_uris: cards[0].image_uris,
+  };
+  const leader = { ...cards[0], set: 'tst', collector_number: '1' };
+  const main = { ...cards[2], set: 'tst', collector_number: '2' };
+  const companion = { ...cards[4], set: 'tst', collector_number: '3' };
+  const all = [basic, leader, main, companion];
+  await page.route('**/api/scryfall/cards/collection', (route) =>
+    route.fulfill({ json: { data: all } }),
+  );
+  await page.goto('/');
+  await page.waitForFunction(() => state.homeLoaded);
+  await page.evaluate((main) => {
+    state.collection.items = [{ ...slimForCollection(main), qty: 1, cond: 'NM', binder: null }];
+    saveCollection();
+  }, main);
+  const payload = {
+    n: 'Shared collection',
+    f: 'commander',
+    a: leader.name,
+    c: [main.name, main.name, basic.name],
+    cp: companion.name,
+    m: [companion.name],
+  };
+  await page.goto('/?deck=r' + Buffer.from(JSON.stringify(payload)).toString('base64url'));
+  const trigger = page.locator('#sharedDeckAdd');
+  const dialog = page.getByRole('dialog', { name: 'Add to collection', exact: true });
+  const proxy = dialog.getByRole('checkbox', { name: 'Use proxies' });
+  const add = dialog.getByRole('button', { name: 'Add to collection', exact: true });
+  await trigger.click();
+  await expect(proxy).toBeChecked();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
+  await trigger.click();
+  await expect(proxy).toBeChecked();
+  await page.evaluate(() => {
+    const save = persistDeck;
+    persistDeck = () => {
+      persistDeck = save;
+      return Promise.resolve(false);
+    };
+  });
+  await add.click();
+  await expect(dialog.locator('#sharedCollectionStatus')).toHaveText(
+    'Could not save the deck. Try again.',
+  );
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
+  await add.click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(() => ({
+      cards: playingDeckCards(state.decksIndex[0]).map((card) => [card.name, card.proxy]),
+      quantities: state.collection.items.map((card) => [card.name, card.qty]),
+      wants: computeWants()
+        .filter((card) => card.name === 'Copper Myr')
+        .map((card) => card.qty),
+    })),
+  ).toEqual({
+    cards: [
+      ['Deck Leader', true],
+      ['Copper Myr', true],
+      ['Copper Myr', true],
+      ['Island', false],
+      ['Test Companion', true],
+    ],
+    quantities: [['Copper Myr', 1]],
+    wants: [2],
+  });
+  await trigger.click();
+  await expect(proxy).toBeChecked();
+  await proxy.uncheck();
+  await add.click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(() => ({
+      decks: state.decksIndex.length,
+      physical: playingDeckCards(state.decksIndex[0]).every((card) => card.proxy === false),
+      cards: computePlaying()
+        .map((card) => [card.name, card.qty])
+        .sort(),
+      inventory: state.collection.items.map((card) => [card.name, card.qty]).sort(),
+      companion: state.decksIndex[0].companion,
+    })),
+  ).toEqual({
+    decks: 2,
+    physical: true,
+    cards: [
+      ['Copper Myr', 2],
+      ['Deck Leader', 1],
+      ['Test Companion', 1],
+    ],
+    inventory: [
+      ['Copper Myr', 2],
+      ['Deck Leader', 1],
+      ['Test Companion', 1],
+    ],
+    companion: 'Test Companion',
+  });
+  await page.reload();
+  await page.waitForFunction(() => state.homeLoaded);
+  expect(
+    await page.evaluate(
+      () => state.decksIndex.filter((deck) => deck.name === 'Shared collection').length,
+    ),
+  ).toBe(2);
+  await expect(page.locator('#sharedDeck')).toBeVisible();
+});
