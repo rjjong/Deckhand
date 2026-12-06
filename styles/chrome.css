@@ -824,10 +824,6 @@ main {
   margin: 8px 0 0;
 }
 
-.app > main > .sp-jump {
-  order: 99;
-}
-
 /* (1) Home packs downward — the foot gap closes. */
 
 .app > main.home-page {
@@ -1086,6 +1082,11 @@ main.card-detail > div:nth-child(2) {
   flex-direction: column-reverse;
 }
 
+#sharedDeckGroups {
+  display: flex;
+  flex-direction: column;
+}
+
 /* ---------- persistent brand banner (symbol + wordmark + tabs), same on every page ---------- */
 
 :root {
@@ -1233,24 +1234,6 @@ main.card-detail > div:nth-child(2) {
 .pp-imghold {
   position: relative;
   display: block;
-}
-
-.pp-own {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #1e8a4c;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 800;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
 }
 
 .otag-wrap {

@@ -4,8 +4,7 @@
    EDHREC publishes no per-card similarity list (its card pages carry top
    commanders, inclusion, synergy, salt) — so "similar" is built from what
    the app already trusts: Scryfall Tagger's curated function tags say what
-   the card DOES (same engine as Budget alternatives, minus the price cap),
-   and EDHREC play-rank orders every result. Colored cards stay inside their
+   the card does, and EDHREC play-rank orders the results. Colored cards stay inside their
    own identity; colorless cards compete across all identities. */
 /* Weighted PHRASE features: the specific rules-text patterns that define a
    card's JOB (Stef's priority one). Weight = specificity; q = a Scryfall
@@ -17,7 +16,7 @@
              rarer shared words weighing more within a tier
      Step 2  curated Scryfall-tag overlap — all > good > some
      Step 3  color similarity
-     Step 4  EDHREC popularity (Budget adds price as the final tiebreak)
+     Step 4  EDHREC popularity
    Matching is word-boundary with light stemming (destroy/destroys/
    destroyed, copy/copies, sacrifice/sacrificing); "player" never fires
    "play". Glue words (at, a, the, of…) are deliberately absent — they

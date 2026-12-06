@@ -9,8 +9,8 @@
                    weighting in, clamped so each word is worth 1..5 (cap 20)
      tags          6 pts per shared Scryfall tag (cap 27)  [1.20]
      colors        +2 identical identity, +1 overlap or colorless
-   Ties break on EDHREC page position, then popularity, then price
-   (Budget only). Every network signal that's absent scores 0 — the
+   Ties break on EDHREC page position, then popularity. Every missing
+   network signal scores 0 — the
    ranking never stalls and never punishes offline. */
 const SIM_POINTS = {
   themePage: 5,
@@ -46,18 +46,7 @@ const SIM_POINTS = {
   tagCap: 40,
   colorSame: 2,
   colorOverlap: 1,
-  // 1.32: Budget ranks with the SAME points as Similar (it is Similar under
-  // a price line). The budget* knobs below are kept but no longer used.
-  // Same primary TYPE earns points on BOTH profiles now — an instant's
-  // cousin should be an instant; Budget (a literal stand-in hunt) weighs
-  // it heavier still.
   typeBonus: 5,
-  // Budget profile: EDHREC's card page lists cards CO-PLAYED in the same
-  // decks, not cards doing the same job — on a stand-in hunt that signal
-  // is halved-and-halved.
-  budgetPageSynergy: 5,
-  budgetPageOther: 2,
-  budgetTypeBonus: 8,
 };
 
 function similarityScore(src, cand, opts) {
@@ -114,19 +103,11 @@ function similarityScore(src, cand, opts) {
   if (nm && o.eMap && o.eMap.size && o.eMap.has(nm)) {
     const e = o.eMap.get(nm);
     eIdx = e.i;
-    pg = o.budget
-      ? e.syn
-        ? P.budgetPageSynergy
-        : P.budgetPageOther
-      : e.syn
-        ? P.pageSynergy
-        : P.pageOther;
+    pg = e.syn ? P.pageSynergy : P.pageOther;
   }
   const tp =
     primaryTypeOf(src) && primaryTypeOf(src) === primaryTypeOf(cand)
-      ? o.budget
-        ? P.budgetTypeBonus
-        : P.typeBonus
+      ? P.typeBonus
       : 0;
   const sci = colorIdOf(src),
     cci = colorIdOf(cand);
@@ -156,9 +137,7 @@ function similarityScore(src, cand, opts) {
 }
 
 function cmpSimilarity(a, b) {
-  return (
-    b.s.pts - a.s.pts || a.s.eIdx - b.s.eIdx || a.s.pop - b.s.pop || (a.s.eur || 0) - (b.s.eur || 0)
-  );
+  return b.s.pts - a.s.pts || a.s.eIdx - b.s.eIdx || a.s.pop - b.s.pop;
 }
 
 /* A slim local-database card dressed as a Scryfall card, so tiles, prices,
@@ -333,8 +312,7 @@ const PHRASE_FEATS = [
    Gaea's Cradle's kin are the lands that make mana that SCALES (Serra's
    Sanctum, Three Tree City, Cabal Coffers, Nykthos), not the most played
    fetchland. Shared jobs earn points, jobs the source lacks cost some, and
-   lands that make the same colours get a small nudge. One table for
-   Similar cards AND Budget. */
+   lands that make the same colours get a small nudge. */
 const LAND_FEATS = [
   {
     k: 'scale',

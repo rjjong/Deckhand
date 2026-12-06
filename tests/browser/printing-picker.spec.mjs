@@ -67,6 +67,8 @@ test('printing choices read downward between the shared header and navigation wi
   const subtitle = picker.locator('.app-page-subtitle');
   await expect(subtitle).toHaveText('Archive Sentinel');
   await expect(picker.locator('.hint, .info-btn')).toHaveCount(0);
+  await expect(picker.getByRole('heading', { name: 'In your collection' })).toBeVisible();
+  await expect(picker.locator('.pp-own')).toHaveCount(0);
   await expect(picker.locator('#ppCustom')).toBeVisible();
   await expect(picker.locator('#ppCustomFile')).toBeHidden();
   expect(await main.evaluate((el) => el.scrollTop)).toBe(0);

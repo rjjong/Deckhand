@@ -142,6 +142,31 @@ async function visibleMainCardNames(page) {
     );
 }
 
+test('deck filters combine proxies, collection ownership and finish', async ({ page }) => {
+  await seedStatisticsDeck(page);
+  await page.evaluate(() => {
+    for (const card of workspaceDeck.cards) {
+      card.proxy = ['Blue insight', 'Blue device'].includes(card.name);
+      card._foilPick = card.name === 'Blue insight';
+    }
+    const owned = workspaceDeck.cards.find((card) => card.name === 'Blue device');
+    state.collection.items = [{ ...slimForCollection(owned), qty: 1 }];
+    render();
+  });
+  await page.getByRole('button', { name: 'Filter deck cards' }).click();
+  async function choose(key, value) {
+    await page.locator(`[data-cs="df-${key}"]`).click();
+    await page.locator(`[data-csopt="df-${key}"][data-val="${value}"]`).click();
+  }
+  await choose('copyType', 'proxy');
+  await choose('collection', 'missing');
+  await choose('finish', 'foil');
+  await page.locator('#dfGo').click();
+  expect(await visibleMainCardNames(page)).toEqual(['Blue insight']);
+  await page.getByRole('button', { name: 'Clear deck search' }).click();
+  expect(await visibleMainCardNames(page)).toHaveLength(11);
+});
+
 test('statistics mana-curve bars open the deck list with editable advanced filters', async ({
   page,
 }) => {
@@ -445,7 +470,7 @@ test('deck overview and card controls fit phones while the header and search sta
   await expect(page.locator('#deckCountHint')).toHaveText('1 in sideboard');
   await expect(page.locator('#deckPriceValue')).toHaveText('€60.00');
   await expect(page.locator('.deck-list-tools #capDeckCount')).toHaveCount(1);
-  await expect(page.locator('.deck-list-tools #capNoteBtn')).toHaveCount(1);
+  await expect(page.locator('.deck-list-tools [aria-label="Estimated deck value"]')).toHaveCount(1);
   await expect(page.locator('#deckTitleSubtitle')).toHaveText('Modern · 30 cards');
   await expect(page.locator('.deck-overview, #deckCommandZone:visible')).toHaveCount(0);
   await expect(page.locator('.deck-overview #deckReview')).toHaveCount(0);
@@ -751,81 +776,15 @@ test('deck value refreshes in place and Add cards pins Search to the active deck
   });
   await expect(page.locator('#deckPriceValue')).toHaveText('€68.00');
   expect(await page.locator('.app-header').boundingBox()).toEqual(header);
-  await page.locator('#capNoteBtn').click();
-  await expect(page.locator('#deckPriceOverlay')).toBeVisible();
-  await page.goBack();
-  await expect(page.locator('#deckPriceOverlay')).toHaveCount(0);
+  const value = page.locator('.deck-list-tools [aria-label="Estimated deck value"]');
+  await value.click();
+  await expect(page).toHaveURL(/#decklist$/);
+  await expect(page.locator('#deckPriceOverlay, #budgetOverlay, .deck-list-tools #capNoteBtn')).toHaveCount(0);
+  expect(await value.evaluate((el) => el.tagName === 'SPAN' && el.tabIndex === -1)).toBe(true);
   await page.getByRole('button', { name: 'Add cards to this deck', exact: true }).click();
   await page.locator('#deckAddSearch').click();
   await expect(page.locator('#brandTitle')).toHaveText('SEARCH');
   expect(await page.evaluate(() => state.searchPinnedDeckId)).toBe('workspace-deck');
-});
-
-test('deck prices read downward, keep budgets editable and filter cards in one viewport', async ({
-  page,
-}, info) => {
-  const original = page.viewportSize();
-  await page.locator('#capNoteBtn').click();
-  const prices = page.getByRole('dialog', { name: 'Deck prices', exact: true });
-  const content = prices.locator('main');
-  const list = prices.locator('#dppList');
-  await expect(prices.locator('.brand-txt')).toHaveText('Prices');
-  await expect(prices.locator('.app-page-subtitle')).toHaveText('Archive of the Tides');
-  expect(await content.evaluate((el) => el.scrollTop)).toBe(0);
-  expect((await prices.locator('#dppSum').boundingBox()).y).toBeLessThan(
-    (await prices.locator('#dppCards').boundingBox()).y,
-  );
-  await expect(list.locator('.dpp-row').first().locator('.dpp-nm')).toHaveText('Archive 02');
-  await expect(list.locator('.dpp-row').last().locator('.dpp-nm')).toHaveText('Archive 27');
-  await expect(list.locator('.dpp-row').first().locator('.dpp-eur')).toHaveText('€3.00');
-  await expect(list.locator('.dpp-row').last().locator('.dpp-eur')).toHaveText('€1.00');
-  expect(await list.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
-  for (const size of [original, { width: 320, height: 480 }]) {
-    await page.setViewportSize(size);
-    await content.evaluate((el) => (el.scrollTop = 0));
-    const header = await prices.locator('.app-titlebar').boundingBox();
-    const subtitle = await prices.locator('.app-page-subtitle').boundingBox();
-    const nav = await prices.locator('.app-navigation').boundingBox();
-    const bounds = await content.boundingBox();
-    expect(bounds.y).toBeCloseTo(subtitle.y + subtitle.height, 0);
-    expect(bounds.y + bounds.height).toBeCloseTo(nav.y, 0);
-    expect(await content.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await content.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    expect(await content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    await expect(list.locator('.dpp-row').last()).toBeInViewport();
-    expect(await prices.locator('.app-titlebar').boundingBox()).toEqual(header);
-    expect(await prices.locator('.app-navigation').boundingBox()).toEqual(nav);
-  }
-  await page.setViewportSize(original);
-  await prices.getByLabel('Card budget', { exact: true }).fill('1.5');
-  await prices.getByLabel('Card budget', { exact: true }).press('Tab');
-  await prices.getByLabel('Deck budget', { exact: true }).fill('50');
-  await prices.getByLabel('Deck budget', { exact: true }).press('Tab');
-  await expect(prices.locator('#dppStats')).toContainText('20 over budget');
-  await expect(prices.locator('#dppStats')).toContainText('€10.00 over');
-  const minimum = prices.getByRole('slider', { name: 'Minimum price', exact: true });
-  for (let i = 0; i < 6; i++) await minimum.press('ArrowRight');
-  await expect(prices.locator('#dppCnt')).toHaveText('20 / 30');
-  await expect(list.locator('.dpp-row').last().locator('.dpp-eur')).toHaveText('€2.00');
-  const maximum = prices.getByRole('slider', { name: 'Maximum price', exact: true });
-  await maximum.press('Home');
-  await expect(list).toContainText('No cards in this price range.');
-  await maximum.press('End');
-  await expect(prices.locator('#dppCnt')).toHaveText('30 / 30');
-  await list.locator('.dpp-row').first().focus();
-  const position = await content.evaluate((el) => el.scrollTop);
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
-  await page.goBack();
-  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
-  expect(await content.evaluate((el) => el.scrollTop)).toBeCloseTo(position, 0);
-  expect(await page.evaluate(() => workspaceDeck.budget)).toEqual({ card: 1.5, deck: 50 });
-  await content.evaluate((el) => (el.scrollTop = 0));
-  await mkdir('var/previews', { recursive: true });
-  await page.screenshot({ path: `var/previews/deck-prices-${info.project.name}.png` });
-  await prices.locator('#dppClose').click();
-  await expect(prices).toHaveCount(0);
-  await expect(page.locator('#capNoteBtn')).toBeFocused();
 });
 
 async function expectDeckEditorToCoverControls(page) {
@@ -1319,9 +1278,9 @@ test('sort sits after advanced filters while the view selector stays beside the 
   expect(sort.y).toBeCloseTo(filter.y, 1);
   for (const width of [page.viewportSize().width, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.locator('#capNoteBtn')).toBeVisible();
+    await expect(page.locator('.deck-list-tools [aria-label="Estimated deck value"]')).toBeVisible();
     await expect(page.locator('.deck-view-picker')).toBeVisible();
-    const price = await page.locator('#capNoteBtn').boundingBox();
+    const price = await page.locator('.deck-list-tools [aria-label="Estimated deck value"]').boundingBox();
     const view = await page.locator('.deck-view-picker').boundingBox();
     expect(view.x).toBeGreaterThanOrEqual(price.x + price.width);
     expect(view.y + view.height / 2).toBeCloseTo(price.y + price.height / 2, 1);
@@ -1392,7 +1351,7 @@ test('scrolling stacks reveals one full card without height jumps or badges leak
   for (const badge of await inactive.locator('.card-badges, .dfc-flip-box').all())
     await expect(badge).toBeHidden();
   await scrollStackToCard(page, 9);
-  await expect(active.locator('.cb-own')).toBeVisible();
+  await expect(active.locator('.card-badges')).toHaveCount(0);
   await active.locator('.dfc-flip').click();
   await expect(active.locator('.dfc-flip')).toHaveClass(/flipped/);
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
@@ -1531,6 +1490,84 @@ test('desktop stacks reveal only the hovered card and never follow scrolling', a
   await stack.locator('.vg-card').nth(5).hover({ position: { x: 30, y: 12 } });
   await expect(stack.locator('.stack-active')).toHaveAttribute('data-idx', '5');
 });
+
+test('a deck category frame stretches with its heading and cards', async ({ page }) => {
+  await page.evaluate(() => {
+    const base = workspaceDeck.cards[0];
+    workspaceDeck.format = 'commander';
+    workspaceDeck.admiral = {
+      ...base,
+      name: 'Archive Commander',
+      type_line: 'Legendary Creature — Wizard',
+    };
+    workspaceDeck.cards = Array.from({ length: 36 }, (_, index) => ({
+      ...base,
+      id: 'creature-' + index,
+      name: 'Creature ' + String(index).padStart(2, '0'),
+      type_line: 'Creature — Wizard',
+    }));
+    workspaceDeck.maybeboard = [];
+    setDlView('grid');
+    render();
+  });
+  const viewport = page.locator('.deck-workspace .tab-viewport');
+  const commander = viewport.locator('#deckCommandZone');
+  const creatures = viewport.locator('#decklistBox .cat-group').filter({ hasText: 'Creatures' });
+  await expect(commander).toBeInViewport();
+  const bounds = await viewport.boundingBox();
+  const frame = await creatures.boundingBox();
+  expect(frame.height).toBeGreaterThan(bounds.height);
+  expect(frame.y).toBeLessThan(bounds.y + bounds.height);
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.wheel(0, -140);
+  await expect.poll(() => creatures.evaluate((group) => {
+    const motion = group.getAnimations().find((animation) => animation.id === 'scroll-edge-stretch');
+    return motion?.currentTime || 0;
+  })).toBeGreaterThan(25);
+  const stretched = await creatures.boundingBox();
+  expect(stretched.y).toBeGreaterThan(frame.y);
+  expect(stretched.height).toBeLessThan(frame.height);
+  expect(await creatures.evaluate((group) =>
+    [...group.querySelectorAll('.cat-head, .vg-card')].some((child) =>
+      child.getAnimations().some((animation) => animation.id === 'scroll-edge-stretch'),
+    ),
+  )).toBe(false);
+  expect(await viewport.boundingBox()).toEqual(bounds);
+  await expect.poll(() => creatures.boundingBox()).toEqual(frame);
+});
+
+test('collection and search cards share a thin border in the deck card border color', async ({ page }) => {
+  const card = await page.evaluate(() => slimForCollection(workspaceDeck.cards[0]));
+  for (const guild of ['dimir', 'azorius']) {
+    await page.evaluate((guild) => {
+      state.guild = guild;
+      applyTheme();
+      setDlView('grid');
+      switchPage('decklist');
+    }, guild);
+    const deckTile = page.locator('#decklistBox .vg-card:not(.vg-illegal)').first();
+    const deckBorder = await deckTile.evaluate((tile) => getComputedStyle(tile).borderTopColor);
+    await page.evaluate((item) => {
+      state.collection.items = [{ ...item, qty: 1 }];
+      switchPage('collection');
+      openBinderIn('__all__');
+    }, card);
+    const collectionTile = page.locator('.collection-page .col-tile');
+    await expect(collectionTile).toHaveCSS('border-top-width', '1px');
+    await expect(collectionTile).toHaveCSS('border-top-color', deckBorder);
+    await expect(collectionTile).toHaveCSS('background-clip', 'padding-box');
+    await page.evaluate(() => {
+      switchPage('search');
+      state.searchResults = [workspaceDeck.cards[0]];
+      state.searchRan = true;
+      render();
+    });
+    const searchTile = page.locator('#searchResultsBox .sr-tile');
+    await expect(searchTile).toHaveCSS('border-top', `1px solid ${deckBorder}`);
+    await expect(searchTile).toHaveCSS('background-clip', 'padding-box');
+  }
+});
+
 
 test('desktop stack categories start beneath their headings and always reveal their bottom card', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop category columns');

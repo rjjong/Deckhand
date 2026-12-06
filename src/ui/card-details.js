@@ -716,9 +716,8 @@ function wireCardDetailsNav(el, card) {
 
 function syncCardInfoCollectionPool(el, opts, collectionItem, card) {
   if (!opts.colItems) return;
-  const live = opts.colItems.filter(
-    (item) => item === collectionItem || state.collection.items.includes(item),
-  );
+  const inventory = new Set(state.collection.items);
+  const live = opts.colItems.filter((item) => item === collectionItem || inventory.has(item));
   if (live.length === opts.colItems.length) return;
   openCardInfo(card, { ...opts, colItems: live, _replace: true, _ppApplied: true }, {
     scrollTop: el.querySelector('main').scrollTop,
@@ -927,9 +926,8 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     const scrollTop = el.querySelector('main').scrollTop;
     openCollectionCardMove(card, collectionItem, (survivor) => {
       if (!el.isConnected || el._collectionItem !== collectionItem) return;
-      const colItems = (opts.colItems || [collectionItem]).filter((item) =>
-        state.collection.items.includes(item),
-      );
+      const inventory = new Set(state.collection.items);
+      const colItems = (opts.colItems || [collectionItem]).filter((item) => inventory.has(item));
       if (!colItems.includes(survivor)) colItems.unshift(survivor);
       if (state.screen === 'collection') render();
       openCardInfo(
@@ -1107,19 +1105,22 @@ function cardInfoCarousel(el, card, opts, collectionItem) {
       if (nextCard) display(nextCard, { wantName: slot.name });
     };
   } else if (Array.isArray(opts.colItems) && collectionItem) {
+    const inventory = new Set(state.collection.items);
     slots = opts.colItems
-      .filter((item) => item === collectionItem || state.collection.items.includes(item))
+      .filter((item) => item === collectionItem || inventory.has(item))
       .map((item) => ({ item, image: item.img || '' }));
     position = slots.findIndex((slot) => slot.item === collectionItem);
     open = (slot) => {
       const offset = slots.indexOf(slot);
       const direction = offset < position ? -1 : 1;
-      const nearby = direction < 0 ? slots.slice(0, offset + 1).reverse() : slots.slice(offset);
-      const item = nearby.find((entry) => state.collection.items.includes(entry.item))?.item;
-      if (item) return openCollectionCard(
-        state.collection.items.indexOf(item),
-        slots.map((entry) => state.collection.items.indexOf(entry.item)).filter((index) => index >= 0),
-      );
+      const indices = new Map(state.collection.items.map((item, index) => [item, index]));
+      for (let index = offset; index >= 0 && index < slots.length; index += direction) {
+        const target = indices.get(slots[index].item);
+        if (target != null) return openCollectionCard(
+          target,
+          slots.map((entry) => indices.get(entry.item)).filter((entry) => entry != null),
+        );
+      }
     };
   }
   const neighbor = (index, direction) => {

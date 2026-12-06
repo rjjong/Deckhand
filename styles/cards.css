@@ -1,44 +1,5 @@
 /* ---------- legality ---------- */
 
-.top-price-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 0;
-  border-bottom: 2px solid var(--line);
-  cursor: pointer;
-}
-
-.top-price-row:last-child {
-  border-bottom: none;
-}
-
-.top-price-row img {
-  width: 26px;
-  height: 36px;
-  border-radius: 3px;
-  object-fit: cover;
-  flex: 0 0 auto;
-  background: #0006;
-}
-
-.tp-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tp-val {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 13px;
-  color: var(--ink-text);
-  font-weight: 600;
-  flex: 0 0 auto;
-}
-
 .legality {
   border-radius: 8px;
   border: 2px solid var(--line);

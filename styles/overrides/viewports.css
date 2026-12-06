@@ -404,8 +404,6 @@ html
     .ub-wrap,
     .ub-switches,
     #mdBody,
-    #bgBody,
-    .budget-trio,
     .cut-list,
     .cut-block,
     .cut-body,
@@ -425,7 +423,6 @@ html
     .sr-grid,
     .sc-grid,
     .insp-grid,
-    .sp-jump,
     .cover-grid,
     .cs-artscroll,
     .art-grid,
@@ -504,7 +501,7 @@ html .adv-go-row {
   bottom: 0;
 }
 
-html .deck-controls {
+html .app .deck-controls {
   order: -40 !important;
   position: sticky;
   top: var(--app-header-h);
@@ -516,7 +513,8 @@ html .deck-controls {
 }
 
 html .app .deck-controls > .builder-tabs,
-html .app .deck-controls > .deck-dock {
+html .app .deck-controls > .deck-dock,
+html #sharedDeck .deck-controls > .deck-dock {
   position: relative !important;
   inset: auto !important;
   transform: none !important;
@@ -774,9 +772,4 @@ html .collection-page .collection-value {
 .reference-page [data-fmtruletxt],
 .reference-page [data-banbox] {
   overflow-wrap: anywhere;
-}
-
-html .app > main#spMainPage > .sp-jump {
-  margin-top: 12px;
-  margin-bottom: 12px !important;
 }

@@ -347,3 +347,12 @@ html #root[data-render-suspended='price-history'] {
     animation: none;
   }
 }
+
+/* The grid reserves the height of unmounted rows in its padding. */
+.col-grid[data-col-window] {
+  box-sizing: border-box;
+}
+
+.col-grid[data-col-window] > .col-tile {
+  content-visibility: visible;
+}

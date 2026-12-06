@@ -14,8 +14,7 @@ function sortLibraryDecks(decks, choice = deckSortChoice()) {
     decks.map((deck) => {
       let value;
       if (choice.sort === 'price') {
-        const price = deckPriceFromCache(deck);
-        value = price.complete || price.total > 0 ? price.total : null;
+        value = libraryDeckPrice(deck);
       } else if (choice.sort === 'created' || choice.sort === 'updated') {
         const timestamp = Number(
           choice.sort === 'created' ? deck.createdAt : deck.updatedAt || deck.createdAt,

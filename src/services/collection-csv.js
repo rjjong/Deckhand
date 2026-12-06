@@ -291,6 +291,8 @@ function openCollectionImport(presetBinder) {
   const el = document.createElement('div');
   el.id = 'colImportOverlay';
   el.classList.add('deckpick-scrim');
+  if (document.querySelector('.collection-page [data-col-window]'))
+    el.classList.add('collection-import-dim');
   el.innerHTML = /* HTML */ `<div
     class="appoint-sheet transfer-dialog"
     role="dialog"
@@ -332,7 +334,7 @@ function openCollectionImport(presetBinder) {
   document.getElementById('ciClose').addEventListener('click', () => closeTopOverlay());
   const bsel = document.getElementById('ciBinder');
   bsel.innerHTML = colImportBinderOptions();
-  if (presetBinder) bsel.value = presetBinder;
+  if (presetBinder) bsel.value = presetBinder === '__all__' ? '' : presetBinder;
   document
     .getElementById('ciPick')
     .addEventListener('click', () => document.getElementById('ciFile').click());
@@ -552,7 +554,7 @@ function loadPriceCache() {
     const obj = JSON.parse(raw) || {};
     const now = Date.now();
     Object.keys(obj).forEach((k) => {
-      if (!obj[k] || now - obj[k].t > PRICE_TTL) delete obj[k];
+      if (!obj[k] || now - obj[k].t >= SWR_SERVE) delete obj[k];
     });
     return obj;
   } catch (e) {
@@ -802,6 +804,17 @@ async function fetchPricesForBatch(names, bg) {
   return found;
 }
 
+function pauseDeckPricing() {
+  state._priceHoldUntil = Math.max(
+    state._priceHoldUntil || 0,
+    sfCooldownUntil(),
+    Date.now() + 15 * 60000,
+  );
+  try {
+    sfJournal('prices: Scryfall refused the batch — stopped; keeping cached prices');
+  } catch {}
+}
+
 async function priceDeck(d, onProgress, bg) {
   const all = deckLeaders(d).concat(d.cards);
   const seen = new Set();
@@ -825,9 +838,8 @@ async function priceDeck(d, onProgress, bg) {
     } catch (e) {}
 
   const now = Date.now();
-  // Anything priced within the last week is served immediately; entries past a
-  // day old are re-priced quietly in the background afterwards, so daily deck
-  // sessions open at cache speed with at most day-old numbers.
+  // Serve cached prices during the stale window and refresh day-old prices
+  // in the background.
   const needed = unique.filter((c) => {
     const hit = state.priceCache[c.name];
     return !(hit && now - hit.t < SWR_SERVE);
@@ -839,6 +851,7 @@ async function priceDeck(d, onProgress, bg) {
     })
     .map((c) => c.name);
 
+  let refused = false;
   if (needed.length) {
     const batches = chunkArr(
       needed.map((c) => c.name),
@@ -847,25 +860,17 @@ async function priceDeck(d, onProgress, bg) {
     let doneNames = unique.length - needed.length;
     if (onProgress) onProgress(doneNames, unique.length);
     // A few batches in parallel; sfFetch's queue still paces the actual requests
-    let _refused = false;
     await runLimited(
       batches,
       async (names) => {
-        if (_refused) return; // the server already said no
+        if (refused) return; // the server already said no
         const found = await fetchPricesForBatch(names, bg);
         if (found === REFUSED) {
           // Scryfall is refusing. Ten single lookups would be ten more refusals
           // and six retries each; stop this run and let the queue's cool-off do
           // its work. What we did get is kept.
-          _refused = true;
-          state._priceHoldUntil = Math.max(
-            state._priceHoldUntil || 0,
-            sfCooldownUntil(),
-            Date.now() + 15 * 60000,
-          );
-          try {
-            sfJournal('prices: Scryfall refused the batch \u2014 stopped; keeping cached prices');
-          } catch (e) {}
+          refused = true;
+          pauseDeckPricing();
           return;
         }
         if (found) {
@@ -898,11 +903,14 @@ async function priceDeck(d, onProgress, bg) {
   });
   if (onProgress) onProgress(unique.length, unique.length);
   let refreshed = null;
-  if (staleNames.length) {
+  if (!refused && staleNames.length) {
     refreshed = (async () => {
       for (const batch of chunkArr(staleNames, PRICE_BATCH)) {
         const found = await fetchPricesForBatch(batch, true); // background lane
-        if (found === REFUSED) break;
+        if (found === REFUSED) {
+          pauseDeckPricing();
+          break;
+        }
         if (found)
           batch.forEach((n) => {
             state.priceCache[n] = { v: found[n], t: Date.now() };

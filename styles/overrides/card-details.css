@@ -202,6 +202,9 @@ html
   justify-content: space-between;
   gap: 6px;
 }
+.card-deck-collection dl > div:has([data-owned-location='binders']) {
+  justify-self: end;
+}
 .card-deck-collection dt {
   color: var(--main-sub);
 }

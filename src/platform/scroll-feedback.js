@@ -1,154 +1,272 @@
-// Shared scroll-boundary feedback. Passive listeners leave native scrolling,
-// pull-to-refresh, card swipes and slider gestures in control of their pages.
+// Move content at the edge while native scrolling keeps its own geometry.
 function installScrollBoundaryFeedback() {
-  const intents = new WeakMap();
-  const lastPulse = new WeakMap();
-  let touch = null;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const editing = 'textarea, select, input[type="range"], [contenteditable="true"]';
+  const edgeItem =
+    'button, a, h1, h2, h3, h4, h5, h6, .cat-group, .cat-head, .vg-card, .sr-tile, .sc-tile';
+  let touch;
+  let stretch;
+  let pending;
+  let wheelIdle;
+  let frame = 0;
 
-  function boundary(element, direction) {
-    if (direction < 0 && element.scrollTop <= 1) return 'top';
-    if (direction > 0 && element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
-      return 'bottom';
-    return null;
+  function remaining(viewport, direction) {
+    const limit = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    return direction < 0
+      ? Math.max(0, viewport.scrollTop)
+      : Math.max(0, limit - viewport.scrollTop);
   }
 
-  function owner(target, direction) {
-    let element = target instanceof Element ? target : target?.parentElement;
-    if (element?.closest('input, textarea, select, [contenteditable="true"]')) return null;
+  function scrollOwner(target, direction) {
+    if (target?.closest(editing)) return null;
     let candidate = null;
-    for (; element; element = element.parentElement) {
-      if (element.clientHeight < 1 || element.scrollHeight <= element.clientHeight + 1) continue;
-      const style = getComputedStyle(element);
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+      if (!el.clientHeight) continue;
+      const style = getComputedStyle(el);
       if (!/auto|scroll|overlay/.test(style.overflowY)) continue;
-      candidate = element;
-      // A nested scroller can hand its motion to a scrollable parent unless
-      // that page deliberately contains overscroll (for example search).
-      if (!boundary(element, direction) || /contain|none/.test(style.overscrollBehaviorY))
-        return element;
+      const containsScroll = /contain|none/.test(style.overscrollBehaviorY);
+      if (el.scrollHeight > el.clientHeight + 1) {
+        candidate ||= el;
+        if (remaining(el, direction) > 1 || containsScroll) return el;
+      } else if (el.matches('.tab-viewport')) {
+        candidate ||= el;
+      }
     }
-    const page = document.scrollingElement;
-    if (page && page.scrollHeight > page.clientHeight + 1) return page;
     return candidate;
   }
 
-  function pulse(element, edge) {
-    if (!element.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const now = performance.now();
-    const previous = lastPulse.get(element);
-    if (previous?.edge === edge && now - previous.at < 500) return;
-    lastPulse.set(element, { edge, at: now });
-    let rect = element.getBoundingClientRect();
-    let left = Math.max(0, rect.left),
-      right = Math.min(innerWidth, rect.right);
-    let top = Math.max(0, rect.top),
-      bottom = Math.min(innerHeight, rect.bottom);
-    for (
-      let parent = element.parentElement;
-      parent && parent !== document.body;
-      parent = parent.parentElement
-    ) {
-      const style = getComputedStyle(parent);
-      rect = parent.getBoundingClientRect();
-      if (rect.height && /auto|scroll|hidden|clip/.test(style.overflowY)) {
-        top = Math.max(top, rect.top);
-        bottom = Math.min(bottom, rect.bottom);
-      }
-      if (rect.width && /auto|scroll|hidden|clip/.test(style.overflowX)) {
-        left = Math.max(left, rect.left);
-        right = Math.min(right, rect.right);
+  function edgeLayers(viewport, direction) {
+    const { top, bottom, height } = viewport.getBoundingClientRect();
+    if (!height) return [];
+    const compression = Math.min(20 / height, 0.04);
+    const anchor = direction < 0 ? bottom : top;
+    const layers = [];
+
+    function visit(parent) {
+      const children = parent.children;
+      for (let i = 0; i < children.length; i++) {
+        const child = children[direction < 0 ? i : children.length - 1 - i];
+        const rect = child.getBoundingClientRect();
+        if (!rect.height || rect.bottom <= top || rect.top >= bottom) continue;
+        const style = getComputedStyle(child);
+        if (style.position === 'sticky' || style.position === 'fixed') continue;
+        if (
+          child.children.length &&
+          !child.matches(edgeItem) &&
+          (rect.top < top || rect.bottom > bottom || rect.height > height * 0.8)
+        ) {
+          // Large wrappers (such as the virtual collection grid) stay in place.
+          // Keep framed deck categories and individual tiles intact even when partly clipped.
+          visit(child);
+          continue;
+        }
+        // Use one vertical mapping for all visible layers. Moving each tile
+        // by a different distance without scaling it closes the gaps.
+        const originY = rect.top + (parseFloat(style.transformOrigin.split(' ')[1]) || 0);
+        const offset = (anchor - originY) * compression;
+        const animation = child.animate(
+          [
+            { translate: '0 0px', scale: '1 1' },
+            { translate: `0 ${offset}px`, scale: `1 ${1 - compression}` },
+          ],
+          { duration: 100, fill: 'both', composite: 'add', id: 'scroll-edge-stretch' },
+        );
+        animation.pause();
+        animation.currentTime = 0;
+        layers.push(animation);
       }
     }
-    if (bottom <= top || right <= left) return;
-    document.querySelector('.scroll-boundary-feedback')?.remove();
-    const effect = document.createElement('div');
-    effect.className = 'scroll-boundary-feedback';
-    effect.dataset.edge = edge;
-    effect.setAttribute('aria-hidden', 'true');
-    // Keep the desktop top pulse in the scroller's gutter. An edge line
-    // still gives feedback where content begins flush with the viewport.
-    const desktopTop = edge === 'top' && isDesk();
-    const topPadding = desktopTop ? parseFloat(getComputedStyle(element).paddingTop) : 0;
-    const depth = desktopTop ? Math.min(6, Math.max(2, topPadding)) : 28;
-    effect.classList.toggle('desktop-top-edge', desktopTop);
-    const height = Math.min(depth, bottom - top);
-    Object.assign(effect.style, {
-      left: left + 'px',
-      width: right - left + 'px',
-      height: height + 'px',
-      top: (edge === 'top' ? top : bottom - height) + 'px',
-    });
-    document.body.appendChild(effect);
-    effect.addEventListener('animationend', () => effect.remove(), { once: true });
-    setTimeout(() => effect.remove(), 650);
+
+    visit(viewport);
+    return layers;
   }
 
-  function intent(target, direction) {
-    const element = owner(target, direction);
-    if (!element) return;
-    intents.set(element, { direction, until: performance.now() + 1500 });
-    const edge = boundary(element, direction);
-    if (edge) pulse(element, edge);
+  function clearStretch() {
+    stretch?.layers.forEach((animation) => animation.cancel());
+    stretch = null;
+  }
+
+  function paint(now) {
+    frame = 0;
+    if (!stretch) return;
+    if (reducedMotion.matches || !stretch.viewport.isConnected) {
+      clearStretch();
+      return;
+    }
+    const { viewport, direction, target, progress, lastAt } = stretch;
+    // A virtual list can replace the edge rows in the frame after native
+    // scrolling hits the limit. Carry the same stretch over to the new rows.
+    if (target && stretch.layers.some((animation) => !animation.effect.target.isConnected)) {
+      stretch.layers.forEach((animation) => animation.cancel());
+      stretch.layers = edgeLayers(viewport, direction);
+    }
+    const elapsed = Math.max(1, Math.min(32, now - lastAt));
+    const next = progress + (target - progress) * (1 - Math.exp(-elapsed / (target ? 30 : 54)));
+    stretch.lastAt = now;
+    stretch.progress = Math.abs(next - target) < 0.007 ? target : next;
+    if (!stretch.progress && !target) {
+      clearStretch();
+      return;
+    }
+    for (const animation of stretch.layers) animation.currentTime = stretch.progress * 100;
+    if (stretch.progress !== target) frame = requestAnimationFrame(paint);
+  }
+
+  function settleStretch() {
+    if (!stretch?.target) return;
+    stretch.target = 0;
+    if (!frame) {
+      stretch.lastAt = performance.now();
+      frame = requestAnimationFrame(paint);
+    }
+  }
+
+  function releaseStretch(source) {
+    if (pending?.source === source) pending = null;
+    if (stretch?.source === source) settleStretch();
+  }
+
+  function pull(viewport, direction, distance, source) {
+    if (reducedMotion.matches || !viewport.isConnected || distance <= 0) return;
+    if (stretch?.viewport !== viewport || stretch.direction !== direction) {
+      clearStretch();
+      const layers = edgeLayers(viewport, direction);
+      if (!layers.length) return;
+      stretch = { viewport, direction, layers, progress: 0, target: 0 };
+    }
+    stretch.source = source;
+    const current = Math.max(stretch.target, stretch.progress);
+    stretch.target = current + (1 - current) * (1 - Math.exp(-distance / 36));
+    if (!frame) {
+      stretch.lastAt = performance.now();
+      frame = requestAnimationFrame(paint);
+    }
+  }
+
+  function intent(target, direction, distance, source) {
+    if (reducedMotion.matches) return;
+    const viewport = scrollOwner(target, direction);
+    pending = null;
+    const left = viewport ? remaining(viewport, direction) : Infinity;
+    if (stretch && (stretch.viewport !== viewport || stretch.direction !== direction || left > 2))
+      settleStretch();
+    if (left <= 2) pull(viewport, direction, distance, source);
+    else if (distance > left) pending = { viewport, direction, distance: distance - left, source };
   }
 
   document.addEventListener(
     'wheel',
     (event) => {
-      if (Math.abs(event.deltaY) > Math.abs(event.deltaX))
-        intent(event.target, Math.sign(event.deltaY));
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX)
+      )
+        return;
+      const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+      intent(event.target, Math.sign(event.deltaY), Math.abs(event.deltaY) * multiplier, 'wheel');
+      clearTimeout(wheelIdle);
+      wheelIdle = setTimeout(() => releaseStretch('wheel'), 210);
     },
     { passive: true },
   );
+
+  function moveTouch(event) {
+    if (!touch || event.defaultPrevented || event.touches.length !== 1) return;
+    const point = event.touches[0];
+    const dx = point.clientX - touch.x;
+    const dy = point.clientY - touch.y;
+    if (!touch.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 6)
+      touch.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+    if (touch.axis !== 'y') return;
+    const delta = touch.lastY - point.clientY;
+    touch.lastY = point.clientY;
+    if (delta)
+      intent(
+        touch.path.find((el) => el.isConnected),
+        Math.sign(delta),
+        Math.abs(delta),
+        'touch',
+      );
+  }
+
+  function endTouch() {
+    touch?.controller.abort();
+    touch = null;
+    releaseStretch('touch');
+  }
+
   document.addEventListener(
     'touchstart',
     (event) => {
-      document.querySelector('.scroll-boundary-feedback')?.remove();
+      endTouch();
       const point = event.touches.length === 1 && event.touches[0];
-      touch = point
-        ? { target: event.target, x: point.clientX, y: point.clientY, lastY: point.clientY }
-        : null;
+      if (!point || event.defaultPrevented) return;
+      const path = event.composedPath().filter((el) => el instanceof Element);
+      if (!path.length) return;
+      const controller = new AbortController();
+      touch = { path, x: point.clientX, y: point.clientY, lastY: point.clientY, controller };
+      // Native touch events keep their original target even if a virtual row
+      // is removed while the finger is down.
+      for (const [type, handler] of [
+        ['touchmove', moveTouch],
+        ['touchend', endTouch],
+        ['touchcancel', endTouch],
+      ]) {
+        path[0].addEventListener(
+          type,
+          (e) => {
+            if (!path[0].isConnected) handler(e);
+          },
+          { passive: true, signal: controller.signal },
+        );
+      }
     },
     { passive: true },
   );
-  document.addEventListener(
-    'touchmove',
-    (event) => {
-      if (!touch || event.touches.length !== 1) return;
-      const point = event.touches[0];
-      const dy = touch.y - point.clientY;
-      if (Math.abs(point.clientX - touch.x) > Math.abs(dy) || Math.abs(dy) < 12) return;
-      const direction = Math.sign(touch.lastY - point.clientY);
-      touch.lastY = point.clientY;
-      if (direction) intent(touch.target, direction);
-    },
-    { passive: true },
-  );
-  for (const event of ['touchend', 'touchcancel'])
-    document.addEventListener(
-      event,
-      () => {
-        touch = null;
-      },
-      { passive: true },
-    );
+  document.addEventListener('touchmove', moveTouch, { passive: true });
+  document.addEventListener('touchend', endTouch, { passive: true });
+  document.addEventListener('touchcancel', endTouch, { passive: true });
+
+  const keyDirection = { ArrowDown: 1, PageDown: 1, End: 1, ArrowUp: -1, PageUp: -1, Home: -1 };
   document.addEventListener('keydown', (event) => {
-    const direction = { ArrowDown: 1, PageDown: 1, End: 1, ArrowUp: -1, PageUp: -1, Home: -1 }[
-      event.key
-    ];
-    if (!direction || event.ctrlKey || event.altKey || event.metaKey) return;
+    const direction = keyDirection[event.key];
+    if (
+      !direction ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.target.closest?.('input, ' + editing)
+    )
+      return;
     const target =
       event.target === document.body
         ? document.elementFromPoint(innerWidth / 2, innerHeight / 2)
         : event.target;
-    intent(target, direction);
+    intent(target, direction, 32, 'keyboard');
   });
+  document.addEventListener('keyup', (event) => {
+    if (keyDirection[event.key]) releaseStretch('keyboard');
+  });
+  const reset = () => {
+    endTouch();
+    pending = null;
+    clearStretch();
+  };
+  window.addEventListener('blur', reset);
+  reducedMotion.addEventListener('change', reset);
+
   document.addEventListener(
     'scroll',
     (event) => {
-      const element = event.target === document ? document.scrollingElement : event.target;
-      const pending = intents.get(element);
-      if (!pending || performance.now() > pending.until) return;
-      const edge = boundary(element, pending.direction);
-      if (edge) pulse(element, edge);
+      if (stretch?.viewport === event.target && remaining(event.target, stretch.direction) > 2)
+        settleStretch();
+      if (pending?.viewport === event.target && remaining(event.target, pending.direction) <= 2) {
+        const { viewport, direction, distance, source } = pending;
+        pending = null;
+        pull(viewport, direction, distance, source);
+      }
     },
     { capture: true, passive: true },
   );

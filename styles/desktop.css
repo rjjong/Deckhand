@@ -222,7 +222,6 @@ html.desk
     #pairPopOverlay main,
     #colAddSheet main,
     #addCollOverlay main,
-    #budgetOverlay main,
     #cardRecoOverlay main,
     #metaDeckOverlay main,
     #mdBody,
@@ -233,8 +232,6 @@ html.desk
     .ub-switches,
     .acc-up [data-fmtruletxt]:not([hidden]),
     .acc-up [data-banbox]:not([hidden]),
-    #bgBody,
-    .budget-trio,
     .cj-try,
     .cr-tagpop,
     .cselect:has(> .cselect-panel.inline),
@@ -261,7 +258,6 @@ html.desk
     .pt-row,
     .visual-grid,
     .col-grid,
-    .sp-jump,
     .sr-grid,
     .sc-grid,
     .banlist-grid,
@@ -602,8 +598,8 @@ html.desk .dl-bridge:not(.dl-bridge-60) {
   grid-template-columns: minmax(0, 260px) minmax(0, 620px);
 }
 
-html.desk #decklistBox:has(.vg-stack),
-html.desk #decklistBox:has(.vg-text) {
+html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-stack),
+html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-text) {
   flex-direction: row !important;
   flex-wrap: wrap !important;
   align-items: flex-start;
@@ -611,26 +607,26 @@ html.desk #decklistBox:has(.vg-text) {
   gap: 16px 18px;
 }
 
-html.desk #decklistBox:has(.vg-stack) > .cat-group {
+html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-stack) > .cat-group {
   flex: 0 0 220px;
   width: 220px;
   margin: 0;
 }
 
-html.desk #decklistBox:has(.vg-text) > .cat-group {
+html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-text) > .cat-group {
   flex: 0 0 290px;
   width: 290px;
   margin: 0;
 }
 
-html.desk #decklistBox .cat-group .visual-grid.vg-stack {
+html.desk :is(#decklistBox, #sharedDeckGroups) .cat-group .visual-grid.vg-stack {
   width: 100%;
   max-width: none;
   flex-direction: column !important;
 }
 
-html.desk #decklistBox:has(.vg-stack) > :not(.cat-group),
-html.desk #decklistBox:has(.vg-text) > :not(.cat-group) {
+html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-stack) > :not(.cat-group),
+html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-text) > :not(.cat-group) {
   flex: 1 0 100%;
 }
 

@@ -100,9 +100,7 @@
 .tag-add-row input,
 .tag-sugg,
 .lg-chip,
-.pair-cell,
 .adv-panel,
-.sr-tile,
 .chip,
 .toggle-switch .track,
 .modal-sheet input,
@@ -117,6 +115,13 @@
     linear-gradient(var(--scheme-accent), var(--scheme-accent));
   background-origin: padding-box, padding-box, border-box;
   background-clip: padding-box, padding-box, border-box;
+}
+
+.sr-tile,
+.pair-cell {
+  border: 1px solid var(--main-field-line);
+  background-image: linear-gradient(180deg, transparent, rgb(0 0 0 / 0.25));
+  background-clip: padding-box;
 }
 
 .rpill,

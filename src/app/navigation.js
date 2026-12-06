@@ -501,7 +501,7 @@ function layoutPageViewport(page) {
   content.className = 'page-content tab-viewport';
   content.dataset.screen = state.screen;
   const bars =
-    '.searchbar, .browse-selects, .reco-themes, .deck-controls, .trade-toolbar-shell, .sp-jump, .adv-toggle, #colAdvBox, #spAdvBox, #spAdvToggle';
+    '.searchbar, .browse-selects, .reco-themes, .deck-controls, .trade-toolbar-shell, .adv-toggle, #colAdvBox, #spAdvBox, #spAdvToggle';
   for (const child of [...page.children]) {
     const controls =
       (!child.classList.contains('page-searchbar') && child.matches(bars)) ||
@@ -518,6 +518,8 @@ function layoutPageViewport(page) {
 function renderInner() {
   stopDeckTabMotion();
   cleanupDeckStacks();
+  stopCollectionGrids?.();
+  collectionGridView = null;
   closeFabMenu({ immediate: true });
   const root = document.getElementById('root');
   const previousViewport = root.querySelector('.tab-viewport');
@@ -592,7 +594,7 @@ function appTitlebarHtml(className, contents) {
   return /* HTML */ `<header class="app-titlebar ${className}">${contents}</header>`;
 }
 
-function overlayCapHtml(title, extra, subtitle) {
+function overlayCapHtml(title, extra, subtitle, { inlineSubtitle = false } = {}) {
   return /* HTML */ `${appTitlebarHtml(
     'topbar ov-cap app-overlay-header',
     /* HTML */ `
@@ -600,15 +602,15 @@ function overlayCapHtml(title, extra, subtitle) {
         <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}</button
       ><button
         type="button"
-        class="brand-txt two-line ov-title"
+        class="brand-txt two-line ov-title${inlineSubtitle && subtitle ? ' has-deck-subtitle' : ''}"
         data-app-home
         aria-label="Go to home"
       >
         ${escapeHtml(title)}</button
-      >${extra || ''}
+      >${inlineSubtitle && subtitle ? `<span class="deck-title-subtitle">${escapeHtml(subtitle)}</span>` : ''}${extra || ''}
     `,
   )}
-  ${subtitle ? `<div class="app-page-subtitle">${escapeHtml(subtitle)}</div>` : ''}`;
+  ${!inlineSubtitle && subtitle ? `<div class="app-page-subtitle">${escapeHtml(subtitle)}</div>` : ''}`;
 }
 
 function primaryNavItems() {
@@ -812,7 +814,7 @@ function navHtml() {
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}
-          ${state._capNote ? `<span class="cap-note${state.screen === 'collection' || state.screen === 'decklist' ? ' cap-tap' : ''}" id="capNoteBtn"${state.screen === 'decklist' ? ' role="button"' : ''}>${state._capNote}</span>` : ''}
+          ${state._capNote ? `<span class="cap-note${state.screen === 'collection' ? ' cap-tap' : ''}" id="capNoteBtn">${state._capNote}</span>` : ''}
         </div>
       `,
     )}

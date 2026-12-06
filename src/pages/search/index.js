@@ -388,8 +388,9 @@ function wireSearchPage() {
     ?.addEventListener('click', (e) => openSearchSelMenu(e.currentTarget));
   // Pop the keyboard right away — the user came here to type. This runs
   // inside the navigation tap's own event chain, so mobile browsers allow it.
-  if (state._focusSearchOnce && !state.searchRan) {
-    state._focusSearchOnce = false; // arrival only — never on dropdown/filter re-renders
+  const focusOnArrival = state._focusSearchOnce;
+  state._focusSearchOnce = false;
+  if (focusOnArrival && !state.searchRan) {
     try {
       document.getElementById('searchName')?.focus();
     } catch (e) {}
@@ -607,6 +608,9 @@ function wireRandomCardRefresh() {
       if (start && distance >= 10) e.preventDefault();
       clear();
       if (refresh) {
+        // Dismissing a phone keyboard can leave the search input focused.
+        const search = main.querySelector('#searchName');
+        if (document.activeElement === search) search.blur();
         // Keep the pulse inside the trusted release gesture, before loading.
         try {
           navigator.vibrate?.(70);

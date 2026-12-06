@@ -256,24 +256,7 @@ function spSetsPending() {
 
 function spoilersPageHtml() {
   const sets = currentPreviewSets();
-  const active =
-    state.spoilerSetFilter && sets.some((x) => x.code === state.spoilerSetFilter)
-      ? state.spoilerSetFilter
-      : null;
-  // A row of square set-symbol buttons at the very top. Each is a FILTER:
-  // tapping one shows only that set's spoilers (colour-sorted); tapping it
-  // again returns to the all-sets feed, newest spoilers first.
-  const jumpRow = sets.length
-    ? `<div class="sp-jump">${sets
-        .map(
-          (x) => `
-      <button class="sp-jump-btn ${active === x.code ? 'active' : ''}" data-spjump="${x.code}" title="${escapeHtml(x.name)}">${setIcoHtml(x.code, 'rare')}<span class="sp-jump-code">${escapeHtml((x.code || '').toUpperCase())}</span></button>
-    `,
-        )
-        .join('')}</div>`
-    : '';
   return /* HTML */ `<main id="spMainPage">
-    ${jumpRow}
     ${
       sets.length
         ? `<div id="spBody"><div class="status"><div class="spinner"></div></div></div>`
@@ -289,9 +272,6 @@ function spoilerAdvancedPanelHtml() {
   const sets = currentPreviewSets();
   const active = state.spoilerSetFilter;
   const sf = state.spFilter;
-  const setOpts = [{ v: '', l: 'All sets' }].concat(
-    sets.map((x) => ({ v: x.code, l: x.name, icons: setIconHtml(x.code) })),
-  );
   const colorOrder = ['W', 'U', 'B', 'R', 'G', 'C'];
   return /* HTML */ `<div class="adv-panel" id="spAdvBox">
     <div class="adv-row">
@@ -302,9 +282,6 @@ function spoilerAdvancedPanelHtml() {
         placeholder="Card name…"
         value="${escapeHtml(sf.q)}"
       />
-    </div>
-    <div class="adv-row">
-      <label>Set</label>${cselectHtml('spSet', setOpts, active || '', 'All sets')}
     </div>
     <div class="adv-row">
       <label>Type</label
@@ -349,6 +326,25 @@ function spoilerAdvancedPanelHtml() {
           .join('')}
       </div>
     </div>
+    ${
+      sets.length
+        ? `
+      <div class="adv-row">
+        <label id="spSetsLabel">Sets</label>
+        <div class="sp-jump" role="group" aria-labelledby="spSetsLabel">
+          ${sets
+            .map(({ code, name }) => {
+              const label = escapeHtml(name).replace(/"/g, '&quot;');
+              return `<button type="button" class="sp-jump-btn" data-spjump="${code}"
+              aria-pressed="${active === code}" aria-label="${label}" title="${label}">
+              ${setIcoHtml(code, 'rare')}<span class="sp-jump-code">${escapeHtml(code.toUpperCase())}</span>
+            </button>`;
+            })
+            .join('')}
+        </div>
+      </div>`
+        : ''
+    }
   </div>`;
 }
 
@@ -796,7 +792,7 @@ async function wireSpoilersPage() {
   }
   // Set-symbol buttons filter to one set (colour-sorted); tapping the active
   // one again clears back to the all-sets, newest-first feed.
-  document.querySelectorAll('[data-spjump]').forEach((b) => {
+  document.querySelectorAll('#spAdvBox [data-spjump]').forEach((b) => {
     // Long-press names the set (a brief toast) without activating the filter;
     // a normal tap toggles it.
     let lpTimer = null,
@@ -819,9 +815,15 @@ async function wireSpoilersPage() {
         e.preventDefault();
         return;
       }
-      state.spoilerSetFilter =
-        state.spoilerSetFilter === b.dataset.spjump ? null : b.dataset.spjump;
+      const code = b.dataset.spjump;
+      state.spoilerSetFilter = state.spoilerSetFilter === code ? null : code;
+      state.openCSelect = null;
+      const top = document.getElementById('advancedSearchBody').scrollTop;
       render();
+      document.getElementById('advancedSearchBody')?.scrollTo(0, top);
+      document
+        .querySelector(`#spAdvBox [data-spjump="${CSS.escape(code)}"]`)
+        ?.focus({ preventScroll: true });
     });
   });
   const rBtn = document.getElementById('spRefreshBtn');
@@ -846,10 +848,6 @@ async function wireSpoilersPage() {
     try {
       if (state._spLoaded) renderSpoilerBody(state._spLoaded, state._spFailed || new Set());
     } catch (e) {}
-  };
-  _csHandlers['spSet'] = (v) => {
-    state.spoilerSetFilter = v || null;
-    render();
   };
   _csHandlers['spCM'] = (v) => {
     state.spFilter.colorMode = v;

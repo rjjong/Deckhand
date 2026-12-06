@@ -156,9 +156,12 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
 }
 
 .deck-card-summary {
-  border-top-color: var(--scheme-accent);
+  border-color: transparent;
   border-bottom: 0;
   border-radius: 18px 18px 0 0;
+  background:
+    linear-gradient(var(--ink), var(--ink)) padding-box,
+    linear-gradient(var(--scheme-accent), var(--main-field-line) 26px) border-box var(--ink);
 }
 
 .deck-card-heading {

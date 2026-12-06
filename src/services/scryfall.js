@@ -865,13 +865,6 @@ function gcMarkHtml(c) {
     : '';
 }
 
-/* The bottom-left badge rail: UB, the spoiler 🔮 (matching the Spoilers
-   page's own button), and the owned-✓ as small circles packed from the
-   card's bottom-left rightward — over the type line and art edge, the least
-   load-bearing part of a card frame — and never anywhere near the mana
-   cost, the name, or the power/toughness box. The rail overlay copies the
-   card's 63:88 box, so it hugs the IMAGE's bottom even when the tile
-   carries text below it. */
 /* A two-faced card carries an image per face; split and adventure cards
    share one image and get no flip. */
 function dfcBackFace(card) {
@@ -983,8 +976,6 @@ function cardBadgesHtml(c) {
   const b = [];
   if (isPreviewCard(c)) b.push('<i class="cb cb-sp" title="Spoiler — not yet released">🔮</i>');
   if (c.proxy) b.push('<span class="cb cb-proxy" title="Proxy · on Wants">Proxy</span>');
-  else if (ownedNames().has(c.name))
-    b.push('<i class="cb cb-own" title="In your collection">✓</i>');
 
   // The flip button for double-faced cards rides along wherever the badge
   // rail is emitted — every grid tile and deck view gets it in one place.

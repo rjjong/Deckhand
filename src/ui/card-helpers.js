@@ -106,8 +106,6 @@ function logDeckChange(d, entry) {
   entry.id = uid();
   ensureChangelog(d).unshift(entry);
   if (d.changelog.length > 300) d.changelog.length = 300;
-  if ((entry.type === 'add' || entry.type === 'toMain') && entry.card)
-    budgetNoteAdded(d, [entry.card], entry.type);
 }
 
 function histLabel(e) {

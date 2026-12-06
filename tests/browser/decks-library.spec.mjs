@@ -119,6 +119,83 @@ test('deck sorting orders each format, updates with cached prices and survives r
   await expect(page.locator('.deck-grid.as-list, #folderViewToggle')).toHaveCount(0);
 });
 
+test('a saved total survives expired prices and stays visible through all background batches', async ({
+  page,
+}) => {
+  await page.evaluate(async () => {
+    const deck = getDeck('alpha');
+    const card = { ...deck.cards[0], id: 'expired-price-card', name: 'Expired price card' };
+    deck.cards.push(card);
+    state.priceCache[card.name] = { v: 3, t: Date.now() };
+    await persistDeck(deck);
+    paintDeckPrice(deck);
+    state.priceCache[card.name].t -= SWR_SERVE + 1000;
+    state.priceCache[deck.cards[0].name].t -= PRICE_TTL + 1000;
+    localStorage.setItem(LS_PREFIX + 'prices', JSON.stringify(state.priceCache));
+  });
+  const price = page.locator('[data-deckprice="alpha"]');
+  await expect(price).toHaveText('€5.00');
+  let releaseExpired;
+  let releaseStale;
+  const expiredReady = new Promise((resolve) => {
+    releaseExpired = resolve;
+  });
+  const staleReady = new Promise((resolve) => {
+    releaseStale = resolve;
+  });
+  const priceQuery = (request, name) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === '/api/scryfall/cards/search' &&
+      url.searchParams.get('unique') === 'prints' &&
+      url.searchParams.get('q')?.includes('!"' + name + '"')
+    );
+  };
+  await page.route('**/api/scryfall/cards/search?**', async (route) => {
+    const expired = priceQuery(route.request(), 'Expired price card');
+    if (!expired && !priceQuery(route.request(), 'Alpha archive card')) return route.fallback();
+    await (expired ? expiredReady : staleReady);
+    await route.fulfill({
+      json: {
+        object: 'list',
+        has_more: false,
+        data: [
+          {
+            name: expired ? 'Expired price card' : 'Alpha archive card',
+            prices: { eur: expired ? '9' : '12' },
+          },
+        ],
+      },
+    });
+  });
+
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  const expiredRequest = page.waitForRequest((request) =>
+    priceQuery(request, 'Expired price card'),
+  );
+  await page.evaluate(() => switchPage('decks'));
+  await expect(price).toHaveText('€5.00');
+  await expiredRequest;
+  const staleRequest = page.waitForRequest((request) => priceQuery(request, 'Alpha archive card'));
+  releaseExpired();
+  await staleRequest;
+  await page.evaluate(() => render());
+  await expect(price).toHaveText('€5.00');
+  await expect(price.locator('.price-ring')).toHaveCount(0);
+  releaseStale();
+  await expect(price).toHaveText('€21.00');
+
+  await page.evaluate(() => {
+    localStorage.removeItem(LS_PREFIX + 'prices');
+    localStorage.setItem(SF_COOLDOWN_KEY, String(Date.now() + 60_000));
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  await page.evaluate(() => switchPage('decks'));
+  await expect(price).toHaveText('€21.00');
+});
+
 test('custom folders from legacy format folders remain accessible without virtual folder choices', async ({
   page,
 }) => {

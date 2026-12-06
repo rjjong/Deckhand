@@ -2,46 +2,94 @@
 
 /* ---------------- HOME / MY DECKS ---------------- */
 
-function deckPriceFromCache(d) {
-  const all = deckLeaders(d).concat(d.cards || []);
-  const seen = new Set();
-  let total = 0;
-  let complete = all.length > 0;
-  const now = Date.now();
-  all.forEach((c) => {
-    if (seen.has(c.name)) return;
-    seen.add(c.name);
-    const hit = state.priceCache[c.name];
-    // The same window priceDeck() trusts for display. A card whose price is
-    // simply NOT LISTED on Cardmarket (v === null) is a known answer, not a
-    // gap -- it adds nothing and leaves the total complete.
-    if (hit && now - hit.t < SWR_SERVE) {
-      if (typeof hit.v === 'number') total += hit.v;
-    } else complete = false;
-  });
-  return { total, complete };
+function deckPriceNames(d) {
+  return [
+    ...new Set(
+      deckLeaders(d)
+        .concat(d.cards || [])
+        .map((card) => card.name),
+    ),
+  ];
 }
 
-/* The price as it stands right now, ring and all. Rebuilt in place whenever a
-   batch lands, so the number climbs while you watch instead of only changing
-   after you have been away to a deck and back. */
+function deckPriceFromCache(d, names = deckPriceNames(d)) {
+  let total = 0;
+  let complete = names.length > 0;
+  let fresh = complete;
+  const now = Date.now();
+  for (const name of names) {
+    const hit = state.priceCache[name];
+    const age = now - hit?.t;
+    // A card with no listed price is a known answer and contributes zero.
+    if (age < SWR_SERVE && (Number.isFinite(hit.v) || hit.v === null)) {
+      if (hit.v !== null) total += hit.v;
+      if (age >= PRICE_TTL) fresh = false;
+    } else {
+      complete = false;
+      fresh = false;
+    }
+  }
+  return { total, complete, fresh };
+}
+
 function priceRingHtml(complete, busy) {
   if (complete) return '';
-  const title = busy ? 'Fetching prices\u2026' : 'Not complete yet';
+  const title = busy ? 'Fetching prices…' : 'Not complete yet';
   return /* HTML */ `<span class="price-ring${busy ? '' : ' idle'}" title="${title}"></span>`;
 }
 
+const savedDeckPrices = new Map();
+let refreshingLibraryDeck;
+
+function deckPriceStorageKey(id) {
+  return LS_PREFIX + 'deckPrice:' + id;
+}
+
+function forgetLibraryDeckPrice(id) {
+  savedDeckPrices.delete(id);
+  try {
+    localStorage.removeItem(deckPriceStorageKey(id));
+  } catch {}
+}
+
+// A total belongs to the unique names it was calculated for. Save it separately
+// from individual lookup entries so it survives expiry, partial results and reloads.
+function libraryDeckPrice(d) {
+  const names = deckPriceNames(d);
+  const signature = JSON.stringify(names.sort());
+  if (!savedDeckPrices.has(d.id)) {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(deckPriceStorageKey(d.id)));
+    } catch {}
+    savedDeckPrices.set(d.id, saved);
+  }
+  const saved = savedDeckPrices.get(d.id);
+  const cached =
+    saved?.signature === signature && Number.isFinite(saved.total) ? saved.total : null;
+  if (refreshingLibraryDeck === d.id) return cached;
+  const price = deckPriceFromCache(d, names);
+  if (!price.complete || (!price.fresh && cached !== null)) return cached;
+  if (cached !== price.total) {
+    const entry = { signature, total: price.total };
+    savedDeckPrices.set(d.id, entry);
+    try {
+      localStorage.setItem(deckPriceStorageKey(d.id), JSON.stringify(entry));
+    } catch {}
+  }
+  return price.total;
+}
+
 function deckPriceLabel(d) {
-  const p = deckPriceFromCache(d);
-  if (!(p.total > 0)) return '';
-  if (p.complete) return fmtEur(p.total);
-  return fmtEur(p.total) + priceRingHtml(false, state._pricingDeck === d.id);
+  const total = libraryDeckPrice(d);
+  return total > 0 ? fmtEur(total) : '';
 }
 
 function paintDeckPrice(d) {
   if (!d) return;
-  document.querySelectorAll(`[data-deckprice="${d.id}"]`).forEach((el) => {
-    el.innerHTML = deckPriceLabel(d);
+  const label = deckPriceLabel(d);
+  document.querySelectorAll(`[data-deckprice="${CSS.escape(d.id)}"]`).forEach((el) => {
+    el.textContent = label;
   });
   queueDeckPriceSort();
 }
@@ -411,40 +459,60 @@ function paintBackupReminder() {
   slot.hidden = !notice;
 }
 
-/* Walks the decks on screen and finishes their prices, one deck at a time, in
-   the background lane -- so anything you tap goes first and this simply waits
-   its turn. A generation counter retires the sweep the moment you leave the
-   page or the list is rebuilt. */
-let _deckSweepGen = 0;
+// Keep a single sweep in the low-priority request lane. A rerender picks up
+// the new list after the current deck completes, without starting it twice.
+let deckPriceSweepTimer;
+let deckPriceSweepRunning = false;
+let deckPriceSweepRequested = false;
+
+function scheduleDeckPriceSweep(delay = 400) {
+  if (deckPriceSweepRunning) {
+    deckPriceSweepRequested = true;
+    return;
+  }
+  clearTimeout(deckPriceSweepTimer);
+  deckPriceSweepTimer = setTimeout(sweepDeckPrices, delay);
+}
 
 async function sweepDeckPrices() {
-  const gen = ++_deckSweepGen;
-  await new Promise((r) => setTimeout(r, 400)); // let the page settle first
-  if (gen !== _deckSweepGen || state.screen !== 'decks') return;
-  const ids = Array.from(document.querySelectorAll('[data-deckprice]')).map(
-    (e) => e.dataset.deckprice,
+  if (state.screen !== 'decks' || !state.homeLoaded) return;
+  const hold = Math.max(state._priceHoldUntil || 0, sfCooldownUntil()) - Date.now();
+  if (hold > 0 || state._pricingDeck) {
+    scheduleDeckPriceSweep(Math.max(1000, hold));
+    return;
+  }
+  const ids = new Set(
+    [...document.querySelectorAll('[data-deckprice]')].map((e) => e.dataset.deckprice),
   );
-  for (const id of ids) {
-    if (gen !== _deckSweepGen || state.screen !== 'decks') return;
-    if (state._priceHoldUntil && Date.now() < state._priceHoldUntil) return; // Scryfall is pushing back
-    if (state._pricingDeck) return; // a deck page is already at it
-    const d = (state.decksIndex || []).find((x) => x.id === id);
-    if (!d || deckPriceFromCache(d).complete) continue;
-    state._pricingDeck = d.id;
-    paintDeckPrice(d); // ring starts turning
-    try {
-      await priceDeck(
-        d,
-        () => {
-          if (gen === _deckSweepGen) paintDeckPrice(d);
-        },
-        true,
-      );
-    } catch (e) {}
-    state._pricingDeck = null;
-    if (gen !== _deckSweepGen) return;
-    paintDeckPrice(d); // ring stops
-    await new Promise((r) => setTimeout(r, 600)); // breathe between decks
+  deckPriceSweepRunning = true;
+  try {
+    for (const id of ids) {
+      if (state.screen !== 'decks' || deckPriceSweepRequested) break;
+      if (state._priceHoldUntil > Date.now() || state._pricingDeck) {
+        deckPriceSweepRequested = true;
+        break;
+      }
+      const d = getDeck(id);
+      if (!d || !deckPriceNames(d).length || deckPriceFromCache(d).fresh) continue;
+      libraryDeckPrice(d); // preserve an existing complete estimate before refreshing
+      refreshingLibraryDeck = id;
+      try {
+        const { refreshed } = await priceDeck(d, null, true);
+        await refreshed;
+      } catch {
+        // A failed refresh leaves the previous complete total available.
+      } finally {
+        refreshingLibraryDeck = null;
+      }
+      paintDeckPrice(getDeck(id));
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+  } finally {
+    deckPriceSweepRunning = false;
+    if (deckPriceSweepRequested) {
+      deckPriceSweepRequested = false;
+      if (state.screen === 'decks') scheduleDeckPriceSweep();
+    }
   }
 }
 
@@ -455,7 +523,7 @@ function wireHome() {
     event.stopPropagation();
     openDeckLibrarySortMenu(event.currentTarget);
   });
-  sweepDeckPrices();
+  scheduleDeckPriceSweep();
   document.getElementById('newDeckBtn2')?.addEventListener('click', () => openModal('newdeck'));
   document
     .querySelector('[data-opencollection]')

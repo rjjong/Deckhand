@@ -919,11 +919,6 @@ html:has(#crOverlay) {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
 }
 
-.cb-own {
-  background: linear-gradient(135deg, #1f9a63, #0e5c3a);
-  font-size: 13px;
-}
-
 .swipe-ghost {
   position: fixed;
   top: 50%;

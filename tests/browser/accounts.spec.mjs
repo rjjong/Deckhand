@@ -42,7 +42,7 @@ test('a guest can share a deck with a QR code and no name prompt', async ({ page
   const visitor = await context.newPage();
   await visitor.goto(url);
   await expect(visitor.locator('#sharedDeck')).toContainText('Guest share deck');
-  await expect(visitor.locator('#sharedDeck')).toContainText('Read-only deck');
+  await expect(visitor.locator('#sharedDeck .deck-title-subtitle')).toHaveText('Modern');
   await expect(visitor.locator('#sharedDeck')).not.toContainText('Previous byline');
   await visitor.close();
   await dialog.getByRole('button', { name: 'Close share dialog' }).click();

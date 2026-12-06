@@ -29,7 +29,6 @@
 #pairPopOverlay main,
 #colAddSheet main,
 #addCollOverlay main,
-#budgetOverlay main,
 #cardRecoOverlay main,
 #metaDeckOverlay main {
   display: flex;
@@ -59,7 +58,6 @@
   padding: 0;
   overflow: hidden;
   background: var(--panel);
-  border: 2px solid var(--line);
   border-radius: 10px;
   cursor: pointer;
   text-align: left;
@@ -443,16 +441,6 @@ textarea,
 
 [id^='cardSheetOverlay'].sheet-over-overlay {
   bottom: 0;
-}
-
-#bgBody {
-  display: flex;
-  flex-direction: column-reverse;
-}
-
-.budget-trio {
-  display: flex;
-  flex-direction: column-reverse;
 }
 
 .modal-backdrop {

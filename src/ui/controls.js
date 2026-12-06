@@ -671,16 +671,6 @@ document.addEventListener('click', (e) => {
     }
     return;
   }
-  if (
-    e.target &&
-    e.target.closest &&
-    e.target.closest('#capNoteBtn') &&
-    state.screen === 'decklist'
-  ) {
-    const dd = getDeck(state.activeDeckId);
-    if (dd) openDeckPricePage(dd);
-    return;
-  }
   if (e.target?.closest?.('#capNoteBtn') && state.screen === 'collection') {
     const key = collectionValueKey();
     openPriceHistory('Collection Value', key, {

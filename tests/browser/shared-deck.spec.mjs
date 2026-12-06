@@ -38,6 +38,18 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
+async function chooseSharedView(view, name) {
+  await view.locator('.deck-view-picker summary').click();
+  await view.getByRole('menuitemradio', { name: new RegExp('^' + name) }).click();
+}
+
+async function sharedAction(page, text) {
+  await page.getByRole('button', { name: 'Save options', exact: true }).click();
+  return page
+    .getByRole('dialog', { name: 'Shared deck actions' })
+    .getByRole('button', { name: text, exact: true });
+}
+
 test('a shared link downloads the default decklist before loading and shows aligned card art', async ({
   page,
 }, info) => {
@@ -47,16 +59,19 @@ test('a shared link downloads the default decklist before loading and shows alig
   await page.waitForFunction(() => state.homeLoaded);
   const link = await page.evaluate(
     (cards) =>
-      buildShareUrl(deckSharePayload({
-        name: 'Shared fixture',
-        format: 'commander',
-        admiral: cards[0],
-        partner: cards[1],
-        cards: [cards[2], cards[2], cards[3], cards[6]],
-        maybeboard: [cards[4], cards[5]],
-        companion: cards[4].name,
-        description: 'A shared snapshot',
-      }), 'Riley'),
+      buildShareUrl(
+        deckSharePayload({
+          name: 'Shared fixture',
+          format: 'commander',
+          admiral: cards[0],
+          partner: cards[1],
+          cards: [cards[2], cards[2], cards[3], cards[6]],
+          maybeboard: [cards[4], cards[5]],
+          companion: cards[4].name,
+          description: 'A shared snapshot',
+        }),
+        'Riley',
+      ),
     cards,
   );
   let allowLookup;
@@ -83,12 +98,14 @@ test('a shared link downloads the default decklist before loading and shows alig
   });
   await page.goto(link);
   const view = page.locator('#sharedDeck');
-  await expect(view).toContainText('Shared by Riley · Read-only deck');
+  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
+  await expect(view).not.toContainText('Read-only deck');
+  await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
+  await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
+  await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
   await expect(view).toContainText('Loading card images');
   await expect(view.locator('#sharedDeckGroups')).toContainText('Test Spell');
-  const save = view
-    .getByRole('region', { name: 'Deck overview' })
-    .getByRole('button', { name: 'Save a copy' });
+  const save = await sharedAction(page, 'Save a copy');
   await expect(save).toBeEnabled();
   const downloadEvent = page.waitForEvent('download');
   await save.click();
@@ -114,13 +131,20 @@ test('a shared link downloads the default decklist before loading and shows alig
     'Instants2▾',
     'Maybeboard1▾',
   ]);
-  await expect(view.locator('#sharedDeckSave')).toBeEnabled();
+  await expect(view.locator('#sharedDeckActions')).toBeEnabled();
   await expect(view.getByRole('button', { name: cards[6].name })).toBeVisible();
   await expect(view.locator('#dockAddCards, #pairAddBtn, #descAddBtn')).toHaveCount(0);
-  await expect(view.locator('#sharedDeckGroups .cat-group')).toHaveCount(0);
+  await expect(view.locator('#sharedDeckGroups .cat-group')).toHaveCount(3);
+  await chooseSharedView(view, 'Tiles');
   const original = page.viewportSize();
   for (const width of [320, original.width]) {
     await page.setViewportSize({ width, height: original.height });
+    const title = await view.locator('.app-titlebar').boundingBox();
+    const searchBar = await view.locator('.deck-search-field').boundingBox();
+    const decklist = await view.locator('main').boundingBox();
+    expect(searchBar.y).toBeGreaterThanOrEqual(title.y + title.height);
+    expect(searchBar.y + searchBar.height).toBeLessThanOrEqual(decklist.y);
+    expect(searchBar.width).toBeGreaterThan(width - 24);
     expect(await view.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(
       0,
     );
@@ -139,10 +163,28 @@ test('a shared link downloads the default decklist before loading and shows alig
       });
     expect(metrics).toEqual({ x: 0, y: 0, width: 0, height: 0 });
   }
+  await view.getByRole('button', { name: 'Sort shared deck' }).click();
+  await page.locator('#tileMenuPop').getByRole('button', { name: 'Name only' }).click();
+  await expect(view.locator('#sharedDeckGroups .cat-head .t')).toHaveText([
+    'All Cards',
+    'Maybeboard',
+  ]);
+  await expect(
+    view.locator('#sharedDeckGroups .shared-deck-group').first().locator('img').first(),
+  ).toHaveAttribute('alt', 'Copper Myr');
+  await view.getByRole('button', { name: 'Sort shared deck' }).click();
+  await page
+    .locator('#tileMenuPop')
+    .getByRole('button', { name: 'Type → Mana Value → Name' })
+    .click();
+  const proxy = await sharedAction(page, 'Proxy deck');
+  const proxyEvent = page.waitForEvent('download');
+  await proxy.click();
+  const pdf = await proxyEvent;
+  expect(pdf.suggestedFilename()).toBe('Shared fixture - proxies.pdf');
+  expect((await readFile(await pdf.path())).subarray(0, 5).toString()).toBe('%PDF-');
   const search = view.getByRole('searchbox', { name: 'Search shared deck' });
-  const picker = view.getByRole('combobox', { name: 'Deck view' });
-  await expect(picker).toHaveValue('grid');
-  await picker.selectOption('stack');
+  await chooseSharedView(view, 'Stacks');
   const instants = view.locator('.shared-deck-group').filter({ hasText: 'Instants' });
   await expect(instants.locator('.vg-stack.stack-ready > .vg-card')).toHaveCount(2);
   if (info.project.name === 'desktop') {
@@ -154,13 +196,16 @@ test('a shared link downloads the default decklist before loading and shows alig
         .evaluate((card) => card.clientHeight),
     ).toBeLessThan(50);
   }
-  await picker.selectOption('text');
+  await chooseSharedView(view, 'List');
   await search.fill('Copper');
-  const row = view.locator('.shared-deck-text').getByRole('button', { name: '2× Copper Myr' });
+  const row = view.locator('.vg-text').getByRole('button', { name: /Copper Myr/ });
   await expect(row).toBeVisible();
   await row.click();
   const desktop = info.project.name === 'desktop';
-  const preview = page.getByRole('dialog', { name: desktop ? 'Card preview' : 'Copper Myr', exact: true });
+  const preview = page.getByRole('dialog', {
+    name: desktop ? 'Card preview' : 'Copper Myr',
+    exact: true,
+  });
   await expect(preview).toBeVisible();
   await expect(preview.locator('img').first()).toHaveAttribute('src', /\/icon-192\.png$/);
   if (desktop) {
@@ -172,7 +217,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   }
   await expect(preview).toHaveCount(0);
   await expect(view).toBeVisible();
-  await picker.selectOption('grid');
+  await chooseSharedView(view, 'Tiles');
   await search.fill('Copper');
   const tile = view.getByRole('button', { name: /Copper Myr/ });
   await expect(tile).toContainText('×2');
@@ -188,7 +233,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(preview).toHaveCount(0);
   await expect(view).toBeVisible();
   await page.reload();
-  await expect(view.locator('#sharedDeckSave')).toBeEnabled();
+  await expect(view.locator('#sharedDeckActions')).toBeEnabled();
   await expect(view.getByRole('status')).toBeEmpty();
   await page.screenshot({ path: `var/shared-deck-${info.project.name}.png` });
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
@@ -211,7 +256,7 @@ test('legacy share links keep all card names visible when a batch fails and allo
   await expect(view.getByRole('status')).toContainText('Couldn’t load details for 2 cards');
   await expect(view.locator('#sharedDeckGroups')).toContainText('Sideboard Spell');
   const downloadEvent = page.waitForEvent('download');
-  await view.locator('#sharedDeckSave').click();
+  await (await sharedAction(page, 'Save a copy')).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('Old link.txt');
   expect(await readFile(await download.path(), 'utf8')).toBe(
@@ -221,7 +266,7 @@ test('legacy share links keep all card names visible when a batch fails and allo
   await view.getByRole('button', { name: 'Retry' }).click();
   await expect(view.getByRole('button', { name: 'Test Spell' })).toBeVisible();
   await expect(view.getByRole('status')).toBeEmpty();
-  await expect(view.locator('#sharedDeckSave')).toBeEnabled();
+  await expect(view.locator('#sharedDeckActions')).toBeEnabled();
   await view.getByRole('button', { name: 'Close shared deck' }).click();
   await expect(view).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('deck')).toBe(false);
@@ -259,16 +304,17 @@ test('shared deck collection import defaults to proxies and reuses owned copies 
     m: [companion.name],
   };
   await page.goto('/?deck=r' + Buffer.from(JSON.stringify(payload)).toString('base64url'));
-  const trigger = page.locator('#sharedDeckAdd');
+  await expect(page.locator('#sharedDeck .shared-deck-status')).toBeEmpty();
+  const chooseAdd = () => sharedAction(page, 'Add to collection');
   const dialog = page.getByRole('dialog', { name: 'Add to collection', exact: true });
   const proxy = dialog.getByRole('checkbox', { name: 'Use proxies' });
   const add = dialog.getByRole('button', { name: 'Add to collection', exact: true });
-  await trigger.click();
+  await (await chooseAdd()).click();
   await expect(proxy).toBeChecked();
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
-  await trigger.click();
+  await (await chooseAdd()).click();
   await expect(proxy).toBeChecked();
   await page.evaluate(() => {
     const save = persistDeck;
@@ -303,7 +349,7 @@ test('shared deck collection import defaults to proxies and reuses owned copies 
     quantities: [['Copper Myr', 1]],
     wants: [2],
   });
-  await trigger.click();
+  await (await chooseAdd()).click();
   await expect(proxy).toBeChecked();
   await proxy.uncheck();
   await add.click();

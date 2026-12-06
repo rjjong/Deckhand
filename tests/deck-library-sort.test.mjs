@@ -7,7 +7,7 @@ const stored = new Map();
 const context = vm.createContext({
   LS_PREFIX: 'test:',
   localStorage: { getItem: (key) => stored.get(key) || null },
-  deckPriceFromCache: (deck) => deck.price || { total: 0, complete: false },
+  libraryDeckPrice: (deck) => deck.price?.total ?? null,
 });
 vm.runInContext(
   await readFile(new URL('../src/pages/decks/sort.js', import.meta.url), 'utf8'),

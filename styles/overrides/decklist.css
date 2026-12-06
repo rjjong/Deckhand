@@ -64,7 +64,8 @@ html .app > main.deck-workspace.page-frame > .page-content:has(#builderBody[aria
   padding-top: 0;
 }
 
-html .app .deck-workspace .deck-controls {
+html .app .deck-controls,
+html #sharedDeck .deck-controls {
   padding: 0;
   margin-block: 0;
   gap: 0;
@@ -121,7 +122,8 @@ html .deck-workspace .b-tab.active {
   box-shadow: none;
 }
 
-html .app .deck-workspace .deck-controls > .deck-dock {
+html .app .deck-workspace .deck-controls > .deck-dock,
+html #sharedDeck .deck-workspace .deck-controls > .deck-dock {
   display: block;
   padding: var(--deck-section-gap) var(--page-gutter, 8px);
   border: 0;
@@ -205,47 +207,23 @@ html .app .deck-workspace .deck-controls > .deck-dock[hidden] {
   min-width: 0;
   min-height: 0;
   margin-inline: auto;
-  padding: 12px var(--page-gutter, 12px) max(24px, var(--deck-stack-tail, 0px));
+  padding: 0 var(--page-gutter, 8px) max(96px, var(--deck-stack-tail, 0px));
   box-sizing: border-box;
   overflow-x: hidden;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
 
-.shared-deck-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
+#sharedDeck .deck-workspace {
+  --deck-section-gap: 8px;
 }
 
-.shared-deck-tools .app-search-field {
-  flex: 1;
-  min-width: 0;
+#sharedDeck .deck-controls {
+  flex: none;
 }
 
-.shared-deck-tools .shared-deck-view {
-  width: auto;
-  min-height: 44px;
-  margin: 0;
-}
-
-.shared-deck-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.shared-deck-actions button {
-  margin: 0;
-  min-height: 44px;
-  max-width: 100%;
-  white-space: normal;
-}
-
-.shared-deck-actions svg {
-  width: 16px;
-  height: 16px;
+#sharedDeck :is(.deck-list-tools, #sharedCommandZone, .shared-deck-group) {
+  margin-bottom: var(--deck-section-gap);
 }
 
 .shared-collection-detail,
@@ -270,11 +248,6 @@ html .app .deck-workspace .deck-controls > .deck-dock[hidden] {
   font-size: 13px;
 }
 
-.shared-deck-primer p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 #sharedDeck summary {
   list-style: none;
   cursor: pointer;
@@ -282,27 +255,6 @@ html .app .deck-workspace .deck-controls > .deck-dock[hidden] {
 
 #sharedDeck summary::-webkit-details-marker {
   display: none;
-}
-
-.shared-deck-group {
-  margin: 0 0 10px;
-}
-
-html.desk #sharedDeckGroups[data-deck-view='stack'] {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 240px));
-  align-items: start;
-  gap: 12px;
-}
-
-html.desk #sharedDeckGroups .vg-stack {
-  width: 100%;
-}
-
-html #sharedDeck .shared-deck-group > .cat-head {
-  margin-bottom: 7px;
-  min-height: 32px;
-  padding-bottom: 6px;
 }
 
 .shared-deck-group:not([open]) .car {
@@ -341,26 +293,6 @@ html #sharedDeck .shared-deck-card {
 
 #sharedDeck .vg-stack .shared-deck-card img {
   height: var(--stack-card-height);
-}
-
-#sharedDeck .shared-deck-text-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 10px;
-  color: var(--main-text);
-  text-align: start;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-}
-
-.shared-deck-text-qty {
-  min-width: 3ch;
-  color: var(--main-sub);
-  font-variant-numeric: tabular-nums;
 }
 
 #sharedDeck .shared-deck-card:focus-visible {
@@ -910,7 +842,6 @@ html.desk .deck-cards-breakdown {
   border-radius: 8px;
   background: none;
   color: var(--main-text);
-  cursor: pointer;
 }
 
 .deck-toolbar-metric strong {
@@ -1294,10 +1225,15 @@ html .deck-inspiration .edh-jump {
 }
 
 html .deck-actions-body > main {
-  max-width: 680px;
+  box-sizing: border-box;
+  max-width: var(--dw, 100%);
   width: 100%;
   margin: 0 auto;
-  padding: 24px 22px;
+  padding: 24px var(--page-gutter);
+}
+
+html.desk .desktop-tool-panel .deck-actions-body > main {
+  padding-inline: var(--menu-panel-gutter);
 }
 
 .deck-menu-intro {
@@ -1416,11 +1352,11 @@ html .deck-menu-intro h1 {
 }
 
 /* Stack columns stay compact even when a wide window has only a few groups. */
-html.desk #decklistBox {
+html.desk :is(#decklistBox, #sharedDeckGroups) {
   --deck-stack-max-card: 240px;
 }
 
-html.desk #decklistBox.deck-stack-columns {
+html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns {
   display: grid;
   grid-template-columns: repeat(
     var(--deck-category-columns),
@@ -1428,23 +1364,23 @@ html.desk #decklistBox.deck-stack-columns {
   );
   align-items: start;
 }
-html.desk #decklistBox.deck-stack-columns > .deck-stack-column {
+html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns > .deck-stack-column {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
   width: auto;
 }
-html.desk #decklistBox.deck-stack-columns > :not(.deck-stack-column) {
+html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns > :not(.deck-stack-column) {
   grid-column: 1 / -1;
 }
-html.desk #decklistBox .deck-stack-column > .cat-group {
+html.desk :is(#decklistBox, #sharedDeckGroups) .deck-stack-column > .cat-group {
   width: 100%;
   min-width: 0;
   margin: 0;
 }
 
-html.desk #decklistBox .cat-group .visual-grid.vg-stack {
+html.desk :is(#decklistBox, #sharedDeckGroups) .cat-group .visual-grid.vg-stack {
   max-width: var(--deck-stack-max-card);
 }
 

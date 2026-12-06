@@ -164,11 +164,6 @@ html #printOverlay .pp-foil {
   pointer-events: none;
 }
 
-html #printOverlay .pp-own {
-  background: var(--gold);
-  color: #111;
-}
-
 #printOverlay :is(.printing-action, .ta-tile, button.pp-foil):focus-visible {
   outline: 2px solid var(--scheme-accent);
   outline-offset: 3px;

@@ -27,23 +27,6 @@ test.beforeEach(async ({ page }) => {
   });
   await page.goto('/');
   await expect(page.locator('#homeNews .news-item')).toHaveCount(20);
-  await page.evaluate(() => {
-    window.scrollFeedbackEvents = [];
-    new MutationObserver((records) => {
-      for (const record of records)
-        for (const node of record.addedNodes) {
-          if (!node.classList?.contains('scroll-boundary-feedback')) continue;
-          const rect = node.getBoundingClientRect();
-          scrollFeedbackEvents.push({
-            edge: node.dataset.edge,
-            top: rect.top,
-            bottom: rect.bottom,
-            depth: rect.height,
-            animation: getComputedStyle(node, '::before').animationName,
-          });
-        }
-    }).observe(document.body, { childList: true });
-  });
 });
 
 test('news scrolls with the page and the logo leaves while title and tabs stay fixed', async ({
@@ -82,35 +65,87 @@ test('news scrolls with the page and the logo leaves while title and tabs stay f
     .toBe(1);
 });
 
-test('scroll boundary feedback stays in the viewport and never moves title or tabs', async ({
+async function edgeProgress(viewport) {
+  return viewport.evaluate((el) =>
+    Math.max(
+      0,
+      ...el
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.id === 'scroll-edge-stretch')
+        .map((animation) => animation.currentTime || 0),
+    ),
+  );
+}
+
+test('continuous scrolling keeps elastic motion on the content and leaves the viewport fixed', async ({
   page,
-}, info) => {
+}) => {
   const viewport = page.locator('.home-page .tab-viewport');
   const bounds = await viewport.boundingBox();
   const header = await page.locator('.app-header').boundingBox();
   const nav = await page.locator('.app-navigation').boundingBox();
+  const height = await viewport.evaluate((el) => el.scrollHeight);
+  await expect(viewport).toHaveCSS('overscroll-behavior-y', 'none');
   await viewport.hover();
-  await page.mouse.wheel(0, -200);
-  await expect
-    .poll(() => page.evaluate(() => scrollFeedbackEvents.some((event) => event.edge === 'top')))
-    .toBe(true);
-  await page.mouse.wheel(0, 5000);
-  await expect
-    .poll(() => page.evaluate(() => scrollFeedbackEvents.some((event) => event.edge === 'bottom')))
-    .toBe(true);
-  const events = await page.evaluate(() => scrollFeedbackEvents);
-  for (const event of events) {
-    expect(event.top).toBeGreaterThanOrEqual(bounds.y);
-    expect(event.bottom).toBeLessThanOrEqual(bounds.y + bounds.height);
-    expect(event.animation).toBe('scroll-boundary-pulse');
-    expect(event.depth).toBe(event.edge === 'top' && info.project.name === 'desktop' ? 6 : 28);
+  for (const direction of [-1, 1]) {
+    await viewport.evaluate((el, dir) => {
+      el.scrollTop = dir < 0 ? 0 : el.scrollHeight;
+    }, direction);
+    await page.mouse.wheel(0, direction * 24);
+    await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(20);
+    const layers = await viewport.evaluateHandle((el) =>
+      el
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.id === 'scroll-edge-stretch'),
+    );
+    for (let step = 0; step < 6; step++) {
+      await page.mouse.wheel(0, direction * 16);
+      await page.waitForTimeout(85);
+      expect(await edgeProgress(viewport)).toBeGreaterThan(20);
+    }
+    expect(
+      await viewport.evaluate((el, items) => {
+        const animations = el.getAnimations({ subtree: true });
+        return items.length > 0 && items.every((item) => animations.includes(item));
+      }, layers),
+    ).toBe(true);
+    expect(
+      await viewport.evaluate((el, direction) => {
+        return el.getAnimations({ subtree: true }).some((animation) => {
+          if (animation.id !== 'scroll-edge-stretch') return false;
+          const offset = parseFloat(
+            getComputedStyle(animation.effect.target).translate.split(' ')[1],
+          );
+          return offset * -direction > 1;
+        });
+      }, direction),
+    ).toBe(true);
+    expect(await viewport.boundingBox()).toEqual(bounds);
+    expect(await viewport.evaluate((el) => el.scrollHeight)).toBe(height);
+    expect(await page.locator('.app-header').boundingBox()).toEqual(header);
+    expect(await page.locator('.app-navigation').boundingBox()).toEqual(nav);
+    await expect.poll(() => edgeProgress(viewport)).toBe(0);
   }
-  expect(await page.locator('.app-header').boundingBox()).toEqual(header);
-  expect(await page.locator('.app-navigation').boundingBox()).toEqual(nav);
-  await expect(page.locator('.scroll-boundary-feedback')).toHaveCount(0);
 });
 
-test('dialog scrolling gets its own feedback without moving the page behind it', async ({
+test('one wheel event that crosses the edge responds when native scrolling reaches it', async ({
+  page,
+}) => {
+  const viewport = page.locator('.home-page .tab-viewport');
+  await viewport.hover();
+  await viewport.evaluate((el) => {
+    el.scrollTop = el.scrollHeight - el.clientHeight - 20;
+  });
+  await page.mouse.wheel(0, 110);
+  await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(20);
+  await page.mouse.wheel(0, -130);
+  await expect
+    .poll(() => viewport.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeGreaterThan(30);
+  await expect.poll(() => edgeProgress(viewport)).toBe(0);
+});
+
+test('dialog scrolling stretches its own content without moving the page behind it', async ({
   page,
 }) => {
   const viewport = page.locator('.home-page .tab-viewport');
@@ -126,66 +161,112 @@ test('dialog scrolling gets its own feedback without moving the page behind it',
     }),
   );
   const dialog = page.locator('.library-cover-results');
-  const bounds = await dialog.boundingBox();
   expect(await dialog.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
   await dialog.hover();
-  await page.mouse.wheel(0, 50000);
-  await expect
-    .poll(() => page.evaluate(() => scrollFeedbackEvents.some((event) => event.edge === 'bottom')))
-    .toBe(true);
+  await dialog.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => edgeProgress(dialog)).toBeGreaterThan(30);
   expect(await viewport.evaluate((el) => el.scrollTop)).toBe(0);
-  const event = await page.evaluate(() => scrollFeedbackEvents.at(-1));
-  expect(event.top).toBeGreaterThanOrEqual(bounds.y);
-  expect(event.bottom).toBeLessThanOrEqual(bounds.y + bounds.height);
+  expect(await edgeProgress(viewport)).toBe(0);
   await expect(page.locator('#tileCoverAutomatic')).toBeInViewport();
 });
 
-test('reduced motion, horizontal gestures and programmatic page restoration do not pulse', async ({
+test('reduced motion, horizontal gestures and programmatic scrolling do not stretch', async ({
   page,
 }) => {
   const viewport = page.locator('.home-page .tab-viewport');
   await viewport.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-  expect(await page.evaluate(() => scrollFeedbackEvents)).toEqual([]);
   await viewport.hover();
   await page.mouse.wheel(200, 0);
-  expect(await page.evaluate(() => scrollFeedbackEvents)).toEqual([]);
+  expect(await edgeProgress(viewport)).toBe(0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.mouse.wheel(0, 200);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-  expect(await page.evaluate(() => scrollFeedbackEvents)).toEqual([]);
+  expect(await edgeProgress(viewport)).toBe(0);
 });
 
-test('native touch scrolling can reach an edge and keeps page scrolling enabled', async ({
+test('touch at either edge reacts to a short pull, holds, and eases back on release', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'Touchscreen behavior');
   const viewport = page.locator('.home-page .tab-viewport');
   const box = await viewport.boundingBox();
   const session = await page.context().newCDPSession(page);
-  await session.send('Input.dispatchTouchEvent', {
-    type: 'touchStart',
-    touchPoints: [{ x: 160, y: box.y + 80 }],
-  });
-  await session.send('Input.dispatchTouchEvent', {
-    type: 'touchMove',
-    touchPoints: [{ x: 160, y: box.y + 150 }],
-  });
-  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const touch = (type, y) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: y == null ? [] : [{ x: 160, y }],
+    });
+  for (const direction of [-1, 1]) {
+    await viewport.evaluate((el, dir) => {
+      el.scrollTop = dir < 0 ? 0 : el.scrollHeight;
+    }, direction);
+    const y = box.y + box.height / 2;
+    await touch('touchStart', y);
+    await touch('touchMove', y - direction * 16);
+    await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(8);
+    await touch('touchMove', y - direction * 38);
+    await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(40);
+    await page.waitForTimeout(350);
+    expect(await edgeProgress(viewport)).toBeGreaterThan(40);
+    expect(await viewport.boundingBox()).toEqual(box);
+    await touch('touchEnd');
+    await expect.poll(() => edgeProgress(viewport)).toBe(0);
+  }
+  await touch('touchStart', box.y + 100);
+  await touch('touchMove', box.y + box.height - 70);
+  await touch('touchEnd');
   await expect
-    .poll(() => page.evaluate(() => scrollFeedbackEvents.some((event) => event.edge === 'top')))
-    .toBe(true);
-  await session.send('Input.dispatchTouchEvent', {
-    type: 'touchStart',
-    touchPoints: [{ x: 160, y: box.y + box.height - 70 }],
-  });
-  await session.send('Input.dispatchTouchEvent', {
-    type: 'touchMove',
-    touchPoints: [{ x: 160, y: box.y + 100 }],
-  });
-  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    .poll(() => viewport.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeGreaterThan(0);
   await session.detach();
+});
+
+test('a page shorter than its viewport still responds from its content and its blank area', async ({
+  page,
+}) => {
+  const viewport = page.locator('.home-page .tab-viewport');
+  await viewport.evaluate((el) => {
+    el.querySelectorAll('.news-item').forEach((item, index) => {
+      if (index > 0) item.remove();
+    });
+  });
+  const box = await viewport.boundingBox();
+  expect(await viewport.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 18);
+  await page.mouse.wheel(0, -55);
+  await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(20);
+  await expect.poll(() => edgeProgress(viewport)).toBe(0);
+});
+
+test('reversing a wheel gesture before the next frame keeps the edge animation valid', async ({
+  page,
+}) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const viewport = page.locator('.home-page .tab-viewport');
+  const edges = await viewport.evaluate((el) => {
+    el.querySelectorAll('.news-item').forEach((item, index) => {
+      if (index > 0) item.remove();
+    });
+    const wheel = (deltaY) =>
+      el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY }));
+    wheel(-80);
+    const firstLayers = el
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.id === 'scroll-edge-stretch');
+    wheel(80);
+    return {
+      firstCount: firstLayers.length,
+      canceled: firstLayers.every((animation) => animation.playState === 'idle'),
+    };
+  });
+  expect(edges.firstCount).toBeGreaterThan(0);
+  expect(edges.canceled).toBe(true);
+  await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(20);
+  await expect.poll(() => edgeProgress(viewport)).toBe(0);
+  expect(errors).toEqual([]);
 });

@@ -82,6 +82,7 @@ test('deck quantities sit above collection quantities and edit directly without 
 }, info) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openDeckCard(page);
   const sheet = page.locator('#cardSheetOverlay');
   const deck = sheet.locator('.card-deck-quantity, .deck-card-count');
@@ -95,8 +96,11 @@ test('deck quantities sit above collection quantities and edit directly without 
   await expect(proxy).toBeVisible();
   const total = await collection.locator('[data-collection-count]').boundingBox();
   const toggle = await proxy.boundingBox();
+  const proxyOption = await collection.locator('.playing-proxy-option').boundingBox();
+  const binderCount = await collection.locator('[data-owned-location="binders"]').boundingBox();
   expect(toggle.x).toBeGreaterThan(total.x + total.width);
   expect(Math.abs(toggle.y + toggle.height / 2 - (total.y + total.height / 2))).toBeLessThan(1);
+  expect(binderCount.x + binderCount.width).toBeCloseTo(proxyOption.x + proxyOption.width, 0);
   await expect(collection.getByRole('button')).toHaveCount(0);
   await expect(
     sheet.locator('[data-collection-increase], [data-collection-decrease], #csCollSheet'),
@@ -292,20 +296,18 @@ test('proxy toggles preserve the card-details scroll position and update ownersh
     proxy = sheet.locator('#csProxy');
   await expect(proxy).not.toBeChecked();
   await expect(sheet.locator('[data-collection-count]')).toHaveText('1');
-  await expect(sheet.locator('[data-owned-location="notInDecks"]')).toHaveText('0');
+  await expect(sheet.locator('[data-owned-location="binders"]')).toHaveText('0');
   await page.evaluate(() => document.fonts.ready);
   await sheet.locator('#dcImg').evaluate((img) => img.decode());
   await content.evaluate((el) => { el.scrollTop = 100; });
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
+  await proxy.scrollIntoViewIfNeeded();
   const before = await content.evaluate((el) => el.scrollTop);
   expect(before).toBeGreaterThan(50);
   await proxy.check();
   await expect(proxy).toBeChecked();
   await expect(proxy).toBeFocused();
   await expect(sheet.locator('[data-collection-count]')).toHaveText('0');
-  await expect(sheet.locator('[data-owned-location="notInDecks"]')).toHaveText('0');
+  await expect(sheet.locator('[data-owned-location="binders"]')).toHaveText('0');
   expect(
     await page.evaluate(() => computeWants().some((card) => card.name === 'Archive Adept')),
   ).toBe(true);

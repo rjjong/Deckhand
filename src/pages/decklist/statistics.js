@@ -327,100 +327,6 @@ function statsTabHtml(d) {
   `;
 }
 
-function renderTopPriced(d) {
-  const box = document.getElementById('topPriceBox');
-  if (!box) return;
-  const all = deckLeaders(d).concat(d.cards);
-  const seen = new Set();
-  const rows = [];
-  const now = Date.now();
-  all.forEach((c) => {
-    if (seen.has(c.name)) return;
-    seen.add(c.name);
-    const hit = state.priceCache[c.name];
-    if (hit && now - hit.t < PRICE_TTL && typeof hit.v === 'number')
-      rows.push({ card: c, v: hit.v });
-  });
-  if (!rows.length) {
-    box.innerHTML = /* HTML */ `<div class="empty-note" style="padding:8px 0;">
-      No prices available yet.
-    </div>`;
-    return;
-  }
-  rows.sort((a, b) => b.v - a.v);
-  const top = rows.slice(0, 5);
-  box.innerHTML = top
-    .map(
-      (r) => `<div class="top-price-row" data-name="${encodeURIComponent(r.card.name)}">
-      <img src="${cardImage(r.card)}" alt="">
-      <span class="tp-name">${escapeHtml(r.card.name)}</span>
-      <span class="tp-val">${fmtEur(r.v)}</span>
-    </div>`,
-    )
-    .join('');
-  box.querySelectorAll('.top-price-row').forEach((row) => {
-    row.addEventListener('click', () => {
-      const nm = decodeURIComponent(row.dataset.name);
-      if (d.admiral && d.admiral.name === nm) {
-        openCardActionSheet(d, d.admiral, 'admiral', -1);
-        return;
-      }
-      const i = d.cards.findIndex((c) => c.name === nm);
-      if (i >= 0) openCardActionSheet(d, d.cards[i], 'main', i);
-    });
-  });
-}
-
-async function loadDeckPrice(d) {
-  const cardCount = d.cards.length + deckLeaders(d).length;
-  if (!cardCount) {
-    const badge0 = document.getElementById('deckTotalBadge');
-    if (badge0) badge0.textContent = 'Deck total: ' + fmtEur(0);
-    return;
-  }
-  const token = ++state._priceRun; // a later render supersedes this one
-  const { total, missing, counted, refreshed } = await priceDeck(d, (done, all) => {
-    if (state._priceRun !== token) return;
-    const live = document.getElementById('deckPriceVal');
-    if (live && done < all) live.textContent = `${done}/${all}…`;
-  });
-  if (state._priceRun !== token) return;
-  const live = document.getElementById('deckPriceVal');
-  const liveNote = document.getElementById('deckPriceNote');
-  if (live) live.textContent = fmtEur(total);
-  const badge = document.getElementById('deckTotalBadge');
-  if (badge) badge.textContent = 'Deck total: ' + fmtEur(total);
-  if (liveNote) {
-    liveNote.textContent = missing
-      ? `Cardmarket trend price, cheapest printing of each card. ${missing} card${missing > 1 ? 's have' : ' has'} no price listed.`
-      : trS('Cardmarket trend price, cheapest printing of each card.');
-  }
-  renderTopPriced(d);
-  prefetchBudgetData(d); // pricing is done — quietly warm the budget engine
-  if (refreshed)
-    refreshed.then(() => {
-      if (state._priceRun !== token) return; // user moved on
-      let t2 = 0,
-        m2 = 0;
-      const seen2 = new Set();
-      deckLeaders(d)
-        .concat(d.cards)
-        .forEach((c) => {
-          if (seen2.has(c.name)) return;
-          seen2.add(c.name);
-          const hit = state.priceCache[c.name];
-          const v = hit ? hit.v : null;
-          if (v === null || v === undefined) m2++;
-          else t2 += v;
-        });
-      const live = document.getElementById('deckPriceVal');
-      if (live) live.textContent = fmtEur(t2);
-      const badge = document.getElementById('deckTotalBadge');
-      if (badge) badge.textContent = 'Deck total: ' + fmtEur(t2);
-      renderTopPriced(d);
-    });
-}
-
 function applyDeckStatsFilter(d, filter) {
   state.dlSearchQ = '';
   state.dlSearchOpen = true;
@@ -433,7 +339,6 @@ function applyDeckStatsFilter(d, filter) {
 }
 
 function wireStatsTab(d) {
-  loadDeckPrice(d);
   document.querySelectorAll('.deck-card-types [data-deck-filter-type]').forEach((button) => {
     button.addEventListener('click', () =>
       applyDeckStatsFilter(d, { type: button.dataset.deckFilterType }),
@@ -537,7 +442,6 @@ function wireStatsTab(d) {
         }),
       );
   }
-  document.getElementById('budgetBtn')?.addEventListener('click', () => openBudgetOverlay(d));
   {
     const pool = deckLeaders(d)
       .concat(d.cards || [])
@@ -1172,6 +1076,13 @@ function wireDlPanel(d) {
         else csRerender();
       });
     });
+    for (const [key] of DECK_COPY_FILTERS) {
+      _csHandlers['df-' + key] = (value) => {
+        f[key] = value;
+        state.dlFilterOn = true;
+        csRerender();
+      };
+    }
     _csHandlers['dfMvOp'] = (v) => {
       if (state.dlFilter) state.dlFilter.mvOp = v;
       state.dlFilterOn = true;

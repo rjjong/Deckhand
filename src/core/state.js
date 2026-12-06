@@ -105,7 +105,6 @@ let state = {
     rarity: { common: false, uncommon: false, rare: false, mythic: false },
   },
   spAdvOpen: false,
-  _priceRun: 0,
   deckFilter: '',
   deckGroupCollapsed: {},
   exportFmt: 'plain',

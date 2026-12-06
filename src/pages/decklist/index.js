@@ -278,17 +278,18 @@ function checkDeckLegality(d) {
 const PRICE_TTL = 24 * 60 * 60 * 1000;
 
 function wireDecklistPage() {
-  // After the page settles, price the deck and warm the budget engine — all
-  // of it in the LOW-priority lane, so it can never queue ahead of anything
-  // the user taps. By the time Budget is opened, its data is usually ready.
+  // Refresh older estimates in the low-priority request lane after the page settles.
   {
     const d0 = getDeck(state.activeDeckId);
     if (d0)
       setTimeout(() => {
         priceDeck(d0, null, true)
-          .then(() => {
+          .then(async ({ refreshed }) => {
             refreshCapPrice();
-            return prefetchBudgetData(d0);
+            if (refreshed) {
+              await refreshed;
+              refreshCapPrice();
+            }
           })
           .catch(() => {});
       }, 2500);

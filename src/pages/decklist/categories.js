@@ -1,7 +1,6 @@
 // Pack desktop stacks into columns, placing short categories together.
 // Column membership changes only on resize, never during card hover.
-function wireDeckCategoryColumns() {
-  const root = document.getElementById('decklistBox');
+function wireDeckCategoryColumns(root = document.getElementById('decklistBox')) {
   if (!isDesk() || !root?.querySelector('.vg-stack')) return () => {};
   const groups = [...root.children].filter((node) => node.matches('.cat-group'));
   if (groups.length < 2) return () => {};
@@ -20,7 +19,7 @@ function wireDeckCategoryColumns() {
         group,
         index,
         // The full bottom card and heading occupy about twelve title strips.
-        weight: group.querySelector('.cat-body.collapsed')
+        weight: group.matches('details:not([open])') || group.querySelector('.cat-body.collapsed')
           ? 2
           : 12 + group.querySelectorAll('.vg-card').length,
       }))

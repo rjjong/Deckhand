@@ -56,38 +56,34 @@ function refreshDecklistBox(d) {
 }
 
 // Companions keep their maybeboard index so the regular card actions work.
-function deckOverviewCardsHtml(d, { readOnly = false, renderCard = cardTileHtml } = {}) {
+function deckOverviewCardsHtml(
+  d,
+  { readOnly = false, renderCard = cardTileHtml, matches = null } = {},
+) {
   const constructed = deckIsConstructed(d);
   const companion = deckCompanion(d);
   const slots = [];
-  const labels = [];
   const addCard = (card, index, location, label) => {
-    const overlap = readOnly && slots.length ? ' leader-overlap' : '';
+    if (matches && !matches(card)) return;
     const group = label === 'Companion' ? ' deck-companion-group' : '';
-    const caption = readOnly ? '' : `<div class="dl-leader-cat">${label}</div>`;
+    const caption = `<div class="dl-leader-cat">${label}</div>`;
     slots.push(
-      `<div class="leader-wrap${group}${overlap}" role="group" aria-label="${label}">${renderCard(card, index, location)}${caption}</div>`,
+      `<div class="leader-wrap${group}" role="group" aria-label="${label}">${renderCard(card, index, location)}${caption}</div>`,
     );
   };
   if (!constructed && d.admiral) {
     addCard(d.admiral, -1, 'admiral', 'Commander');
     if (d.partner) addCard(d.partner, -1, 'partner', 'Partner');
-    labels.push(leaderNoun(deckFormat(d), !!d.partner));
   }
   if (companion) {
     addCard(companion, d.maybeboard.indexOf(companion), 'maybe', 'Companion');
-    labels.push('Companion');
   }
   const findCommander =
     !readOnly && !constructed && !d.admiral
       ? `<div class="dl-adm-empty" id="findCommanderBtn">${deckFormat(d) === 'commander' ? '⚔' : anchorSvg(26)}<br />No ${fmtName(d)} appointed.<br />Tap to find one.</div>`
       : '';
   if (!slots.length) return findCommander;
-  const caption = readOnly
-    ? `<div class="dl-leader-cat">${escapeHtml(labels.join(' · '))}</div>`
-    : '';
-  const layout = readOnly ? 'leader-stack' : 'leader-row visual-grid';
-  return `${findCommander}<div class="${layout}">${slots.join('')}</div>${caption}`;
+  return `<div class="leader-row visual-grid">${slots.join('')}</div>`;
 }
 
 function refreshDeckOverviewCards(d) {
@@ -411,12 +407,6 @@ function dlSelApply(d, mode) {
     }
   }
   if (slots.some(({ loc }) => isCommandSlot(loc))) reconcilePartner(d);
-  if (mode === 'main' && slots.length)
-    budgetNoteAdded(
-      d,
-      slots.map(({ card }) => card),
-      'toMain',
-    );
   state._dlSel = null;
   scheduleSave(d);
   render();

@@ -352,21 +352,13 @@ function binderGroupOf(it, group) {
 
 /* Inside a binder its own view applies: sorted cards, with each group
    heading preceding its grid in reading order. */
-function colGridsHtml(items, tileFn) {
-  const f = state.colFilter;
-  const b =
-    f.binder && f.binder !== '__all__' && f.binder !== '__wants__'
-      ? (state.collection.binders || []).find((x) => x.id === f.binder)
-      : null;
-  const choice = collectionSortChoice();
-  binderSortItems(items, choice.sort, choice.sortDir);
-  if (!b) return /* HTML */ `<div class="col-grid">${items.map(tileFn).join('')}</div>`;
-  const v = binderView(b);
-  if (v.group === 'none')
-    return /* HTML */ `<div class="col-grid">${items.map(tileFn).join('')}</div>`;
+function colGridsHtml(items, { sort, sortDir, group = 'none' }, tilesHtml) {
+  binderSortItems(items, sort, sortDir);
+  if (group === 'none')
+    return /* HTML */ `<div class="col-grid">${tilesHtml(items)}</div>`;
   const groups = new Map();
   items.forEach((it) => {
-    const g = binderGroupOf(it, v.group);
+    const g = binderGroupOf(it, group);
     if (!groups.has(g[1])) groups.set(g[1], { o: g[0], k: g[1], label: g[2], list: [] });
     groups.get(g[1]).list.push(it);
   });
@@ -374,9 +366,9 @@ function colGridsHtml(items, tileFn) {
     .sort((a, c) => a.o - c.o)
     .map((g) => {
       const n = g.list.reduce((a, it) => a + (it.qty || 1), 0);
-      const collapseKey = encodeURIComponent(JSON.stringify([b.id, v.group, g.k]));
+      const collapseKey = encodeURIComponent(JSON.stringify([state.colFilter.binder, group, g.k]));
       const collapsed = !!state.colGroupCollapsed[collapseKey];
-      const gridId = 'collectionGroup-' + v.group + '-' + g.k;
+      const gridId = 'collectionGroup-' + group + '-' + g.k;
       return /* HTML */ `<h2 class="section-label col-group-label">
           <button
             type="button"
@@ -385,7 +377,7 @@ function colGridsHtml(items, tileFn) {
             aria-expanded="${!collapsed}"
             aria-controls="${escapeHtml(gridId)}"
           >
-            ${v.group === 'color' ? g.label : `<span class="col-group-name">${g.label}</span>`}
+            ${group === 'color' ? g.label : `<span class="col-group-name">${g.label}</span>`}
             <span class="cg-n">· ${n}</span>
             <svg
               class="col-group-chevron"
@@ -407,7 +399,7 @@ function colGridsHtml(items, tileFn) {
           data-colgroup="${escapeHtml(g.k)}"
           ${collapsed ? ' hidden' : ''}
         >
-          ${g.list.map(tileFn).join('')}
+          ${tilesHtml(g.list)}
         </div>`;
     })
     .join('');
@@ -424,6 +416,7 @@ function wireBinderGroups() {
       else delete state.colGroupCollapsed[key];
       button.setAttribute('aria-expanded', String(!collapsed));
       grid.hidden = collapsed;
+      updateCollectionGrids();
       requestAnimationFrame(fitColTileHeight);
     });
   });
@@ -890,7 +883,7 @@ function openBinderLongMenu(binder, x, y) {
    real tile on this screen. */
 function fitColTileHeight() {
   try {
-    const grid = document.querySelector('.col-grid:not([hidden])');
+    const grid = document.querySelector('.col-grid:not([hidden], [data-col-window])');
     if (!grid) return;
     let h = 0;
     for (const t of grid.children) {
@@ -911,7 +904,7 @@ function fitColTileHeight() {
       : 0;
     if (h > 60)
       document
-        .querySelectorAll('.col-grid')
+        .querySelectorAll('.col-grid:not([data-col-window])')
         .forEach((g) => g.style.setProperty('--col-tile-h', (h - extra).toFixed(2) + 'px'));
   } catch (e) {}
 }

@@ -400,8 +400,7 @@ ${escapeHtml(local.notes)}</textarea>
       scheduleSave(d);
       history.back();
       setTimeout(() => {
-        if (document.getElementById('deckLogBody'))
-          rerenderMatchupPanel(d);
+        if (document.getElementById('deckLogBody')) rerenderMatchupPanel(d);
         else if (state.builderTab === 'list') renderBuilderBody(d);
       }, 60);
       toast(trS('Plan saved.'));
@@ -429,11 +428,60 @@ function listTabHtml(d) {
     <div id="decklistBox">${categorizedListHtml(d)}</div>`;
 }
 
+const DECK_COPY_FILTERS = [
+  [
+    'copyType',
+    'Copy type',
+    [
+      { v: 'proxy', l: 'Proxies' },
+      { v: 'physical', l: 'Non-proxies' },
+    ],
+  ],
+  [
+    'collection',
+    'Collection',
+    [
+      { v: 'owned', l: 'In collection' },
+      { v: 'missing', l: 'Not in collection' },
+    ],
+  ],
+  [
+    'finish',
+    'Finish',
+    [
+      { v: 'foil', l: 'Foil' },
+      { v: 'nonfoil', l: 'Nonfoil' },
+    ],
+  ],
+];
+
+function deckCopyFilter(d, f) {
+  if (!f || !DECK_COPY_FILTERS.some(([key]) => f[key])) return null;
+  const owned = f.collection ? playingOwnedCounts() : null;
+  return (card) => {
+    if (f.copyType && (f.copyType === 'proxy') !== !!(d.virtual || card.proxy)) return false;
+    if (f.finish && (f.finish === 'foil') !== !!card._foilPick) return false;
+    if (owned) {
+      // Basic lands are excluded from collection tracking.
+      const inCollection = (owned.get(playingNameKey(card.name)) || 0) > 0;
+      if ((f.collection === 'owned') !== inCollection) return false;
+    }
+    return true;
+  };
+}
+
+function activeDeckCopyFilter(d) {
+  return (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
+    ? deckCopyFilter(d, state.dlFilter)
+    : null;
+}
+
 /* Live deck filter: every field empty → null (no filtering). Missing card
    fields are backfilled from the local bulk index, tags from the global
    registry plus the Scryfall memberships — all offline. */
 function _deckFilterPredicate(d, f) {
   if (!f) return null;
+  const matchesCopy = deckCopyFilter(d, f);
   const has = (v) => v != null && String(v).trim() !== '';
   if (!(
     has(f.name) ||
@@ -442,6 +490,7 @@ function _deckFilterPredicate(d, f) {
     has(f.tag) ||
     has(f.mvVal) ||
     f.curveOnly ||
+    matchesCopy ||
     (f.ci && f.ci.length)
   ))
     return null;
@@ -459,6 +508,7 @@ function _deckFilterPredicate(d, f) {
     typeQ = toks(f.type).map(wordRe),
     tagQ = low(f.tag);
   return (c) => {
+    if (matchesCopy && !matchesCopy(c)) return false;
     const e = ix && ix.byName ? ix.byName.get(low(c.name)) : null;
     if (nameQ.length && !nameQ.every((t) => low(c.name).includes(t))) return false;
     if (typeQ.length) {
@@ -581,6 +631,13 @@ ${escapeHtml(lines.join('\n'))}</textarea>
       'Deck filters',
       /* HTML */ `<div class="panel-card df-compact">
         ${advGoHtml('dfGo')}
+        ${DECK_COPY_FILTERS.map(
+          ([key, label, options]) => `
+          <div class="adv-row">
+            <label>${label}</label>
+            ${cselectHtml('df-' + key, [{ v: '', l: 'Any' }, ...options], f[key] || '', 'Any')}
+          </div>`,
+        ).join('')}
         <div class="adv-row">
           <label>${trS('Oracle text')}</label
           ><input
@@ -860,16 +917,9 @@ function categorizedListHtml(d) {
       ? _deckFilterPredicate(d, state.dlFilter)
       : null;
   const _dlLive = !!(_dlq || _fPred);
-  const _dlMain = (idxs) =>
-    !_dlLive
-      ? idxs
-      : idxs.filter((i) => {
-          const c = d.cards[i];
-          if (!c) return false;
-          if (_dlq && !c.name.toLowerCase().includes(_dlq)) return false;
-          if (_fPred && !_fPred(c)) return false;
-          return true;
-        });
+  const _dlMatches = (c) =>
+    c && (!_dlq || c.name.toLowerCase().includes(_dlq)) && (!_fPred || _fPred(c));
+  const _dlMain = (idxs) => (!_dlLive ? idxs : idxs.filter((i) => _dlMatches(d.cards[i])));
   // The empty state and floating + share the same add-card choices.
   const _emptyAdd = !d.cards.length && !_dlLive ? dlEmptyAddHtml(d) : '';
   let html = _emptyAdd;
@@ -903,7 +953,7 @@ function categorizedListHtml(d) {
       const sorted = _dlMain(sortIdxs(idxs.slice(), d.cards, 'cmc-name'));
       if (!sorted.length) return;
       const key = 'tag:' + tag;
-      const collapsed = _dlq ? false : !!state.collapsed[key];
+      const collapsed = _dlLive ? false : !!state.collapsed[key];
       html += `<div class="cat-group">
         <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${escapeHtml(key)}" data-select-cards="${sorted.map((i) => `main:${i}`).join(' ')}"><span class="t">${escapeHtml(tag)}</span><span class="cat-price">${groupPriceLabel(sorted.map((i) => d.cards[i]))}</span><span class="n">${sorted.length}</span><span class="car">▾</span></div>
         <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(sorted, d.cards), d.cards, 'main')}</div>
@@ -918,7 +968,7 @@ function categorizedListHtml(d) {
       if (!idxs.length) return;
       idxs = _dlMain(sortIdxs(idxs, d.cards, state.sortMode));
       if (!idxs.length) return;
-      const collapsed = _dlq ? false : !!state.collapsed[cat];
+      const collapsed = _dlLive ? false : !!state.collapsed[cat];
       // The Lands header counts PURE lands; modal double-faced cards filed
       // under their nonland front add a note: 36 (40 incl. 4 mdfc).
       let nLabel = String(idxs.length);
@@ -937,16 +987,15 @@ function categorizedListHtml(d) {
       </div>`;
     });
   } else if (d.cards.length) {
-    let idxs = _dlMain(
+    const idxs = _dlMain(
       sortIdxs(
         d.cards.map((_, i) => i),
         d.cards,
         state.sortMode,
       ),
     );
-    if (!idxs.length) idxs = [];
-    const collapsed = _dlq ? false : !!state.collapsed['AllCards'];
-    html += `<div class="cat-group">
+    const collapsed = _dlLive ? false : !!state.collapsed['AllCards'];
+    if (idxs.length) html += `<div class="cat-group">
       <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="AllCards" data-select-cards="${idxs.map((i) => `main:${i}`).join(' ')}"><span class="t">All Cards</span><span class="cat-price">${groupPriceLabel(idxs.map((i) => d.cards[i]))}</span><span class="n">${idxs.length}</span><span class="car">▾</span></div>
       <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(idxs, d.cards), d.cards, 'main')}</div>
     </div>`;
@@ -958,11 +1007,11 @@ function categorizedListHtml(d) {
       .map((_, i) => i)
       .filter((i) => d.maybeboard[i] !== companion)
       .sort((a, b) => d.maybeboard[a].name.localeCompare(d.maybeboard[b].name));
-    if (_dlq) mIdxs = mIdxs.filter((i) => d.maybeboard[i].name.toLowerCase().includes(_dlq));
+    if (_dlLive) mIdxs = mIdxs.filter((i) => _dlMatches(d.maybeboard[i]));
     if (mIdxs.length || (!_dlLive && state._maybeboardDeckId === d.id)) {
       if (!('Maybeboard' in state.collapsed)) state.collapsed['Maybeboard'] = true; // closed until opened
       // A sideboard is part of the deck, not a pile of maybes: it starts open.
-      const collapsed = _dlq
+      const collapsed = _dlLive
         ? false
         : deckIsConstructed(d)
           ? !!state.collapsed['Sideboard']

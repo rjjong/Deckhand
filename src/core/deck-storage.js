@@ -869,5 +869,6 @@ async function deleteDeckLocally(id) {
   try {
     await deckDbDelete(LS_PREFIX + 'deck:' + id);
   } catch (e) {}
+  forgetLibraryDeckPrice(id);
   syncTouchDeck(id, true);
 }

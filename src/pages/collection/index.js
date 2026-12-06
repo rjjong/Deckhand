@@ -71,21 +71,10 @@ function colFilteredItems() {
   const f = state.colFilter;
   const codes = new Set();
   if (f.binder === '__playing__') return computePlaying().filter((item) => colMatch(item, codes));
-  if (!f.binder && !colFilterActive())
-    return collectionUnsortedItems().filter((item) => colMatch(item, codes));
-  return state.collection.items.filter((it) => {
-    // Three scopes: the automatic All binder shows every owned card; a real
-    // binder shows its own; the front page shows only LOOSE (unfiled) cards —
-    // the filed ones live in their binders, which keeps the landing light.
-    if (f.binder === '__all__') {
-      /* everything owned */
-    } else if (f.binder) {
-      if (it.binder !== f.binder) return false;
-    } else {
-      if (it.binder && !colFilterActive()) return false;
-    } // searching the front page = searching everything
-    return colMatch(it, codes);
-  });
+  if (!f.binder && !colFilterActive()) return collectionUnsortedItems();
+  return state.collection.items.filter(
+    (it) => (!f.binder || f.binder === '__all__' || it.binder === f.binder) && colMatch(it, codes),
+  );
 }
 
 function collectionSelectedRows() {
@@ -95,8 +84,11 @@ function collectionSelectedRows() {
     .map((row) => ({ item: row._collectionItem || row, qty: Number(row.qty ?? 1) || 0 }));
 }
 
-function collectionSelectedQuantity() {
-  return collectionSelectedRows().reduce((sum, row) => sum + row.qty, 0);
+function collectionSelectedQuantity(view = collectionGridView) {
+  return view.items.reduce(
+    (sum, item) => sum + (state.colSel?.has(view.itemIndex(item)) ? Number(item.qty ?? 1) || 0 : 0),
+    0,
+  );
 }
 
 function colFilterActive() {
@@ -326,9 +318,19 @@ function collectionPageHtml() {
   const sortChoice = collectionSortChoice();
   const _idxOf = new Map(state.collection.items.map((x, i) => [x, i]));
   const itemIndex = (item) => _idxOf.get(item._collectionItem || item);
-  const valueItems = !f.binder && !colFilterActive() ? collectionTrackedItems() : items;
+  collectionGridView = { grids: [], items, itemIndex };
+  const showBinder = (!f.binder && colFilterActive()) || f.binder === '__all__';
+  const binders = showBinder
+    ? new Map(state.collection.binders.map((binder) => [binder.id, binder.name]))
+    : null;
+  const binderIcon = showBinder ? inlIco('binder', 13) : '';
+  const valueItems = !f.binder && !colFilterActive() ? state.collection.items : items;
   const totalEur = collectionTotalValue(valueItems);
-  recordCollectionTotal(collectionTotalValue(state.collection.items));
+  recordCollectionTotal(
+    valueItems === state.collection.items || (f.binder === '__all__' && !colFilterActive())
+      ? totalEur
+      : collectionTotalValue(state.collection.items),
+  );
   if (!colFilterActive())
     notePrice(
       collectionValueKey(),
@@ -376,27 +378,32 @@ function collectionPageHtml() {
     ${f.binder ? `<button type="button" class="deck-fab" id="binderFab" aria-haspopup="dialog" title="${trS('Add cards to collection…')}">${ICONS.plus}</button>` : ''}
     ${
       items.length
-        ? colGridsHtml(items, (it) =>
-            wantsMode
-              ? `
+        ? colGridsHtml(items, sortChoice, (rows) =>
+            collectionGridTiles(
+              rows,
+              (it) =>
+                wantsMode
+                  ? `
       <div class="sr-tile col-tile want-tile${state.wantSel?.has(playingNameKey(it.name)) ? ' csel' : ''}" data-wn="${escapeHtml(it.name)}" tabindex="0" role="group" aria-label="${escapeHtml(it.name)}${state.wantSel?.has(playingNameKey(it.name)) ? ', selected' : ''}">
-        <div class="want-img"><img loading="lazy" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${pwPillHtml(it.name)}<button type="button" class="want-have" data-wanthave="${escapeHtml(it.name)}" title="${'I got it'}" aria-label="${'I got it'}">\uFF0B</button></div>
+        <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${pwPillHtml(it.name)}<button type="button" class="want-have" data-wanthave="${escapeHtml(it.name)}" title="${'I got it'}" aria-label="${'I got it'}">\uFF0B</button></div>
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           <div class="l2 want-in">${it.eur != null ? `<span class="wi-eur">€${it.eur.toFixed(2)}</span>` : ''}${wantInLabel(it)}</div>
         </div>
         ${state.wantSel?.has(playingNameKey(it.name)) ? '<span class="csel-mark">✓</span>' : ''}
       </div>`
-              : `
+                  : `
       <button class="sr-tile col-tile ${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? 'csel' : ''}" ${playingMode ? 'data-playing-ci' : 'data-ci'}="${itemIndex(it)}">
-        <img loading="lazy" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? '<i class="foil-star col-foil" title="Foil">✨</i>' : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}${collectionMarkHtml(it, _colLegalCodes)}
+        <img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? '<i class="foil-star col-foil" title="Foil">✨</i>' : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}${collectionMarkHtml(it, _colLegalCodes)}
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           ${playingMode ? `<div class="l2 playing-decks">In ${escapeHtml(it.decks.join(', '))}</div>` : ''}
-          ${(!f.binder && colFilterActive()) || f.binder === '__all__' ? `<div class="l2 col-bnd">${inlIco('binder', 13)}${escapeHtml(it.binder ? binderName(it.binder) || trS('Binder') : trS('No binder'))}</div>` : ''}
+          ${showBinder ? `<div class="l2 col-bnd">${binderIcon}${escapeHtml(it.binder ? binders.get(it.binder) || trS('Binder') : trS('No binder'))}</div>` : ''}
           <div class="l2" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((it.set || '').toUpperCase())}${it.cn ? ' #' + escapeHtml(it.cn) : ''} · ${escapeHtml(it.cond)}</span>${it.eur != null ? `<span style="color:var(--ink-text);font-family:'JetBrains Mono',monospace;flex:none;">€${(it.eur * it.qty).toFixed(2)}</span>` : ''}</div>
         </div>
       </button>`,
+              !wantsMode,
+            ),
           )
         : `<div class="empty-note" style="margin-top:20px;">${playingMode ? (colFilterActive() ? 'Nothing matches these filters.' : 'Owned cards used in your decks appear here. Proxies appear in Wants.') : wantsMode ? 'Nothing on the Wants list — every card in your decks is in your collection.' : !f.binder && !colFilterActive() ? 'Cards without a binder appear here.' : collectionTrackedItems().length ? 'Nothing matches these filters.' : 'Your collection is empty. Search above, or use "Add to collection" on any card in the app.'}</div>`
     }
@@ -418,6 +425,8 @@ function artCropFrom(img) {
 }
 
 function wireCollectionPage() {
+  const page = document.querySelector('.collection-page');
+  wireCollectionGrids(page);
   wireLibraryTileImages();
   document.getElementById('colSortBtn')?.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -615,16 +624,6 @@ function wireCollectionPage() {
     });
   });
   wireWantsSelection();
-  document.querySelectorAll('[data-playing-ci]').forEach((tile) => {
-    tile.addEventListener('click', () =>
-      openCollectionCard(
-        Number(tile.dataset.playingCi),
-        Array.from(document.querySelectorAll('[data-playing-ci]')).map((item) =>
-          Number(item.dataset.playingCi),
-        ),
-      ),
-    );
-  });
   // The top box searches WHAT YOU OWN — the whole collection, or just the
   // open binder (the filter chain already scopes by binder). Instant while
   // typing; adding cards moved to the ＋ button.
@@ -663,7 +662,8 @@ function wireCollectionPage() {
   // selection visibly lag behind the finger.
   // The selection counts CARDS (quantities summed), matching the header's
   // "N cards" — a ×2 stack selected counts as 2, not 1.
-  const colSelQty = collectionSelectedQuantity;
+  const view = collectionGridView;
+  const colSelQty = () => collectionSelectedQuantity(view);
   const wireColSelFab = (fab) => {
     fab.addEventListener('click', (e) => {
       const anchor = e.currentTarget;
@@ -707,47 +707,50 @@ function wireCollectionPage() {
     }
     updateColSelFab();
   };
-  document.querySelectorAll('.col-tile').forEach((tile) => {
-    if (tile.dataset.ci == null) return;
-    const ci = +tile.dataset.ci;
-    let lpT = null,
-      lpFired = false;
-    const arm = () => {
-      lpFired = false;
-      clearTimeout(lpT);
-      lpT = setTimeout(() => {
-        lpFired = true;
-        try {
-          navigator.vibrate && navigator.vibrate(8);
-        } catch (e) {}
-        colToggleSel(ci, tile);
-      }, 480);
-    };
-    const disarm = () => clearTimeout(lpT);
-    tile.addEventListener('pointerdown', arm);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
-      tile.addEventListener(ev, disarm),
+  let longPress;
+  let pressedTile;
+  let selectedByHold;
+  const stopPress = () => clearTimeout(longPress);
+  page.addEventListener('pointerdown', (event) => {
+    stopPress();
+    selectedByHold = null;
+    pressedTile = event.target.closest('[data-ci]');
+    if (!pressedTile || event.button !== 0) return;
+    const tile = pressedTile;
+    longPress = setTimeout(() => {
+      if (!tile.isConnected) return;
+      selectedByHold = tile;
+      try {
+        navigator.vibrate?.(8);
+      } catch (e) {}
+      colToggleSel(Number(tile.dataset.ci), tile);
+    }, 480);
+  });
+  page.addEventListener('pointerout', (event) => {
+    if (pressedTile?.contains(event.target) && !pressedTile.contains(event.relatedTarget))
+      stopPress();
+  });
+  page.addEventListener('pointerup', stopPress);
+  page.addEventListener('pointercancel', stopPress);
+  page.addEventListener('contextmenu', (event) => {
+    if (event.target.closest('[data-ci]')) event.preventDefault();
+  });
+  page.addEventListener('click', (event) => {
+    const tile = event.target.closest('[data-ci], [data-playing-ci]');
+    if (!tile) return;
+    if (selectedByHold === tile) {
+      selectedByHold = null;
+      event.preventDefault();
+      return;
+    }
+    if (tile.dataset.ci != null && state.colSel?.size) {
+      colToggleSel(Number(tile.dataset.ci), tile);
+      return;
+    }
+    openCollectionCard(
+      Number(tile.dataset.ci ?? tile.dataset.playingCi),
+      collectionGridIndices({ visible: true }),
     );
-    tile.addEventListener('contextmenu', (e) => e.preventDefault());
-    tile.addEventListener('click', (e) => {
-      if (lpFired) {
-        lpFired = false;
-        e.preventDefault();
-        return;
-      }
-      if (state.colSel && state.colSel.size) {
-        colToggleSel(ci, tile);
-        return;
-      }
-      // Hand over the grid's rendered order so the card page's chevrons and
-      // swipe gestures sail through it copy by copy.
-      openCollectionCard(
-        ci,
-        Array.from(document.querySelectorAll('.col-tile[data-ci]'))
-          .filter((t) => !t.closest('.col-group[hidden]'))
-          .map((t) => +t.dataset.ci),
-      );
-    });
   });
   const sf = document.getElementById('colSelFab');
   if (sf) wireColSelFab(sf);
@@ -758,9 +761,7 @@ function wireCollectionPage() {
         {
           label: `<span class="ib">${ICONS.selectAll}</span>` + trS('Select all'),
           fn: () => {
-            state.colSel = new Set(
-              Array.from(document.querySelectorAll('.col-tile[data-ci]')).map((t) => +t.dataset.ci),
-            );
+            state.colSel = new Set(collectionGridIndices());
             const y = pageScroller().scrollTop;
             render();
             pageScroller().scrollTo(0, y);

@@ -936,12 +936,32 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
 
 test('deck filters and Deck Actions share desktop side-panel bounds', async ({ page }, info) => {
   await enterDeck(page);
+  await page.locator('#homeBtn').click();
+  const menuContent = page.locator(info.project.name === 'desktop'
+    ? '#menu-panel main'
+    : '.app .menu-page .page-content');
+  await expect(menuContent).toBeVisible();
+  const sideMargins = (element) => {
+    const style = getComputedStyle(element);
+    return [style.paddingLeft, style.paddingRight];
+  };
+  const menuMargins = await menuContent.evaluate(sideMargins);
+  if (info.project.name === 'desktop') {
+    await page.locator('#menu-panel [data-tool-back]').click();
+    await expect(menuContent).toHaveCount(0);
+  } else {
+    await page.locator('.app-navigation').getByRole('button', { name: 'Decks', exact: true }).click();
+    await expect(menuContent).toHaveCount(0);
+    await enterDeck(page);
+  }
   await page.locator('#dockFilterChev').click();
   await expectDesktopTool(page, page.locator('#dlPanelBox'), info);
   await page.locator('.dl-panel-x').click();
   await expect(page.locator('#dlPanelBox')).not.toHaveClass(/dl-cover/);
   await page.locator('#menuBtn').click();
   await expectDesktopTool(page, page.locator('#menuPop'), info);
+  const actions = page.locator('#menuPop .deck-actions-body > main');
+  expect(await actions.evaluate(sideMargins)).toEqual(menuMargins);
   await page.locator('#deckActionsClose').click();
   await expect(page.locator('#menuPop')).toHaveCount(0);
   expect(await page.evaluate(() => state.activeDeckId)).toBe('panel-deck');

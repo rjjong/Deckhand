@@ -73,16 +73,24 @@ html #tradeHistoryOverlay .app-titlebar {
   flex: none;
 }
 
-html #tradeHistoryOverlay .trade-history-body {
+html #tradeHistoryOverlay .trade-history-content {
+  position: relative;
   display: flex;
-  flex-direction: column;
   flex: 1;
   order: 1 !important;
-  gap: 16px;
   width: 100%;
   max-width: 900px;
   min-height: 0;
   margin: 0 auto;
+}
+
+html #tradeHistoryOverlay .trade-history-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
   padding: 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -97,12 +105,13 @@ html #tradeHistoryOverlay .app-navigation {
 }
 
 .trade-history-entry {
+  --trade-history-surface: color-mix(in srgb, var(--main-text) 4%, var(--ink));
   flex: none;
   margin: 0;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--main-text) 20%, transparent);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+  background: var(--trade-history-surface);
   color: var(--main-text);
 }
 
@@ -114,6 +123,8 @@ html .trade-history-entry > summary {
   background: none;
   list-style: none;
   cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .trade-history-entry > summary::-webkit-details-marker {
@@ -125,7 +136,37 @@ html .trade-history-entry > summary {
   overflow-wrap: anywhere;
 }
 
-html #tradeHistoryOverlay :is(.hub-copy > strong, .hub-arrow) {
+.trade-history-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.trade-history-rename {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-block: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--main-text);
+  cursor: pointer;
+}
+
+.trade-history-rename svg {
+  width: 16px;
+  height: 16px;
+}
+
+.trade-history-rename:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--main-text) 8%, transparent);
+}
+
+html #tradeHistoryOverlay :is(.trade-history-name strong, .hub-arrow) {
   color: var(--main-text);
   -webkit-text-fill-color: currentColor;
 }
@@ -143,6 +184,8 @@ html #tradeHistoryOverlay :is(.hub-copy > strong, .hub-arrow) {
 .trade-history-details {
   padding: 16px;
   border-top: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-radius: 0 0 15px 15px;
+  background: color-mix(in srgb, var(--trade-history-surface), black 14%);
 }
 
 .trade-history-details section + section {
@@ -194,8 +237,58 @@ html .trade-history-details h2 {
   white-space: nowrap;
 }
 
+.trade-history-entry.selected {
+  border-color: var(--scheme-accent);
+}
+
+.trade-history-selected-mark,
+.trade-history-entry.selected .hub-arrow {
+  display: none;
+}
+
+.trade-history-entry.selected .trade-history-selected-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #111;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+html #tradeHistoryOverlay.trade-history-selecting .trade-history-body {
+  padding-bottom: 78px;
+}
+
+html #tradeHistoryRemove {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  padding: 0;
+  background: #b42332;
+  color: #fff;
+}
+
+#tradeHistoryRemove:not([hidden]) {
+  display: grid;
+  place-items: center;
+}
+
+.trade-history-selection-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .trade-history-difference {
-  margin: 18px 0 0;
+  margin: 12px 0 0;
   color: var(--main-text);
   font-size: 13px;
   text-align: right;

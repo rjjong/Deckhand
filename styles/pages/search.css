@@ -162,7 +162,6 @@
   gap: 6px;
   min-width: 0;
   background: var(--ink-2);
-  border: 2px solid var(--line);
   border-radius: 10px;
   padding: 9px;
 }
@@ -428,9 +427,8 @@
 
 .sp-jump {
   display: flex;
-  flex-wrap: wrap-reverse;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 2px 0 8px;
 }
 
 /* Spoilers page only: bigger card art with the tiles touching, reclaiming the
@@ -468,7 +466,7 @@
   background: var(--hl);
 }
 
-.sp-jump-btn.active {
+.sp-jump-btn[aria-pressed='true'] {
   border-color: var(--scheme-accent);
   background: var(--hl);
 }
@@ -873,7 +871,6 @@
 
 .sr-tile {
   background: var(--ink-2);
-  border: 2px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
   display: flex;
@@ -1527,51 +1524,6 @@ html[data-main='W'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn svg {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.budget-trio {
-  margin: 16px 0 22px;
-  padding-bottom: 16px;
-  border-bottom: 2px solid var(--line);
-}
-
-.budget-trio:last-child {
-  border-bottom: none;
-}
-
-.budget-star {
-  text-align: center;
-  margin-bottom: 10px;
-}
-
-.budget-star img {
-  width: min(56%, 200px);
-  border-radius: 10px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-  aspect-ratio: 63/88;
-  background: #0006;
-}
-
-.budget-star .bs-nm {
-  font-size: 14.5px;
-  font-weight: 700;
-  margin-top: 8px;
-}
-
-.budget-star .bs-pr {
-  font-size: 13px;
-  color: var(--ink-text);
-  font-family: 'JetBrains Mono', monospace;
-  margin-top: 2px;
-}
-
-.budget-star .tag-focus-row {
-  margin: 8px auto 0;
-}
-
-.budget-subs {
-  margin-top: 6px;
 }
 
 .tile-info {

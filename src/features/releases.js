@@ -5,8 +5,8 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Share decks using a QR code or short link, without a name prompt',
-    'An optional account username appears on new shared decks',
+    'Collection remembers the sort order in each binder and folder.',
+    'Hold a saved trade to select it for removal, or tap the pencil next to the trader name to rename it.',
   ],
 };
 
@@ -17,6 +17,95 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.3.11',
+    d: '2026-12-06',
+    en: ['Inspiration, Similar Cards, and Search use the same thin card borders as Collection.'],
+  },
+  {
+    v: '2.3.10',
+    d: '2026-12-06',
+    en: [
+      'Card details show In binders beneath Make as proxy',
+      'Card artwork no longer carries an ownership checkmark',
+      'New-set icons are in Spoilers’ advanced filters',
+    ],
+  },
+  {
+    v: '2.3.9',
+    d: '2026-12-06',
+    en: ['Deck totals are display-only. Deck Prices and Budget Alternatives are removed.'],
+  },
+  {
+    v: '2.3.8',
+    d: '2026-12-06',
+    en: [
+      'Decks show saved price totals while fresh prices load in the background',
+      'The card details border highlight fades into the sides',
+      'Pulling to refresh the random card keeps the search keyboard closed',
+      'Hold a saved trade to rename the trader or delete the entry',
+    ],
+  },
+  {
+    v: '2.3.7',
+    d: '2026-11-27',
+    en: [
+      'Deck category frames stretch with their headings and cards at the scroll edge',
+      'Collection cards use the same border color as deck cards',
+    ],
+  },
+  {
+    v: '2.3.6',
+    d: '2026-11-27',
+    en: [
+      'Cards and category headings keep their spacing when the page stretches at a scroll edge',
+      'Collection cards have thinner borders',
+    ],
+  },
+  {
+    v: '2.3.5',
+    d: '2026-11-27',
+    en: ['Scroll edges respond to continued touch and wheel input while the viewport stays fixed'],
+  },
+  {
+    v: '2.3.4',
+    d: '2026-11-27',
+    en: [
+      'Large collections render only the rows near the screen for smoother scrolling',
+      'Import opens with less rendering work, and card details navigate large collections faster',
+    ],
+  },
+  {
+    v: '2.3.3',
+    d: '2026-11-27',
+    en: [
+      'Scroll edges stay stretched while you keep scrolling, then ease back when you release',
+      'Shared decks can be sorted and downloaded as printable proxy PDFs',
+      'Deck filters now include proxies, collection ownership, and foil finish',
+      'Deck Actions matches the main menu’s side margins',
+    ],
+  },
+  {
+    v: '2.3.2',
+    d: '2026-11-27',
+    en: ['Pages stretch slightly and spring back at the top and bottom of scrolling'],
+  },
+  {
+    v: '2.3.1',
+    d: '2026-11-27',
+    en: [
+      'Shared decklists use the deck editor’s Cards and Commander sections, categories, and display picker',
+      'The shared deck title shows its format and username, with save and collection actions in a floating menu',
+    ],
+  },
+  {
+    v: '2.3.0',
+    d: '2026-11-27',
+    en: [
+      'Share decks using a QR code or short link, without a name prompt',
+      'An optional account username appears on new shared decks',
+    ],
+  },
   {
     v: '2.2.32',
     d: '2026-11-27',

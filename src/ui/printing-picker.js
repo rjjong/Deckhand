@@ -249,7 +249,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
     // Foil handling: a printing that exists in foil offers it as its own
     // pick with Cardmarket's FOIL trend price; a foil-ONLY printing simply
     // IS the foil. Choosing foil overrides the card's price fields so every
-    // price reader downstream (deck totals, tiles, budget) shows the foil
+    // price reader downstream (deck totals, tiles) shows the foil
     // trend without knowing anything about finishes.
     const asFoil = (p) =>
       Object.assign({}, p, {
@@ -271,10 +271,6 @@ async function openPrintingGrid(card, onPick, gOpts) {
           if (owned.length && i === 0) shelf = '<h2 class="pp-section">In your collection</h2>';
           else if (owned.length && i === owned.length)
             shelf = '<h2 class="pp-section">All printings</h2>';
-          const ownMark =
-            owned.length && i < owned.length
-              ? '<span class="pp-own" title="In your collection">✓</span>'
-              : '';
           return (
             shelf +
             (() => {
@@ -284,7 +280,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
               const eur = foilOnly ? foilEur || printEur(p) : printEur(p);
               return `<div class="pp-wrap">
         <button type="button" class="sr-tile ta-tile" data-i="${i}" data-foilonly="${foilOnly ? 1 : ''}" aria-label="${escapeHtml('Choose ' + (foilOnly ? 'foil ' : '') + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">
-          <span class="pp-imghold"><img class="${wbClass(p)}" src="${cardImageMedRaw(p)}" alt="${escapeHtml(p.name)}" loading="lazy">${ownMark}</span>
+          <span class="pp-imghold"><img class="${wbClass(p)}" src="${cardImageMedRaw(p)}" alt="${escapeHtml(p.name)}" loading="lazy"></span>
           <div class="st-body">
             <div class="tp-set">${setIcoHtml(p.set, p.rarity)} ${escapeHtml(p.set_name || p.set)}</div>
             <div class="tp-sub">#${p.collector_number || ''}${p.rarity ? ' · ' + p.rarity : ''}${(() => {

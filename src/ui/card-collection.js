@@ -82,15 +82,11 @@ function jumpToPlayingBinderCard(item) {
   clearCollectionFilters(false);
   if (item.binder) openBinderIn(item.binder);
   else switchPage('collection');
-  const findTile = () =>
-    state.screen === 'collection' &&
-    document.querySelector(`.app > main [data-ci="${state.collection.items.indexOf(item)}"]`);
-  if (!item.binder && !findTile()) openBinderIn('__all__');
-  const tile = findTile();
-  const group = tile?.closest('.col-group[hidden]');
-  if (group)
-    document.querySelector(`.col-group-toggle[aria-controls="${CSS.escape(group.id)}"]`)?.click();
-  focusPlayingLocationCard(findTile);
+  const index = state.collection.items.indexOf(item);
+  if (!item.binder && !collectionGridLocation(index)) openBinderIn('__all__');
+  focusPlayingLocationCard(() =>
+    state.screen === 'collection' ? revealCollectionGridCard(index) : null,
+  );
 }
 
 function refreshCardCollectionQuantities() {
@@ -126,10 +122,10 @@ function deckCollectionBreakdownHtml(card, { compact = false, proxy = '' } = {})
       ${proxy}
     </div>
     <dl>
-      ${compact ? '' : `<div><dt>In binders</dt><dd data-owned-location="binders">0</dd></div>
-      <div><dt>In this deck</dt><dd data-owned-location="currentDeck">0</dd></div>`}
+      ${compact ? '' : '<div><dt>In this deck</dt><dd data-owned-location="currentDeck">0</dd></div>'}
       <div><dt>In other decks</dt><dd data-owned-location="otherDecks">0</dd></div>
-      ${compact ? '<div><dt>Not in decks</dt><dd data-owned-location="notInDecks">0</dd></div>' : '<div><dt>Unfiled</dt><dd data-owned-location="unfiled">0</dd></div>'}
+      ${compact ? '' : '<div><dt>Unfiled</dt><dd data-owned-location="unfiled">0</dd></div>'}
+      <div><dt>In binders</dt><dd data-owned-location="binders">0</dd></div>
     </dl>
   </section>`;
 }
@@ -139,7 +135,6 @@ function refreshDeckCollectionBreakdown(sheet) {
   if (!breakdown) return;
   const { card, deck } = sheet._cardPanelContext;
   const counts = playingCardBreakdown(card, deck);
-  counts.notInDecks = counts.binders + counts.unfiled;
   breakdown.querySelector('[data-collection-count]').textContent = String(counts.total);
   for (const value of breakdown.querySelectorAll('[data-owned-location]'))
     value.textContent = String(counts[value.dataset.ownedLocation]);

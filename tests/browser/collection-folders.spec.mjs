@@ -83,6 +83,7 @@ test('Collection headings lead their folders and Unsorted shows only unfiled car
     expect(label.y + label.height).toBeLessThanOrEqual(grid.y);
   }
   await expect(page.locator('.collection-page .col-tile .l1')).toHaveText(['Loose Adept']);
+  await expect(page.locator('.collection-page .col-tile')).toHaveCSS('border-top-width', '1px');
   await expect(page.locator('[data-binderopen="blue"]')).toContainText('Blue binder');
   await expect(page.locator('[data-binderopen="__all__"]')).toContainText('4 cards');
   await mkdir('var/previews', { recursive: true });
@@ -171,7 +172,7 @@ test('Unsorted shows spare copies and removing them leaves Playing copies intact
 
 test('Collection header actions follow the folder and Trade is available from Menu', async ({
   page,
-}) => {
+}, info) => {
   await expect(page.locator('.app-header #tradeBtn')).toBeVisible();
   await page.locator('[data-binderopen="__all__"]').click();
   await expect(page.locator('#tradeBtn, #binderSettingsBtn')).toHaveCount(0);
@@ -194,7 +195,9 @@ test('Collection header actions follow the folder and Trade is available from Me
   await expect(page.locator('#tradeBtn, #collectionStatsBtn, #binderSettingsBtn')).toHaveCount(0);
   await page.locator('#homeBtn').click();
   await page.locator('#tradeRow').click();
-  await expect(page.locator('#brandTitle')).toHaveText('TRADE');
+  if (info.project.name === 'desktop')
+    await expect(page.locator('#desktopTradePanel .ov-title')).toHaveText('Trade');
+  else await expect(page.locator('#brandTitle')).toHaveText('TRADE');
 });
 
 test('Scan cards from a binder adds selected scans and reviewed cards to that binder', async ({
@@ -421,8 +424,17 @@ test('tapping collection stats paints loading frames without reprocessing the un
     }));
     openBinderIn('__all__');
   });
-  await expect(page.locator('.collection-page .col-tile')).toHaveCount(1000);
-  await page.evaluate(() => {
+  await expect(page.locator('.collection-page .col-tile').first()).toBeVisible();
+  expect(await page.evaluate(() => collectionGridIndices().length)).toBe(1000);
+  await page.evaluate(async () => {
+    const nextFrames = () => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    // Let the folder's navigation reset finish before setting the test scroll.
+    await nextFrames();
+    const scroller = document.querySelector('.collection-page .page-content');
+    scroller.scrollTop = 500;
+    await nextFrames();
     window.collectionPaintFrames = [];
     window.backgroundEnhancements = 0;
     window.suspendedTitleReads = 0;
@@ -440,8 +452,6 @@ test('tapping collection stats paints loading frames without reprocessing the un
       },
     });
     window.savedCollectionTile = document.querySelector('.collection-page .col-tile');
-    const scroller = document.querySelector('.collection-page .page-content');
-    scroller.scrollTop = 500;
     window.savedCollectionScroll = scroller.scrollTop;
     document.querySelector('#colSearchQ').value = 'Keep this input';
     for (const name of ['hardenInputs', 'enhanceSelects', 'enhanceSearchFields']) {
@@ -683,6 +693,46 @@ test('binder groups collapse independently and expand with touch or keyboard in 
   expect(errors).toEqual([]);
 });
 
+test('collection folders and binders remember independent sort orders after reload', async ({ page }) => {
+  await page.evaluate(() => {
+    const [loose, filed] = state.collection.items;
+    state.collection.items.push(
+      { ...loose, name: 'Zany Spell', eur: 0.5, cn: '4' },
+      { ...filed, name: 'Alpha Mage', eur: 1, cn: '5' },
+    );
+    saveCollection();
+  });
+  const views = [
+    [null, 'Name Z → A', ['Zany Spell', 'Loose Adept']],
+    ['__all__', 'Price: high → low', ['Filed Mage', 'Rare Sage', 'Loose Adept', 'Alpha Mage', 'Zany Spell']],
+    ['__playing__', 'Price: low → high'],
+    ['__wants__', 'Mana value: high → low'],
+    ['blue', 'Name Z → A', ['Filed Mage', 'Alpha Mage']],
+    ['rare', 'Name A → Z', ['Rare Sage']],
+  ];
+  const open = async (id) => {
+    await page.locator('.app-navigation').getByRole('button', { name: 'Collection', exact: true }).click();
+    if (id) await page.locator(`[data-binderopen="${id}"]`).click();
+  };
+  const sortOption = async (name) => {
+    await page.getByRole('button', { name: 'Sort collection' }).click();
+    return page.locator('#tileMenuPop').getByRole('button', { name });
+  };
+  for (const [id, label] of views) {
+    await open(id);
+    await (await sortOption(label)).click();
+  }
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  for (const [id, label, cards] of views) {
+    await open(id);
+    if (cards) await expect(page.locator('.col-grid .l1')).toHaveText(cards);
+    await expect(await sortOption(label)).toContainText('✓');
+    await page.locator('#colSearchQ').click();
+    await expect(page.locator('#tileMenuPop')).toHaveCount(0);
+  }
+});
+
 test('collapsed groups survive filtering and sorting and stay separate per binder and grouping mode', async ({
   page,
 }, info) => {
@@ -881,4 +931,155 @@ test('binder color groups cover every exact combination, normalize color order a
     .scrollIntoViewIfNeeded();
   await page.screenshot({ path: `var/previews/binder-color-groups-${info.project.name}.png` });
   expect(errors).toEqual([]);
+});
+
+test('a binder keeps headings and card rows separated while stretching at both edges', async ({ page }) => {
+  await page.evaluate(() => {
+    const binder = state.collection.binders[0];
+    binder.view = { group: 'type', sort: 'name' };
+    const template = state.collection.items[0];
+    state.collection.items = [
+      ...Array(6).fill('Creature'),
+      ...Array(18).fill('Artifact'),
+      ...Array(3).fill('Land'),
+    ].map((type, index) => ({
+      ...template,
+      name: 'Stretch fixture ' + String(index).padStart(2, '0'),
+      type_line: type,
+      cn: String(index + 1),
+      binder: binder.id,
+    }));
+    openBinderIn(binder.id);
+  });
+  const viewport = page.locator('.collection-page .tab-viewport');
+  // Close gaps between group headings and grids so any independent movement
+  // between a heading and its first row is easy to detect.
+  await page.addStyleTag({ content: '.collection-page .col-group-label { margin-block: 0; }' });
+  await viewport.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  ));
+  const bounds = await viewport.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  for (const direction of [-1, 1]) {
+    const restingHeight = await viewport.evaluate((el, direction) => {
+      el.scrollTop = direction < 0 ? 0 : el.scrollHeight;
+      const { top, bottom } = el.getBoundingClientRect();
+      window.binderStretchRects = [...el.querySelectorAll('.col-group-label, .col-tile')].flatMap((item) => {
+        const rect = item.getBoundingClientRect();
+        return rect.bottom > top && rect.top < bottom ? [{ item, rect }] : [];
+      });
+      return el.scrollHeight;
+    }, direction);
+    await page.mouse.wheel(0, 160 * direction);
+    await expect.poll(() => viewport.evaluate((el) =>
+      el.getAnimations({ subtree: true }).some((animation) =>
+        animation.id === 'scroll-edge-stretch' && animation.currentTime > 45,
+      ),
+    )).toBe(true);
+    const pairs = await page.evaluate(() => {
+      const nodes = window.binderStretchRects;
+      return nodes.flatMap(({ item, rect }) => nodes.flatMap(({ item: next, rect: lower }) => {
+        if (lower.top < rect.bottom || rect.right <= lower.left || lower.right <= rect.left) return [];
+        return [{
+          before: lower.top - rect.bottom,
+          during: next.getBoundingClientRect().top - item.getBoundingClientRect().bottom,
+          headingToCard: item.matches('.col-group-label') && next.matches('.col-tile'),
+        }];
+      })).filter(({ before }) => before < 30);
+    });
+    expect(pairs.some(({ headingToCard }) => headingToCard)).toBe(true);
+    expect(pairs.filter(({ before, during }) => during < before * 0.95 - 0.15), String(direction)).toEqual([]);
+    expect(await viewport.evaluate((el) => el.scrollHeight)).toBe(restingHeight);
+    await expect.poll(() => viewport.evaluate((el) =>
+      el.getAnimations({ subtree: true }).some((animation) => animation.id === 'scroll-edge-stretch'),
+    )).toBe(false);
+  }
+});
+
+
+test('large collections only mount nearby tiles and open Import in place', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem(LS_PREFIX + 'colRepriceAt:printing-finish-v2', String(Date.now()));
+    const template = state.collection.items[0];
+    state.collection.items = Array.from({ length: 2800 }, (_, index) => ({
+      ...template,
+      name: 'Fixture card ' + String(index).padStart(4, '0'),
+      cn: String(index + 1),
+      legal_cmd: 'legal',
+    }));
+    openBinderIn('__all__');
+  });
+  const viewport = page.locator('.collection-page .tab-viewport');
+  const tiles = viewport.locator('.col-tile');
+  await expect(tiles.first()).toContainText('Fixture card 0000');
+  expect(await tiles.count()).toBeLessThan(70);
+  const height = await viewport.evaluate((element) => element.scrollHeight);
+  expect(height).toBeGreaterThan(100000);
+
+  await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight / 2; });
+  await expect.poll(async () => tiles.first().innerText()).not.toContain('Fixture card 0000');
+  expect(await viewport.evaluate((element) => element.scrollHeight)).toBe(height);
+
+  await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  const last = viewport.getByRole('button', { name: /Fixture card 2799/ });
+  await expect(last).toBeInViewport();
+  expect(await tiles.count()).toBeLessThan(70);
+  await last.click();
+  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+  await expect(page.locator('#cardSheetOverlay')).toContainText('Fixture card 2799');
+  await page.locator('#cardSheetOverlay').getByRole('button', { name: 'Previous card' }).click();
+  await expect(page.locator('#cardSheetOverlay')).toContainText('Fixture card 2798');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+
+  const bounds = await viewport.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.wheel(0, 100);
+  const activeStretch = () => viewport.evaluate((element) => element
+    .getAnimations({ subtree: true })
+    .some((animation) => animation.id === 'scroll-edge-stretch' && animation.currentTime > 20));
+  await expect.poll(activeStretch).toBe(true);
+  expect(await viewport.boundingBox()).toEqual(bounds);
+  expect(await viewport.evaluate((element) => element.scrollHeight)).toBe(height);
+  await expect(last).toBeInViewport();
+  await expect.poll(activeStretch).toBe(false);
+
+  const scrollTop = await viewport.evaluate((element) => element.scrollTop);
+  const tile = await last.elementHandle();
+  await page.locator('#binderFab').click();
+  await page.locator('#bfImport').click();
+  const dialog = page.getByRole('dialog', { name: 'Collection import / export' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#ciBinder')).toHaveValue('');
+  await dialog.locator('#ciClose').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await tile.evaluate((element) => element.isConnected)).toBe(true);
+  expect(await viewport.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+
+  await last.dispatchEvent('pointerdown', { pointerType: 'touch', button: 0 });
+  await expect(page.locator('#colSelFab')).toBeVisible();
+  await last.dispatchEvent('pointerup', { pointerType: 'touch', button: 0 });
+  await page.locator('#colSelFab').click();
+  await page.getByRole('button', { name: 'Select all', exact: true }).click();
+  await expect(page.locator('#colSelFab')).toContainText('2800');
+  expect(await tiles.count()).toBeLessThan(70);
+
+  await page.setViewportSize({ width: 800, height: 750 });
+  await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect(last).toBeInViewport();
+  expect(await tiles.count()).toBeLessThan(70);
+  await page.evaluate(() => {
+    const binder = { id: 'large', name: 'Large binder', view: { group: 'type', sort: 'name' } };
+    state.collection.binders.push(binder);
+    for (const item of state.collection.items) item.binder = binder.id;
+    openBinderIn(binder.id);
+  });
+  const heading = viewport.getByRole('button', { name: /Creature/ });
+  await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() => jumpToPlayingBinderCard(state.collection.items.at(-1)));
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
+
 });

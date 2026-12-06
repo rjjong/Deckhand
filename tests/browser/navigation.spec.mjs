@@ -1986,6 +1986,17 @@ test('Search uses Collection-style spacing with an integrated bar that stays vis
     expect(await page.locator('.app-header').boundingBox()).toEqual(header);
     expect(await page.locator('.app > .app-navigation').boundingBox()).toEqual(nav);
   }
+  await viewport.evaluate((el) => { el.scrollTop = 0; });
+  const clippedViewport = await viewport.evaluate((el) => getComputedStyle(el).clipPath);
+  const pinnedBar = await bar.boundingBox();
+  const bounds = await viewport.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.wheel(0, -140);
+  await expect.poll(() => viewport.evaluate((el) => el.getAnimations({ subtree: true })
+    .some((animation) => animation.id === 'scroll-edge-stretch' && animation.currentTime > 20)))
+    .toBe(true);
+  expect(await viewport.evaluate((el) => getComputedStyle(el).clipPath)).toBe(clippedViewport);
+  expect(await bar.boundingBox()).toEqual(pinnedBar);
   await page.locator('#srSortBtn').click();
   await expect(page.locator('#tileMenuPop')).toBeVisible();
   await page.evaluate(()=>document.getElementById('tileMenuPop').remove());
@@ -2012,6 +2023,8 @@ test('compact card details keep controls in view and rules scroll on small scree
   }
   const sheet=page.locator('#cardSheetOverlay'), details=sheet.locator('main.card-detail');
   const summary=sheet.getByRole('region',{name:'Card overview'});
+  await expect(summary).toHaveCSS('background-clip', 'padding-box, border-box');
+  await expect(summary).toHaveCSS('background-image', /linear-gradient.*26px/);
   const price=summary.locator('#csPrice'), salt=summary.locator('#csSaltRow');
   await expect(summary.locator('h1')).toHaveText('A Very Long Card Name, Keeper of the Distant and Forgotten Archives');
   await expect(price).toContainText('€1234.56');
@@ -2132,6 +2145,8 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
   releaseResults();
   const tiles=similar.locator('#simBody .sr-tile');
   await expect(tiles).toHaveCount(pool.length);
+  await expect(tiles.first()).toHaveCSS('border-top-width','1px');
+  await expect(tiles.first()).toHaveCSS('background-clip','padding-box');
   expect(await tiles.evaluateAll(nodes=>nodes.map(n=>decodeURIComponent(n.dataset.name)))).toEqual(pool.map(c=>c.name));
   expect(await main.evaluate(el=>el.scrollTop)).toBe(0);
   const hero=await similar.locator('.reco-admiral').boundingBox();
@@ -2175,6 +2190,7 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
 test('Inspiration shares its background fade and opens recommendations and card details from the top', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.evaluate(()=>{
     const base={layout:'normal',colors:['U'],color_identity:['U'],rarity:'rare',set:'tst',collector_number:'1',
       prices:{eur:'1.00'},legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png',large:'/icon-192.png',small:'/icon-192.png'}};
@@ -2189,6 +2205,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   });
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
   await expect(page.locator('#inspFeed .if-tile')).toHaveCount(1);
+  await expect(page.locator('#inspFeed .if-tile')).toHaveCSS('border-top-width','1px');
   const backgrounds=await page.locator('.inspiration-page').evaluate(el=>{
     const pageStyle=getComputedStyle(el), toolbar=getComputedStyle(el.querySelector('.sticky-searchbar'),'::before');
     return {page:pageStyle.backgroundImage,toolbar:toolbar.backgroundImage,body:getComputedStyle(document.body,'::before').backgroundImage,
@@ -2202,6 +2219,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await page.locator('#inspFeed .if-tile').click();
   const reco=page.locator('#recoOverlay'), recoMain=reco.locator('main');
   await expect(reco).toBeVisible();
+  await expect(reco.locator('.sr-tile').first()).toHaveCSS('border-top-width','1px');
   await expect(reco.locator('#recoBody .section-label')).toHaveText(['High Synergy Cards','Creatures']);
   expect(await recoMain.evaluate(el=>el.scrollTop)).toBe(0);
   const hero=await reco.locator('.reco-admiral').boundingBox(), body=await reco.locator('#recoBody').boundingBox();
@@ -2326,10 +2344,7 @@ test('Search and Spoilers scroll only between the title and tab bars', async ({ 
     const header = await page.locator('.app-header').boundingBox();
     const nav = await page.locator('.app > .app-navigation').boundingBox();
     const bounds = await viewport.boundingBox();
-    const controls = await page.locator(screen==='search'?'.searchbar':'.sp-jump').boundingBox();
-    const controlsBottomMargin = screen==='search' ? 0 : await page.locator('.sp-jump').evaluate(el=>parseFloat(getComputedStyle(el).marginBottom));
-    const contentTop = screen==='search' ? header.y + header.height : controls.y + controls.height + controlsBottomMargin;
-    expect(Math.abs(bounds.y - contentTop)).toBeLessThan(1);
+    expect(Math.abs(bounds.y - (header.y + header.height))).toBeLessThan(1);
     expect(Math.abs(bounds.y + bounds.height - nav.y)).toBeLessThan(1);
     await expect(viewport).toHaveCSS('overflow-y','auto');
     await expect.poll(()=>viewport.evaluate(el=>el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
@@ -2344,8 +2359,12 @@ test('Search and Spoilers scroll only between the title and tab bars', async ({ 
     await page.locator(screen==='search'?'#qChev':'#spAdvToggle').click();
     const dialog = page.locator('#advancedSearchScreen');
     await expect(dialog).toBeVisible();
-    await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
-    expect(await dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+    if(info.project.name==='desktop'){
+      await expect(dialog).toHaveClass(/desktop-tool-panel/);
+    }else{
+      await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
+      expect(await dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+    }
     await page.locator('#advancedSearchClose').click();
     await expect(dialog).toHaveCount(0);
     await expect.poll(()=>viewport.evaluate(el=>Math.round(el.scrollTop))).toBe(Math.round(before));
@@ -2404,7 +2423,7 @@ test('Spoilers is a borderless Search header action and opens its page', async (
   await expect(page.locator('#spoilersBtn')).toHaveCount(0);
 });
 
-test('Spoilers header filters share the Search icon and open a full-screen sliding panel', async ({ page }, info) => {
+test('Spoilers show preview set icons beneath the advanced filter controls', async ({ page }, info) => {
   const errors = [];
   page.on('pageerror', error=>errors.push(error.message));
   await page.route('**/api/scryfall/sets*', route=>route.fulfill({json:{object:'list',has_more:false,
@@ -2423,6 +2442,7 @@ test('Spoilers header filters share the Search icon and open a full-screen slidi
   });
   await page.getByRole('button',{name:'Spoilers',exact:true}).click();
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
+  await expect(page.locator('#spMainPage [data-spjump]')).toHaveCount(0);
   const filters = page.locator('.app-header').getByRole('button',{name:'Advanced spoiler filters'});
   await expect(filters).toBeVisible();
   expect(await filters.locator('svg').evaluate(el=>el.outerHTML)).toBe(searchIcon);
@@ -2434,15 +2454,28 @@ test('Spoilers header filters share the Search icon and open a full-screen slidi
   const dialog = page.getByRole('dialog',{name:'Spoiler filters',exact:true});
   await expect(dialog).toBeVisible();
   await expect(filters).toHaveAttribute('aria-expanded','true');
-  await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
-  expect(await dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+  if(info.project.name==='desktop'){
+    await expect(dialog).toHaveClass(/desktop-tool-panel/);
+  }else{
+    await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
+    expect(await dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+  }
   expect(await page.evaluate(()=>getComputedStyle(document.querySelector('#advancedSearchScreen')).position)).toBe('fixed');
   await page.locator('#spFq').fill('Preview');
   await page.locator('#spTypeText').fill('Dragon');
   await page.locator('label.ccheck').filter({has:page.locator('[data-spcolor="R"]')}).click();
   await page.locator('label.rcheck').filter({has:page.locator('[data-sprarity="rare"]')}).click();
-  await page.locator('[data-cs="spSet"]').click();
-  await page.locator('[data-csopt="spSet"][data-val="tst"]').click();
+  const sets = dialog.getByRole('group',{name:'Sets',exact:true});
+  const set = sets.getByRole('button',{name:'Preview fixture',exact:true});
+  await expect(set).toHaveAttribute('aria-pressed','false');
+  const rarity = dialog.locator('.rarity-row');
+  expect((await sets.boundingBox()).y).toBeGreaterThan((await rarity.boundingBox()).y);
+  await set.click();
+  await expect(set).toHaveAttribute('aria-pressed','true');
+  await expect(set).toBeFocused();
+  await set.click();
+  await expect(set).toHaveAttribute('aria-pressed','false');
+  await set.click();
   await expect(page.locator('#spTypeText')).toHaveValue('Dragon');
   await expect(page.locator('[data-spcolor="R"]')).toBeChecked();
   await page.screenshot({path:`var/previews/spoiler-filters-${info.project.name}.png`});
@@ -2450,6 +2483,7 @@ test('Spoilers header filters share the Search icon and open a full-screen slidi
   await expect(dialog).toHaveCount(0);
   await expect(filters).toBeFocused();
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(1);
+  await expect(page.locator('#spBody .chip-label')).toContainText('Preview fixture');
   await filters.click();
   await expect(page.locator('#spFq')).toHaveValue('Preview');
   await page.getByRole('button',{name:'Search cards',exact:true}).click();
@@ -2461,6 +2495,7 @@ test('Spoilers header filters share the Search icon and open a full-screen slidi
   await expect(page.locator('#spFq')).toHaveValue('');
   await expect(page.locator('#spTypeText')).toHaveValue('');
   await expect(page.locator('[data-spcolor="R"]')).not.toBeChecked();
+  await expect(set).toHaveAttribute('aria-pressed','false');
   await page.getByRole('button',{name:'Back to spoilers',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
@@ -2506,8 +2541,12 @@ test('pulling down refreshes the visible random card and its button sits below i
   await pull(0,100,true);
   await expect(card).toHaveAttribute('alt','Sol Ring');
   expect(await page.evaluate(() => randomRefreshPulses)).toEqual([]);
+  const search = page.locator('#searchName');
+  await search.focus();
+  await expect(search).toBeFocused();
   await pull(0,100);
   await expect(card).toHaveAttribute('alt','Arcane Signet');
+  await expect(search).not.toBeFocused();
   expect(await page.evaluate(() => randomRefreshPulses)).toEqual([70]);
   await page.locator('#cotdReroll').click();
   await expect(card).toHaveAttribute('alt','Sol Ring');

@@ -90,7 +90,7 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
       aria-labelledby="iapTitle"
       enterkeyhint="done"
       placeholder="${escapeHtml(trS(placeholder || ''))}"
-      value="${escapeHtml(initial || '')}"
+      value="${escapeHtml(initial || '').replaceAll('"', '&quot;')}"
     />
     <div class="dialog-actions">
       <button type="button" class="dp-cancel dialog-secondary" id="iapCancel">

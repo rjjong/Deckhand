@@ -138,6 +138,120 @@ test('confirm saves a read-only trade with agreed prices, and history survives d
   expect(errors).toEqual([]);
 });
 
+test('the trader pencil renames directly and holding a trade selects it for removal', async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    const trade = loadTrade();
+    trade.partnerName = 'Draft trader';
+    trade.history = [
+      { ...captureTradeHistory({ ...trade, partnerName: 'Riley "Ace"' }), id: 'first' },
+      {
+        ...captureTradeHistory({ ...trade, partnerName: 'Morgan' }),
+        id: 'second',
+        at: Date.now() - 1000,
+      },
+      {
+        ...captureTradeHistory({ ...trade, partnerName: 'Casey' }),
+        id: 'third',
+        at: Date.now() - 2000,
+      },
+    ];
+    saveTrade();
+  });
+  await page.locator('#tradeHistory').click();
+  const overlay = page.locator('#tradeHistoryOverlay');
+  const row = overlay.locator('[data-trade-id="first"]');
+  const summary = row.locator('summary');
+  const remove = overlay.locator('#tradeHistoryRemove');
+  const pencil = row.getByRole('button', { name: 'Rename trader', exact: true });
+  await expect(remove).toBeHidden();
+  await pencil.click();
+  await expect(page.locator('#iapInput')).toHaveValue('Riley "Ace"');
+  await page.locator('#iapInput').fill('Riley Chen');
+  await page.locator('#iapOk').click();
+  await expect(summary).toContainText('Riley Chen');
+  await expect(row).not.toHaveAttribute('open', '');
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem(LS_PREFIX + 'trade')).history[0].partnerName,
+    ),
+  ).toBe('Riley Chen');
+
+  await summary.click();
+  await expect(row.locator('.trade-history-details')).toContainText('Received €7.00');
+  const [headerColor, detailColor] = await row.evaluate((entry) => {
+    const canvas = new OffscreenCanvas(1, 1);
+    const ctx = canvas.getContext('2d');
+    return [entry, entry.querySelector('.trade-history-details')].map((surface) => {
+      ctx.fillStyle = getComputedStyle(surface).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].reduce((a, b) => a + b);
+    });
+  });
+  expect(detailColor).toBeLessThan(headerColor);
+  await summary.click();
+
+  await summary.focus();
+  await page.keyboard.press('Shift+Space');
+  await expect(remove).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(remove).toBeHidden();
+
+  const touch = info.project.name === 'mobile' ? await page.context().newCDPSession(page) : null;
+  const bounds = await summary.boundingBox();
+  const x = bounds.x + 30;
+  const y = bounds.y + bounds.height / 2;
+  if (touch) {
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x, y }],
+    });
+    await expect(remove).toBeVisible();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(remove).toBeVisible();
+    await page.mouse.up();
+  }
+  await expect(row).not.toHaveAttribute('open', '');
+  await expect(row).toHaveClass(/selected/);
+  await expect(page.locator('#tileMenuPop')).toHaveCount(0);
+  await expect(remove).toHaveAccessibleName('Remove 1 selected trade');
+  const removeBounds = await remove.boundingBox();
+  const navBounds = await overlay.locator('.app-navigation').boundingBox();
+  expect(removeBounds.y + removeBounds.height).toBeLessThan(navBounds.y);
+  await overlay.locator('[data-trade-id="third"] summary').click();
+  await expect(remove).toHaveAccessibleName('Remove 2 selected trades');
+  await remove.click();
+  await expect(page.locator('#iacMessage')).toContainText('Delete 2 saved trades?');
+  await page.locator('#iacCancel').click();
+  await expect(row).toBeVisible();
+  await expect(remove).toHaveAccessibleName('Remove 2 selected trades');
+  await remove.click();
+  await page.locator('#iacOk').click();
+  await expect(row).toHaveCount(0);
+  await expect(overlay.locator('[data-trade-id="third"]')).toHaveCount(0);
+  await expect(overlay.locator('[data-trade-id="second"]')).toContainText('Morgan');
+  await expect(remove).toBeHidden();
+
+  await page.reload();
+  await page.evaluate(() => switchPage('trade'));
+  await expect(page.locator('#tradePartnerName')).toHaveText('Draft trader');
+  await expect(page.locator('.trade-row')).toHaveCount(2);
+  await page.locator('#tradeHistory').click();
+  await expect(overlay.locator('.trade-history-entry')).toHaveCount(1);
+  await expect(overlay.locator('.trade-history-entry')).toContainText('Morgan');
+  await overlay.locator('summary').focus();
+  await page.keyboard.press('Shift+Space');
+  await remove.click();
+  await page.locator('#iacOk').click();
+  await expect(overlay.locator('.trade-history-empty')).toContainText('No previous trades');
+  await expect(overlay.locator('#tradeHistoryBack')).toBeFocused();
+  await touch?.detach();
+});
+
 test('history and the compact trade toolbar remain readable in every color scheme', async ({
   page,
 }) => {

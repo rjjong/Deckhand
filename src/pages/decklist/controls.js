@@ -104,15 +104,17 @@ function deckActionsButtonHtml(deck) {
   </button>`;
 }
 
-function deckCommandZoneHtml(d) {
+function deckCommandZoneHtml(d, options) {
   const constructed = deckIsConstructed(d);
   if (constructed && !deckCompanion(d)) return '';
+  const cards = deckOverviewCardsHtml(d, options || { matches: activeDeckCopyFilter(d) });
+  if (!cards) return '';
   const heading = constructed ? 'Companion' : leaderNoun(deckFormat(d), !!d.partner);
   const colors = d.admiral ? deckColorIdentity(d) : [];
   return `<header class="cat-head deck-command-header">
     <h2 class="t">${escapeHtml(heading)}</h2>
     ${d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
-  </header><div class="deck-overview-leaders">${deckOverviewCardsHtml(d)}</div>`;
+  </header><div class="deck-overview-leaders">${cards}</div>`;
 }
 
 function deckSetupAddActions(d) {
@@ -140,25 +142,25 @@ function deckSetupAddActions(d) {
   return actions;
 }
 
-function deckViewPickerHtml() {
+function deckViewPickerHtml(mode = dlView()) {
   const modes = [
     ['grid', 'Tiles'],
     ['stack', 'Stacks'],
     ['text', 'List'],
   ];
-  const current = modes.find(([key]) => key === dlView());
+  const current = modes.find(([key]) => key === mode);
   return /* HTML */ `<details class="deck-view-picker">
     <summary aria-haspopup="menu" aria-label="Card display: ${current[1]}">
       ${viewIco(current[0])}<span>${current[1]}</span
       ><span class="deck-view-caret" aria-hidden="true">▾</span>
     </summary>
     <div class="deck-view-menu" role="menu" aria-label="Card display">
-      ${modes.map(([key, label]) => `<button type="button" role="menuitemradio" data-dlview="${key}" aria-checked="${dlView() === key}">${viewIco(key)}<span>${label}</span>${dlView() === key ? '<span aria-hidden="true">✓</span>' : ''}</button>`).join('')}
+      ${modes.map(([key, label]) => `<button type="button" role="menuitemradio" data-dlview="${key}" aria-checked="${mode === key}">${viewIco(key)}<span>${label}</span>${mode === key ? '<span aria-hidden="true">✓</span>' : ''}</button>`).join('')}
     </div>
   </details>`;
 }
 
-function deckListToolsHtml(d) {
+function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
   const hint = deckIsConstructed(d)
     ? `${ensureMaybeboard(d).length} in sideboard`
     : 'Including commander';
@@ -175,19 +177,13 @@ function deckListToolsHtml(d) {
         ><strong id="deckCardCountValue">${deckSummaryCount(d)}</strong
         ><span class="sr-only" id="deckCountHint">${hint}</span>
       </span>
-      <button
-        type="button"
-        class="deck-toolbar-metric"
-        id="capNoteBtn"
-        aria-label="Deck value and price history"
-        title="Deck value and price history"
-      >
+      <span class="deck-toolbar-metric" aria-label="Estimated deck value">
         <span class="deck-metric-label">Est. value</span
         ><strong id="deckPriceValue">${deckSummaryPriceHtml(d)}</strong>
-      </button>
-      ${deckViewPickerHtml()}
+      </span>
+      ${deckViewPickerHtml(mode)}
     </div>
-    <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(d)}</dl>
+    <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(d, { showProxies: !readOnly })}</dl>
   </section>`;
 }
 
@@ -260,28 +256,40 @@ function openDeckCardSortMenu(anchor, d) {
 }
 
 function wireDeckViewPicker(d) {
-  const picker = document.querySelector('.deck-view-picker');
+  wireDeckDisplayPicker(document.querySelector('.app .deck-view-picker'), (mode) => {
+    setDlView(mode);
+    refreshDecklistBox(d);
+  });
+}
+
+function positionDeckDisplayMenu(picker) {
+  const menu = picker.querySelector('.deck-view-menu');
+  const bounds = picker.querySelector('summary').getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(bounds.right - 156, innerWidth - 164)) + 'px';
+  menu.style.top =
+    (bounds.bottom + 148 < innerHeight - 60 ? bounds.bottom + 4 : Math.max(8, bounds.top - 148)) +
+    'px';
+}
+
+function wireDeckDisplayPicker(picker, changeMode) {
   if (!picker) return;
   const summary = picker.querySelector('summary');
   const options = [...picker.querySelectorAll('[data-dlview]')];
   picker.addEventListener('toggle', () => {
     if (!picker.open) return;
     stopDeckTabMotion();
-    const menu = picker.querySelector('.deck-view-menu');
-    const bounds = summary.getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(bounds.right - 156, innerWidth - 164)) + 'px';
-    menu.style.top =
-      (bounds.bottom + 148 < innerHeight - 60 ? bounds.bottom + 4 : Math.max(8, bounds.top - 148)) +
-      'px';
+    positionDeckDisplayMenu(picker);
   });
   options.forEach((button) =>
     button.addEventListener('click', () => {
-      setDlView(button.dataset.dlview);
-      picker.open = false;
-      refreshDecklistBox(d);
-      picker.outerHTML = deckViewPickerHtml();
-      wireDeckViewPicker(d);
-      document.querySelector('.deck-view-picker summary')?.focus({ preventScroll: true });
+      const mode = button.dataset.dlview;
+      changeMode(mode);
+      const template = document.createElement('template');
+      template.innerHTML = deckViewPickerHtml(mode);
+      const next = template.content.firstElementChild;
+      picker.replaceWith(next);
+      wireDeckDisplayPicker(next, changeMode);
+      next.querySelector('summary').focus({ preventScroll: true });
     }),
   );
   picker.addEventListener('keydown', (event) => {
@@ -305,11 +313,9 @@ function wireDeckViewPicker(d) {
       options[next]?.focus({ preventScroll: true });
     }
   });
-  picker.addEventListener('focusout', () =>
-    requestAnimationFrame(() => {
-      if (!picker.contains(document.activeElement)) picker.open = false;
-    }),
-  );
+  picker.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+  });
 }
 
 document.addEventListener('click', (event) => {
@@ -318,9 +324,11 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener(
   'scroll',
-  () => {
+  (event) => {
     const picker = document.querySelector('.deck-view-picker[open]');
-    if (picker) picker.open = false;
+    if (!picker || !event.target.contains?.(picker)) return;
+    if (picker.closest('#sharedDeck')) positionDeckDisplayMenu(picker);
+    else picker.open = false;
   },
   true,
 );
@@ -421,8 +429,12 @@ function wireMenu(d) {
       popDeckMenu();
       run();
     });
-  document.getElementById('deckLog')?.addEventListener('click', (event) => openDeckLog(d, event.currentTarget));
-  document.getElementById('deckDescription')?.addEventListener('click', (event) => openDeckDescription(d, event.currentTarget));
+  document
+    .getElementById('deckLog')
+    ?.addEventListener('click', (event) => openDeckLog(d, event.currentTarget));
+  document
+    .getElementById('deckDescription')
+    ?.addEventListener('click', (event) => openDeckDescription(d, event.currentTarget));
   action('renameDeckBtn', () =>
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;

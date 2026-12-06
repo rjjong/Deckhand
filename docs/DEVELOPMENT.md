@@ -388,12 +388,8 @@ Deck pages keep their tabs and deck search pinned below the title. The scrolling
 overview places commander/partner cards on the left, with format, Commander bracket
 estimate, issue review, and description on the right. Constructed decks omit the
 commander area and bracket. Game logging stays in Deck Log. The Cards toolbar
-contains deck count and value, the Tiles/Stacks/List dropdown, and sorting; price
-opens the deck's price page and Review expands the legality details.
-Deck Prices uses themed summary cards, budget fields, and card rows in
-`styles/overrides/deck-prices.css`. Its single content viewport opens at the top,
-with totals and budgets before the price filter and card list. Cards read from
-most to least expensive, below the shared title bar and above bottom navigation.
+contains the deck count, an estimated value, and the Tiles/Stacks/List dropdown.
+Sorting is available next to the deck search field.
 The game-log form reuses the themed transfer-dialog header and controls, with
 a scrolling body and pinned Save action. Its styles live in
 `styles/overrides/game-log.css`; dropdowns read from the top, and form values

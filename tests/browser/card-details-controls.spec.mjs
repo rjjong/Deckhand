@@ -309,10 +309,10 @@ test('mobile deck card overlay previews neighbors and distinguishes all three sw
   expect(artBounds.y + artBounds.height).toBeLessThan((await summary.boundingBox()).y);
   await expect(summary.getByRole('group', { name: 'In deck' })).toContainText('1');
   const collection = summary.getByRole('region', { name: 'Collection breakdown' });
-  await expect(collection.locator('dt')).toHaveText(['In other decks', 'Not in decks']);
+  await expect(collection.locator('dt')).toHaveText(['In other decks', 'In binders']);
   await expect(collection.locator('[data-collection-count]')).toHaveText('4');
   await expect(collection.locator('[data-owned-location="otherDecks"]')).toHaveText('1');
-  await expect(collection.locator('[data-owned-location="notInDecks"]')).toHaveText('2');
+  await expect(collection.locator('[data-owned-location="binders"]')).toHaveText('1');
   for (const row of await collection.locator('dl > div').all()) {
     const label = await row.locator('dt').boundingBox();
     const count = await row.locator('dd').boundingBox();

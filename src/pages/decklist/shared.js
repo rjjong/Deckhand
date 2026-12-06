@@ -103,11 +103,13 @@ function sharedCardSnapshot(payload, resolved) {
   };
 }
 
-function sharedDeckGroupsHtml(deck, query, mode, renderCard) {
+function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard) {
   const matches = (card) => norm(card.name).includes(query);
-  const groups = new Map(catsFor(deck).map((category) => [category, []]));
+  const grouped = sort.startsWith('type-');
+  const categories = grouped ? catsFor(deck) : ['All Cards'];
+  const groups = new Map(categories.map((category) => [category, []]));
   for (const card of deck.cards) {
-    if (matches(card)) groups.get(categoryOf(card, deck)).push(card);
+    if (matches(card)) groups.get(grouped ? categoryOf(card, deck) : 'All Cards').push(card);
   }
   const companionIndex = deck.maybeboard.indexOf(deckCompanion(deck));
   const sideboard = deck.maybeboard.filter(
@@ -122,14 +124,19 @@ function sharedDeckGroupsHtml(deck, query, mode, renderCard) {
       if (!copies.has(key)) copies.set(key, { card, qty: 0 });
       copies.get(key).qty++;
     }
-    const tiles = [...copies.values()]
-      .sort(
-        (a, b) => (a.card.cmc || 0) - (b.card.cmc || 0) || a.card.name.localeCompare(b.card.name),
-      )
-      .map(({ card, qty }) => renderCard(card, qty, mode));
-    return `<details class="shared-deck-group" open>
-      <summary class="cat-head"><span class="t">${label}</span><span class="n">${cards.length}</span><span class="car" aria-hidden="true">▾</span></summary>
-      <div class="shared-deck-grid ${mode === 'text' ? 'shared-deck-text' : `visual-grid${mode === 'stack' ? ' vg-stack' : ''}`}">${tiles.join('')}</div>
+    const entries = [...copies.values()];
+    const order = sortIdxs(
+      entries.map((_, index) => index),
+      entries.map(({ card }) => card),
+      sort,
+    );
+    const tiles = order.map((index) => {
+      const { card, qty } = entries[index];
+      return renderCard(card, qty, mode);
+    });
+    return `<details class="cat-group shared-deck-group" open>
+      <summary class="cat-head"><span class="t">${label}</span><span class="cat-price">${groupPriceLabel(cards)}</span><span class="n">${cards.length}</span><span class="car" aria-hidden="true">▾</span></summary>
+      <div class="cat-body"><div class="shared-deck-grid visual-grid${mode === 'text' ? ' vg-text' : mode === 'stack' ? ' vg-stack' : ''}">${tiles.join('')}</div></div>
     </details>`;
   }).join('');
   return (
@@ -139,7 +146,7 @@ function sharedDeckGroupsHtml(deck, query, mode, renderCard) {
 }
 
 function openSharedCollectionDialog(view, deck, incomplete) {
-  const trigger = view.querySelector('#sharedDeckAdd');
+  const trigger = view.querySelector('#sharedDeckActions');
   const dialog = document.createElement('div');
   dialog.id = 'sharedCollectionDialog';
   dialog.className = 'deckpick-scrim card-transfer-backdrop';
@@ -231,25 +238,33 @@ function openSharedDeck(payload) {
     ).values(),
   ];
   let watcher;
-  let stopStacks;
+  let stopLayout;
+  let mode = dlView();
+  let sort = SORT_MODES[0].key;
+  let exportingProxies = false;
+  let loading = true;
   const app = document.getElementById('root');
   const wasInert = app.inert;
   app.inert = true;
   const close = () => {
     watcher?.destroy();
-    stopStacks?.();
+    stopLayout?.();
+    const menu = document.querySelector('#tileMenuPop[data-shared-deck-sort]');
+    menu?.remove();
+    if (activeFabMenu?.anchor === el.querySelector('#sharedDeckActions'))
+      closeFabMenu({ immediate: true });
     el.remove();
     app.inert = wasInert;
     const url = new URL(location.href);
     url.searchParams.delete('deck');
     history.replaceState(history.state, '', url);
   };
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck">${ICONS.back}</button>`)}
-    <main class="deck-workspace">
-      <div id="sharedDeckOverview"></div>
-      <div class="shared-deck-tools">
-        <label class="app-search-field deck-search-field">
+  const subtitle = [fmtLabelOf(deckFormat(deck)), deck.author].filter(Boolean).join(' · ');
+  el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
+    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck">${ICONS.back}</button>`, subtitle, { inlineSubtitle: true })}
+    <div class="deck-controls">
+      <div class="deck-dock">
+        <div class="app-search-field deck-search-field">
           <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
           <input
             type="search"
@@ -257,16 +272,27 @@ function openSharedDeck(payload) {
             aria-label="Search shared deck"
             placeholder="Search this deck…"
           />
-        </label>
-        <select class="col-filter-input shared-deck-view" aria-label="Deck view" data-nsel="native">
-          <option value="grid">Tiles</option>
-          <option value="stack">Stacks</option>
-          <option value="text">Text</option>
-        </select>
+          <button type="button" class="deck-sort" id="sharedDeckSort" aria-label="Sort shared deck">
+            ${SORT_ICON}
+          </button>
+        </div>
       </div>
+    </div>
+    <main class="tab-viewport">
+      <div id="sharedDeckCards"></div>
+      <section id="sharedCommandZone" class="cat-group deck-command-zone" hidden></section>
       <div class="shared-deck-status" role="status"></div>
       <div id="sharedDeckGroups"></div>
     </main>
+    <button
+      type="button"
+      class="deck-fab"
+      id="sharedDeckActions"
+      aria-label="Save options"
+      aria-haspopup="dialog"
+    >
+      ${ICONS.save}
+    </button>
     ${overlayNavHtml()}
   </div>`;
   document.body.appendChild(el);
@@ -282,10 +308,11 @@ function openSharedDeck(payload) {
   wireOverlayNav(el);
   el.querySelector('#sharedDeckBack').addEventListener('click', closeTopOverlay);
 
-  const overview = el.querySelector('#sharedDeckOverview');
+  const cardsPanel = el.querySelector('#sharedDeckCards');
+  const commandZone = el.querySelector('#sharedCommandZone');
   const groups = el.querySelector('#sharedDeckGroups');
   const search = el.querySelector('input');
-  const view = el.querySelector('.shared-deck-view');
+  const saveOptions = el.querySelector('#sharedDeckActions');
   const status = el.querySelector('.shared-deck-status');
   const targets = new Map();
   let tileId = 0;
@@ -295,12 +322,13 @@ function openSharedDeck(payload) {
     const key = String(tileId++);
     if (sources.length) targets.set(key, { card, sources });
     if (mode === 'text') {
-      const label = `<span class="shared-deck-text-qty">${qty}×</span><span>${escapeHtml(card.name)}</span>`;
-      return sources.length
-        ? `<button type="button" class="shared-deck-text-row" data-shared-card="${key}">${label}</button>`
-        : `<div class="shared-deck-text-row">${label}</div>`;
+      return `<div class="vg-card vg-row"><button type="button" class="vg-hit"
+        ${sources.length ? `data-shared-card="${key}"` : 'disabled'}>
+        <span class="vr-q">${qty}</span><span class="vr-n">${escapeHtml(card.name)}</span>
+        <span class="vr-cost">${costPipsHtml(card)}</span>
+      </button></div>`;
     }
-    const classes = `shared-deck-card${mode === 'stack' ? ' vg-card' : ''}`;
+    const classes = 'shared-deck-card vg-card';
     if (!sources.length) {
       const skeleton = escapeHtml(cardSkeletonUri(card)).replaceAll('"', '&quot;');
       return `<div class="${classes} shared-deck-placeholder" style="background-image:${skeleton}"><span class="sr-only">${escapeHtml(card.name)}</span>${count}</div>`;
@@ -310,48 +338,40 @@ function openSharedDeck(payload) {
     return `<button type="button" class="${classes}" data-shared-card="${key}"><img loading="lazy" src="${src}" alt="${alt}">${count}</button>`;
   };
   const renderGroups = () => {
-    stopStacks?.();
+    stopLayout?.();
     for (const button of groups.querySelectorAll('[data-shared-card]'))
       targets.delete(button.dataset.sharedCard);
-    groups.dataset.deckView = view.value;
-    groups.innerHTML = sharedDeckGroupsHtml(deck, norm(search.value), view.value, renderCard);
-    stopStacks = view.value === 'stack' ? wireCardStacks(groups, el.querySelector('main')) : null;
+    groups.innerHTML = sharedDeckGroupsHtml(deck, norm(search.value), mode, sort, renderCard);
+    if (mode === 'stack') {
+      const stopColumns = wireDeckCategoryColumns(groups);
+      const stopStacks = wireCardStacks(groups, el.querySelector('main'));
+      stopLayout = () => {
+        stopStacks?.();
+        stopColumns();
+      };
+    } else stopLayout = null;
   };
   const renderDeck = () => {
     targets.clear();
     // Clear old tile IDs before replacing both sets of tiles.
     groups.replaceChildren();
     tileId = 0;
-    const leaders = deckOverviewCardsHtml(deck, {
+    const leaders = deckCommandZoneHtml(deck, {
       readOnly: true,
       renderCard: (card) => renderCard(card),
     });
-    overview.innerHTML = `<div class="deck-overview-layout">
-      <section class="deck-overview ${leaders ? '' : 'deck-overview-constructed'}" aria-label="Deck overview">
-        ${leaders ? `<div class="deck-overview-leaders">${leaders}</div>` : ''}
-        <div class="deck-overview-info">
-          <span class="deck-format">${ICONS.shield}${escapeHtml(fmtLabelOf(deckFormat(deck)))}</span>
-          <span class="hint">${deck.author ? 'Shared by ' + escapeHtml(deck.author) + ' · ' : ''}Read-only deck</span>
-          ${deck.description ? `<div class="dl-desc-text">${escapeHtml(deck.description).replaceAll('\n', '<br>')}</div>` : ''}
-          <div class="shared-deck-actions">
-            <button type="button" class="ghost-btn" id="sharedDeckSave" title="Download decklist (.txt)">${inlIco('save')}Save a copy</button>
-            ${names.length ? `<button type="button" class="ghost-btn" id="sharedDeckAdd">${ICONS.binder}Add to collection</button>` : ''}
-          </div>
-        </div>
-      </section>
-      <section class="deck-list-tools" aria-label="Deck cards">
-        <h2>Cards</h2>
-        <div class="deck-toolbar-metrics"><span class="deck-toolbar-metric"><span class="deck-metric-label">Deck size</span><strong>${deckSummaryCount(deck)}</strong></span></div>
-        <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(deck, { showProxies: false })}</dl>
-      </section>
-    </div>
-    ${deck.primer ? `<details class="panel-card shared-deck-primer"><summary>Deck primer</summary><p>${escapeHtml(deck.primer)}</p></details>` : ''}`;
+    commandZone.innerHTML = leaders;
+    commandZone.hidden = !leaders;
+    cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
+    wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), (value) => {
+      mode = value;
+      renderGroups();
+    });
     renderGroups();
   };
 
   const load = async () => {
-    const add = el.querySelector('#sharedDeckAdd');
-    if (add) add.disabled = true;
+    loading = true;
     status.textContent = 'Loading card images…';
     try {
       await resolveSharedCards(names, resolved);
@@ -359,6 +379,7 @@ function openSharedDeck(payload) {
       console.error('Shared deck lookup failed', error);
     }
     if (!el.isConnected) return;
+    loading = false;
     deck = sharedCardSnapshot(payload, resolved);
     renderDeck();
     const missing = names.filter(
@@ -376,7 +397,81 @@ function openSharedDeck(payload) {
     }
   };
   search.addEventListener('input', renderGroups);
-  view.addEventListener('change', renderGroups);
+  const sortButton = el.querySelector('#sharedDeckSort');
+  sortButton.addEventListener('click', () => {
+    openCardSortMenu(
+      sortButton,
+      SORT_MODES.filter(({ key }) => key !== 'tags').map(({ key, label }) => [key, 'asc', label]),
+      sort,
+      'asc',
+      (key) => {
+        sort = key;
+        sortButton.classList.toggle('active', key !== SORT_MODES[0].key);
+        renderGroups();
+      },
+    );
+    const menu = document.getElementById('tileMenuPop');
+    menu.dataset.sharedDeckSort = '';
+  });
+  saveOptions.addEventListener('click', () => {
+    openFabMenu(
+      [
+        ['sharedDeckSave', ICONS.save + 'Save a copy', () => downloadDeckExport(exportDeck)],
+        ...(!loading && names.length
+          ? [
+              [
+                'sharedDeckProxies',
+                inlIco('printer') + 'Proxy deck',
+                async () => {
+                  if (exportingProxies) return;
+                  exportingProxies = true;
+                  toast('Preparing proxy PDF…');
+                  try {
+                    const companion = deckCompanion(deck);
+                    const extra = deckIsConstructed(deck)
+                      ? deck.maybeboard
+                      : companion
+                        ? [companion]
+                        : [];
+                    const cards = deckLeaders(deck).concat(deck.cards, extra);
+                    if (!cards.length) {
+                      toast('There are no cards to print.');
+                      return;
+                    }
+                    const missing = await downloadProxyPdf(deck.name, cards, sharedArtwork);
+                    if (missing)
+                      toast(
+                        `Artwork unavailable for ${missing} ${missing === 1 ? 'copy' : 'copies'}. The PDF includes named placeholders.`,
+                      );
+                  } catch (error) {
+                    console.error('Proxy PDF export failed', error);
+                    toast('Couldn’t create the proxy PDF. Please try again.');
+                  } finally {
+                    exportingProxies = false;
+                  }
+                },
+              ],
+            ]
+          : []),
+        ...(!loading && names.length
+          ? [
+              [
+                'sharedDeckAdd',
+                ICONS.binder + 'Add to collection',
+                () => {
+                  const incomplete = playingDeckCards(exportDeck).some(
+                    (card) => !isCollectionBasicLand(card) && !resolved.has(norm(card.name)),
+                  );
+                  openSharedCollectionDialog(el, deck, incomplete);
+                },
+              ],
+            ]
+          : []),
+      ],
+      saveOptions,
+      { label: 'Shared deck actions', closeLabel: 'Close save options' },
+    );
+  });
   el.addEventListener(
     'error',
     (event) => {
@@ -399,17 +494,6 @@ function openSharedDeck(payload) {
     true,
   );
   el.addEventListener('click', (event) => {
-    if (event.target.closest('#sharedDeckSave')) {
-      downloadDeckExport(exportDeck);
-      return;
-    }
-    if (event.target.closest('#sharedDeckAdd')) {
-      const incomplete = playingDeckCards(exportDeck).some(
-        (card) => !isCollectionBasicLand(card) && !resolved.has(norm(card.name)),
-      );
-      openSharedCollectionDialog(el, deck, incomplete);
-      return;
-    }
     const tile = event.target.closest('[data-shared-card]');
     const entry = targets.get(tile?.dataset.sharedCard);
     const image = tile?.querySelector('img');
@@ -428,7 +512,9 @@ function openSharedDeck(payload) {
       image_uris: { ...card.image_uris, normal: src || sources[0] },
     });
     const entries = [...targets.values()];
-    const pool = entries.map((candidate) => makeCard(candidate, candidate === entry ? source : null));
+    const pool = entries.map((candidate) =>
+      makeCard(candidate, candidate === entry ? source : null),
+    );
     const poolIdx = entries.indexOf(entry);
     openCardInfo(pool[poolIdx], { pool, poolIdx, readOnly: true });
   });
