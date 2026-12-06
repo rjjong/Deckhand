@@ -92,6 +92,7 @@ function openLifeOverlay() {
   nativeTableMode(true);
   pushOverlay('life', () => {
     state.lifeOpen = false;
+    closeLifeRoll?.();
     ['menuOpen', 'toolsOpen', 'historyOpen', 'settingsOpen', 'diceOpen'].forEach(
       (key) => (state.life[key] = false),
     );

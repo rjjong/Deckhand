@@ -266,6 +266,10 @@ test('reversing a wheel gesture before the next frame keeps the edge animation v
   });
   expect(edges.firstCount).toBeGreaterThan(0);
   expect(edges.canceled).toBe(true);
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  expect(errors).toEqual([]);
   await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(20);
   await expect.poll(() => edgeProgress(viewport)).toBe(0);
   expect(errors).toEqual([]);

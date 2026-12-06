@@ -1203,34 +1203,6 @@ main.card-detail > div:nth-child(2) {
   height: auto;
 }
 
-/* Deck Inspiration: room between the explanation and the Theme / Kindred
-   menus -- that gap is where the \u2630 rests when the page sits at its foot. */
-
-.app > main:has(> #inspireResults) > .browse-selects {
-  margin-top: 60px;
-}
-
-/* 1.39: the ☰ rides beside the land-base button now -- no strip kept free */
-
-.app > main:has(> #inspireResults) > .browse-selects:has(.insp-land-row) {
-  margin-top: 10px;
-}
-
-/* The base .edh-jump-row is sticky — without !important the burger rode
-   the content and scrolled away. Fixed for real, and lifted above the deck
-   bar + tabs stack. */
-
-.dl-jump {
-  position: fixed !important;
-  top: auto !important;
-  right: 14px;
-  bottom: calc(150px + var(--nav-h) + env(safe-area-inset-bottom));
-  left: auto;
-  justify-content: flex-end;
-  z-index: 45;
-  height: auto;
-}
-
 .pp-imghold {
   position: relative;
   display: block;

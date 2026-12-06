@@ -678,10 +678,6 @@ document.addEventListener('click', (e) => {
       owned: state.colFilter.binder !== '__wants__',
     });
   }
-  if (e.target && e.target.id === 'blSuggestLands') {
-    const d = getDeck(state.activeDeckId);
-    if (d) openLandSuggest(d);
-  }
   if (e.target?.closest?.('#proxyExport')) {
     const d = getDeck(state.activeDeckId);
     if (d) openProxySheet(d);

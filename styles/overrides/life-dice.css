@@ -1,0 +1,90 @@
+#lifeOverlay.rolling-die :is(#lifeToolsPanel, #lifePanelShield, #dicePop, #diceShield) {
+  visibility: hidden;
+}
+
+#lifeRollOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 350;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.28);
+  color: #fff;
+}
+
+.life-roll-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+html #lifeRollOverlay .life-roll-close {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 50%;
+  background: rgb(18 17 20 / 0.84);
+  color: #fff;
+}
+
+.life-roll-close svg {
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+
+.life-roll-status,
+html #lifeRollOverlay .life-roll-result {
+  position: absolute;
+  left: 50%;
+  bottom: max(12%, calc(env(safe-area-inset-bottom) + 18px));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 24px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 16px;
+  background: rgb(18 17 20 / 0.88);
+  color: #fff;
+  text-align: center;
+}
+
+.life-roll-result > :is(span, strong, small) {
+  display: block;
+}
+
+.life-roll-result > :is(span, small) {
+  color: #d7d2df;
+  font-size: 13px;
+}
+
+.life-roll-result > strong {
+  font:
+    700 clamp(28px, 6vw, 44px) / 1.2 'Cinzel',
+    serif;
+}
+
+.roll-settled .life-roll-status {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.life-dice-sample {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 3px solid var(--die-body);
+  border-radius: 8px;
+  background: var(--die-face);
+  color: var(--die-text);
+  font-weight: 700;
+}

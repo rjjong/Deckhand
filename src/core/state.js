@@ -13,8 +13,9 @@ const STARTUP_PAGES = [
 ];
 
 let state = {
-  screen: 'home', // home | decks | decklist | search | inspiration | settings
+  screen: 'home', // home | decks | decklist | search | browse | settings
   startupPage: 'home',
+  lifeDiceTheme: 'obsidian',
   hideCollectionFolderPrices: false,
   allowCommanderHybridColors: false,
   scannerIgnoreSession: false,
@@ -37,11 +38,11 @@ let state = {
   openCSelect: null,
   browseCache: {}, // Inspiration browse page
   cotd: null, // card of the day (per-session cache; persisted per-date in localStorage)
-  inspireDeckId: null, // deck targeted by Inspiration page
+  inspireDeckId: null, // deck targeted by the Inspiration tab
 
   builderTab: 'list', // list | stats | inspiration
   sortMode: 'type-cmc-name',
-  dlPanel: null, // null | 'bulk' | 'import' | 'export'
+  dlPanel: null, // 'dsearch' | 'import' | 'import-cards' | 'export'
   dlSearchOpen: false, // dock magnifier: live find-in-deck bar
   dlSearchQ: '',
   collapsed: {},

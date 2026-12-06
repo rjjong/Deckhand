@@ -35,8 +35,7 @@
 /* Appoint-a-leader popup: a live search that stays on the deck page */
 
 #appointOverlay,
-#colImportOverlay,
-#cutWhyOverlay {
+#colImportOverlay {
   position: fixed;
   inset: 0;
   z-index: 130;

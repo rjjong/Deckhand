@@ -288,10 +288,12 @@ test('binder and automatic folder cover choices persist without changing their c
   expect(await page.evaluate(() => libraryFolderCovers()['collection:__all__'])).toBeUndefined();
 });
 
-test('desktop library top feedback stays in the gutter when wheeling back to the first tiles', async ({
+test('desktop library edge stretch preserves the viewport when wheeling back to the first tiles', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop library feedback');
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => {
     const deck = state.decksIndex[0];
     for (let i = 0; i < 30; i++) {
@@ -306,21 +308,17 @@ test('desktop library top feedback stays in the gutter when wheeling back to the
       .getByRole('button', { name: library, exact: true })
       .click();
     const viewport = page.locator('.app > main .tab-viewport');
+    const bounds = await viewport.boundingBox();
     await viewport.hover();
     await page.mouse.wheel(0, 500);
     await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.mouse.wheel(0, -5000);
-    const pulse = page.locator('.scroll-boundary-feedback[data-edge="top"]');
-    await expect(pulse).toHaveClass(/desktop-top-edge/);
-    const area = await viewport.boundingBox();
-    const highlight = await pulse.boundingBox();
-    expect(highlight.y).toBe(area.y);
-    expect(highlight.height).toBeLessThanOrEqual(
-      await viewport.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop)),
-    );
-    expect(highlight.y + highlight.height).toBeLessThan(
-      (await viewport.locator('.library-tile').first().boundingBox()).y,
-    );
-    await expect(pulse).toHaveCount(0);
+    const progress = () => viewport.evaluate((el) => el.getAnimations({ subtree: true })
+      .filter((animation) => animation.id === 'scroll-edge-stretch')
+      .map((animation) => animation.currentTime));
+    await expect.poll(async () => Math.max(0, ...await progress())).toBeGreaterThan(20);
+    expect(await viewport.boundingBox()).toEqual(bounds);
+    await expect.poll(progress).toEqual([]);
   }
+  expect(errors).toEqual([]);
 });

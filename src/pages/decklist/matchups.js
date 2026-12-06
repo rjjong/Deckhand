@@ -562,51 +562,6 @@ function _deckFilterPredicate(d, f) {
 }
 
 function dlPanelHtml(d) {
-  if (state.dlPanel === 'bulk') {
-    const lines = [];
-    if (d.admiral) lines.push(leaderLineLabel(d) + ': ' + d.admiral.name);
-    if (d.partner) lines.push('PARTNER: ' + d.partner.name);
-    {
-      const m = new Map();
-      d.cards.forEach((c) => m.set(c.name, (m.get(c.name) || 0) + 1));
-      m.forEach((q, n) => lines.push((q > 1 ? q + ' ' : '') + n));
-    }
-    {
-      const mb = ensureMaybeboard(d);
-      if (mb.length) {
-        lines.push('', deckIsConstructed(d) ? 'SIDEBOARD:' : 'MAYBEBOARD:');
-        const mm = new Map();
-        mb.forEach((c) => mm.set(c.name, (mm.get(c.name) || 0) + 1));
-        mm.forEach((q, n) => lines.push((q > 1 ? q + ' ' : '') + n));
-      }
-    }
-    return deckEditorPanelHtml(
-      'Bulk edit',
-      /* HTML */ `<div class="panel-card bulk-editor-card">
-        <div class="bulk-editor-intro">
-          <h2>${escapeHtml(d.name || 'Untitled deck')}</h2>
-          <p id="bulkEditHelp">
-            Edit card names and quantities. Keep the section labels to preserve your deck layout.
-          </p>
-        </div>
-        <label for="bulkText" class="bulk-editor-label">Card list</label>
-        <textarea
-          id="bulkText"
-          class="bulk-textarea"
-          aria-describedby="bulkEditHelp"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-        >
-${escapeHtml(lines.join('\n'))}</textarea>
-        <div id="bulkReport" class="bulk-editor-report" role="status"></div>
-      </div>`,
-      {
-        className: 'deck-bulk-screen',
-        footer: `<div class="bulk-editor-actions"><button type="button" class="primary-btn" id="applyBulkBtn">Check &amp; save changes</button></div>`,
-      },
-    );
-  }
   if (state.dlPanel === 'dsearch') {
     const f = state.dlFilter || (state.dlFilter = { ci: [] });
     // Row-for-row the Collection's Advanced filter: labels down the left,

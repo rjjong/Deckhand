@@ -264,7 +264,6 @@ html.desk
     .app > main.settings-main.xt-tiles,
     .cover-grid,
     .opp-chips,
-    .cut-grid,
     [style*='flex-wrap:wrap-reverse']
   ) {
   flex-wrap: wrap !important;

@@ -1234,7 +1234,7 @@ function openPasteListSheet(opts) {
         setTimeout(() => {
           const ta = document.getElementById('importText');
           if (ta) ta.value = listText;
-          applyTextToDeck(d, listText, 'importReport', true);
+          applyTextToDeck(d, listText, 'importReport');
         }, 60);
       });
     });

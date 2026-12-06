@@ -78,3 +78,24 @@ async function downloadProxyPdf(deckName, cards, artwork) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   return missing;
 }
+
+/* ── Proxy sheet ─ nine 63×88 mm cards per A4, printed from the browser ── */
+function openProxySheet(d) {
+  const imgs = deckLeaders(d)
+    .concat(d.cards)
+    .map((c) => cardImageMed(c))
+    .filter(Boolean);
+  if (!imgs.length) {
+    toast('No card images to print yet.');
+    return;
+  }
+  const w = window.open('', '_blank');
+  if (!w) {
+    toast('Allow pop-ups to print proxies.');
+    return;
+  }
+  w.document
+    .write(`<html><head><title>${escapeHtml(d.name)} — proxies</title><style>@page{size:A4;margin:8mm;}*{margin:0;padding:0;}body{display:flex;flex-wrap:wrap;align-content:flex-start;}img{width:63mm;height:88mm;object-fit:cover;display:block;page-break-inside:avoid;}
+</style></head><body>${imgs.map((u) => `<img src="${u}">`).join('')}<script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
+  w.document.close();
+}

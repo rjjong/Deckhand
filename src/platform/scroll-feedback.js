@@ -82,6 +82,9 @@ function installScrollBoundaryFeedback() {
   }
 
   function clearStretch() {
+    // A replacement stretch must schedule its first frame with its own clock.
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
     stretch?.layers.forEach((animation) => animation.cancel());
     stretch = null;
   }
@@ -127,7 +130,8 @@ function installScrollBoundaryFeedback() {
   }
 
   function pull(viewport, direction, distance, source) {
-    if (reducedMotion.matches || !viewport.isConnected || distance <= 0) return;
+    if (reducedMotion.matches || !viewport.isConnected || !Number.isFinite(distance) || distance <= 0)
+      return;
     if (stretch?.viewport !== viewport || stretch.direction !== direction) {
       clearStretch();
       const layers = edgeLayers(viewport, direction);

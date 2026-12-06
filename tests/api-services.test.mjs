@@ -71,7 +71,7 @@ test('local news aggregates sources and shares its cache across concurrent reque
   assert.equal(calls, 2);
 });
 
-test('local AI endpoints keep answers in SQLite across server restarts', async (t) => {
+test('local Judge keeps answers in SQLite across restarts and the retired advisor returns 404', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'deckhand-services-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   let calls = 0;
@@ -82,19 +82,14 @@ test('local AI endpoints keep answers in SQLite across server restarts', async (
     fetchImpl: async (url, options) => {
       calls++;
       const request = JSON.parse(options.body);
-      const judge = request.messages[1].content.startsWith('QUESTION:');
       assert.equal(url, 'http://ollama:11434/api/chat');
-      const content = judge
-        ? {
-            answer: 'Yes.',
-            reasoning: 'The given rules allow it.',
-            cites: ['100'],
-            confident: true,
-          }
-        : {
-            plan: 'Draw cards.',
-            cuts: [{ name: 'Clunky Spell', why: 'Too expensive for this plan.' }],
-          };
+      assert.match(request.messages[1].content, /^QUESTION:/);
+      const content = {
+        answer: 'Yes.',
+        reasoning: 'The given rules allow it.',
+        cites: ['100'],
+        confident: true,
+      };
       return Response.json({ done: true, done_reason: 'stop', message: { content: JSON.stringify(content) } });
     },
   };
@@ -115,23 +110,20 @@ test('local AI endpoints keep answers in SQLite across server restarts', async (
     q: 'Can this card attack?',
     rules: [{ n: '100', t: 'General rules.' }],
   };
-  const deck = {
-    device: 'test-device',
-    kind: 'cuts',
-    deck: { leaders: [{ name: 'Example Commander' }], over: 1 },
-    cands: [{ name: 'Clunky Spell' }, { name: 'Useful Spell' }],
-  };
   assert.equal((await post('/api/judge', judge)).cached, false);
-  const advice = await post('/api/deckai', deck);
-  assert.equal(advice.cached, false);
-  assert.equal(advice.cuts[0].name, 'Clunky Spell');
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
   await app.close();
   app = createApp(options);
   base = await listen(app);
   const cachedJudge = await post('/api/judge', judge);
   assert.equal(cachedJudge.cached, true);
   assert.equal(cachedJudge.answer, 'Yes.');
-  assert.equal((await post('/api/deckai', deck)).cached, true);
-  assert.equal(calls, 2);
+  const retiredAdvisor = await fetch(base + '/api/deckai', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(retiredAdvisor.status, 404);
+  assert.deepEqual(await retiredAdvisor.json(), { ok: false, error: 'not_found' });
+  assert.equal(calls, 1);
 });

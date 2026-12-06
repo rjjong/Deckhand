@@ -3,7 +3,7 @@
 function enhanceSearchFields(root = document) {
   root
     .querySelectorAll(
-      '.searchbar, .deck-search-field, .cselect-search, .tag-drop-search, .cmb-search-row, .cr-qwrap',
+      '.searchbar, .deck-search-field, .cselect-search, .tag-drop-search, .cr-qwrap',
     )
     .forEach((field) => {
       const input = field.querySelector(':scope > input, :scope > textarea');

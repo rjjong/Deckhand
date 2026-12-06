@@ -375,7 +375,6 @@ html[data-main='U'][data-side='B']
     .oracle-cost,
     .tag-chip,
     .tag-chip button,
-    .cmb-res-btn,
     .tag-drop-h,
     .home-logo-txt,
     .home-rule-star,
@@ -403,7 +402,6 @@ html[data-main='U'][data-side='B']
     .dpb-val,
     .vg-row .vr-p,
     .want-in .wi-eur,
-    .ls-tile .ls-p,
     .leg-chip.res,
     .dk-tool.active,
     .dl-winrate b,
@@ -521,8 +519,6 @@ html[data-main='U'][data-side='B']
         .inspire-cta,
         .life-card-v2,
         .life-panel,
-        .cut-set,
-        .cut-tile,
         .ls-ai
       )
       *
@@ -735,8 +731,6 @@ html[data-main='W'] {
 .inspire-cta,
 .life-card-v2,
 .life-panel,
-.cut-set,
-.cut-tile,
 .ls-ai {
   --ink-text: var(--panel-text);
   --sub-text: var(--panel-sub);
@@ -814,7 +808,6 @@ html[data-main='W'] {
 .cat-head .t,
 .cat-price,
 .dpb-val,
-.ls-tile .ls-p,
 .dl-winrate b,
 .dl-leader-cat,
 .dl-bracket,
@@ -867,7 +860,6 @@ html[data-main='W'] {
 .searchbar .otag-pop button:hover,
 .tag-chip,
 .tag-chip button,
-.cmb-res-btn,
 .tag-drop button:active,
 .tag-sugg:hover,
 .inline-link,
@@ -930,7 +922,6 @@ html[data-main='W'] .panel-h,
 html[data-main='W'] .cat-head .t,
 html[data-main='W'] .cat-price,
 html[data-main='W'] .dpb-val,
-html[data-main='W'] .ls-tile .ls-p,
 html[data-main='W'] .dl-winrate b,
 html[data-main='W'] .dl-leader-cat,
 html[data-main='W'] .dl-bracket,

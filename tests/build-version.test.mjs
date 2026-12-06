@@ -19,7 +19,7 @@ test('CLI builds, Docker builds and deployment packaging assign one consistent v
     await mkdir(dirname(join(root, file)), { recursive: true });
     await copyFile(join(source, file), join(root, file));
   }
-  for (const directory of ['src', 'styles', 'shared']) {
+  for (const directory of ['src', 'styles', 'shared', 'node_modules']) {
     await symlink(join(source, directory), join(root, directory), 'dir');
   }
   for (const file of [

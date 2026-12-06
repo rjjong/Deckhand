@@ -336,7 +336,6 @@ function pageBodyHtml(screen) {
   if (screen === 'decks') return homeHtml();
   if (screen === 'decklist') return decklistPageHtml();
   if (screen === 'search') return searchPageHtml();
-  if (screen === 'inspiration') return inspirationPageHtml();
   if (screen === 'browse') return browsePageHtml();
   if (screen === 'settings') return settingsPageHtml();
   if (screen === 'formatrules' || screen === 'banlists') return formatReferencePageHtml(screen);
@@ -556,7 +555,6 @@ function renderInner() {
     else if (state.screen === 'decks') wireHome();
     else if (state.screen === 'decklist') wireDecklistPage();
     else if (state.screen === 'search') wireSearchPage();
-    else if (state.screen === 'inspiration') wireInspirationPage();
     else if (state.screen === 'browse') wireBrowsePage();
     else if (state.screen === 'settings') wireSettingsPage();
     else if (state.screen === 'spoilers') wireSpoilersPage();
@@ -628,9 +626,7 @@ function activeNavKey() {
     ? 'decks'
     : state.screen === 'trade'
       ? 'collection'
-      : state.screen === 'inspiration'
-        ? 'browse'
-        : state.screen;
+      : state.screen;
 }
 
 function overlayNavHtml() {
@@ -703,33 +699,6 @@ function browseCapSelHtml() {
   }
 }
 
-function inspirationCapTitle() {
-  try {
-    const d = getDeck(state.inspireDeckId);
-    if (!d || deckIsConstructed(d)) return '';
-    const word = 'Inspiration';
-    const parts = [word, d.name || 'Untitled deck'];
-    if (d.admiral) {
-      const sel = state.inspireSel || {};
-      const themes = inspEdhThemes(d);
-      const lab = (sl) => {
-        const t = themes.find((x) => x.slug === sl);
-        return t
-          ? String(t.label)
-          : String(sl)
-              .replace(/-/g, ' ')
-              .replace(/\b\w/g, (ch) => ch.toUpperCase());
-      };
-      const picked = [sel.kindred, sel.theme].filter(Boolean).map(lab);
-      if (picked.length) parts.push(picked.join(' + '));
-    }
-    // A no-break space keeps each "-" on the line of the part before it.
-    return parts.join('\u00a0- ');
-  } catch (e) {
-    return '';
-  }
-}
-
 function navHtml() {
   const items = primaryNavItems();
   const titles = {
@@ -739,7 +708,6 @@ function navHtml() {
     decks: 'MY DECKS',
     search: 'SEARCH',
     browse: 'INSPIRATION',
-    inspiration: 'INSPIRATION',
     settings: 'SETTINGS',
     formatrules: 'FORMAT RULES',
     banlists: 'BAN LISTS',
@@ -754,13 +722,6 @@ function navHtml() {
       ? [{ name: fmtLabelOf(fmtOfFolder(state.folderNav)) }]
       : folderPath(state.folderNav);
     if (_p.length) title = _p[_p.length - 1].name;
-  }
-  // A deck's Inspiration says what you are looking at while you scroll:
-  // "Inspiration - <deck> - <Kindred + Theme>". The cap wraps to two lines
-  // and shrinks to fit like every page name (fitBrandTitle).
-  if (state.screen === 'inspiration') {
-    const _it = inspirationCapTitle();
-    if (_it) title = _it;
   }
   const deck = state.screen === 'decklist' ? getDeck(state.activeDeckId) : null;
   if (deck) title = deck.name || 'Untitled deck';

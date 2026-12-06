@@ -1,4 +1,4 @@
-/* Local inference shared by the rules judge and deck advisor. */
+/* Local Ollama inference for the rules judge. */
 import { isIP } from 'node:net';
 import { readOllamaStream } from './ollama-stream.mjs';
 export const DEFAULT_LOCAL_MODEL = 'qwen3:4b-instruct-2507-q4_K_M';

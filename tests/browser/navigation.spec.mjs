@@ -1714,13 +1714,30 @@ test('search and sort controls open below the header and pages start at the top'
 test('Inspiration period filters live in advanced filters and the cards sit close to search', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.evaluate(()=>{
-    for(const win of ['week','month','year']){
-      _inspFeed.data[`commander|${win}`]={win,cards:Array.from({length:8},(_,i)=>({
+  const rankingRequests = new Set();
+  page.on('request', (request) => {
+    if (/\/pages\/commanders\/(week|month|year)\.json$/.test(request.url()))
+      rankingRequests.add(request.url());
+  });
+  const rankings = Object.fromEntries(['week','month','year'].map((win) => [
+    win, Array.from({length:8},(_,i)=>({
         id:`${win}-${i}`,name:`${win} commander ${i+1}`,type_line:'Legendary Creature — Elf',
-        legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png'}
-      }))};
-    }
+        object:'card', layout:'normal', set:'tst', collector_number:String(i + 1),
+        legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png'},
+    })),
+  ]));
+  await page.route('https://json.edhrec.com/pages/commanders/*.json', (route) => {
+    const win = route.request().url().split('/').at(-1).replace('.json', '');
+    const cardviews = rankings[win].map(({ name }) => ({ name }));
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { container: { json_dict: { cardlists: [{ header: 'Top Commanders', cardviews }] } } },
+    });
+  });
+  await page.route('**/api/scryfall/cards/collection', (route) => {
+    const names = new Set(route.request().postDataJSON().identifiers.map(({ name }) => name));
+    const data = Object.values(rankings).flat().filter((card) => names.has(card.name));
+    return route.fulfill({ json: { object: 'list', data, has_more: false, not_found: [] } });
   });
   await page.locator('.app > .app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
   await expect(page.locator('#inspFeed .if-tile')).toHaveCount(8);
@@ -1758,6 +1775,9 @@ test('Inspiration period filters live in advanced filters and the cards sit clos
   await expect(page.locator('#inspFeed .if-tile').first()).toHaveAttribute('title','week commander 1');
   await checkSpacing();
   await page.screenshot({path:`var/previews/inspiration-compact-${info.project.name}.png`});
+  expect(rankingRequests).toEqual(new Set(
+    Object.keys(rankings).map((win) => `https://json.edhrec.com/pages/commanders/${win}.json`),
+  ));
   expect(errors).toEqual([]);
 });
 
@@ -2124,7 +2144,7 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
   const pool=Array.from({length:18},(_,i)=>({...base,id:`similar-result-${i}`,name:`Similar result ${i+1}`}));
   let releaseResults;
   const ready=new Promise(resolve=>releaseResults=resolve);
-  await page.route('**/edhrec/**',route=>route.fulfill({json:{container:{json_dict:{}}}}));
+  await page.route('https://json.edhrec.com/**',route=>route.fulfill({json:{container:{json_dict:{}}}}));
   await page.route('**/api/scryfall/cards/search*',async route=>{
     await ready;
     await route.fulfill({json:{object:'list',data:pool,has_more:false,total_cards:pool.length}});
@@ -2571,11 +2591,21 @@ test('Packages has no settings, search, card action, or inspiration entry and is
   });
   expect(legacySync).toEqual({pending:{},stored:'legacy data'});
   await page.locator('#homeBtn').click();
-  await page.getByRole('button',{name:'Settings Preferences & backups'}).click();
+  await page.locator('#menuSettings').click();
   await expect(page.getByText(/packages|pakketten/i)).toHaveCount(0);
   await expect(page.locator('#pkgRow')).toHaveCount(0);
-  await page.evaluate(()=>{createNewDeck('No packages fixture','commander');getDeck(state.activeDeckId).admiral={name:'Fixture Commander',type_line:'Legendary Creature — Human',color_identity:[],oracle_text:''};state.screen='inspiration';render();});
-  await expect(page.locator('#inspLandBase')).toBeVisible();
+  await page.evaluate(() => {
+    createNewDeck('No packages fixture', 'commander');
+    getDeck(state.activeDeckId).admiral = {
+      name: 'Fixture Commander',
+      type_line: 'Legendary Creature — Human',
+      color_identity: [],
+      oracle_text: '',
+    };
+    render();
+  });
+  await page.getByRole('tab', { name: 'Inspiration', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Deck inspiration' })).toBeVisible();
   await expect(page.locator('#inspPackages')).toHaveCount(0);
   await page.evaluate(()=>openDeckPickPopup({name:'Sol Ring',type_line:'Artifact',color_identity:[]}, 'main'));
   await expect(page.locator('#deckPickScrim')).toBeVisible();

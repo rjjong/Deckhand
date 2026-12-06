@@ -5,8 +5,7 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Collection remembers the sort order in each binder and folder.',
-    'Hold a saved trade to select it for removal, or tap the pencil next to the trader name to rename it.',
+    'Removed the retired deck advisor and cleaned up unused deck and card screens.',
   ],
 };
 
@@ -17,6 +16,30 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.3.14',
+    d: '2026-12-06',
+    en: [
+      'Roll a 3D die or toss a coin over the Life Tracker table.',
+      'Choose Obsidian, Ivory, or Ember in Dice theme settings.',
+    ],
+  },
+  {
+    v: '2.3.13',
+    d: '2026-12-06',
+    en: [
+      'Quick scroll reversals no longer interrupt the stretch animation at page edges.',
+      'Inspiration loads EDHREC rankings directly.',
+    ],
+  },
+  {
+    v: '2.3.12',
+    d: '2026-12-06',
+    en: [
+      'Collection remembers the sort order in each binder and folder.',
+      'Hold a saved trade to select it for removal, or tap the pencil next to the trader name to rename it.',
+    ],
+  },
   {
     v: '2.3.11',
     d: '2026-12-06',

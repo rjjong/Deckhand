@@ -25,6 +25,7 @@ function wireSettingsPage() {
       `<div id="scannerSettingsBody" class="scanner-settings">${scannerSettingsFieldsHtml()}</div>`,
     wireScannerSettings,
   );
+  wireSettingsCategory('lifeDiceThemeRow', 'Dice theme', lifeDiceThemeFieldsHtml, wireLifeDiceTheme);
   wireSettingsCategory(
     'collectionSettingsRow',
     'Collection',
@@ -503,6 +504,9 @@ function menuToolsHtml(preferences = false) {
       </div>
       <div class="settings-section">
         ${menuCardHtml('scannerSettingsRow', SCANNER_ICON, 'Card scanner', 'Recognition, scan speed and repeat detection')}
+      </div>
+      <div class="settings-section">
+        ${menuCardHtml('lifeDiceThemeRow', ICONS.dice, 'Dice theme', LIFE_DICE_THEMES[state.lifeDiceTheme].name)}
       </div>
       <div class="settings-section">
         ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display')}

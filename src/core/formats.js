@@ -63,10 +63,6 @@ function ctxFmt() {
       const d = getDeck(state.activeDeckId);
       if (d) return deckFormat(d);
     }
-    if (sc === 'inspiration') {
-      const d = getDeck(state.inspireDeckId);
-      if (d) return deckFormat(d);
-    }
     if (sc === 'browse') return browseFmt();
     // Search: ONLY the Format filter restricts. With no format chosen every
     // card is findable -- no ban, no card pool, no land rule -- even with a

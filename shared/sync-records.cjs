@@ -27,6 +27,7 @@ const SYNC_SETTING_FIELDS = [
   'theme',
   'guild',
   'startupPage',
+  'lifeDiceTheme',
   'hideCollectionFolderPrices',
   'allowCommanderHybridColors',
   'scannerIgnoreSession',

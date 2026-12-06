@@ -1,5 +1,15 @@
 // core / preferences
 
+const LIFE_DICE_THEMES = {
+  obsidian: { name: 'Obsidian', body: '#39295e', face: '#24183d', text: '#f3e7ff' },
+  ivory: { name: 'Ivory', body: '#cbad78', face: '#f1dfba', text: '#2c1e19' },
+  ember: { name: 'Ember', body: '#a43928', face: '#671d17', text: '#fff0d6' },
+};
+
+function normalizeLifeDiceTheme(value) {
+  return typeof value === 'string' && Object.hasOwn(LIFE_DICE_THEMES, value) ? value : 'obsidian';
+}
+
 function normalizeScannerSettings(value = {}) {
   const number = (key, fallback, min, max) =>
     typeof value?.[key] === 'number' && Number.isFinite(value[key])
@@ -41,6 +51,7 @@ async function loadSettings() {
   state.priceCache = loadPriceCache();
   state.collection = loadCollection();
   state.startupPage = 'home';
+  state.lifeDiceTheme = 'obsidian';
   state.hideCollectionFolderPrices = false;
   state.allowCommanderHybridColors = false;
   Object.assign(state, normalizeScannerSettings());
@@ -65,6 +76,7 @@ async function loadSettings() {
         localStorage.setItem(timingKey, '1');
       }
       if (STARTUP_PAGES.includes(s.startupPage)) state.startupPage = s.startupPage;
+      state.lifeDiceTheme = normalizeLifeDiceTheme(s.lifeDiceTheme);
       state.hideCollectionFolderPrices = s.hideCollectionFolderPrices === true;
       state.allowCommanderHybridColors = s.allowCommanderHybridColors === true;
       Object.assign(state, normalizeScannerSettings(s));
@@ -83,6 +95,7 @@ async function persistSettings() {
         theme: state.theme,
         guild: state.guild,
         startupPage: state.startupPage,
+        lifeDiceTheme: normalizeLifeDiceTheme(state.lifeDiceTheme),
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
         allowCommanderHybridColors: state.allowCommanderHybridColors === true,
         ...normalizeScannerSettings(state),

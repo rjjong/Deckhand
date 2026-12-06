@@ -288,29 +288,19 @@ const SWR_FRESH = 2 * 24 * 3600 * 1000;
 const _edhRevalidating = new Set();
 
 async function edhrecFetchNetwork(path) {
-  // Try a same-origin EDHREC proxy when one is configured, then fetch directly.
-  const urls = ['/edhrec' + path, 'https://json.edhrec.com' + path];
-  for (const u of urls) {
-    const ctrl = new AbortController();
-    // The most popular commanders carry the biggest pages — multi-megabyte
-    // JSON that a 5G evening won't move in nine seconds. One success caches
-    // for a week, so a patient first load is the right trade.
-    const timer = setTimeout(() => ctrl.abort(), 20000);
-    try {
-      const res = await fetch(u, { signal: ctrl.signal });
-      if (res.ok) {
-        const data = await res.json();
-        // Only a real EDHREC page passes: blocked/error responses (Access
-        // Denied pages and friends) parse as JSON too, and one cached for a
-        // week once fed garbage "card names" into Scryfall searches.
-        if (data && data.container && data.container.json_dict) return data;
-      }
-    } catch (e) {
-    } finally {
-      clearTimeout(timer);
-    }
+  const ctrl = new AbortController();
+  // Popular commanders can have multi-megabyte pages.
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch('https://json.edhrec.com' + path, { signal: ctrl.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.container?.json_dict ? data : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
-  return null;
 }
 
 async function edhrecFetchJson(path) {

@@ -10,7 +10,6 @@ import { createScryfallClient } from './scryfall.mjs';
 import { handle as sync } from './services/sync.mjs';
 import { handle as judge } from './services/judge.mjs';
 import { judgeStatus } from './services/judge-limits.mjs';
-import { handle as deckai, DECKAI_V } from './services/deckai.mjs';
 import { handle as news } from './services/news.mjs';
 import { scannerAssets } from '../scripts/scanner-assets.mjs';
 import { createAccountService } from './services/accounts.mjs';
@@ -21,7 +20,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
   ['/', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
-  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp']
+  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
   ['/assets/pdf-lib.min.js', 'node_modules/pdf-lib/dist/pdf-lib.min.js'],
   ['/manifest.json', 'manifest.json'], ['/version.json', 'public/version.json'],
@@ -192,8 +191,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             accountId: user?.verified_at ? user.id : null,
           }));
         }
-        const handler = { sync, judge, deckai }[api];
-        if (!Object.hasOwn({ sync, judge, deckai }, api)) return json(res, 404, { ok: false, error: 'not_found' });
+        if (api !== 'sync' && api !== 'judge') return json(res, 404, { ok: false, error: 'not_found' });
+        const handler = api === 'sync' ? sync : judge;
         if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' }, { allow: 'POST' });
         const auth = api === 'sync' ? accounts.authorize(req) : null;
         if (auth?.failure) return json(res, auth.failure.status, auth.failure.json);
@@ -210,7 +209,6 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         try {
           const result = await handler(body, api === 'judge' ? { ...deps, signal: controller.signal } : deps);
           if (res.destroyed) return;
-          if (api === 'deckai') result.json.v = DECKAI_V;
           return json(res, result.status, result.json, result.headers);
         } finally {
           res.off('close', disconnected);

@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Script } from 'node:vm';
+import { build } from 'esbuild';
 import { scripts, styles, media, staticFiles } from './frontend-sources.mjs';
 import { scannerAssets, scannerBundleHash, scannerDetector } from './scanner-assets.mjs';
 import { readAppVersion, reserveAppVersion } from './app-version.mjs';
@@ -66,7 +67,7 @@ async function writeChanged(file, content) {
 export async function buildFrontend({ advanceVersion = false } = {}) {
   await prepareScannerAssets();
   const version = await (advanceVersion ? reserveAppVersion() : readAppVersion());
-  const [javascript, css, shellFiles] = await Promise.all([
+  const [javascript, css, shellFiles, dice, diceNotices] = await Promise.all([
     combine(scripts, 'app.js'),
     combine(styles, 'app.css'),
     Promise.all(
@@ -77,12 +78,33 @@ export async function buildFrontend({ advanceVersion = false } = {}) {
           : await readFile(resolve(root, file)),
       ]),
     ),
+    build({
+      absWorkingDir: root,
+      entryPoints: ['src/pages/life/roll-scene.mjs'],
+      bundle: true,
+      minify: true,
+      format: 'esm',
+      write: false,
+    }).then(({ outputFiles }) => outputFiles[0].contents),
+    Promise.all(
+      [
+        'open-dice-dnd/LICENSE',
+        'open-dice-dnd/THIRD_PARTY_NOTICES.txt',
+        'three/LICENSE',
+        'cannon-es/LICENSE',
+      ].map((file) =>
+        readFile(resolve(root, 'node_modules', file), 'utf8').then(
+          (notice) => file + '\n\n' + notice,
+        ),
+      ),
+    ).then((notices) => notices.join('\n\n')),
   ]);
   // The worker changes whenever the app shell changes; deployments no longer
   // depend on remembering to increment a handwritten service-worker version.
   const digest = createHash('sha256')
     .update(javascript.code)
     .update(css.code)
+    .update(dice)
     .update(scannerBundleHash)
     .update(JSON.stringify(scannerDetector));
   digest.update(await readFile(resolve(root, 'assets/scanner/collectorvision/manifest.json')));
@@ -124,6 +146,8 @@ export async function buildFrontend({ advanceVersion = false } = {}) {
     writeChanged(resolve(outputDirectory, 'app.js.map'), javascript.map),
     writeChanged(resolve(outputDirectory, 'app.css'), css.code),
     writeChanged(resolve(outputDirectory, 'app.css.map'), css.map),
+    writeChanged(resolve(outputDirectory, 'life-dice.mjs'), dice),
+    writeChanged(resolve(outputDirectory, 'life-dice.LICENSE.txt'), diceNotices),
     ...media.map(async (file) =>
       writeChanged(resolve(root, 'public', file), await readFile(resolve(root, file))),
     ),

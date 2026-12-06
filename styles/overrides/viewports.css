@@ -404,11 +404,6 @@ html
     .ub-wrap,
     .ub-switches,
     #mdBody,
-    .cut-list,
-    .cut-block,
-    .cut-body,
-    .cut-set,
-    .cut-ai,
     [style*='flex-direction:column-reverse']
   ) {
   flex-direction: column !important;

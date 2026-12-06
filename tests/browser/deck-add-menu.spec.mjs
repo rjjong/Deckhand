@@ -70,6 +70,7 @@ test.beforeEach(async ({ page }) => {
 async function openAddMenu(page, option, trigger = '#dockAddCards') {
   await page.locator(trigger).click();
   await expect(page.locator('#fabMenu .fab-action')).toHaveText([
+    'Add companion',
     'Scan cards',
     'Import cards',
     'Search cards',

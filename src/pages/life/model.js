@@ -807,19 +807,6 @@ function showDiceResult(title, big, sub, small) {
   el.addEventListener('click', kill);
 }
 
-function rollDie(sides) {
-  const r = 1 + Math.floor(Math.random() * sides);
-  lifeLog(`Rolled a d${sides}: ${r}`);
-  showDiceResult(inlIco('dice', 16) + `D${sides}`, r);
-}
-
-function flipCoin() {
-  const heads = Math.random() < 0.5;
-  const face = heads ? 'Heads' : 'Tails';
-  lifeLog(`Coin flip: ${face}`);
-  showDiceResult(inlIco('coin', 16) + `Coin`, face, '', true);
-}
-
 function restartLife() {
   openInAppConfirm(
     trS('Reset all life totals, poison, Commander damage, and medals?'),
@@ -837,6 +824,7 @@ function restartLife() {
 }
 
 function doRestartLife() {
+  closeLifeRoll?.();
   // Leave any table submenus before opening the new setup page. Their old
   // history entries become inert, as with navigation between app pages.
   const stack = state.overlayStack;

@@ -53,7 +53,7 @@ styles/
 assets/images/              Source image assets
 scripts/frontend-sources.mjs Ordered source list and public assets
 scripts/build-frontend.mjs   Frontend build and development watcher
-server/services/            Sync, AI judge, deck advice, and news handlers
+server/services/            Sync, AI judge, and news handlers
 shared/sync-records.cjs      Sync schema shared by the browser bundle and server
 public/                     Generated website, bundles, and source maps
 ```
@@ -405,15 +405,12 @@ history use the same light button borders.
 Promoting a card from the main deck or maybeboard refreshes the whole editor
 after its details close, keeping commander artwork, partners, counts, and the
 overview in sync while preserving the active search.
-The yellow Add cards button opens Search pinned to the active deck.
-Deck actions places a Rename icon beside the deck title and groups inspiration,
-bulk editing, format, folders, sharing, versions, copies, and deletion. Separate
-Import deck and Export deck buttons open their respective dialogs directly. Card-type
-links jump directly to their deck groups. Filters and bulk editing fill
-the screen with their own headers and scrolling content, covering the pinned
-controls and Add button. Bulk Edit has a themed text editor and a pinned yellow
-Check & save action, styled in `styles/overrides/bulk-editor.css`. The deck's
-search, tabs, and Add button are hidden while full-screen tools are open.
+The yellow Add cards menu opens Search, Import cards, or the scanner for the
+active deck. Deck Actions groups deck management, history and notes, and sharing.
+Import deck is available from the Decks page, and Export deck is available in Deck
+Actions. Card-type links in Stats jump directly to their deck groups. Deck filters
+have their own header and scrolling content. On mobile they cover the deck's
+search, tabs, and Add button.
 The editor and navigation remain inert until the panel
 closes; closing restores keyboard focus. These controls live in
 `src/pages/decklist/controls.js`; deck styling lives in `styles/overrides/decklist.css`.
@@ -421,7 +418,7 @@ Collection filters use the shared full-screen panel that slides in from the
 right, with reset/back controls and a floating search button. Collection's
 Trade action is an overview-only title-bar icon, also available in Menu. The total
 is omitted from the search bar; All cards exposes value and history through Stats.
-`src/ui/search-fields.js` enhances page, popup, tag, combo, and dropdown search
+`src/ui/search-fields.js` enhances page, popup, tag, and dropdown search
 fields in place, retaining their input state and handlers. Their shared field
 styles are in `styles/overrides/search-fields.css`. Pinned search surfaces use
 the same viewport-aligned background fade as their pages, with the field surface
@@ -520,12 +517,12 @@ domain are different origins. Use the app's backup/restore tools or link your
 test devices by signing into the same account. This server stores synced data in SQLite;
 browser-only decks are not automatically copied to the server until sync is on.
 
-## Local AI Judge and deck advice
+## Local AI Judge
 
-Both AI features use Ollama on your server. There are no remote AI providers, keys, automatic model fallbacks, or paid requests.
+The Judge uses Ollama on your server.
 
 The pinned default is `qwen3:4b-instruct-2507-q4_K_M`, a 2.5 GB text model chosen to leave room on a 4 GB GPU.
-The runtime uses a 4096-token context and one shared inference slot for Judge and deck advice. Competing requests return `503 busy` immediately with `Retry-After: 10`; there is no waiting queue.
+The runtime uses a 4096-token context and runs one inference at a time. Competing requests receive `503 busy` with `Retry-After: 10`.
 The Judge streams readable progress over SSE while Ollama emits NDJSON tokens.
 The browser keeps the explanation visible when the final ruling and validated
 rule citations arrive. JSON cache hits and early errors remain compatible.

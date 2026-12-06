@@ -840,7 +840,7 @@ test('deck filters cover pinned controls and closing restores the editor', async
   await expect(page.locator('#brandTitle')).toHaveText('SEARCH');
 });
 
-test('deck filters and bulk editing use full-screen tools and card type links return to the card list', async ({
+test('deck filters use a full-screen tool and card type links return to the card list', async ({
   page,
 }, info) => {
   const errors = [];
@@ -860,26 +860,6 @@ test('deck filters and bulk editing use full-screen tools and card type links re
   await expect(filters).toHaveCount(0);
   await expect(page.locator('#decklistBox .vg-card[data-loc="main"]')).toHaveCount(8);
   await page.getByRole('button', { name: 'Clear deck search' }).click();
-  await page.evaluate(() => toggleDlPanel(workspaceDeck, 'bulk'));
-  const bulk = page.getByRole('dialog', { name: 'Bulk edit', exact: true });
-  await expect(bulk).toBeVisible();
-  expect(await bulk.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 480 });
-  await expectDeckEditorToCoverControls(page);
-  await expect(bulk.locator('#bulkText')).toContainText('Archive 00');
-  const bulkTitle = await bulk.locator('.app-titlebar').boundingBox();
-  const bulkFooter = await bulk.locator('.deck-editor-footer').boundingBox();
-  await bulk.locator('.deck-editor-body').evaluate((el) => (el.scrollTop = el.scrollHeight));
-  expect(await bulk.locator('.app-titlebar').boundingBox()).toEqual(bulkTitle);
-  expect(await bulk.locator('.deck-editor-footer').boundingBox()).toEqual(bulkFooter);
-  await expect(bulk.locator('#applyBulkBtn')).toBeInViewport();
-  expect(
-    await bulk.locator('.deck-editor-body').evaluate((el) => el.scrollWidth <= el.clientWidth),
-  ).toBe(true);
-  await mkdir('var/previews', { recursive: true });
-  await page.screenshot({ path: `var/previews/bulk-edit-small-${info.project.name}.png` });
-  await bulk.locator('#bulkText').fill('Unsubmitted changes');
-  await bulk.getByRole('button', { name: 'Back to deck', exact: true }).click();
-  await expect(bulk).toHaveCount(0);
   await expect(page.locator('.deck-controls')).toBeVisible();
   await expect(page.locator('#dockSearchInput')).toBeVisible();
   await expect(page.locator('#dockAddCards')).toBeVisible();
@@ -929,49 +909,6 @@ test('deck filters and bulk editing use full-screen tools and card type links re
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/deck-commander-${info.project.name}.png` });
   expect(errors).toEqual([]);
-});
-
-test('bulk edits keep the editor covered through validation and restore it after saving', async ({
-  page,
-}) => {
-  const cards = await page.evaluate(() => workspaceDeck.cards.slice(0, 2));
-  await page.route('**/api/scryfall/cards/search?*', (route) => {
-    const query = new URL(route.request().url()).searchParams.get('q') || '';
-    return route.fulfill({
-      json: { object: 'list', data: query.includes('banned:') ? [] : cards, has_more: false },
-    });
-  });
-  await page.route('**/api/scryfall/cards/named?*', (route) =>
-    route.fulfill({
-      status: 404,
-      json: { object: 'error', details: 'No card found.' },
-    }),
-  );
-  await page.evaluate(() => toggleDlPanel(workspaceDeck, 'bulk'));
-  const bulk = page.getByRole('dialog', { name: 'Bulk edit', exact: true });
-  await bulk
-    .getByLabel('Card list', { exact: true })
-    .fill('2 Archive 00\nArchive 01\nMissing card\n\nSIDEBOARD:\nArchive 01');
-  await bulk.getByRole('button', { name: 'Check & save changes', exact: true }).click();
-  await expect(bulk.locator('#bulkReport')).toContainText('Not found');
-  await expect(bulk.getByText('Not found', { exact: true })).toBeInViewport();
-  await expect(page.locator('.deck-controls')).toBeHidden();
-  await expect(page.locator('#dockAddCards')).toBeHidden();
-  await bulk
-    .getByLabel('Card list', { exact: true })
-    .fill('2 Archive 00\nArchive 01\n\nSIDEBOARD:\nArchive 01');
-  await bulk.getByRole('button', { name: 'Check & save changes', exact: true }).click();
-  await expect(bulk).toHaveCount(0);
-  await expect(page.locator('.deck-controls')).toBeVisible();
-  await expect(page.locator('#dockSearchInput')).toBeVisible();
-  await expect(page.locator('#dockAddCards')).toBeVisible();
-  expect(
-    await page.evaluate(() => ({
-      main: workspaceDeck.cards.map((card) => card.name),
-      side: workspaceDeck.maybeboard.map((card) => card.name),
-    })),
-  ).toEqual({ main: ['Archive 00', 'Archive 00', 'Archive 01'], side: ['Archive 01'] });
-  await expect(page.locator('#deckCardCountValue')).toHaveText('3 / 60');
 });
 
 test('Deck Log buttons stay readable in every color scheme', async ({ page }, info) => {
@@ -1391,26 +1328,27 @@ test('the last three stacked cards remain fully reachable near the lower focus p
   }
 });
 
-test('desktop top feedback stays at the edge of the deck list, stats and search', async ({ page }, info) => {
+test('desktop edge stretch moves content while keeping the deck list, stats and search viewports fixed', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop scroll feedback');
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => {
     setDlView('grid');
     render();
   });
   const check = async (viewport) => {
+    const bounds = await viewport.boundingBox();
     await viewport.hover({ position: { x: 12, y: 100 } });
     await page.mouse.wheel(0, 500);
     await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.mouse.wheel(0, -5000);
     await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBe(0);
-    const pulse = page.locator('.scroll-boundary-feedback[data-edge="top"]');
-    await expect(pulse).toHaveClass(/desktop-top-edge/);
-    const area = await viewport.boundingBox();
-    const highlight = await pulse.boundingBox();
-    const padding = await viewport.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
-    expect(highlight.y).toBeCloseTo(area.y, 0);
-    expect(highlight.height).toBe(Math.min(6, Math.max(2, padding)));
-    await expect(pulse).toHaveCount(0);
+    const progress = () => viewport.evaluate((el) => el.getAnimations({ subtree: true })
+      .filter((animation) => animation.id === 'scroll-edge-stretch')
+      .map((animation) => animation.currentTime));
+    await expect.poll(async () => Math.max(0, ...await progress())).toBeGreaterThan(20);
+    expect(await viewport.boundingBox()).toEqual(bounds);
+    await expect.poll(progress).toEqual([]);
   };
   const deck = page.locator('.deck-workspace > .tab-viewport');
   await check(deck);
@@ -1422,6 +1360,7 @@ test('desktop top feedback stays at the edge of the deck list, stats and search'
     switchPage('search');
   });
   await check(page.locator('.search-page > .tab-viewport'));
+  expect(errors).toEqual([]);
 });
 
 test('desktop stacks reveal only the hovered card and never follow scrolling', async ({ page }, info) => {
@@ -1763,7 +1702,7 @@ test('deck Inspiration categories collapse independently, survive refreshes and 
   await page.getByRole('tab', {name: 'Inspiration', exact: true}).click();
   const categories = page.locator('.deck-inspiration-category');
   await expect(categories).toHaveCount(2);
-  await expect(page.locator('#inspLandBase, .insp-land-row')).toHaveCount(0);
+  await expect(page.locator('#inspLandBase, #cutToggle')).toHaveCount(0);
   const creatures = categories.filter({has: page.locator('summary', {hasText: 'Creatures'})});
   const lands = categories.filter({has: page.locator('summary', {hasText: 'Lands'})});
   await expect(creatures.locator('.sr-grid img')).toHaveCount(10);

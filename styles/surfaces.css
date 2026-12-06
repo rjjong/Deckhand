@@ -630,12 +630,6 @@ main.card-detail {
   padding-right: 12px;
 }
 
-.overlay.cs-pop .cs-combos-btn {
-  position: absolute;
-  top: 5px;
-  right: 8px;
-}
-
 .overlay.cs-pop main.card-detail {
   display: flex !important;
   flex-direction: column;

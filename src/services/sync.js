@@ -171,6 +171,7 @@ function syncSnapshot() {
         theme: state.theme,
         guild: state.guild,
         startupPage: state.startupPage,
+        lifeDiceTheme: normalizeLifeDiceTheme(state.lifeDiceTheme),
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
         allowCommanderHybridColors: state.allowCommanderHybridColors === true,
         ...normalizeScannerSettings(state),

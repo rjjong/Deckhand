@@ -1,29 +1,24 @@
-// Reuse deck-specific recommendations inside the selected deck's tab viewport.
-function isEmbeddedDeckInspiration() {
-  return state.screen === 'decklist' && state.builderTab === 'inspiration';
-}
-
 function isDeckInspirationActive(deckId = state.inspireDeckId) {
   return (
     state.inspireDeckId === deckId &&
-    (state.screen === 'inspiration' ||
-      (isEmbeddedDeckInspiration() && state.activeDeckId === deckId))
+    state.screen === 'decklist' &&
+    state.builderTab === 'inspiration' &&
+    state.activeDeckId === deckId
   );
 }
 
 function deckInspirationTabHtml(d) {
   state.inspireDeckId = d.id;
   const template = document.createElement('template');
-  template.innerHTML = inspirationPageHtml();
+  template.innerHTML = inspirationPageHtml(d);
   const page = template.content.querySelector('main');
   return `<section class="deck-inspiration" aria-label="Deck inspiration">${page?.innerHTML || ''}</section>`;
 }
 
 function repaintDeckInspiration() {
-  if (isEmbeddedDeckInspiration()) {
-    const deck = getDeck(state.activeDeckId);
-    if (deck) renderBuilderBody(deck);
-  } else if (state.screen === 'inspiration') render();
+  if (!isDeckInspirationActive()) return;
+  const deck = getDeck(state.activeDeckId);
+  if (deck) renderBuilderBody(deck);
 }
 
 // Collapse choices belong to this deck and recommendation view, and survive
@@ -62,14 +57,9 @@ function wireDeckInspirationCategories(box) {
 }
 
 function jumpToDeckInspirationCategory(box, index) {
-  const category = box.querySelector(`.edh-sec[data-isec="${index}"]`);
+  const category = box.querySelector(`details[data-isec="${index}"]`);
   if (!category) return;
-  if (category.matches('details')) {
-    category.open = true;
-    deckInspirationCollapsed.set(category.dataset.categoryKey, false);
-  }
-  category.scrollIntoView({
-    behavior: 'smooth',
-    block: isEmbeddedDeckInspiration() ? 'start' : 'end',
-  });
+  category.open = true;
+  deckInspirationCollapsed.set(category.dataset.categoryKey, false);
+  category.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }

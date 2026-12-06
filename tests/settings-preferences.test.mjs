@@ -54,6 +54,7 @@ test('scanner startup and hidden collection totals survive saving, loading and i
   const { context, stored } = await setup();
   Object.assign(context.state, {
     startupPage: 'scan-collection',
+    lifeDiceTheme: 'ember',
     hideCollectionFolderPrices: true,
     theme: 'dark',
     guild: 'dimir',
@@ -83,6 +84,7 @@ test('scanner startup and hidden collection totals survive saving, loading and i
   await context.loadSettings();
   assert.equal(context.state.hideCollectionFolderPrices, true);
   assert.equal(context.state.startupPage, 'scan-collection');
+  assert.equal(context.state.lifeDiceTheme, 'ember');
   assert.equal(context.state.scannerIdThreshold, 0.8);
   context.state.hideCollectionFolderPrices = false;
   await context.persistSettings();

@@ -244,7 +244,7 @@ function deskAddCross(n) {
   try {
     if (
       !n.matches ||
-      !n.matches('.deckpick-scrim, .modal-backdrop, #appointOverlay, #cutWhyOverlay')
+      !n.matches('.deckpick-scrim, .modal-backdrop, #appointOverlay')
     )
       return;
     if (n.querySelector('.app-dialog')) return; // These dialogs have their own cancel action.

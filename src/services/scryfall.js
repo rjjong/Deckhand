@@ -1044,10 +1044,6 @@ async function runLimited(items, worker, limit = 6) {
   return out;
 }
 
-/* Core search primitive: one broad Scryfall query (no giant OR-of-sets clause),
-   then verify each candidate's historical legality via its own prints list.
-   This is the same reliable technique Bulk Edit uses, applied to live search
-   so we don't depend on a single fragile multi-set query string. */
 function chunkArr(arr, size) {
   const out = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));

@@ -11,9 +11,9 @@ The title and navigation stay fixed while swiping between cards.
 The Node.js server handles sync, AI requests, news, and Scryfall through `/api/`.
 Sync data and local AI caches stay in SQLite.
 
-Ask AI Judge and deck advice use a **local Ollama model only**: `qwen3:4b-instruct-2507-q4_K_M` (about 2.5 GB).
+Ask AI Judge uses the **local Ollama model** `qwen3:4b-instruct-2507-q4_K_M` (about 2.5 GB).
 Docker Compose includes a private Ollama service with cloud features disabled. No AI API keys are used.
-See [local AI setup](docs/DEVELOPMENT.md#local-ai-judge-and-deck-advice) and [GPU setup](docs/SERVER.md#local-ai-and-gpu-acceleration).
+See [local AI setup](docs/DEVELOPMENT.md#local-ai-judge) and [GPU setup](docs/SERVER.md#local-ai-and-gpu-acceleration).
 
 The **experimental card scanner** is under **Collection → + → Scan cards** and in the main menu.
 It scans one card at a time with [CollectorVision](https://github.com/HanClinto/CollectorVision)

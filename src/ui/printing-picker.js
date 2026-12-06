@@ -381,13 +381,7 @@ function stripDeckLineDecorations(nm) {
     .trim();
 }
 
-async function applyTextToDeck(
-  d,
-  raw,
-  reportElId,
-  isImport,
-  { append = false, proxy = false } = {},
-) {
+async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = false } = {}) {
   let admiralName = null,
     partnerName = null;
   const cardNames = [];
@@ -565,7 +559,7 @@ async function applyTextToDeck(
     admiralName = null;
     partnerName = null;
   }
-  let newCommander = isImport ? null : d.admiral;
+  let newCommander = append ? d.admiral : null;
   let newPartner; // undefined = leave d.partner untouched
   const report = [];
   const leaderOk = (c) =>
@@ -739,7 +733,7 @@ async function applyTextToDeck(
     if (append) appendedCards.push(copy);
     report.push({ name: c.name, status: 'ok', msg: 'Added' });
   });
-  // Log the diff so the construction history reflects bulk edits too.
+  // Log added and removed cards.
   {
     const oldNames = d.cards.map((c) => c.name),
       newNames = newDeck.map((c) => c.name);
@@ -748,7 +742,7 @@ async function applyTextToDeck(
     if (removed.length + added.length > 40) {
       logDeckChange(d, {
         type: 'bulk',
-        name: `Bulk edit: ${added.length} added, ${removed.length} removed`,
+        name: `Import: ${added.length} added, ${removed.length} removed`,
       });
     } else {
       removed.forEach((c) => logDeckChange(d, { type: 'remove', name: c.name, card: c }));
@@ -762,10 +756,7 @@ async function applyTextToDeck(
         prev: d.admiral || null,
       });
   }
-  // The maybe section in the text IS the maybeboard now — Bulk Edit prints
-  // it, so saving replaces it wholesale: deleting a line there removes the
-  // card, exactly like the main list. Imports likewise: SIDEBOARD /
-  // MAYBEBOARD sections land here.
+  // The list's Sideboard or Maybeboard section is imported here.
   let newMaybe = append ? (d.maybeboard || []).slice() : [];
   const appendedMaybe = [];
   if (maybeNames.length) {
@@ -822,9 +813,7 @@ async function applyTextToDeck(
     toast(
       append
         ? `${added} cards added to ${d.name}.`
-        : isImport
-          ? `Deck imported — ${added} cards added.`
-          : `Deck updated — ${added} cards.`,
+        : `Deck imported — ${added} cards added.`,
     );
     render();
     _btLine('clean');
@@ -834,7 +823,7 @@ async function applyTextToDeck(
   refreshDecklistBox(d); // list, sections and the Main x/y dock all update NOW, not on reopen
   document.getElementById(reportElId).innerHTML =
     `<p class="hint" style="margin:10px 0 6px;"><strong>${added}/${report.length} resolved — ${failures} not added, listed below:</strong></p><div class="report-list">${report.map((r) => `<div class="report-row ${r.status}"><span>${r.name}</span><span>${r.msg}</span></div>`).join('')}</div>${retryable.length ? `<button class="ghost-btn" id="retryFailedBtn" style="width:100%;margin-top:10px;">↻ Retry ${retryable.length} failed card${retryable.length > 1 ? 's' : ''}</button>` : ''}`;
-  toast(isImport ? 'Deck imported.' : 'Deck updated.');
+  toast(append ? 'Deck updated.' : 'Deck imported.');
   const box = document.getElementById('decklistBox');
   if (box) {
     box.innerHTML = categorizedListHtml(d);

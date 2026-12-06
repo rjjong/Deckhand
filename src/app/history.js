@@ -342,23 +342,7 @@ function appBackStep(viaHistory) {
     rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
     return true;
   }
-  // The Cuts fold on deck Inspiration works like Theme and Kindred: an open
-  // fold eats the back press and closes, the page stays where it is.
-  if (
-    isDeckInspirationActive() &&
-    state._cutsOpenFor &&
-    document.querySelector('#cutSlot .cut-body')
-  ) {
-    const dc = getDeck(state.inspireDeckId);
-    state._cutsOpenFor = null;
-    try {
-      if (dc) paintCuts(dc);
-      scrollToPageFoot();
-    } catch (err) {}
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
-    return true;
-  }
-  // An open Import / Bulk-edit panel consumes the back press: close it and stay.
+  // Close the active deck panel before leaving the deck.
   if (state.dlPanel) {
     const wasSearch = state.dlPanel === 'dsearch';
     state.dlPanel = null;

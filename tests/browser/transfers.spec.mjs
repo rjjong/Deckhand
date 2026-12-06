@@ -92,7 +92,10 @@ test('deck transfers use themed cards and retain formats, downloads and file loa
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => {
-    getDeck(state.activeDeckId).maybeboard = [{ name: 'Negate' }];
+    const deck = getDeck(state.activeDeckId);
+    deck.maybeboard = [{ name: 'Negate' }];
+    for (const card of deck.cards)
+      card.image_uris = { normal: '/assets/images/deckhand-badge.webp' };
   });
   await openDeckTransfer(page, 'export');
   const dialog = page.locator('#dlPanelBox .transfer-dialog');
@@ -117,6 +120,12 @@ test('deck transfers use themed cards and retain formats, downloads and file loa
     expect(download.suggestedFilename()).toBe('Transfer fixture.txt');
     expect(await readFile(await download.path(), 'utf8')).toBe(output);
   }
+  const popupOpened = page.waitForEvent('popup');
+  await dialog.getByRole('button', { name: 'Proxies', exact: true }).click();
+  const proxySheet = await popupOpened;
+  await expect(proxySheet).toHaveTitle('Transfer fixture — proxies');
+  await expect(proxySheet.locator('img')).toHaveCount(2);
+  await proxySheet.close();
   const original = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 480 });
   await expectFits(page, dialog);

@@ -845,7 +845,7 @@ ${escapeHtml(local.note)}</textarea>
   el.querySelector('#lgClose').focus({ preventScroll: true });
 }
 
-/* Import/export uses a centered popup; filters and bulk editing fill the screen. */
+/* Import/export uses a centered popup. Filters use the page editor. */
 function dlBoxClass() {
   const p = state.dlPanel;
   if (!p) return '';
@@ -859,9 +859,7 @@ function toggleDlPanel(d, panelKey) {
     closeOverlayThen(() => toggleDlPanel(d, panelKey));
     return;
   }
-  // Dock tools always work ON the decklist: pressed from Stats or Deck
-  // Log, the page first returns to the Decklist tab (rebuilding
-  // #dlPanelBox), then the pressed tool opens exactly as normal.
+  // Open the Decklist tab to mount the panel before showing a tool.
   if (state.builderTab !== 'list') {
     state.builderTab = 'list';
     state.dlPanel = null;
@@ -918,7 +916,7 @@ function wireBuilderBody(d) {
   } else if (state.builderTab === 'stats') {
     wireStatsTab(d);
   } else if (state.builderTab === 'inspiration') {
-    wireInspirationPage();
+    wireDeckInspiration(d);
   }
 }
 
@@ -1096,13 +1094,7 @@ function wireDlPanel(d) {
     };
     return;
   }
-  if (state.dlPanel === 'bulk') {
-    document
-      .getElementById('applyBulkBtn')
-      .addEventListener('click', () =>
-        applyTextToDeck(d, document.getElementById('bulkText').value, 'bulkReport', false),
-      );
-  } else if (state.dlPanel === 'import' || state.dlPanel === 'import-cards') {
+  if (state.dlPanel === 'import' || state.dlPanel === 'import-cards') {
     const append = state.dlPanel === 'import-cards';
     // Load a downloaded deck list (.txt) straight into the paste box — the
     // person reviews it before adding cards or confirming a deck replacement.
@@ -1134,7 +1126,7 @@ function wireDlPanel(d) {
         if (button.disabled) return;
         button.disabled = true;
         try {
-          await applyTextToDeck(d, val, 'importReport', false, {
+          await applyTextToDeck(d, val, 'importReport', {
             append: true,
             proxy: document.getElementById('importCardsProxy').checked,
           });
@@ -1146,7 +1138,7 @@ function wireDlPanel(d) {
         }
         return;
       }
-      const go = () => applyTextToDeck(d, val, 'importReport', true);
+      const go = () => applyTextToDeck(d, val, 'importReport');
       if (d.cards.length || d.admiral) {
         openInAppConfirm(
           'This replaces the current ' + fmtName(d) + ' and all cards in this deck. Continue?',

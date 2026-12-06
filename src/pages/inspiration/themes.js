@@ -1292,10 +1292,7 @@ async function ensureComboTagRanks(comboKey) {
   };
   const [th, ty] = await Promise.all([grab('themes'), grab('typal')]);
   state._comboRanks[comboKey] = { loading: false, t: Date.now(), themes: th, typal: ty };
-  if ((state.screen === 'browse' || isDeckInspirationActive()) && (th || ty)) {
-    if (isEmbeddedDeckInspiration()) repaintDeckInspiration();
-    else render();
-  }
+  if (state.screen === 'browse' && (th || ty)) render();
 }
 
 /* The deck's colour-combo key, matched into EDHREC_COMBO_SLUGS regardless of
@@ -1318,62 +1315,6 @@ function deckComboKey(d) {
     .sort()
     .join('');
   return _comboKeyBySorted[sorted] || null;
-}
-
-/* Themes ranked for one specific leader: their own EDHREC page's theme list.
-   Different captains in the same colours build differently — Mogis plays
-   group-slug where another Rakdos leader plays sacrifice — so this outranks
-   colour-wide data. Cached per leader pair for the session; the page data
-   itself rides the 7-day EDHREC cache. */
-async function ensureCommanderThemes(d) {
-  if (!d || !d.admiral) return;
-  state._cmdrThemes = state._cmdrThemes || {};
-  const key = d.admiral.name + (d.partner ? '|' + d.partner.name : '');
-  if (state._cmdrThemes[key]) return;
-  state._cmdrThemes[key] = { loading: true, themes: [] };
-  try {
-    const page = d.partner
-      ? await edhrecPairPage(d.admiral, d.partner)
-      : await edhrecCommanderPage(d.admiral);
-    state._cmdrThemes[key] = { loading: false, themes: (page && page.themes) || [] };
-    if (((page && page.themes) || []).length) mergeEdhrecTags(page.themes);
-  } catch (e) {
-    state._cmdrThemes[key] = { loading: false, themes: [] };
-  }
-  if (isDeckInspirationActive(d.id)) repaintDeckInspiration();
-}
-
-function commanderThemeRanks(d) {
-  if (!d || !d.admiral || !state._cmdrThemes) return null;
-  const key = d.admiral.name + (d.partner ? '|' + d.partner.name : '');
-  const slot = state._cmdrThemes[key];
-  return slot && !slot.loading && slot.themes.length ? slot.themes : null;
-}
-
-/* BROWSE_THEMES in two tiers: themes THIS leader's community actually builds
-   (their page's list, by deck count) float to the top; beneath them, the
-   colour combo's play data orders the rest; alphabetical settles ties. */
-function rankedBrowseThemeOptions(comboKey, d) {
-  const slot = comboKey && state._comboRanks && state._comboRanks[comboKey];
-  const rm = (slot && !slot.loading && slot.themes) || null;
-  const comboRank = {};
-  if (rm && (state.edhrecTags || []).length) {
-    state.edhrecTags.forEach((t) => {
-      if (rm[t.slug] != null) comboRank[String(t.label || '').toLowerCase()] = rm[t.slug];
-    });
-  }
-  const cmdrRank = {};
-  const ct = d ? commanderThemeRanks(d) : null;
-  if (ct)
-    ct.forEach((t, i) => {
-      cmdrRank[String(t.label || '').toLowerCase()] = (t.count || 0) + (ct.length - i);
-    });
-  const opts = BROWSE_THEMES.map((c) => {
-    const lk = String(c.label || '').toLowerCase();
-    return { v: c.key, l: c.label, r1: cmdrRank[lk] || 0, r2: comboRank[lk] || 0 };
-  });
-  opts.sort((a, b) => b.r1 - a.r1 || b.r2 - a.r2 || a.l.localeCompare(b.l));
-  return opts.map((o) => ({ v: o.v, l: o.l }));
 }
 
 function comboRankMap(kind) {

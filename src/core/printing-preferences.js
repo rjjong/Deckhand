@@ -55,7 +55,6 @@ const PRINT_SHEETS = new Set([
   'cardPeek',
   'preview',
   'pricehist',
-  'cutWhy',
   'tagBox',
   'appoint',
   'addColl',

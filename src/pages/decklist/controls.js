@@ -200,16 +200,15 @@ function deckCardBreakdownHtml(d, { showProxies = true } = {}) {
     .join('');
 }
 
-function deckEditorPanelHtml(title, content, { className = '', footer = '' } = {}) {
+function deckEditorPanelHtml(title, content) {
   return /* HTML */ `<section
-    class="deck-editor-screen ${className}"
+    class="deck-editor-screen"
     role="dialog"
     aria-modal="true"
     aria-label="${title}"
   >
     ${overlayCapHtml(title, `<button type="button" class="header-filter dl-panel-x" aria-label="Back to deck">${ICONS.back}</button>`)}
     <div class="deck-editor-body">${content}</div>
-    ${footer ? `<footer class="deck-editor-footer">${footer}</footer>` : ''}
   </section>`;
 }
 

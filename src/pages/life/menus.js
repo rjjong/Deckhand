@@ -275,9 +275,8 @@ function renderLifeOverlay() {
       b.addEventListener('click', () => {
         const v = b.dataset.die;
         closeDice();
-        if (v === 'coin') flipCoin();
-        else if (v === 'high') animatedHighRoll('high');
-        else rollDie(parseInt(v, 10));
+        if (v === 'high') animatedHighRoll('high');
+        else playLifeRoll(v === 'coin' ? 2 : Number(v));
       }),
     );
   }
