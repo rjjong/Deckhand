@@ -117,18 +117,9 @@ function renderPwaInstallHelp(el) {
 // Ask the browser to protect our storage from automatic eviction, so decks
 // aren't silently cleared when the device runs low on space.
 
-/* Onderdeel A: ask Android to PROTECT this origin's storage (decks,
-   collection, caches survive storage pressure). The verdict lands in
-   state._persisted and shows under Extras → Backup & Restore; an installed
-   WebAPK is granted this automatically, a plain tab often only after use. */
 async function ensurePersistentStorage() {
   try {
-    if (!(navigator.storage && (navigator.storage.persisted || navigator.storage.persist))) return;
-    let ok = false;
-    if (navigator.storage.persisted) ok = await navigator.storage.persisted();
-    if (!ok && navigator.storage.persist) ok = await navigator.storage.persist();
-    state._persisted = !!ok;
-    if (state.screen === 'settings') render();
+    if (!(await navigator.storage?.persisted?.())) await navigator.storage?.persist?.();
   } catch (e) {}
 }
 

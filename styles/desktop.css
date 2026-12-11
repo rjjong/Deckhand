@@ -240,7 +240,6 @@ html.desk
     .mu-list,
     .mu-sbblock,
     .mu-pick,
-    .history-list,
     .dv-list,
     [style*='flex-direction:column-reverse']
   ) {

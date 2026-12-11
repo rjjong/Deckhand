@@ -10,6 +10,7 @@ async function setup({ dark = true } = {}) {
     state: {},
     LS_PREFIX: 'test:',
     GUILDS: [{ k: 'dimir' }, { k: 'rakdos' }, { k: 'azorius' }],
+    LEGACY_DECK_HOUSE_RULES: records.LEGACY_DECK_HOUSE_RULES,
     matchMedia: () => ({ matches: dark }),
     loadCollection: () => ({ items: [], binders: [] }),
     loadPriceCache: () => ({}),
@@ -157,11 +158,14 @@ test('removed scanner debounce is discarded from saved and backed-up preferences
   );
 });
 
-test('Commander hybrid preference defaults off, persists and syncs as a boolean', async () => {
+test('legacy deck settings stay readable for migration without becoming app-wide rules', async () => {
   const { context, stored } = await setup();
   await context.loadSettings();
-  assert.equal(context.state.allowCommanderHybridColors, false);
-  context.state.allowCommanderHybridColors = true;
+  assert.equal(context.state.allowCommanderHybridColors, undefined);
+  stored.set('test:settings:app', JSON.stringify({ allowCommanderHybridColors: true }));
+  await context.loadSettings();
+  assert.equal(context.state.allowCommanderHybridColors, undefined);
+  assert.equal(context.legacyDeckSettings().allowCommanderHybridColors, true);
   await context.persistSettings();
   const projected = records.syncProjectStorage('settings:app', stored.get('test:settings:app'));
   assert.equal(projected['setting:allowCommanderHybridColors'], 'true');
@@ -173,11 +177,19 @@ test('Commander hybrid preference defaults off, persists and syncs as a boolean'
       false,
     );
   stored.set('test:settings:app', records.syncRestoreStorage('settings:app', projected));
-  await context.loadSettings();
-  assert.equal(context.state.allowCommanderHybridColors, true);
+  assert.equal(context.legacyDeckSettings().allowCommanderHybridColors, true);
   for (const raw of ['{}', '{invalid', '{"allowCommanderHybridColors":"true"}']) {
     stored.set('test:settings:app', raw);
-    await context.loadSettings();
-    assert.equal(context.state.allowCommanderHybridColors, false);
+    assert.equal(context.legacyDeckSettings().allowCommanderHybridColors, undefined);
   }
+});
+
+test('deck sync accepts both legacy decks and per-deck house rules', () => {
+  const deck = { id: 'test', cards: [] };
+  assert.equal(records.syncRecordValid('deck:test', JSON.stringify(deck)), true);
+  deck.houseRules = { allowIllegalDeckCards: true, allowBannedDeckCards: false };
+  assert.equal(records.syncRecordValid('deck:test', JSON.stringify(deck)), true);
+  assert.deepEqual(records.normalizeDeckHouseRules(deck.houseRules), { allowIllegalDeckCards: true });
+  deck.houseRules.allowIllegalDeckCards = 'true';
+  assert.equal(records.syncRecordValid('deck:test', JSON.stringify(deck)), false);
 });

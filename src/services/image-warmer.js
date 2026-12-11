@@ -48,7 +48,7 @@ function buildWarmQueue() {
   decks.forEach((d) => {
     try {
       deckLeaders(d)
-        .concat(d.cards || [], d.maybeboard || [])
+        .concat(d.cards || [], deckBoard(d, 'side'), deckBoard(d, 'maybe'))
         .forEach((c) => push(cardImage(c)));
     } catch (e) {}
   });

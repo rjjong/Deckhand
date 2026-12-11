@@ -69,9 +69,13 @@ test('refreshing a card updates only matching printing and finish inventory rows
 });
 
 test('daily collection repricing requests exact collector numbers and records separate foil and nonfoil histories', async () => {
+  const small = 'https://cards.scryfall.io/small/front/a/b/fixture.jpg';
+  const normal = 'https://cards.scryfall.io/normal/front/a/b/fixture.jpg';
+  const custom = 'data:image/png;base64,custom';
+  const printing = { ...card, image_uris: { small, normal } };
   const items = [
-    { name: card.name, set: 'ltc', cn: '387', foil: true, qty: 1, eur: 1 },
-    { name: card.name, set: 'ltc', cn: '387', qty: 1, eur: 1 },
+    { name: card.name, set: 'ltc', cn: '387', foil: true, qty: 1, eur: 1, img: small },
+    { name: card.name, set: 'ltc', cn: '387', qty: 1, eur: 1, img: custom },
     { name: card.name, set: 'ltc', cn: '999', qty: 1, eur: 1 },
   ];
   const stored = new Map(),
@@ -90,7 +94,7 @@ test('daily collection repricing requests exact collector numbers and records se
         ok: true,
         json: async () => ({
           data: [
-            card,
+            printing,
             { ...card, collector_number: '999', prices: { eur: '300', eur_foil: '900' } },
           ],
         }),
@@ -109,6 +113,8 @@ test('daily collection repricing requests exact collector numbers and records se
     items.map((item) => item.eur),
     [627.22, 200, 300],
   );
+  assert.deepEqual(items.map((item) => item.img), [normal, custom, undefined]);
+  assert.equal(c.refreshCollectionPrintingImage(items[2], printing), false);
   assert.deepEqual(JSON.parse(JSON.stringify(requests[0].identifiers)), [
     { set: 'ltc', collector_number: '387' },
     { set: 'ltc', collector_number: '999' },

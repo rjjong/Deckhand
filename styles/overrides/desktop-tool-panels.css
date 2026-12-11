@@ -86,12 +86,11 @@ html.desk .workspace-tool-overlay .reference-page .reference-list {
   padding-inline: 0;
 }
 
-html #crOverlay:not(.desktop-tool-panel) #crBack {
+html #crOverlay:not(.desktop-tool-panel, .cr-from-life) #crBack {
   display: none;
 }
 
-html.desk #crOverlay.desktop-tool-panel > .app-navigation,
-html.desk:has(#crOverlay.desktop-tool-panel) #crScrim {
+html.desk #crOverlay.desktop-tool-panel > .app-navigation {
   display: none !important;
 }
 
@@ -104,12 +103,6 @@ html.desk #crOverlay.desktop-tool-panel #crBody {
   min-height: 0;
 }
 
-html.desk #crOverlay.cr-popup.desktop-tool-panel {
-  z-index: 9600;
-  top: 0;
-  bottom: 0;
-  transform: none;
-}
 html.desk .desktop-tool-panel > .overlay-inner {
   display: flex;
   flex-direction: column;

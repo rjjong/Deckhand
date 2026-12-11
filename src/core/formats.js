@@ -22,8 +22,10 @@ function leaderNoun(fmt, plural) {
    and the same rule for a card in hand. */
 /* 1.19: legal in this format -- or not yet released (a spoiler is marked
    not_legal until release day), never on the format's ban list. */
-function sfLegalClause(fmt) {
+function sfLegalClause(fmt, includeBanned = false, includeIllegal = false) {
+  if (includeIllegal) return includeBanned ? '' : `-banned:${fmt}`;
   const today = new Date().toISOString().slice(0, 10);
+  if (includeBanned) return `(legal:${fmt} or banned:${fmt} or date>${today})`;
   return `((legal:${fmt} or date>${today}) -banned:${fmt})`;
 }
 
@@ -63,7 +65,6 @@ function ctxFmt() {
       const d = getDeck(state.activeDeckId);
       if (d) return deckFormat(d);
     }
-    if (sc === 'browse') return browseFmt();
     // Search: ONLY the Format filter restricts. With no format chosen every
     // card is findable -- no ban, no card pool, no land rule -- even with a
     // deck pinned (its format pre-fills the filter; clearing it opens all).
@@ -150,8 +151,45 @@ function deckIsConstructed(d) {
   return !!d && isConstructedFmt(deckFormat(d));
 }
 
-function sideName(d) {
-  return deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard';
+function normalizeDeckBoards(d) {
+  if (!Array.isArray(d.sideboard)) {
+    // Older constructed decks stored their sideboard in the maybeboard field.
+    const constructed = deckIsConstructed(d);
+    d.sideboard = constructed && Array.isArray(d.maybeboard) ? d.maybeboard : [];
+    if (constructed) {
+      d.maybeboard = [];
+      if (Array.isArray(d.changelog))
+        d.changelog = d.changelog.map((entry) => {
+          if (!entry) return entry;
+          if (entry.type === 'addMaybe') return { ...entry, type: 'addSide' };
+          if (entry.type === 'removeMaybe') return { ...entry, type: 'removeSide' };
+          if (entry.type === 'toMaybe')
+            return { ...entry, type: 'moveBoard', from: 'main', to: 'side' };
+          if (entry.type === 'toMain')
+            return { ...entry, type: 'moveBoard', from: 'side', to: 'main' };
+          return entry;
+        });
+    }
+  }
+  if (!Array.isArray(d.maybeboard)) d.maybeboard = [];
+}
+
+function deckBoard(d, loc) {
+  if (loc === 'main') return d.cards;
+  normalizeDeckBoards(d);
+  if (loc === 'side') return d.sideboard;
+  if (loc === 'maybe') return d.maybeboard;
+  return null;
+}
+
+function sideboardEnabled(d) {
+  return deckIsConstructed(d) || d?.houseRules?.enableCommanderSideboards === true;
+}
+
+function deckBoardName(loc) {
+  if (loc === 'side') return 'Sideboard';
+  if (loc === 'maybe') return 'Maybeboard';
+  return 'Main deck';
 }
 
 /* Every format the search filter knows: the five buildable ones, then the

@@ -1,18 +1,20 @@
 import { createHash } from 'node:crypto';
 import QRCode from 'qrcode';
+import syncRecords from '../../shared/sync-records.cjs';
 
 export const DECK_SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
 
 const isCardName = (value) => typeof value === 'string' && !!value.trim();
 
 export async function publishDeckShare(body, req, { storage, accounts, env }) {
-  const { n, a, a2, c, m, cp, p, ds, wr, f } = body;
+  const { n, a, a2, c, m, s, cp, p, ds, wr, f } = body;
   if (
     !isCardName(n) ||
     !Array.isArray(c) ||
     !c.every(isCardName) ||
     !Array.isArray(m) ||
     !m.every(isCardName) ||
+    (s != null && (!Array.isArray(s) || !s.every(isCardName))) ||
     ![a, a2, cp].every((name) => name == null || isCardName(name)) ||
     ![p, ds, f].every((value) => value == null || typeof value === 'string')
   )
@@ -27,17 +29,20 @@ export async function publishDeckShare(body, req, { storage, accounts, env }) {
   const origin = new URL(req.headers.origin || env.PUBLIC_URL || 'http://' + req.headers.host);
   if (!['http:', 'https:'].includes(origin.protocol))
     return { status: 400, json: { ok: false, error: 'origin' } };
+  const houseRules = syncRecords.normalizeDeckHouseRules(body.houseRules);
   const record = {
     n,
     a: a ?? null,
     a2: a2 ?? null,
     c,
     m,
+    ...(Array.isArray(s) ? { s } : {}),
     cp: cp ?? null,
     p: p ?? '',
     ds: ds ?? '',
     wr: Number.isSafeInteger(wr?.w) && Number.isSafeInteger(wr?.l) ? { w: wr.w, l: wr.l } : null,
     f: f ?? 'commander',
+    ...(Object.keys(houseRules).length ? { houseRules } : {}),
     by: user?.verified_at ? user.username || '' : '',
   };
   const id = storage.deckShares.save(record);

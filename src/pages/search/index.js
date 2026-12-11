@@ -107,6 +107,7 @@ function advancedSearchScreenHtml() {
         : 'Back to search';
   return /* HTML */ `<section
     id="advancedSearchScreen"
+    ${browse ? 'class="inspiration-filter-screen"' : ''}
     role="dialog"
     aria-modal="true"
     aria-labelledby="advancedSearchTitle"
@@ -500,7 +501,13 @@ async function loadCardOfTheDay(force) {
   }
   if (cotdLoading) return;
   cotdLoading = true;
-  box.innerHTML = /* HTML */ `<div class="status"><div class="spinner"></div></div>`;
+  const reroll = box.querySelector('#cotdReroll');
+  if (force && reroll) {
+    reroll.disabled = true;
+    reroll.textContent = 'Finding a card…';
+  } else {
+    box.innerHTML = /* HTML */ `<div class="status"><div class="spinner"></div></div>`;
+  }
   let card;
   try {
     card = await fetchRandomCotd(false, force ? state.cotd?.card?.name : null);
@@ -551,15 +558,41 @@ function wireRandomCardRefresh() {
       state.screen === 'search' &&
       !state.searchRan &&
       !state.advOpen &&
-      !cotdLoading &&
       !state.overlayStack.length &&
-      !document.getElementById('nameSuggest') &&
       box?.getClientRects().length &&
-      getComputedStyle(box).display !== 'none' &&
-      document.getElementById('cotdImg') &&
-      scroller.scrollTop <= 0
+      document.getElementById('cotdImg')
     );
   };
+  let lastWheel = -Infinity;
+  scroller.addEventListener(
+    'wheel',
+    (event) => {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.deltaY <= Math.abs(event.deltaX) ||
+        !eligible()
+      )
+        return;
+      const card = document.getElementById('cotdImg').getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      if (card.bottom <= viewport.top || card.top >= viewport.bottom) return;
+      // This gesture owns the downward edge. Let native scrolling still move
+      // the page when there's room, but keep the document's stretch out of it.
+      event.stopPropagation();
+      const now = performance.now();
+      const newGesture = now - lastWheel > 240;
+      lastWheel = now;
+      if (newGesture && !cotdLoading) loadCardOfTheDay(true);
+    },
+    { passive: true },
+  );
+  const canPull = () =>
+    scroller.scrollTop <= 0 &&
+    !cotdLoading &&
+    !document.getElementById('nameSuggest') &&
+    eligible();
   const clear = () => {
     start = null;
     distance = 0;
@@ -570,7 +603,7 @@ function wireRandomCardRefresh() {
     'touchstart',
     (e) => {
       clear();
-      if (e.touches.length !== 1 || !eligible() || e.target.closest('button,input,select,textarea'))
+      if (e.touches.length !== 1 || !canPull() || e.target.closest('button,input,select,textarea'))
         return;
       start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     },
@@ -580,7 +613,7 @@ function wireRandomCardRefresh() {
     'touchmove',
     (e) => {
       if (!start) return;
-      if (e.touches.length !== 1 || !eligible()) {
+      if (e.touches.length !== 1 || !canPull()) {
         clear();
         return;
       }
@@ -604,7 +637,7 @@ function wireRandomCardRefresh() {
   main.addEventListener(
     'touchend',
     (e) => {
-      const refresh = start && distance >= 80 && eligible();
+      const refresh = start && distance >= 80 && canPull();
       if (start && distance >= 10) e.preventDefault();
       clear();
       if (refresh) {
@@ -638,7 +671,6 @@ function wireAdvancedPanel() {
   document.getElementById('advancedSearchReset')?.addEventListener('click', () => {
     if (state.screen === 'browse') {
       sfDropQueuedFor('browse');
-      state.browseFormat = 'commander';
       state.browseSel = { count: '', combo: '', theme: '', type: '' };
       state.browseTypal = null;
       state.browseCache = {};
@@ -1124,6 +1156,15 @@ function localSearchable() {
   return LX_FORMATS.indexOf(f) >= 0 && !!(ix && ix.hasLx);
 }
 
+function deckSearchFormatRules(format) {
+  const deck = state.searchPinnedDeckId ? getDeck(state.searchPinnedDeckId) : null;
+  const rules = deck && deckFormat(deck) === format ? deck.houseRules : null;
+  return {
+    includeBanned: rules?.allowBannedDeckCards === true,
+    includeIllegal: rules?.allowIllegalDeckCards === true,
+  };
+}
+
 async function localSearch(limit) {
   let ix = null;
   try {
@@ -1166,6 +1207,7 @@ async function localSearch(limit) {
   const ccColorless = !!(st.searchCardColors && st.searchCardColors.C) && !ccWant.length;
   const rars = Object.keys(st.searchRarity || {}).filter((r) => st.searchRarity[r]);
   const fmt = st.searchFormat || 'any';
+  const { includeBanned, includeIllegal } = deckSearchFormatRules(fmt);
   const cmdrBans = fmt === 'commander' ? cmdrBanSet() : null;
   const lxI = LX_FORMATS.indexOf(fmt);
   const fmtBans = isConstructedFmt(fmt) ? fmtBanSets(fmt) : null;
@@ -1210,7 +1252,7 @@ async function localSearch(limit) {
     // the corpus keeps one printing per card, and a collector reprint (30th
     // Anniversary, for one) carries not_legal for a card that is entirely
 
-    if (fmt === 'commander') {
+    if (fmt === 'commander' && !includeBanned) {
       if (cmdrBans && cmdrBans.size) {
         if (cmdrBans.has(norm(String(c.n).split(' // ')[0]))) continue;
       } else if (c.lg === 'banned') continue;
@@ -1220,8 +1262,16 @@ async function localSearch(limit) {
       // 'b' the live list no longer carries is an unban the file missed.
       const L = (c.lx || '')[lxI] || 'n';
       const nm = norm(String(c.n).split(' // ')[0]);
-      if (fmtBans && fmtBans.banned.has(nm)) continue;
-      if (!(L === 'l' || L === 'r' || (L === 'b' && fmtBans && fmtBans.live))) continue;
+      const banned = fmtBans?.banned.has(nm);
+      if (banned && !includeBanned) continue;
+      if (!(
+        L === 'l' ||
+        L === 'r' ||
+        (includeIllegal && L !== 'b') ||
+        (includeBanned && (banned || L === 'b')) ||
+        (L === 'b' && fmtBans?.live)
+      ))
+        continue;
     }
     out.push(c);
     if (out.length > 4000) break; // a runaway query cannot hog the frame
@@ -1313,6 +1363,7 @@ async function searchNewSets(baseClause, codes, limit) {
   }
   const dd = await res.json();
   let data = (dd.data || []).slice(0, limit || 300);
+  if (deckSearchFormatRules(fmt).includeBanned) return data;
   if (fmt === 'commander') {
     // Mode isolation holds here too: the OFFICIAL flag plus the OFFICIAL
 
@@ -1352,6 +1403,8 @@ let _searchSeq = 0;
 
 async function runAdvancedSearch() {
   const clause = buildAdvancedClause();
+  const format = state.searchFormat || 'any';
+  const rules = deckSearchFormatRules(format);
   state.searchRan = true;
   state.searchError = false;
   if (!clause && !state.searchSetCode && !state.searchFormat) {
@@ -1408,7 +1461,7 @@ async function runAdvancedSearch() {
   //    phone found NOTHING, the full online search runs instead: a card the
   //    snapshot lacks (it only ever knew one printing per card) must still
   //    be findable.
-  if (localShown && localShown.length) {
+  if (localShown && localShown.length && !rules.includeIllegal) {
     const newCodes = await newerThanBuildSets();
     if (mySeq !== _searchSeq) return;
     if (newCodes) {
@@ -1435,11 +1488,14 @@ async function runAdvancedSearch() {
   const { results, error } = await searchAndVerifyLegal(clause, state.searchSort, 300, {
     restrictSet: state.searchSetCode,
     dir: state.searchSortDir,
-    format: state.searchFormat || 'any',
+    format,
+    ...rules,
   });
   if (mySeq !== _searchSeq) return;
   if (localShown && localShown.length && (error || !results.length)) return; // keep what the device found
-  const shownRes = priceOk(results);
+  const shownRes = priceOk(
+    rules.includeIllegal && localShown?.length ? _lsMerge(localShown, results) : results,
+  );
   if (sameAsShown(shownRes)) return;
   paint(shownRes, localShown && localShown.length ? false : error);
 }

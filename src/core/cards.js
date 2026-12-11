@@ -201,15 +201,18 @@ function isRealCard(c) {
   return true;
 }
 
-// Gold-bordered paper reprints are accepted for Deckhand decks. Other
-// nonplayable products and layouts still do not become deck cards.
-function isPlayableDeckCard(card) {
+function isPaperDeckCard(card) {
   return (
     isRealCard(card) &&
-    !['funny', 'alchemy'].includes(card.set_type) &&
+    card.set_type !== 'alchemy' &&
     !['planar', 'scheme', 'vanguard'].includes(card.layout) &&
     card.digital !== true
   );
+}
+
+// Gold-bordered reprints are accepted and Un-set cards use a house rule.
+function isPlayableDeckCard(card) {
+  return isPaperDeckCard(card) && card.set_type !== 'funny';
 }
 
 function cmdrBanSet() {

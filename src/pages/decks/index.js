@@ -97,7 +97,7 @@ function paintDeckPrice(d) {
 /* A chosen cover wins; otherwise show the commander or the first card. */
 function deckCoverCard(d) {
   if (!d) return null;
-  const cards = deckLeaders(d).concat(d.cards || [], d.maybeboard || []);
+  const cards = playingDeckCards(d);
   return cards.find((card) => card && card.name === d.cover) || cards.find(Boolean) || null;
 }
 
@@ -439,7 +439,7 @@ function menuNoticeHtml() {
 
 function wireMenuNotice() {
   document.getElementById('backupNoticeSlot')?.addEventListener('click', (event) => {
-    if (event.target.closest('#backupNow')) openBackupSheet();
+    if (event.target.closest('#backupNow')) openAccountSheet('backups');
     if (event.target.closest('#backupLater')) {
       try {
         localStorage.setItem(LS_PREFIX + 'backupSnooze', String(Date.now()));
@@ -534,12 +534,12 @@ function wireHome() {
       e.stopPropagation();
       openFabMenu(
         [
-          ['fabNewDeck', '⚔ New deck', () => openModal('newdeck')],
           [
             'fabScanDeck',
             `<span class="ib">${SCANNER_ICON}</span>Scan deck`,
             () => openCardScanner({ mode: 'deck' }),
           ],
+          ['fabNewDeck', '⚔ New deck', () => openModal('newdeck')],
           [
             'fabNewFolder',
             `<span class="ib">${ICONS.decks}</span>New folder`,
@@ -853,6 +853,7 @@ function openFolderIconPicker(f) {
    user-placed; an unfiled deck simply re-files under the new format. */
 function setDeckFormat(d, fmt) {
   if (!FMT_LABELS[fmt] || deckFormat(d) === fmt) return;
+  normalizeDeckBoards(d);
   // The folder decides the rules, so a new format means a new home: out of
   // the old format's folder, into the new format's own folder.
   if (d.folderId && fmtAncestorOf(d.folderId)) d.folderId = null;
@@ -1007,6 +1008,7 @@ function renderFolderPicker() {
   document.getElementById('fpHere').addEventListener('click', () => {
     const dest = state._fpNav || null;
     if (mvFolder) {
+      state.decksIndex.forEach(normalizeDeckBoards);
       d.parentId = dest; // a format folder id is a legal parent for a FOLDER
       saveFolders();
       (state.decksIndex || []).forEach((x) => {
@@ -1018,6 +1020,7 @@ function renderFolderPicker() {
       render();
       return;
     }
+    normalizeDeckBoards(d);
     if (isFmtFolder(dest)) {
       // Into an auto folder: unfile the deck and give it that folder's format.
       const fmt = fmtOfFolder(dest);
@@ -1268,6 +1271,7 @@ function createNewDeck(
     admiral: null,
     cards: [],
     maybeboard: [],
+    sideboard: [],
     tags: {},
     primer: '',
     virtual,

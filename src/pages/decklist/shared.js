@@ -87,7 +87,7 @@ async function resolveSharedCards(names, resolved) {
 
 function sharedCardSnapshot(payload, resolved) {
   const find = (name) =>
-    typeof name === 'string' && name.trim() ? resolved.get(norm(name)) || { name } : null;
+    typeof name === 'string' && name.trim() ? { ...(resolved.get(norm(name)) || { name }) } : null;
   return {
     name: normalizeDeckName(typeof payload.n === 'string' ? payload.n : '', 'Shared deck'),
     format:
@@ -97,6 +97,8 @@ function sharedCardSnapshot(payload, resolved) {
     companion: find(payload.cp)?.name || null,
     cards: payload.c.map(find),
     maybeboard: (payload.m || []).map(find),
+    sideboard: payload.s?.map(find),
+    houseRules: normalizeDeckHouseRules(payload.houseRules),
     author: typeof payload.by === 'string' ? payload.by : '',
     description: typeof payload.ds === 'string' ? payload.ds : '',
     primer: typeof payload.p === 'string' ? payload.p : '',
@@ -111,11 +113,15 @@ function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard) {
   for (const card of deck.cards) {
     if (matches(card)) groups.get(grouped ? categoryOf(card, deck) : 'All Cards').push(card);
   }
-  const companionIndex = deck.maybeboard.indexOf(deckCompanion(deck));
-  const sideboard = deck.maybeboard.filter(
-    (card, index) => index !== companionIndex && matches(card),
-  );
-  groups.set(sideName(deck), sideboard);
+  const companion = deckCompanion(deck);
+  for (const loc of ['side', 'maybe']) {
+    const cards = deckBoard(deck, loc);
+    const companionIndex = cards.indexOf(companion);
+    groups.set(
+      deckBoardName(loc),
+      cards.filter((card, index) => index !== companionIndex && matches(card)),
+    );
+  }
   const html = Array.from(groups, ([label, cards]) => {
     if (!cards.length) return '';
     const copies = new Map();
@@ -135,13 +141,13 @@ function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard) {
       return renderCard(card, qty, mode);
     });
     return `<details class="cat-group shared-deck-group" open>
-      <summary class="cat-head"><span class="t">${label}</span><span class="cat-price">${groupPriceLabel(cards)}</span><span class="n">${cards.length}</span><span class="car" aria-hidden="true">▾</span></summary>
+      <summary class="cat-head"><span class="t deck-board-title">${label === 'Sideboard' || label === 'Maybeboard' ? `<span class="ib" aria-hidden="true">${label === 'Sideboard' ? ICONS.sideboard : ICONS.maybe}</span>` : ''}${label}</span><span class="cat-price">${groupPriceLabel(cards)}</span><span class="n">${cards.length}</span><span class="car" aria-hidden="true">▾</span></summary>
       <div class="cat-body"><div class="shared-deck-grid visual-grid${mode === 'text' ? ' vg-text' : mode === 'stack' ? ' vg-stack' : ''}">${tiles.join('')}</div></div>
     </details>`;
   }).join('');
   return (
     html ||
-    `<p class="empty-note">${query ? 'No cards match your search.' : 'There are no cards in the main deck or sideboard.'}</p>`
+    `<p class="empty-note">${query ? 'No cards match your search.' : 'This deck has no cards.'}</p>`
   );
 }
 
@@ -193,6 +199,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
           partner: deck.partner ? makeCopy(deck.partner) : null,
           cards: deck.cards.map(makeCopy),
           maybeboard: deck.maybeboard.map(makeCopy),
+          sideboard: deckBoard(deck, 'side').map(makeCopy),
           tags: {},
           folderId: null,
           createdAt: Date.now(),
@@ -231,11 +238,7 @@ function openSharedDeck(payload) {
   const exportDeck = sharedCardSnapshot(payload, resolved);
   let deck = exportDeck;
   const names = [
-    ...new Map(
-      deckLeaders(deck)
-        .concat(deck.cards, deck.maybeboard)
-        .map((card) => [norm(card.name), card.name]),
-    ).values(),
+    ...new Map(playingDeckCards(deck).map((card) => [norm(card.name), card.name])).values(),
   ];
   let watcher;
   let stopLayout;
@@ -428,11 +431,9 @@ function openSharedDeck(payload) {
                   toast('Preparing proxy PDF…');
                   try {
                     const companion = deckCompanion(deck);
-                    const extra = deckIsConstructed(deck)
-                      ? deck.maybeboard
-                      : companion
-                        ? [companion]
-                        : [];
+                    const side = deckBoard(deck, 'side');
+                    const extra =
+                      companion && !side.includes(companion) ? side.concat(companion) : side;
                     const cards = deckLeaders(deck).concat(deck.cards, extra);
                     if (!cards.length) {
                       toast('There are no cards to print.');

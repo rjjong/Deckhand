@@ -149,6 +149,8 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
   const fmtWanted = opts.format === undefined ? ctxFmt() : opts.format || 'any';
   const qcKey = [
     'f:' + fmtWanted,
+    ...(opts.includeBanned ? ['banned'] : []),
+    ...(opts.includeIllegal ? ['illegal'] : []),
     baseClause || '',
     sortOrder || '',
     limit,
@@ -208,7 +210,7 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
       // Some previews have no game flags yet; gold paper printings live in
       // memorabilia sets. Both remain available for deck building.
       const q =
-        `${base} ${rsPreview || fmtWanted === 'any' ? '' : sfLegalClause(fmtWanted) + ' '}(game:paper or date>${today}) -is:digital (-st:memorabilia or border:gold) -st:token -st:minigame`.trim();
+        `${base} ${rsPreview || fmtWanted === 'any' ? '' : sfLegalClause(fmtWanted, opts.includeBanned, opts.includeIllegal) + ' '}(game:paper or date>${today}) -is:digital (-st:memorabilia or border:gold) -st:token -st:minigame`.trim();
       // Scryfall hides gold memorabilia unless extra printings are requested.
       const url = `${SF_BASE}/cards/search?unique=cards&include_extras=true&order=${orderParam}&dir=${dir}&q=${encodeURIComponent(q)}`;
       const out = [];

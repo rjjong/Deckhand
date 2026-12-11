@@ -67,15 +67,6 @@ async function loadColorStaples(key, combo) {
   } catch (e) {
     cards = [];
   }
-  const fmt = browseFmt();
-  let ok = null;
-  if (fmt !== 'commander' && cards.length) {
-    try {
-      ok = await filterCardsByFormat(cards, fmt, 'card');
-    } catch (e) {
-      ok = new Set();
-    }
-  }
   const byName = new Map();
   cards.forEach((c) => {
     byName.set(c.name, c);
@@ -88,7 +79,6 @@ async function loadColorStaples(key, combo) {
     L.forEach((x) => {
       const c = byName.get(x.name);
       if (!c || seen.has(c.name) || isBanned(c)) return;
-      if (ok && !ok.has(c.name)) return;
       seen.add(c.name);
       out.push(c);
     });
@@ -179,7 +169,7 @@ function renderColorBrowse(box, key, cmd, keepScroll) {
   const secs = [
     {
       id: 'cmd',
-      title: trS('Top') + ' ' + leaderNoun(browseFmt(), true),
+      title: trS('Top') + ' Commanders',
       items: cmd.items,
       html: (part) => part.map((it, i) => cmd.tile(it, i)).join(''),
       after: (chunk) => cmd.after(chunk),
@@ -355,7 +345,7 @@ async function loadLeaderPairs(key, combo, theme) {
     const themeClause = theme ? themeQueryClause(theme, true) : '';
     const r = await searchAndVerifyLegal(
       [
-        browseFmt() === 'paupercommander' ? 't:creature r:uncommon' : 't:legendary',
+        't:legendary',
         colClause,
         ANY_PAIR_CLAUSE,
         themeClause,
@@ -364,12 +354,12 @@ async function loadLeaderPairs(key, combo, theme) {
         .join(' '),
       'edhrec',
       350,
-      browseSfOpts(),
+      { format: 'commander' },
     );
     results = r.results || [];
   } catch (e) {}
   const cands = results.filter(
-    (c) => isNonlandFront(c) && leaderTypeOk(c) && !isBanned(c) && pairAbility(c),
+    (c) => isNonlandFront(c) && isLegendary(c) && !isBanned(c) && pairAbility(c),
   );
   state.browseCache[pk] = computeLeaderPairs(cands, combo);
   // 1.2: late extras (pairs, deck counts) keep the reader where they are once the list shows
@@ -521,7 +511,7 @@ async function openPairPopup(card) {
   wireOverlayNav(el);
   const fmt =
     state.screen === 'browse'
-      ? state.browseFormat || 'commander'
+      ? 'commander'
       : state.searchFormat && state.searchFormat !== 'any'
         ? state.searchFormat
         : 'commander';

@@ -24,7 +24,11 @@ const DOCK_TYPE_ICONS = {
 };
 
 function deckMeterHtml() {
-  return /* HTML */ `<div class="deck-dock" id="deckMeterRow" ${state.builderTab === 'list' ? '' : 'hidden'}>
+  return /* HTML */ `<div
+    class="deck-dock"
+    id="deckMeterRow"
+    ${state.builderTab === 'list' ? '' : 'hidden'}
+  >
     <div class="deck-search-field app-search-field">
       <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
       <input
@@ -174,8 +178,6 @@ function checkCommanderLegality(d) {
           ? `${d.admiral.name} can't be your commander — in ${L} it must be an uncommon creature.`
           : `${d.admiral.name} can't be your Commander — it must be a legendary creature.`,
       });
-    if (fmtVerdict(d.admiral, fmt) === 'banned')
-      issues.push({ level: 'error', text: `${d.admiral.name} is banned in ${L}.` });
   }
   if (d.partner) {
     if (!d.admiral)
@@ -188,12 +190,20 @@ function checkCommanderLegality(d) {
         level: 'error',
         text: `${d.admiral.name} and ${d.partner.name} can't share command — their abilities don't pair.`,
       });
-    if (fmtVerdict(d.partner, fmt) === 'banned')
-      issues.push({ level: 'error', text: `${d.partner.name} is banned in ${L}.` });
   }
   const seen = new Map();
   const unknown = [];
-  (d.cards || []).forEach((c) => {
+  const checkCardFormat = (card, commander) => {
+    const verdict = deckFormatVerdict(card, d, { commander });
+    const level = deckFormatIssueLevel(card, d, verdict);
+    if (level) {
+      const reason = verdict === 'banned' ? 'is banned' : "isn't legal";
+      issues.push({ level, text: `${card.name} ${reason} in ${L}.` });
+    } else if (verdict === 'unknown') unknown.push(card.name);
+  };
+  deckLeaders(d).forEach((card) => checkCardFormat(card, true));
+  const cards = sideboardEnabled(d) ? d.cards.concat(deckBoard(d, 'side')) : d.cards;
+  cards.forEach((c) => {
     if (!allowsDuplicates(c)) {
       const n = (seen.get(c.name) || 0) + 1;
       seen.set(c.name, n);
@@ -206,11 +216,7 @@ function checkCommanderLegality(d) {
     // Name-based offline verdict in the deck's own format. 'preview' is no
     // issue at all — the 🔮 badge already says it, and the card becomes
     // legal by itself on release day.
-    const v = fmtVerdict(c, fmt);
-    if (v === 'banned') issues.push({ level: 'error', text: `${c.name} is banned in ${L}.` });
-    else if (v === 'not_legal')
-      issues.push({ level: 'error', text: `${c.name} isn't legal in ${L}.` });
-    else if (v === 'unknown') unknown.push(c.name);
+    checkCardFormat(c, false);
     if (d.admiral && !colorIdentityOkDeck(c, d))
       issues.push({
         level: 'error',
@@ -233,7 +239,7 @@ function checkConstructedLegality(d) {
   const issues = [];
   const add = (level, text, cards) => issues.push({ level, label: text, cards: cards || [] });
   const main = d.cards || [],
-    side = ensureMaybeboard(d);
+    side = deckBoard(d, 'side');
   const n = main.length,
     SP = fmtSpec(fmt);
   if (n < SP.min) add('error', `${n}/${SP.min} cards — ${SP.min - n} to add`);
@@ -253,12 +259,13 @@ function checkConstructedLegality(d) {
     if (q > lim) (lim === 1 ? restr : over).push(nm);
     const v = fmtVerdict(card, fmt);
     if (v === 'banned') banned.push(nm);
-    else if (v === 'not_legal') notLegal.push(nm);
+    else if (v === 'not_legal' && deckFormatIssueLevel(card, d, v)) notLegal.push(nm);
     else if (v === 'unknown') unknown.push(nm);
   });
   if (over.length) add('error', `More than 4 copies`, over);
   if (restr.length) add('error', `Restricted — one copy only`, restr);
-  if (banned.length) add('error', `Banned in ${label}`, banned);
+  if (banned.length)
+    add(d.houseRules?.allowBannedDeckCards === true ? 'warn' : 'error', `Banned in ${label}`, banned);
   if (notLegal.length) add('error', `Not legal in ${label}`, notLegal);
   if (unknown.length) queueFmtLegality(unknown);
   return issues;

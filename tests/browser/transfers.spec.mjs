@@ -93,7 +93,7 @@ test('deck transfers use themed cards and retain formats, downloads and file loa
   page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => {
     const deck = getDeck(state.activeDeckId);
-    deck.maybeboard = [{ name: 'Negate' }];
+    deck.sideboard = [{ name: 'Negate' }];
     for (const card of deck.cards)
       card.image_uris = { normal: '/assets/images/deckhand-badge.webp' };
   });

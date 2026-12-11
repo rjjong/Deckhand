@@ -26,7 +26,7 @@ async function setup() {
   const context = vm.createContext({
     state,
     deckLeaders: (deck) => [deck.admiral, deck.partner].filter(Boolean),
-    deckIsConstructed: (deck) => deck.format === 'modern',
+    deckFormat: (deck) => deck.format || 'commander',
     cardImageMed: () => '/icon-192.png',
     scheduleSave: (deck) => deckSaves.push(deck.id),
     brItemEur: (item) => item.eur ?? null,
@@ -35,12 +35,13 @@ async function setup() {
     colorIdentityOkDeck: () => true,
     atCopyLimit: () => false,
     ensureMaybeboard: (deck) => (deck.maybeboard ||= []),
-    sideName: () => 'Maybeboard',
     logDeckChange() {},
     toast() {},
     sfFetch: async () => ({ ok: false }),
   });
   for (const path of [
+    'src/core/formats.js',
+    'src/pages/decklist/companion.js',
     'src/services/price-history.js',
     'src/services/collection-storage.js',
     'src/pages/collection/playing.js',
@@ -148,36 +149,39 @@ test('converting to virtual releases owned copies and leaves every deck slot as 
   assert.ok(deckSaves.includes(deck.id));
 });
 
-test('deck collection breakdown assigns each owned copy once across binders, decks and unfiled stock', async () => {
+test('collection locations group physical copies by printing and finish without double counting', async () => {
   const { context, state } = await setup();
   const card = fixture();
-  const current = { id: 'a', name: 'Current', cards: [{ ...card, proxy: false }] };
+  const current = { id: 'a', name: 'Current', cards: [{ ...card, set: 'missing', proxy: false }] };
   state.decksIndex.push(current, {
     id: 'b',
     name: 'Other',
-    maybeboard: [{ ...card, collector_number: '2', proxy: false }],
+    maybeboard: [{ ...card, set: 'old', collector_number: '2', _foilPick: true, proxy: false }],
     cards: [{ ...card, proxy: true }],
   });
   state.collection.items.push(
+    { name: card.name, set: 'old', cn: '2', qty: 1, foil: true },
     { name: card.name, set: 'tst', cn: '1', qty: 2, binder: 'safe' },
-    { name: card.name, set: 'tst', cn: '2', qty: 2 },
-    { name: card.name, set: 'tst', cn: '3', qty: 2, binder: 'safe' },
+    { name: card.name, set: 'TST', cn: '1', qty: 2, binder: 'safe' },
+    { name: card.name, set: 'old', cn: '2', qty: 1 },
+    { name: card.name, set: 'old', cn: '3', qty: 0 },
   );
-  assert.deepEqual(
-    { ...context.playingCardBreakdown(card, current) },
-    {
-      total: 6,
-      binders: 3,
-      unfiled: 1,
-      currentDeck: 1,
-      otherDecks: 1,
-    },
-  );
+  const printings = context.collectionCardLocations(card);
+  const locations = (printing) =>
+    Object.fromEntries([...printing.locations].map(([key, value]) => [key, value.quantity]));
+  assert.equal(printings.size, 3);
+  const first = printings.get('["tst","1",false]');
+  assert.equal(first.quantity, 4);
+  assert.deepEqual(locations(first), { 'deck:a': 1, 'binder:safe': 3 });
+  const second = printings.get('["old","2",true]');
+  assert.equal(second.quantity, 1);
+  assert.deepEqual(locations(second), { 'deck:b': 1 });
+  assert.deepEqual(locations(printings.get('["old","2",false]')), { 'binder:': 1 });
   assert.equal(
     context.computePlaying().reduce((sum, row) => sum + row.qty, 0),
     2,
   );
-  assert.equal(state.collection.items[0].qty, 2);
+  assert.equal(state.collection.items[1].qty, 2);
 });
 
 test('cards shown in Wants are excluded from Unsorted while remaining in All cards', async () => {
@@ -478,7 +482,8 @@ test('each owned copy covers one slot across decks and removing inventory turns 
   state.decksIndex.push(a, b);
   state.collection.items.push({ name: 'Adept', qty: 1, set: 'tst', cn: '1', cond: 'NM' });
   context.reconcilePlayingOwnership();
-  const slots = a.cards.concat(a.maybeboard, b.admiral);
+  assert.equal(a.maybeboard.length, 0);
+  const slots = a.cards.concat(a.sideboard, b.admiral);
   assert.equal(slots.filter((card) => card.proxy === false).length, 1);
   assert.equal(slots.filter((card) => card.proxy === true).length, 2);
   assert.equal(

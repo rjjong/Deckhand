@@ -41,7 +41,7 @@ test('a fresh installation opens directly and has no language or introduction co
   await expect(page.locator('#langRow, #languageBody, [data-lang-choice], #tourRow')).toHaveCount(
     0,
   );
-  await expect(page.locator('#startupRow')).toBeVisible();
+  await expect(page.locator('#personalizationRow')).toBeVisible();
   await page.reload();
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   await expect(page.locator('#tourScrim, #welcomeScrim, #changelogScrim')).toHaveCount(0);

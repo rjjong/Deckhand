@@ -29,7 +29,7 @@ async function loadDeckMeta(d) {
     </div>`;
     return;
   }
-  const mine = new Set((d.cards || []).concat(ensureMaybeboard(d)).map((c) => c.name));
+  const mine = new Set(playingDeckCards(d).map((c) => c.name));
   const scored = F.archetypes
     .map((a, i) => {
       const theirs = new Set((a.main || []).concat(a.side || []).map(([, n]) => n));
@@ -83,49 +83,28 @@ function wireBrowseFilters() {
 }
 
 function inspirationPeriodHtml() {
-  return /* HTML */ `<div class="adv-row inspiration-period">
-    <label id="inspirationPeriodLabel">${'Time period'}</label>
+  return /* HTML */ `<section class="bs-row inspiration-period">
+    <h2 id="inspirationPeriodLabel">Time period</h2>
     <div class="if-winrow" role="group" aria-labelledby="inspirationPeriodLabel">
       ${['week', 'month', 'year'].map((win) => `<button type="button" class="ghost-btn if-win${win === _inspFeedWin ? ' active' : ''}" data-ifwin="${win}" aria-pressed="${win === _inspFeedWin}">${win === 'week' ? 'Week' : win === 'month' ? 'Month' : 'Year'}</button>`).join('')}
     </div>
-  </div>`;
+  </section>`;
 }
 
 function browseFiltersHtml() {
   const sel = state.browseSel;
   const combos = COLOR_COMBOS[sel.count] || null;
-  const fmt = browseFmt();
-  return /* HTML */ `<div class="browse-selects">
-    <div class="bs-row">
+  const anyColors = fmtFolderGlyph('commander', 14) + ' Commanders — any colors';
+  return /* HTML */ `<div class="browse-selects inspiration-filter-list">
+    ${inspirationPeriodHtml()}
+    <section class="bs-row">
+      <h2>Color identity</h2>
       ${cselectHtml(
-        'bsFmt',
-        FMT_ORDER.map((f) => ({
-          v: f,
-          l: fmtFolderGlyph(f, 14) + ' ' + fmtLabelOf(f),
-          art: FMT_ICON_CARDS[f]
-            ? 'nm|' + FMT_ICON_CARDS[f]
-            : 'sf|' + artFmtParam(f) + '|' + leaderArtClause(f),
-        })),
-        state.browseFormat || 'commander',
-        'Format',
-        { tiles: true },
-      )}
-    </div>
-    ${
-      browseIsMeta()
-        ? `<div class="bs-row">${cselectHtml('bsStyle', metaStyleOptions(fmt), sel.style || '', trS('Every archetype'), { tiles: true })}</div>`
-        : `
-      ${inspirationPeriodHtml()}
-      <div class="bs-row">${cselectHtml(
         'bsCount',
         [
           {
             v: '',
-            l:
-              fmtFolderGlyph(browseFmt(), 14) +
-              ' ' +
-              leaderNoun(browseFmt(), true) +
-              ' — any colors',
+            l: anyColors,
             gen: manaPentagonSvg(20),
           },
         ].concat(
@@ -136,12 +115,12 @@ function browseFiltersHtml() {
           })),
         ),
         sel.count,
-        fmtFolderGlyph(browseFmt(), 14) + ' ' + leaderNoun(browseFmt(), true) + ' — any colors',
+        anyColors,
         { tiles: true },
-      )}</div>
+      )}
       ${
         combos
-          ? `<div class="bs-row">${cselectHtml(
+          ? cselectHtml(
               'bsCombo',
               [{ v: '', l: 'Any combination', gen: manaPentagonSvg(20) }].concat(
                 sortCombosByPlay(combos).map((c) => ({
@@ -154,17 +133,19 @@ function browseFiltersHtml() {
               sel.combo,
               'Colors — any combination',
               { tiles: true },
-            )}</div>`
+            )
           : ''
       }
-      ${sel.tribe ? '' : `<div class="bs-row">${cselectHtml('bsTheme', [{ v: '', l: 'Theme — none', gen: '📜' }].concat(browseThemeOptions().map((o) => Object.assign({}, o, { art: bsThemeArt(o.v) }))), sel.theme, 'Theme — none', { search: true, tiles: true })}</div>`}
-      ${sel.theme ? '' : `<div class="bs-row">${cselectHtml('bsTribe', [{ v: '', l: 'Kindred — none', gen: '🐾' }].concat(browseKindredOptions().map((t) => ({ v: t.slug, l: t.label, art: bsArtEd(t.slug) }))), sel.tribe || '', 'Kindred — none', { search: true, tiles: true })}</div>`}`
-    }
+    </section>
+    <section class="bs-row">
+      <h2>Deck themes</h2>
+      ${sel.tribe ? '' : cselectHtml('bsTheme', [{ v: '', l: 'Theme — none', gen: '📜' }].concat(browseThemeOptions().map((o) => Object.assign({}, o, { art: bsThemeArt(o.v) }))), sel.theme, 'Theme — none', { search: true, tiles: true })}
+      ${sel.theme ? '' : cselectHtml('bsTribe', [{ v: '', l: 'Kindred — none', gen: '🐾' }].concat(browseKindredOptions().map((t) => ({ v: t.slug, l: t.label, art: bsArtEd(t.slug) }))), sel.tribe || '', 'Kindred — none', { search: true, tiles: true })}
+    </section>
   </div>`;
 }
 
 function browsePageHtml() {
-  if (browseIsMeta()) return metaBrowseHtml();
   return /* HTML */ ` <main class="inspiration-page">
     <div class="searchbar page-searchbar sticky-searchbar">
       <input
@@ -193,13 +174,6 @@ const _inspFeed = { data: {} };
 
 let _inspFeedWin = 'week';
 
-const INSP_FEED_LABELS = {
-  commander: 'Top Commanders',
-  paupercommander: 'Top Pauper Commanders',
-  predh: 'Top PreDH Commanders',
-  duel: 'Top Duel Commanders',
-};
-
 const INSP_WIN_LABELS = {
   week: 'This week',
   month: 'This month',
@@ -221,14 +195,7 @@ async function _inspFeedWinNames(win) {
   }
 }
 
-async function _inspFeedFetch(f, win, bg) {
-  const q =
-    f === 'paupercommander'
-      ? 't:creature r:uncommon'
-      : f === 'duel'
-        ? 'is:duelcommander'
-        : 'is:commander';
-  const opts = { format: f === 'paupercommander' ? 'any' : f, bg: !!bg };
+async function _inspFeedFetch(win) {
   const winNames = await _inspFeedWinNames(win);
   const alias = (map, c) => {
     if (!map.has(c.name)) map.set(c.name, c);
@@ -262,22 +229,15 @@ async function _inspFeedFetch(f, win, bg) {
           cards.push(...(d.data || []));
         }
       }
-      const ok = (c) => {
-        const L = c.legalities || {};
-        // Since the PDH framework of Nov 2024 an uncommon commander reads
-        // not_legal on Scryfall (legal only in the command zone): any creature
-        // that is not banned may lead.
-        if (f === 'paupercommander')
-          return L.paupercommander !== 'banned' && /Creature/.test(String(c.type_line || ''));
-        return L[f] === 'legal';
-      };
       const byName = new Map();
-      cards.filter(ok).forEach((c) => alias(byName, c));
+      cards.filter((c) => c.legalities?.commander === 'legal').forEach((c) => alias(byName, c));
       const picked = pickByWindow(byName);
       if (picked.length >= 4) return { cards: picked.slice(0, 8), win };
     } catch (e) {}
   }
-  const { results, error } = await searchAndVerifyLegal(q, 'edhrec', 24, opts);
+  const { results, error } = await searchAndVerifyLegal('is:commander', 'edhrec', 24, {
+    format: 'commander',
+  });
   if (error && !(results || []).length) return null;
   // 'popular' is NOT a period: it is Scryfall's rank of the card itself.
   return { cards: (results || []).slice(0, 8), win: 'popular', fallback: true };
@@ -285,7 +245,7 @@ async function _inspFeedFetch(f, win, bg) {
 
 /* A network hiccup must not leave this page on a dead end. When the feed comes
    back empty the note says so and the page tries again by itself, with room
-   between attempts; tapping it retries at once. Guarded on format and period,
+   between attempts; tapping it retries at once. Guarded on page and period,
    so a pending retry for a view the person already left is dropped. */
 let _inspRetryT = null,
   _inspRetryN = 0;
@@ -297,19 +257,14 @@ function _inspCancelRetry() {
   }
 }
 
-function _inspRetryLater(bf, win) {
+function _inspRetryLater(win) {
   _inspCancelRetry();
   if (_inspRetryN >= 3) return false;
   const wait = [4000, 9000, 20000][_inspRetryN] || 20000;
   _inspRetryN++;
   _inspRetryT = setTimeout(() => {
     _inspRetryT = null;
-    if (
-      state.screen !== 'browse' ||
-      _inspFeedWin !== win ||
-      (state.browseFormat || 'commander') !== bf
-    )
-      return;
+    if (state.screen !== 'browse' || _inspFeedWin !== win) return;
     const b = document.getElementById('inspFeed');
     if (!b) return;
     sfDropQueuedFor('browse'); // clear the doomed backlog before asking again
@@ -325,12 +280,11 @@ async function loadInspFeed() {
   if (box.offsetParent === null) return; // hidden: results own the page
   if (box.dataset.busy) return;
   box.dataset.busy = '1';
-  const bf = state.browseFormat || 'commander';
   const win = _inspFeedWin;
   // The feed follows the search bar; its period is chosen in advanced filters.
   box.innerHTML = /* HTML */ `<div class="edh-sec if-sec">
-    <div class="section-label"><span data-iflab>${INSP_FEED_LABELS[bf] || bf}</span></div>
-    <div class="sr-grid" data-ifgrid="${bf}">
+    <div class="section-label"><span data-iflab>Top Commanders</span></div>
+    <div class="sr-grid" data-ifgrid>
       <div class="status"><div class="spinner"></div></div>
     </div>
   </div>`;
@@ -348,17 +302,12 @@ async function loadInspFeed() {
       if (!t) return;
       const c = (_inspFeed.data[t.dataset.ifkey] || { cards: [] }).cards[+t.dataset.ifi];
       if (!c) return;
-      const f = t.dataset.iffmtc;
-      if ((state.browseFormat || 'commander') !== f) {
-        state.browseFormat = f;
-        state.browseCache = {};
-      }
       maybePairThenReco(c);
     });
   }
-  const tile = (c, f, key, i) =>
-    `<button type="button" class="sr-tile if-tile" data-iffmtc="${f}" data-ifkey="${key}" data-ifi="${i}" title="${escapeHtml(c.name)}"><img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy"></button>`;
-  const key = bf + '|' + win;
+  const tile = (c, key, i) =>
+    `<button type="button" class="sr-tile if-tile" data-ifkey="${key}" data-ifi="${i}" title="${escapeHtml(c.name)}"><img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy"></button>`;
+  const key = 'commander|' + win;
   let out = _inspFeed.data[key];
   if (!out) {
     // Hard ceiling on the wait. The serial queue retries a dead endpoint six
@@ -369,7 +318,7 @@ async function loadInspFeed() {
     // dropped when the next attempt starts.
     try {
       out = await Promise.race([
-        _inspFeedFetch(bf, win, false),
+        _inspFeedFetch(win),
         new Promise((r) => setTimeout(() => r(null), 12000)),
       ]);
     } catch (e) {
@@ -380,13 +329,8 @@ async function loadInspFeed() {
     if (out && out.cards && out.cards.length && !out.fallback) _inspFeed.data[key] = out;
   }
   delete box.dataset.busy;
-  if (
-    state.screen !== 'browse' ||
-    _inspFeedWin !== win ||
-    (state.browseFormat || 'commander') !== bf
-  )
-    return;
-  const grid = box.querySelector(`.sr-grid[data-ifgrid="${bf}"]`);
+  if (state.screen !== 'browse' || _inspFeedWin !== win) return;
+  const grid = box.querySelector('[data-ifgrid]');
   if (!grid || !grid.isConnected) return;
   const _got = !!(out && out.cards && out.cards.length);
   let _retrying = false;
@@ -394,7 +338,7 @@ async function loadInspFeed() {
     _inspCancelRetry();
     _inspRetryN = 0;
   } else {
-    _retrying = _inspRetryLater(bf, win);
+    _retrying = _inspRetryLater(win);
     // This page only ever calls two endpoints, so it can never reach the three
     // DISTINCT failures the offline banner waits for. Ask for the active probe
     // instead: it goes and checks the line, and is the only thing allowed to
@@ -405,15 +349,14 @@ async function loadInspFeed() {
   }
 
   grid.innerHTML = _got
-    ? out.cards.map((c, i) => tile(c, bf, key, i)).join('')
+    ? out.cards.map((c, i) => tile(c, key, i)).join('')
     : `<div class="empty-note" data-ifretry="1" style="flex:1 1 100%;cursor:pointer;">${
         _retrying
           ? 'No answer from Scryfall just now \u2014 trying again shortly. Tap to retry now.'
           : 'Could not load these. Tap to retry.'
       }</div>`;
   const lab = box.querySelector('[data-iflab]');
-  if (lab && out)
-    lab.textContent = `${INSP_FEED_LABELS[bf] || bf} · ${trS(INSP_WIN_LABELS[out.win] || '')}`;
+  if (lab && out) lab.textContent = `Top Commanders · ${trS(INSP_WIN_LABELS[out.win] || '')}`;
 }
 
 function maybePairThenReco(c) {
@@ -424,7 +367,7 @@ function maybePairThenReco(c) {
   const standin = {
     admiral: c,
     partner: null,
-    format: state.browseFormat || 'commander',
+    format: 'commander',
     name: c.name,
   };
   openPartnerSearch(standin, (partner) => openCommanderReco(c, partner), {
@@ -434,10 +377,6 @@ function maybePairThenReco(c) {
 }
 
 function wireBrowsePage() {
-  if (browseIsMeta()) {
-    wireMetaBrowse();
-    return;
-  }
   wireBrowseFilters();
   ensureEdhrecTags();
   hydrateTileArtReady().then((did) => {
@@ -460,25 +399,19 @@ function wireBrowsePage() {
       return;
     }
     box().innerHTML = /* HTML */ `<div class="status"><div class="spinner"></div></div>`;
-    // The exact eligibility pipeline the Appoint sheet uses: verified pool
-    // legality plus the client-side leader rules for the current fleet.
-    // Leader pool per format: Scryfall's is:commander for the commander
-    // family (PDH commanders are the uncommon creatures Scryfall marks
-
-    const bf = state.browseFormat || 'commander';
-    const clause = bf === 'paupercommander' ? `t:creature r:uncommon ${q}` : `is:commander ${q}`;
-    const sfFmt = bf === 'paupercommander' ? 'any' : bf;
     let results = [];
     try {
-      const r = await searchAndVerifyLegal(clause, 'name', 40, { format: sfFmt });
+      const r = await searchAndVerifyLegal(`is:commander ${q}`, 'name', 40, {
+        format: 'commander',
+      });
       results = r.results || [];
     } catch (e) {}
     if (mySeq !== _bsSeq) return; // superseded by a newer search
-    results = results.filter((c) => isNonlandFront(c) && !isBanned(c) && leaderFitsFormat(c, bf));
+    results = results.filter((c) => !isBanned(c, 'commander') && leaderFitsFormat(c, 'commander'));
     if (!box()) return;
     if (!results.length) {
       box().innerHTML = /* HTML */ `<div class="empty-note" style="margin:8px 0;">
-        No eligible ${leaderNoun(bf)} matches “${escapeHtml(q)}”.
+        No eligible Commander matches “${escapeHtml(q)}”.
       </div>`;
       return;
     }
@@ -514,14 +447,6 @@ function wireBrowsePage() {
   });
   if (state.browseNameQ) runLeaderSearch(); // restore results after a re-render
   if (state.browseSel && state.browseSel.combo) ensureComboTagRanks(state.browseSel.combo);
-  _csHandlers.bsFmt = (v) => {
-    sfDropQueuedFor('browse');
-    state.browseFormat = v || 'commander';
-    state.browseCache = {}; // leader results are format-specific
-    render();
-    const q = (document.getElementById('bsName')?.value || '').trim();
-    if (q) runLeaderSearch();
-  };
   _csHandlers.bsCount = (v) => {
     sfDropQueuedFor('browse');
     state.browseSel.count = v;
@@ -707,8 +632,10 @@ async function loadTypal(box, key, keepScroll) {
   const colClause = browseColorClause() || '';
   if (state.browseTypal) {
     const tribe = state.browseTypal;
-    const q = `${browseLeaderBase()} t:${tribe.toLowerCase()} ${colClause}`.trim();
-    const { results, error } = await searchAndVerifyLegal(q, 'edhrec', 200, browseSfOpts());
+    const q = `t:legendary t:creature t:${tribe.toLowerCase()} ${colClause}`.trim();
+    const { results, error } = await searchAndVerifyLegal(q, 'edhrec', 200, {
+      format: 'commander',
+    });
     if (state.browseSel.theme !== 'typal' || state.browseTypal !== tribe) return;
     const live = document.getElementById('browseResults');
     if (!live) return;
@@ -719,7 +646,7 @@ async function loadTypal(box, key, keepScroll) {
       return;
     }
     const pool = results
-      .filter((c) => leaderTypeOk(c) && hasPowerToughness(c) && isNonlandFront(c) && !isBanned(c))
+      .filter((c) => isLegendary(c) && hasPowerToughness(c) && isNonlandFront(c) && !isBanned(c))
       .slice(0, 200);
     const pinned = null; // 1.7: the loose Inspiration page has no tie to any deck
     // Bottom-up (§10a): the grid reads upward, so the caption and the way
@@ -741,8 +668,8 @@ async function loadTypal(box, key, keepScroll) {
     }
     live.insertAdjacentHTML(
       'beforeend',
-      `${pool.length ? '' : `<div class="empty-note">No legal ${escapeHtml(tribe)} ${leaderNoun(browseFmt(), true)} found${colClause ? ' in these colors' : ''}.</div>`}
-      <p class="hint" style="margin:8px 0 4px;">${escapeHtml(tribe)} ${leaderNoun(browseFmt(), true)} — most played first.</p>
+      `${pool.length ? '' : `<div class="empty-note">No legal ${escapeHtml(tribe)} Commanders found${colClause ? ' in these colors' : ''}.</div>`}
+      <p class="hint" style="margin:8px 0 4px;">${escapeHtml(tribe)} Commanders — most played first.</p>
       <button class="ghost-btn" id="typalBack" style="margin:0 0 4px;width:100%;">‹ All creature types</button>`,
     );
     document.getElementById('typalBack').addEventListener('click', () => {
@@ -758,10 +685,10 @@ async function loadTypal(box, key, keepScroll) {
   let items = state._typalIndex[idxKey];
   if (!items) {
     const { results, error } = await searchAndVerifyLegal(
-      `${browseLeaderBase()} ${colClause}`.trim(),
+      `t:legendary t:creature ${colClause}`.trim(),
       'edhrec',
       600,
-      browseSfOpts(),
+      { format: 'commander' },
     );
     if (state.browseSel.theme !== 'typal' || state.browseTypal) return;
     const live0 = document.getElementById('browseResults');
@@ -773,7 +700,7 @@ async function loadTypal(box, key, keepScroll) {
       return;
     }
     const pool = results.filter(
-      (c) => leaderTypeOk(c) && hasPowerToughness(c) && isNonlandFront(c) && !isBanned(c),
+      (c) => isLegendary(c) && hasPowerToughness(c) && isNonlandFront(c) && !isBanned(c),
     );
     items = pickTypalReps(pool, TYPAL_TRIBES);
     state._typalIndex[idxKey] = items;
@@ -793,8 +720,8 @@ async function loadTypal(box, key, keepScroll) {
         .join('')}
     </div>
     <p class="hint" style="margin:8px 0 0;">
-      Creature types with a typal identity — each shown as its most-played
-      ${leaderNoun(browseFmt())}. Tap one to see all its ${leaderNoun(browseFmt(), true)}.
+      Creature types with a typal identity — each shown as its most-played Commander. Tap one to see
+      all its Commanders.
     </p>`;
   live.querySelectorAll('.typal-tile').forEach((t) =>
     t.addEventListener('click', () => {
@@ -862,7 +789,7 @@ async function loadBrowse() {
   let filtered = null;
   const themeClause = sel.theme ? themeQueryClause(sel.theme, admiralMode) : '';
   const base = admiralMode
-    ? browseLeaderBase()
+    ? 't:legendary t:creature'
     : (function () {
         const t = TYPE_CHIPS.find((c) => c.key === sel.type);
         return (t && t.clause) || '';
@@ -894,20 +821,17 @@ async function loadBrowse() {
               return cards;
             })();
           }
-          const cur = (await state._curatedCache[sel.theme]).filter((c) => !isBanned(c));
-          if (browseFmt() === 'commander') return cur;
-          const okc = await filterCardsByFormat(cur, browseFmt(), 'leader');
-          return cur.filter((c) => okc.has(c.name));
+          return (await state._curatedCache[sel.theme]).filter((c) => !isBanned(c, 'commander'));
         })()
       : Promise.resolve([]);
 
   const [{ results, error }, curatedAll] = await Promise.all([
-    searchAndVerifyLegal(fullClause, 'edhrec', 300, admiralMode ? browseSfOpts() : {}),
+    searchAndVerifyLegal(fullClause, 'edhrec', 300, { format: 'commander' }),
     curatedPromise.catch(() => []),
   ]);
   if (key !== browseKey()) return; // selection changed mid-flight
   let list = (results || []).filter((c) => !isBanned(c));
-  if (admiralMode) list = list.filter((c) => leaderTypeOk(c) && hasPowerToughness(c));
+  if (admiralMode) list = list.filter((c) => isLegendary(c) && hasPowerToughness(c));
 
   const inColor = (curatedAll || []).filter(colorSelectionAllows);
   if (inColor.length) {
@@ -972,12 +896,12 @@ function renderBrowseResults(key, keepScroll) {
     const stillLoading = !pool._complete || (pairsApply && !pairsReady);
     box.innerHTML = stillLoading
       ? `<div class="status" style="margin:12px 0 10px;"><div class="spinner"></div></div>`
-      : `<div class="empty-note">No ${admiralMode ? 'single ' + leaderNoun(browseFmt(), true) : 'cards'} found for this combination — try loosening the theme or colors.</div>`;
+      : `<div class="empty-note">No ${admiralMode ? 'single Commanders' : 'cards'} found for this combination — try loosening the theme or colors.</div>`;
     return;
   }
   const note =
     admiralMode && state.browseSel.theme
-      ? `<p class="hint" style="margin:8px 0 0;">${leaderNoun(browseFmt(), true)} for this theme, most-played first.</p>`
+      ? `<p class="hint" style="margin:8px 0 0;">Commanders for this theme, most-played first.</p>`
       : '';
   // Bottom-up: the caption used to open the box (visual TOP of a list that
   // can run ten screens tall); it now rides the FOOT, right where reading

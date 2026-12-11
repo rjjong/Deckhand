@@ -2,6 +2,17 @@
 let collectionGridView;
 let stopCollectionGrids;
 
+function paintCollectionPrintingImage(item) {
+  const index = collectionGridView?.itemIndex(item);
+  if (index == null) return;
+  for (const image of document.querySelectorAll(
+    `.collection-page :is([data-ci="${index}"], [data-playing-ci="${index}"]) > img`,
+  )) {
+    image.src = item.img;
+    image.classList.toggle('wb-card', item.border_color === 'white');
+  }
+}
+
 function collectionGridTiles(items, tileHtml, virtualize) {
   const windowed = virtualize && items.length > 72;
   const grid = { items, tileHtml, windowed, start: 0, end: windowed ? 1 : items.length };

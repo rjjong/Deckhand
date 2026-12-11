@@ -109,7 +109,7 @@ async function ensureDeckOtags(d) {
     const cache = loadOtagCache();
     let added = 0;
     deckLeaders(d)
-      .concat(d.cards || [], d.maybeboard || [])
+      .concat(d.cards || [], deckBoard(d, 'side'), deckBoard(d, 'maybe'))
       .forEach((c) => {
         if (!c || !c.name || cache[c.name]) return;
         const t = _localTagsDecide(ix, c);
@@ -200,7 +200,7 @@ function allAppTags() {
 
 function allDeckTags(d) {
   const set = new Set();
-  const cards = deckLeaders(d).concat(d.cards || [], d.maybeboard || []);
+  const cards = playingDeckCards(d);
   cards.forEach((c) => getCardTags(d, c.name).forEach((t) => set.add(t)));
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }

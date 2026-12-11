@@ -12,12 +12,13 @@ async function setup() {
       collection: { items: [], binders: [], wantsManual: [], wantsExclude: [] },
     },
     deckLeaders: (deck) => [deck.admiral, deck.partner].filter(Boolean),
-    deckIsConstructed: (deck) => deck.format === 'modern',
+    deckFormat: (deck) => deck.format || 'commander',
     cardImageMed: () => '/icon-192.png',
     scheduleSave() {},
     logDeckChange: (deck, change) => changes.push(change),
     persistDeck: (deck) => saves.push(deck),
   });
+  vm.runInContext(await readFile(new URL('../src/core/formats.js', import.meta.url), 'utf8'), context);
   vm.runInContext(
     await readFile(new URL('../src/services/price-history.js', import.meta.url), 'utf8'),
     context,

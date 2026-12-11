@@ -870,12 +870,13 @@ function draftOpenLife(a, b) {
   const L = state.life;
   L._keepNames = [a, b];
   L.players = null;
+  L.spinning = false;
   L.count = 2;
   L.layout = '2f';
   L.setupDone = false;
   L.history = [];
   L.expandedIdx = null;
-  L.turnIdx = null;
+  setLifeTurn(null);
   L.startIdx = null;
   L.turnNum = 1;
   ensureLifePlayers();

@@ -55,7 +55,7 @@ function refreshDecklistBox(d) {
   updateDeckMeter(d);
 }
 
-// Companions keep their maybeboard index so the regular card actions work.
+// Companions keep their board index so the regular card actions work.
 function deckOverviewCardsHtml(
   d,
   { readOnly = false, renderCard = cardTileHtml, matches = null } = {},
@@ -76,7 +76,9 @@ function deckOverviewCardsHtml(
     if (d.partner) addCard(d.partner, -1, 'partner', 'Partner');
   }
   if (companion) {
-    addCard(companion, d.maybeboard.indexOf(companion), 'maybe', 'Companion');
+    const side = deckBoard(d, 'side').includes(companion);
+    const loc = side ? 'side' : 'maybe';
+    addCard(companion, deckBoard(d, loc).indexOf(companion), loc, 'Companion');
   }
   const findCommander =
     !readOnly && !constructed && !d.admiral
@@ -211,7 +213,11 @@ function openPartnerSearch(d, onDone, opts) {
     let results = [];
     if (clause) {
       try {
-        const r = await searchAndVerifyLegal(clause, 'edhrec', 300);
+        const r = await searchAndVerifyLegal(clause, 'edhrec', 300, {
+          format: leaderSearchFmt(deckFormat(d)),
+          includeBanned: d.houseRules?.allowBannedDeckCards === true,
+          includeIllegal: d.houseRules?.allowIllegalDeckCards === true,
+        });
         results = r.results || [];
       } catch (e) {}
     }
@@ -358,9 +364,7 @@ function isCommandSlot(loc) {
 
 function deckSelectionCard(d, loc, idx) {
   if (isCommandSlot(loc)) return d[loc];
-  if (loc === 'main') return d.cards[idx];
-  if (loc === 'maybe') return d.maybeboard?.[idx];
-  return null;
+  return deckBoard(d, loc)?.[idx] ?? null;
 }
 
 function selectedDeckSlots(d) {
@@ -388,25 +392,22 @@ function proxySelectedDeckCopies(d) {
 
 function dlSelApply(d, mode) {
   const slots = selectedDeckSlots(d).filter(
-    ({ loc }) => mode === 'del' || (mode === 'maybe' ? loc !== 'maybe' : loc === 'maybe'),
+    ({ loc }) => mode === 'del' || (loc !== mode && (mode !== 'main' || !isCommandSlot(loc))),
   );
   const companion = deckCompanion(d);
+  let commandChanged = false;
   slots.sort((a, b) => b.idx - a.idx);
   for (const { loc, idx, card } of slots) {
-    if (card === companion) delete d.companion;
     if (mode === 'del') {
+      if (card === companion) delete d.companion;
       removePlayingDeckCopy(d, card, { loc, index: idx });
-    } else {
-      if (isCommandSlot(loc)) {
-        d[loc] = null;
-        state.inspireCache = {};
-      } else {
-        (loc === 'maybe' ? d.maybeboard : d.cards).splice(idx, 1);
-      }
-      (mode === 'maybe' ? ensureMaybeboard(d) : d.cards).push(card);
-    }
+    } else if (!moveDeckCardBetweenBoards(d, card, loc, idx, mode)) continue;
+    if (isCommandSlot(loc)) commandChanged = true;
   }
-  if (slots.some(({ loc }) => isCommandSlot(loc))) reconcilePartner(d);
+  if (commandChanged) {
+    state.inspireCache = {};
+    reconcilePartner(d);
+  }
   state._dlSel = null;
   scheduleSave(d);
   render();
@@ -442,7 +443,7 @@ function refreshCapDeckCount(d) {
   const hint = document.getElementById('deckCountHint');
   if (hint)
     hint.textContent = deckIsConstructed(deck)
-      ? `${ensureMaybeboard(deck).length} in sideboard`
+      ? `${deckBoard(deck, 'side').length} in sideboard`
       : 'Including commander';
   const warning = document.getElementById('deckActionsWarning');
   const dots = document.getElementById('deckActionsDots');

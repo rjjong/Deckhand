@@ -7,8 +7,87 @@ function closeLifeMenuOnce() {
   }
   if (state.life.menuOpen) {
     state.life.menuOpen = false;
-    fadeDialog(document.getElementById('lifeMenuPop'), renderLifeOverlay);
+    const menu = document.getElementById('lifeMenuPop');
+    const shield = document.getElementById('lifeMenuShield');
+    const center = document.getElementById('lifeCogBtn');
+    const hub = document.getElementById('lifeHub');
+    hub?._stopMenuKeys?.();
+    for (const attr of ['role', 'aria-modal', 'aria-label']) hub?.removeAttribute(attr);
+    paintLifeCenterButton();
+    center?.focus({ preventScroll: true });
+    menu?.classList.add('life-radial-closing');
+    shield?.classList.add('life-menu-shield-closing');
+    fadeDialog(menu, () => {
+      menu?.remove();
+      shield?.remove();
+    });
   }
+}
+
+function wireLifeCenterButton(button) {
+  const leaveTable = () => {
+    dismissAllOverlays();
+    render();
+  };
+  const holdCenter = () => {
+    if (state.lifeTurnTimer) {
+      passLifeTurn();
+      return;
+    }
+    openInAppConfirm(
+      'Your game is saved and can be resumed from the Life page.',
+      (ok) => {
+        if (ok) leaveTable();
+      },
+      { title: 'Leave Life Tracker?', ok: 'Leave', icon: 'return' },
+    );
+  };
+  let timer;
+  let ignoreClick = false;
+  let start;
+  const cancel = () => {
+    clearTimeout(timer);
+    start = null;
+  };
+  button.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    ignoreClick = false;
+    if (state.life.menuOpen) return;
+    start = event;
+    button.setPointerCapture(event.pointerId);
+    timer = setTimeout(() => {
+      if (!button.isConnected) return;
+      ignoreClick = true;
+      holdCenter();
+    }, 550);
+  });
+  button.addEventListener('pointermove', (event) => {
+    if (
+      start?.pointerId === event.pointerId &&
+      Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 10
+    ) {
+      ignoreClick = true;
+      cancel();
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    button.addEventListener(type, cancel);
+  button.addEventListener('contextmenu', (event) => event.preventDefault());
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !event.shiftKey || event.repeat) return;
+    event.preventDefault();
+    if (state.life.menuOpen) leaveTable();
+    else holdCenter();
+  });
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (ignoreClick && event.detail) return;
+    if (state.life.menuOpen) leaveTable();
+    else {
+      state.life.menuOpen = true;
+      renderLifeOverlay();
+    }
+  });
 }
 
 /* 1.45 desk: measure the free strip of the top bar (between Back and the
@@ -139,7 +218,7 @@ function lifeTapZoneHtml(side, attributes, label) {
 }
 
 function lifeCardHtml(p, idx, count) {
-  const rot = state.life.rotate ? (lifeLayout().rot[idx] ?? seatRotation(idx, count)) : 0;
+  const rot = lifeLayout().rot[idx] ?? seatRotation(idx, count);
   const open = state.life.expandedIdx === idx;
   const col = PLAYER_COLORS[idx % PLAYER_COLORS.length];
   const players = ensureLifePlayers();
@@ -239,20 +318,18 @@ function lifeCardHtml(p, idx, count) {
     </div>`;
   }
 
-  const isTurn = false;
   // 1.48: everyone else is out -- this player won
   const _alive = players.filter((q) => !q.defeated);
   const won = players.length > 1 && !p.defeated && _alive.length === 1;
   return /* HTML */ `<div class="life-cell">
     <div
-      class="life-card-v2 ${isTurn ? 'active-turn' : ''}${won ? ' winner' : ''}"
+      class="life-card-v2${won ? ' winner' : ''}"
       data-idx="${idx}"
       data-rot="${rot}"
       style="${style}"
     >
       ${won ? `<div class="win-fx" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="win-banner">\u{1F3C6} ${'Winner!'}</div>` : ''}
       <div class="life-face front life-total-face ${p.defeated ? 'defeated' : ''}">
-        ${p.medal ? `<div class="medal-badge" title="High roll winner">${modeGlyph()}</div>` : ''}
         ${lifeTapZoneHtml('minus', `data-idx="${idx}" data-side="minus"`, `Remove life from ${p.name}`)}
         ${lifeTapZoneHtml('plus', `data-idx="${idx}" data-side="plus"`, `Add life to ${p.name}`)}
         ${lifePlayerFooterHtml(p, idx)}
@@ -288,6 +365,7 @@ function lifeCardHtml(p, idx, count) {
 function renderLifeGrid() {
   const box = document.getElementById('lifeGrid');
   if (!box) return;
+  const previousOptions = box.querySelector('.life-card-v2.focused')?.dataset.idx;
   const counterScroll = new Map(
     Array.from(box.querySelectorAll('.life-card-v2')).map((card) => [
       card.dataset.idx,
@@ -306,6 +384,13 @@ function renderLifeGrid() {
   box.style.gridTemplateAreas = lay.areas.map((r) => `"${r}"`).join(' ');
   box.style.gridAutoRows = '';
   box.innerHTML = players.map((p, i) => lifeCardHtml(p, i, players.length)).join('');
+  const focused = box.querySelector('.life-card-v2.focused');
+  if (focused?.dataset.idx !== previousOptions) {
+    const controls = focused
+      ? focused.querySelector('.lf-extras')
+      : box.querySelector(`.lbadge[data-idx="${previousOptions}"]`);
+    controls?.classList.add('life-options-fade');
+  }
   players.forEach((p) => {
     delete p._deltaFresh;
     delete p._pzFresh;
@@ -314,20 +399,9 @@ function renderLifeGrid() {
   Array.from(box.children).forEach((cell, i) => {
     cell.style.gridArea = 'abcdefgh'[i] || 'auto';
   });
-  // The cog lives at the table's centre (absolutely positioned, so it is no
-  // grid cell); the cards around it get their facing corner cut in
-  // layoutLifeCards, where their pixel sizes are known.
-  box.insertAdjacentHTML(
-    'beforeend',
-    `<button id="lifeCogBtn" title="Menu" aria-label="Menu"><img src="${DECKHAND_BADGE}" alt=""></button>`,
-  );
-  document.getElementById('lifeCogBtn').addEventListener('click', (e) => {
-    e.stopPropagation();
-    state.life.menuOpen = !state.life.menuOpen;
-    renderLifeOverlay();
-  });
   wireLifeGrid();
   layoutLifeCards();
+  syncLifeTurnTimer();
   box.querySelectorAll('.life-card-v2').forEach((card) => {
     const saved = counterScroll.get(card.dataset.idx);
     const row = card.querySelector('.life-extra-counters');
@@ -344,7 +418,7 @@ function renderLifeGrid() {
     const wid = players.length > 1 && alive.length === 1 ? players.indexOf(alive[0]) : -1;
     if (wid >= 0 && state.life._winLogged !== wid) {
       state.life._winLogged = wid;
-      lifeLog(`\u{1F3C6} ${alive[0].name} ${'wins!'}`);
+      lifeLog({ type: 'win', player: wid, label: 'Won the game' });
       try {
         navigator.vibrate && navigator.vibrate([30, 60, 30]);
       } catch (e) {}
@@ -400,8 +474,8 @@ function layoutLifeCards() {
   if (hub) {
     const cog = document.getElementById('lifeCogBtn');
     if (cog) {
-      cog.style.left = Math.round(hub.x - gr.left) + 'px';
-      cog.style.top = Math.round(hub.y - gr.top) + 'px';
+      cog.style.left = Math.round(hub.x) + 'px';
+      cog.style.top = Math.round(hub.y) + 'px';
     }
   }
   document.querySelectorAll('.life-cell').forEach((cell) => {
@@ -479,13 +553,12 @@ function layoutLifeCards() {
         'life-bottom-corner',
         card._cutKind === 'corner' && [2, 3].includes(card._cutIdx),
       );
-      // the first-player mark sits top-right; when that corner is cut, top-left
-      card.classList.toggle('medal-alt', card._cutKind === 'corner' && card._cutIdx === 1);
       // (The old trim bars along the cuts drew the dark diagonal strokes —
       //  retired: the cuts stay clean, no line of any kind.)
       card.querySelectorAll('.life-trim').forEach((t) => t.remove());
     }
   });
+  paintLifeTurnRotation();
   if (state.life.menuOpen) placeLifeRadial();
 }
 
@@ -624,10 +697,11 @@ function wireLifeGrid() {
   document.querySelectorAll('.revive-btn').forEach((b) => {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      const p = ensureLifePlayers()[+b.dataset.idx];
+      const idx = +b.dataset.idx;
+      const p = ensureLifePlayers()[idx];
       p.defeated = false;
       p.defeatMsg = '';
-      lifeLog(`${p.name} was revived.`);
+      lifeLog({ type: 'revive', player: idx, label: 'Revived' });
       renderLifeGrid();
     });
   });

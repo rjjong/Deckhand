@@ -1,4 +1,4 @@
-#lifeOverlay.rolling-die :is(#lifeToolsPanel, #lifePanelShield, #dicePop, #diceShield) {
+#lifeOverlay.rolling-die :is(#dicePop, #diceShield) {
   visibility: hidden;
 }
 

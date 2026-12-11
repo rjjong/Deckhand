@@ -4,16 +4,21 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 const context = vm.createContext({
   frontFace: (c) => c.card_faces?.[0] || c,
-  deckIsConstructed: (d) => d.format !== 'commander',
+  state: {},
+  document: { addEventListener() {} },
   deckLeaders: (d) => [d.admiral, d.partner].filter(Boolean),
   deckFormat: (d) => d.format,
   fmtLabelOf: (f) => f,
-  sideName: (d) => (d.format === 'commander' ? 'maybeboard' : 'sideboard'),
   fmtVerdict: (c) => c.verdict || 'legal',
   colorIdentityOkDeck: (c) => c.colorOk !== false,
   queueFmtLegality: () => {},
   deckSpec: (d) => (d.format === 'commander' ? { min: 100, max: 100 } : { min: 60, max: Infinity }),
 });
+vm.runInContext(await readFile(new URL('../src/core/formats.js', import.meta.url), 'utf8'), context);
+vm.runInContext(await readFile(new URL('../src/core/legality.js', import.meta.url), 'utf8'), context);
+context.fmtVerdict = (c) => c.verdict || 'legal';
+context.colorIdentityOkDeck = (c) => c.colorOk !== false;
+context.deckLeaders = (d) => [d.admiral, d.partner].filter(Boolean);
 vm.runInContext(
   await readFile(new URL('../src/pages/decklist/companion.js', import.meta.url), 'utf8'),
   context,

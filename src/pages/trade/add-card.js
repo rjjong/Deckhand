@@ -16,7 +16,7 @@ function openTradeAdd(side) {
   }
   document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(side === 'a' ? trS('Mine to receive') : trS('Yours to receive'))}
+    ${overlayCapHtml(side === 'a' ? 'Card to receive' : 'Card to give')}
     <main style="display:flex;flex-direction:column-reverse;">
       <div class="searchbar trade-add-search">
         <input

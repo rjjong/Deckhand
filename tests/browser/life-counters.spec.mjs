@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem(LS_PREFIX + 'lifeFmt', 'commander');
     state.guild = 'dimir';
     applyTheme();
-    Object.assign(state.life, { count: 2, layout: '2f', rotate: false, setupDone: true });
+    Object.assign(state.life, { count: 2, layout: '2f', setupDone: true });
     openLifeOverlay();
   });
 });
@@ -145,7 +145,6 @@ test('counter colors, amounts and visibility survive saved games; new games star
   await player(page).locator('.done').click();
   await expect(player(page).locator('[data-life-counter="manaW"] b')).toHaveText('1');
   await page.locator('#lifeCogBtn').click();
-  await page.locator('#mTools').click();
   await page.locator('#restartLifeBtn').click();
   await page.locator('#iacOk').click();
   await page.locator('[data-lifefmt="constructed"]').click();
@@ -171,7 +170,7 @@ test('counter rows scroll instead of wrapping and Done stays centered in rotated
     for (const layout of ['2f', '3t', '4q', '4m', '5q', '6q', '6e', '6m', '7q', '7m', '8q', '8e']) {
       await page.evaluate((id) => {
         const l = LIFE_LAYOUTS.find((item) => item.id === id);
-        Object.assign(state.life, { layout: id, count: l.count, rotate: true });
+        Object.assign(state.life, { layout: id, count: l.count });
         renderLifeGrid();
       }, layout);
       await page.evaluate(
@@ -245,7 +244,7 @@ test('counter rows scroll instead of wrapping and Done stays centered in rotated
     }
   }
   await page.evaluate(() => {
-    Object.assign(state.life, { layout: '4q', count: 4, rotate: true });
+    Object.assign(state.life, { layout: '4q', count: 4 });
     renderLifeGrid();
   });
   await player(page, 1).locator('.lbadge').click();
@@ -258,16 +257,16 @@ test('dragging the counter strip scrolls without incrementing or resetting and k
   page,
 }, info) => {
   await page.evaluate(() => {
-    Object.values(ensureLifePlayers()[0].counters).forEach((counter) => {
+    Object.values(ensureLifePlayers()[1].counters).forEach((counter) => {
       counter.enabled = true;
       counter.value = 3;
     });
     renderLifeGrid();
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  const row = player(page).locator('.life-extra-counters');
+  const row = player(page, 1).locator('.life-extra-counters');
   await expect.poll(() => row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-  const before = await page.evaluate(() => JSON.stringify(ensureLifePlayers()[0].counters));
+  const before = await page.evaluate(() => JSON.stringify(ensureLifePlayers()[1].counters));
   if (info.project.name === 'mobile') {
     const client = await page.context().newCDPSession(page);
     const r = await row.boundingBox();
@@ -286,13 +285,13 @@ test('dragging the counter strip scrolls without incrementing or resetting and k
     await page.mouse.wheel(180, 0);
   }
   await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(10);
-  expect(await page.evaluate(() => JSON.stringify(ensureLifePlayers()[0].counters))).toBe(before);
+  expect(await page.evaluate(() => JSON.stringify(ensureLifePlayers()[1].counters))).toBe(before);
   await row.locator('[data-life-counter="manaC"]').click();
   await expect(row.locator('[data-life-counter="manaC"] b')).toHaveText('4');
   expect(await row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(10);
   await page.evaluate(() => renderLifeGrid());
   expect(await row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(10);
-  expect(await page.evaluate(() => ensureLifePlayers()[0].life)).toBe(40);
+  expect(await page.evaluate(() => ensureLifePlayers()[1].life)).toBe(40);
 });
 
 test('symbol pickers stay within the player panel and readable in every theme', async ({
@@ -301,10 +300,15 @@ test('symbol pickers stay within the player panel and readable in every theme', 
   test.setTimeout(90000);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => {
-    Object.assign(state.life, { count: 4, layout: '4q', rotate: true });
+    Object.assign(state.life, { count: 4, layout: '4q' });
     renderLifeGrid();
   });
   await openPicker(page);
+  await player(page)
+    .locator('.life-counter-picker')
+    .evaluate((picker) =>
+      Promise.all(picker.getAnimations().map((animation) => animation.finished)),
+    );
   for (const theme of ['dark', 'light'])
     for (const guild of [
       'azorius',
@@ -359,7 +363,7 @@ test('counter strips drag in every player orientation without changing counters 
     ]) {
       await page.evaluate((layout) => {
         const l = LIFE_LAYOUTS.find((item) => item.id === layout);
-        Object.assign(state.life, { layout, count: l.count, rotate: true });
+        Object.assign(state.life, { layout, count: l.count });
         for (const p of ensureLifePlayers())
           for (const counter of Object.values(p.counters)) {
             counter.enabled = true;
@@ -422,7 +426,7 @@ test('reference layout has a large centered Done, large side buttons, a right-co
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
-    Object.assign(state.life, { count: 4, layout: '4q', rotate: true });
+    Object.assign(state.life, { count: 4, layout: '4q' });
     for (const p of ensureLifePlayers()) {
       p.monarch = false;
       p.initiative = false;
@@ -485,7 +489,7 @@ test('mana picker strips drag in rotated small panels and keep their position af
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
-    Object.assign(state.life, { layout: '8q', count: 8, rotate: true });
+    Object.assign(state.life, { layout: '8q', count: 8 });
     renderLifeGrid();
   });
   const client = await page.context().newCDPSession(page);
@@ -536,7 +540,7 @@ test('monarch and initiative badges stay in normal view and never shift player o
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
-    Object.assign(state.life, { layout: '4q', count: 4, rotate: true });
+    Object.assign(state.life, { layout: '4q', count: 4 });
     renderLifeGrid();
   });
   const panel = player(page, 1);
@@ -571,6 +575,30 @@ test('monarch and initiative badges stay in normal view and never shift player o
   expect(await positions()).toEqual(before);
 });
 
+test('player options controls fade on entry and return without replaying on updates', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.playerOptionFades = [];
+    document.getElementById('lifeGrid').addEventListener('animationstart', (event) => {
+      if (event.target.classList.contains('life-options-fade')) {
+        window.playerOptionFades.push(event.target.matches('.lf-extras') ? 'Options' : 'Badge');
+      }
+    });
+  });
+  const first = player(page);
+  const fades = () => page.evaluate(() => window.playerOptionFades);
+  await first.locator('.lbadge').click();
+  await expect.poll(fades).toEqual(['Options']);
+  await first.getByRole('button', { name: 'Monarch', exact: true }).click();
+  await expect(first.locator('.lf-extras')).toHaveCSS('animation-name', 'none');
+  await first.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(fades).toEqual(['Options', 'Badge']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await first.locator('.lbadge').click();
+  await expect(first.locator('.lf-extras')).toHaveCSS('animation-name', 'none');
+});
+
 test('counter popup grows from the right-corner hash in each orientation and respects reduced motion', async ({
   page,
 }) => {
@@ -582,7 +610,7 @@ test('counter popup grows from the right-corner hash in each orientation and res
   ]) {
     await page.evaluate((layout) => {
       const l = LIFE_LAYOUTS.find((item) => item.id === layout);
-      Object.assign(state.life, { layout, count: l.count, rotate: true });
+      Object.assign(state.life, { layout, count: l.count });
       renderLifeGrid();
     }, fixture.layout);
     const panel = player(page, fixture.idx);

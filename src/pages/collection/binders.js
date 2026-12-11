@@ -534,12 +534,16 @@ function openBinderConflict(it, cands, o) {
     el.style.zIndex = Math.max(210, o.zIndex || 0);
     let printing = o.printingCard || null;
     const cancelable = !!printing || !!o.cancelable;
+    const decks = o.decks || [];
     const paint = () => {
       el.innerHTML = cardTransferDialogHtml(
-        'Choose binder',
+        decks.length ? 'Choose destination' : 'Choose binder',
         it.name,
         `${printing ? `<button type="button" class="binder-printing-preview" aria-label="Choose printing for ${escapeHtml(it.name)}"><img class="${wbClass(printing)}" src="${cardImageMed(printing)}" alt="${escapeHtml(it.name)}"><span>${escapeHtml(printing.set_name || String(printing.set || '').toUpperCase())}${printing.collector_number ? ' · #' + escapeHtml(printing.collector_number) : ''}${printing._foilPick ? ' · Foil' : ''}</span><small>Change printing</small></button>` : ''}
-      <div class="binder-choice-list">${cands.map((b) => `<button type="button" class="hub-card" data-bc="${escapeHtml(b.id)}"><span class="hub-icon" aria-hidden="true">${ICONS.binder}</span><span class="hub-copy"><strong>${escapeHtml(b.name)}</strong><small>${escapeHtml(binderRulesSummary(b))}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('')}</div>
+      <div class="binder-choice-list">
+        ${decks.map((deck, index) => `<button type="button" class="hub-card" data-bc-deck="${index}"><span class="hub-icon" aria-hidden="true">${ICONS.decks}</span><span class="hub-copy"><strong>Add to ${escapeHtml(deck.name || 'Untitled deck')}</strong></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('')}
+        ${cands.map((b) => `<button type="button" class="hub-card" data-bc="${escapeHtml(b.id)}"><span class="hub-icon" aria-hidden="true">${ICONS.binder}</span><span class="hub-copy"><strong>${escapeHtml(b.name)}</strong><small>${escapeHtml(binderRulesSummary(b))}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('')}
+      </div>
       ${o.noneFit ? '' : '<label class="binder-choice-remember"><input type="checkbox" id="bcRemember"><span>Same choice for the rest of these cards</span></label>'}`,
         `${cancelable ? '<button type="button" class="ghost-btn card-transfer-cancel" id="bcCancel">Cancel</button>' : ''}<button type="button" class="ghost-btn" data-bc="">No binder</button>`,
       );
@@ -555,6 +559,12 @@ function openBinderConflict(it, cands, o) {
             ...(printing ? { card: printing } : {}),
             ...(cancelable ? { cancelled: false } : {}),
           };
+          brSheetClose('binderConflict');
+        }),
+      );
+      el.querySelectorAll('[data-bc-deck]').forEach((button) =>
+        button.addEventListener('click', () => {
+          pick = { deckId: decks[Number(button.dataset.bcDeck)].id, card: printing };
           brSheetClose('binderConflict');
         }),
       );
@@ -1226,14 +1236,16 @@ function wantInLabel(it) {
   return 'wanted · added by you';
 }
 
-/* Wants + opens the binder chooser first. Its image opens printing selection;
-   choosing a binder commits the pending card, while Back/Cancel leave it wanted. */
+// The printing preview can be changed before acquiring the copy.
 let wantAcquisitionPending = false;
 async function wantGotIt(name) {
   if (wantAcquisitionPending) return;
   wantAcquisitionPending = true;
   try {
-    const card = await wantCardFor(name);
+    const rows = [{ name, qty: 1 }];
+    const choices = wantedDeckChoices(rows);
+    const first = choices.values().next().value;
+    const card = (await wantCardFor(name)) || first?.cards.values().next().value?.[0];
     if (!card) {
       toast('Card not found.');
       return;
@@ -1245,37 +1257,24 @@ async function wantGotIt(name) {
       {
         noneFit: true,
         printingCard: card,
+        decks: Array.from(choices.values(), ({ deck }) => deck),
       },
     );
     if (result.cancelled) return;
     const chosen = result.card || card;
-    const slim = colFoilSlim(slimForCollection(chosen), chosen, !!chosen._foilPick);
-    const bid = result.id;
-    const same = state.collection.items.find(
-      (x) =>
-        x.name === slim.name &&
-        x.set === slim.set &&
-        x.cn === slim.cn &&
-        x.cond === 'NM' &&
-        !!x.foil === !!slim.foil &&
-        (x.binder || null) === (bid || null),
-    );
-    if (same) same.qty += 1;
-    else
-      state.collection.items.unshift(
-        Object.assign({}, slim, { cond: 'NM', qty: 1, binder: bid, addedAt: Date.now() }),
-      );
-    state.collection.wantsManual = (state.collection.wantsManual || []).filter(
-      (w) => w.name !== slim.name,
-    );
-    fulfillPlayingProxy(slim.name);
-    saveCollection();
-    if (pwAll()[slim.name]) {
-      delete pwAll()[slim.name];
+    if (result.deckId) {
+      if (!addWantedCardsToDeck(rows, result.deckId, chosen)) return;
+    } else {
+      storeAcquiredWant(chosen, 1, result.id);
+      fulfillPlayingProxy(chosen.name);
+      saveCollection();
+      toast(`${chosen.name} → ${brBinderName(result.id)}`);
+    }
+    if (pwAll()[chosen.name]) {
+      delete pwAll()[chosen.name];
       pwSave();
     }
-    toast(`${slim.name} \u2192 ${brBinderName(bid)}`);
-    if (state.screen === 'collection') render();
+    if (!result.deckId && state.screen === 'collection') render();
   } finally {
     wantAcquisitionPending = false;
   }
@@ -1316,6 +1315,9 @@ function openWantSheet(name) {
         <button class="ghost-btn" id="wsView" style="width:100%;margin-bottom:8px;">
           ${inlIco('search')}${trS('View card')}
         </button>
+        <button type="button" class="ghost-btn" id="wsTrade" style="width:100%;margin-bottom:8px;">
+          ${inlIco('trade')}Add to trade
+        </button>
         <button
           class="ghost-btn"
           id="wsRemove"
@@ -1331,8 +1333,13 @@ function openWantSheet(name) {
   el.querySelector('#wsView').addEventListener('click', async () => {
     try {
       const r = await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(name)}`);
-      if (r.ok) openCardInfo(await r.json());
+      if (r.ok) openCardInfo(await r.json(), { wantName: name });
     } catch (e) {}
+  });
+  el.querySelector('#wsTrade').addEventListener('click', () => {
+    const item = computeWants().find((row) => row.name === name);
+    if (item)
+      addInventoryToTrade('a', [{ item, qty: 1 }], () => closeOverlayThen(() => switchPage('trade')));
   });
   el.querySelector('#wsRemove').addEventListener('click', () => {
     if (playingWantsRequired(name)) return;
@@ -1364,14 +1371,27 @@ const collectionCardLookups = new WeakMap();
 function fetchCollectionCard(item) {
   const pending = collectionCardLookups.get(item);
   if (pending) return pending;
+  const { set, cn, name } = item;
   const load = async () => {
-    let response =
-      item.set && item.cn
-        ? await sfFetch(`${SF_BASE}/cards/${item.set}/${encodeURIComponent(item.cn)}`)
+    const exact =
+      set && cn
+        ? await sfFetch(`${SF_BASE}/cards/${set}/${encodeURIComponent(cn)}`)
         : null;
-    if (!response?.ok)
-      response = await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(item.name)}`);
-    return response.ok ? response.json() : null;
+    const response = exact?.ok
+      ? exact
+      : await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(name)}`);
+    if (!response.ok) return null;
+    const card = await response.json();
+    if (
+      !card || item.set !== set || item.cn !== cn || item.name !== name ||
+      !state.collection.items.includes(item)
+    )
+      return null;
+    if (exact?.ok && refreshCollectionPrintingImage(item, card)) {
+      saveCollectionMetadataRefresh();
+      paintCollectionPrintingImage(item);
+    }
+    return card;
   };
   const request = load().finally(() => collectionCardLookups.delete(item));
   collectionCardLookups.set(item, request);
@@ -1388,15 +1408,6 @@ async function refreshColCardSheet(idx) {
   try {
     const full = await fetchCollectionCard(it);
     if (full && document.getElementById('cardSheetOverlay') && state._colSheetIdx === idx) {
-      // Heal older copies whose stored art was poisoned by the preference
-      // override: the image must always match the copy's own set/number.
-      const rawImg = cardImageMedRaw(full);
-      if (rawImg && it.img !== rawImg) {
-        it.img = rawImg;
-        it.border_color = full.border_color || '';
-        saveCollection();
-        state._colDirty = true;
-      }
       openCardInfo(full, colOpts);
     }
   } catch (e) {}
@@ -1405,6 +1416,7 @@ async function refreshColCardSheet(idx) {
 async function openCollectionCard(idx, pool) {
   const it = state.collection.items[idx];
   if (!it) return;
+  const hasPreview = !!it.img;
   const colOpts = {
     colIdx: idx,
     collectionItem: it,
@@ -1417,18 +1429,19 @@ async function openCollectionCard(idx, pool) {
   // Open INSTANTLY from what the copy already knows — name, art, set line —
   // then upgrade in place when the full card arrives. The first tap of a
   // session used to wait behind the whole startup fetch queue in silence.
-  if (it.img) {
+  if (hasPreview) {
     openCardInfo(colSlimCard(it), colOpts);
   }
   let card;
   try {
     card = await fetchCollectionCard(it);
   } catch (e) {}
+  if (!state.collection.items.includes(it)) return;
   if (card) {
     // Only upgrade if the sheet is still showing this copy.
-    if (!it.img || document.getElementById('cardSheetOverlay')?._collectionItem === it)
-      openCardInfo(card, Object.assign({}, colOpts, it.img ? { _replace: true } : {}));
-  } else if (!it.img) openColItemSheet(idx); // offline / not found — fall back to the manage sheet
+    if (!hasPreview || activeDialog('cardSheetOverlay')?._collectionItem === it)
+      openCardInfo(card, { ...colOpts, _replace: hasPreview });
+  } else if (!hasPreview) openColItemSheet(idx); // offline / not found — fall back to the manage sheet
 }
 
 function openColItemSheet(idx) {

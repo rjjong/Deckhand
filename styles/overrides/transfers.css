@@ -5,79 +5,15 @@ html .app > main.page-frame:has(#dlPanelBox.dl-popup) {
   overflow: visible;
 }
 
-html :is(
-  #dlPanelBox.dl-popup,
-  #colImportOverlay,
-  #syncSheet,
-  #accountSheet,
-  #appointOverlay.deck-import-overlay
-) {
+html
+  :is(#dlPanelBox.dl-popup, #colImportOverlay, #accountSheet, #appointOverlay.deck-import-overlay) {
   box-sizing: border-box;
   align-items: center;
   padding: 20px 16px;
 }
 
-html :is(#syncSheet, #accountSheet) {
+html #accountSheet {
   z-index: 205;
-}
-
-html #syncSheet .sync-dialog {
-  width: 100%;
-  margin: auto;
-  padding: 0;
-  border-radius: 22px;
-}
-
-.sync-actions {
-  display: grid;
-  gap: 10px;
-  margin-block: 18px;
-}
-
-.sync-actions button {
-  width: 100%;
-  min-height: 44px;
-}
-
-.sync-dialog .sync-code {
-  width: 100%;
-  box-sizing: border-box;
-  font-size: clamp(12px, 3.6vw, 16px);
-  letter-spacing: 0.025em;
-  padding-inline: 10px;
-  text-align: center;
-  cursor: text;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-.sync-dialog .sync-status:empty {
-  display: none;
-}
-
-.sync-code-entry {
-  position: relative;
-  min-width: 0;
-}
-
-html .app-dialog .sync-code-entry input,
-.sync-code-entry .sync-code-mask {
-  font:
-    500 clamp(11px, 3.2vw, 14px) / 1.6 ui-monospace,
-    monospace;
-  letter-spacing: 0;
-}
-
-.sync-code-entry .sync-code-mask {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border: 1px solid transparent;
-  padding: 12px;
-  overflow: hidden;
-  white-space: pre;
-  color: var(--sub-text-2);
-  pointer-events: none;
 }
 
 html .transfer-dialog {

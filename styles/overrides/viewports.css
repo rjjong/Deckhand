@@ -448,8 +448,62 @@ html .inspiration-page :is(#bsNameResults, #browseResults) > .sr-grid {
   margin-top: 0;
 }
 
+html #advancedSearchScreen.inspiration-filter-screen {
+  background: var(--page-backdrop);
+}
+
+#advancedSearchBody .inspiration-filter-list {
+  --inspiration-filter-border: color-mix(in srgb, var(--main-text) 18%, transparent);
+  display: grid;
+  gap: 12px;
+}
+
+#advancedSearchBody .inspiration-filter-list > .bs-row {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--inspiration-filter-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--main-text) 3%, transparent);
+}
+
+.inspiration-filter-list h2 {
+  margin: 0 0 9px;
+  font:
+    600 14px/1.35 Inter,
+    system-ui,
+    sans-serif;
+  color: var(--main-text);
+}
+
+.inspiration-filter-list .cselect + .cselect {
+  margin-top: 8px;
+}
+
+html #advancedSearchBody .inspiration-filter-list :is(.cselect-btn, .if-win) {
+  min-height: 44px;
+  border: 1px solid var(--inspiration-filter-border);
+  border-radius: 10px;
+  color: var(--main-text);
+  background: color-mix(in srgb, var(--main-text) 4%, transparent);
+  font:
+    500 14px/1.4 Inter,
+    system-ui,
+    sans-serif;
+}
+
+html
+  #advancedSearchBody
+  .inspiration-filter-list
+  :is(.cselect:has(> .cselect-panel) > .cselect-btn, .if-win.active) {
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
+}
+
 #advancedSearchBody .inspiration-period .if-winrow {
-  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
 }
 
 html .app > main > .page-content:has(> #browseResults:not(:empty)) > .browse-hero,

@@ -319,6 +319,7 @@ test('desktop printing stays inside the panel and Back or Escape returns to the 
     });
   const cardBack = await backBounds(panel.locator('#cardPanelBack'));
   for (const cancel of ['back', 'escape']) {
+    await revealDeckCardActions(page);
     await page.locator('#csChangePrinting').click();
     const scroll = await panel.locator('main').evaluate((el) => el.scrollTop);
     const picker = page.locator('#printOverlay');
@@ -358,6 +359,7 @@ test('desktop printing stays inside the panel and Back or Escape returns to the 
     expect(centered.every((offset) => offset < 2)).toBe(true);
   }
   await page.screenshot({ path: 'var/previews/desktop-panel-centered.png' });
+  await revealDeckCardActions(page);
   await page.locator('#csChangePrinting').click();
   await expect(page.locator('#printOverlay .ta-tile')).toHaveCount(2);
   await page.locator('#decklistBox .vg-card[data-idx="1"] img').click();
@@ -451,6 +453,7 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     expect(host.x + host.width).toBeLessThanOrEqual(bounds.x + 1);
     await mkdir('var/previews', { recursive: true });
     await page.screenshot({ path: `var/previews/shared-card-panel-${source}.png` });
+    await revealDeckCardActions(page);
     await page.locator(source === 'collection' ? '#ciPrint2' : '#ciPrint').click();
     await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
     if (source === 'deck-inspiration') await pick(page, 'Alternate Edition', 2);
@@ -585,15 +588,13 @@ async function prepareMoveCollection(page, twin = false, card = base) {
 
 test('collection Move to splits and merges binder copies without losing printing, finish or inventory', async ({
   page,
-}, info) => {
+}) => {
   await prepareMoveCollection(page, true);
   await revealDeckCardActions(page);
   const moveButton = await page.locator('#ciMove').boundingBox();
   const printingButton = await page.locator('#ciPrint2').boundingBox();
-  if (info.project.name === 'desktop') {
-    expect(moveButton.x + moveButton.width).toBeLessThan(printingButton.x);
-    expect(Math.abs(moveButton.y - printingButton.y)).toBeLessThan(2);
-  } else expect(moveButton.y + moveButton.height).toBeLessThanOrEqual(printingButton.y);
+  expect(moveButton.x).toBeCloseTo(printingButton.x, 0);
+  expect(moveButton.y + moveButton.height).toBeLessThanOrEqual(printingButton.y);
 
   await page.locator('#ciMove').click();
   const move = page.getByRole('dialog', { name: 'Move to…', exact: true });
@@ -690,7 +691,7 @@ test('collection Move to files existing binder copies in the chosen deck without
   await prepareMoveCollection(page, false, redCard);
   await page.evaluate(
     ({ card }) => {
-      getDeck('other-deck').maybeboard = Array.from({ length: 3 }, () => ({
+      getDeck('other-deck').sideboard = Array.from({ length: 3 }, () => ({
         ...card,
         proxy: true,
       }));
@@ -853,12 +854,12 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   await menu.locator('#menuSettings').click();
   await docked(settings, 'left');
   await expect(menu).toBeHidden();
-  await settings.locator('#startupRow').click();
+  await settings.locator('#personalizationRow').click();
   const category = page.locator('#settingsCategoryDialog');
   await expect(category).toBeVisible();
   await expect(settings).toHaveAttribute('inert', '');
   await category.getByRole('button', { name: 'Done' }).click();
-  await expect(settings.locator('#startupRow')).toBeFocused();
+  await expect(settings.locator('#personalizationRow')).toBeFocused();
   await settings.getByRole('button', { name: 'Back to menu' }).click();
   await expect(settings).toHaveCount(0);
   await expect(menu.locator('#menuSettings')).toBeFocused();
@@ -1179,30 +1180,32 @@ test('Playing card details name each deck using owned copies, including leaders 
     openBinderIn('__playing__');
   }, base);
   await page.locator('[data-playing-ci] img').click();
-  const decks = page.getByRole('region', { name: 'In decks', exact: true });
-  await expect(decks.locator('li')).toHaveText(['Main deck', 'Maybe <deck>', 'Commander deck']);
-  await expect(decks).not.toContainText('Proxy deck');
   await revealDeckCardActions(page);
   await page.locator('#ciMove').click();
   await page
     .getByRole('dialog', { name: 'Move to…', exact: true })
     .getByRole('button', { name: 'Cancel', exact: true })
     .click();
-  await expect(decks.locator('li')).toHaveCount(3);
-  await decks.getByRole('link', { name: 'Maybe <deck>', exact: true }).click();
+  await page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' }).click();
+  const locations = page.getByRole('dialog', { name: 'Collection locations' });
+  await expect(locations.getByRole('link')).toHaveCount(3);
+  for (const deck of ['Main deck', 'Maybe <deck>', 'Commander deck'])
+    await expect(locations.getByRole('link', { name: new RegExp(deck) })).toBeVisible();
+  await expect(locations).not.toContainText('Proxy deck');
+  await locations.getByRole('link', { name: /Maybe <deck>/ }).click();
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('Maybe <deck>');
-  await expect(page.locator('#deckMaybeboardHeading')).not.toHaveClass(/collapsed/);
-  await expect(page.locator('#deckMaybeboardGroup [data-loc="maybe"]')).toBeInViewport();
+  await expect(page.locator('#deckSideboardHeading')).not.toHaveClass(/collapsed/);
+  await expect(page.locator('#deckSideboardGroup [data-loc="side"]')).toBeInViewport();
   await expect(
-    page.locator('#deckMaybeboardGroup [data-playing-location-target]:focus-within'),
+    page.locator('#deckSideboardGroup [data-playing-location-target]:focus-within'),
   ).toBeVisible();
   await page.evaluate(() => {
     switchPage('collection');
     openBinderIn('__all__');
   });
   await page.locator('.col-tile img').first().click();
-  await expect(page.locator('.card-playing-decks')).toHaveCount(0);
+  await expect(page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' })).toBeVisible();
 });
 
 test('Playing moves select the source deck, ask before removing copies and maintain inventory', async ({
@@ -1261,7 +1264,12 @@ test('Playing moves select the source deck, ask before removing copies and maint
   expect(
     await page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0)),
   ).toBe(3);
-  await expect(page.getByRole('link', { name: 'Receiving deck', exact: true })).toBeVisible();
+  const collectionCount = page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' });
+  const locations = page.getByRole('dialog', { name: 'Collection locations' });
+  await collectionCount.click();
+  await expect(locations.getByRole('link', { name: /Receiving deck/ })).toBeVisible();
+  await locations.getByRole('button', { name: 'Close collection locations' }).click();
+  await expect(locations).toHaveCount(0);
   await revealDeckCardActions(page);
   await page.locator('#ciMove').click();
   await expect(move.locator('.collection-move-source')).toHaveText('From Receiving deck · Deck');
@@ -1273,7 +1281,8 @@ test('Playing moves select the source deck, ask before removing copies and maint
   expect(
     await page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0)),
   ).toBe(3);
-  await page.getByRole('link', { name: 'Beta binder', exact: true }).click();
+  await collectionCount.click();
+  await locations.getByRole('link', { name: /Beta binder/ }).click();
   await expect(page.locator('#brandTitle')).toHaveText('Beta binder');
   await expect(page.locator('.col-tile')).toBeFocused();
   await expect(page.locator('.col-tile')).toBeInViewport();

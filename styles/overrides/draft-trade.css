@@ -222,6 +222,10 @@ html[data-main='U'][data-side='B']
 .trade-page .trade-row .tr-body {
   grid-column: 2 / 4;
 }
+.trade-page .trade-source {
+  color: var(--main-sub);
+  overflow-wrap: anywhere;
+}
 
 .trade-page .trade-row .nm {
   white-space: normal;

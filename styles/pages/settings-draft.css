@@ -1100,17 +1100,6 @@ button.cl-head {
   display: none;
 }
 
-#guildRow:not(.xt-tile) {
-  justify-content: space-between;
-}
-
-#guildRow .guild-cur {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
 .guild-opt {
   display: flex;
   align-items: center;

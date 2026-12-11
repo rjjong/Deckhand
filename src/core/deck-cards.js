@@ -84,22 +84,59 @@ function addToMaybeValidated(d, c, refreshFn) {
       return false;
     }
   }
-  if (deckIsConstructed(d) && atCopyLimit(d, c)) {
-    toast(`${c.name}: the copy limit counts the sideboard too.`);
-    return false;
-  }
   const copy = playingDeckCopy(c);
   ensureMaybeboard(d).push(copy);
   ensurePlayingOwnership(d, [copy]);
   logDeckChange(d, { type: 'addMaybe', name: copy.name, card: copy });
-  toast(`${c.name} added to ${d.name}'s ${sideName(d)}.`);
+  toast(`${c.name} added to ${d.name}'s Maybeboard.`);
   scheduleSave(d);
   if (refreshFn) refreshFn(c);
   useOwnedPrinting(d, d.maybeboard, copy); // 1.43
   return true;
 }
 
+function deckBoardEntryError(d, card, to, from) {
+  if (to === 'maybe') return '';
+  if (to === 'side' && !sideboardEnabled(d)) return 'Sideboards are disabled for this format.';
+  const reason = deckBlockReason(card, d);
+  if (reason) return `${card.name}: ${reason.toLowerCase()}.`;
+  if (!colorIdentityOkDeck(card, d)) return `${card.name} is off-color for your leaders.`;
+  if (deckLeaders(d).some((leader) => leader.name === card.name) && !allowsDuplicates(card))
+    return `${card.name} is already in command of this deck.`;
+  let copies = copiesIn(d.cards, card.name);
+  if (sideboardEnabled(d)) copies += copiesIn(deckBoard(d, 'side'), card.name);
+  if (from === 'main' || (from === 'side' && sideboardEnabled(d))) copies--;
+  if (copies >= copyLimit(card, d)) return `${card.name} would exceed the deck’s copy limit.`;
+  return '';
+}
+
+function moveDeckCardBetweenBoards(d, card, from, index, to, { log = true } = {}) {
+  if (from === to) return false;
+  const destination = deckBoard(d, to);
+  if (!destination) return false;
+  const source = isCommandSlot(from) ? null : deckBoard(d, from);
+  if ((source ? source[index] : d[from]) !== card) return false;
+  const error = deckBoardEntryError(d, card, to, from);
+  if (error) {
+    toast(error);
+    return false;
+  }
+  if (deckCompanion(d) === card) delete d.companion;
+  if (source) source.splice(index, 1);
+  else d[from] = null;
+  destination.push(card);
+  const type =
+    from === 'side' || to === 'side' ? 'moveBoard' : to === 'maybe' ? 'toMaybe' : 'toMain';
+  if (log) logDeckChange(d, { type, name: card.name, card, from, to });
+  return true;
+}
+
 function setCommanderValidated(d, c, refreshFn) {
+  const reason = deckBlockReason(c, d, { commander: true });
+  if (reason) {
+    toast(`${c.name}: ${reason.toLowerCase()}.`);
+    return false;
+  }
   const go = () => {
     promoteToCommander(d, c);
     if (refreshFn) refreshFn();

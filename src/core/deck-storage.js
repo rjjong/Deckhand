@@ -335,14 +335,15 @@ async function loadDecksIndex() {
     }
     // Decks still in localStorage: older saves, or written while IndexedDB
     // was unavailable. The newer copy wins; then they move house.
-    const lsKeys = [];
+    const lsDecks = new Map();
     if (lsOk) {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k || !k.startsWith(LS_PREFIX + 'deck:')) continue;
-        lsKeys.push(k);
+        const raw = localStorage.getItem(k);
+        lsDecks.set(k, raw);
         try {
-          const d = JSON.parse(localStorage.getItem(k));
+          const d = JSON.parse(raw);
           if (d && d.id && (!byKey[k] || (d.updatedAt || 0) > (byKey[k].updatedAt || 0)))
             byKey[k] = d;
         } catch (e) {
@@ -356,22 +357,24 @@ async function loadDecksIndex() {
     state.decksIndex = Object.values(byKey)
       .filter(Boolean)
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    if (idb && lsKeys.length) {
-      const moved = lsKeys.filter((k) => byKey[k]).map((k) => [k, JSON.stringify(byKey[k])]);
-      deckDbPutMany(moved).then((ok) => {
-        if (ok)
-          lsKeys.forEach((k) => {
-            try {
-              localStorage.removeItem(k);
-            } catch (e) {}
-          });
-      });
+    if (idb && lsDecks.size) {
+      const moved = [...lsDecks.keys()].filter((k) => byKey[k]).map((k) => [k, JSON.stringify(byKey[k])]);
+      if (await deckDbPutMany(moved))
+        lsDecks.forEach((raw, k) => {
+          try {
+            if (localStorage.getItem(k) === raw) localStorage.removeItem(k);
+          } catch (e) {}
+        });
     }
   } catch (e) {
     console.error(e);
     state.decksIndex = [];
   }
   state.folders = loadFolders();
+  state.decksIndex.forEach(normalizeDeckBoards);
+  // Cloud-linked decks migrate after pulling remote edits, so a migration
+  // cannot make an old local deck look newer than an edited remote one.
+  if (!syncState()) await migrateLegacyDeckHouseRules();
   if (state.folderNav === undefined) state.folderNav = null; // which folder we're viewing (null = top)
   migrateTagsToGlobal();
   // The stored format field follows the folder a deck lives in.
@@ -413,6 +416,7 @@ const SLIM_KEYS = [
   'set_type',
   'collector_number',
   'border_color',
+  'digital',
   'layout',
   'keywords',
   'artist',
@@ -483,9 +487,11 @@ function slimDeckForSave(clean) {
     s[k] = clean[k];
   });
   s.format = deckFormat(s);
+  normalizeDeckBoards(s);
   s.name = normalizeDeckName(s.name);
   if (Array.isArray(s.cards)) s.cards = s.cards.map(slimCard);
   if (Array.isArray(s.maybeboard)) s.maybeboard = s.maybeboard.map(slimCard);
+  s.sideboard = s.sideboard.map(slimCard);
   if (s.admiral) s.admiral = slimCard(s.admiral);
   if (s.partner) s.partner = slimCard(s.partner);
   return s;
@@ -591,8 +597,7 @@ async function dvDelKeys(keys) {
   });
 }
 
-/* Note the deck as it is now. why: 'edit' (merges into the open session),
-   'presync' / 'sync' / 'deleted' / 'restore' (always a version of its own). */
+/* Edits merge into the open session. Sync and restore get their own versions. */
 async function dvNote(id, name, why, json, nCards) {
   try {
     if (!id || !json) return;
@@ -656,7 +661,6 @@ function dvWhyLabel(w) {
       edit: 'edited',
       presync: 'before sync',
       sync: 'from other device',
-      deleted: 'deleted',
       restore: 'restored',
       prerestore: 'before restore',
     }[w] || w
@@ -674,6 +678,11 @@ function dvWhen(t) {
 }
 
 async function dvRestore(rec, asCopy) {
+  const index = state.decksIndex.findIndex((deck) => deck.id === rec.id);
+  if (index < 0) {
+    toast('This deck was deleted.');
+    return;
+  }
   let v = null;
   try {
     v = JSON.parse(rec.j);
@@ -693,60 +702,43 @@ async function dvRestore(rec, asCopy) {
     openDeck(v.id);
     return;
   }
-  const cur = getDeck(rec.id);
-  if (cur) dvNoteDeck(cur, 'prerestore'); // what it was, kept too
+  dvNoteDeck(state.decksIndex[index], 'prerestore');
   v.id = rec.id;
   v.updatedAt = Date.now();
   v._dvWhy = 'restore';
-  const i = state.decksIndex.findIndex((x) => x.id === rec.id);
-  if (i >= 0) state.decksIndex[i] = v;
-  else state.decksIndex.unshift(v);
+  state.decksIndex[index] = v;
   await persistDeck(v);
   toast('Version restored.');
   openDeck(v.id);
 }
 
-/* The versions sheet of one deck (or, with no id, every deleted deck). */
 async function openDeckVersions(id) {
-  let recs = [];
-  if (id) {
-    recs = (await dvList(id)).reverse(); // newest first
-  } else {
-    const all = await dvAll(),
-      live = new Set((state.decksIndex || []).map((d) => d.id));
-    const byId = {};
-    all.forEach((r) => {
-      if (!live.has(r.id) && (!byId[r.id] || r.t > byId[r.id].t)) byId[r.id] = r;
-    });
-    recs = Object.values(byId).sort((a, b) => b.t - a.t);
-  }
+  if (!id) return;
+  const recs = (await dvList(id)).reverse();
+  const d = getDeck(id);
+  if (!d) return;
   document.getElementById('dvSheet')?.remove();
   const el = document.createElement('div');
   el.className = 'deckpick-scrim card-transfer-backdrop deck-versions-backdrop';
   el.id = 'dvSheet';
-  const d = id ? getDeck(id) : null;
   const rows = recs
     .map((r, i) => {
-      const isNow = !!id && i === 0; // every change is noted, so the newest is what is there now
+      const isNow = i === 0;
       return `<div class="dv-row">
-      <div class="dv-txt"><b>${escapeHtml(id ? dvWhen(r.t) : r.name || '?')}</b><span>${id ? '' : escapeHtml(dvWhen(r.t)) + ' · '}${r.n} ${r.n === 1 ? 'card' : 'cards'} · ${escapeHtml(dvWhyLabel(r.why))}${isNow ? ' · <i>now</i>' : ''}</span></div>
+      <div class="dv-txt"><b>${escapeHtml(dvWhen(r.t))}</b><span>${r.n} ${r.n === 1 ? 'card' : 'cards'} · ${escapeHtml(dvWhyLabel(r.why))}${isNow ? ' · <i>now</i>' : ''}</span></div>
       <div class="dv-actions">${isNow ? '' : `<button type="button" class="ghost-btn" data-dvi="${i}" data-dvc="0">${'Restore'}</button>`}
       <button type="button" class="ghost-btn" data-dvi="${i}" data-dvc="1">${'As copy'}</button></div>
     </div>`;
     })
     .join('');
   el.innerHTML = cardTransferDialogHtml(
-    id ? 'Deck versions' : 'Deleted decks',
-    d?.name || '',
-    `<p class="dv-description">${
-      id
-        ? 'One version per editing session, plus a copy before every sync. Restoring keeps the current deck as a version.'
-        : 'Deleted decks are kept for 60 days.'
-    }</p>
-    <div class="dv-list">${rows || `<p class="dv-empty">${id ? 'No earlier versions yet — they appear as you edit the deck.' : 'No deleted decks to restore.'}</p>`}</div>`,
+    'Deck versions',
+    d.name,
+    `<p class="dv-description">One version per editing session, plus a copy before every sync. Restoring keeps the current deck as a version.</p>
+    <div class="dv-list">${rows || '<p class="dv-empty">No earlier versions yet. They appear as you edit the deck.</p>'}</div>`,
     '<button type="button" class="ghost-btn" id="dvDone">Done</button>',
   );
-  brSheetOpen(el, 'dvSheet', id ? undefined : pauseBackupCategory());
+  brSheetOpen(el, 'dvSheet');
   const close = () => brSheetClose('dvSheet');
   wireCardTransferDialog(el, close);
   el.querySelector('#dvDone').addEventListener('click', close);
@@ -772,9 +764,23 @@ async function openDeckVersions(id) {
   );
 }
 
+async function migrateLegacyDeckHouseRules() {
+  const legacy = normalizeDeckHouseRules(legacyDeckSettings());
+  if (!Object.keys(legacy).length) return 0;
+  const decks = state.decksIndex.filter((deck) => !Object.hasOwn(deck, 'houseRules'));
+  await Promise.all(
+    decks.map((deck) => {
+      deck.houseRules = { ...legacy };
+      return persistDeck(deck, { reconcile: false });
+    }),
+  );
+  return decks.length;
+}
+
 function persistDeck(d, { reconcile = true } = {}) {
   if (reconcile) reconcilePlayingOwnership(d, { skipDeck: d });
   d.name = normalizeDeckName(d.name);
+  d.houseRules = normalizeDeckHouseRules(d.houseRules);
   return queueDeckStorage(d.id, () => persistDeckLocally(d));
 }
 
@@ -840,29 +846,6 @@ function deleteDeckStorage(id) {
 }
 
 async function deleteDeckLocally(id) {
-  // 1.27: the deck's last state stays as a version (60 days)
-  try {
-    const key = LS_PREFIX + 'deck:' + id;
-    let raw = null;
-    const all = await deckDbAll();
-    if (all && all[key] != null)
-      raw = typeof all[key] === 'string' ? all[key] : JSON.stringify(all[key]);
-    if (raw == null) {
-      try {
-        raw = localStorage.getItem(key);
-      } catch (e) {}
-    }
-    if (raw) {
-      let nm = '',
-        n = 0;
-      try {
-        const o = JSON.parse(raw);
-        nm = o.name;
-        n = (o.cards || []).length;
-      } catch (e) {}
-      await dvNote(id, nm, 'deleted', raw, n);
-    }
-  } catch (e) {}
   try {
     localStorage.removeItem(LS_PREFIX + 'deck:' + id);
   } catch (e) {}

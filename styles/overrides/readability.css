@@ -173,12 +173,6 @@ html #crCount {
   opacity: 1;
 }
 
-html .life-radial .lm-opt {
-  color: var(--ink-text);
-  background: var(--ink);
-  border-color: var(--scheme-accent);
-}
-
 html .life-setup-page .llay.on .llay-n {
   color: var(--main-text);
   -webkit-text-fill-color: currentColor;

@@ -57,7 +57,9 @@ async function openPrintingGrid(card, onPick, gOpts) {
   let afterClose = null;
   let picked = false;
   let closing = false;
-  const trigger = document.activeElement;
+  const active = document.activeElement;
+  const trigger =
+    active?.closest('#deckCardMenu')?.parentElement.querySelector('#deckCardOptions') || active;
   document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
   pushOverlay('printing', () => {
     fadeDialog(el);
@@ -329,8 +331,7 @@ function openPrintingPicker(d, card, loc, idx) {
       });
       if (loc === 'admiral') d.admiral = chosen;
       else if (loc === 'partner') d.partner = chosen;
-      else if (loc === 'maybe') d.maybeboard[idx] = chosen;
-      else d.cards[idx] = chosen;
+      else deckBoard(d, loc)[idx] = chosen;
       scheduleSave(d);
       toast(`Now showing the ${chosen.set_name}${chosen._foilPick ? ' ✨ foil' : ''} printing.`);
       const refresh = () => {
@@ -357,8 +358,7 @@ function openPrintingPicker(d, card, loc, idx) {
           );
         if (loc === 'admiral') d.admiral = chosen;
         else if (loc === 'partner') d.partner = chosen;
-        else if (loc === 'maybe') d.maybeboard[idx] = chosen;
-        else d.cards[idx] = chosen;
+        else deckBoard(d, loc)[idx] = chosen;
         scheduleSave(d);
         if (state.screen === 'decklist' && state.activeDeckId === d.id) refreshDecklistBox(d);
       },
@@ -382,10 +382,21 @@ function stripDeckLineDecorations(nm) {
 }
 
 async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = false } = {}) {
+  normalizeDeckBoards(d);
   let admiralName = null,
-    partnerName = null;
+    partnerName = null,
+    companionName = null;
   const cardNames = [];
+  const sideNames = [];
   const maybeNames = [];
+  const sideLoc = sideboardEnabled(d) ? 'side' : 'maybe';
+  const companionLoc = deckIsConstructed(d) ? 'side' : 'maybe';
+  const namesByBoard = {
+    main: cardNames,
+    side: sideNames,
+    maybe: maybeNames,
+    companion: companionLoc === 'side' ? sideNames : maybeNames,
+  };
   // Lists arrive in many dialects: "[CREATURES]" sections, "Sorceries:" labels,
   // "// Sideboard" comments, "# Lands" markdown. Any bare category line is a
   // header, never a card — and a COMMANDER/COMMANDER section is understood: its
@@ -399,7 +410,9 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
       .replace(/:\s*$/, '')
       .trim();
     if (/\d/.test(bare)) return null; // headers never carry quantities
-    if (/^(side ?board|maybe ?board|considering|companion|wants)$/i.test(bare)) return 'maybe';
+    if (/^side ?board$/i.test(bare)) return sideLoc;
+    if (/^companion$/i.test(bare)) return 'companion';
+    if (/^(maybe ?board|considering|wants)$/i.test(bare)) return 'maybe';
     if (/^commanders?$/i.test(bare)) return 'leader';
     if (
       /^(deck|main ?board|main|planeswalkers?|creatures?|battles?|instants?|sorcer(?:y|ies)|artifacts?|enchantments?|lands?|spells?|other|tokens?)$/i.test(
@@ -473,7 +486,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     let forced = null;
     const sb = l.match(/^SB:\s*(.+)$/i); // MTGO sideboard prefix
     if (sb) {
-      forced = 'maybe';
+      forced = sideLoc;
       l = sb[1];
     }
     const m = l.match(/^(?:COMMANDER):\s*(.+)$/i);
@@ -506,8 +519,9 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     // "4 Forest" means four Forests: push the name once per copy. The
     // duplicate rules downstream decide what's allowed to repeat.
     const qty = q ? Math.max(1, Math.min(99, parseInt(q[1], 10) || 1)) : 1;
-    for (let i = 0; i < qty; i++)
-      ((forced || section) === 'maybe' ? maybeNames : cardNames).push(nm);
+    if (!forced && section === 'companion' && !companionName) companionName = nm;
+    const names = namesByBoard[forced || section] || cardNames;
+    for (let i = 0; i < qty; i++) names.push(nm);
   });
   let admiralIsGuess = false,
     partnerIsGuess = false;
@@ -521,11 +535,16 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
           partnerIsGuess = true;
         } else cardNames.unshift(isoLeaderNames[1]);
       }
-    } else (isoTailSection === 'maybe' ? maybeNames : cardNames).unshift(...isoLeaderNames);
+    } else (namesByBoard[isoTailSection] || cardNames).unshift(...isoLeaderNames);
   }
   // ONE count for everything this list brings: leader(s), main deck AND
   // the sideboard / maybeboard -- the number on screen is the number added.
-  const allN = cardNames.length + maybeNames.length + (admiralName ? 1 : 0) + (partnerName ? 1 : 0);
+  const allN =
+    cardNames.length +
+    sideNames.length +
+    maybeNames.length +
+    (admiralName ? 1 : 0) +
+    (partnerName ? 1 : 0);
   const _resolving = (done) => {
     const el = document.getElementById(reportElId);
     if (el)
@@ -564,7 +583,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
   const report = [];
   const leaderOk = (c) =>
     (leaderFitsFormat(c, deckFormat(d)) || (pairAbility(c) || {}).kind === 'background') &&
-    !isBanned(c, d);
+    !deckBlockReason(c, d, { commander: true });
   // A GUESSED leader (a lone card at the top or the foot of the list) must
   // truly be able to lead -- a legendary creature, "can be your commander",
   // or a Background -- or it simply stays a card in the list.
@@ -579,11 +598,11 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
   };
   if (admiralName) {
     const r = await resolveCardByName(admiralName, deckFormat(d));
-    if (r && r.found && r.legalPrint && leaderOk(r.card) && (!admiralIsGuess || guessOk(r.card))) {
+    if (r?.found && leaderOk(r.card) && (!admiralIsGuess || guessOk(r.card))) {
       newCommander = r.card;
       report.push({ name: r.card.name, status: 'ok', msg: fmtName(d) + ' set' });
     } else if (admiralIsGuess) {
-      (isoTailSection === 'maybe' ? maybeNames : cardNames).unshift(admiralName);
+      (namesByBoard[isoTailSection] || cardNames).unshift(admiralName);
       admiralName = null;
     } else report.push({ name: admiralName, status: 'bad', msg: 'Not usable as ' + fmtName(d) });
   }
@@ -593,7 +612,6 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     if (
       r &&
       r.found &&
-      r.legalPrint &&
       leaderOk(r.card) &&
       (!partnerIsGuess || guessOk(r.card)) &&
       lead &&
@@ -602,7 +620,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
       newPartner = r.card;
       report.push({ name: r.card.name, status: 'ok', msg: 'Second ' + fmtName(d) + ' set' });
     } else if (partnerIsGuess) {
-      (isoTailSection === 'maybe' ? maybeNames : cardNames).unshift(partnerName);
+      (namesByBoard[isoTailSection] || cardNames).unshift(partnerName);
       partnerName = null;
     } else
       report.push({
@@ -615,17 +633,22 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     admiral: newCommander || d.admiral,
     partner: (newPartner !== undefined ? newPartner : d.partner) || null,
     format: d.format,
+    houseRules: d.houseRules,
   };
   if (effLead.partner && (!effLead.admiral || !canPair(effLead.admiral, effLead.partner)))
     effLead.partner = null;
   const leaderNames = new Set(deckLeaders(effLead).map((c) => c.name));
   // Leaders are done by now; whatever they handed back is counted below.
-  const _leadDone = allN - cardNames.length - maybeNames.length;
+  const _leadDone = allN - cardNames.length - sideNames.length - maybeNames.length;
   _resolving(_leadDone);
-  const results = await resolveManyByName(cardNames, (done) => {
-    _resolving(_leadDone + done);
-    _pinFoot();
-  });
+  const results = await resolveManyByName(
+    cardNames,
+    (done) => {
+      _resolving(_leadDone + done);
+      _pinFoot();
+    },
+    deckFormat(d),
+  );
   _bt.resolve = Date.now();
 
   // Some lookups may have failed purely due to network/rate-limit issues even
@@ -697,10 +720,6 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
       });
       return;
     }
-    if (!r.legalPrint) {
-      report.push({ name: c.name, status: 'bad', msg: 'Never in a legal set' });
-      return;
-    }
     {
       const why = deckBlockReason(c, d);
       if (why) {
@@ -718,7 +737,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     }
     if (
       copiesIn(newDeck, c.name) +
-        (append && deckIsConstructed(d) ? copiesIn(d.maybeboard || [], c.name) : 0) >=
+        (append && sideboardEnabled(d) ? copiesIn(deckBoard(d, 'side'), c.name) : 0) >=
       copyLimit(c, d)
     ) {
       report.push({
@@ -756,51 +775,70 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
         prev: d.admiral || null,
       });
   }
-  // The list's Sideboard or Maybeboard section is imported here.
-  let newMaybe = append ? (d.maybeboard || []).slice() : [];
-  const appendedMaybe = [];
-  if (maybeNames.length) {
-    const _mOff = allN - maybeNames.length;
-    _resolving(_mOff);
-    const mres = await resolveManyByName(
-      maybeNames,
+  const boards = {
+    side: append ? d.sideboard.slice() : [],
+    maybe: append ? d.maybeboard.slice() : [],
+  };
+  const boardDeck = {
+    ...d,
+    ...effLead,
+    cards: newDeck,
+    sideboard: boards.side,
+    maybeboard: boards.maybe,
+  };
+  let boardOffset = allN - sideNames.length - maybeNames.length;
+  for (const loc of ['side', 'maybe']) {
+    const names = namesByBoard[loc];
+    if (!names.length) continue;
+    const resolved = await resolveManyByName(
+      names,
       (done) => {
-        _resolving(_mOff + done);
+        _resolving(boardOffset + done);
         _pinFoot();
       },
       deckFormat(d),
     );
-    const collected = append ? newMaybe : [];
-    mres.forEach((r) => {
-      if (r && r.found && r.card) {
-        if (
-          copiesIn(collected, r.card.name) +
-            (append && deckIsConstructed(d) ? copiesIn(newDeck, r.card.name) : 0) <
-          (deckIsConstructed(d) ? copyLimit(r.card, d) : allowsDuplicates(r.card) ? Infinity : 1)
-        ) {
-          const copy = append ? playingDeckCopy(r.card, proxy) : r.card;
-          collected.push(copy);
-          if (append) appendedMaybe.push(copy);
-          report.push({ name: r.card.name, status: 'ok', msg: 'To ' + sideName(d) });
-        } else report.push({ name: r.card.name, status: 'bad', msg: 'Over the copy limit' });
-      } else {
+    boardOffset += names.length;
+    resolved.forEach((result, index) => {
+      if (!result?.found || !result.card) {
         report.push({
-          name: r && r.input ? r.input : '?',
+          name: names[index],
+          loc,
           status: 'notfound',
-          msg: 'Maybeboard: not found',
+          msg: result?.networkIssue
+            ? 'Network issue — try again'
+            : `${deckBoardName(loc)}: not found`,
         });
+        return;
       }
+      const card = result.card;
+      const error = deckBoardEntryError(boardDeck, card, loc);
+      if (error) {
+        report.push({ name: card.name, loc, status: 'bad', msg: error });
+        return;
+      }
+      const copy = append ? playingDeckCopy(card, proxy) : card;
+      boards[loc].push(copy);
+      if (append) appendedCards.push(copy);
+      if (
+        loc === companionLoc &&
+        norm(names[index]) === norm(companionName || '') &&
+        companionEligible(copy)
+      )
+        d.companion = copy.name;
+      report.push({ name: card.name, loc, status: 'ok', msg: 'To ' + deckBoardName(loc) });
     });
-    newMaybe = collected;
   }
   d.cards = newDeck;
-  d.maybeboard = newMaybe;
+  d.sideboard = boards.side;
+  d.maybeboard = boards.maybe;
   if (!append) {
     if (newCommander) d.admiral = newCommander;
     if (newPartner !== undefined) d.partner = newPartner;
+    if (!deckCompanion(d)) delete d.companion;
     reconcilePartner(d);
   }
-  if (append) ensurePlayingOwnership(d, appendedCards.concat(appendedMaybe));
+  if (append) ensurePlayingOwnership(d, appendedCards);
   scheduleSave(d);
   const added = report.filter((r) => r.status === 'ok').length;
   const retryable = report.filter((r) => r.status !== 'ok' && /network|try again/i.test(r.msg));
@@ -810,11 +848,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     // not just the body — the Main x/y dock lives in the page shell and was
     // painted when the deck held only its leader (the "1/100 until reopen" bug).
     state.dlPanel = null;
-    toast(
-      append
-        ? `${added} cards added to ${d.name}.`
-        : `Deck imported — ${added} cards added.`,
-    );
+    toast(append ? `${added} cards added to ${d.name}.` : `Deck imported — ${added} cards added.`);
     render();
     _btLine('clean');
     return;
@@ -833,9 +867,8 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
   document.getElementById('retryFailedBtn')?.addEventListener('click', () =>
     retryFailedCards(
       d,
-      retryable.map((r) => r.name),
+      retryable.map(({ name, loc = 'main' }) => ({ name, loc })),
       reportElId,
-      newCommander,
       { append, proxy },
     ),
   );
@@ -843,70 +876,52 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
   _btLine('report');
 }
 
-async function retryFailedCards(
-  d,
-  names,
-  reportElId,
-  admiralForColorCheck,
-  { append = false, proxy = false } = {},
-) {
+async function retryFailedCards(d, names, reportElId, { append = false, proxy = false } = {}) {
   document.getElementById(reportElId).innerHTML = /* HTML */ `<div class="status">
     <div class="spinner"></div>
     Retrying ${names.length} card${names.length > 1 ? 's' : ''}…
   </div>`;
-  const results = await runLimited(names, resolveCardByName, 2);
+  const results = await runLimited(names, ({ name }) => resolveCardByName(name, deckFormat(d)), 2);
   const report = [];
   const appendedCards = [];
-  results.forEach((r) => {
-    if (!r || !r.found) {
+  results.forEach((r, index) => {
+    const { name, loc } = names[index];
+    if (!r?.found || r.verifyFailed) {
       report.push({
-        name: r ? r.input : '?',
+        name,
+        loc,
         status: 'notfound',
-        msg: r && r.networkIssue ? "Still couldn't verify — try again later" : 'Not found',
+        msg:
+          r?.networkIssue || r?.verifyFailed
+            ? "Still couldn't verify — try again later"
+            : 'Not found',
       });
       return;
     }
     const c = r.card;
-    if (r.verifyFailed) {
-      report.push({
-        name: c.name,
-        status: 'notfound',
-        msg: "Still couldn't verify — try again later",
-      });
-      return;
-    }
-    if (!r.legalPrint) {
-      report.push({ name: c.name, status: 'bad', msg: 'Never in a legal set' });
-      return;
-    }
-    {
-      const why = deckBlockReason(c, d);
-      if (why) {
-        report.push({ name: c.name, status: 'bad', msg: why });
-        return;
-      }
-    }
-    if (d.admiral && !colorIdentityOkDeck(c, d)) {
-      report.push({ name: c.name, status: 'bad', msg: 'Off-color' });
-      return;
-    }
-    if (deckLeaders(d).some((L) => L.name === c.name)) {
+    if (loc === 'main' && deckLeaders(d).some((leader) => leader.name === c.name)) {
       report.push({ name: c.name, status: 'ok', msg: 'Kept as ' + fmtName(d) });
       return;
     }
-    if (atCopyLimit(d, c)) {
-      report.push({
-        name: c.name,
-        status: 'bad',
-        msg: deckIsConstructed(d) ? 'Over the copy limit' : 'Duplicate',
-      });
+    const error = deckBoardEntryError(d, c, loc);
+    if (error) {
+      report.push({ name: c.name, loc, status: 'bad', msg: error });
       return;
     }
     const copy = append ? playingDeckCopy(c, proxy) : c;
-    d.cards.push(copy);
+    deckBoard(d, loc).push(copy);
     if (append) appendedCards.push(copy);
-    logDeckChange(d, { type: 'add', name: c.name, card: c });
-    report.push({ name: c.name, status: 'ok', msg: 'Added' });
+    logDeckChange(d, {
+      type: loc === 'side' ? 'addSide' : loc === 'maybe' ? 'addMaybe' : 'add',
+      name: c.name,
+      card: c,
+    });
+    report.push({
+      name: c.name,
+      loc,
+      status: 'ok',
+      msg: loc === 'main' ? 'Added' : 'To ' + deckBoardName(loc),
+    });
   });
   if (append) ensurePlayingOwnership(d, appendedCards);
   scheduleSave(d);
@@ -926,9 +941,8 @@ async function retryFailedCards(
   document.getElementById('retryFailedBtn')?.addEventListener('click', () =>
     retryFailedCards(
       d,
-      stillRetryable.map((r) => r.name),
+      stillRetryable.map(({ name, loc }) => ({ name, loc })),
       reportElId,
-      admiralForColorCheck,
       { append, proxy },
     ),
   );

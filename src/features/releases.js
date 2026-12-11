@@ -5,7 +5,7 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Removed the retired deck advisor and cleaned up unused deck and card screens.',
+    'Desktop card details use the mobile card carousel and compact overview in the right-side panel.',
   ],
 };
 
@@ -16,6 +16,162 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.3.35',
+    d: '2026-12-11',
+    en: [
+      'Decks that allow cards outside their format no longer warn about those cards.',
+      'Inspiration focuses on Commander, with filters for time period, color identity, and deck themes.',
+    ],
+  },
+  {
+    v: '2.3.34',
+    d: '2026-12-11',
+    en: [
+      'Deck Actions has settings for each deck’s house rules and Commander sideboard.',
+      'Allow cards outside a deck’s format, including Far Out, and keep official legality visible in deck warnings.',
+    ],
+  },
+  {
+    v: '2.3.33',
+    d: '2026-12-11',
+    en: ['Removed the crossed-swords badge from Life Tracker player panels.'],
+  },
+  {
+    v: '2.3.32',
+    d: '2026-12-10',
+    en: [
+      'Open Life Tracker and Deck Building settings from their title bars.',
+      'Constructed decks have separate sideboards and maybeboards. Deck Building settings can enable Commander sideboards or allow banned cards as a house rule.',
+      'Inspiration filters use the app theme, with format, time, colors, and deck themes grouped together.',
+    ],
+  },
+  {
+    v: '2.3.31',
+    d: '2026-12-10',
+    en: [
+      'Comprehensive Rules starts with a short guide to browsing and searching.',
+      'Scan is now the closest option to the add button in Decks and Collection.',
+      'Clear trade history from Collection settings.',
+    ],
+  },
+  {
+    v: '2.3.30',
+    d: '2026-12-10',
+    en: [
+      'Scrolling down refreshes the random card in narrow browser windows, with the current card visible until the next is ready.',
+      'Personalization color options use the current theme’s surfaces. Find Clear Life Tracker History in the Life Tracker settings.',
+    ],
+  },
+  {
+    v: '2.3.29',
+    d: '2026-12-10',
+    en: [
+      'The Life Tracker timer uses fixed diagonal angles in the four-corner layout.',
+      'Scroll down in desktop Search to refresh the visible random card.',
+      'Settings now group startup and color choices under Personalization, and dice and timer choices under Life Tracker.',
+    ],
+  },
+  {
+    v: '2.3.28',
+    d: '2026-12-10',
+    en: [
+      'The turn timer points toward the active player, including seats across a diagonal.',
+      'Player options fade in, and player panels follow the chosen table layout automatically.',
+    ],
+  },
+  {
+    v: '2.3.27',
+    d: '2026-12-10',
+    en: [
+      'Open Life Tracker Settings from the bottom of the Life page. New Game starts with format and table layout.',
+      'The turn timer rotates to face the active seat.',
+    ],
+  },
+  {
+    v: '2.3.26',
+    d: '2026-12-10',
+    en: [
+      'Enable the Life Tracker turn timer to highlight the active player and hold the center button to pass the turn.',
+      'Tap the center button again with its menu open to save and leave the table.',
+    ],
+  },
+  {
+    v: '2.3.25',
+    d: '2026-12-10',
+    en: [
+      'Collection tiles refresh saved artwork when Deckhand finds a sharper image for the same printing.',
+      'Life Tracker is available from the Life tab.',
+    ],
+  },
+  {
+    v: '2.3.24',
+    d: '2026-12-10',
+    en: ['Life Tracker menu actions fan out as angled buttons around the center logo.'],
+  },
+  {
+    v: '2.3.23',
+    d: '2026-12-10',
+    en: [
+      'Life Tracker history shows compact changes with tap-to-open details and omits dice results.',
+      'Life Tracker has rounded rectangular actions, dice-shaped icons, and cleaner settings switches.',
+    ],
+  },
+  {
+    v: '2.3.22',
+    d: '2026-12-10',
+    en: [
+      'The five Life Tracker actions use rounded-square buttons around the center logo.',
+      'Ask AI Judge opens full screen from the Life Tracker.',
+    ],
+  },
+  {
+    v: '2.3.21',
+    d: '2026-12-10',
+    en: [
+      'Open five Life Tracker actions from the center logo, or hold it to leave the game.',
+      'Review life changes, commander damage, poison, and table roles in a full-screen game timeline.',
+    ],
+  },
+  {
+    v: '2.3.20',
+    d: '2026-12-09',
+    en: [
+      'Acquire wanted copies directly for the decks that need them, from a card or a selection.',
+    ],
+  },
+  {
+    v: '2.3.19',
+    d: '2026-12-09',
+    en: ['Open Trade from any Collection folder and add cards directly from Wants or Collection.'],
+  },
+  {
+    v: '2.3.18',
+    d: '2026-12-06',
+    en: ['Account & Sync offers Download and Restore for backups.'],
+  },
+  {
+    v: '2.3.17',
+    d: '2026-12-06',
+    en: [
+      'Tap In collection for counts by printing and links to the decks and binders holding your copies.',
+      'Clear Life Tracker event history from Settings.',
+    ],
+  },
+  {
+    v: '2.3.16',
+    d: '2026-12-06',
+    en: [
+      'Download, share, or restore backups directly from Account & Sync.',
+      'Username changes save when Account & Sync closes.',
+      'Removed the Deleted Decks recovery list.',
+    ],
+  },
+  {
+    v: '2.3.15',
+    d: '2026-12-06',
+    en: ['Removed the retired deck advisor and cleaned up unused deck and card screens.'],
+  },
   {
     v: '2.3.14',
     d: '2026-12-06',
@@ -140,16 +296,12 @@ const CHANGELOG_HISTORY = [
   {
     v: '2.2.31',
     d: '2026-11-27',
-    en: [
-      'Deck and collection import and export dialogs dim the page behind them',
-    ],
+    en: ['Deck and collection import and export dialogs dim the page behind them'],
   },
   {
     v: '2.2.30',
     d: '2026-11-27',
-    en: [
-      'Dialogs can reopen immediately while their previous copy fades out',
-    ],
+    en: ['Dialogs can reopen immediately while their previous copy fades out'],
   },
   {
     v: '2.2.29',
@@ -162,9 +314,7 @@ const CHANGELOG_HISTORY = [
   {
     v: '2.2.28',
     d: '2026-11-27',
-    en: [
-      'Set as commander is in Card options, and collection counts sit next to their labels',
-    ],
+    en: ['Set as commander is in Card options, and collection counts sit next to their labels'],
   },
   {
     v: '2.2.27',

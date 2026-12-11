@@ -563,27 +563,42 @@ function judgeAnswerHtml(res, rules, q) {
   );
 }
 
-function openCROverlay(startMode) {
+function openCROverlay(startMode, { fromLife = false } = {}) {
   if (reusableDialog('crOverlay')) return;
   const el = document.createElement('div');
   el.id = 'crOverlay';
   el.className = 'overlay';
   el.setAttribute('role', 'dialog');
+  const table = fromLife ? document.getElementById('lifeOverlay') : null;
+  if (fromLife) {
+    el.classList.add('cr-from-life');
+    el.setAttribute('aria-modal', 'true');
+  }
+  const back = `<button type="button" class="header-filter" id="crBack" data-tool-back aria-label="Back">${ICONS.back}</button>`;
+  const rules = `<button type="button" id="crOpenRules" aria-label="Read the Comprehensive Rules" title="Read the Comprehensive Rules">${inlIco('library', 24)}</button>`;
+  const header = fromLife
+    ? appTitlebarHtml(
+        'topbar ov-cap app-overlay-header',
+        `${back}<h1 class="brand-txt ov-title">Ask AI judge</h1>${rules}`,
+      )
+    : overlayCapHtml('Ask AI judge', back + rules);
 
   // 1.35: the judge first; the Comprehensive Rules behind a button.
   let mode = startMode === 'rules' ? 'rules' : 'judge';
   el.innerHTML = `
-    ${overlayCapHtml('Ask AI judge', `<button type="button" class="header-filter" id="crBack" data-tool-back aria-label="Back">${ICONS.back}</button><button type="button" id="crOpenRules" aria-label="Read the Comprehensive Rules" title="Read the Comprehensive Rules">${inlIco('library', 24)}</button>`)}
+    ${header}
     <div id="crBody"></div>
     <div class="cr-bar">
-      <div class="cr-qwrap"><div class="cr-qmirror" id="crQMirror" aria-hidden="true"></div><textarea id="crQ" rows="3" maxlength="500" enterkeyhint="send" autocomplete="off" spellcheck="false"></textarea></div>
+      <div class="cr-qwrap"><div class="cr-qmirror" id="crQMirror" aria-hidden="true"></div><textarea id="crQ" rows="3" maxlength="500" enterkeyhint="send" autocomplete="off" spellcheck="false" tabindex="0"></textarea></div>
       <div class="cr-side"><button type="button" class="primary-btn cr-judge" id="crJudge" title="${'Ask the judge'}" aria-label="${'Ask the judge'}"><svg class="judge-button-progress" viewBox="0 0 56 56" aria-hidden="true"><circle class="judge-progress-track" cx="28" cy="28" r="25"/><circle class="judge-progress-arc" cx="28" cy="28" r="25" pathLength="1"/></svg><span class="judge-button-icon">${ICONS.gavel}</span><span class="judge-button-timer" aria-hidden="true"></span></button><span class="cr-count" id="crCount">0/500</span></div>
       <div class="cr-tagpop" id="crTagPop" hidden></div>
     </div>
-    ${overlayNavHtml()}`;
+    ${fromLife ? '' : overlayNavHtml()}`;
   document.body.appendChild(el);
   const trigger = document.activeElement;
   wireOverlayNav(el);
+  if (fromLife) wireAppDialogKeys(el, closeTopOverlay);
+  if (table) table.inert = true;
   el.querySelector('#crBack').addEventListener('click', closeTopOverlay);
   const body = el.querySelector('#crBody');
   let judgeBusy = false,
@@ -657,6 +672,7 @@ function openCROverlay(startMode) {
     state._crqArmed = false;
     fadeDialog(el);
     syncCardPanelLayout();
+    if (table) table.inert = false;
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     if (state.screen === keepScreen) {
       try {
@@ -703,9 +719,7 @@ function openCROverlay(startMode) {
     body.innerHTML = /* HTML */ `<section class="hub-intro cr-rules-intro">
         <span class="hub-eyebrow">${'OFFICIAL RULES'}</span>
         <h1>${'Know the rules.'}</h1>
-        <p>
-          ${`${rules.length} rules loaded, kept a week for offline reading. Tap a section, or search by words or a rule number (601.2).`}
-        </p>
+        <p>Tap a section or search by keyword or rule number (601.2).</p>
       </section>
       <div class="hub-actions cr-toc">
         ${chapters.map((r) => `<button type="button" class="hub-card cr-toc-row" data-crjump="${r.n}"><span class="hub-icon cr-num">${r.n}</span><span class="hub-copy"><strong>${escapeHtml(r.t.slice(0, 70))}${r.t.length > 70 ? '…' : ''}</strong></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('')}
@@ -1133,13 +1147,13 @@ function openCROverlay(startMode) {
   el.querySelector('#crJudge').addEventListener('click', askJudge);
   setMode(mode);
   syncCardPanelLayout();
-  if (cardPanelEnabled()) el.querySelector('#crBack').focus({ preventScroll: true });
+  if (fromLife || cardPanelEnabled()) el.querySelector('#crBack').focus({ preventScroll: true });
   // the rules load in the background: the judge needs them, the rules page shows them
   ensureCR().then((rules) => {
     if (!document.getElementById('crOverlay')) return;
     if (!rules && mode === 'rules') {
       body.innerHTML = /* HTML */ `<div class="empty-note" style="padding:14px;">
-        ${'The rules service could not be reached. Check your connection and try again — after the first load they stay available offline for a week.'}
+        The rules service could not be reached. Check your connection and try again.
       </div>`;
       return;
     }

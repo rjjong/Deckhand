@@ -13,7 +13,6 @@ function ensureLifePlayers() {
       dmg: [],
       defeated: false,
       defeatMsg: '',
-      medal: false,
       monarch: false,
       initiative: false,
     });
@@ -202,8 +201,8 @@ function lifeSetMonarch(idx) {
   });
   if (!was) {
     ps[idx].monarch = true;
-    lifeLog(`👑 ${ps[idx].name} ${'became the monarch.'}`);
-  } else lifeLog(`${ps[idx].name} ${'is no longer the monarch.'}`);
+  }
+  lifeLog({ type: 'monarch', player: idx, active: !was });
   renderLifeGrid();
 }
 
@@ -215,10 +214,8 @@ function lifeSetInitiative(idx) {
   });
   if (!was) {
     ps[idx].initiative = true;
-    lifeLog(`${ps[idx].name} ${'took the initiative.'}`);
-  } else {
-    lifeLog(`${ps[idx].name} ${'no longer has the initiative.'}`);
   }
+  lifeLog({ type: 'initiative', player: idx, active: !was });
   renderLifeGrid();
 }
 
@@ -239,11 +236,11 @@ function openLifeDungeon(idx) {
   const venture = (D, room) => {
     const p = ps[me];
     p.dg = { id: D.id, room };
-    lifeLog(`${p.name}: ${room} (${D.name})`);
+    lifeLog({ type: 'dungeon', player: me, label: room, detail: D.name });
     if (!(D.rooms[room] || []).length) {
       p.dgDone[D.id] = (p.dgDone[D.id] || 0) + 1;
       p.dg = null;
-      lifeLog(`${p.name} ${'completed'} ${D.name}.`);
+      lifeLog({ type: 'dungeon', player: me, label: 'Dungeon completed', detail: D.name });
       toast(`${p.name}: ${D.name} completed!`);
     }
     paint();
@@ -357,8 +354,9 @@ function openLifeDungeon(idx) {
 }
 
 /* 1.46 GAME SAVES -- the table is saved as you play (the last 10 games), so
-   a game survives the app closing; Settings -> Restore a game brings one back. */
+   a game survives the app closing; Saved games on the Life page brings one back. */
 const LIFE_SAVE_KEY = 'lifeSaves';
+const LIFE_HISTORY_LIMIT = 500;
 
 function lifeSavesAll() {
   try {
@@ -369,11 +367,48 @@ function lifeSavesAll() {
   }
 }
 
+function lifeHasHistory() {
+  return !!state.life.history.length || lifeSavesAll().some((game) => game?.d?.history?.length);
+}
+
+function clearLifeHistory() {
+  const saves = lifeSavesAll();
+  if (saves.some((game) => game?.d?.history?.length)) {
+    try {
+      localStorage.setItem(
+        LS_PREFIX + LIFE_SAVE_KEY,
+        JSON.stringify(
+          saves.map((game) =>
+            game?.d?.history?.length ? { ...game, d: { ...game.d, history: [] } } : game,
+          ),
+        ),
+      );
+    } catch {
+      toast('Could not clear the saved Life Tracker history.');
+      return false;
+    }
+  }
+  state.life.history = [];
+  return true;
+}
+
 let _lifeSaveT = null;
 
-function lifeAutosave() {
+function lifeTurnElapsedMs(table = state.life) {
+  const elapsed = Number.isFinite(table.turnElapsedMs) ? Math.max(0, table.turnElapsedMs) : 0;
+  const running = Number.isFinite(table.turnStartedAt)
+    ? Math.max(0, Date.now() - table.turnStartedAt)
+    : 0;
+  return elapsed + running;
+}
+
+function setLifeTurn(player) {
+  Object.assign(state.life, { turnIdx: player, turnElapsedMs: 0, turnStartedAt: null });
+}
+
+function lifeAutosave({ immediate = false } = {}) {
   clearTimeout(_lifeSaveT);
-  _lifeSaveT = setTimeout(() => {
+  const save = () => {
     try {
       const L = state.life;
       if (!L.players || !L.players.length) return;
@@ -391,12 +426,12 @@ function lifeAutosave() {
         d: {
           count: L.count,
           layout: L.layout,
-          rotate: L.rotate,
           players: clean,
-          history: (L.history || []).slice(0, 40),
+          history: (L.history || []).slice(0, LIFE_HISTORY_LIMIT),
           turnNum: L.turnNum,
           startIdx: L.startIdx,
           turnIdx: L.turnIdx,
+          turnElapsedMs: lifeTurnElapsedMs(L),
           settings: L.settings,
         },
       };
@@ -404,7 +439,9 @@ function lifeAutosave() {
       all.unshift(rec);
       localStorage.setItem(LS_PREFIX + LIFE_SAVE_KEY, JSON.stringify(all.slice(0, 10)));
     } catch (e) {}
-  }, 1200);
+  };
+  if (immediate) save();
+  else _lifeSaveT = setTimeout(save, 1200);
 }
 
 function openLifeRestore() {
@@ -469,19 +506,25 @@ function openLifeRestore() {
     setTimeout(() => {
       const L = state.life,
         D = g.d || {};
-      ['count', 'layout', 'rotate', 'turnNum', 'startIdx', 'turnIdx'].forEach((k) => {
+      ['count', 'layout'].forEach((k) => {
         if (D[k] !== undefined) L[k] = D[k];
       });
       if (D.settings) L.settings = Object.assign({}, L.settings, D.settings);
       L.players = (D.players || []).map((p) => Object.assign({}, p));
-      L.history = (D.history || []).slice();
+      L.spinning = false;
+      const active =
+        Number.isInteger(D.turnIdx) && L.players[D.turnIdx]
+          ? D.turnIdx
+          : L.players.findIndex((player) => !player.defeated);
+      setLifeTurn(active >= 0 ? active : null);
+      if (active >= 0 && active === D.turnIdx && Number.isFinite(D.turnElapsedMs))
+        L.turnElapsedMs = Math.max(0, D.turnElapsedMs);
+      L.turnNum = Number.isInteger(D.turnNum) && D.turnNum > 0 ? D.turnNum : 1;
+      L.startIdx = D.startIdx ?? L.turnIdx;
+      L.history = Array.isArray(D.history) ? D.history.slice(0, LIFE_HISTORY_LIMIT) : [];
       L.gameId = g.id;
       L.setupDone = true;
       L.expandedIdx = null;
-      const top = state.overlayStack[state.overlayStack.length - 1];
-      if (top && ['lifeSet', 'lifeTools'].includes(top.id)) closeTopOverlay();
-      L.settingsOpen = false;
-      L.toolsOpen = false;
       if (!state.lifeOpen) openLifeOverlay();
       else renderLifeOverlay();
       toast('Game restored.');
@@ -490,75 +533,32 @@ function openLifeRestore() {
   m.querySelector('[data-life-close]')?.focus({ preventScroll: true });
 }
 
-/* 1.46: the judge as a popup over the table */
-function openJudgePopup() {
-  openCROverlay();
-  const el = document.getElementById('crOverlay');
-  if (!el) return;
-  el.classList.add('cr-popup');
-  el.querySelector(':scope > .ov-nav, :scope > .brand-banner')?.remove();
-  const sc = document.createElement('div');
-  sc.id = 'crScrim';
-  el.parentNode.insertBefore(sc, el);
-  // the scrim closes the judge's layers one by one (question, rules, judge)
-  const shut = (n) => {
-    const top = state.overlayStack[state.overlayStack.length - 1];
-    if (!el.isConnected || n > 4) return;
-    if (top && /^cr/.test(top.id)) {
-      closeTopOverlay();
-      setTimeout(() => shut(n + 1), 60);
-    } else el.remove();
-  };
-  sc.addEventListener('click', () => shut(0));
-  const mo = new MutationObserver(() => {
-    if (!el.isConnected) {
-      sc.remove();
-      mo.disconnect();
-    }
-  });
-  mo.observe(document.body, { childList: true });
+// Merge consecutive taps on the same score. An intervening event starts a new row.
+function lifeLogChange(change) {
+  if (!change.delta) return;
+  const history = state.life.history;
+  const last = history[0];
+  const at = Date.now();
+  if (
+    last?.type === change.type &&
+    last.player === change.player &&
+    last.from === change.from &&
+    at >= last.at &&
+    at - last.at < 2500
+  ) {
+    const delta = last.delta + change.delta;
+    if (delta) history[0] = { ...change, delta, at };
+    else history.shift();
+  } else lifeLog({ ...change, at });
 }
 
-/* 1.48: while the running +N / -N is on screen, more taps on the same
-   counter update ONE history line instead of adding a line per tap. */
-function lifeLogLive(p, key, msg) {
-  const h = state.life.history;
-  const live = p._hl && p._hl[key];
-  if (live && Date.now() - live.t < 2500) {
-    const i = h.indexOf(live.s);
-    if (i >= 0) {
-      if (msg === null) {
-        h.splice(i, 1);
-        delete p._hl[key];
-        return;
-      }
-      h[i] = msg;
-      live.s = msg;
-      live.t = Date.now();
-      return;
-    }
-  }
-  if (msg === null) return;
-  lifeLog(msg);
-  (p._hl = p._hl || {})[key] = { s: msg, t: Date.now() };
+function lifeLog(event) {
+  const history = state.life.history;
+  history.unshift(event);
+  if (history.length > LIFE_HISTORY_LIMIT) history.length = LIFE_HISTORY_LIMIT;
 }
 
-function lifeRunStart(p, key, before) {
-  const live = p._hl && p._hl[key];
-  const fresh = !(live && Date.now() - live.t < 2500 && state.life.history.indexOf(live.s) >= 0);
-  p._hlFrom = p._hlFrom || {};
-  if (fresh) p._hlFrom[key] = before;
-  return p._hlFrom[key];
-}
-
-const _sgn = (n) => (n > 0 ? '+' + n : '\u2212' + Math.abs(n));
-
-function lifeLog(msg) {
-  state.life.history.unshift(msg);
-  if (state.life.history.length > 40) state.life.history.length = 40;
-}
-
-function checkDefeat(p) {
+function checkDefeat(p, idx) {
   const L = state.life;
   if (!L.settings.autoKill || p.defeated) return;
   let cause = null;
@@ -571,9 +571,13 @@ function checkDefeat(p) {
     p.defeatMsg = L.settings.salty
       ? SALTY_MESSAGES[Math.floor(Math.random() * SALTY_MESSAGES.length)]
       : 'Defeated.';
-    lifeLog(
-      `⚔ ${p.name} was defeated (${cause === 'life' ? '0 life' : cause === 'poison' ? '10 poison' : lethalDmg() + ' ' + lifeLeaderWord() + ' damage'}).`,
-    );
+    const detail =
+      cause === 'life'
+        ? '0 life'
+        : cause === 'poison'
+          ? '10 poison'
+          : `${lethalDmg()} ${lifeLeaderWord()} damage`;
+    lifeLog({ type: 'defeat', player: idx, label: 'Defeated', detail });
   }
 }
 
@@ -584,7 +588,13 @@ function checkDefeat(p) {
 const LIFE_LAYOUTS = [
   { id: '2f', count: 2, areas: ['a', 'b'], rot: [180, 0] },
   { id: '3t', count: 3, areas: ['a b', 'c c'], rot: [90, 270, 0] },
-  { id: '4q', count: 4, areas: ['a b', 'c d'], rot: [90, 270, 90, 270] },
+  {
+    id: '4q',
+    count: 4,
+    areas: ['a b', 'c d'],
+    rot: [90, 270, 90, 270],
+    turnAngles: [135, 225, 45, 315],
+  },
   { id: '4m', count: 4, areas: ['a a', 'b c', 'd d'], rot: [180, 90, 270, 0] },
   { id: '5q', count: 5, areas: ['a b', 'c d', 'e e'], rot: [90, 270, 90, 270, 0] },
   { id: '6q', count: 6, areas: ['a b', 'c d', 'e f'], rot: [90, 270, 90, 270, 90, 270] },
@@ -650,11 +660,7 @@ function adjustLifeField(idx, field, d, from) {
       delete p._delta;
       renderLifeGrid();
     }, 2500);
-    {
-      const from = lifeRunStart(p, 'life', p.life - d),
-        sum = p.life - from;
-      lifeLogLive(p, 'life', sum ? `${p.name}: life ${_sgn(sum)} → ${p.life}` : null);
-    }
+    lifeLogChange({ type: 'life', player: idx, delta: d, total: p.life });
   } else if (field === 'poison') {
     const before = p.poison;
     p.poison = Math.max(0, p.poison + d);
@@ -673,11 +679,7 @@ function adjustLifeField(idx, field, d, from) {
         renderLifeGrid();
       }, 2500);
     }
-    {
-      const from = lifeRunStart(p, 'poison', p.poison - ap),
-        sum = p.poison - from;
-      lifeLogLive(p, 'poison', sum ? `${p.name}: poison ${_sgn(sum)} → ${p.poison}` : null);
-    }
+    lifeLogChange({ type: 'poison', player: idx, delta: ap, total: p.poison });
   } else if (field === 'dmg') {
     // Commander damage IS damage: the tally and the life total move together.
     // Clamp-aware so correcting a mistake with − gives the life back exactly.
@@ -706,20 +708,16 @@ function adjustLifeField(idx, field, d, from) {
         renderLifeGrid();
       }, 2500);
     }
-    {
-      const k = 'dmg' + from,
-        st = lifeRunStart(p, k, p.dmg[from] - applied),
-        sum = p.dmg[from] - st;
-      lifeLogLive(
-        p,
-        k,
-        sum
-          ? `${p.name}: cmdr dmg from ${players[from].name} ${_sgn(sum)} → ${p.dmg[from]} · life → ${p.life}`
-          : null,
-      );
-    }
+    lifeLogChange({
+      type: 'damage',
+      player: idx,
+      from,
+      delta: applied,
+      total: p.dmg[from],
+      life: p.life,
+    });
   }
-  checkDefeat(p);
+  checkDefeat(p, idx);
   renderLifeGrid();
 }
 
@@ -736,6 +734,7 @@ async function animatedHighRoll(mode) {
   for (let step = 0; step < totalSteps; step++) {
     setSpinHighlight(step % n);
     await new Promise((r) => setTimeout(r, delay));
+    if (state.life.players !== players) return;
     const remaining = totalSteps - step;
     if (remaining <= n)
       delay = Math.min(480, delay * 1.35); // decelerate hard on the final loop
@@ -743,45 +742,23 @@ async function animatedHighRoll(mode) {
   }
   setSpinHighlight(null);
   if (mode === 'high') {
-    lifeLog(`High roll — ${players[winner].name} rolls highest!`);
-    showDiceResult(
-      inlIco('dice', 16) + 'High Roll',
-      escapeHtml(players[winner].name),
-      'rolls highest!',
-      true,
-    );
+    if (state.lifeOpen)
+      showDiceResult(
+        folderIconSvg('bottle', 16) + 'Highest roll',
+        escapeHtml(players[winner].name),
+        'rolls highest!',
+        true,
+      );
   } else {
-    players.forEach((p, i) => {
-      p.medal = i === winner;
-    });
-    state.life.turnIdx = winner;
+    setLifeTurn(winner);
     state.life.startIdx = winner;
     state.life.turnNum = 1;
-    lifeLog(`Spin the wheel — ${players[winner].name} goes first!`);
-    toast(`${players[winner].name} goes first!`);
+    lifeLog({ type: 'first-player', player: winner, label: 'Goes first' });
+    if (state.lifeOpen) toast(`${players[winner].name} goes first!`);
+    else lifeAutosave({ immediate: true });
   }
   state.life.spinning = false;
   renderLifeGrid();
-}
-
-/* Seats in *visually clockwise* order around the 2-column table grid:
-   top row left→right, then down the right column, then the bottom row
-   right→left, then up the left column. */
-function clockwiseOrder(count) {
-  switch (count) {
-    case 2:
-      return [0, 1];
-    case 3:
-      return [0, 1, 2];
-    case 4:
-      return [0, 1, 3, 2];
-    case 5:
-      return [0, 1, 3, 4, 2];
-    case 6:
-      return [0, 1, 3, 5, 4, 2];
-    default:
-      return Array.from({ length: count }, (_, i) => i);
-  }
 }
 
 function setSpinHighlight(idx) {
@@ -809,7 +786,7 @@ function showDiceResult(title, big, sub, small) {
 
 function restartLife() {
   openInAppConfirm(
-    trS('Reset all life totals, poison, Commander damage, and medals?'),
+    trS('Reset all life totals, poison, and Commander damage?'),
     (ok) => {
       if (!ok) return;
       doRestartLife();
@@ -830,28 +807,26 @@ function doRestartLife() {
   const stack = state.overlayStack;
   while (
     stack.length &&
-    ['lifeDamage', 'lifeHist', 'lifeSet', 'lifeDice', 'lifeTools'].includes(
-      stack[stack.length - 1].id,
-    )
+    ['lifeDamage', 'lifeHist', 'lifeSet', 'lifeDice'].includes(stack[stack.length - 1].id)
   )
     stack.pop().closeFn();
   state.life.menuOpen = false;
   state.life.historyOpen = false;
   state.life.settingsOpen = false;
-  state.life.toolsOpen = false;
   state.life.diceOpen = false;
   // The table keeps its names between games — only the numbers reset.
   state.life._keepNames = (state.life.players || []).map((p) => p.name);
   state.life.players = null;
+  state.life.spinning = false;
   state.life.history = [];
   state.life.gameId = 'g' + uid(); // A distinct save slot across devices.
   state.life.setupDone = false;
   state.life.expandedIdx = null;
-  state.life.turnIdx = null;
+  setLifeTurn(null);
   state.life.startIdx = null;
   state.life.turnNum = 1;
   ensureLifePlayers();
-  lifeLog('↺ Game restarted.');
+  lifeLog({ type: 'restart', label: 'Game restarted' });
   renderLifeOverlay();
   openModal('lifeSetup');
 }

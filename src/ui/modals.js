@@ -369,7 +369,7 @@ function renderModal() {
       <div class="modal-sheet">
         <h3>Delete "${escapeHtml(d.name)}"?</h3>
         <p style="font-size:14px;color:var(--sub-text);margin:0 0 14px;">
-          ${'You can bring it back for 60 days: Extras → Backup → Deleted decks.'}
+          Deleting this deck is permanent. You can restore it from an existing backup.
         </p>
         <div class="modal-actions">
           <button class="cancel" id="cancelBtn">Cancel</button

@@ -1,4 +1,4 @@
-// Compact card details share the desktop sheet’s editing and data handlers.
+// The card carousel and summary are shared by the overlay and the desktop panel.
 function deckCardNeighbors(deck, card, loc, idx) {
   let slots = [];
   if (state.screen === 'decklist' && state.activeDeckId === deck.id) {
@@ -51,33 +51,57 @@ function compactCardTagLabel(deck, card) {
 
 function compactCardHtml(
   card,
-  { art, quantity, options, summary = '', rules, neighbors, tagDeck = null, tagId = 'ciTags' },
+  {
+    art,
+    quantity,
+    options,
+    summary = '',
+    rules,
+    neighbors,
+    tagDeck = null,
+    tagId = 'ciTags',
+    panel = false,
+    backLabel = 'Back to page',
+  },
 ) {
   const peek = (slot, direction, label) => {
     if (!slot) return '';
     const url = slot.image ?? (cardImageLarge(slot.card) || cardImageMed(slot.card));
     const image = url ? `<img src="${escapeHtml(url)}" alt="" draggable="false">` : '';
     const position = (direction === 'previous' ? -1 : 1) * (label ? 1 : 2);
-    return label
+    return label && !panel
       ? `<button type="button" class="deck-card-peek ${direction}" data-card-position="${position}" data-card-step="${direction}" aria-label="${label}">${image}</button>`
-      : `<div class="deck-card-peek ${direction} deck-card-peek-beyond" data-card-position="${position}" aria-hidden="true">${image}</div>`;
+      : `<div class="deck-card-peek ${direction}${label ? '' : ' deck-card-peek-beyond'}" data-card-position="${position}" aria-hidden="true">${image}</div>`;
   };
+  const arrow = (direction, label) =>
+    neighbors[direction]
+      ? `<button type="button" class="deck-card-arrow ${direction}" data-card-step="${direction}" aria-label="${label}" title="${label}">${ICONS.chevRight}</button>`
+      : '';
   const tags = compactCardTagLabel(tagDeck, card);
-  return /* HTML */ `<div class="deck-card-shade" aria-hidden="true"></div>
+  return /* HTML */ `${panel ? '' : '<div class="deck-card-shade" aria-hidden="true"></div>'}
     <div
       class="overlay-inner"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="deckCardName"
+      ${panel ? '' : 'role="dialog" aria-modal="true" aria-labelledby="deckCardName"'}
       tabindex="-1"
     >
+      ${
+        panel
+          ? `<header class="card-details-panel-heading">
+        <button type="button" class="header-filter" id="cardPanelBack" aria-label="${backLabel}" title="${backLabel}">${ICONS.back}</button>
+      </header>`
+          : ''
+      }
       <main class="card-detail deck-card-content">
         <div class="deck-card-overview">
-          <button
+          ${
+            panel
+              ? ''
+              : `<button
             class="deck-card-backdrop-target"
             type="button"
             aria-label="Close card details"
-          ></button>
+          ></button>`
+          }
           <div class="deck-card-stage">
             <div class="deck-card-track">
               ${peek(neighbors.previousBeyond, 'previous')}
@@ -85,6 +109,7 @@ function compactCardHtml(
               <div class="cd-hero" data-card-position="0">${art}</div>
               ${peek(neighbors.next, 'next', 'Next card')} ${peek(neighbors.nextBeyond, 'next')}
             </div>
+            ${panel ? arrow('previous', 'Previous card') + arrow('next', 'Next card') : ''}
           </div>
           <section class="deck-card-summary" aria-label="Card overview">
             <div class="deck-card-heading">
@@ -118,14 +143,14 @@ function compactCardHtml(
         </div>
         <section class="deck-card-rules" aria-label="Card rules">${rules}</section>
       </main>
-      ${overlayNavHtml()}
+      ${panel ? '' : overlayNavHtml()}
       <div class="deck-card-menu" id="deckCardMenu" role="group" aria-label="Card actions" hidden>
         ${options}
       </div>
     </div>`;
 }
 
-function wireCompactCardMenu(inner, main) {
+function wireCompactCardMenu(inner, main, panel) {
   const options = inner.querySelector('#deckCardOptions');
   const menu = inner.querySelector('#deckCardMenu');
   const close = (restoreFocus = false) => {
@@ -138,12 +163,19 @@ function wireCompactCardMenu(inner, main) {
     if (menu.hidden) return;
     const anchor = options.getBoundingClientRect();
     const { width, height } = menu.getBoundingClientRect();
-    const top = main.getBoundingClientRect().top + 8;
-    const bottom = main.getBoundingClientRect().bottom - 8;
+    const body = main.getBoundingClientRect();
+    const bounds = panel ? inner.getBoundingClientRect() : { top: 0, left: 0, right: innerWidth };
+    const top = body.top + 8;
+    const bottom = body.bottom - 8;
     const below = anchor.bottom + 6;
     const above = anchor.top - 6 - height;
-    menu.style.top = `${Math.max(top, Math.min(bottom - height, below + height <= bottom ? below : above))}px`;
-    menu.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, anchor.left))}px`;
+    const menuTop = Math.max(
+      top,
+      Math.min(bottom - height, below + height <= bottom ? below : above),
+    );
+    const left = Math.max(bounds.left + 8, Math.min(bounds.right - width - 8, anchor.left));
+    menu.style.top = `${menuTop - bounds.top}px`;
+    menu.style.left = `${left - bounds.left}px`;
   };
   options.onclick = () => {
     if (!menu.hidden) return close();
@@ -155,7 +187,7 @@ function wireCompactCardMenu(inner, main) {
   inner.addEventListener('click', (event) => {
     if (options.contains(event.target)) return;
     if (!menu.contains(event.target)) close();
-    else if (event.target.closest('button')) close(true);
+    else if (event.target.closest('button')) close(menu.contains(document.activeElement));
   });
   main.addEventListener('scroll', position, { passive: true });
   return () => {
@@ -254,9 +286,11 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
   const inner = el.querySelector('.overlay-inner');
   const main = inner.querySelector('main');
   const track = main.querySelector('.deck-card-track');
+  const stage = track.parentElement;
   const summary = main.querySelector('.deck-card-summary');
   const shade = el.querySelector('.deck-card-shade');
-  const closeMenu = wireCompactCardMenu(inner, main);
+  const panel = el.classList.contains('card-details-panel');
+  const closeMenu = wireCompactCardMenu(inner, main, panel);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let settling = settleCompactCardHandoff(el, main, track, summary, reduced);
   settling?.then(() => {
@@ -280,7 +314,7 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
     await animation.finished.catch(() => {});
     animation.cancel();
   };
-  if (opening && !reduced) {
+  if (opening && !panel && !reduced) {
     main.inert = true;
     slideVertically(main.clientHeight, 0).then(() => {
       if (!moving) main.inert = false;
@@ -321,7 +355,9 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
       const destination = slot ? (direction === 'next' ? -metrics.step : metrics.step) : 0;
       await carousel.animate(offset, destination, metrics);
       if (slot && active()) {
-        const incoming = track.querySelector(`[data-card-step="${direction}"]`);
+        const incoming = track.querySelector(
+          `[data-card-position="${direction === 'next' ? 1 : -1}"]`,
+        );
         handoff = {
           card: incoming.getBoundingClientRect(),
           summaryTop: summary.getBoundingClientRect().top,
@@ -336,35 +372,52 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
       moving = false;
     }
   };
-  inner.querySelector('.deck-card-backdrop-target').onclick = () => dismiss();
-  track.parentElement.addEventListener('click', (event) => {
-    if (event.target === event.currentTarget && event.clientY < track.getBoundingClientRect().top)
-      dismiss();
-  });
-  track.querySelectorAll('[data-card-step]').forEach((button) => {
+  stage.querySelectorAll('[data-card-step]').forEach((button) => {
     button.onclick = () => navigate(button.dataset.cardStep);
   });
-  wireAppDialogKeys(inner, () => {
+  const escape = () => {
     const share = document.getElementById('tileMenuPop');
     if (share) {
       share.remove();
       return;
     }
-    if (!closeMenu()) dismiss();
-  });
-  inner.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || event.target.closest('#deckCardMenu')) return;
-    const direction = { ArrowRight: 'next', ArrowLeft: 'previous' }[event.key];
-    if (!direction || !neighbors[direction]) return;
-    event.preventDefault();
-    navigate(direction);
-  });
+    if (closeMenu()) return;
+    if (panel) closeTopOverlay();
+    else dismiss();
+  };
+  if (panel) {
+    inner.querySelector('#cardPanelBack').onclick = closeTopOverlay;
+    inner.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      escape();
+    });
+  } else {
+    inner.querySelector('.deck-card-backdrop-target').onclick = () => dismiss();
+    stage.addEventListener('click', (event) => {
+      if (event.target === stage && event.clientY < track.getBoundingClientRect().top) dismiss();
+    });
+    wireAppDialogKeys(inner, escape);
+  }
 
   // At the top, let the browser scroll farther into the sheet. A pull in
   // the other direction belongs to the overlay and follows the finger.
   const syncScrollEdge = () => main.classList.toggle('deck-card-at-top', main.scrollTop <= 1);
-  syncScrollEdge();
-  main.addEventListener('scroll', syncScrollEdge, { passive: true });
+  if (!panel) {
+    syncScrollEdge();
+    main.addEventListener('scroll', syncScrollEdge, { passive: true });
+  }
+
+  const dragHorizontal = (drag, dx) => {
+    const neighbor = dx < 0 ? neighbors.next : neighbors.previous;
+    const { step } = drag.metrics;
+    drag.offset = neighbor ? Math.max(-step, Math.min(step, dx)) : dx * 0.16;
+    if (!reduced) carousel.paint(drag.offset, drag.metrics);
+  };
+  const finishHorizontal = ({ offset, metrics }, commit) => {
+    const direction = commit && Math.abs(offset) >= 42 ? (offset < 0 ? 'next' : 'previous') : null;
+    navigate(direction, offset, metrics);
+  };
 
   main.addEventListener(
     'touchstart',
@@ -382,7 +435,12 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
       )
         return;
       const touch = event.touches[0];
-      gesture = { x: touch.clientX, y: touch.clientY, offset: 0, atTop: main.scrollTop <= 1 };
+      gesture = {
+        x: touch.clientX,
+        y: touch.clientY,
+        offset: 0,
+        atTop: !panel && main.scrollTop <= 1,
+      };
     },
     { passive: true },
   );
@@ -401,12 +459,8 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
       }
       if (!gesture.axis || gesture.axis === 'scroll') return;
       if (event.cancelable) event.preventDefault();
-      if (gesture.axis === 'X') {
-        const hasNeighbor = dx < 0 ? neighbors.next : neighbors.previous;
-        const { step } = gesture.metrics;
-        gesture.offset = hasNeighbor ? Math.max(-step, Math.min(step, dx)) : dx * 0.16;
-        if (!reduced) carousel.paint(gesture.offset, gesture.metrics);
-      } else {
+      if (gesture.axis === 'X') dragHorizontal(gesture, dx);
+      else {
         gesture.offset = Math.max(0, dy);
         if (!reduced) main.style.transform = translateY(gesture.offset);
       }
@@ -417,16 +471,127 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
     const drag = gesture;
     gesture = null;
     if (!drag?.offset) return;
-    if (drag.axis === 'X') {
-      const direction =
-        commit && Math.abs(drag.offset) >= 42 ? (drag.offset < 0 ? 'next' : 'previous') : null;
-      navigate(direction, drag.offset, drag.metrics);
-    } else if (commit && drag.offset >= 64) dismiss(drag.offset);
+    if (drag.axis === 'X') finishHorizontal(drag, commit);
+    else if (commit && drag.offset >= 64) dismiss(drag.offset);
     else slideVertically(drag.offset, 0);
   };
   main.addEventListener('touchend', () => release(true), { passive: true });
   main.addEventListener('touchcancel', () => release(false), { passive: true });
+  if (panel)
+    wireDesktopCardGestures(el, main, stage, {
+      ready: () => active() && !moving && !settling,
+      measure: carousel.measure,
+      dragHorizontal,
+      finishHorizontal,
+      navigate,
+    });
 }
+
+function wireDesktopCardGestures(
+  el,
+  main,
+  stage,
+  { ready, measure, dragHorizontal, finishHorizontal, navigate },
+) {
+  let drag = null;
+  let suppressClick = false;
+  stage.addEventListener('pointerdown', (event) => {
+    suppressClick = false;
+    if (
+      event.pointerType !== 'mouse' ||
+      event.button !== 0 ||
+      !ready() ||
+      !event.target.closest('.cd-hero') ||
+      event.target.closest('button')
+    )
+      return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: 0 };
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.metrics) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy)) return;
+      drag.metrics = measure();
+      stage.setPointerCapture(event.pointerId);
+      stage.classList.add('is-dragging');
+    }
+    event.preventDefault();
+    dragHorizontal(drag, dx);
+  });
+  const release = (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const completed = drag;
+    drag = null;
+    if (!completed.metrics) return;
+    stage.classList.remove('is-dragging');
+    suppressClick = event.type === 'pointerup';
+    finishHorizontal(completed, suppressClick);
+  };
+  stage.addEventListener('pointerup', release);
+  stage.addEventListener('pointercancel', release);
+  stage.addEventListener('lostpointercapture', release);
+  stage.addEventListener('pointerleave', () => {
+    if (!drag?.metrics) drag = null;
+  });
+  stage.addEventListener(
+    'click',
+    (event) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true,
+  );
+
+  let delta = 0;
+  main.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || !event.deltaX || Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.5)
+        return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now - (el._cardWheelAt ?? -Infinity) > 250) {
+        delta = 0;
+        el._cardWheelLocked = false;
+      }
+      el._cardWheelAt = now;
+      if (el._cardWheelLocked || !ready()) return;
+      delta +=
+        event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? main.clientWidth : 1);
+      if (Math.abs(delta) < 70) return;
+      el._cardWheelLocked = true;
+      navigate(delta > 0 ? 'next' : 'previous');
+      delta = 0;
+    },
+    { passive: false },
+  );
+}
+
+document.addEventListener('keydown', (event) => {
+  const direction = { ArrowRight: 'next', ArrowLeft: 'previous' }[event.key];
+  if (
+    !direction ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.target.closest?.('input, textarea, select, [contenteditable], #deckCardMenu')
+  )
+    return;
+  if (
+    !['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id) ||
+    document.getElementById('tileMenuPop')
+  )
+    return;
+  const step = activeDialog('cardSheetOverlay')?.querySelector(`[data-card-step="${direction}"]`);
+  if (!step) return;
+  event.preventDefault();
+  step.click();
+});
 
 function closeCardDetailsSurface() {
   const el = document.getElementById('cardSheetOverlay');

@@ -18,6 +18,26 @@ test.beforeEach(async ({ page, baseURL }) => {
   await expect(page.locator('.app > .app-navigation')).toBeVisible();
 });
 
+async function holdLifeCenter(page, project, verify) {
+  const bounds = await page.locator('#lifeCogBtn').boundingBox();
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  if (project === 'mobile') {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    try { await verify(); }
+    finally {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.detach();
+    }
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    try { await verify(); }
+    finally { await page.mouse.up(); }
+  }
+}
+
 test('five labeled tabs stay centered and each opens its page', async ({ page }, info) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -50,7 +70,7 @@ test('Life setup fills the screen, scrolls from the top and starts the chosen fo
   await page.getByRole('button',{name:'New game'}).click();
   const setup=page.getByRole('dialog',{name:'New game',exact:true});
   const content=setup.locator('.life-setup-body');
-  await expect(setup.locator('h1')).toHaveText('Set your table.');
+  await expect(setup.getByRole('heading', { name: 'Table layout', exact: true })).toBeVisible();
   await expect(setup.locator('[data-setup-lay]')).toHaveCount(12);
   await expect(setup.locator('[data-lifefmt]')).toHaveCount(4);
   expect(await content.evaluate(el=>el.scrollTop)).toBe(0);
@@ -89,7 +109,14 @@ test('Life setup fills the screen, scrolls from the top and starts the chosen fo
   await expect(page.locator('#lifeGrid .life-card-v2')).toHaveCount(2);
   expect(await page.evaluate(()=>state.life.players.map(p=>p.life))).toEqual([20,20]);
   await expect.poll(()=>page.evaluate(()=>state.life.spinning)).toBe(false);
-  expect(await page.evaluate(()=>state.life.players.filter(p=>p.medal).length)).toBe(1);
+  const firstPlayer = await page.evaluate(() => ({
+    start: state.life.startIdx,
+    active: state.life.turnIdx,
+    history: state.life.history.find(event => event.type === 'first-player')?.player,
+  }));
+  expect([0, 1]).toContain(firstPlayer.start);
+  expect(firstPlayer).toEqual({ start: firstPlayer.start, active: firstPlayer.start, history: firstPlayer.start });
+  await expect(page.locator('#lifeGrid .medal-badge')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -114,7 +141,7 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
   page.on('pageerror',error=>errors.push(error.message));
   await page.evaluate(()=>{
     state.guild='dimir';applyTheme();switchPage('life');
-    state.life.count=2;state.life.layout='2f';state.life.rotate=false;state.life.setupDone=true;
+    state.life.count=2;state.life.layout='2f';state.life.setupDone=true;
     state.life.history=Array.from({length:40},(_,i)=>`Game event ${40-i}`);
     openLifeOverlay();
   });
@@ -128,60 +155,59 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
   expect(await page.evaluate(()=>state.life.players[0].life)).toBe(37);
   await page.locator('#lifeCogBtn').click();
   const menu=page.getByRole('dialog',{name:'Table menu'});
-  await expect(menu.locator('.lm-opt')).toHaveText(['History','Tools','Settings','Leave']);
+  await expect(menu.locator('.lm-opt')).toHaveText(['Settings','Restart','Judge','Dice','History']);
   await mkdir('var/previews',{recursive:true});
-  await page.screenshot({path:`var/previews/life-table-menu-${info.project.name}.png`});
-  await menu.locator('#mTools').click();
-  const tools=page.getByRole('dialog',{name:'Tools',exact:true});
-  await expect(tools.locator('.life-tool')).toHaveText(['Dice','Ask AI Judge','Restore a game','Restart game']);
-  await page.screenshot({path:`var/previews/life-tools-${info.project.name}.png`});
-  await tools.locator('#mDice').click();
+  await page.screenshot({path:`var/previews/life-table-menu-${info.project.name}.png`,animations:'disabled'});
+  await menu.locator('#mDice').click();
   const dice=page.getByRole('dialog',{name:'Dice',exact:true});
   await expect(dice.locator('[data-die]')).toHaveCount(8);
   await dice.locator('[data-die="6"]').click();
   await expect(dice).toHaveCount(0);
   await expect(page.locator('#diceResultPop')).toBeVisible();
   await page.locator('#diceResultPop').click();
-  expect(await page.evaluate(()=>state.life.history[0])).toMatch(/^Rolled a d6: [1-6]$/);
-  await expect(tools).toBeVisible();
-  await tools.locator('[data-life-close]').click();
-  await expect(tools).toHaveCount(0);
+  expect(await page.evaluate(()=>state.life.history.some(event=>event.type==='dice'))).toBe(false);
+  await expect(menu).toHaveCount(0);
   await page.locator('#lifeCogBtn').click();
   await page.locator('#mHistory').click();
   const history=page.getByRole('dialog',{name:'History',exact:true});
-  await expect(history.locator('.life-history-row').first()).toContainText('Rolled a d6:');
+  await expect(history.locator('.life-history-row').first()).toHaveText('−3');
   await page.setViewportSize({width:320,height:480});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const header=await history.locator('.life-popup-head').boundingBox();
-  await history.locator('.life-popup-body').evaluate(el=>el.scrollTop=500);
-  expect(await history.locator('.life-popup-body').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  expect(await history.locator('.life-popup-head').boundingBox()).toEqual(header);
+  const header=await history.locator('.life-history-heading').boundingBox();
+  await history.locator('.life-history-scroll').evaluate(el=>el.scrollTop=500);
+  expect(await history.locator('.life-history-scroll').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  expect(await history.locator('.life-history-heading').boundingBox()).toEqual(header);
   await history.locator('[data-life-close]').click();
   await expect(history).toHaveCount(0);
   await page.locator('#lifeCogBtn').click();
   await page.locator('#mLifeSettings').click();
   const settings=page.locator('#lifeSettingsPanel .life-popup');
-  await expect(settings.locator('#lifeJudgeBtn, #lifeRestoreBtn, #restartLifeBtn, #leaveLifeBtn')).toHaveCount(0);
   await expect(settings.locator('button')).toHaveCount(1);
   const bounds=await settings.boundingBox();
   expect(bounds.y).toBeGreaterThanOrEqual(16);
   expect(bounds.y+bounds.height).toBeLessThanOrEqual(464);
   expect(await settings.locator('.life-popup-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-  await settings.getByRole('checkbox',{name:'Track Poison',exact:true}).uncheck();
+  const poison=settings.getByRole('checkbox',{name:'Track Poison',exact:true});
+  const track=poison.locator('..').locator('.track');
+  const knob=poison.locator('..').locator('.knob');
+  await expect(track).toHaveCSS('border-top-width','0px');
+  const trackBox=await track.boundingBox(),knobBox=await knob.boundingBox();
+  expect(knobBox.y-trackBox.y).toBeCloseTo((trackBox.height-knobBox.height)/2,1);
+  expect(knobBox.x+knobBox.width).toBeCloseTo(trackBox.x+trackBox.width-3,1);
+  await poison.uncheck();
+  await expect.poll(async()=> (await knob.boundingBox()).x-trackBox.x).toBeCloseTo(3,1);
   expect(await page.evaluate(()=>state.life.settings.poison)).toBe(false);
-  await settings.getByRole('checkbox',{name:'Rotate for Pass-and-Play',exact:true}).check();
-  expect(await page.evaluate(()=>state.life.rotate)).toBe(true);
+  await expect(settings.getByRole('checkbox',{name:'Rotate for Pass-and-Play',exact:true})).toHaveCount(0);
   await page.screenshot({path:`var/previews/life-settings-small-${info.project.name}.png`});
   await settings.locator('[data-life-close]').click();
   await expect(settings).toHaveCount(0);
   await page.locator('#lifeCogBtn').click();
-  await page.locator('#mTools').click();
   await page.locator('#restartLifeBtn').click();
   await expect(page.locator('#inAppConfirm')).toBeVisible();
   await page.locator('#iacCancel').click();
   await expect(page.locator('#lifeMenuPop')).toHaveCount(0);
   expect(await page.evaluate(()=>state.life.setupDone)).toBe(true);
-  await expect(tools).toBeVisible();
+  await page.locator('#lifeCogBtn').click();
   await page.locator('#restartLifeBtn').click();
   await page.locator('#iacOk').click();
   await expect(page.locator('#lifeSetupScreen')).toBeVisible();
@@ -191,29 +217,27 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
   await expect(page.locator('#lifeSettingsPanel .life-popup')).toHaveCount(0);
   expect(await page.evaluate(()=>state.life.players.map(p=>p.life))).toEqual([40,40,40]);
   await expect.poll(()=>page.evaluate(()=>state.life.spinning)).toBe(false);
-  await page.locator('#lifeCogBtn').click();
-  await page.locator('#leaveLifeBtn').click();
+  await page.locator('#lifeCogBtn').press('Shift+Enter');
+  await page.locator('#iacOk').click();
   await expect(page.locator('#lifeOverlay')).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('LIFE TRACKER');
   expect(errors).toEqual([]);
 });
 
-test('Life radial controls fit the viewport and Tools opens Judge and restores games without leaving the table', async ({page},info)=>{
+test('Life radial controls fit the viewport, open Judge, and confirm leaving on hold', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true}).click();
   await page.evaluate(()=>{
     state.guild='dimir';applyTheme();
-    state.life.count=4;state.life.layout='4q';state.life.rotate=true;state.life.setupDone=true;
+    state.life.count=4;state.life.layout='4q';state.life.setupDone=true;
     state._cr=[{n:'100',t:'General rules.'}];
-    localStorage.setItem(LS_PREFIX+'lifeSaves',JSON.stringify([{id:'restore-from-tools',t:Date.now(),d:{
-      count:2,layout:'2f',rotate:true,turnNum:3,turnIdx:0,startIdx:0,history:['Saved game event'],
-      players:[{name:'Restored Alice',life:31,poison:0,dmg:[]},{name:'Restored Bob',life:27,poison:0,dmg:[]}]
-    }}]));
     openLifeOverlay();
   });
   await page.locator('#lifeCogBtn').click();
   const radial=page.getByRole('dialog',{name:'Table menu'});
+  await expect(radial.locator('.lm-opt').first()).toHaveCSS('border-radius','999px');
+  await radial.locator('.lm-opt').last().evaluate(button=>Promise.all(button.getAnimations().map(animation=>animation.finished)));
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:480},{width:844,height:390}]){
     await page.setViewportSize(size);
@@ -225,47 +249,230 @@ test('Life radial controls fit the viewport and Tools opens Judge and restores g
       expect(b.y).toBeGreaterThanOrEqual(8);
       expect(b.x+b.width).toBeLessThanOrEqual(size.width-8);
       expect(b.y+b.height).toBeLessThanOrEqual(size.height-8);
+      expect(await button.evaluate(el=>el.offsetWidth>el.offsetHeight)).toBe(true);
     }
   }
+  const rotations=await radial.locator('.lm-opt').evaluateAll(buttons=>buttons.map(button=>parseFloat(button.style.getPropertyValue('--rotation'))));
+  expect(rotations.filter(rotation=>Math.abs(rotation)>0.01)).toHaveLength(4);
   await page.setViewportSize(original);
-  await radial.locator('#mTools').click();
-  const tools=page.getByRole('dialog',{name:'Tools',exact:true});
-  await tools.locator('#lifeJudgeBtn').click();
-  await expect(page.locator('#crOverlay.cr-popup')).toBeVisible();
-  await page.locator('#crOverlay').getByRole('button',{name:'Read the Comprehensive Rules'}).click();
+  await radial.locator('#lifeJudgeBtn').click();
+  const judge=page.getByRole('dialog',{name:'Ask AI judge'});
+  await expect(judge).toBeVisible();
+  expect(await judge.boundingBox()).toEqual({x:0,y:0,...original});
+  await expect(page.locator('#lifeOverlay')).toHaveAttribute('inert','');
+  await judge.getByRole('button',{name:'Read the Comprehensive Rules'}).click();
   await expect(page.locator('#crOverlay .ov-title')).toHaveText('Comprehensive Rules');
   await page.goBack();
-  await expect(page.locator('#crOverlay .ov-title')).toHaveText('Ask AI judge');
-  await page.goBack();
-  await expect(page.locator('#crOverlay, #crScrim')).toHaveCount(0);
-  await expect(tools).toBeVisible();
-  await tools.locator('#lifeRestoreBtn').click();
-  await expect(page.locator('#lifeRestoreSheet')).toBeVisible();
-  await page.locator('#lifeRestoreSheet [data-lr]').filter({hasText:'Restored Alice'}).click();
-  await expect(page.locator('#lifeRestoreSheet')).toHaveCount(0);
-  await expect(tools).toHaveCount(0);
-  expect(await page.evaluate(()=>state.life.players.map(p=>[p.name,p.life]))).toEqual([['Restored Alice',31],['Restored Bob',27]]);
+  await expect(judge).toBeVisible();
+  await judge.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(page.locator('#crOverlay')).toHaveCount(0);
+  await expect(page.locator('#lifeCogBtn')).toBeFocused();
+  await expect(radial).toHaveCount(0);
   await expect(page.locator('#lifeOverlay')).toBeVisible();
+  const totals=await page.evaluate(()=>state.life.players.map(p=>p.life));
   await page.locator('#lifeCogBtn').click();
   await page.mouse.click(4,4);
   await expect(radial).toHaveCount(0);
-  expect(await page.evaluate(()=>state.life.players.map(p=>p.life))).toEqual([31,27]);
+  expect(await page.evaluate(()=>state.life.players.map(p=>p.life))).toEqual(totals);
   await page.locator('#lifeCogBtn').click();
   await page.keyboard.press('Escape');
   await expect(radial).toHaveCount(0);
   await expect(page.locator('#lifeOverlay')).toBeVisible();
+  const confirm=page.getByRole('alertdialog',{name:'Leave Life Tracker?'});
+  await holdLifeCenter(page,info.project.name,()=>expect(confirm).toBeVisible());
+  await confirm.getByRole('button',{name:'Cancel'}).click();
+  await expect(page.locator('#lifeOverlay')).toBeVisible();
+  await expect(radial).toHaveCount(0);
   await page.locator('#lifeCogBtn').click();
-  await radial.getByRole('button',{name:'Leave',exact:true}).click();
+  await radial.getByRole('button',{name:'Leave Life Tracker'}).click();
   await expect(page.locator('#lifeOverlay')).toHaveCount(0);
-  expect(await page.evaluate(()=>lifeSavesAll().find(g=>g.id==='restore-from-tools').d.players.map(p=>p.life))).toEqual([31,27]);
+  await expect.poll(()=>page.evaluate(()=>lifeSavesAll().find(g=>g.id===state.life.gameId)?.d.players.map(p=>p.life))).toEqual(totals);
   expect(errors).toEqual([]);
+});
+
+test('Life turn timer faces the active seat, advances on hold, and pauses on exit', async ({ page }, info) => {
+  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.locator('#menuSettings').click();
+  await page.locator('#lifeTrackerSettingsRow').click();
+  const setting = page.getByRole('dialog', { name: 'Life Tracker', exact: true });
+  await expect(setting.getByRole('group', { name: 'Dice theme' })).toBeVisible();
+  const enabled = setting.getByRole('checkbox', { name: 'Enable turn timer' });
+  await expect(enabled).not.toBeChecked();
+  await enabled.check();
+  await setting.getByRole('button', { name: 'Done' }).click();
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded && state.lifeTurnTimer)).toBe(true);
+  await page.evaluate(() => {
+    dismissAllOverlays();
+    switchPage('life');
+    Object.assign(state.life, { count: 4, layout: '4q', setupDone: true, turnNum: 1 });
+    ensureLifePlayers()[1].defeated = true;
+    setLifeTurn(0);
+    render();
+  });
+  await expect(page.locator('.life-page .hub-intro h1')).toHaveText('Gather your table.');
+  await page.locator('#lifeResume').click();
+  const center = page.locator('#lifeCogBtn');
+  const clock = page.locator('#lifeTurnTime');
+  const active = page.locator('#lifeGrid .life-card-v2.active-turn');
+  const menu = page.getByRole('dialog', { name: 'Table menu' });
+  const timerAngle = () => center.evaluate(button => {
+    const orientation = new DOMMatrix(getComputedStyle(button.querySelector('.life-turn-display')).transform);
+    const degrees = Math.atan2(orientation.b, orientation.a) * 180 / Math.PI;
+    return (Math.round(degrees * 10) + 3600) % 3600 / 10;
+  });
+  await expect(active).toHaveAttribute('data-idx', '0');
+  await expect.poll(timerAngle).toBe(135);
+  await expect(clock).toHaveText('0:01');
+  await holdLifeCenter(page, info.project.name, () => expect(active).toHaveAttribute('data-idx', '3'));
+  await expect(menu).toHaveCount(0);
+  await expect(clock).toHaveText('0:00');
+  await expect(center.locator('.life-turn-number')).toHaveText('Turn 2');
+  await expect.poll(timerAngle).toBe(315);
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 660, height: 660 });
+  await expect.poll(timerAngle).toBe(315);
+  await page.setViewportSize(viewport);
+  await expect.poll(timerAngle).toBe(315);
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({ path: `var/previews/life-turn-timer-${info.project.name}.png` });
+
+  await center.click();
+  await expect(menu.getByRole('button', { name: 'Leave Life Tracker' })).toBeVisible();
+  await page.locator('#lifeMenuShield').click({ position: { x: 5, y: 5 } });
+  await expect(menu).toHaveCount(0);
+  await expect(active).toHaveAttribute('data-idx', '3');
+  await page.evaluate(() => { state.life.turnStartedAt -= 64000; });
+  await expect(clock).toHaveText(/^1:0[4-9]$/);
+  await center.click();
+  await menu.getByRole('button', { name: 'Leave Life Tracker' }).click();
+  await expect(page.locator('#lifeOverlay')).toHaveCount(0);
+  const saved = await page.evaluate(() => lifeSavesAll()[0].d);
+  expect(saved).toMatchObject({ turnIdx: 3, turnNum: 2 });
+  expect(saved.turnElapsedMs).toBeGreaterThan(64000);
+  expect(await page.evaluate(() => state.life.turnStartedAt)).toBeNull();
+
+  await page.locator('#lifeSavedGames').click();
+  await page.locator('#lifeRestoreSheet [data-lr="0"]').click();
+  await expect(active).toHaveAttribute('data-idx', '3');
+  await expect(clock).toHaveText(/^1:0[4-9]$/);
+  await center.click();
+  await menu.getByRole('button', { name: 'Settings' }).click();
+  const tableSettings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await tableSettings.getByRole('checkbox', { name: 'Turn timer' }).uncheck();
+  await tableSettings.getByRole('button', { name: 'Close' }).click();
+  await expect(active).toHaveCount(0);
+  await expect(clock).toBeHidden();
+});
+
+test('Life title bar settings apply to New Game', async ({ page }) => {
+  const life = page.locator('.app > .app-navigation').getByRole('button', { name: 'Life', exact: true });
+  await life.click();
+  await expect(page.getByRole('heading', { name: 'Gather your table.' })).toBeVisible();
+  const settings = page.locator('.app > .app-header')
+    .getByRole('button', { name: 'Life Tracker Settings' });
+  const dialog = page.getByRole('dialog', { name: 'Life Tracker Settings' });
+  await settings.click();
+  await expect(dialog.getByRole('checkbox', { name: 'Rotate for Pass-and-Play' })).toHaveCount(0);
+  await dialog.getByRole('checkbox', { name: 'Track Poison' }).uncheck();
+  await dialog.getByRole('checkbox', { name: 'Turn timer' }).check();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeFocused();
+  await page.reload();
+  await life.click();
+  await settings.click();
+  await expect(dialog.getByRole('checkbox', { name: 'Track Poison' })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Turn timer' })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.locator('#lifeNewGame').click();
+  const setup = page.getByRole('dialog', { name: 'New game' });
+  await expect(setup.locator('.hub-intro, .hub-footnote')).toHaveCount(0);
+  await expect(setup.getByRole('heading', { name: 'Format', exact: true })).toBeVisible();
+  await expect(setup.getByRole('heading', { name: 'Table layout', exact: true })).toBeVisible();
+  await setup.locator('[data-setup-lay="2f"]').click();
+  await setup.locator('#startGameBtn').click();
+  await expect(page.locator('#lifeGrid .life-card-v2')).toHaveCount(2);
+  await expect(page.locator('#lifeGrid .life-card-v2[data-idx="0"]')).toHaveAttribute('data-rot', '180');
+  await expect(page.locator('#lifeGrid .life-card-v2[data-idx="1"]')).toHaveAttribute('data-rot', '0');
+  await expect(page.locator('#lifeCogBtn #lifeTurnTime')).toBeVisible();
+  expect(await page.evaluate(() => state.life.settings.poison)).toBe(false);
+});
+
+test('Life history aligns events by seat and scrolls sideways past four players', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.evaluate(() => {
+    switchPage('life');
+    Object.assign(state.life, { count: 6, layout: '6q', setupDone: true });
+    const players = ensureLifePlayers();
+    players.forEach((player, index) => { player.name = `Seat ${index + 1}`; });
+    state.life.history = [
+      { type: 'dice', player: 3, label: 'Highest roll' },
+      { type: 'dice', label: 'Coin toss', detail: 'Heads' },
+      'Rolled a d20: 14',
+      'Seat 4: Energy 3.',
+      'Seat 3: life +2 → 42',
+    ];
+    openLifeOverlay();
+    adjustLifeField(0, 'life', -1);
+    adjustLifeField(0, 'life', -1);
+    adjustLifeField(4, 'poison', 2);
+    adjustLifeField(0, 'life', -1);
+    adjustLifeField(5, 'dmg', 3, 0);
+    lifeSetMonarch(1);
+    lifeSetInitiative(4);
+    players[0].counters.energy.enabled = true;
+    adjustLifeCounter(0, 'energy');
+    // History stays tied to the seat after a name edit.
+    players[0].name = 'Renamed';
+  });
+  await page.locator('#lifeCogBtn').click();
+  await page.locator('#mHistory').click();
+  const history = page.getByRole('dialog', { name: 'History', exact: true });
+  await expect(history.getByRole('columnheader')).toHaveText([
+    'Renamed', 'Seat 2', 'Seat 3', 'Seat 4', 'Seat 5', 'Seat 6',
+  ]);
+  expect(await history.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 640 });
+  const rows = history.locator('tbody tr');
+  const entries = [[4, '+'], [1, '+'], [5, '+3'], [0, '−1'], [4, '+2'], [0, '−2'], [2, '+2']];
+  await expect(rows).toHaveCount(entries.length);
+  for (const [index, [seat, value]] of entries.entries()) {
+    const cell = rows.nth(index).getByRole('cell').nth(seat);
+    await expect(cell.getByRole('button')).toHaveText(value);
+    await expect(cell.locator('.life-history-icon svg')).toHaveCount(1);
+  }
+  const damage = history.getByRole('button', { name: 'Seat 6, +3 commander damage' });
+  await damage.click();
+  const damageDetail = page.getByRole('dialog', { name: '+3 commander damage' });
+  await expect(damageDetail).toContainText('From Renamed');
+  await expect(damageDetail).toContainText('Commander damage total 0 → 3');
+  await expect(damageDetail).toContainText('Life total 40 → 37');
+  await damageDetail.getByRole('button', { name: 'Close' }).click();
+  await expect(damageDetail).toHaveCount(0);
+  await expect(damage).toBeFocused();
+  const poison = history.getByRole('button', { name: 'Seat 5, +2 poison' });
+  await poison.press('Enter');
+  await expect(page.getByRole('dialog', { name: '+2 poison' })).toContainText('Poison total 0 → 2');
+  await page.goBack();
+  await expect(poison).toBeFocused();
+  await history.getByRole('button', { name: 'Renamed, −1 life' }).click();
+  await expect(page.getByRole('dialog', { name: '−1 life' })).toContainText('Life total 38 → 37');
+  await page.keyboard.press('Escape');
+  await expect(history).toBeVisible();
+  const scroll = history.getByRole('region', { name: 'Game timeline' });
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({ path: `var/previews/life-timeline-${test.info().project.name}.png`, animations: 'disabled' });
+  await scroll.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+  expect(await scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await page.goBack();
+  await expect(history).toHaveCount(0);
+  await expect(page.locator('#lifeCogBtn')).toBeFocused();
 });
 
 test('Life saved-game and dungeon menus restore games and retain room progress', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.evaluate(()=>{
-    localStorage.setItem(LS_PREFIX+'lifeSaves',JSON.stringify([{id:'life-test',t:Date.now(),d:{count:2,layout:'2f',rotate:false,turnNum:3,turnIdx:0,startIdx:0,history:['Saved event'],players:[{name:'Alice',life:31,poison:0,dmg:[]},{name:'Bob',life:27,poison:0,dmg:[]}]}}]));
+    localStorage.setItem(LS_PREFIX+'lifeSaves',JSON.stringify([{id:'life-test',t:Date.now(),d:{count:2,layout:'2f',rotate:false,turnNum:3,turnIdx:0,startIdx:0,history:['Saved event'],players:[{name:'Alice',life:31,poison:0,dmg:[],medal:true},{name:'Bob',life:27,poison:0,dmg:[]}]}}]));
     state.guild='dimir';applyTheme();switchPage('life');
   });
   await page.locator('#lifeSavedGames').click();
@@ -277,6 +484,7 @@ test('Life saved-game and dungeon menus restore games and retain room progress',
   await saved.locator('[data-lr="0"]').click();
   await expect(page.locator('#lifeOverlay')).toBeVisible();
   await expect(page.locator('[data-setlife]')).toHaveText(['31','27']);
+  await expect(page.locator('#lifeGrid .medal-badge')).toHaveCount(0);
   expect(await page.evaluate(()=>state.life.turnNum)).toBe(3);
   await page.locator('.submenu-toggle[data-idx="0"]').click();
   await page.locator('[data-ldungeon="0"]').click();
@@ -318,7 +526,7 @@ test('Life tracks Monarch and Initiative independently with crown and torch badg
   await page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true}).click();
   await page.evaluate(()=>{
     state.guild='dimir';applyTheme();
-    state.life.count=4;state.life.layout='4q';state.life.rotate=true;state.life.setupDone=true;
+    state.life.count=4;state.life.layout='4q';state.life.setupDone=true;
     openLifeOverlay();
   });
   const card=index=>page.locator(`.life-card-v2[data-idx="${index}"]`);
@@ -340,17 +548,9 @@ test('Life tracks Monarch and Initiative independently with crown and torch badg
   await expect(card(0).locator('[data-linitiative]')).toHaveCount(0);
   await card(0).getByRole('button',{name:'Monarch',exact:true}).click();
   await initiative(0);
-  await expect(card(0).locator('.life-roles .lmonarch')).toBeVisible();
-  await expect(card(0).locator('.life-roles .linitiative')).toBeVisible();
-  const controls=await card(0).locator('.lf-extras').evaluate(el=>{
-    const items=[...el.children];
-    return items.map(item=>({left:item.offsetLeft,right:item.offsetLeft+item.offsetWidth,top:item.offsetTop}));
-  });
-  expect(controls).toHaveLength(4);
-  for(let i=1;i<controls.length;i++){
-    expect(controls[i].left).toBeGreaterThanOrEqual(controls[i-1].right);
-    expect(controls[i].top).toBe(controls[0].top);
-  }
+  await expect(card(0).locator('.life-role-icon')).toHaveCount(0);
+  await expect(card(0).locator('.lf-extras button')).toHaveCount(4);
+  await expect(card(0).getByRole('button',{name:'Monarch',exact:true})).toHaveAttribute('aria-pressed','true');
   await done();
   await expect(card(0).locator('.life-role-corner .life-role-icon')).toHaveCount(2);
   await expect(card(0).locator('.life-player-name .life-role-icon')).toHaveCount(0);
@@ -361,7 +561,7 @@ test('Life tracks Monarch and Initiative independently with crown and torch badg
   expect(corner.left).toBe(0);
   expect(corner.rolesRight).toBeLessThan(corner.width/2);
   await edit(1);
-  await expect(card(0).locator('.dmg-overlay .life-role-corner .life-role-icon')).toHaveCount(2);
+  await expect(card(0).locator('.dmg-overlay .life-role-icon')).toHaveCount(0);
   await initiative(1);
   await done();
   await expect(card(0).locator('.linitiative')).toHaveCount(0);
@@ -388,7 +588,6 @@ test('Life tracks Monarch and Initiative independently with crown and torch badg
   await expect(card(1).locator('.linitiative')).toHaveCount(0);
   await expect(card(1).locator('.lmonarch')).toBeVisible();
   await page.locator('#lifeCogBtn').click();
-  await page.locator('#mTools').click();
   await page.locator('#restartLifeBtn').click();
   await page.locator('#iacOk').click();
   await page.locator('#startGameBtn').click();
@@ -402,7 +601,7 @@ test('Undercity shows its dungeon face, follows room choices and keeps Initiativ
   page.on('pageerror',error=>errors.push(error.message));
   await page.evaluate(()=>{
     state.guild='dimir';applyTheme();switchPage('life');
-    state.life.count=2;state.life.layout='2f';state.life.rotate=true;state.life.setupDone=true;
+    state.life.count=2;state.life.layout='2f';state.life.setupDone=true;
     openLifeOverlay();
   });
   await page.locator('.submenu-toggle[data-idx="0"]').click();
@@ -485,10 +684,10 @@ test('menu keeps game tools and removes unwanted options', async ({page},info)=>
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
-  for(const id of ['lifeRow','draftRow','crRow','fmtRulesRow','banListsRow']){
+  for(const id of ['tradeRow','draftRow','crRow','fmtRulesRow','banListsRow']){
     await expect(page.locator(`.menu-page #${id}`)).toHaveClass(/hub-card/);
   }
-  await expect(page.locator('#syncRow, #backupRow, #langRow, #dataSourcesRow, #guildRow, #notifRow, #notifBody, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
+  await expect(page.locator('#lifeRow, #syncRow, #backupRow, #langRow, #dataSourcesRow, #personalizationRow, #lifeTrackerSettingsRow, #notifRow, #notifBody, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
   await expect(page.locator('#menuSettings')).toBeVisible();
   await expect(page.locator('.menu-page #menuSettings')).toHaveCount(0);
   await expect(page.locator('.menu-page #fmtRulesBody, .menu-page #banListsBody')).toHaveCount(0);
@@ -501,13 +700,8 @@ test('menu keeps game tools and removes unwanted options', async ({page},info)=>
     await expect(workspaceTitle(page)).toHaveText(/MENU/i);
     await expect(page.locator(`#${body}`)).toHaveCount(0);
   }
-  await page.locator('#lifeRow').click();
-  await expect(page.locator('.life-page')).toBeVisible();
-  await expect(page.locator('#brandTitle')).toHaveText('LIFE TRACKER');
-  await expect(page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true})).toHaveAttribute('aria-current','page');
-  await page.goBack();
-  if (info.project.name === 'desktop') await page.locator('#homeBtn').click();
-  await expect(page.locator('.menu-page #lifeRow')).toBeVisible();
+  await expect(page.locator('.app #lifeRow')).toHaveCount(0);
+  await expect(page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true})).toBeVisible();
   await page.locator('#crRow').click();
   await expect(page.locator('#crOverlay')).toBeVisible();
   await page.goBack();
@@ -584,17 +778,14 @@ test('Settings keeps account controls, preferences and backups together', async 
   await expect(page.locator('#accountSheet .desk-x')).toHaveCount(0);
   await close.click();
   await expect(page.locator('#accountSheet')).toHaveCount(0);
-  await expect(page.locator('.settings-page .hub-card')).toHaveCount(9);
-  await expect(page.locator('#dataSourcesRow, #dataSourcesBody, #bulkDlNow, [data-srcrefresh], #syncRow, .settings-page #menuAccount')).toHaveCount(0);
+  await expect(page.locator('#dataSourcesRow, #dataSourcesBody, #bulkDlNow, [data-srcrefresh], #syncRow, #backupRow, #deckSettingsRow, .settings-page #menuAccount')).toHaveCount(0);
   await expect(page.locator('.settings-page .hub-card').last()).toHaveAttribute('id','settingsChangelogRow');
   const category = page.locator('#settingsCategoryDialog');
   for (const [row, body] of [
-    ['startupRow', 'startupBody'],
+    ['personalizationRow', 'startupBody'],
     ['scannerSettingsRow', 'scannerSettingsBody'],
+    ['lifeTrackerSettingsRow', 'lifeTurnTimerEnabled'],
     ['collectionSettingsRow', 'collectionSettingsBody'],
-    ['deckSettingsRow', 'deckSettingsBody'],
-    ['guildRow', 'guildBody'],
-    ['backupRow', 'backupBody'],
     ['settingsChangelogRow', 'settingsChangelogBody'],
   ]) {
     const trigger = page.locator(`#${row}`);
@@ -620,29 +811,29 @@ test('Settings keeps account controls, preferences and backups together', async 
   await expect(page.locator('#settingsChangelogBody')).toBeHidden();
   await expect(page.locator('#langRow, #languageBody, [data-lang-choice]')).toHaveCount(0);
   expect(await page.evaluate(()=>appLang())).toBe('en');
-  await page.locator('#guildRow').click();
+  await page.locator('#personalizationRow').click();
+  await expect(category.getByRole('heading', { name: 'Color scheme', exact: true })).toBeVisible();
+  await expect(category.getByRole('group', { name: 'Startup page' })).toBeVisible();
   const color=page.locator('[data-guild]:not(.sel)').first();
   const selected=await color.getAttribute('data-guild');
   await color.click();
   expect(await page.evaluate(()=>state.guild)).toBe(selected);
+  await expect(category.locator(`[data-guild="${selected}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(category.locator('[data-guild][aria-pressed="true"]')).toHaveCount(1);
+  await category.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.locator('#guildBody')).toBeHidden();
-  await page.locator('#backupRow').click();
-  await page.locator('#backupBtn').click();
-  await expect(page.locator('#backupSheet')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#backupSheet')).toHaveCount(0);
-  await expect(page.locator('#backupBtn')).toBeFocused();
+  await page.locator('#settingsAccount').click();
+  const backups = page.locator('#accountSheet').getByRole('region', { name: 'Backups' });
+  await expect(backups.getByRole('button', { name: 'Download backup' })).toBeVisible();
+  await expect(backups.getByRole('button', { name: 'Share backup' })).toHaveCount(0);
   const chooserPromise=page.waitForEvent('filechooser');
-  await page.locator('#restoreBtn').click();
+  await backups.getByRole('button', { name: 'Restore backup' }).click();
   const chooser=await chooserPromise;
   await chooser.setFiles([]);
-  await expect(page.locator('#deletedDecksBtn')).toBeVisible();
-  await page.locator('#deletedDecksBtn').click();
-  await expect(page.getByRole('dialog', { name: 'Deleted decks' })).toBeVisible();
-  await page.locator('#dvDone').click();
-  await expect(page.locator('#deletedDecksBtn')).toBeFocused();
-  await page.goBack();
-  await expect(page.locator('#backupBody')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Deleted decks' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(backups).toHaveCount(0);
+  await expect(page.locator('#settingsAccount')).toBeFocused();
   await expect(workspaceTitle(page)).toHaveText(/SETTINGS/i);
   await expect(page.locator('.settings-page').locator('#lifeRow, #notifRow, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
   await page.screenshot({path:`var/previews/settings-${info.project.name}.png`,fullPage:true});
@@ -658,10 +849,10 @@ test('Startup page preference persists and launches each selected main page', as
   for(const [value,label,title,field] of options){
     await page.getByRole('button',{name:'Open menu',exact:true}).click();
     await page.locator('#menuSettings').click();
-    await page.locator('#startupRow').click();
+    await page.locator('#personalizationRow').click();
     await expect(page.locator('#startupBody input[type="radio"]')).toHaveCount(7);
     await page.locator('#startupBody').getByRole('radio',{name:label,exact:true}).check();
-    await expect(page.locator('#startupRow .l2')).toHaveText(label);
+    await expect(page.locator('#personalizationRow .l2')).toContainText(`${label} on launch`);
     await expect(workspaceTitle(page)).toHaveText(/SETTINGS/i);
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('admiral_app:settings:app')).startupPage)).toBe(value);
     await page.reload();
@@ -672,7 +863,7 @@ test('Startup page preference persists and launches each selected main page', as
   }
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
   await page.locator('#menuSettings').click();
-  await page.locator('#startupRow').click();
+  await page.locator('#personalizationRow').click();
   await expect(page.getByRole('radio',{name:'Home',exact:true})).toBeChecked();
   const original=page.viewportSize();
   await page.setViewportSize({width:320,height:700});
@@ -692,13 +883,13 @@ test('Startup preference validates saved pages, survives color changes, and resp
   }
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
   await page.locator('#menuSettings').click();
-  await page.locator('#startupRow').click();
+  await page.locator('#personalizationRow').click();
   await page.getByRole('radio',{name:'Collection',exact:true}).check();
-  await page.getByRole('button', { name: 'Close startup page', exact: true }).click();
-  await page.locator('#guildRow').click();
   const color=page.locator('[data-guild]:not(.sel)').first();
   const guild=await color.getAttribute('data-guild');
   await color.click();
+  await expect(page.getByRole('radio',{name:'Collection',exact:true})).toBeChecked();
+  await page.getByRole('button', { name: 'Close personalization', exact: true }).click();
   await page.reload();
   await expect(page.locator('#brandTitle')).toHaveText('COLLECTION');
   expect(await page.evaluate(()=>state.guild)).toBe(guild);
@@ -864,6 +1055,7 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
   await page.setViewportSize(original);
   await expect(body.locator('.cr-toc-row')).toHaveCount(40);
   await expect(body.locator('.hub-intro h1')).toHaveText('Know the rules.');
+  await expect(body.locator('.cr-rules-intro p')).toHaveText('Tap a section or search by keyword or rule number (601.2).');
   await expect(body.locator('.cr-toc-row').first()).toHaveClass(/hub-card/);
   await expect(body.locator('.cr-toc-row').first()).toHaveCSS('border-radius','18px');
   expect(await body.evaluate(el=>el.scrollTop)).toBe(0);
@@ -1033,10 +1225,12 @@ test('backup reminder lives in Menu and the logo badge clears after snoozing or 
     await page.locator('#homeBtn').click();
   }
   await page.locator('#backupNow').click();
-  await expect(page.locator('#backupSheet')).toBeVisible();
+  await expect(page.locator('#accountSheet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download backup' })).toBeFocused();
   const download=page.waitForEvent('download');
-  await page.locator('#bkSave').click();
-  await download;
+  await page.getByRole('button', { name: 'Download backup' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^deckhand-backup-.+\.json$/);
+  await expect(page.locator('#lastBackupLine')).toContainText('Last backup:');
   await expect(badge).toHaveCount(0);
   await expect(page.locator('#backupNote')).toHaveCount(0);
 });
@@ -1056,7 +1250,9 @@ test('Collection puts Trade in its title bar and keeps its search free of the to
   await expect(page.locator('.app-header #capNoteBtn')).toHaveCount(0);
   await page.screenshot({path:`var/previews/collection-title-actions-${info.project.name}.png`});
   await trade.click();
-  await expect(page.locator('#brandTitle')).toHaveText('TRADE');
+  if (info.project.name === 'desktop')
+    await expect(page.locator('#desktopTradePanel')).toBeVisible();
+  else await expect(page.locator('#brandTitle')).toHaveText('TRADE');
 });
 
 test('Decks and Collection add buttons share the same size and fixed position', async ({page},info)=>{
@@ -1066,7 +1262,11 @@ test('Decks and Collection add buttons share the same size and fixed position', 
   const bounds=await decks.boundingBox(), nav=await page.locator('.app-navigation').boundingBox();
   expect(bounds.width).toBe(54);
   expect(bounds.height).toBe(54);
-  expect(nav.y-bounds.y-bounds.height).toBe(16);
+  expect(nav.y-bounds.y-bounds.height).toBe(12);
+  await decks.click();
+  await expect(page.locator('#fabNewDeck + #fabScanDeck')).toBeFocused();
+  await page.getByRole('button', { name: 'Close add menu' }).click();
+  await expect(page.locator('#fabMenu')).toHaveCount(0);
   await page.locator('.app-navigation').getByRole('button',{name:'Collection',exact:true}).click();
   const collection=page.locator('#colFab');
   await expect(collection).toBeVisible();
@@ -1105,6 +1305,7 @@ test('Collection Add card opens Search and adds to the collection or selected bi
     await page.locator('.app > .app-navigation').getByRole('button',{name:'Collection',exact:true}).click();
     if(binder) await page.locator(`[data-binderopen="${binder}"]`).click();
     await page.locator(binder?'#binderFab':'#colFab').click();
+    await expect(page.locator(binder ? '#bfAddCard + #bfScanCards' : '#fabAddCard + #fabScanCards')).toBeFocused();
     await page.locator(binder?'#bfAddCard':'#fabAddCard').click();
     await expect(page.locator('#brandTitle')).toHaveText('SEARCH');
     await expect(page.locator('#colAddSheet, #casQ')).toHaveCount(0);
@@ -1438,9 +1639,9 @@ test('Trade pins a bordered confirmation bar below its title and keeps its dialo
   await expect(main).toHaveClass(/hub-page/);
   await expect(main.locator('h1, .trade-summary')).toHaveCount(0);
   await expect(main.locator('.trade-side')).toHaveCount(2);
-  await expect(main.locator('.trade-side .tool-heading-copy h2')).toHaveText(['You','Me']);
-  await expect(main.locator('.trade-total')).toHaveText(['€5.00','€7.00']);
-  await expect(main.locator('.trade-verdict')).toHaveText('You add €2.00');
+  await expect(main.locator('.trade-side .tool-heading-copy h2')).toHaveText(['Other person','Me']);
+  await expect(main.locator('.trade-total')).toHaveText(['€7.00','€5.00']);
+  await expect(main.locator('.trade-verdict')).toHaveText('I add €2.00');
   const toolbar=main.locator('.trade-toolbar');
   const shell=main.locator(':scope > .trade-toolbar-shell.page-controls');
   const viewport=main.locator('.page-content');
@@ -1798,17 +1999,26 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   await toggle.click();
   const dialog=page.getByRole('dialog',{name:'Inspiration filters'});
   await expect(dialog).toBeVisible();
-  await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
-  expect(await dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
-  await expect(page.locator('.app > .app-navigation')).toHaveAttribute('inert','');
-  for(const id of ['bsFmt','bsCount','bsTheme','bsTribe']){
+  await expect(dialog.locator('.inspiration-filter-list h2')).toHaveText(['Time period','Color identity','Deck themes']);
+  await expect(dialog.locator('.inspiration-filter-list > .bs-row').first()).toHaveCSS('border-radius','16px');
+  await expect(dialog).not.toHaveClass(/entering/);
+  if (info.project.name === 'desktop') {
+    await expect(dialog).toHaveClass(/desktop-tool-panel/);
+  } else {
+    await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
+    expect(await dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+    await expect(page.locator('.app > .app-navigation')).toHaveAttribute('inert','');
+  }
+  const dockedField = await input.boundingBox();
+  for(const id of ['bsCount','bsTheme','bsTribe']){
     const trigger=dialog.locator(`[data-cs="${id}"]`);
     await trigger.click();
     await expect(dialog.locator('.cselect-panel')).toBeVisible();
-    const bounds=await input.boundingBox();
-    expect(bounds.x).toBe(field.x);
-    expect(bounds.width).toBe(field.width);
-    await expect(dialog.locator('.bs-row')).toHaveCount(4);
+    await expect.poll(async()=>{
+      const {x,width}=await input.boundingBox();
+      return {x,width};
+    }).toEqual({x:dockedField.x,width:dockedField.width});
+    await expect(dialog.locator('.bs-row')).toHaveCount(3);
     await trigger.click();
     await expect(dialog.locator('.cselect-panel')).toHaveCount(0);
   }
@@ -1841,38 +2051,49 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-filters-${info.project.name}.png`});
   await page.locator('#advancedSearchClose').click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
+  await expect(toggle).toBeFocused();
   await expect(page.locator('.app > .app-navigation')).not.toHaveAttribute('inert','');
-  expect((await input.boundingBox()).width).toBe(field.width);
+  await expect.poll(async () => (await input.boundingBox()).width).toBe(field.width);
   expect(errors).toEqual([]);
 });
 
-test('Inspiration filter panel switches between Commander and constructed options', async ({page})=>{
-  await page.route('**/meta.json*',route=>route.fulfill({json:{from:'2026-10-01',to:'2026-10-07',formats:{standard:{decks:12,archetypes:[
-    {key:'Shock',name:'Red Aggro',style:'aggro',share:60,main:[],side:[]},
-    {key:'Counterspell',name:'Blue Control',style:'control',share:40,main:[],side:[]}
-  ]}}}}));
+test('Inspiration has no format selector and searches for Commanders', async ({page})=>{
+  const queryName='CommanderScopeFixture';
+  const leader={
+    id:'commander-scope', name:queryName, type_line:'Legendary Creature — Elf',
+    legalities:{commander:'legal',standard:'not_legal'},
+    image_uris:{normal:'/icon-192.png'},
+  };
+  await page.route('**/api/scryfall/cards/search?*',route=>{
+    const query=new URL(route.request().url()).searchParams.get('q') || '';
+    if (!query.includes(queryName)) return route.fallback();
+    return route.fulfill({json:{data:[leader],has_more:false}});
+  });
+  await page.evaluate(leader=>{
+    state.searchFormat='standard';
+    _inspFeed.data['commander|week']={win:'week',cards:[leader]};
+  },leader);
   await page.locator('.app > .app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
+  await expect(page.locator('#inspFeed .if-tile')).toHaveCount(1);
+  const search=page.locator('#bsName');
+  const request=page.waitForRequest(req=>{
+    const url=new URL(req.url());
+    return url.pathname.endsWith('/cards/search') && url.searchParams.get('q')?.includes(queryName);
+  },{timeout:8000});
+  await search.fill(queryName);
+  await search.press('Enter');
+  const query=new URL((await request).url()).searchParams.get('q');
+  expect(query).toContain('is:commander');
+  expect(query).toContain('legal:commander');
+  expect(query).not.toContain('legal:standard');
+  await expect(page.locator('#bsNameResults')).toContainText(queryName);
   await page.locator('#bsChev').click();
   const dialog=page.getByRole('dialog',{name:'Inspiration filters'});
-  await dialog.locator('[data-cs="bsFmt"]').click();
-  await dialog.locator('[data-csopt="bsFmt"][data-val="standard"]').click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-cs="bsStyle"]')).toBeVisible();
-  await expect(dialog.locator('[data-cs="bsCount"]')).toHaveCount(0);
-  await dialog.locator('[data-cs="bsStyle"]').click();
-  await dialog.locator('[data-csopt="bsStyle"][data-val="control"]').click();
-  await page.locator('#advGo').click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.locator('#browseResults .meta-tile')).toHaveCount(1);
-  await expect(page.locator('#browseResults')).toContainText('Blue Control');
-  await page.locator('#bsChev').click();
-  await expect(dialog.locator('[data-cs="bsStyle"]')).toContainText('Control');
+  await expect(dialog.locator('[data-cs="bsFmt"], [data-cs="bsStyle"]')).toHaveCount(0);
   await page.locator('#advancedSearchReset').click();
   await expect(dialog.locator('[data-cs="bsCount"]')).toBeVisible();
-  await expect(dialog.locator('[data-cs="bsStyle"]')).toHaveCount(0);
-  await page.locator('#advancedSearchClose').click();
-  await expect(dialog).toHaveCount(0);
 });
 
 test('advanced search fills the screen, retains filters through back, and applies or resets them', async ({ page }, info) => {
@@ -2197,6 +2418,7 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
     await page.goBack();
     await expect(similar).toHaveCount(0);
     await expect(page.locator('#cardSheetOverlay.card-details-panel #ciImg')).toHaveAttribute('alt',source.name);
+    await revealDeckCardActions(page);
     await page.locator('#ciPrint').click();
     await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
     await page.locator('#ppClose').click();
@@ -2300,46 +2522,35 @@ test('Inspiration integrates and pins its search bar with space above scrolling 
       id:`sticky-inspiration-${i}`,name:`Sticky commander ${i}`,type_line:'Legendary Creature — Elf',
       legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png'}
     }))};
-    _metaData={from:'2026-10-01',to:'2026-10-07',formats:{standard:{decks:50,archetypes:Array.from({length:8},(_,i)=>({
-      key:`Sticky deck ${i}`,name:`Sticky deck ${i}`,style:'aggro',share:12.5,main:[],side:[]
-    }))}}};
   });
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
-  for(const format of ['commander','standard']){
-    if(format==='standard'){
-      await page.locator('#bsChev').click();
-      await page.locator('[data-cs="bsFmt"]').click();
-      await page.locator('[data-csopt="bsFmt"][data-val="standard"]').click();
-      await page.locator('#advGo').click();
-    }
-    await expect(page.locator(format==='commander'?'#inspFeed .if-tile':'#browseResults .meta-tile')).toHaveCount(8);
-    await expect(page.locator('.inspiration-page > .searchbar')).toHaveCount(0);
-    const viewport=page.locator('.inspiration-page .tab-viewport');
-    const bar=viewport.locator(':scope > .page-searchbar');
-    await expect(bar).toBeVisible();
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    await viewport.evaluate(el=>el.scrollTop=0);
-    const initial=await bar.boundingBox(), bounds=await viewport.boundingBox();
-    expect(initial.x-bounds.x).toBeCloseTo(bounds.x+bounds.width-initial.x-initial.width,1);
-    expect(initial.y-bounds.y).toBeCloseTo(12,0);
-    expect(await bar.evaluate(el=>Math.abs(el.getBoundingClientRect().width-(el.closest('.tab-viewport').clientWidth-16)))).toBeLessThan(2);
-    await viewport.evaluate(el=>el.scrollTop=500);
-    expect(await viewport.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-    expect(await bar.boundingBox()).toEqual(initial);
-    expect(await bar.evaluate(el=>{
-      const r=el.getBoundingClientRect();
-      return document.elementFromPoint(r.left+r.width/2,r.bottom+8)?.closest('.page-searchbar')===el;
-    })).toBe(true);
-    await page.locator('#bsChev').click();
-    await expect(page.getByRole('dialog',{name:'Inspiration filters'})).toBeVisible();
-    await page.locator('#advancedSearchClose').click();
-    await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
-    expect(await bar.evaluate(el=>{
-      const r=el.getBoundingClientRect();
-      return [r.left-4,r.right+4].every(x=>[r.top+8,r.bottom+8].every(y=>
-        document.elementFromPoint(x,y)?.closest('.sticky-searchbar')===el));
-    })).toBe(true);
-  }
+  await expect(page.locator('#inspFeed .if-tile')).toHaveCount(8);
+  await expect(page.locator('.inspiration-page > .searchbar')).toHaveCount(0);
+  const viewport=page.locator('.inspiration-page .tab-viewport');
+  const bar=viewport.locator(':scope > .page-searchbar');
+  await expect(bar).toBeVisible();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await viewport.evaluate(el=>el.scrollTop=0);
+  const initial=await bar.boundingBox(), bounds=await viewport.boundingBox();
+  expect(initial.x-bounds.x).toBeCloseTo(bounds.x+bounds.width-initial.x-initial.width,1);
+  expect(initial.y-bounds.y).toBeCloseTo(12,0);
+  expect(await bar.evaluate(el=>Math.abs(el.getBoundingClientRect().width-(el.closest('.tab-viewport').clientWidth-16)))).toBeLessThan(2);
+  await viewport.evaluate(el=>el.scrollTop=500);
+  expect(await viewport.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  expect(await bar.boundingBox()).toEqual(initial);
+  expect(await bar.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return document.elementFromPoint(r.left+r.width/2,r.bottom+8)?.closest('.page-searchbar')===el;
+  })).toBe(true);
+  await page.locator('#bsChev').click();
+  await expect(page.getByRole('dialog',{name:'Inspiration filters'})).toBeVisible();
+  await page.locator('#advancedSearchClose').click();
+  await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
+  expect(await bar.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return [r.left-4,r.right+4].every(x=>[r.top+8,r.bottom+8].every(y=>
+      document.elementFromPoint(x,y)?.closest('.sticky-searchbar')===el));
+  })).toBe(true);
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-integrated-sticky-${info.project.name}.png`});
 });
@@ -2574,6 +2785,56 @@ test('pulling down refreshes the visible random card and its button sits below i
   await pull(0,100);
   expect(await page.evaluate(()=>state.cotd.card.name)).toBe('Sol Ring');
   expect(await page.evaluate(() => randomRefreshPulses)).toEqual([70]);
+});
+
+test('desktop scrolling down rerolls a visible random card in a narrow window without stretching', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'This checks mouse-wheel input.');
+  await page.setViewportSize({ width: 850, height: 900 });
+  await page.evaluate(async () => {
+    await bulkIndexReady();
+    _bulkIdx = { cards: [
+      { n: 'Sol Ring', id: 'aa-fixture', tl: 'Artifact', ly: 'normal', lg: 'legal' },
+      { n: 'Arcane Signet', id: 'bb-fixture', tl: 'Artifact', ly: 'normal', lg: 'legal' },
+    ] };
+    state.cotd = { card: bulkToCardish(_bulkIdx.cards[0]) };
+    window.randomWheelRolls = 0;
+    const fetchCard = fetchRandomCotd;
+    fetchRandomCotd = (...args) => {
+      randomWheelRolls++;
+      return fetchCard(...args);
+    };
+  });
+  await page.locator('.app > .app-navigation').getByRole('button', { name: 'Search', exact: true }).click();
+  const card = page.locator('#cotdImg');
+  await expect(card).toHaveAttribute('alt', 'Sol Ring');
+  await card.hover();
+  await page.mouse.wheel(0, -100);
+  await page.mouse.wheel(100, 0);
+  expect(await page.evaluate(() => randomWheelRolls)).toBe(0);
+  const stretching = () => page.evaluate(() => document.getAnimations().some(a => a.id === 'scroll-edge-stretch'));
+  await expect.poll(stretching).toBe(false);
+  await page.evaluate(() => {
+    const box = document.getElementById('cotdBox');
+    const observer = new MutationObserver(() => {
+      const card = box.querySelector('#cotdImg');
+      if (card?.alt !== 'Arcane Signet') return;
+      observer.disconnect();
+      card.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 40 }));
+    });
+    observer.observe(box, { childList: true });
+  });
+  await page.mouse.wheel(0, 100);
+  await expect(card).toHaveAttribute('alt', 'Arcane Signet');
+  expect(await page.evaluate(() => randomWheelRolls)).toBe(1);
+  expect(await stretching()).toBe(false);
+  await page.evaluate(() => {
+    state.searchRan = true;
+    render();
+  });
+  await expect(card).toBeHidden();
+  await page.locator('.search-content').hover();
+  await page.mouse.wheel(0, 100);
+  expect(await page.evaluate(() => randomWheelRolls)).toBe(1);
 });
 
 test('Packages has no settings, search, card action, or inspiration entry and is excluded from sync', async ({ page }) => {

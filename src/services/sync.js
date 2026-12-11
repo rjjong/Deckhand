@@ -32,6 +32,10 @@ function syncSaveState() {
 function syncPaintStatus() {
   paintAccountWarnings();
   paintBackupReminder();
+  const issue = document.getElementById('accountSyncIssue');
+  if (issue) issue.textContent = syncIssueLabel();
+  const last = document.getElementById('syncLastLine');
+  if (last) last.textContent = syncLastLabel();
 }
 
 function syncMeta() {
@@ -172,8 +176,9 @@ function syncSnapshot() {
         guild: state.guild,
         startupPage: state.startupPage,
         lifeDiceTheme: normalizeLifeDiceTheme(state.lifeDiceTheme),
+        lifeTurnTimer: state.lifeTurnTimer === true,
+        lifeTableDefaults: state.lifeTableDefaults,
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
-        allowCommanderHybridColors: state.allowCommanderHybridColors === true,
         ...normalizeScannerSettings(state),
       });
     Object.assign(out, syncProjectStorage(source, raw));
@@ -274,7 +279,7 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
     if (clean) delete clean._saveStatus;
     const identical = !change.del && clean && JSON.stringify(slimDeckForSave(clean)) === change.v;
     if (!identical) {
-      if (deck) await dvNoteDeck(deck, change.del ? 'deleted' : 'presync');
+      if (deck && !change.del) await dvNoteDeck(deck, 'presync');
       syncSessionValid(linked, generation);
       if ((meta[key]?.t || 0) > change.t) continue;
       if (change.del) {
@@ -420,11 +425,14 @@ async function syncRun(why = 'manual') {
       const probe = await syncCall({ op: 'probe' }, null, _syncController.signal);
       syncSessionValid(linked, generation);
       if (probe.rev === linked.rev) {
+        const migrated = await migrateLegacyDeckHouseRules();
+        syncSessionValid(linked, generation);
         linked.last = Date.now();
         linked.err = null;
         syncSaveState();
         if (Object.keys(syncPending()).length) syncSoon(1500);
-        return 0;
+        if (migrated && !state.overlayStack.length) render();
+        return migrated;
       }
     }
     const parcels = [];
@@ -463,6 +471,9 @@ async function syncRun(why = 'manual') {
       applied += await syncApply(response.changes, linked, generation);
       syncSaveState();
     }
+    // Older deck and settings records can arrive on different pages.
+    applied += await migrateLegacyDeckHouseRules();
+    syncSessionValid(linked, generation);
     linked.rev = response.rev;
     linked.last = Date.now();
     linked.err = null;
@@ -498,21 +509,23 @@ async function syncRun(why = 'manual') {
     _syncBusy = false;
     _syncController = null;
     reconcilePlayingOwnership();
-    const label = document.getElementById('syncLastLine');
-    if (label) label.textContent = syncLastLabel();
+    refreshCardCollectionQuantities();
   }
 }
 
-function syncLastLabel() {
+function syncIssueLabel() {
   const linked = syncState();
-  if (!linked?.accountId) return 'Not signed in';
+  if (!linked?.err) return '';
   if (linked.err === 'signin_required' || linked.err === 'csrf')
     return 'Sign in again to resume cloud saving. Local changes are kept.';
   if (['change', 'size', 'revision'].includes(linked.err))
     return accountErrorMessage({ message: linked.err });
-  if (linked.err) return 'Sync could not connect. Your local changes are kept for retry.';
-  if (!linked.last) return 'Not synced yet';
-  return 'Last synced: ' + new Date(linked.last).toLocaleString('en-GB');
+  return 'Sync could not connect. Your local changes are kept for retry.';
+}
+
+function syncLastLabel() {
+  const last = syncState()?.last;
+  return last ? 'Last synced: ' + new Date(last).toLocaleString('en-GB') : 'Not synced yet';
 }
 
 function syncUnlink() {

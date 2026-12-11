@@ -121,158 +121,6 @@ function metaTileHtml(a, i, extra) {
   </button>`;
 }
 
-function browseIsMeta() {
-  return isConstructedFmt(browseFmt());
-}
-
-function metaStyleOptions(fmt) {
-  const F = metaFormat(fmt);
-  return [{ v: '', l: trS('Every archetype'), gen: cardsSvg(22) }].concat(
-    META_STYLES.map(([k, l]) => {
-      const top = F ? F.archetypes.find((a) => a.style === k) : null;
-      return top
-        ? { v: k, l: trS(l), art: 'nm|' + top.key }
-        : { v: k, l: trS(l), gen: cardsSvg(22) };
-    }),
-  );
-}
-
-function metaBrowseHtml() {
-  return /* HTML */ ` <main class="inspiration-page">
-    <div class="searchbar page-searchbar sticky-searchbar">
-      <input
-        id="bsName"
-        enterkeyhint="search"
-        placeholder="${trS('Find a deck by name or card')}"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck="false"
-        value="${escapeHtml(state.browseNameQ || '')}"
-      />
-      ${browseFilterButtonHtml()}
-    </div>
-    <div id="bsAdvSlot">${state.bsAdvOpen ? advancedSearchScreenHtml() : ''}</div>
-    <div id="browseResults"></div>
-  </main>`;
-}
-
-function metaFilteredList(fmt) {
-  const F = metaFormat(fmt);
-  if (!F) return null;
-  let list = F.archetypes.slice();
-  const st = state.browseSel.style || '';
-  if (st) list = list.filter((a) => a.style === st);
-  const q = (state.browseNameQ || '').trim().toLowerCase();
-  if (q)
-    list = list.filter(
-      (a) =>
-        a.name.toLowerCase().includes(q) ||
-        (a.main || []).concat(a.side || []).some(([, n]) => String(n).toLowerCase().includes(q)),
-    );
-  return list;
-}
-
-function renderMetaBrowse(keepScroll) {
-  const box = document.getElementById('browseResults');
-  if (!box) return;
-  const fmt = browseFmt();
-  const F = metaFormat(fmt);
-  if (!F) {
-    box.innerHTML = /* HTML */ `<div class="empty-note">
-      ${trS('The metagame for this format arrives with the weekly update.')}
-    </div>`;
-    return;
-  }
-  const list = metaFilteredList(fmt);
-  const all = F.archetypes;
-  const foot = `<p class="hint" style="margin:8px 0 0;">${fmtLabelOf(fmt)} · ${F.decks} ${trS('decks')} · ${metaDateShort(_metaData.from)}–${metaDateShort(_metaData.to)} · ${trS('most played at the bottom')}</p>`;
-  if (!list.length) {
-    box.innerHTML = `<div class="empty-note">${trS('No meta decks match.')}</div>` + foot;
-    return;
-  }
-  // Array order is most played first; the grid is wrap-reverse, so the most
-  // played deck lands at the FOOT, next to the menus and the thumb.
-  box.innerHTML =
-    `<div class="sr-grid">${list.map((a) => metaTileHtml(a, all.indexOf(a))).join('')}</div>` +
-    foot;
-  box.querySelectorAll('.meta-tile').forEach((t) =>
-    t.addEventListener('click', () => {
-      const a = all[+t.dataset.meta];
-      if (a) openMetaDeck(fmt, a);
-    }),
-  );
-  hydrateMetaArt(box);
-  if (!keepScroll) scrollToPageFoot();
-}
-
-function wireMetaBrowse() {
-  wireBrowseFilters();
-  hydrateTileArtReady().then((did) => {
-    try {
-      if (did && state.screen === 'browse' && state.openCSelect) csRerender();
-    } catch (e) {}
-  });
-  const fmt = browseFmt();
-  try {
-    ensureFmtBans(fmt);
-  } catch (e) {}
-  const inp = document.getElementById('bsName');
-  let t = null;
-  inp?.addEventListener('input', () => {
-    clearTimeout(t);
-    t = setTimeout(() => {
-      state.browseNameQ = inp.value;
-      renderMetaBrowse(true);
-    }, 200);
-  });
-  inp?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      clearTimeout(t);
-      state.browseNameQ = inp.value;
-      renderMetaBrowse();
-      try {
-        inp.blur();
-      } catch (err) {}
-    }
-  });
-  // 1.10: the live suggestion list from Search (decks are found by a card in them)
-  if (inp)
-    wireNameSuggest(inp, allCardNamesFor, (name) => {
-      inp.value = name;
-      clearTimeout(t);
-      state.browseNameQ = name;
-      renderMetaBrowse();
-      try {
-        inp.blur();
-      } catch (err) {}
-    });
-  _csHandlers.bsFmt = (v) => {
-    sfDropQueuedFor('browse');
-    state.browseFormat = v || 'commander';
-    state.browseCache = {};
-    render();
-  };
-  _csHandlers.bsStyle = (v) => {
-    state.browseSel.style = v;
-    render();
-  };
-  wireCSelects();
-  const box = document.getElementById('browseResults');
-  if (!metaFormat(fmt) && box)
-    box.innerHTML = /* HTML */ `<div class="status"><div class="spinner"></div></div>`;
-  const hadData = !!_metaData;
-  loadMetaData().then(() => {
-    if (state.screen !== 'browse' || browseFmt() !== fmt) return;
-    // First arrival: the archetype menu's tiles need the data too.
-    if (!hadData && _metaData) {
-      render();
-      return;
-    }
-    renderMetaBrowse();
-  });
-}
-
 /* One archetype, as a deck page: the key card at the foot with the facts
    and the copy button, the main deck by type above it, the sideboard at
    the top. */
@@ -400,6 +248,7 @@ function copyMetaDeck(fmt, a, find) {
       partner: null,
       cards: [],
       maybeboard: [],
+      sideboard: [],
       tags: {},
       primer: '',
       format: fmt,
@@ -418,14 +267,14 @@ function copyMetaDeck(fmt, a, find) {
         for (let i = 0; i < q; i++) into.push(JSON.parse(JSON.stringify(c)));
       });
     put(a.main, d.cards);
-    put(a.side, d.maybeboard);
+    put(a.side, d.sideboard);
     state.decksIndex.unshift(d);
     logDeckChange(d, { type: 'bulk', name: `${trS('Copied from the metagame')}: ${a.name}` });
     persistDeck(d);
     toast(
       miss
-        ? `${d.name}: ${d.cards.length + d.maybeboard.length} ${trS('cards copied')}, ${miss} ${trS('not found')}.`
-        : `${d.name}: ${d.cards.length}+${d.maybeboard.length} ${trS('cards copied')}.`,
+        ? `${d.name}: ${d.cards.length + d.sideboard.length} ${trS('cards copied')}, ${miss} ${trS('not found')}.`
+        : `${d.name}: ${d.cards.length}+${d.sideboard.length} ${trS('cards copied')}.`,
     );
     dismissAllOverlays();
     openDeck(d.id);

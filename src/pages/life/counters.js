@@ -194,11 +194,6 @@ function adjustLifeCounter(idx, id, reset = false) {
   const next = reset ? 0 : lifeCounterValue(counter.value + 1);
   if (next === counter.value) return;
   counter.value = next;
-  lifeLogLive(
-    player,
-    'counter:' + id,
-    `${player.name}: ${spec.name} ${lifeCounterDisplay(id, counter)}.`,
-  );
   // Updating the chip in place keeps a scrolling row and held pointer stable.
   document
     .querySelectorAll(`[data-life-counter="${id}"][data-player="${idx}"]`)

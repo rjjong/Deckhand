@@ -919,51 +919,6 @@ html:has(#crOverlay) {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
 }
 
-.swipe-ghost {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  margin-left: -34vw;
-  width: 68vw;
-  aspect-ratio: 63/88;
-  object-fit: cover;
-  border-radius: 4.75%/3.5%;
-  z-index: 130;
-  pointer-events: none;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-  opacity: 0;
-  transform: translate(200vw, -50%);
-  background: #111113;
-}
-
-.edge-flash {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  z-index: 135;
-  background: var(--brass);
-  pointer-events: none;
-  animation: edgeFlash 0.32s ease-out forwards;
-}
-
-.edge-flash.left {
-  left: 0;
-}
-
-.edge-flash.right {
-  right: 0;
-}
-
-@keyframes edgeFlash {
-  from {
-    opacity: 0.85;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
 .foil-star {
   position: absolute;
   left: 8%;

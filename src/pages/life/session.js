@@ -86,14 +86,20 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state.lifeOpen && !_wakeLock) acquireWakeLock();
 });
 
+window.addEventListener('pagehide', () => {
+  if (state.lifeOpen && state.life.setupDone) lifeAutosave({ immediate: true });
+});
+
 function openLifeOverlay() {
   state.lifeOpen = true;
   acquireWakeLock();
   nativeTableMode(true);
   pushOverlay('life', () => {
     state.lifeOpen = false;
+    syncLifeTurnTimer();
+    if (state.life.setupDone) lifeAutosave({ immediate: true });
     closeLifeRoll?.();
-    ['menuOpen', 'toolsOpen', 'historyOpen', 'settingsOpen', 'diceOpen'].forEach(
+    ['menuOpen', 'historyOpen', 'settingsOpen', 'diceOpen'].forEach(
       (key) => (state.life[key] = false),
     );
     releaseWakeLock();

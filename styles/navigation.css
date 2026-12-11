@@ -358,13 +358,6 @@ html .app > main.hub-page::before {
 .menu-tools .hub-icon {
   gap: 2px;
 }
-.menu-tools .hub-icon #guildCur {
-  display: flex;
-}
-.menu-tools .hub-icon #guildCur svg {
-  width: 20px;
-  height: 20px;
-}
 .menu-tools .hub-copy .l2 {
   color: var(--sub-text);
   font-size: 11px;

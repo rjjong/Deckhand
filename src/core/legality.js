@@ -556,23 +556,29 @@ function fmtVerdict(card, fmt) {
   return v;
 }
 
-/* May this card go into this deck at all? '' when yes, else the reason. */
-function deckBlockReason(card, d) {
-  if (!d || !card) return '';
-  if (deckIsConstructed(d)) {
-    const v = fmtVerdict(card, deckFormat(d));
-    if (v === 'banned') return 'Banned';
-    if (v === 'not_legal') return 'Not legal in ' + fmtLabelOf(deckFormat(d));
-    if (v === 'unknown') queueFmtLegality([card.name]);
-    return '';
-  }
+function deckFormatVerdict(card, d, { commander = false } = {}) {
+  const format = deckFormat(d);
+  const verdict = fmtVerdict(card, format);
+  // Scryfall marks many uncommon commanders not legal in the main deck.
+  if (commander && format === 'paupercommander' && verdict === 'not_legal' && isPlayableDeckCard(card))
+    return 'legal';
+  return verdict;
+}
 
-  // format has Scryfall's word on the card.
-  const f = deckFormat(d);
-  const v = fmtVerdict(card, f);
-  if (v === 'banned') return 'Banned';
-  if (v === 'not_legal') return 'Not legal in ' + fmtLabelOf(f);
-  if (v === 'unknown') queueFmtLegality([card.name]);
+function deckFormatIssueLevel(card, d, verdict) {
+  if (verdict === 'banned') return d.houseRules?.allowBannedDeckCards === true ? 'warn' : 'error';
+  if (verdict === 'not_legal')
+    return d.houseRules?.allowIllegalDeckCards === true && isPaperDeckCard(card) ? null : 'error';
+  return null;
+}
+
+/* May this card go into this deck at all? '' when yes, else the reason. */
+function deckBlockReason(card, d, options) {
+  if (!d || !card) return '';
+  const verdict = deckFormatVerdict(card, d, options);
+  if (deckFormatIssueLevel(card, d, verdict) === 'error')
+    return verdict === 'banned' ? 'Banned' : 'Not legal in ' + fmtLabelOf(deckFormat(d));
+  if (verdict === 'unknown') queueFmtLegality([card.name]);
   return '';
 }
 
@@ -598,8 +604,7 @@ function atCopyLimit(d, card, list) {
   if (!d || !card) return false;
   const lim = copyLimit(card, d);
   if (lim === Infinity) return false;
-  const pool =
-    list || (deckIsConstructed(d) ? (d.cards || []).concat(ensureMaybeboard(d)) : d.cards);
+  const pool = list || (sideboardEnabled(d) ? d.cards.concat(deckBoard(d, 'side')) : d.cards);
   return copiesIn(pool, card.name) >= lim;
 }
 
@@ -781,7 +786,7 @@ function colorIdentityOkDeck(card, d) {
   const need = new Set(deckColorIdentity(d));
   const identity = card.color_identity || [];
   if (identity.every((color) => need.has(color))) return true;
-  if (state.allowCommanderHybridColors !== true || deckIsConstructed(d)) return false;
+  if (d.houseRules?.allowCommanderHybridColors !== true || deckIsConstructed(d)) return false;
 
   const faces = card.card_faces?.length ? card.card_faces : [card];
   // A color indicator or basic land type is a required identity color,
@@ -832,11 +837,8 @@ function partnerEligible(d, c) {
   if (!c || !d || !d.admiral) return false;
   if (!canPair(d.admiral, c)) return false;
   if (!isNonlandFront(c) || !isLegendary(c)) return false;
-  if (deckFormat(d) === 'commander') {
-    if (commanderVerdict(c) === 'banned') return false;
-  } else {
-    if (isBanned(c)) return false;
-
+  if (deckBlockReason(c, d, { commander: true })) return false;
+  if (deckFormat(d) !== 'commander') {
     const A = pairAbility(c);
     if (!(A && A.kind === 'background') && !hasPowerToughness(c)) return false;
   }

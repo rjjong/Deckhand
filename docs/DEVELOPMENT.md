@@ -130,8 +130,8 @@ Collapsing retains selections and counts. Card Details navigation skips cards
 in collapsed groups.
 
 The overview places Binders, Automatic folders and Unsorted headings before their
-contents. Its title-bar Trade action is also available in Menu; All cards replaces
-it with total collection value/history, and saved binders replace it with Edit.
+contents. Trade is available in every Collection title bar and in Menu. All cards
+also offers collection value and history, and saved binders offer Edit.
 `src/pages/collection/binder-settings.js` owns the full-screen, right-sliding editor
 with a pinned header/footer and an independent scrolling body. Back cancels draft
 changes; Save retains layout, icons and automatic routing rules. Binder tiles show
@@ -149,6 +149,10 @@ owned collection quantities and nonproxy copies in decks (commanders, main deck,
 and constructed sideboards). It allocates each owned copy once, preferring the
 deck's printing, and keeps virtual rows tied to their actual collection item for
 details navigation. The view never copies inventory or moves a card's binder.
+The **In collection** link in Card Details counts all owned printings of a
+card. Its popup groups copies by set, collector number, and foil status.
+Deck locations use the same allocation as Playing. Remaining copies link to
+their binders or the unfiled cards in Collection.
 
 Basic lands are outside collection and ownership tracking. `isCollectionBasicLand()`
 uses the Basic Land type and known basic names for older records with no type line,
@@ -186,16 +190,20 @@ condition, foil and binder when re-adding at zero. Zero stacks leave the collect
 without closing Card Details; object references keep navigation and late printing
 responses tied to the correct item as array indices change.
 
-Wants + opens the themed binder chooser directly, even with zero or one binder.
+Wants + opens the destination chooser directly, with decks that need the card
+listed first, followed by binder choices.
 Its larger preview opens the shared printing grid above the dialog. Picking a
-printing updates only the pending acquisition and returns to the binder chooser;
-choosing a binder or No binder commits one copy and fulfills a wanted deck proxy.
+printing updates only the pending acquisition and returns to the destination chooser;
+choosing a deck fulfills one of its wanted slots and records the copy in the
+collection. Choosing a binder or No binder commits one copy and fulfills a wanted
+deck proxy.
 Cancel/Back leave inventory and the Wants entry unchanged. Automatic rule conflicts
 reuse the same dialog while retaining their remember-choice option.
 
 `src/pages/collection/wants.js` provides name-keyed multi-selection by long-press,
-Space, or Select all. A fixed action bar adds all displayed wanted quantities to a
-chosen binder or confirms bulk dismissal. Selection clears on Back, folder/tab
+Space, or Select all. The selection menu can fulfill the chosen deck's wanted
+copies, add the displayed quantities to a binder, or dismiss selected Wants.
+Selection clears on Back, folder/tab
 navigation, and when filtering hides selected rows. Failed lookups stay wanted
 and selected; cancelling the binder dialog makes no inventory changes.
 
@@ -229,6 +237,9 @@ backups carry that record without a separate protocol or credentials. Clear trad
 resets only the draft. Confirmation copies the exact printings, quantities and
 agreed prices into history; later price refreshes apply only to the working trade.
 Double confirmation is guarded while binder choices resolve.
+Card Details and the selection menu can add cards to Trade. Wants adds incoming
+cards and Collection adds outgoing cards with their source binder and condition.
+Confirming debits outgoing copies by printing and finish before adding incoming copies.
 
 `src/pages/trade/history.js` owns the history model and full-screen, right-sliding
 read-only page. Entries show the trader, confirmation time and expandable received/
@@ -330,12 +341,16 @@ To switch back to the sample, set `DATA_DIR=./var/data-sample` in `.env`.
 ### Mobile navigation
 
 The logo at the top left opens Menu. Its cards provide the life tracker, draft
-tools, the AI judge, format rules, and ban lists, with Settings last. The life
+tools, the AI judge, format rules, and ban lists. Settings is in the title bar. The life
 tracker is also available from the Life tab in the bottom navigation.
 The interface is English-only; previous Dutch preferences fall back to English.
 First startup opens the chosen page directly without a guided introduction.
-Settings contains Startup page, Card scanner, Collection, Color scheme, Backup,
-Clear trade history, and Version & changelog. Related controls expand below their card.
+Settings contains Account & Sync, Startup page, Card scanner, Dice theme,
+Collection, Color scheme, Clear trade history, Clear Life Tracker
+history, and Version & changelog.
+Deck Actions contains each deck's house rules and Commander sideboard preference.
+These settings are stored and synced with the deck.
+The Account & Sync popup contains backup and restore controls.
 Scan cards is a startup choice for collection scanning; closing its camera returns
 to Collection. Launcher shortcuts, shared cards/decks, incoming shares and account
 verification/recovery links take precedence and do not request camera access.
@@ -343,10 +358,12 @@ Collection's Hide binder and folder prices preference hides only tile totals,
 preserving card counts and individual card prices. It persists with the other
 app preferences and syncs as `setting:hideCollectionFolderPrices`.
 Clear trade history requires confirmation, keeps the current trade and collection,
-and saves the cleared history through the existing trade sync record. Settings
+and saves the cleared history through the existing trade sync record. Clearing
+Life Tracker history removes event logs from the current and saved games on the
+device. It preserves saved games, life totals, and counters. Settings
 shows changelog entries from the installed version's major release; older notes
 remain in the source for update notices. Notification options, feedback, What's new, About,
-app sharing buttons have been removed. Account & sync opens from Menu only;
+app sharing buttons have been removed. Account & Sync opens from Settings.
 Data sources and its manual refresh/download controls have been removed from the
 user interface. Library and catalogue updates continue automatically. Scan cards
 opens from Collection and binder + menus. Tapping any main
@@ -416,7 +433,7 @@ closes; closing restores keyboard focus. These controls live in
 `src/pages/decklist/controls.js`; deck styling lives in `styles/overrides/decklist.css`.
 Collection filters use the shared full-screen panel that slides in from the
 right, with reset/back controls and a floating search button. Collection's
-Trade action is an overview-only title-bar icon, also available in Menu. The total
+Trade action is in the title bar and also available in Menu. The total
 is omitted from the search bar; All cards exposes value and history through Stats.
 `src/ui/search-fields.js` enhances page, popup, tag, and dropdown search
 fields in place, retaining their input state and handlers. Their shared field
@@ -866,10 +883,11 @@ cooldown boundaries, name normalization and typed setting sync/restore.
 
 ## Accounts and device sync
 
-Accounts are optional. **Menu → Account & sync** supports signup, email
-verification, login, logout, password recovery and one-time imports of old sync
-codes. Guests see a warning in Decks, Collection and Menu: data is stored only on
-this device and can be lost without backups. All other app features work locally.
+Accounts are optional. **Menu → Settings → Account & Sync** supports signup,
+email verification, login, logout, and password recovery. A username change
+is saved when the popup closes. Use the same popup to download or
+restore a backup as a guest or while signed in. Guest data is stored only on
+the current device and can be lost without backups.
 
 `server/accounts-storage.mjs` creates account, session, action-token, rate-limit
 and legacy-claim tables beside the existing sync tables in SQLite. Emails are
@@ -884,7 +902,7 @@ the same response for existing and unknown addresses. Authentication and email
 requests have persistent rate limits, including a global email budget.
 
 The same-origin `/api/account` endpoint provides GET session/status and POST
-register/login/logout/forgot/resend/verify/reset/migrate operations. Mutating
+register/login/logout/forgot/resend/verify/reset/username/migrate operations. Mutating
 session operations require a CSRF token from the session response. Cross-origin
 requests are rejected, and non-JSON requests cannot submit credentials. Email
 links carry their tokens in fragments, which are removed immediately on entry;

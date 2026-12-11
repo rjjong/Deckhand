@@ -1,4 +1,17 @@
 /* The browser bundle and Node server use the same sync record format. */
+const LEGACY_DECK_HOUSE_RULES = [
+  'allowCommanderHybridColors',
+  'allowBannedDeckCards',
+  'enableCommanderSideboards',
+];
+const DECK_HOUSE_RULES = [...LEGACY_DECK_HOUSE_RULES, 'allowIllegalDeckCards'];
+
+function normalizeDeckHouseRules(rules) {
+  return Object.fromEntries(
+    DECK_HOUSE_RULES.filter((key) => rules?.[key] === true).map((key) => [key, true]),
+  );
+}
+
 const SYNC_SCALARS = [
   'globalTags',
   'printPrefs',
@@ -28,8 +41,11 @@ const SYNC_SETTING_FIELDS = [
   'guild',
   'startupPage',
   'lifeDiceTheme',
+  'lifeTurnTimer',
+  'lifeTableDefaults',
   'hideCollectionFolderPrices',
-  'allowCommanderHybridColors',
+  // Keep old account records readable so existing decks can inherit these once.
+  ...LEGACY_DECK_HOUSE_RULES,
   'scannerIgnoreSession',
   'scannerIdThreshold',
   'scannerCornerThreshold',
@@ -245,9 +261,23 @@ function syncRecordValid(key, raw) {
       return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
     if (key === 'setting:scannerIntervalMs')
       return Number.isInteger(value) && value >= 100 && value <= 10000;
+    // Older clients can still send the retired rotate preference.
+    if (key === 'setting:lifeTableDefaults')
+      return (
+        value != null &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        Object.entries(value).every(
+          ([name, entry]) =>
+            /^(autoKill|admiralDamage|poison|salty|rotate)$/.test(name) && typeof entry === 'boolean',
+        )
+      );
     if (
+      key === 'setting:lifeTurnTimer' ||
       key === 'setting:hideCollectionFolderPrices' ||
       key === 'setting:allowCommanderHybridColors' ||
+      key === 'setting:allowBannedDeckCards' ||
+      key === 'setting:enableCommanderSideboards' ||
       key === 'setting:scannerIgnoreSession' ||
       key === 'setting:scannerShowFramerate' ||
       key === 'setting:scannerLocalMatching' ||
@@ -262,7 +292,12 @@ function syncRecordValid(key, raw) {
       return (
         value.id === key.slice(5) &&
         Array.isArray(value.cards) &&
-        (value.maybeboard == null || Array.isArray(value.maybeboard))
+        (value.sideboard == null || Array.isArray(value.sideboard)) &&
+        (value.maybeboard == null || Array.isArray(value.maybeboard)) &&
+        (value.houseRules == null ||
+          (typeof value.houseRules === 'object' &&
+            !Array.isArray(value.houseRules) &&
+            Object.values(value.houseRules).every((rule) => typeof rule === 'boolean')))
       );
     if (key.startsWith('saved-game:'))
       return (
@@ -286,6 +321,8 @@ if (typeof module !== 'undefined' && module.exports)
     SYNC_SCALARS,
     SYNC_SOURCES,
     SYNC_SETTING_FIELDS,
+    LEGACY_DECK_HOUSE_RULES,
+    normalizeDeckHouseRules,
     collectionTrendRecordKey,
     syncItemKey,
     syncRecordSource,

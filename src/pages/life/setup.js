@@ -28,11 +28,6 @@ function renderLifeSetup(el, m) {
     ${overlayCapHtml('New game', lifePopupCloseHtml('lifeSetupCancel', trS('Cancel')))}
     <div class="life-setup-body tab-viewport">
       <main class="hub-page tools-page life-setup-page">
-        <section class="hub-intro">
-          <span class="hub-eyebrow">LIFE TRACKER</span>
-          <h1>${'Set your table.'}</h1>
-          <p>${'Choose your format and an arrangement that matches where everyone sits.'}</p>
-        </section>
         <section class="hub-actions tool-sections">
           <section class="panel-card">
             ${toolPanelHeadingHtml(ICONS.shield, 'Format', 'Starting life and damage rules')}
@@ -45,9 +40,6 @@ function renderLifeSetup(el, m) {
             <div class="life-layout-grid">${LIFE_LAYOUTS.map(thumb).join('')}</div>
           </section>
         </section>
-        <p class="hub-footnote">
-          ${'You can change player names during the game. Your game saves automatically.'}
-        </p>
       </main>
     </div>
     <div class="life-setup-footer">
@@ -99,8 +91,9 @@ function renderLifeSetup(el, m) {
     state.life.layout = lay.id;
     state.life.count = lay.count;
     state.life.expandedIdx = null;
+    setLifeTurn(null);
     state.life.setupDone = true;
-    state.life.rotate = true; // a chosen arrangement means facing seats is the point
+    applyLifeTableDefaults();
     // The format may have changed since the seats were filled: every
     // player starts at this format's life.
     (state.life.players || []).forEach((p) => {

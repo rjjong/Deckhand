@@ -8,18 +8,26 @@ function companionEligible(card) {
 
 // A companion is one designated sideboard/maybeboard copy, outside the main deck.
 function deckCompanion(deck) {
-  return (deck.maybeboard || []).find((card) => card.name === deck.companion) || null;
+  if (!deck.companion) return null;
+  const preferred = deckIsConstructed(deck) ? 'side' : 'maybe';
+  return (
+    deckBoard(deck, preferred).find((card) => card.name === deck.companion) ||
+    deckBoard(deck, preferred === 'side' ? 'maybe' : 'side').find(
+      (card) => card.name === deck.companion,
+    ) ||
+    null
+  );
 }
 
 function setDeckCompanion(deck, card) {
   if (!companionEligible(card)) return;
   // Selection is unrestricted; checkCompanionLegality reports problems in the overview.
-  ensureMaybeboard(deck);
-  let copy = deck.maybeboard.find((candidate) => candidate.name === card.name);
+  const board = deckBoard(deck, deckIsConstructed(deck) ? 'side' : 'maybe');
+  let copy = board.find((candidate) => candidate.name === card.name);
   if (!copy) {
     const index = deck.cards.findIndex((candidate) => candidate.name === card.name);
     copy = index >= 0 ? deck.cards.splice(index, 1)[0] : playingDeckCopy(card, false);
-    deck.maybeboard.push(copy);
+    board.push(copy);
   }
   deck.companion = copy.name;
   ensurePlayingOwnership(deck, [copy]);
@@ -68,7 +76,7 @@ function checkCompanionLegality(deck) {
   const add = (text, cards = [], level = 'error') => issues.push({ level, text, cards });
   const companion = deckCompanion(deck);
   if (!companion) {
-    add(`${deck.companion} is selected as companion but is missing from ${sideName(deck)}.`);
+    add(`${deck.companion} is selected as companion but is missing from the deck.`);
     return issues;
   }
   if (!companionEligible(companion)) {
@@ -81,8 +89,13 @@ function checkCompanionLegality(deck) {
     add('A commander cannot also be the companion.');
   if (!constructed) {
     const verdict = fmtVerdict(companion, deckFormat(deck));
-    if (verdict === 'banned' || verdict === 'not_legal')
-      add(`${companion.name} is not legal in ${fmtLabelOf(deckFormat(deck))}.`);
+    const level = deckFormatIssueLevel(companion, deck, verdict);
+    if (level)
+      add(
+        `${companion.name} is not legal in ${fmtLabelOf(deckFormat(deck))}.`,
+        [],
+        level,
+      );
     else if (verdict === 'unknown') queueFmtLegality([companion.name]);
     if (deck.admiral && !colorIdentityOkDeck(companion, deck))
       add(`${companion.name} is outside your Commanders' color identity.`);

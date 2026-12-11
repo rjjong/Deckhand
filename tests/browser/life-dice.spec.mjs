@@ -21,7 +21,6 @@ test.beforeEach(async ({ page, baseURL }) => {
 async function openDicePicker(page) {
   if (!(await page.locator('#mDice').isVisible())) {
     await page.locator('#lifeCogBtn').click();
-    await page.locator('#mTools').click();
   }
   await page.locator('#mDice').click();
   return page.getByRole('dialog', { name: 'Dice', exact: true });
@@ -35,7 +34,7 @@ async function openTable(page) {
   });
 }
 
-test('a themed die and coin settle over the life table and each record one result', async ({
+test('dice, coin and highest roll show results without adding history entries', async ({
   page,
 }, info) => {
   test.setTimeout(45000);
@@ -46,8 +45,8 @@ test('a themed die and coin settle over the life table and each record one resul
     if (new URL(request.url()).pathname === '/assets/life-dice.mjs') downloads.push(request.url());
   });
   await page.evaluate(() => switchPage('settings'));
-  await page.locator('#lifeDiceThemeRow').click();
-  const theme = page.getByRole('dialog', { name: 'Dice theme' });
+  await page.locator('#lifeTrackerSettingsRow').click();
+  const theme = page.getByRole('dialog', { name: 'Life Tracker', exact: true });
   await theme.getByRole('radio', { name: 'Ember' }).check();
   await theme.getByRole('button', { name: 'Done' }).click();
   await page.reload();
@@ -56,7 +55,12 @@ test('a themed die and coin settle over the life table and each record one resul
     .toBe('ember');
   await openTable(page);
   expect(downloads).toEqual([]);
-  await (await openDicePicker(page)).locator('[data-die="6"]').click();
+  const picker = await openDicePicker(page);
+  const shapes = await picker
+    .locator('[data-die]:not([data-die="coin"], [data-die="high"]) svg path')
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
+  expect(new Set(shapes).size).toBe(6);
+  await picker.locator('[data-die="6"]').click();
   const layer = page.locator('#lifeRollOverlay');
   const canvas = layer.locator('canvas');
   const result = layer.locator('#diceResultPop');
@@ -65,9 +69,7 @@ test('a themed die and coin settle over the life table and each record one resul
   await expect(result).toBeVisible({ timeout: 9000 });
   await expect(result.locator('strong')).toHaveText(/^[1-6]$/);
   await expect(canvas).toBeVisible();
-  expect(await page.evaluate(() => state.life.history)).toEqual([
-    `Rolled a d6: ${await result.locator('strong').textContent()}`,
-  ]);
+  expect(await page.evaluate(() => state.life.history)).toEqual([]);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/life-die-${info.project.name}.png` });
   await result.click();
@@ -77,10 +79,14 @@ test('a themed die and coin settle over the life table and each record one resul
   await expect(result).toBeVisible();
   await expect(result.locator('strong')).toHaveText(/^(Heads|Tails)$/);
   await expect(canvas).toBeVisible();
-  expect(await page.evaluate(() => state.life.history[0])).toBe(
-    `Coin flip: ${await result.locator('strong').textContent()}`,
-  );
+  expect(await page.evaluate(() => state.life.history)).toEqual([]);
   await page.screenshot({ path: `var/previews/life-coin-${info.project.name}.png` });
+  await result.click();
+  await (await openDicePicker(page)).getByRole('button', { name: 'Highest roll' }).click();
+  const highest = page.locator('#diceResultPop');
+  await expect(highest).toContainText('rolls highest!');
+  expect(await page.evaluate(() => state.life.history)).toEqual([]);
+  await highest.click();
   await page.evaluate(() => dismissAllOverlays());
   await expect(layer).toHaveCount(0);
   await expect(page.locator('#lifeOverlay')).toHaveCount(0);

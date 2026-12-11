@@ -1625,24 +1625,6 @@
   color: var(--sub-text);
 }
 
-.bk-sheet .br-title span {
-  display: block;
-}
-
-.bk-sheet .br-title span + span {
-  margin-top: 6px;
-  font-size: 12px;
-}
-
-.bk-actions {
-  flex-direction: column-reverse;
-}
-
-.bk-actions > button {
-  width: 100%;
-  flex: none;
-}
-
 #backupNote .bk-now {
   flex: none;
   background: var(--acc-fill);

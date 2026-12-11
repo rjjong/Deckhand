@@ -7,7 +7,11 @@ function playingNameKey(name) {
 }
 
 function playingDeckCards(deck) {
-  return deckLeaders(deck).concat(deck.cards || [], deck.maybeboard || []);
+  return deckLeaders(deck).concat(
+    deck.cards || [],
+    deckBoard(deck, 'side'),
+    deckBoard(deck, 'maybe'),
+  );
 }
 
 function playingDeckDemand(extraDeck, nameKey) {
@@ -134,7 +138,7 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
 function playingStackMatches(item, card) {
   return (
     playingNameKey(item.name) === playingNameKey(card.name) &&
-    item.set === card.set &&
+    String(item.set || '').toLowerCase() === String(card.set || '').toLowerCase() &&
     String(item.cn || '') === String(card.collector_number || '') &&
     !!item.foil === !!card._foilPick
   );
@@ -147,7 +151,7 @@ function* allocatePlayingCopies(owned, physical) {
     .slice()
     .sort((a, b) => Number(b.card.proxy === false) - Number(a.card.proxy === false));
   const reserve = (item) => remaining.set(item, remaining.get(item) - 1);
-  const transferred = new Map();
+  const assigned = new Map();
   // Reserve transferred copies before legacy assignments can claim the newly
   // unfiled stack. The condition distinguishes otherwise identical printings.
   for (const slot of slots) {
@@ -161,15 +165,25 @@ function* allocatePlayingCopies(owned, physical) {
         playingStackMatches(candidate, slot.card),
     );
     if (!item) continue;
-    transferred.set(slot, item);
+    assigned.set(slot, item);
+    reserve(item);
+  }
+  // Match known printings first so a legacy slot that needs a fallback
+  // cannot claim a copy reserved by a later exact match.
+  for (const slot of slots) {
+    if (assigned.has(slot)) continue;
+    const item = owned.find(
+      (candidate) => remaining.get(candidate) > 0 && playingStackMatches(candidate, slot.card),
+    );
+    if (!item) continue;
+    assigned.set(slot, item);
     reserve(item);
   }
   for (const slot of slots) {
     const { card, deck } = slot;
-    let item = transferred.get(slot);
+    let item = assigned.get(slot);
     if (!item) {
-      const available = owned.filter((candidate) => remaining.get(candidate) > 0);
-      item = available.find((candidate) => playingStackMatches(candidate, card)) || available[0];
+      item = owned.find((candidate) => remaining.get(candidate) > 0);
       if (!item) continue;
       reserve(item);
     }
@@ -215,21 +229,51 @@ function computePlaying() {
   return Array.from(allocated.values());
 }
 
-function playingCardBreakdown(card, currentDeck) {
+function ownedCardStacks(card) {
   const key = playingNameKey(card.name);
-  const items = collectionTrackedItems().filter((item) => playingNameKey(item.name) === key);
-  const counts = { total: 0, binders: 0, unfiled: 0, currentDeck: 0, otherDecks: 0 };
+  if (!key || isCollectionBasicLand(card)) return [];
+  return collectionTrackedItems(
+    (state.collection?.items || []).filter(
+      (item) => playingNameKey(item.name) === key && Number(item.qty ?? 1) > 0,
+    ),
+  );
+}
+
+function collectionCardLocations(card) {
+  const items = ownedCardStacks(card);
+  const printings = new Map();
+  const groups = new Map();
+  const remaining = new Map();
   for (const item of items) {
-    const quantity = Math.max(0, Number(item.qty ?? 1) || 0);
-    counts.total += quantity;
-    counts[item.binder ? 'binders' : 'unfiled'] += quantity;
+    const set = String(item.set || '').toLowerCase();
+    const number = String(item.cn || '');
+    const foil = !!item.foil;
+    const key = JSON.stringify([set, number, foil]);
+    if (!printings.has(key))
+      printings.set(key, { set, number, foil, setName: '', quantity: 0, locations: new Map() });
+    const group = printings.get(key);
+    const quantity = Number(item.qty ?? 1);
+    group.setName ||= item.set_name;
+    group.quantity += quantity;
+    groups.set(item, group);
+    remaining.set(item, quantity);
   }
-  const physical = playingDeckDemand(currentDeck, key).get(key)?.physical || [];
-  for (const { item, deck } of allocatePlayingCopies(items, physical)) {
-    counts[item.binder ? 'binders' : 'unfiled']--;
-    counts[deck.id === currentDeck.id ? 'currentDeck' : 'otherDecks']++;
+  if (!items.length) return printings;
+  const add = (item, key, location, quantity) => {
+    const locations = groups.get(item).locations;
+    if (!locations.has(key)) locations.set(key, { item, ...location, quantity: 0 });
+    locations.get(key).quantity += quantity;
+  };
+  const name = playingNameKey(card.name);
+  const physical = playingDeckDemand(undefined, name).get(name)?.physical || [];
+  for (const { item, deck, card: slot } of allocatePlayingCopies(items, physical)) {
+    remaining.set(item, remaining.get(item) - 1);
+    add(item, 'deck:' + deck.id, { deck, slot }, 1);
   }
-  return counts;
+  for (const [item, quantity] of remaining) {
+    if (quantity > 0) add(item, 'binder:' + (item.binder || ''), {}, quantity);
+  }
+  return printings;
 }
 
 // Unsorted contains unfiled spare copies, excluding the visible Wants list.
@@ -303,18 +347,27 @@ function collectionMoveSources(item, playingOnly) {
 function playingDeckSlot(deck, card) {
   if (deck.admiral === card) return { loc: 'admiral', index: -1 };
   if (deck.partner === card) return { loc: 'partner', index: -1 };
-  const index = deck.cards.indexOf(card);
-  if (index >= 0) return { loc: 'main', index };
-  const maybeIndex = (deck.maybeboard || []).indexOf(card);
-  return maybeIndex < 0 ? null : { loc: 'maybe', index: maybeIndex };
+  for (const loc of ['main', 'side', 'maybe']) {
+    const index = deckBoard(deck, loc).indexOf(card);
+    if (index >= 0) return { loc, index };
+  }
+  return null;
 }
 
 function removePlayingDeckCopy(deck, card, { loc, index } = playingDeckSlot(deck, card)) {
+  if (card === deckCompanion(deck)) delete deck.companion;
   if (loc === 'admiral' || loc === 'partner') {
     deck[loc] = null;
     state.inspireCache = {};
-  } else (loc === 'maybe' ? deck.maybeboard : deck.cards).splice(index, 1);
-  const type = loc === 'admiral' ? 'admiralOff' : loc === 'maybe' ? 'removeMaybe' : 'remove';
+  } else deckBoard(deck, loc).splice(index, 1);
+  const type =
+    loc === 'admiral'
+      ? 'admiralOff'
+      : loc === 'side'
+        ? 'removeSide'
+        : loc === 'maybe'
+          ? 'removeMaybe'
+          : 'remove';
   logDeckChange(deck, { type, name: card.name, card });
 }
 

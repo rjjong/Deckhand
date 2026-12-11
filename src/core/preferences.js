@@ -46,14 +46,41 @@ function deviceAppearanceDefaults() {
   return { theme: dark ? 'dark' : 'light', guild: dark ? 'rakdos' : 'azorius' };
 }
 
+function normalizeLifeTableDefaults(settings) {
+  return Object.fromEntries(
+    ['autoKill', 'admiralDamage', 'poison', 'salty']
+      .filter((key) => typeof settings?.[key] === 'boolean')
+      .map((key) => [key, settings[key]]),
+  );
+}
+
+function applyLifeTableDefaults() {
+  Object.assign(state.life.settings, state.lifeTableDefaults);
+}
+
+function legacyDeckSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_PREFIX + 'settings:app'));
+    return Object.fromEntries(
+      LEGACY_DECK_HOUSE_RULES.filter((key) => typeof saved?.[key] === 'boolean').map((key) => [
+        key,
+        saved[key],
+      ]),
+    );
+  } catch {
+    return {};
+  }
+}
+
 async function loadSettings() {
   Object.assign(state, deviceAppearanceDefaults());
   state.priceCache = loadPriceCache();
   state.collection = loadCollection();
   state.startupPage = 'home';
   state.lifeDiceTheme = 'obsidian';
+  state.lifeTurnTimer = false;
+  state.lifeTableDefaults = {};
   state.hideCollectionFolderPrices = false;
-  state.allowCommanderHybridColors = false;
   Object.assign(state, normalizeScannerSettings());
   try {
     const raw = localStorage.getItem(LS_PREFIX + 'settings:app');
@@ -77,14 +104,17 @@ async function loadSettings() {
       }
       if (STARTUP_PAGES.includes(s.startupPage)) state.startupPage = s.startupPage;
       state.lifeDiceTheme = normalizeLifeDiceTheme(s.lifeDiceTheme);
+      state.lifeTurnTimer = s.lifeTurnTimer === true;
+      state.lifeTableDefaults = normalizeLifeTableDefaults(s.lifeTableDefaults);
       state.hideCollectionFolderPrices = s.hideCollectionFolderPrices === true;
-      state.allowCommanderHybridColors = s.allowCommanderHybridColors === true;
       Object.assign(state, normalizeScannerSettings(s));
     }
   } catch (e) {
     /* no settings saved yet */
   }
+  if (state.life && !state.life.setupDone) applyLifeTableDefaults();
   applyTheme();
+  if (state.lifeOpen) syncLifeTurnTimer();
 }
 
 async function persistSettings() {
@@ -96,8 +126,10 @@ async function persistSettings() {
         guild: state.guild,
         startupPage: state.startupPage,
         lifeDiceTheme: normalizeLifeDiceTheme(state.lifeDiceTheme),
+        lifeTurnTimer: state.lifeTurnTimer === true,
+        lifeTableDefaults: state.lifeTableDefaults,
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
-        allowCommanderHybridColors: state.allowCommanderHybridColors === true,
+        ...legacyDeckSettings(),
         ...normalizeScannerSettings(state),
       }),
     );

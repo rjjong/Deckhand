@@ -1,9 +1,5 @@
 // pages / life / menus
 
-function closeLifeOverlayUI() {
-  closeTopOverlay();
-}
-
 function lifePopupCloseHtml(id, label) {
   return /* HTML */ `<button
     type="button"
@@ -38,58 +34,69 @@ function lifePopupHeadHtml(title, description) {
 function lifeMenuPopHtml() {
   const option = (id, icon, label) =>
     `<button type="button" class="lm-opt" id="${id}"><span aria-hidden="true">${icon}</span><span>${escapeHtml(label)}</span></button>`;
-  return /* HTML */ `<div
-    class="life-radial dialog-fade"
-    id="lifeMenuPop"
-    role="dialog"
-    aria-modal="true"
-    aria-label="${'Table menu'}"
-  >
-    ${option('mHistory', ICONS.list, trS('History'))} ${option('mTools', ICONS.tools, trS('Tools'))}
+  return /* HTML */ `<div class="life-radial" id="lifeMenuPop">
     ${option('mLifeSettings', ICONS.settings, trS('Settings'))}
-    ${option('leaveLifeBtn', ICONS.return, 'Leave')}
+    ${option('restartLifeBtn', ICONS.history, 'Restart')}
+    ${option('lifeJudgeBtn', ICONS.gavel, 'Judge')} ${option('mDice', ICONS.dice, trS('Dice'))}
+    ${option('mHistory', ICONS.list, trS('History'))}
   </div>`;
 }
 
-/* Restore the four diagonal buttons around the table's center logo. */
 function placeLifeRadial() {
   const pop = document.getElementById('lifeMenuPop');
   const cog = document.getElementById('lifeCogBtn');
   if (!pop || !cog) return;
-  const r = cog.getBoundingClientRect();
-  const cx = r.left + r.width / 2,
-    cy = r.top + r.height / 2;
-  const q = Math.SQRT1_2;
-  const blades = [
-    { id: 'mHistory', rot: -45, a: [q, -q], n: [-q, -q], start: true },
-    { id: 'mTools', rot: 45, a: [q, q], n: [q, -q], start: true },
-    { id: 'mLifeSettings', rot: -45, a: [q, -q], n: [q, q], start: false },
-    { id: 'leaveLifeBtn', rot: 45, a: [q, q], n: [-q, q], start: false },
-  ];
-  const buttons = blades.map((b) => document.getElementById(b.id));
-  buttons.forEach((b) => (b.style.width = ''));
-  const width = Math.ceil(Math.max(...buttons.map((b) => b.offsetWidth))) + 2;
-  const height = Math.max(...buttons.map((b) => b.offsetHeight));
-  const edge = r.width / 2 + 4,
-    gap = 4;
-  const radius = (width + height + gap) * q;
-  const room = Math.min(cx, innerWidth - cx, cy, innerHeight - cy) - 12;
-  const scale = Math.min(1, Math.max(0.5, room / radius));
-  blades.forEach((b, i) => {
-    const off = edge + height / 2;
-    const along = b.start ? -edge + gap + width / 2 : edge - gap - width / 2;
-    const button = buttons[i];
-    button.style.width = width + 'px';
-    button.style.setProperty('--x', cx + (b.n[0] * off + b.a[0] * along) * scale + 'px');
-    button.style.setProperty('--y', cy + (b.n[1] * off + b.a[1] * along) * scale + 'px');
-    button.style.setProperty('--a', b.rot + 'deg');
-    button.style.setProperty('--scale', scale);
+  const { left, top, width, height } = cog.getBoundingClientRect();
+  const x = left + width / 2;
+  const y = top + height / 2;
+  const buttons = pop.querySelectorAll('.lm-opt');
+  const halfWidth = buttons[0].offsetWidth / 2;
+  const halfHeight = buttons[0].offsetHeight / 2;
+  const step = (2 * Math.PI) / buttons.length;
+  // Angle each pill slightly off the tangent to form a pinwheel.
+  const tilt = Math.PI / 2 - step;
+  const radius = width / 2 + halfWidth * Math.sin(tilt) + halfHeight * Math.cos(tilt) + 7;
+  pop.style.left = `${x}px`;
+  pop.style.top = `${y}px`;
+  buttons.forEach((button, index) => {
+    const angle = index * step - Math.PI / 2 - tilt;
+    const tangent = angle + step;
+    const rotation = tangent > Math.PI / 2 ? tangent - Math.PI : tangent;
+    const sin = Math.abs(Math.sin(rotation));
+    const cos = Math.abs(Math.cos(rotation));
+    const extentX = halfWidth * cos + halfHeight * sin;
+    const extentY = halfWidth * sin + halfHeight * cos;
+    const targetX = Math.min(
+      innerWidth - extentX - 8,
+      Math.max(extentX + 8, x + Math.cos(angle) * radius),
+    );
+    const targetY = Math.min(
+      innerHeight - extentY - 8,
+      Math.max(extentY + 8, y + Math.sin(angle) * radius),
+    );
+    button.style.setProperty('--x', `${targetX - x}px`);
+    button.style.setProperty('--y', `${targetY - y}px`);
+    button.style.setProperty('--rotation', `${rotation}rad`);
+    button.style.setProperty('--life-menu-order', index);
+  });
+}
+
+function openLifePanel(id, key) {
+  state.life.menuOpen = false;
+  state.life[key] = true;
+  renderLifeOverlay();
+  pushOverlay(id, () => {
+    state.life[key] = false;
+    fadeDialog(document.querySelector('#lifeOverlay .life-popup'), () => {
+      renderLifeOverlay();
+      if (!closeLifeRoll) document.getElementById('lifeCogBtn')?.focus({ preventScroll: true });
+    });
   });
 }
 
 /* The dice picker: one popup for every die and the coin. */
 function dicePopHtml() {
-  const d = (value, label, icon = ICONS.dice) =>
+  const d = (value, label, icon) =>
     `<button type="button" class="hub-card dice-opt" data-die="${value}"><span class="hub-icon" aria-hidden="true">${icon}</span><strong>${label}</strong></button>`;
   return /* HTML */ `<div id="diceShield"></div>
     <section
@@ -101,7 +108,7 @@ function dicePopHtml() {
     >
       ${lifePopupHeadHtml(trS('Dice'), 'Choose what to roll.')}
       <div class="dice-grid life-popup-body">
-        ${[4, 6, 8, 10, 12, 20].map((n) => d(n, `D${n}`)).join('')}${d('coin', trS('Coin'), ICONS.coin)}${d('high', trS('High Roll'))}
+        ${[4, 6, 8, 10, 12, 20].map((n) => d(n, `D${n}`, lifeDieIcon(n))).join('')}${d('coin', trS('Coin'), ICONS.coin)}${d('high', 'Highest roll', folderIconSvg('bottle', 24))}
       </div>
     </section>`;
 }
@@ -112,12 +119,11 @@ function closeLifePopup() {
     return;
   }
   const top = state.overlayStack[state.overlayStack.length - 1];
-  if (top && ['lifeDice', 'lifeHist', 'lifeSet', 'lifeTools'].includes(top.id)) closeTopOverlay();
+  if (top && ['lifeDice', 'lifeHist', 'lifeSet'].includes(top.id)) closeTopOverlay();
   else {
     state.life.diceOpen = false;
     state.life.historyOpen = false;
     state.life.settingsOpen = false;
-    state.life.toolsOpen = false;
     renderLifeOverlay();
   }
 }
@@ -135,219 +141,128 @@ function renderLifeOverlay() {
     el.id = 'lifeOverlay';
   }
   document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
-  // The table stays full screen; the center logo opens its four controls.
+  const popupOpen = state.life.historyOpen || state.life.settingsOpen || state.life.diceOpen;
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
     <main>
-      <div id="lifeHistoryPanel"></div>
       <div id="lifeSettingsPanel"></div>
-      <div id="lifeToolsPanel"></div>
-      <div id="lifeGrid"></div>
+      <div id="lifeGrid" ${popupOpen ? 'inert' : ''}></div>
     </main>
-    ${state.life.menuOpen ? `<div id="lifeMenuShield"></div>${lifeMenuPopHtml()}` : ''}
+    <div id="lifeHistoryPanel"></div>
+    <div
+      id="lifeHub"
+      ${popupOpen ? 'inert' : ''}
+      ${state.life.menuOpen ? 'role="dialog" aria-modal="true" aria-label="Table menu"' : ''}
+    >
+      <button id="lifeCogBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="Shift+Enter">
+        <img src="${DECKHAND_BADGE}" alt="" />
+        <span class="life-turn-display" aria-hidden="true" hidden>
+          <span id="lifeTurnTime">0:00</span>
+          <span class="life-turn-number"></span>
+        </span>
+        <span class="life-hub-exit" aria-hidden="true">${ICONS.return}</span>
+      </button>
+      ${state.life.menuOpen ? `<div id="lifeMenuShield"></div>${lifeMenuPopHtml()}` : ''}
+    </div>
     ${state.life.diceOpen ? dicePopHtml() : ''}
-    ${(state.life.historyOpen || state.life.settingsOpen || state.life.toolsOpen) && !state.life.diceOpen ? '<div id="lifePanelShield"></div>' : ''}
+    ${state.life.settingsOpen ? '<div id="lifePanelShield"></div>' : ''}
   </div>`;
   if (state.life.menuOpen) {
-    // Back closes a panel before leaving the table.
-    const _lifeSub = (id, key) => {
+    const openAction = (action) => {
       state.life.menuOpen = false;
-      const top = state.overlayStack[state.overlayStack.length - 1];
-      if (state.life[key]) {
-        if (top && top.id === id) closeTopOverlay();
-        else {
-          state.life[key] = false;
-          renderLifeOverlay();
-        }
-        return;
-      }
-      state.life[key] = true;
       renderLifeOverlay();
-      pushOverlay(id, () => {
-        state.life[key] = false;
-        fadeDialog(el.querySelector('.life-popup'), renderLifeOverlay);
-      });
+      document.getElementById('lifeCogBtn')?.focus({ preventScroll: true });
+      action();
     };
     document
       .getElementById('mHistory')
-      .addEventListener('click', () => _lifeSub('lifeHist', 'historyOpen'));
-    document
-      .getElementById('mTools')
-      ?.addEventListener('click', () => _lifeSub('lifeTools', 'toolsOpen'));
+      .addEventListener('click', () => openLifePanel('lifeHist', 'historyOpen'));
     document
       .getElementById('mLifeSettings')
-      .addEventListener('click', () => _lifeSub('lifeSet', 'settingsOpen'));
-    document.getElementById('leaveLifeBtn')?.addEventListener('click', () => {
-      lifeAutosave();
-      state.life.menuOpen = false;
-      dismissAllOverlays();
-      render();
-    });
-    // The shield sits over the whole table, under the menu: any tap outside
-    // the menu lands here first, closes the menu, and goes NO further — the
-    // tap-hold zones use pointer events, so only a physical layer stops them.
-    const shield = document.getElementById('lifeMenuShield');
-    if (shield) {
-      ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach((ev) => {
-        shield.addEventListener(
-          ev,
-          (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (state.life.menuOpen) closeLifeMenuOnce();
-          },
-          { passive: false },
-        );
-      });
-    }
+      .addEventListener('click', () => openLifePanel('lifeSet', 'settingsOpen'));
+    document
+      .getElementById('mDice')
+      .addEventListener('click', () => openLifePanel('lifeDice', 'diceOpen'));
+    document
+      .getElementById('lifeJudgeBtn')
+      .addEventListener('click', () =>
+        openAction(() => openCROverlay('judge', { fromLife: true })),
+      );
+    document
+      .getElementById('restartLifeBtn')
+      .addEventListener('click', () => openAction(restartLife));
+    document.getElementById('lifeMenuShield').addEventListener('click', closeLifeMenuOnce);
   }
   renderHistoryPanel();
   renderSettingsPanel();
-  renderLifeToolsPanel();
+  wireLifeCenterButton(el.querySelector('#lifeCogBtn'));
   renderLifeGrid();
-  // The panel shield sits under the floating History/Settings panel: a tap
-  // outside the panel closes it (via the back-press ladder) and goes NO
-  // further -- the life tap-zones never see the touch.
-  const pShield = document.getElementById('lifePanelShield');
-  if (pShield) {
-    const closePanel = () => {
-      const top = state.overlayStack[state.overlayStack.length - 1];
-      if (top && ['lifeHist', 'lifeSet', 'lifeTools'].includes(top.id)) closeTopOverlay();
-      else {
-        state.life.historyOpen = false;
-        state.life.settingsOpen = false;
-        state.life.toolsOpen = false;
-        renderLifeOverlay();
-      }
-    };
-    let pClosed = false; // pointerdown+touchstart both fire on touch -- close once
-    ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach((ev) => {
-      pShield.addEventListener(
-        ev,
-        (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!pClosed) {
-            pClosed = true;
-            closePanel();
-          }
-        },
-        { passive: false },
-      );
-    });
-  }
+  document.getElementById('lifePanelShield')?.addEventListener('click', closeLifePopup);
+  document.getElementById('diceShield')?.addEventListener('click', closeLifePopup);
   el.querySelectorAll('[data-life-close]').forEach((b) =>
     b.addEventListener('click', closeLifePopup),
   );
-  const popup = el.querySelector('#dicePop, #lifeMenuPop') || el.querySelector('.life-popup');
+  const popup =
+    el.querySelector('#dicePop, #lifeHub[role="dialog"]') || el.querySelector('.life-popup');
   if (popup) {
-    wireAppDialogKeys(popup, closeLifePopup);
+    const stopKeys = wireAppDialogKeys(popup, closeLifePopup);
+    if (popup.id === 'lifeHub') popup._stopMenuKeys = stopKeys;
     popup.querySelector('.life-popup-close, .lm-opt')?.focus({ preventScroll: true });
   }
-  // Dice picker wiring: any die rolls and closes; the shield or back closes.
-  if (state.life.diceOpen) {
-    const closeDice = () => {
-      const top = state.overlayStack[state.overlayStack.length - 1];
-      if (top && top.id === 'lifeDice') closeTopOverlay();
-      else {
-        state.life.diceOpen = false;
-        renderLifeOverlay();
-      }
-    };
-    const dShield = document.getElementById('diceShield');
-    if (dShield) {
-      let dClosed = false; // pointerdown+touchstart both fire on touch -- close once
-      ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach((ev) => {
-        dShield.addEventListener(
-          ev,
-          (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!dClosed) {
-              dClosed = true;
-              closeDice();
-            }
-          },
-          { passive: false },
-        );
-      });
-    }
-    document.querySelectorAll('#dicePop .dice-opt').forEach((b) =>
-      b.addEventListener('click', () => {
-        const v = b.dataset.die;
-        closeDice();
-        if (v === 'high') animatedHighRoll('high');
-        else playLifeRoll(v === 'coin' ? 2 : Number(v));
-      }),
-    );
-  }
-}
-
-function renderLifeToolsPanel() {
-  const box = document.getElementById('lifeToolsPanel');
-  if (!box) return;
-  if (!state.life.toolsOpen || state.life.diceOpen) {
-    box.innerHTML = '';
-    return;
-  }
-
-  const tool = (id, icon, label) =>
-    `<button type="button" class="hub-card life-tool" id="${id}"><span class="hub-icon" aria-hidden="true">${icon}</span><strong>${escapeHtml(label)}</strong></button>`;
-  box.innerHTML = /* HTML */ `<section
-    class="life-panel life-popup dialog-fade"
-    role="dialog"
-    aria-modal="true"
-    aria-label="${trS('Tools')}"
-  >
-    ${lifePopupHeadHtml(trS('Tools'))}
-    <div class="life-tools-grid life-popup-body">
-      ${tool('mDice', ICONS.dice, trS('Dice'))} ${tool('lifeJudgeBtn', ICONS.gavel, 'Ask AI Judge')}
-      ${tool('lifeRestoreBtn', ICONS.restore, 'Restore a game')}
-      ${tool('restartLifeBtn', ICONS.close, 'Restart game')}
-    </div>
-  </section>`;
-  box.querySelector('#mDice').addEventListener('click', () => {
-    state.life.diceOpen = true;
-    renderLifeOverlay();
-    pushOverlay('lifeDice', () => {
-      state.life.diceOpen = false;
-      fadeDialog(document.getElementById('dicePop'), renderLifeOverlay);
-    });
-  });
-  box.querySelector('#lifeJudgeBtn').addEventListener('click', openJudgePopup);
-  box.querySelector('#lifeRestoreBtn').addEventListener('click', openLifeRestore);
-  box.querySelector('#restartLifeBtn').addEventListener('click', restartLife);
-}
-
-function renderHistoryPanel() {
-  const box = document.getElementById('lifeHistoryPanel');
-  if (!box) return;
-  if (!state.life.historyOpen) {
-    box.innerHTML = '';
-    return;
-  }
-  box.innerHTML = /* HTML */ `<section
-    class="life-panel life-popup dialog-fade"
-    role="dialog"
-    aria-modal="true"
-    aria-label="${trS('History')}"
-  >
-    ${lifePopupHeadHtml(trS('History'), 'The latest events appear first.')}
-    <div class="hub-actions life-popup-body history-list">
-      ${state.life.history.length ? state.life.history.map((h) => `<div class="hub-card life-history-row">${escapeHtml(h)}</div>`).join('') : `<p class="hub-footnote">${'No events yet.'}</p>`}
-    </div>
-  </section>`;
+  document.querySelectorAll('#dicePop .dice-opt').forEach((button) =>
+    button.addEventListener('click', () => {
+      const die = button.dataset.die;
+      closeLifePopup();
+      if (die === 'high') animatedHighRoll('high');
+      else playLifeRoll(die === 'coin' ? 2 : Number(die));
+    }),
+  );
 }
 
 function renderSettingsPanel() {
+  if (!state.life.settingsOpen) return;
   const box = document.getElementById('lifeSettingsPanel');
-  if (!box) return;
-  if (!state.life.settingsOpen) {
-    box.innerHTML = '';
-    return;
-  }
+  box.innerHTML = lifeSettingsPanelHtml(trS('Settings'));
+  wireLifeSettingsPanel(box);
+}
+
+function openLifeTrackerSettings(trigger) {
+  const id = 'lifeTrackerSettingsSheet';
+  if (reusableDialog(id)) return;
+  const el = document.createElement('div');
+  el.id = id;
+  el.className = 'deckpick-scrim';
+  el.innerHTML = lifeSettingsPanelHtml('Life Tracker Settings');
+  wireLifeSettingsPanel(el, (key, value) => {
+    state.lifeTableDefaults[key] = value;
+    persistSettings();
+    if (state.life.setupDone) lifeAutosave({ immediate: true });
+  });
+  const root = document.getElementById('root');
+  root.inert = true;
+  brSheetOpen(el, id, () => {
+    root.inert = false;
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  });
+  const close = () => brSheetClose(id);
+  const button = el.querySelector('[data-life-close]');
+  button.addEventListener('click', close);
+  el.addEventListener('click', (event) => {
+    if (event.target === el) close();
+  });
+  wireAppDialogKeys(el, close);
+  button.focus({ preventScroll: true });
+}
+
+function lifeSettingsPanelHtml(title) {
   const S = state.life.settings;
 
   const rows = [
+    {
+      key: 'turnTimer',
+      label: 'Turn timer',
+      sub: 'Time turns and hold the center button to pass',
+      checked: state.lifeTurnTimer,
+    },
     {
       key: 'autoKill',
       label: 'Auto-Kill',
@@ -371,48 +286,38 @@ function renderSettingsPanel() {
     },
     { key: 'salty', label: 'Salty Defeat Messages', sub: 'Show a flavor message on defeat' },
   ];
-  box.innerHTML = /* HTML */ `<section
+  return /* HTML */ `<section
     class="life-panel life-popup dialog-fade"
     role="dialog"
     aria-modal="true"
-    aria-label="${trS('Settings')}"
+    aria-label="${escapeHtml(title)}"
   >
-    ${lifePopupHeadHtml(trS('Settings'), 'Make the table work for your game.')}
+    ${lifePopupHeadHtml(title, 'Make the table work for your game.')}
     <div class="hub-actions life-popup-body">
-      ${rows.map((r) => `<div class="hub-card life-toggle"><div class="hub-copy"><strong>${escapeHtml(r.label)}</strong><small>${escapeHtml(r.sub)}</small></div><label class="toggle-switch"><input type="checkbox" aria-label="${escapeHtml(r.label)}" data-lset="${r.key}" ${S[r.key] ? 'checked' : ''}><span class="track"></span><span class="knob"></span></label></div>`).join('')}
-      <div class="hub-card life-toggle">
-        <div class="hub-copy">
-          <strong>Rotate for Pass-and-Play</strong
-          ><small>Flip cards to face each seat around the table</small>
-        </div>
-        <label class="toggle-switch"
-          ><input
-            type="checkbox"
-            aria-label="Rotate for Pass-and-Play"
-            id="rotateToggle"
-            ${state.life.rotate ? 'checked' : ''} /><span class="track"></span
-          ><span class="knob"></span
-        ></label>
-      </div>
+      ${rows.map((r) => `<div class="hub-card life-toggle"><div class="hub-copy"><strong>${escapeHtml(r.label)}</strong><small>${escapeHtml(r.sub)}</small></div><label class="toggle-switch"><input type="checkbox" aria-label="${escapeHtml(r.label)}" data-lset="${r.key}" ${(r.checked ?? S[r.key]) ? 'checked' : ''}><span class="track"></span><span class="knob"></span></label></div>`).join('')}
       ${canSetLifeBright() ? `<div class="hub-card life-bright"><div class="hub-copy"><strong>${'Brightness'} <b id="lifeBrightVal">${lifeBrightLabel(lifeBrightPct())}</b></strong><small>${'All the way left: your phone decides. Further: locked at that level while the life counter is open, and remembered.'}</small><input type="range" aria-label="${'Brightness'}" id="lifeBrightRange" min="0" max="100" step="5" value="${lifeBrightPct()}"></div></div>` : ''}
     </div>
   </section>`;
-  document.querySelectorAll('[data-lset]').forEach((chk) => {
+}
+
+function wireLifeSettingsPanel(panel, onChange) {
+  panel.querySelectorAll('[data-lset]').forEach((chk) => {
     chk.addEventListener('change', () => {
-      state.life.settings[chk.dataset.lset] = chk.checked;
+      const { lset } = chk.dataset;
+      if (lset === 'turnTimer') setLifeTurnTimerEnabled(chk.checked);
+      else {
+        state.life.settings[lset] = chk.checked;
+        onChange?.(lset, chk.checked);
+      }
     });
   });
-  document.getElementById('rotateToggle').addEventListener('change', (e) => {
-    state.life.rotate = e.target.checked;
-    renderLifeGrid();
-  });
-  const br = document.getElementById('lifeBrightRange');
+  const br = panel.querySelector('#lifeBrightRange');
   br?.addEventListener('input', () => {
     let v = Math.max(0, Math.min(100, parseInt(br.value, 10) || 0));
     try {
       localStorage.setItem(LS_PREFIX + 'lifeBright', String(v));
     } catch (e) {}
-    const lab = document.getElementById('lifeBrightVal');
+    const lab = panel.querySelector('#lifeBrightVal');
     if (lab) lab.textContent = lifeBrightLabel(v);
     try {
       sendLifeBright(window.DeckhandNotify, v);

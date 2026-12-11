@@ -26,12 +26,6 @@ html .overlay.card-details-page > .overlay-inner > .app-navigation {
   justify-content: center;
 }
 
-.card-details-metrics {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
 .card-details-metric {
   display: flex;
   align-items: center;
@@ -114,28 +108,16 @@ html .card-details-page main.card-detail {
   white-space: normal;
 }
 .card-quantity,
-.card-editing-actions,
-.card-action-wide,
-.card-discovery-actions,
-.card-secondary-actions {
+.card-editing-actions {
   grid-column: 1 / -1;
 }
-.card-discovery-actions,
-.card-editing-actions,
-.card-secondary-actions {
+.card-editing-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
 }
 .card-editing-actions > .ghost-btn:last-child:nth-child(odd) {
   grid-column: 1 / -1;
-}
-html
-  .card-details-page
-  .cs-actions-grid
-  :is(.card-discovery-actions, .card-secondary-actions)
-  > .ghost-btn {
-  grid-column: auto;
 }
 .card-quantity {
   display: flex;
@@ -160,7 +142,6 @@ html
   display: flex;
   gap: 6px;
 }
-.card-deck-quantity,
 .card-deck-collection {
   flex-direction: column;
   align-items: stretch;
@@ -189,30 +170,7 @@ html
   background: none;
   flex-shrink: 1;
 }
-.card-deck-collection dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px 18px;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--main-field-line);
-}
-.card-deck-collection dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-.card-deck-collection dl > div:has([data-owned-location='binders']) {
-  justify-self: end;
-}
-.card-deck-collection dt {
-  color: var(--main-sub);
-}
-.card-deck-collection dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.card-quantity button {
+.card-quantity button:not(.card-collection-link) {
   display: grid;
   place-items: center;
   width: 36px;
@@ -225,6 +183,27 @@ html
   font-size: 22px;
   line-height: 1;
 }
+.card-quantity .card-collection-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  width: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--main-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.card-collection-link span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card-collection-link:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 3px;
+}
 .card-quantity button svg {
   width: 20px;
   height: 20px;
@@ -235,23 +214,6 @@ html
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* Keep both arrows inside the hero's bounds, including on narrow phones. */
-.card-details-page .ci-nav-arrow {
-  top: 50%;
-  height: 48px;
-  border: 1px solid rgb(255 255 255 / 0.25);
-  border-radius: 12px;
-  background: rgb(0 0 0 / 0.65);
-  color: #fff;
-  text-shadow: none;
-}
-.card-details-page .ci-nav-arrow.left {
-  left: 6px;
-}
-.card-details-page .ci-nav-arrow.right {
-  right: 6px;
-}
-
 html .card-tags-dialog {
   position: fixed;
   inset: auto;
@@ -448,13 +410,6 @@ html.desk #printOverlay.card-printing-panel {
   overflow-wrap: anywhere;
 }
 
-.card-details-panel-heading .sheet-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
 .deck-printing-card-name {
   flex: none;
   padding: 0 16px 8px;
@@ -474,29 +429,6 @@ html.desk #printOverlay.card-printing-panel .app-navigation {
 
 html.desk #printOverlay.card-printing-panel .pp-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-html.desk .card-details-panel > .overlay-inner > main.card-detail {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: stretch;
-  max-width: none;
-  width: 100%;
-  margin: 0;
-  padding: 16px 16px 24px;
-  overflow-x: hidden;
-}
-
-html.desk .card-details-panel > .overlay-inner > main.card-detail > * {
-  grid-area: auto;
-  align-self: center;
-  width: 100%;
-  max-width: 400px;
-  margin-inline: auto;
-}
-html.desk .card-details-panel main.card-detail .cd-hero {
-  max-width: 280px;
 }
 
 html.desk #root .app > main.card-panel-source:is(.page-frame, .search-page) {
@@ -580,18 +512,56 @@ html .collection-move-picker .dp-row {
   margin-top: 4px;
   color: var(--danger-ink);
 }
-.card-playing-decks ul {
+.collection-printing-locations h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.collection-printing-locations h3 span,
+.collection-location-count,
+.collection-location-name small {
+  color: var(--main-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.collection-printing-locations h3 span,
+.collection-location-count {
+  flex: none;
+}
+.collection-printing-locations ul {
+  display: grid;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.card-playing-decks li + li {
-  margin-top: 6px;
-}
-.card-playing-decks a {
+.collection-printing-locations a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--transfer-line);
+  border-radius: 12px;
+  background: var(--ink);
   color: var(--main-text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.collection-printing-locations a:hover .collection-location-name {
   text-decoration: underline;
-  text-underline-offset: 3px;
+}
+.collection-location-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.collection-location-name small {
+  display: block;
+  margin-top: 2px;
 }
 [data-playing-location-target]:focus-within {
   outline: 2px solid var(--scheme-accent);

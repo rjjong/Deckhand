@@ -88,29 +88,75 @@
 .account-dialog .account-links button {
   padding: 8px 10px;
 }
-.account-dialog .account-links button:last-child {
+.account-dialog .account-links:not(.account-profile-actions) button:last-child {
   grid-column: 1 / -1;
 }
-.account-email {
-  overflow-wrap: anywhere;
+.account-dialog .account-profile-actions {
+  margin-top: 6px;
 }
-.account-dialog .sync-actions {
+.account-status:empty,
+#accountSyncIssue:empty {
+  display: none;
+}
+.account-backups,
+.account-sync-status {
+  border-top: 1px solid var(--transfer-line);
+}
+.account-backups {
+  margin-top: 6px;
+  padding-top: 12px;
+}
+.account-sync-status {
+  flex: none;
+  padding: 10px 16px;
+}
+.account-backups p,
+.account-sync-status p {
+  color: var(--main-sub);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 0;
+}
+.account-backups p {
+  margin-top: 4px;
+}
+.account-backup-actions {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+html .account-backup-actions button {
+  gap: 4px;
+  padding-inline: 4px;
+  font-size: 12px;
+}
+.account-sync-status p + p {
+  margin-top: 4px;
+}
+.account-sync-status p:empty + p {
+  margin-top: 0;
 }
 .account-dialog button:not(.transfer-close) {
   min-height: 44px;
 }
 
 @media (max-height: 550px) {
-  #accountSheet[data-account-view='login'] .transfer-heading {
+  #accountSheet:is([data-account-view='login'], [data-account-view='profile']) .transfer-heading {
     padding-block: 10px;
   }
-  #accountSheet[data-account-view='login'] .transfer-body {
+  #accountSheet:is([data-account-view='login'], [data-account-view='profile']) .transfer-body {
     gap: 6px;
     padding-block: 8px;
   }
-  #accountSheet[data-account-view='login'] .account-form {
+  #accountSheet:is([data-account-view='login'], [data-account-view='profile']) .account-form {
     gap: 6px;
+  }
+  #accountSheet[data-account-view='profile'] .account-backups {
+    margin-top: 2px;
+    padding-top: 8px;
+  }
+  #accountSheet[data-account-view='profile'] .account-backup-actions {
+    margin-top: 6px;
   }
 }

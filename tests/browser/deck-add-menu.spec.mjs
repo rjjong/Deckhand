@@ -240,7 +240,7 @@ test('Import cards appends files and proxies, keeps existing cards and sideboard
     proxy: true,
     pin: true,
   });
-  expect(await page.evaluate(() => getDeck('a').maybeboard.map((card) => card.name))).toEqual([
+  expect(await page.evaluate(() => getDeck('a').sideboard.map((card) => card.name))).toEqual([
     'Existing sideboard',
   ]);
   expect(
@@ -267,6 +267,88 @@ test('Import cards appends files and proxies, keeps existing cards and sideboard
   expect(await page.evaluate(() => getDeck('b').cards.length)).toBe(1);
   await expect(page.locator('#inAppConfirm')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('Sideboard and Maybeboard import and export as separate groups', async ({ page }) => {
+  await expect(page.locator('#deckSideboardHeading')).toHaveText(/Sideboard/);
+  await expect(page.locator('#deckMaybeboardHeading')).toHaveText(/Maybeboard/);
+  await openAddMenu(page, 'Import cards');
+  await page
+    .locator('#importText')
+    .fill('Sideboard\n1 Scanned Adept\n\nMaybeboard\n1 Scanned Adept');
+  await page.locator('#applyImportBtn').click();
+  await expect(page.getByRole('dialog', { name: 'Import cards', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => getDeck('a').sideboard.map((card) => card.name))).toEqual([
+    'Existing sideboard',
+    'Scanned Adept',
+  ]);
+  expect(await page.evaluate(() => getDeck('a').maybeboard.map((card) => card.name))).toEqual([
+    'Scanned Adept',
+  ]);
+  expect(await page.evaluate(() => buildExport(getDeck('a'), 'plain'))).toContain(
+    '\n\nSideboard\n1 Existing sideboard\n1 Scanned Adept\n\nMaybeboard\n1 Scanned Adept',
+  );
+});
+
+test('Deck Actions settings enable Commander sideboards and banned card additions for that deck', async ({
+  page,
+}) => {
+  await page.evaluate(async () => {
+    const deck = getDeck('a');
+    deck.format = 'commander';
+    deck.sideboard = [];
+    deck.admiral = {
+      ...addMenuCard,
+      name: 'Test Commander',
+      type_line: 'Legendary Creature — Wizard',
+    };
+    await persistDeck(deck);
+    render();
+  });
+  await expect(page.locator('#deckSideboardHeading')).toHaveCount(0);
+  await page.locator('#menuBtn').click();
+  await page.locator('#mDeckSettings').click();
+  const options = page.getByRole('dialog', { name: 'Deck settings', exact: true });
+  const banned = options.getByRole('checkbox', { name: 'Allow banned cards', exact: true });
+  const sideboards = options.getByRole('checkbox', { name: 'Enable Commander sideboard' });
+  await expect(banned).not.toBeChecked();
+  await expect(sideboards).not.toBeChecked();
+  await banned.check();
+  await sideboards.check();
+  await options.getByRole('button', { name: 'Close deck settings' }).click();
+  await page.locator('#deckActionsClose').click();
+  await page.evaluate(() => waitForDeckStorage('a'));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  const result = await page.evaluate((fixture) => {
+    const deck = getDeck('a');
+    const card = { ...fixture, name: 'Banned Adept' };
+    const verdict = fmtVerdict;
+    fmtVerdict = (candidate, format) =>
+      candidate?.name === card.name ? 'banned' : verdict(candidate, format);
+    state.activeDeckId = deck.id;
+    switchPage('decklist');
+    const added = addCardToDeckValidated(deck, card);
+    refreshDecklistBox(deck);
+    return {
+      added,
+      issue: checkDeckLegality(deck).find((issue) =>
+        issue.text?.includes('Banned Adept is banned'),
+      ),
+    };
+  }, card);
+  expect(result).toMatchObject({ added: true, issue: { level: 'warn' } });
+  await expect(page.locator('#deckSideboardHeading')).toBeVisible();
+  await expect(page.locator('#deckMaybeboardHeading')).toBeVisible();
+  await page.locator('#decklistBox [data-loc="main"][data-idx="1"] img').click();
+  const sheet = page.locator('#cardSheetOverlay');
+  if (await sheet.locator('#deckCardOptions').isVisible()) {
+    await sheet.locator('#deckCardOptions').click();
+  }
+  await sheet.getByRole('button', { name: 'Move to sideboard', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('#deckSideboardGroup [data-loc="side"]')).toHaveCount(1);
+  expect(await page.evaluate(() => getDeck('a').sideboard[0].name)).toBe('Banned Adept');
 });
 
 test('deck scan bulk and review transfers stay on the opened deck and refresh the editor', async ({
@@ -363,9 +445,9 @@ test('Import cards from Stats preserves commanders and adds to the existing mayb
     card.name,
   ]);
   expect(await page.evaluate(() => getDeck('a').maybeboard.map((card) => card.name))).toEqual([
-    'Existing sideboard',
     card.name,
   ]);
+  expect(await page.evaluate(() => getDeck('a').sideboard[0].name)).toBe('Existing sideboard');
   expect(
     await page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0)),
   ).toBe(2);

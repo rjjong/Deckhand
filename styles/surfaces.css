@@ -508,9 +508,7 @@ html[data-main='W'] .dice-opt {
   min-height: 0;
 }
 
-/* History & Settings float as centred popups over the table (inset+margin
-   auto centres inside any containing block, transformed or not); a huge
-   spread shadow dims the table behind them; long histories scroll. */
+/* Table settings and dice float as centered popups over the table. */
 
 .life-panel {
   position: fixed;
@@ -586,22 +584,6 @@ main.card-detail {
   flex: none;
   padding: 7px 10px;
   font-size: 12.5px;
-}
-
-/* 1.26 Sync: the link code, big and easy to read off another screen. */
-
-.sync-code {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-align: center;
-  padding: 12px 8px;
-  margin: 4px 0 6px;
-  border: 2px dashed var(--scheme-accent);
-  border-radius: 10px;
-  color: var(--ink-text);
-  user-select: all;
 }
 
 /* 1.26 Right-click popup (PC): the card page's buttons and text in a small

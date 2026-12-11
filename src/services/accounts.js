@@ -5,6 +5,7 @@ let accountEmailReady = false;
 let accountRefreshing = null;
 let accountChanging = false;
 let accountSessionGeneration = 0;
+let accountUsernameWrite = null;
 function accountReadIncomingLink() {
   const values = new URLSearchParams(location.hash.slice(1));
   for (const kind of ['verify', 'reset']) {
@@ -37,6 +38,35 @@ async function accountCall(body) {
   const result = await response.json();
   if (!response.ok || !result.ok) throw new Error(result.error || 'connection');
   return result;
+}
+
+function saveAccountUsername(username) {
+  const previous = accountUsernameWrite;
+  if (previous?.username === username) return previous.task;
+  const write = { username };
+  write.task = (async () => {
+    await previous?.task;
+    if (!ACCOUNT_OWNER || accountSession?.user.id !== ACCOUNT_OWNER || !accountWorkspaceCurrent())
+      throw new Error('signin_required');
+    if (username === (accountSession.user.username ?? '')) return;
+    const { user } = await accountCall({ op: 'username', username });
+    if (accountSession?.user.id === user.id) {
+      accountSessionGeneration++;
+      accountSession = { ...accountSession, user };
+    }
+  })()
+    .catch((error) =>
+      toast(
+        error.message === 'username'
+          ? accountErrorMessage(error)
+          : 'Username could not be saved. Reopen Account & Sync to try again.',
+      ),
+    )
+    .finally(() => {
+      if (accountUsernameWrite === write) accountUsernameWrite = null;
+    });
+  accountUsernameWrite = write;
+  return write.task;
 }
 
 async function accountRefresh() {
@@ -140,11 +170,7 @@ async function accountPrepareWorkspace(user, includeLocal) {
           }),
         );
       } catch {
-        _lsSetRaw.call(
-          localStorage,
-          target + 'migrationNotice',
-          'Your local data was copied. Import your old sync code here to recover any additional server data.',
-        );
+        // Continue with the local data if the old cloud copy is unavailable.
       }
     }
   }
@@ -192,7 +218,7 @@ function paintAccountWarnings() {
 
 document.addEventListener('click', (event) => {
   if (event.target.closest('[data-account-open], #settingsAccount')) openAccountSheet();
-  if (event.target.closest('[data-account-backup]')) openBackupSheet();
+  if (event.target.closest('[data-account-backup]')) openAccountSheet('backups');
 });
 window.addEventListener('storage', (event) => {
   if (event.key === ACCOUNT_OWNER_KEY && !accountWorkspaceCurrent()) {

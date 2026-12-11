@@ -180,20 +180,3 @@ setTimeout(async () => {
     pwStartupCheck();
   } catch (e) {}
 }, 9000);
-
-/* 1.25 Keyboard: the arrow keys step through cards on an open card page,
-   exactly like its chevrons. Typing in a field is left alone. */
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
-  const t = e.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (document.getElementById('nselPop')) return;
-  const ovs = document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)');
-  const top = ovs[ovs.length - 1];
-  if (!top) return;
-  const b = top.querySelector('.ci-nav-arrow.' + (e.key === 'ArrowRight' ? 'right' : 'left'));
-  if (!b) return;
-  e.preventDefault();
-  b.click();
-});

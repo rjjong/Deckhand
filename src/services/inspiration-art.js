@@ -463,13 +463,6 @@ function preloadBrowseTileArt() {
   if (window.DECKHAND_CONFIG?.selfHosted) return;
   try {
     const keys = new Set();
-    FMT_ORDER.forEach((f) =>
-      keys.add(
-        FMT_ICON_CARDS[f]
-          ? 'nm|' + FMT_ICON_CARDS[f]
-          : 'sf|' + artFmtParam(f) + '|' + leaderArtClause(f),
-      ),
-    );
     COLOR_COUNTS.filter((c) => c.key).forEach((c) => keys.add(bsArtSf(c.clause)));
     Object.values(COLOR_COMBOS).forEach((list) =>
       list.forEach((c) => keys.add(bsArtSf(c.key === 'c' ? 'id=c' : 'id=' + c.key))),
@@ -562,33 +555,8 @@ function wireArtTiles(root) {
   });
 }
 
-const FMT_ICON_CARDS = {
-  commander: 'Sol Ring@lea', // @lea pins the original printing's classic art
-  paupercommander: 'Tatyova, Benthic Druid',
-  predh: 'Nicol Bolas',
-  duel: 'Force of Will',
-  standard: 'Sheoldred, the Apocalypse',
-  pauper: 'Ninja of the Deep Hours',
-  modern: 'Tarmogoyf',
-  legacy: 'Brainstorm',
-  vintage: 'Black Lotus',
-};
-
-function leaderArtClause(f) {
-  return f === 'paupercommander'
-    ? 't:creature r:uncommon'
-    : f === 'duel'
-      ? 'is:duelcommander'
-      : 'is:commander';
-}
-
-function artFmtParam(f) {
-  return f === 'paupercommander' ? 'any' : f;
-}
-
 function bsArtSf(extra) {
-  const f = browseFmt();
-  return 'sf|' + artFmtParam(f) + '|' + (leaderArtClause(f) + ' ' + (extra || '')).trim();
+  return ('sf|commander|is:commander ' + (extra || '')).trimEnd();
 }
 
 function bsArtEd(slug) {

@@ -20,7 +20,7 @@ function closeFabMenu({ immediate = false } = {}) {
 function openFabMenu(
   items,
   anchor = document.activeElement,
-  { label = 'Add options', closeLabel = 'Close add menu' } = {},
+  { label = 'Add options', closeLabel = 'Close add menu', startAtTop = false } = {},
 ) {
   if (!anchor?.getBoundingClientRect || !anchor.classList.contains('deck-fab'))
     anchor = [...document.querySelectorAll('.deck-fab:not(.col-sel-fab)')].find(
@@ -91,7 +91,7 @@ function openFabMenu(
   anchor.style.visibility = 'hidden';
   anchor.setAttribute('aria-haspopup', 'dialog');
   anchor.setAttribute('aria-expanded', 'true');
-  options.scrollTop = options.scrollHeight;
+  options.scrollTop = startAtTop ? 0 : options.scrollHeight;
   actions.forEach(({ id, action }) =>
     menu.querySelector('#' + id).addEventListener(
       'click',
@@ -123,5 +123,6 @@ function openFabMenu(
     },
     { capture: true, signal: controller.signal },
   );
-  menu.querySelector('#' + actions[0].id).focus({ preventScroll: true });
+  const firstAction = startAtTop ? actions.at(-1) : actions[0];
+  menu.querySelector('#' + firstAction.id).focus({ preventScroll: true });
 }

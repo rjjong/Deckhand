@@ -45,7 +45,9 @@ function inspirationPageHtml(d) {
 }
 
 function wireDeckInspiration(d) {
-  document.getElementById('goDecklistBtn')?.addEventListener('click', () => selectDeckTab(d, 'list'));
+  document
+    .getElementById('goDecklistBtn')
+    ?.addEventListener('click', () => selectDeckTab(d, 'list'));
   if (deckIsConstructed(d)) {
     loadDeckMeta(d);
     return;
@@ -98,7 +100,10 @@ function inspEdhFilter(d, pool, okSet) {
   const inDeck = new Set(
     d.cards
       .map((c) => c.name)
-      .concat((d.maybeboard || []).map((c) => c.name))
+      .concat(
+        deckBoard(d, 'side').map((c) => c.name),
+        deckBoard(d, 'maybe').map((c) => c.name),
+      )
       .concat(deckLeaders(d).map((c) => c.name)),
   );
   return (pool || []).filter(
@@ -270,9 +275,7 @@ async function loadInspiration(d) {
   const seq = ++_inspSeq;
   state._inspRepaint = null;
   const current = () =>
-    seq === _inspSeq &&
-    isDeckInspirationActive(d.id) &&
-    document.getElementById('inspireResults');
+    seq === _inspSeq && isDeckInspirationActive(d.id) && document.getElementById('inspireResults');
   const key = inspLeaderKey(d);
   state._inspPartialPainted = null;
   const ready = slug ? (state._inspEdhTheme || {})[key + '/' + slug] : (state._inspEdh || {})[key];
@@ -299,7 +302,7 @@ async function loadInspiration(d) {
           Checking ${fmtLabelOf(fmt)} legality…
         </div>`;
       try {
-        ok = await filterCardsByFormat(entry.pool, fmt, 'card');
+        ok = await filterCardsByFormat(entry.pool, fmt);
       } catch (e) {
         ok = null;
       }
@@ -542,9 +545,7 @@ function renderInspireFromCache(cacheKey, d, keepScroll) {
   const box = document.getElementById('inspireResults');
   if (!box || !isDeckInspirationActive(d.id)) return;
   const pool = state.inspireCache[cacheKey] || [];
-  const inDeck = new Set(
-    d.cards.map((c) => c.name).concat((d.maybeboard || []).map((c) => c.name)),
-  );
+  const inDeck = new Set(playingDeckCards(d).map((c) => c.name));
   const remaining = pool.filter((c) => !inDeck.has(c.name));
   // EDHREC popularity IS the order — the pool arrived sorted that way;
   // the old colour re-sort buried the most-played picks mid-list.

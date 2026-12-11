@@ -94,6 +94,156 @@ async function chooseWantsAction(page, action) {
     .click();
 }
 
+test('Wants and Collection add cards to their own trade sides and keep inventory until confirmation', async ({
+  page,
+}) => {
+  await selectAllWants(page);
+  await chooseWantsAction(page, 'Add to trade');
+  const trading = page.locator('.trade-page');
+  const incoming = trading.getByRole('region', { name: 'Other person', exact: true });
+  const outgoing = trading.getByRole('region', { name: 'Me', exact: true });
+  await expect(incoming.locator('.trade-row .nm')).toHaveText([
+    'Alpha Adept',
+    'Beta Mage',
+    'Gamma Sage',
+  ]);
+  await expect(incoming.locator('.tr-qty span')).toHaveText(['×2', '×3', '×1']);
+  await expect(outgoing.locator('.trade-row')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem(LS_PREFIX + 'trade')).a[1].cn),
+  ).toBe('2');
+  expect(await page.evaluate(() => computeWants().length)).toBe(3);
+
+  await page.evaluate(() => {
+    switchPage('collection');
+    const item = { ...state.collection.items[0], img: '/icon-192.png' };
+    state.collection.items = [
+      { ...item, qty: 4, foil: true, binder: 'target' },
+      { ...item, qty: 2, binder: 'old' },
+      { ...item, qty: 3, foil: true, binder: 'old' },
+    ];
+    openBinderIn('target');
+  });
+  const tile = page.locator('.col-tile');
+  await tile.click();
+  const sheet = page.locator('#cardSheetOverlay');
+  const options = sheet.getByRole('button', { name: 'Card options', exact: true });
+  if (await options.count()) await options.click();
+  await sheet.getByRole('button', { name: 'Add to trade', exact: true }).click();
+  await expect(outgoing.locator('.tr-qty span')).toHaveText('×1');
+
+  await page.evaluate(() => {
+    switchPage('collection');
+    openBinderIn('target');
+  });
+  const box = await tile.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 40);
+  await page.mouse.down();
+  await expect(tile).toHaveClass(/csel/);
+  await page.mouse.up();
+  await page.locator('#colSelFab').click();
+  await page
+    .getByRole('dialog', { name: 'Selected cards', exact: true })
+    .getByRole('button', { name: 'Add to trade', exact: true })
+    .click();
+  await expect(outgoing.locator('.tr-qty span')).toHaveText('×4');
+  await expect(outgoing.locator('.trade-row')).toContainText('TST #9 · Foil');
+  await expect(outgoing.locator('.trade-source')).toHaveText('Target binder · NM');
+  expect(await page.evaluate(() => state.collection.items.length)).toBe(3);
+
+  await trading.getByRole('button', { name: 'Confirm trade', exact: true }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Confirm trade', exact: true })
+    .click();
+  await expect.poll(() => page.evaluate(() => loadTrade().history.length)).toBe(1);
+  expect(
+    await page.evaluate(() =>
+      state.collection.items
+        .filter((item) => item.name === 'Kept owned card')
+        .map((item) => [item.binder, !!item.foil, item.qty]),
+    ),
+  ).toEqual([
+    ['old', false, 2],
+    ['old', true, 3],
+  ]);
+  expect(
+    await page.evaluate(() => state.collection.items.find((item) => item.name === 'Beta Mage').qty),
+  ).toBe(3);
+});
+
+test('Wants plus and selected actions acquire copies for the chosen deck without adding duplicate slots', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const [card] = wantedFixtures;
+    state.decksIndex.push(
+      {
+        id: 'alternate-deck',
+        name: 'Other wanted deck',
+        format: 'modern',
+        cards: [{ ...card, proxy: true }],
+        maybeboard: [],
+      },
+      {
+        id: 'virtual-plan',
+        name: 'Virtual plan',
+        format: 'modern',
+        virtual: true,
+        cards: [{ ...card, proxy: true }],
+        maybeboard: [],
+      },
+    );
+    render();
+  });
+  await page.locator('[data-wn="Alpha Adept"] .want-have').click();
+  const destination = page.getByRole('dialog', { name: 'Choose destination' });
+  await expect(destination.locator('.binder-choice-list button').first()).toHaveAccessibleName(
+    'Add to Wanted deck',
+  );
+  await expect(destination.getByRole('button', { name: 'Add to Virtual plan' })).toHaveCount(0);
+  await destination.getByRole('button', { name: 'Add to Other wanted deck' }).click();
+  await expect(destination).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => getDeck('alternate-deck').cards[0].proxy))
+    .toBe(false);
+  expect(await page.evaluate(() => getDeck('wanted-deck').cards.map((card) => card.proxy))).toEqual(
+    [true, true],
+  );
+  expect(
+    await page.evaluate(
+      () => state.collection.items.find((item) => item.name === 'Alpha Adept').qty,
+    ),
+  ).toBe(1);
+
+  await selectAllWants(page);
+  await page.locator('#binderFab').click();
+  const actions = page.getByRole('dialog', { name: 'Selected Wants actions' });
+  await expect(actions.locator('.fab-action').first()).toHaveText('Add to Wanted deck');
+  await expect(actions.locator('.fab-action').first()).toBeFocused();
+  await actions.getByRole('button', { name: 'Add to Wanted deck', exact: true }).click();
+  expect(await page.evaluate(() => getDeck('wanted-deck').cards.map((card) => card.proxy))).toEqual(
+    [false, false],
+  );
+  expect(await page.evaluate(() => getDeck('virtual-plan').cards[0].proxy)).toBe(true);
+  expect(
+    await page.evaluate(
+      () => state.collection.items.find((item) => item.name === 'Alpha Adept').qty,
+    ),
+  ).toBe(3);
+  expect(
+    await page.evaluate(() =>
+      computePlaying()
+        .find((item) => item.name === 'Alpha Adept')
+        .decks.sort(),
+    ),
+  ).toEqual(['Other wanted deck', 'Wanted deck']);
+  await expect(page.locator('[data-wn="Beta Mage"]')).toHaveClass(/csel/);
+  expect(
+    await page.evaluate(() => state.collection.items.some((item) => item.name === 'Beta Mage')),
+  ).toBe(false);
+});
+
 test('long-press selects Wants, taps toggle more, Select all counts copies and Back or navigation clears selection', async ({
   page,
 }, info) => {

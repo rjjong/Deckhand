@@ -1,36 +1,4 @@
 // Collection information and quantity controls in card details.
-function cardPlayingDecksHtml(item) {
-  if (!item || state.screen !== 'collection' || state.colFilter.binder !== '__playing__') return '';
-  if (!state.collection.items.includes(item))
-    return '<section class="detail-sec card-playing-decks" aria-label="Location"><div class="detail-h">Location</div><p class="hint">No owned copies here.</p></section>';
-  const decks = Array.from(playingStackDecks(item).values());
-  const title = decks.length ? 'In decks' : 'Location';
-  const links = decks.length
-    ? decks
-        .map(
-          ({ deck }) =>
-            `<li><a href="#decklist" data-playing-deck="${escapeHtml(deck.id).replace(/"/g, '&quot;')}">${escapeHtml(deck.name || 'Untitled deck')}</a></li>`,
-        )
-        .join('')
-    : `<li><a href="#collection" data-playing-binder>${escapeHtml(item.binder ? brBinderName(item.binder) : 'Unsorted')}</a></li>`;
-  return `<section class="detail-sec card-playing-decks" aria-label="${title}"><div class="detail-h">${title}</div><ul>${links}</ul></section>`;
-}
-
-function wirePlayingLocationLinks(sheet) {
-  const section = sheet.querySelector('.card-playing-decks');
-  if (!section) return;
-  section.onclick = (event) => {
-    const link = event.target.closest('[data-playing-deck], [data-playing-binder]');
-    if (!link) return;
-    event.preventDefault();
-    const item = sheet._collectionItem;
-    if (!state.collection.items.includes(item)) return;
-    if (link.hasAttribute('data-playing-deck')) {
-      const source = playingStackDecks(item).get(link.dataset.playingDeck);
-      if (source) jumpToPlayingDeckCard(source.deck, source.cards[0]);
-    } else jumpToPlayingBinderCard(item);
-  };
-}
 
 function focusPlayingLocationCard(findTile) {
   // Page navigation resets scroll on the second frame. Reveal the card after
@@ -53,6 +21,7 @@ function jumpToPlayingDeckCard(deck, card) {
   if (!slot) return;
   state.dlSearchQ = '';
   state.dlSearchOpen = false;
+  state.dlFilter = { ci: [] };
   state.dlFilterOn = false;
   state._dlSel = null;
   openDeck(deck.id);
@@ -62,7 +31,7 @@ function jumpToPlayingDeckCard(deck, card) {
     const direct = tiles.find((tile) => Number(tile.dataset.idx) === slot.index);
     if (direct) return direct;
     // Identical main deck and sideboard copies may share a single rendered tile.
-    const pool = slot.loc === 'maybe' ? deck.maybeboard : deck.cards;
+    const pool = deckBoard(deck, slot.loc);
     return tiles.find((tile) => {
       const displayed = pool[Number(tile.dataset.idx)];
       return displayed?.name === card.name && !displayed.proxy;
@@ -78,80 +47,148 @@ function jumpToPlayingDeckCard(deck, card) {
 }
 
 function jumpToPlayingBinderCard(item) {
-  dismissAllOverlays();
   clearCollectionFilters(false);
-  if (item.binder) openBinderIn(item.binder);
-  else switchPage('collection');
+  switchPage('collection');
   const index = state.collection.items.indexOf(item);
-  if (!item.binder && !collectionGridLocation(index)) openBinderIn('__all__');
+  if (item.binder) openBinderIn(binderName(item.binder) ? item.binder : '__all__');
+  else if (!collectionGridLocation(index)) openBinderIn('__all__');
+  const binder = state.colFilter.binder;
   focusPlayingLocationCard(() =>
-    state.screen === 'collection' ? revealCollectionGridCard(index) : null,
+    state.screen === 'collection' && state.colFilter.binder === binder
+      ? revealCollectionGridCard(index)
+      : null,
   );
+}
+
+function collectionCopyLabel(quantity) {
+  return `${quantity} ${quantity === 1 ? 'copy' : 'copies'}`;
+}
+
+function collectionPrintingLabel(printing) {
+  const name =
+    printing.setName ||
+    state.allSetsRaw?.find((set) => set.code === printing.set)?.name ||
+    printing.set.toUpperCase() ||
+    'Unknown set';
+  return [name, printing.number && '#' + printing.number, printing.foil && 'Foil']
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function openCollectionCardLocations(sheet, card, trigger) {
+  if (reusableDialog('cardCollectionLocations')) return;
+  const printings = collectionCardLocations(card);
+  const copies = [...printings.values()].reduce((total, printing) => total + printing.quantity, 0);
+  const links = [];
+  const sections = [...printings.entries()]
+    .sort(([, a], [, b]) =>
+      collectionPrintingLabel(a).localeCompare(collectionPrintingLabel(b), undefined, {
+        numeric: true,
+      }),
+    )
+    .map(([printKey, printing]) => {
+      const rows = [...printing.locations.entries()].map(([key, { item, deck, quantity }]) => {
+        const binder = item.binder && binderName(item.binder);
+        const name = deck
+          ? deck.name || 'Untitled deck'
+          : binder || (item.binder ? 'All cards' : 'Unsorted');
+        const kind = deck ? 'Deck' : binder ? 'Binder' : 'Collection';
+        const icon = deck ? ICONS.decks : kind === 'Binder' ? ICONS.binder : ICONS.collection;
+        const index = links.push({ printKey, key }) - 1;
+        return `<li><a href="${deck ? '#decklist' : '#collection'}" data-collection-location="${index}">
+          <span class="ib" aria-hidden="true">${icon}</span>
+          <span class="collection-location-name">${escapeHtml(name)}<small>${kind}</small></span>
+          <span class="collection-location-count">${collectionCopyLabel(quantity)}</span>
+        </a></li>`;
+      });
+      return `<section class="collection-printing-locations">
+        <h3>${escapeHtml(collectionPrintingLabel(printing))}<span>${collectionCopyLabel(printing.quantity)}</span></h3>
+        <ul>${rows.join('')}</ul>
+      </section>`;
+    });
+  const popup = document.createElement('div');
+  popup.id = 'cardCollectionLocations';
+  popup.className = 'deckpick-scrim card-transfer-backdrop';
+  popup.innerHTML = /* HTML */ `<section
+    class="deckpick app-dialog transfer-dialog card-transfer-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Collection locations"
+  >
+    ${transferHeaderHtml('In collection', card.name + ' · ' + collectionCopyLabel(copies), '', 'card-transfer-close', 'Close collection locations')}
+    <div class="card-transfer-body">
+      ${sections.join('') || '<p class="hint">No copies in your collection.</p>'}
+    </div>
+  </section>`;
+  sheet.inert = true;
+  brSheetOpen(popup, 'cardCollectionLocations', () => {
+    sheet.inert = false;
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  });
+  wireCardTransferDialog(popup);
+  popup.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-collection-location]');
+    if (!link) return;
+    event.preventDefault();
+    const { printKey, key } = links[Number(link.dataset.collectionLocation)];
+    const location = collectionCardLocations(card).get(printKey)?.locations.get(key);
+    if (!location) {
+      closeTopOverlay();
+      toast('This copy moved. Open collection locations again to see where it is.');
+      return;
+    }
+    if (location.deck) jumpToPlayingDeckCard(location.deck, location.slot);
+    else jumpToPlayingBinderCard(location.item);
+  });
+}
+
+function wireCollectionCardLocations(sheet, card) {
+  const trigger = sheet.querySelector('[data-collection-locations]');
+  if (trigger) trigger.onclick = () => openCollectionCardLocations(sheet, card, trigger);
+  refreshCardCollectionQuantities();
 }
 
 function refreshCardCollectionQuantities() {
   const sheet = document.getElementById('cardSheetOverlay');
-  const move = sheet?.querySelector('#ciMove');
+  if (!sheet?._cardPanelContext) return;
+  const move = sheet.querySelector('#ciMove');
   if (move)
     move.disabled =
       !state.collection.items.includes(sheet._collectionItem) ||
       !(Number(sheet._collectionItem?.qty ?? 1) > 0);
-  const decks = sheet?.querySelector('.card-playing-decks');
-  if (decks) {
-    decks.outerHTML = cardPlayingDecksHtml(sheet._collectionItem);
-    wirePlayingLocationLinks(sheet);
-  }
-  const proxy = sheet?.querySelector('#csProxy');
+  const proxy = sheet.querySelector('#csProxy');
   if (proxy && sheet._playingDeckCopy) proxy.checked = !!sheet._playingDeckCopy.proxy;
-  refreshDeckCollectionBreakdown(sheet);
-  const counts = new Map();
-  for (const item of collectionTrackedItems())
-    counts.set(item.name, (counts.get(item.name) || 0) + Math.max(0, Number(item.qty ?? 1) || 0));
-  document.querySelectorAll('.card-collection-quantity').forEach((widget) => {
-    const count = counts.get(widget.dataset.cardName) || 0;
-    widget.querySelector('[data-collection-count]').textContent = String(count);
-    widget.querySelector('[data-collection-decrease]').disabled = count === 0;
-  });
+  const value = sheet.querySelector('[data-collection-count]');
+  if (!value) return;
+  const { card } = sheet._cardPanelContext;
+  const count = ownedCardStacks(card).reduce((total, item) => total + Number(item.qty ?? 1), 0);
+  value.textContent = String(count);
+  const decrease = sheet.querySelector('[data-collection-decrease]');
+  if (decrease) decrease.disabled = count === 0;
 }
 
-function deckCollectionBreakdownHtml(card, { compact = false, proxy = '' } = {}) {
-  if (isCollectionBasicLand(card)) return proxy ? `<div class="card-deck-collection-heading">${proxy}</div>` : '';
-  return `<section class="card-quantity card-deck-collection" aria-label="Collection breakdown">
-    <div class="card-deck-collection-heading">
-      <span>In collection <strong data-collection-count aria-live="polite">0</strong></span>
-      ${proxy}
-    </div>
-    <dl>
-      ${compact ? '' : '<div><dt>In this deck</dt><dd data-owned-location="currentDeck">0</dd></div>'}
-      <div><dt>In other decks</dt><dd data-owned-location="otherDecks">0</dd></div>
-      ${compact ? '' : '<div><dt>Unfiled</dt><dd data-owned-location="unfiled">0</dd></div>'}
-      <div><dt>In binders</dt><dd data-owned-location="binders">0</dd></div>
-    </dl>
+function cardCollectionLinkHtml() {
+  return `<button type="button" class="card-collection-link" data-collection-locations aria-haspopup="dialog">
+    <span>In collection</span><strong data-collection-count aria-live="polite">0</strong>
+  </button>`;
+}
+
+function deckCollectionSummaryHtml(card, proxy) {
+  if (isCollectionBasicLand(card))
+    return proxy ? `<div class="card-deck-collection-heading">${proxy}</div>` : '';
+  return `<section class="card-quantity card-deck-collection" aria-label="Collection">
+    <div class="card-deck-collection-heading">${cardCollectionLinkHtml()}${proxy}</div>
   </section>`;
 }
 
-function refreshDeckCollectionBreakdown(sheet) {
-  const breakdown = sheet?.querySelector('.card-deck-collection');
-  if (!breakdown) return;
-  const { card, deck } = sheet._cardPanelContext;
-  const counts = playingCardBreakdown(card, deck);
-  breakdown.querySelector('[data-collection-count]').textContent = String(counts.total);
-  for (const value of breakdown.querySelectorAll('[data-owned-location]'))
-    value.textContent = String(counts[value.dataset.ownedLocation]);
-}
-
-function cardCollectionQuantityHtml(card, { compact = false } = {}) {
+function cardCollectionQuantityHtml(card) {
   if (isCollectionBasicLand(card)) return '';
-  const count = '<strong data-collection-count aria-live="polite">0</strong>';
-  const plus = `<button type="button" data-collection-increase aria-label="Add one to collection" title="Add one to collection">${ICONS.plus}</button>`;
-  const minus = `<button type="button" data-collection-decrease aria-label="Remove one from collection" title="Remove one from collection" disabled>${ICONS.minus}</button>`;
-  if (compact)
-    return `<div class="deck-card-count card-collection-quantity" role="group" aria-label="In collection" data-card-name="${escapeHtml(card.name)}">
-      ${minus}${count}${plus}
-    </div>`;
-  return `<div class="card-quantity card-collection-quantity" data-card-name="${escapeHtml(card.name)}">
-    <span>In collection ${count}</span>
-    <div>${plus}${minus}</div>
+  return `<div class="card-quantity card-collection-quantity">
+    ${cardCollectionLinkHtml()}
+    <div>
+      <button type="button" data-collection-decrease aria-label="Remove one from collection" title="Remove one from collection" disabled>${ICONS.minus}</button>
+      <button type="button" data-collection-increase aria-label="Add one to collection" title="Add one to collection">${ICONS.plus}</button>
+    </div>
   </div>`;
 }
 
@@ -159,14 +196,14 @@ function wireCardCollectionQuantity(root, card, { item = null, onChange } = {}) 
   const control = root.querySelector('.card-collection-quantity');
   if (!control) return;
   let preferred = item;
-  const sameName = (candidate) => candidate.name === card.name;
+  const nameKey = playingNameKey(card.name);
+  const sameName = (candidate) => playingNameKey(candidate.name) === nameKey;
   const quantity = (candidate) => Math.max(0, Number(candidate.qty ?? 1) || 0);
   const matchesPrinting = (candidate) =>
     sameName(candidate) &&
     candidate.set === card.set &&
     String(candidate.cn || '') === String(card.collector_number || '') &&
     !!candidate.foil === !!card._foilPick;
-  const refresh = refreshCardCollectionQuantities;
   const save = (delta) => {
     saveCollection();
     state._colDirty = true;
@@ -203,7 +240,7 @@ function wireCardCollectionQuantity(root, card, { item = null, onChange } = {}) 
       ? preferred
       : candidates.find(matchesPrinting) || candidates[0];
     if (!target) {
-      refresh();
+      refreshCardCollectionQuantities();
       return;
     }
     if (!preferred && matchesPrinting(target)) preferred = target;
@@ -211,5 +248,4 @@ function wireCardCollectionQuantity(root, card, { item = null, onChange } = {}) 
     if (target.qty === 0) state.collection.items.splice(state.collection.items.indexOf(target), 1);
     save(-1);
   };
-  refresh();
 }

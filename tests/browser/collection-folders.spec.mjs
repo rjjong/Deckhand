@@ -170,15 +170,17 @@ test('Unsorted shows spare copies and removing them leaves Playing copies intact
   ).toBe(false);
 });
 
-test('Collection header actions follow the folder and Trade is available from Menu', async ({
+test('Trade stays in the Collection title bar alongside folder actions and is available from Menu', async ({
   page,
 }, info) => {
   await expect(page.locator('.app-header #tradeBtn')).toBeVisible();
   await page.locator('[data-binderopen="__all__"]').click();
-  await expect(page.locator('#tradeBtn, #binderSettingsBtn')).toHaveCount(0);
+  await expect(page.locator('#tradeBtn')).toBeVisible();
+  await expect(page.locator('#binderSettingsBtn')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Collection stats', exact: true })).toBeVisible();
   await page.evaluate(() => openBinderIn('blue'));
-  await expect(page.locator('#tradeBtn, #collectionStatsBtn')).toHaveCount(0);
+  await expect(page.locator('#tradeBtn')).toBeVisible();
+  await expect(page.locator('#collectionStatsBtn')).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit binder settings', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Binder settings', exact: true })).toBeVisible();
   await page.locator('#brBack').click();
@@ -192,7 +194,16 @@ test('Collection header actions follow the folder and Trade is available from Me
     document.getElementById('fabMenu')?.remove();
     openBinderIn('__wants__');
   });
-  await expect(page.locator('#tradeBtn, #collectionStatsBtn, #binderSettingsBtn')).toHaveCount(0);
+  await expect(page.locator('#tradeBtn')).toBeVisible();
+  await expect(page.locator('#collectionStatsBtn, #binderSettingsBtn')).toHaveCount(0);
+  await page.locator('#tradeBtn').click();
+  if (info.project.name === 'desktop') {
+    await expect(page.locator('#desktopTradePanel')).toBeVisible();
+    await page.locator('#desktopTradeBack').click();
+  } else {
+    await expect(page.locator('#brandTitle')).toHaveText('TRADE');
+    await page.goBack();
+  }
   await page.locator('#homeBtn').click();
   await page.locator('#tradeRow').click();
   if (info.project.name === 'desktop')

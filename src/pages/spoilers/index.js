@@ -68,12 +68,16 @@ function openAppointSearch(d, onPick, options = {}) {
     try {
       const r = await searchAndVerifyLegal(clause, 'name', 40, {
         format: options.companion ? 'any' : leaderSearchFmt(fmt),
+        includeBanned: d.houseRules?.allowBannedDeckCards === true,
+        includeIllegal: d.houseRules?.allowIllegalDeckCards === true,
       });
       results = r.results || [];
     } catch (e) {}
     if (mySeq !== seq) return; // superseded by a newer keystroke
     results = results.filter((c) =>
-      options.companion ? companionEligible(c) : leaderFitsFormat(c, fmt) && !isBanned(c, d),
+      options.companion
+        ? companionEligible(c)
+        : leaderFitsFormat(c, fmt) && !deckBlockReason(c, d, { commander: true }),
     );
     if (!box()) return;
     if (!results.length) {

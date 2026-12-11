@@ -583,7 +583,7 @@ test('deck search, display modes, sorting and selection retain card indexes and 
   await expect(page.locator('#deckCardCountValue')).toHaveText('29 / 60');
   await expect(page.locator('#deckTitleSubtitle')).toHaveText('Modern · 29 cards');
   await expect(page.locator('#deckCountHint')).toHaveText('2 in sideboard');
-  expect(await page.evaluate(() => workspaceDeck.maybeboard.at(-1).name)).toBe('Archive 12');
+  expect(await page.evaluate(() => workspaceDeck.sideboard.at(-1).name)).toBe('Archive 12');
 
   await tile('main', 0).click({ delay: 550 });
   await tile('main', 1).click();
@@ -1751,6 +1751,7 @@ test('Versions uses a themed scrollable dialog and restores saved decks as copie
   await expect(dialog.locator('.dv-row')).toHaveCount(12);
   await expect(dialog.locator('.dv-row').first()).toContainText('12 cards');
   await expect(dialog.locator('.dv-row').last()).toContainText('1 card');
+  await expect(page.locator('#dvSheet')).toHaveCSS('opacity', '1');
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => {state.theme = theme; applyTheme();}, theme);
     const samples = await auditContrast(page, '#dvSheet .card-transfer-dialog');
@@ -1816,18 +1817,20 @@ for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]
   test(`${label} has no Cards toolbar shortcut and remains accessible as a deck category`, async ({page}) => {
     await page.evaluate((format) => {
       workspaceDeck.format=format;
+      if (format === 'commander') workspaceDeck.maybeboard = workspaceDeck.sideboard.splice(0);
       state.collapsed.Maybeboard=true;
       state.collapsed.Sideboard=true;
       render();
     },format);
     await expect(page.locator('#deckMaybeboardBtn')).toHaveCount(0);
-    const heading=page.locator('#deckMaybeboardHeading');
+    const heading=page.locator(`#deck${label}Heading`);
     await heading.scrollIntoViewIfNeeded();
     await expect(heading).toHaveClass(/collapsed/);
     await heading.click();
     await expect(heading).not.toHaveClass(/collapsed/);
-    await expect(page.locator('#deckMaybeboardGroup')).toContainText(label);
-    await page.locator('#deckMaybeboardGroup [data-loc="maybe"]').click();
+    const group=page.locator(`#deck${label}Group`);
+    await expect(group).toContainText(label);
+    await group.locator(`[data-loc="${format === 'commander' ? 'maybe' : 'side'}"]`).click();
     await expect(page.locator('#cardSheetOverlay')).toBeVisible();
     await expect(page.locator('#cardSheetOverlay')).toContainText('Sideboard adept');
   });
@@ -1862,10 +1865,10 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   const breakdown = tools.locator('.deck-cards-breakdown');
   if (info.project.name === 'desktop') {
     await expect(breakdown).toBeVisible();
-    await expect(breakdown.locator('dt')).toHaveText(['Main deck', 'Sideboard', 'Proxies']);
+    await expect(breakdown.locator('dt')).toHaveText(['Main deck', 'Sideboard', 'Maybeboard', 'Proxies']);
     await expect(breakdown.locator('dd').nth(1)).toHaveText('1');
     await page.evaluate(() => {
-      workspaceDeck.maybeboard.push({ ...workspaceDeck.maybeboard[0] });
+      workspaceDeck.sideboard.push({ ...workspaceDeck.sideboard[0] });
       refreshDecklistBox(workspaceDeck);
     });
     await expect(breakdown.locator('dd').nth(1)).toHaveText('2');

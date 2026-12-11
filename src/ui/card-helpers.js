@@ -91,7 +91,7 @@ function toast(msg) {
 
 function getDeck(id) {
   const d = state.decksIndex.find((d) => d.id === id) || null;
-  if (d && !d.maybeboard) d.maybeboard = [];
+  if (d) normalizeDeckBoards(d);
   return d;
 }
 
@@ -120,10 +120,16 @@ function histLabel(e) {
       return { ico: '+', html: `${A} ${nm}` };
     case 'addMaybe':
       return { ico: '☆', html: `${A} ${nm} to Maybeboard` };
+    case 'addSide':
+      return { ico: ICONS.sideboard, html: `${A} ${nm} to Sideboard` };
     case 'remove':
       return { ico: '−', html: `${R} ${nm}` };
     case 'removeMaybe':
       return { ico: '−', html: `${R} ${nm} from Maybeboard` };
+    case 'removeSide':
+      return { ico: '−', html: `${R} ${nm} from Sideboard` };
+    case 'moveBoard':
+      return { ico: '⇢', html: `${nm} ${M} ${deckBoardName(e.to)}` };
     case 'toMaybe':
       return { ico: '⇢', html: `${nm} ${M} Maybeboard` };
     case 'toMain':
@@ -158,8 +164,11 @@ function canUndo(e) {
     [
       'add',
       'addMaybe',
+      'addSide',
       'remove',
       'removeMaybe',
+      'removeSide',
+      'moveBoard',
       'toMaybe',
       'toMain',
       'admiral',
@@ -182,6 +191,9 @@ function histActionFor(e) {
       return { label: trS('To main deck'), act: 'moveMain' };
     case 'toMain':
       return { label: trS('To maybeboard'), act: 'moveMaybe' };
+    case 'addSide':
+    case 'removeSide':
+    case 'moveBoard':
     case 'admiral':
     case 'admiralOff':
       return canUndo(e) ? { label: trS('Undo'), act: 'undo' } : null;
@@ -293,6 +305,46 @@ function undoDeckChange(d, entryId) {
   let ok = false,
     msg = '';
   switch (e.type) {
+    case 'addSide': {
+      const side = deckBoard(d, 'side');
+      const index = side.findIndex((card) => card.name === e.name);
+      if (index < 0) msg = `${e.name} is no longer in the Sideboard.`;
+      else {
+        if (deckCompanion(d) === side[index]) delete d.companion;
+        side.splice(index, 1);
+        ok = true;
+        msg = `${e.name} removed from Sideboard (undo).`;
+      }
+      break;
+    }
+    case 'removeSide': {
+      if (!e.card) msg = 'Nothing stored to restore.';
+      else {
+        msg = deckBoardEntryError(d, e.card, 'side');
+        if (!msg) {
+          deckBoard(d, 'side').push(e.card);
+          ok = true;
+          msg = `${e.name} restored to Sideboard (undo).`;
+        }
+      }
+      break;
+    }
+    case 'moveBoard': {
+      const board = deckBoard(d, e.to);
+      const index = board?.findIndex((card) => card.name === e.name) ?? -1;
+      if (index < 0) msg = `${e.name} is no longer in ${deckBoardName(e.to)}.`;
+      else {
+        msg = deckBoardEntryError(d, board[index], e.from, e.to);
+        if (
+          !msg &&
+          moveDeckCardBetweenBoards(d, board[index], e.to, index, e.from, { log: false })
+        ) {
+          ok = true;
+          msg = `${e.name} back to ${deckBoardName(e.from)} (undo).`;
+        }
+      }
+      break;
+    }
     case 'add': {
       const i = inMain();
       if (i >= 0) {
@@ -407,8 +459,11 @@ function undoDeckChange(d, entryId) {
     const mirror = {
       add: () => ({ type: 'remove', name: e.name, card: e.card }),
       addMaybe: () => ({ type: 'removeMaybe', name: e.name, card: e.card }),
+      addSide: () => ({ type: 'removeSide', name: e.name, card: e.card }),
       remove: () => ({ type: 'add', name: e.name, card: e.card }),
       removeMaybe: () => ({ type: 'addMaybe', name: e.name, card: e.card }),
+      removeSide: () => ({ type: 'addSide', name: e.name, card: e.card }),
+      moveBoard: () => ({ type: 'moveBoard', name: e.name, card: e.card, from: e.to, to: e.from }),
       toMaybe: () => ({ type: 'toMain', name: e.name, card: e.card }),
       toMain: () => ({ type: 'toMaybe', name: e.name, card: e.card }),
       admiral: () =>
@@ -501,6 +556,5 @@ function openHistoryOverlay(d) {
 }
 
 function ensureMaybeboard(d) {
-  if (!d.maybeboard) d.maybeboard = [];
-  return d.maybeboard;
+  return deckBoard(d, 'maybe');
 }

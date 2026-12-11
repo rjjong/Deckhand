@@ -49,7 +49,7 @@ async function renamePartner(page, name) {
   await expect(page.locator('#tradePartnerName')).toHaveText(name);
 }
 
-test('Clear sits beside Confirm, History replaces it in the header, and the You label edits the partner name', async ({
+test('Clear sits beside Confirm, History is in the header, and the other person label edits the partner name', async ({
   page,
 }, info) => {
   const toolbar = page.locator('.trade-toolbar');
@@ -58,9 +58,9 @@ test('Clear sits beside Confirm, History replaces it in the header, and the You 
   await expect(
     page.locator('.app-header #tradeHistory, #desktopTradePanel #tradeHistory'),
   ).toBeVisible();
-  await expect(page.locator('#tradePartnerName')).toHaveText('You');
+  await expect(page.locator('#tradePartnerName')).toHaveText('Other person');
   await renamePartner(page, 'Riley');
-  await expect(page.locator('.trade-verdict')).toHaveText('Riley adds €2.00');
+  await expect(page.locator('.trade-verdict')).toHaveText('I add €2.00');
   await page.reload();
   await page.evaluate(() => switchPage('trade'));
   await expect(page.locator('#tradePartnerName')).toHaveText('Riley');

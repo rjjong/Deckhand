@@ -162,10 +162,16 @@ test('leaving the Judge cancels its streamed request', async ({ page }) => {
     window.sendJudgeChunk('event: progress\ndata: {"reasoning":"A partial explanation"}\n\n'),
   );
   await expect(page.locator('.cja-stream')).toBeVisible();
-  await page
-    .locator('#crOverlay .app-navigation')
-    .getByRole('button', { name: 'Decks', exact: true })
-    .click();
+  const back = page.locator('#crBack');
+  if (await back.isVisible()) {
+    await back.click();
+    await expect(page.locator('.cja-stream')).toHaveCount(0);
+    await back.click();
+  } else
+    await page
+      .locator('#crOverlay .app-navigation')
+      .getByRole('button', { name: 'Decks', exact: true })
+      .click();
   await expect(page.locator('#crOverlay')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.judgeTransport.aborted)).toBe(true);
   await page.evaluate(() => openCROverlay('judge'));

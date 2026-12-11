@@ -101,7 +101,9 @@ test('deck shares are short, carry only their snapshot and use the account usern
   const deck = {
     n: 'Large deck',
     c: ['Sol Ring', 'Island'],
-    m: [],
+    m: ['Brainstorm'],
+    s: ['Negate'],
+    houseRules: { allowIllegalDeckCards: true, allowBannedDeckCards: false, extra: true },
     ds: 'A detailed deck description. '.repeat(220),
     by: 'Old name',
     email: 'private@example.test',
@@ -116,10 +118,14 @@ test('deck shares are short, carry only their snapshot and use the account usern
   assert.equal((await publish(deck)).body.url, anonymous.body.url);
   const saved = (await read(anonymous.body.url)).body.payload;
   assert.deepEqual(saved.c, deck.c);
+  assert.deepEqual(saved.m, deck.m);
+  assert.deepEqual(saved.s, deck.s);
+  assert.deepEqual(saved.houseRules, { allowIllegalDeckCards: true });
   assert.equal(saved.ds, deck.ds);
   assert.equal(saved.by, '');
   assert.equal(Object.hasOwn(saved, 'email'), false);
   assert.equal((await publish({ ...deck, c: [56] })).status, 400);
+  assert.equal((await publish({ ...deck, s: [56] })).status, 400);
   assert.equal((await f.call({ op: 'username', username: 'No session' })).status, 401);
 
   const session = await f.register('share@example.test', '  Éowyn  ');
@@ -132,10 +138,16 @@ test('deck shares are short, carry only their snapshot and use the account usern
   assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
 });
 
-test('authenticated sync accepts both values of the collection-price preference without blocking decks or collection', async (t) => {
+test('authenticated sync stores collection-price and Life Tracker preferences alongside decks and collection', async (t) => {
   const f = await fixture(t);
   const session = await f.register('boolean-settings@example.test');
-  const deck = { id: 'boolean-settings-deck', name: 'Pending deck', cards: [], maybeboard: [] };
+  const deck = {
+    id: 'boolean-settings-deck',
+    name: 'Pending deck',
+    cards: [],
+    maybeboard: [],
+    houseRules: { allowIllegalDeckCards: true },
+  };
   const item = { name: 'Pending collection card', qty: 3, set: 'tst', cn: '1', cond: 'NM' };
   const itemKey = syncRecords.syncItemKey(item);
   const changes = {
@@ -143,11 +155,13 @@ test('authenticated sync accepts both values of the collection-price preference 
     [itemKey]: { t: 1, v: JSON.stringify(item) },
     'setting:hideCollectionFolderPrices': { t: 1, v: 'false' },
     'setting:startupPage': { t: 1, v: '"scan-collection"' },
+    'setting:lifeTableDefaults': { t: 1, v: '{"rotate":false,"poison":true}' },
   };
   const first = await f.call({ op: 'sync', since: 0, changes }, session, '/api/sync');
   assert.equal(first.status, 200);
   assert.equal(first.body.changes['setting:hideCollectionFolderPrices'].v, 'false');
   assert.equal(JSON.parse(first.body.changes['deck:' + deck.id].v).name, 'Pending deck');
+  assert.deepEqual(JSON.parse(first.body.changes['deck:' + deck.id].v).houseRules, deck.houseRules);
   assert.equal(JSON.parse(first.body.changes[itemKey].v).qty, 3);
   const second = await f.call(
     {
@@ -162,6 +176,10 @@ test('authenticated sync accepts both values of the collection-price preference 
   const anotherDevice = await f.login('boolean-settings@example.test');
   const saved = await f.call({ op: 'sync', since: 0 }, anotherDevice, '/api/sync');
   assert.equal(saved.body.changes['setting:hideCollectionFolderPrices'].v, 'true');
+  assert.deepEqual(JSON.parse(saved.body.changes['setting:lifeTableDefaults'].v), {
+    rotate: false,
+    poison: true,
+  });
   assert.equal(JSON.parse(saved.body.changes['deck:' + deck.id].v).name, 'Pending deck');
   assert.equal(JSON.parse(saved.body.changes[itemKey].v).qty, 3);
   assert.equal(

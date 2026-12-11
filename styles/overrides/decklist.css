@@ -60,7 +60,10 @@ html .app > main.deck-workspace.page-frame > .page-content {
   overflow-x: hidden;
 }
 
-html .app > main.deck-workspace.page-frame > .page-content:has(#builderBody[aria-labelledby='deckTab-list']) {
+html
+  .app
+  > main.deck-workspace.page-frame
+  > .page-content:has(#builderBody[aria-labelledby='deckTab-list']) {
   padding-top: 0;
 }
 
@@ -663,6 +666,12 @@ html .deck-workspace .cat-head .t {
   -webkit-touch-callout: none;
 }
 
+.deck-board-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 html .deck-workspace .deck-command-header {
   cursor: default;
 }
@@ -1011,7 +1020,10 @@ html #deckLogBody > .panel-card {
 }
 
 #deckDescriptionOverlay .transfer-body label {
-  font: 600 13px/1.4 'Inter', system-ui, sans-serif;
+  font:
+    600 13px/1.4 'Inter',
+    system-ui,
+    sans-serif;
 }
 
 html #deckDescriptionOverlay .bulk-textarea {
@@ -1085,13 +1097,13 @@ html .deck-inspiration :is(.ghost-btn, .cselect-btn) {
     sans-serif;
 }
 
-html .deck-inspiration .cselect-btn .cs-label {
+html :is(.deck-inspiration, .inspiration-filter-list) .cselect-btn .cs-label {
   font: inherit;
   color: inherit;
   -webkit-text-fill-color: currentColor;
 }
 
-html .deck-inspiration .cselect-btn .cs-car {
+html :is(.deck-inspiration, .inspiration-filter-list) .cselect-btn .cs-car {
   flex: none;
   width: 24px;
   height: 24px;

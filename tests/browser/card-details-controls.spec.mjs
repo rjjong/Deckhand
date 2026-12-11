@@ -139,6 +139,42 @@ test('Collection search sorts both directions with the Search-style control and 
   await page.screenshot({ path: `var/previews/collection-sort-${info.project.name}.png` });
 });
 
+test('opening a card upgrades its saved Collection thumbnail in place', async ({ page }) => {
+  const small = 'https://cards.scryfall.io/small/front/a/b/fixture.jpg';
+  const normal = 'https://cards.scryfall.io/normal/front/a/b/fixture.jpg';
+  const card = { ...cards[0], image_uris: { small, normal } };
+  await page.route('https://cards.scryfall.io/**/fixture.jpg', (route) =>
+    route.fulfill({ path: 'icon-192.png', contentType: 'image/png' }),
+  );
+  let answer;
+  await page.route('**/api/scryfall/cards/tst/1', (route) => {
+    answer = () => route.fulfill({ json: card });
+  });
+  await page.evaluate(({ card, small }) => {
+    localStorage.setItem(LS_PREFIX + 'colRepriceAt:printing-finish-v2', String(Date.now()));
+    state.collection.items = [{ ...slimForCollection(card), img: small, qty: 1, cond: 'NM' }];
+    saveCollection();
+    switchPage('collection');
+    window.thumbnailTestTile = document.querySelector('.collection-page [data-ci="0"]');
+  }, { card, small });
+  const tile = page.locator('.collection-page [data-ci="0"]');
+  await expect(tile.locator('img')).toHaveAttribute('src', small);
+  await tile.click();
+  await expect(page.locator('#ciImg')).toHaveAttribute('src', small);
+  await expect.poll(() => typeof answer).toBe('function');
+  await answer();
+  await expect(page.locator('#ciImg')).toHaveAttribute('src', normal);
+  await expect(tile.locator('img')).toHaveAttribute('src', normal);
+  expect(await page.evaluate(() => window.thumbnailTestTile.isConnected)).toBe(true);
+  expect(await page.evaluate(() => loadCollection().items[0].img)).toBe(normal);
+  await page.goBack();
+  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  await page.locator('.app-navigation').getByRole('button', { name: 'Collection', exact: true }).click();
+  await expect(tile.locator('img')).toHaveAttribute('src', normal);
+});
+
 test('collection quantities reach zero without closing details, restore the printing and keep card navigation valid', async ({
   page,
 }) => {
@@ -166,9 +202,11 @@ test('collection quantities reach zero without closing details, restore the prin
   const minus = sheet.getByRole('button', { name: 'Remove one from collection', exact: true });
   const plus = sheet.getByRole('button', { name: 'Add one to collection', exact: true });
   for (const button of [plus, minus]) {
-    const bounds = await button.boundingBox();
-    const icon = await button.locator('svg').boundingBox();
-    expect(icon.y + icon.height / 2).toBeCloseTo(bounds.y + bounds.height / 2, 0);
+    await expect.poll(() => button.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const icon = element.querySelector('svg').getBoundingClientRect();
+      return icon.y + icon.height / 2 - (bounds.y + bounds.height / 2);
+    })).toBeCloseTo(0, 0);
   }
   await expect(amount).toHaveText('3');
   await expect(sheet.locator('#ciAddOne, #ciRemOne, [data-cmbbtn]')).toHaveCount(0);
@@ -179,6 +217,11 @@ test('collection quantities reach zero without closing details, restore the prin
   await expect(sheet).toBeVisible();
   await expect(minus).toBeDisabled();
   await expect(sheet.locator('#ciMove')).toBeDisabled();
+  await sheet.getByRole('button', { name: 'In collection 0' }).click();
+  const locations = page.getByRole('dialog', { name: 'Collection locations' });
+  await expect(locations).toContainText('No copies in your collection.');
+  await locations.getByRole('button', { name: 'Close collection locations' }).click();
+  await expect(locations).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.items.map((item) => item.name))).toEqual([
     cards[1].name,
   ]);
@@ -198,19 +241,89 @@ test('collection quantities reach zero without closing details, restore the prin
   expect(errors).toEqual([]);
 });
 
-test('discovery actions are grouped and the themed tag popup saves and removes tags outside a deck', async ({
+test('In collection lists alternate printings and navigates to the owned binder or deck copy', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const card = controlCards[0];
+    const foil = {
+      ...card,
+      set: 'old',
+      set_name: 'Older set',
+      collector_number: '7',
+      _foilPick: true,
+    };
+    const item = slimForCollection(card);
+    state.collection.binders = [{ id: 'locations-binder', name: 'Printings binder' }];
+    state.collection.items = [
+      { ...item, qty: 2, binder: 'locations-binder' },
+      { ...item, qty: 1, binder: 'locations-binder', cond: 'EX' },
+      { ...slimForCollection(foil), qty: 2, foil: true },
+    ];
+    state.decksIndex = [
+      { id: 'locations-main', name: 'Main list', format: 'modern', cards: [{ ...card, proxy: false }] },
+      {
+        id: 'locations-side',
+        name: 'Foil sideboard',
+        format: 'modern',
+        cards: [],
+        sideboard: [{ ...foil, proxy: false }],
+      },
+      { id: 'locations-proxy', name: 'Proxy list', format: 'modern', cards: [{ ...card, proxy: true }] },
+    ];
+    state.collapsed.Sideboard = true;
+    openCardInfo(card);
+  });
+  const sheet = page.locator('#cardSheetOverlay');
+  const count = sheet.getByRole('button', { name: 'In collection 5' });
+  await expect(count.locator('span')).toHaveCSS('text-decoration-line', 'underline');
+  await count.click();
+  const popup = page.getByRole('dialog', { name: 'Collection locations' });
+  await expect(popup.locator('.transfer-heading p')).toHaveText('Alpha Adept · 5 copies');
+  const foil = popup.locator('.collection-printing-locations').filter({ hasText: 'Older set' });
+  const normal = popup.locator('.collection-printing-locations').filter({ hasText: 'Test set' });
+  await expect(foil.locator('h3')).toHaveText(/Older set · #7 · Foil\s*2 copies/);
+  await expect(foil.getByRole('link', { name: /Foil sideboard/ })).toContainText('1 copy');
+  await expect(foil.getByRole('link', { name: /Unsorted/ })).toContainText('1 copy');
+  await expect(normal.locator('h3')).toHaveText(/Test set · #1\s*3 copies/);
+  await expect(normal.getByRole('link', { name: /Main list/ })).toContainText('1 copy');
+  await expect(normal.getByRole('link', { name: /Printings binder/ })).toContainText('2 copies');
+  await expect(popup).not.toContainText('Proxy list');
+  await page.keyboard.press('Escape');
+  await expect(popup).toHaveCount(0);
+  await expect(count).toBeFocused();
+  await count.click();
+  await normal.getByRole('link', { name: /Printings binder/ }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('#brandTitle')).toHaveText('Printings binder');
+  const tile = page.locator('.col-tile[data-playing-location-target]');
+  await expect(tile).toBeInViewport();
+  await tile.locator('img').click();
+  await count.click();
+  await foil.getByRole('link', { name: /Foil sideboard/ }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('#brandTitle')).toHaveText('Foil sideboard');
+  await expect(page.locator('#deckSideboardHeading')).not.toHaveClass(/collapsed/);
+  await expect(page.locator('#deckSideboardGroup [data-loc="side"][data-idx="0"]')).toBeInViewport();
+});
+
+test('discovery actions use the card menu and the themed tag popup saves and removes tags', async ({
   page,
 }, info) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => openCardInfo(controlCards[0]));
   const sheet = page.locator('#cardSheetOverlay');
-  const group = sheet.getByRole('group', { name: 'Discover cards', exact: true });
-  if (info.project.name === 'desktop') {
-    await expect(group.getByRole('button')).toHaveCount(2);
-    await expect(group.getByRole('button', { name: 'Inspiration', exact: true })).toBeVisible();
-  } else await expect(sheet.locator('#ciReco')).toHaveCount(0);
-  await expect(group.getByRole('button', { name: 'Recommendations', exact: true })).toHaveCount(0);
+  const options = sheet.getByRole('button', { name: 'Card options', exact: true });
+  await options.click();
+  const group = sheet.getByRole('group', { name: 'Card actions', exact: true });
+  await expect(group.getByRole('button', { name: 'Similar cards', exact: true })).toBeVisible();
+  await expect(group.getByRole('button', { name: 'Inspiration', exact: true })).toHaveCount(
+    info.project.name === 'desktop' ? 1 : 0,
+  );
+  await page.keyboard.press('Escape');
+  await expect(group).toBeHidden();
   await expect(sheet.locator('[data-cmbbtn]')).toHaveCount(0);
   await sheet.locator('#ciTags').click();
   const popup = page.getByRole('dialog', { name: 'Tags', exact: true });
@@ -263,7 +376,7 @@ test('discovery actions are grouped and the themed tag popup saves and removes t
   await expect(popup.locator('.tag-chips')).toContainText('Deck tag');
   await page.goBack();
   await expect(popup).toHaveCount(0);
-  if (info.project.name === 'mobile') await expect(sheet.locator('#csTags')).toHaveText('Deck tag');
+  await expect(sheet.locator('#csTags')).toHaveText('Deck tag');
   expect(errors).toEqual([]);
 });
 
@@ -308,16 +421,9 @@ test('mobile deck card overlay previews neighbors and distinguishes all three sw
   expect(next.x + next.width).toBeGreaterThan(page.viewportSize().width);
   expect(artBounds.y + artBounds.height).toBeLessThan((await summary.boundingBox()).y);
   await expect(summary.getByRole('group', { name: 'In deck' })).toContainText('1');
-  const collection = summary.getByRole('region', { name: 'Collection breakdown' });
-  await expect(collection.locator('dt')).toHaveText(['In other decks', 'In binders']);
-  await expect(collection.locator('[data-collection-count]')).toHaveText('4');
-  await expect(collection.locator('[data-owned-location="otherDecks"]')).toHaveText('1');
-  await expect(collection.locator('[data-owned-location="binders"]')).toHaveText('1');
-  for (const row of await collection.locator('dl > div').all()) {
-    const label = await row.locator('dt').boundingBox();
-    const count = await row.locator('dd').boundingBox();
-    expect(count.x - (label.x + label.width)).toBeCloseTo(6, 0);
-  }
+  const collection = summary.getByRole('region', { name: 'Collection', exact: true });
+  await expect(collection.getByRole('button', { name: 'In collection 4' })).toBeVisible();
+  await expect(collection.locator('dl')).toHaveCount(0);
   await expect(collection.getByRole('checkbox', { name: 'Make as proxy' })).toBeVisible();
   await expect(summary.locator('.deck-card-prices button')).toHaveCount(2);
   await expect(sheet.getByRole('button', { name: 'Card rules', exact: true })).toHaveCount(0);
@@ -428,7 +534,7 @@ test('Search and Spoilers open the same compact card details and browse their ow
   const next = overlay.getByRole('button', { name: 'Next card', exact: true });
   await page.locator('#searchResultsBox img[alt="Beta Mage"]').tap();
   await expect(overlay).toHaveClass(/deck-card-overlay/);
-  await expect(overlay.getByRole('group', { name: 'In collection' })).toBeVisible();
+  await expect(overlay.getByRole('button', { name: /^In collection/ })).toBeVisible();
   await expect(overlay.locator('#ciAdd')).toBeVisible();
   await next.tap();
   await expect(overlay.locator('.sheet-title')).toHaveText('Gamma Sage');
@@ -596,84 +702,63 @@ test('narrow desktop card overlay fits its summary and smoothly changes card foc
   await expect(overlay).toHaveClass(/card-details-panel/);
 });
 
-test('desktop card swipes move only content while both bars and in-bounds arrows remain fixed', async ({
+test('desktop card carousel previews neighbors and supports mouse, trackpad and keyboard navigation', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop panel layout');
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.evaluate(() => openCardInfo(controlCards[1], { pool: controlCards, poolIdx: 1 }));
-  const sheet = page.locator('#cardSheetOverlay');
-  if (info.project.name === 'desktop')
-    await expect
-      .poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().right)))
-      .toBe(1280);
-  const header = sheet.locator(
-      info.project.name === 'desktop' ? '.card-details-panel-heading' : '.card-details-header',
-    ),
-    nav =
-      info.project.name === 'desktop'
-        ? page.locator('.app > .app-navigation')
-        : sheet.locator('.app-navigation');
+  const sheet = page.getByRole('complementary', { name: 'Card details', exact: true });
+  const image = sheet.locator('#ciImg');
+  const summary = sheet.getByRole('region', { name: 'Card overview' });
+  const header = sheet.locator('.card-details-panel-heading');
+  const nav = page.locator('.app > .app-navigation');
+  const previous = sheet.getByRole('button', { name: 'Previous card', exact: true });
+  const next = sheet.getByRole('button', { name: 'Next card', exact: true });
+  await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().right))).toBe(1280);
   const fixed = { header: await header.boundingBox(), nav: await nav.boundingBox() };
-  if (info.project.name === 'desktop') {
-    const title = await header.locator('.sheet-title').boundingBox();
-    for (const id of ['#csPrice', '#csSaltRow']) {
-      const metric = await header.locator(id).boundingBox();
-      expect(metric.x).toBeGreaterThan(title.x + title.width);
-      expect(metric.y).toBeGreaterThanOrEqual(fixed.header.y);
-      expect(metric.y + metric.height).toBeLessThanOrEqual(fixed.header.y + fixed.header.height);
-    }
+  const art = await image.boundingBox();
+  expect((await summary.boundingBox()).y).toBeGreaterThanOrEqual(art.y + art.height);
+  await expect(summary.locator('#csPrice, #csSaltRow, #ciTags')).toHaveCount(3);
+  await expect(sheet.locator('.deck-card-peek')).toHaveCount(2);
+  for (const arrow of [previous, next]) {
+    const rect = await arrow.boundingBox();
+    const bounds = await sheet.boundingBox();
+    expect(rect.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    expect(await arrow.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
   }
 
-  for (const arrow of [
-    sheet.getByRole('button', { name: 'Previous card', exact: true }),
-    sheet.getByRole('button', { name: 'Next card', exact: true }),
-  ]) {
-    const rect = await arrow.boundingBox();
-    expect(rect.x).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(page.viewportSize().width);
-    expect(
-      await arrow.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-      }),
-    ).toBe(true);
-  }
-  await page.evaluate(() => {
-    const image = document.querySelector('#ciImg');
-    window.swipeTarget = image;
-    window.swipeTouch = (type, x) => {
-      const point = new Touch({ identifier: 1, target: image, clientX: x, clientY: 220 });
-      image.dispatchEvent(
-        new TouchEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          touches: type === 'touchend' ? [] : [point],
-          changedTouches: [point],
-        }),
-      );
-    };
-    swipeTouch('touchstart', 250);
-    swipeTouch('touchmove', 125);
-  });
-  await expect(sheet.locator('.sheet-title')).toHaveText(cards[2].name);
+  const x = art.x + art.width / 2, y = art.y + art.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 106, y, { steps: 6 });
+  await expect(sheet.locator('.deck-card-track')).not.toHaveCSS('transform', 'none');
+  await expect(summary.locator('h1')).toHaveText(cards[1].name);
+  await page.mouse.up();
+  await expect(summary.locator('h1')).toHaveText(cards[2].name);
+  await expect(next).toHaveCount(0);
+
+  await page.mouse.wheel(-120, 0);
+  await expect(summary.locator('h1')).toHaveText(cards[1].name);
+  await page.keyboard.press('ArrowLeft');
+  await expect(summary.locator('h1')).toHaveText(cards[0].name);
+  await expect(previous).toHaveCount(0);
+  await next.click();
+  await expect(summary.locator('h1')).toHaveText(cards[1].name);
+  await expect(sheet.locator('main.card-detail')).toHaveCSS('transform', 'none');
+  await page.screenshot({ path: 'var/previews/desktop-card-carousel.png' });
+
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 650);
+  await expect.poll(() => sheet.locator('main').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   expect(await header.boundingBox()).toEqual(fixed.header);
   expect(await nav.boundingBox()).toEqual(fixed.nav);
-  expect(
-    await page.locator('.swipe-clip .app-navigation, .swipe-clip .card-details-header').count(),
-  ).toBe(0);
-  expect(
-    await sheet.locator('main.card-detail').evaluate((el) => getComputedStyle(el).transform),
-  ).not.toBe('none');
-  await page.screenshot({ path: `var/previews/card-swipe-${info.project.name}.png` });
-  await page.evaluate(() => swipeTouch('touchend', 125));
-  await page.waitForTimeout(450);
-  await expect(page.locator('.swipe-clip')).toHaveCount(0);
-  await sheet.getByRole('button', { name: 'Previous card', exact: true }).click();
-  await expect(sheet.locator('.sheet-title')).toHaveText(cards[1].name);
-  await page.waitForTimeout(450);
-  expect(await header.boundingBox()).toEqual(fixed.header);
-  expect(await nav.boundingBox()).toEqual(fixed.nav);
+  await sheet.getByRole('button', { name: 'Back to page', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
   expect(errors).toEqual([]);
 });

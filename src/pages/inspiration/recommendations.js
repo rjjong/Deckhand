@@ -24,7 +24,7 @@ function openCommanderReco(admiral, partner) {
       : null;
   const recoFmt =
     state.screen === 'browse'
-      ? state.browseFormat || 'commander'
+      ? 'commander'
       : state.inspireDeckId && getDeck(state.inspireDeckId)
         ? deckFormat(getDeck(state.inspireDeckId))
         : state.searchPinnedDeckId && getDeck(state.searchPinnedDeckId)
@@ -1324,7 +1324,7 @@ function renderRecoBody() {
         Checking ${fmtLabelOf(rfmt)} legality…
       </div>`;
       const seq = (R._fmtSeq = (R._fmtSeq || 0) + 1);
-      filterCardsByFormat(R.pool, rfmt, 'card').then((ok) => {
+      filterCardsByFormat(R.pool, rfmt).then((ok) => {
         if (state.reco !== R || seq !== R._fmtSeq) return;
         const prev = chk || { fmt: rfmt, ok: new Set(), checked: new Set() };
         ok.forEach((n) => prev.ok.add(n));
@@ -1650,7 +1650,7 @@ function createDeckFromReco() {
       maybeboard: [],
       tags: {},
       primer: '',
-      format: R.format || state.browseFormat || 'commander',
+      format: R.format || 'commander',
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };

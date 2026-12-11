@@ -14,23 +14,32 @@ function accountErrorMessage(error) {
       rate_limited: 'Too many attempts. Please wait before trying again.',
       busy: 'The server is busy. Please try again shortly.',
       invalid_link: 'This link has expired or was already used. Request a new email.',
-      legacy_unavailable: 'This code was not found or has already moved to another account.',
       signin_required: 'Sign in again to continue.',
       csrf: 'Your session changed. Close this panel and sign in again.',
       storage: 'Could not prepare local storage. Your existing data is still kept.',
       change:
-        'The server could not accept part of your saved data. Your local data is still kept; update Deckhand and try Sync now again.',
+        'The server could not accept part of your saved data. Your local changes are kept. Update Deckhand to retry.',
       size: 'This account has reached the cloud storage limit. Your local data is still kept.',
-      revision:
-        'The cloud save changed unexpectedly. Your local data is still kept; please try syncing again.',
+      revision: 'The cloud save changed unexpectedly. Your local changes are kept for retry.',
     }[error.message] || 'Could not connect. Your local data is still kept; please try again.'
   );
 }
 
 function openAccountSheet(mode, token, startup = false) {
+  const showBackups = mode === 'backups';
   const signed = accountSession?.user?.id === ACCOUNT_OWNER;
-  mode ||= signed ? 'profile' : 'login';
-  document.getElementById('accountSheet')?.remove();
+  if (!mode || showBackups || (mode === 'profile' && !signed)) mode = signed ? 'profile' : 'login';
+  const existing = reusableDialog('accountSheet');
+  if (existing && !startup) {
+    if (showBackups) existing.querySelector('#bkSave')?.focus();
+    return;
+  }
+  if (existing) {
+    const active = state.overlayStack.at(-1);
+    if (active?.id === 'accountSheet') active.closeFn();
+    existing.remove();
+  }
+  const trigger = document.activeElement;
   const root = document.createElement('div');
   root.id = 'accountSheet';
   root.className = 'deckpick-scrim';
@@ -38,16 +47,33 @@ function openAccountSheet(mode, token, startup = false) {
     class="deckpick transfer-dialog account-dialog"
     role="dialog"
     aria-modal="true"
-    aria-label="Account & sync"
+    aria-label="Account & Sync"
   >
-    ${transferHeaderHtml('Account & sync', '', 'accountClose', '', 'Close account')}
+    ${transferHeaderHtml('Account & Sync', '', 'accountClose', '', 'Close account')}
     <div class="transfer-body" id="accountBody"></div>
+    <footer class="account-sync-status" role="status" hidden></footer>
   </section>`;
+  let originalUsername;
+  let usernameDraft = '';
+  const rememberUsername = () => {
+    const input = root.querySelector('#accountProfile #accountUsername');
+    if (input) usernameDraft = input.value;
+  };
+  const saveUsername = () => {
+    rememberUsername();
+    const username = usernameDraft.normalize('NFC').trim();
+    if (originalUsername === undefined || originalUsername === username)
+      return accountUsernameWrite?.task;
+    originalUsername = username;
+    return saveAccountUsername(username);
+  };
   brSheetOpen(
     root,
     'accountSheet',
     () => {
-      if (state.screen === 'settings') render();
+      saveUsername();
+      if (trigger?.isConnected && !trigger.closest('[inert]'))
+        trigger.focus({ preventScroll: true });
     },
     startup,
   );
@@ -58,19 +84,22 @@ function openAccountSheet(mode, token, startup = false) {
   };
   wireAppDialogKeys(root, close);
   const draw = (next) => {
+    rememberUsername();
     mode = next;
     root.dataset.accountView = mode;
     const profile = mode === 'profile',
       password = ['login', 'register', 'reset'].includes(mode);
     const email = ['login', 'register', 'forgot', 'resend'].includes(mode);
+    if (profile && originalUsername === undefined) {
+      originalUsername = accountUsernameWrite?.username ?? accountSession.user.username ?? '';
+      usernameDraft = originalUsername;
+    }
     const title = {
-      login: 'Welcome back',
       register: 'Create your account',
       forgot: 'Reset your password',
       resend: 'Verify your email',
       verify: 'Verify your email',
       reset: 'Choose a new password',
-      profile: 'Your cloud saves',
     }[mode];
     const action = {
       login: 'Sign in',
@@ -81,16 +110,14 @@ function openAccountSheet(mode, token, startup = false) {
       reset: 'Save new password',
     }[mode];
     root.querySelector('#accountBody').innerHTML =
-      /* HTML */ `${mode === 'login' ? '' : `<h3>${title}</h3>`}
+      /* HTML */ `${profile || mode === 'login' ? '' : `<h3>${title}</h3>`}
         ${
           profile
-            ? `<p class="account-email">${escapeHtml(accountSession.user.email)}</p><p id="syncLastLine" role="status">${escapeHtml(syncLastLabel())}</p><p>Decks, collection, settings and saved games sync between devices signed in to this account.</p>
-        <form id="accountUsernameForm" class="account-form">
-          ${accountUsernameHtml(accountSession.user.username)}
-          <button type="submit" class="ghost-btn">Save username</button>
-        </form>
-        ${localStorage.getItem(LS_PREFIX + 'migrationNotice') ? `<p>${escapeHtml(localStorage.getItem(LS_PREFIX + 'migrationNotice'))}</p>` : ''}
-        <div class="sync-actions"><button class="primary-btn" type="button" id="accountSync">Sync now</button><button class="ghost-btn" type="button" id="accountLegacy">Import old sync data</button><button class="ghost-btn" type="button" id="accountLogout">Sign out</button></div>`
+            ? `<div id="accountProfile" class="account-form">
+          <label for="accountEmail">Email</label>
+          <input id="accountEmail" type="email" value="${escapeHtml(accountSession.user.email).replaceAll('"', '&quot;')}" readonly />
+          ${accountUsernameHtml(usernameDraft, false)}
+        </div>`
             : `${mode === 'login' ? '' : `<p>${mode === 'register' ? 'Verify your email, then sign in on each device. A cloud account is optional.' : mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
       <form id="accountForm" class="account-form">
         ${email ? `<label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required value="${escapeHtml(syncState()?.email || '')}" />` : ''}
@@ -102,9 +129,17 @@ function openAccountSheet(mode, token, startup = false) {
       </form>`
         }
         <p class="account-status" id="accountStatus" role="status" aria-live="polite"></p>
-        <div class="account-links">
-          ${profile ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Change or reset password</button>' : `<button type="button" class="ghost-btn" data-account-mode="${mode === 'login' ? 'register' : 'login'}">${mode === 'login' ? 'Create an account' : 'Back to sign in'}</button>${mode === 'login' ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Forgot password?</button><button type="button" class="ghost-btn" data-account-mode="resend">Resend verification email</button>' : ''}`}
-        </div>`;
+        <div class="account-links${profile ? ' account-profile-actions' : ''}">
+          ${profile ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Reset password</button><button type="button" class="ghost-btn" id="accountLogout">Sign out</button>' : `<button type="button" class="ghost-btn" data-account-mode="${mode === 'login' ? 'register' : 'login'}">${mode === 'login' ? 'Create an account' : 'Back to sign in'}</button>${mode === 'login' ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Forgot password?</button><button type="button" class="ghost-btn" data-account-mode="resend">Resend verification email</button>' : ''}`}
+        </div>
+        ${profile || mode === 'login' ? accountBackupHtml() : ''}`;
+    const footer = root.querySelector('.account-sync-status');
+    footer.hidden = !profile;
+    footer.innerHTML = profile
+      ? `<p id="accountSyncIssue">${escapeHtml(syncIssueLabel())}</p>
+        <p id="syncLastLine">${escapeHtml(syncLastLabel())}</p>`
+      : '';
+    wireAccountBackup(root, saveUsername);
     root.querySelectorAll('[data-account-mode]').forEach((button) => {
       button.onclick = () => draw(button.dataset.accountMode);
     });
@@ -174,27 +209,9 @@ function openAccountSheet(mode, token, startup = false) {
         } else status.textContent = result.message;
       });
     });
-    root.querySelector('#accountUsernameForm')?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const input = root.querySelector('#accountUsername');
-      run(async () => {
-        const { user } = await accountCall({ op: 'username', username: input.value });
-        accountSessionGeneration++;
-        accountSession = { ...accountSession, user };
-        input.value = user.username || '';
-        status.textContent = user.username ? 'Username saved.' : 'Username cleared.';
-      });
-    });
-    root.querySelector('#accountSync')?.addEventListener('click', () =>
-      run(async () => {
-        const synced = await syncRun('manual');
-        if (synced === null) throw new Error(syncState()?.err || 'connection');
-        status.textContent = 'Saved to this server.';
-        root.querySelector('#syncLastLine').textContent = syncLastLabel();
-      }),
-    );
     root.querySelector('#accountLogout')?.addEventListener('click', () =>
       run(async () => {
+        await saveUsername();
         await syncRun('logout');
         try {
           await accountCall({ op: 'logout' });
@@ -207,33 +224,18 @@ function openAccountSheet(mode, token, startup = false) {
         location.reload();
       }),
     );
-    root.querySelector('#accountLegacy')?.addEventListener('click', async () => {
-      close();
-      await brAfterPop();
-      openInAppPrompt('Import old sync data', 'Your previous sync code', '', async (code) => {
-        if (code == null) return;
-        openAccountSheet('profile');
-        const label = document.getElementById('accountStatus');
-        try {
-          await accountCall({ op: 'migrate', code });
-          _lsDelRaw.call(localStorage, LS_PREFIX + 'migrationNotice');
-          if ((await syncRun('migration')) === null) throw new Error('connection');
-          if (label?.isConnected) label.textContent = 'Old sync data moved into your account.';
-        } catch (error) {
-          if (label?.isConnected) label.textContent = accountErrorMessage(error);
-        }
-      });
-    });
   };
   draw(mode);
-  root.querySelector('#accountClose').focus({ preventScroll: true });
+  root
+    .querySelector(showBackups ? '#bkSave' : '#accountClose')
+    .focus({ preventScroll: !showBackups });
   if (!['verify', 'reset'].includes(mode)) accountRefresh();
 }
 
-function accountUsernameHtml(username = '') {
+function accountUsernameHtml(username = '', showHint = true) {
   return `<label for="accountUsername">Username (optional)</label>
     <input id="accountUsername" name="username" type="text" autocomplete="nickname"
-      maxlength="40" aria-describedby="accountUsernameHint"
+      maxlength="40"${showHint ? ' aria-describedby="accountUsernameHint"' : ''}
       value="${escapeHtml(username).replace(/"/g, '&quot;')}" />
-    <small id="accountUsernameHint">Shown on decks you share. Leave blank to share anonymously.</small>`;
+    ${showHint ? '<small id="accountUsernameHint">Shown on decks you share. Leave blank to share anonymously.</small>' : ''}`;
 }

@@ -5,7 +5,7 @@ function settingsPageHtml() {
     <section class="hub-intro">
       <span class="hub-eyebrow">YOUR PREFERENCES</span>
       <h1>Make it yours.</h1>
-      <p>Choose your startup page, scanner preferences and colors, and manage backups.</p>
+      <p>Manage your account, backups, and app preferences.</p>
     </section>
     ${menuToolsHtml(true)}
   </main>`;
@@ -13,10 +13,15 @@ function settingsPageHtml() {
 
 function wireSettingsPage() {
   wireSettingsCategory(
-    'startupRow',
-    'Startup page',
-    startupSettingsFieldsHtml,
-    wireStartupSettings,
+    'personalizationRow',
+    'Personalization',
+    () =>
+      settingsGroupHtml('Startup page', startupSettingsFieldsHtml()) +
+      settingsGroupHtml('Color scheme', colorSchemeSettingsFieldsHtml()),
+    (dialog) => {
+      wireStartupSettings(dialog);
+      wireColorSchemeSettings(dialog);
+    },
   );
   wireSettingsCategory(
     'scannerSettingsRow',
@@ -25,33 +30,82 @@ function wireSettingsPage() {
       `<div id="scannerSettingsBody" class="scanner-settings">${scannerSettingsFieldsHtml()}</div>`,
     wireScannerSettings,
   );
-  wireSettingsCategory('lifeDiceThemeRow', 'Dice theme', lifeDiceThemeFieldsHtml, wireLifeDiceTheme);
+  wireSettingsCategory(
+    'lifeTrackerSettingsRow',
+    'Life Tracker',
+    () =>
+      settingsGroupHtml('Dice theme', lifeDiceThemeFieldsHtml()) +
+      settingsGroupHtml('Turn timer', lifeTurnSettingsFieldsHtml()) +
+      settingsGroupHtml(
+        'History',
+        menuCardHtml('clearLifeHistoryRow', ICONS.history, 'Clear Life Tracker history', ''),
+      ),
+    (dialog) => {
+      wireLifeDiceTheme(dialog);
+      wireLifeTurnSettings(dialog);
+      wireLifeHistorySettings(dialog);
+    },
+  );
   wireSettingsCategory(
     'collectionSettingsRow',
     'Collection',
-    collectionSettingsFieldsHtml,
-    wireCollectionSettings,
+    () =>
+      settingsGroupHtml('Display', collectionSettingsFieldsHtml()) +
+      settingsGroupHtml('Trade history', tradeHistorySettingsHtml()),
+    (dialog) => {
+      wireCollectionSettings(dialog);
+      wireTradeHistorySettings(dialog);
+    },
   );
-  wireSettingsCategory(
-    'deckSettingsRow',
-    'Deck building',
-    deckSettingsFieldsHtml,
-    wireDeckSettings,
-  );
-  wireSettingsCategory(
-    'guildRow',
-    'Color scheme',
-    colorSchemeSettingsFieldsHtml,
-    wireColorSchemeSettings,
-  );
-  wireSettingsCategory('backupRow', 'Backup', backupSettingsFieldsHtml, wireBackupControls);
   wireSettingsCategory(
     'settingsChangelogRow',
     'Version & changelog',
     settingsChangelogFieldsHtml,
     wireSettingsChangelog,
   );
-  wireTradeHistorySettings();
+}
+
+function settingsGroupHtml(title, fields) {
+  return `<section class="settings-category-group"><h3>${escapeHtml(title)}</h3>${fields}</section>`;
+}
+
+function confirmSettingsHistoryClear(dialog, row, title, description, clear) {
+  dialog.inert = true;
+  openInAppConfirm(
+    description,
+    (ok) => {
+      dialog.inert = false;
+      if (ok) clear();
+      const focus = row.disabled ? dialog.querySelector('.settings-category-done') : row;
+      focus.focus({ preventScroll: true });
+    },
+    { title, ok: 'Clear history', danger: true },
+  );
+}
+
+function wireLifeHistorySettings(dialog) {
+  const row = dialog.querySelector('#clearLifeHistoryRow');
+  const paint = () => {
+    row.disabled = !lifeHasHistory();
+    row.querySelector('.l2').textContent = row.disabled
+      ? 'No events recorded'
+      : 'Clear events from your current and saved games';
+  };
+  paint();
+  row.addEventListener('click', () => {
+    confirmSettingsHistoryClear(
+      dialog,
+      row,
+      'Clear Life Tracker history',
+      'Clear the event history for your current and saved games? This keeps your game saves, scores, and counters.',
+      () => {
+        if (clearLifeHistory()) {
+          paint();
+          toast('Life Tracker history cleared.');
+        }
+      },
+    );
+  });
 }
 
 function wireSettingsCategory(id, title, fieldsHtml, wireFields) {
@@ -84,17 +138,6 @@ function wireSettingsCategory(id, title, fieldsHtml, wireFields) {
     dialog.querySelector('.settings-category-done').addEventListener('click', closeTopOverlay);
     wireCardTransferDialog(dialog);
   });
-}
-
-function pauseBackupCategory() {
-  const dialog = document.getElementById('backupBody')?.closest('#settingsCategoryDialog');
-  if (!dialog) return;
-  const trigger = document.activeElement;
-  dialog.inert = true;
-  return () => {
-    dialog.inert = false;
-    trigger.focus({ preventScroll: true });
-  };
 }
 
 /* ---------------- SETTINGS PAGE ---------------- */
@@ -430,6 +473,11 @@ function startupPageOptions() {
   );
 }
 
+function personalizationSummary() {
+  const startup = startupPageOptions().find((item) => item.k === state.startupPage);
+  return `${startup?.l || 'Home'} on launch · ${currentGuild().n}`;
+}
+
 function startupSettingsFieldsHtml() {
   return /* HTML */ `<div id="startupBody">
     <p class="hint startup-hint">
@@ -452,9 +500,7 @@ function wireStartupSettings(dialog) {
       if (!input.checked || !STARTUP_PAGES.includes(input.value)) return;
       state.startupPage = input.value;
       persistSettings();
-      const detail = document.querySelector('#startupRow .l2');
-      if (detail)
-        detail.textContent = startupPageOptions().find((item) => item.k === input.value).l;
+      document.querySelector('#personalizationRow .l2').textContent = personalizationSummary();
     });
   });
 }
@@ -466,33 +512,32 @@ function colorSchemeSettingsFieldsHtml() {
 }
 
 function wireColorSchemeSettings(dialog) {
-  dialog.querySelectorAll('[data-guild]').forEach((option) => {
+  const options = dialog.querySelectorAll('[data-guild]');
+  options.forEach((option) => {
     option.addEventListener('click', () => {
-      const g = GUILDS.find((item) => item.k === option.dataset.guild);
-      state.guild = g.k;
+      state.guild = option.dataset.guild;
       applyTheme();
       persistSettings();
-      const current = document.getElementById('guildCur');
-      if (current) current.innerHTML = manaIconSvg(g.main, 22) + manaIconSvg(g.side, 22);
-      closeTopOverlay();
+      options.forEach((button) => {
+        const selected = button === option;
+        button.classList.toggle('sel', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      document.querySelector('#personalizationRow .l2').textContent = personalizationSummary();
     });
   });
 }
 
 function menuToolsHtml(preferences = false) {
   const hints = {
-    lifeRow: 'Start or resume a game',
     tradeRow: 'Compare cards and confirm a trade',
     draftRow: 'Seats, timers, pairings and standings',
     crRow: 'Look up rules and ask a question',
-    guildRow: 'Pick your colors',
     fmtRulesRow: 'Read the rules for each format',
     banListsRow: 'Check banned and restricted cards',
-    backupRow: 'Save, restore and recover your decks',
     apkBtn: 'Get the Android app',
   };
   const tile = (id, ico, title, extra) => menuCardHtml(id, ico, title, hints[id], extra);
-  const g = GUILDS.find((x) => x.k === state.guild) || GUILDS[0];
   const browser = !(window.matchMedia('(display-mode: standalone)').matches || inAndroidApp());
   if (preferences)
     return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Preferences">
@@ -500,28 +545,22 @@ function menuToolsHtml(preferences = false) {
         ${menuCardHtml('settingsAccount', SYNC_ICON, 'Account & Sync', escapeHtml(accountStatusLabel()))}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('startupRow', ICONS.home, 'Startup page', startupPageOptions().find((item) => item.k === state.startupPage)?.l || 'Home')}
+        ${menuCardHtml('personalizationRow', ICONS.settings, 'Personalization', personalizationSummary())}
       </div>
       <div class="settings-section">
         ${menuCardHtml('scannerSettingsRow', SCANNER_ICON, 'Card scanner', 'Recognition, scan speed and repeat detection')}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('lifeDiceThemeRow', ICONS.dice, 'Dice theme', LIFE_DICE_THEMES[state.lifeDiceTheme].name)}
+        ${menuCardHtml('lifeTrackerSettingsRow', ICONS.heart, 'Life Tracker', 'Dice theme, turn timer and history')}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display')}
+        ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display, trade history')}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('deckSettingsRow', ICONS.decks, 'Deck building', 'Commander house rules')}
       </div>
-      <div class="settings-section">
-        ${tile('guildRow', `<span id="guildCur">${manaIconSvg(g.main, 22)}${manaIconSvg(g.side, 22)}</span>`, 'Color scheme')}
-      </div>
-      <div class="settings-section">${tile('backupRow', ICONS.shield, 'Backup')}</div>
-      ${tradeHistorySettingsHtml()} ${settingsChangelogHtml()}
+      ${settingsChangelogHtml()}
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">
-    <div class="settings-section">${tile('lifeRow', ICONS.heart, 'Life tracker')}</div>
     <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
     <div class="settings-section">${tile('draftRow', ICONS.draft, 'Draft tools')}</div>
     <div class="settings-section">${tile('crRow', ICONS.gavel, 'Ask AI judge')}</div>

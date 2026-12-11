@@ -46,16 +46,14 @@ test.beforeEach(async ({ page }) => {
     };
     state.decksIndex = [deck];
     state.activeDeckId = deck.id;
-    state.allowCommanderHybridColors = false;
     await persistDeck(deck);
     state.builderTab = 'list';
     switchPage('decklist');
   }, hybrid);
 });
 async function settings(page) {
-  await page.locator('#homeBtn').click();
-  await page.locator('#menuSettings').click();
-  await page.locator('#deckSettingsRow').click();
+  await page.locator('#menuBtn').click();
+  await page.locator('#mDeckSettings').click();
 }
 
 test('hybrid setting is optional, survives reload and updates deck validity without changing cards', async ({
@@ -71,22 +69,19 @@ test('hybrid setting is optional, survives reload and updates deck validity with
   const checkbox = page.locator('#allowCommanderHybridColors');
   await expect(checkbox).not.toBeChecked();
   await checkbox.check();
-  expect(
-    await page.evaluate(
-      () => JSON.parse(localStorage.getItem(LS_PREFIX + 'settings:app')).allowCommanderHybridColors,
-    ),
-  ).toBe(true);
+  expect(await page.evaluate(() => getDeck('hybrid-deck').houseRules.allowCommanderHybridColors)).toBe(true);
   expect(
     await page.locator('#deckSettingsBody').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
   const box = await checkbox.boundingBox();
   expect(box.width).toBeLessThanOrEqual(24);
+  await page.evaluate(() => waitForDeckStorage('hybrid-deck'));
   await page.reload();
   await page.waitForFunction(() => state.homeLoaded);
+  await page.evaluate(() => openDeck('hybrid-deck'));
   await settings(page);
   await expect(checkbox).toBeChecked();
-  await page.evaluate(() => openDeck('hybrid-deck'));
-  await page.locator('#menuBtn').click();
+  await page.locator('#deckSettingsClose').click();
   await expect(page.locator('#deckIssueText')).not.toContainText(
     "Hybrid Adept is outside your Commanders' color identity",
   );
@@ -96,8 +91,7 @@ test('hybrid setting is optional, survives reload and updates deck validity with
   await page.locator('#deckActionsClose').click();
   await settings(page);
   await checkbox.uncheck();
-  await page.evaluate(() => openDeck('hybrid-deck'));
-  await page.locator('#menuBtn').click();
+  await page.locator('#deckSettingsClose').click();
   await expect(page.locator('#deckIssueText')).toContainText(
     "Hybrid Adept is outside your Commanders' color identity",
   );
@@ -119,7 +113,7 @@ test('pinned search and card addition use the same hybrid rule and reject ordina
     state.searchShowOffColor = false;
     state.searchResults = [candidate, ordinary];
     const before = searchVisiblePool(deck).map((c) => c.name);
-    state.allowCommanderHybridColors = true;
+    deck.houseRules = { allowCommanderHybridColors: true };
     const after = searchVisiblePool(deck).map((c) => c.name);
     const additions = [
       addCardToDeckValidated(deck, candidate),
@@ -169,7 +163,7 @@ test('companions follow the preference while retaining companion deckbuilding re
     deck.maybeboard = [companion];
     deck.companion = companion.name;
     const before = checkCompanionLegality(deck).map((i) => i.text);
-    state.allowCommanderHybridColors = true;
+    deck.houseRules = { allowCommanderHybridColors: true };
     const after = checkCompanionLegality(deck).map((i) => i.text);
     deck.cards[0].type_line = 'Creature — Elf';
     const badCreature = checkCompanionLegality(deck).map((i) => i.text);
@@ -186,8 +180,8 @@ test('color indicators on either face survive saving and cannot be waived by hyb
   page,
 }) => {
   const result = await page.evaluate(() => {
-    state.allowCommanderHybridColors = true;
     const deck = getDeck('hybrid-deck');
+    deck.houseRules = { allowCommanderHybridColors: true };
     const card = {
       ...hybridCard,
       color_indicator: ['W'],
@@ -204,4 +198,112 @@ test('color indicators on either face survive saving and cannot be waived by hyb
     };
   });
   expect(result).toEqual({ indicator: ['W'], back: ['W'], allowed: false });
+});
+
+test('Far Out is searchable and importable only into a deck with the format exception enabled', async ({
+  page,
+}) => {
+  const farOut = {
+    ...hybrid,
+    id: 'far-out',
+    name: 'Far Out',
+    set: 'unf',
+    set_type: 'funny',
+    type_line: 'Enchantment',
+    mana_cost: '{2}{W}',
+    color_identity: ['W'],
+    legalities: { commander: 'not_legal' },
+  };
+  await page.route('**/api/scryfall/cards/search?*', (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') || '';
+    const found = /name:"Far".*name:"Out"|far out/i.test(query) && !query.includes('legal:commander');
+    return route.fulfill({ json: { data: found ? [farOut] : [], has_more: false } });
+  });
+  await page.evaluate(async () => {
+    const deck = getDeck('hybrid-deck');
+    deck.admiral.color_identity = ['W'];
+    deck.cards = [];
+    const second = { ...deck, id: 'other-deck', name: 'Other deck', cards: [] };
+    state.decksIndex.push(second);
+    await Promise.all([persistDeck(deck), persistDeck(second)]);
+    render();
+  });
+  await settings(page);
+  const rule = page.getByRole('checkbox', { name: 'Allow cards outside the format' });
+  await expect(rule).not.toBeChecked();
+  await rule.check();
+  await page.locator('#deckSettingsClose').click();
+  await page.locator('#deckActionsClose').click();
+  await page.locator('#dockAddCards').click();
+  await page.locator('#fabMenu').getByRole('button', { name: 'Search cards', exact: true }).click();
+  await page.locator('#searchName').fill('Far Out');
+  await page.locator('#searchName').press('Enter');
+  await expect(page.locator('#searchResultsBox').getByRole('img', { name: 'Far Out' })).toBeVisible();
+  await page.evaluate(() => openDeck('hybrid-deck'));
+  await page.locator('#dockAddCards').click();
+  await page.locator('#fabMenu').getByRole('button', { name: 'Import cards', exact: true }).click();
+  await page.locator('#importText').fill('1 Far Out');
+  await page.locator('#applyImportBtn').click();
+  await expect.poll(() => page.evaluate(() => getDeck('hybrid-deck').cards[0]?.name)).toBe('Far Out');
+  const result = await page.evaluate((card) => {
+    const deck = getDeck('hybrid-deck');
+    const other = getDeck('other-deck');
+    state.cmdrBans = { t: Date.now(), names: ['Test banned card'] };
+    const constructed = { format: 'modern', cards: [card] };
+    const formatIssues = (target) => checkDeckLegality(target).filter(
+      (issue) => issue.text?.includes('Far Out') || issue.cards?.includes('Far Out'),
+    );
+    return {
+      wrongDeck: addCardToDeckValidated(other, card),
+      banned: deckBlockReason({ ...card, name: 'Test banned card', legalities: { commander: 'banned' } }, deck),
+      token: deckBlockReason({ ...card, name: 'Test token', layout: 'token' }, deck),
+      issues: formatIssues(deck),
+      strictConstructedIssues: formatIssues(constructed),
+      relaxedConstructedIssues: formatIssues({ ...constructed, houseRules: deck.houseRules }),
+      snapshot: JSON.parse(syncSnapshot()['deck:hybrid-deck']).houseRules,
+      otherSnapshot: JSON.parse(syncSnapshot()['deck:other-deck']).houseRules,
+    };
+  }, farOut);
+  expect(result).toMatchObject({
+    wrongDeck: false,
+    banned: 'Banned',
+    token: 'Not legal in Commander',
+    issues: [],
+    strictConstructedIssues: [{ level: 'error', label: 'Not legal in Modern', cards: ['Far Out'] }],
+    relaxedConstructedIssues: [],
+    snapshot: { allowIllegalDeckCards: true },
+    otherSnapshot: {},
+  });
+});
+
+test('existing decks inherit legacy house rules once, while new decks have no exceptions', async ({ page }) => {
+  await page.evaluate(() => {
+    const legacy = { ...getDeck('hybrid-deck'), id: 'legacy-rules' };
+    delete legacy.houseRules;
+    localStorage.setItem(LS_PREFIX + 'deck:' + legacy.id, JSON.stringify(legacy));
+    localStorage.setItem(LS_PREFIX + 'settings:app', JSON.stringify({
+      allowCommanderHybridColors: true,
+      allowBannedDeckCards: true,
+      enableCommanderSideboards: true,
+    }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => state.homeLoaded);
+  expect(await page.evaluate(() => getDeck('legacy-rules').houseRules)).toEqual({
+    allowCommanderHybridColors: true,
+    allowBannedDeckCards: true,
+    enableCommanderSideboards: true,
+  });
+  await page.evaluate(async () => {
+    const legacy = getDeck('legacy-rules');
+    legacy.houseRules = {};
+    await persistDeck(legacy);
+    await persistDeck(createNewDeck('New deck', 'commander', null, null, { open: false, persist: false }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => state.homeLoaded);
+  expect(await page.evaluate(() => [
+    getDeck('legacy-rules').houseRules,
+    state.decksIndex.find((deck) => deck.name === 'New deck').houseRules,
+  ])).toEqual([{}, {}]);
 });

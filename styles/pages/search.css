@@ -1808,11 +1808,6 @@ html[data-main='W'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn svg {
   border-bottom: 2px solid var(--line);
 }
 
-.ci-nav-wrap {
-  position: relative;
-  display: inline-block;
-}
-
 /* Card detail: the card is exactly as wide as the button grid below it. */
 
 .cd-hero {
@@ -1826,42 +1821,6 @@ html[data-main='W'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn svg {
 main.card-detail .cs-actions-grid {
   width: 100%;
   box-sizing: border-box;
-}
-
-.cd-hero .ci-nav-wrap {
-  display: block;
-}
-
-.ci-nav-arrow {
-  position: absolute;
-  top: 63%;
-  transform: translateY(-50%);
-  width: 44px;
-  height: 64px;
-  border: none;
-  background: none;
-  color: var(--ink-text);
-  font-size: 38px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 3;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
-}
-
-.ci-nav-arrow.left {
-  left: -42px;
-}
-
-.ci-nav-arrow.right {
-  right: -42px;
-}
-
-.ci-nav-arrow:active {
-  opacity: 0.6;
 }
 
 ::placeholder {

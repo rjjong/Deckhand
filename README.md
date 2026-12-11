@@ -66,13 +66,13 @@ On capable devices, corner outlines update independently while cards are identif
 Successful scans give a short vibration when supported by the phone and browser.
 Models and runtime files are cached across launches. Recognition is experimental; confirm printing, foil and condition yourself.
 
-In **Menu → Account & sync**, create an optional email/password account,
+In **Menu → Settings → Account & Sync**, create an optional email/password account,
 verify your email, and sign in on each device. Decks, collections, settings and
 saved games sync to this server's SQLite database. Passwords use salted scrypt
 hashes; they are never stored in a recoverable form. Email recovery uses expiring,
 single-use links. Each account has its own local/offline workspace. Without an
 account, the app stays usable and warns that local decks and collections need backups.
-Existing sync codes can be imported once into an account. See
+Use the same popup to download or restore a backup with or without an account. See
 [account email setup](docs/SERVER.md#accounts-and-recovery-email).
 
 Run the web app locally with Node.js 24 and SQLite:
@@ -97,9 +97,9 @@ record per distinct supported card, not every printing or all card images.
 The mobile shell has five labeled bottom tabs: Decks, Collection, Search,
 Inspiration, and Life. The logo opens Menu, with cards for tools and Settings.
 Format Rules and Ban Lists open dedicated pages from Menu.
-Settings is the last menu card; the life counter is available from Life.
-Settings contains Startup page, Card scanner, Color scheme, and Backup.
-Account & sync is available in Menu. Data sources update automatically without
+Open Settings from the menu title bar. The life counter is available from Life.
+Settings contains Account & Sync, Startup page, Card scanner, and Color scheme.
+Backup controls are in Account & Sync. Data sources update automatically without
 user-facing refresh/download controls. Scan cards is in the Collection and binder + menus.
 The bottom **Version & changelog** card shows the installed version, release date
 and full release history, newest first.
@@ -117,8 +117,9 @@ editing open full screen; Deck actions groups the other tools.
 Stats charts open the deck list with editable mana-value or color filters applied.
 Backup reminders appear in Menu and add an exclamation badge to the menu logo.
 Collection's overview groups Binders, Automatic folders and Unsorted cards under
-their headings. Trade appears in the overview's title bar and in Menu. All cards
-has a collection value/history action; individual binders have an edit action
+their headings. Trade appears in the title bar throughout Collection and in Menu.
+Use **Add to trade** on a card or selection to offer owned copies or request cards
+from Wants. All cards has a collection value/history action. Individual binders have an edit action
 that opens themed settings full screen from the right. Binder settings are also
 shown after naming a new binder. Binder tiles show icons and totals without cover
 images. Each binder's + menu offers Scan cards, adding selected scans to that

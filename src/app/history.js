@@ -159,10 +159,7 @@ function appBackStep(viaHistory) {
   }
   // The table menu closes before the life counter does.
   if (state.lifeOpen && state.life && state.life.menuOpen) {
-    state.life.menuOpen = false;
-    try {
-      renderLifeOverlay();
-    } catch (err) {}
+    closeLifeMenuOnce();
     rearm({ screen: state.screen }, '#' + (state.screen || 'home'));
     return true;
   }

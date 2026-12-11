@@ -103,27 +103,42 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await expect(page.locator('#backupNote')).toHaveCount(0);
   await page.locator('#menuSettings').click();
   await page.locator('#settingsAccount').click();
-  await expect(page.locator('#accountEmail')).toHaveCount(0);
-  await expect(page.locator('.account-email')).toHaveText('new@example.test');
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('new@example.test');
+  await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('readonly', '');
+  await expect(page.locator('#accountSync, #accountLegacy, #accountUsernameForm')).toHaveCount(0);
+  await expect(page.locator('#accountSheet .account-dialog > :last-child #syncLastLine')).toContainText(
+    'Last synced:',
+  );
   await expect(page.getByLabel('Username (optional)')).toHaveValue('Tidewalker');
   await page.getByLabel('Username (optional)').fill('Harbor Mage');
-  await page.getByRole('button', { name: 'Save username' }).click();
-  await expect(page.locator('#accountStatus')).toHaveText('Username saved.');
+  expect(accountServer.storage.accounts.byEmail('new@example.test').username).toBe('Tidewalker');
   await page.setViewportSize({ width: 320, height: 480 });
   expect(
     await page
       .locator('#accountSheet .transfer-body')
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
+  await expect(page.locator('#syncLastLine')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Restore backup' })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#accountSheet')).toHaveCSS('opacity', '1');
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/account-profile-${info.project.name}.png` });
   await page.getByRole('button', { name: 'Close account' }).click();
+  await expect(page.locator('#accountSheet')).toHaveCount(0);
   await page.evaluate(() => shareDeck(state.decksIndex[0]));
   const share = page.getByRole('dialog', { name: 'Share deck', exact: true });
   await expect(share.getByRole('status')).toHaveText('Sharing as Harbor Mage');
   const url = await share.getByLabel('Share link').inputValue();
   const snapshot = await page.evaluate((link) => decodeShareToken(new URL(link).searchParams.get('deck')), url);
   expect(snapshot.by).toBe('Harbor Mage');
+  await share.getByRole('button', { name: 'Close share dialog' }).click();
+  await expect(share).toHaveCount(0);
+  await page.locator('#settingsAccount').click();
+  await expect(page.getByLabel('Username (optional)')).toHaveValue('Harbor Mage');
+  await page.getByLabel('Username (optional)').fill('');
+  await page.goBack();
+  await expect(page.locator('#accountSheet')).toHaveCount(0);
+  await expect.poll(() => accountServer.storage.accounts.byEmail('new@example.test').username).toBeNull();
 });
 
 test('password recovery email changes the password and requires signing in again', async ({
@@ -154,7 +169,7 @@ test('password recovery email changes the password and requires signing in again
   await expect(page.locator('#accountStatus')).toContainText('incorrect');
   await page.locator('#accountPassword').fill(newPassword);
   await page.locator('#accountSubmit').click();
-  await expect(page.locator('.account-email')).toHaveText('owner@example.test');
+  await expect(page.locator('#accountEmail')).toHaveValue('owner@example.test');
   expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Recovery deck');
 });
 
@@ -267,8 +282,10 @@ test('a failed initial upload is kept for retry and reports that cloud saving ne
   expect(await page.evaluate(() => Object.keys(syncPending()).length)).toBeGreaterThan(0);
   fail = false;
   await page.evaluate(() => openAccountSheet());
-  await page.locator('#accountSync').click();
-  await expect(page.locator('#accountStatus')).toContainText('Saved to this server');
+  await expect(page.locator('#accountSyncIssue')).toContainText('could not connect');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('#syncLastLine')).toContainText('Last synced:');
+  await expect(page.locator('#accountSyncIssue')).toBeHidden();
   expect(await page.evaluate(() => syncState().err)).toBeNull();
 });
 
@@ -323,11 +340,12 @@ test('portable backup restoration updates the current account and excludes crede
     await persistDeck(state.decksIndex[0]);
   });
   await syncNow(page);
-  await page.evaluate((payload) => {
-    window.restoringBackup = restoreFromFile(
-      new File([JSON.stringify(payload)], 'backup.json', { type: 'application/json' }),
-    );
-  }, backup);
+  await page.evaluate(() => openAccountSheet());
+  await page.locator('#restoreFile').setInputFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
   await expect(page.locator('#inAppConfirm')).toContainText(
     'Restored records will sync to your account',
   );

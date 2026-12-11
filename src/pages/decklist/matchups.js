@@ -225,7 +225,7 @@ function openMatchupEditor(d, idx, presetOpp) {
     list.forEach((c) => m.set(c.name, (m.get(c.name) || 0) + 1));
     return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   };
-  const sidePool = uniq(ensureMaybeboard(d)),
+  const sidePool = uniq(deckBoard(d, 'side')),
     mainPool = uniq(d.cards || []);
   const el = document.createElement('div');
   el.id = 'muOverlay';
@@ -715,7 +715,9 @@ function dlPanelHtml(d) {
     >
       ${transferHeaderHtml('Export deck', 'Choose a format, then copy or save your list.', '', 'dl-panel-x')}
       <div class="transfer-body">
-        <label class="transfer-label" id="exportFormatLabel" for="exportFormat">Export format</label>
+        <label class="transfer-label" id="exportFormatLabel" for="exportFormat"
+          >Export format</label
+        >
         <select class="deck-select" id="exportFormat">
           ${EXPORT_FORMATS.map(({ key, label }) => `<option value="${key}"${fmt === key ? ' selected' : ''}>${label}</option>`).join('')}
         </select>
@@ -742,53 +744,35 @@ const EXPORT_FORMATS = [
 ];
 
 function buildExport(d, fmt) {
-  const mb = d.maybeboard || [];
-  if (fmt === 'moxfield') {
-    const lines = [];
-    if (d.admiral) lines.push(`1 ${d.admiral.name} *CMDR*`);
-    if (d.partner) lines.push(`1 ${d.partner.name} *CMDR*`);
-    d.cards.forEach((c) => lines.push(`1 ${c.name}`));
-    if (mb.length) {
-      lines.push('', 'SIDEBOARD:');
-      mb.forEach((c) => lines.push(`1 ${c.name}`));
-    }
-    return lines.join('\n');
-  }
-  // The 60s travel with their sideboard, the way MTGO and Arena write it:
-  // a blank line, then "Sideboard", then the fifteen.
-  const sideLines = (lines) => {
-    if (!deckIsConstructed(d)) {
-      const companion = mb.find((card) => card.name === d.companion);
-      if (companion) lines.push('', 'Companion', '1 ' + companion.name);
+  const lines = [];
+  const moxfield = fmt === 'moxfield';
+  if (d.admiral) lines.push(moxfield ? `1 ${d.admiral.name} *CMDR*` : d.admiral.name);
+  if (d.partner) lines.push(moxfield ? `1 ${d.partner.name} *CMDR*` : d.partner.name);
+  const writeCards = (cards, alwaysCount) => {
+    if (moxfield) {
+      cards.forEach((card) => lines.push(`1 ${card.name}`));
       return;
     }
-    if (!mb.length) return;
-    const m = new Map();
-    mb.forEach((c) => m.set(c.name, (m.get(c.name) || 0) + 1));
-    lines.push('', 'Sideboard');
-    m.forEach((q, n) => lines.push(q + ' ' + n));
+    const quantities = new Map();
+    cards.forEach(({ name }) => quantities.set(name, (quantities.get(name) || 0) + 1));
+    quantities.forEach((count, name) =>
+      lines.push(count > 1 || alwaysCount ? `${count} ${name}` : name),
+    );
   };
-  if (fmt === 'plain') {
-    const lines = [];
-    if (d.admiral) lines.push(d.admiral.name);
-    if (d.partner) lines.push(d.partner.name);
-    {
-      const m = new Map();
-      d.cards.forEach((c) => m.set(c.name, (m.get(c.name) || 0) + 1));
-      m.forEach((q, n) => lines.push((q > 1 || deckIsConstructed(d) ? q + ' ' : '') + n));
-    }
-    sideLines(lines);
-    return lines.join('\n');
+  const writeSection = (name, cards) => {
+    if (!cards.length) return;
+    lines.push('', moxfield ? `${name.toUpperCase()}:` : name);
+    writeCards(cards, true);
+  };
+  writeCards(d.cards, deckIsConstructed(d));
+  const companion = deckCompanion(d);
+  for (const loc of ['side', 'maybe']) {
+    writeSection(
+      deckBoardName(loc),
+      deckBoard(d, loc).filter((card) => card !== companion),
+    );
   }
-  const lines = [];
-  if (d.admiral) lines.push(leaderLineLabel(d) + ': ' + d.admiral.name);
-  if (d.partner) lines.push('PARTNER: ' + d.partner.name);
-  {
-    const m = new Map();
-    d.cards.forEach((c) => m.set(c.name, (m.get(c.name) || 0) + 1));
-    m.forEach((q, n) => lines.push((q > 1 || deckIsConstructed(d) ? q + ' ' : '') + n));
-  }
-  sideLines(lines);
+  if (companion) writeSection('Companion', [companion]);
   return lines.join('\n');
 }
 
@@ -861,7 +845,7 @@ function openAddCardsFor(d) {
 }
 
 function categorizedListHtml(d) {
-  ensureMaybeboard(d);
+  normalizeDeckBoards(d);
   // Instant deck search from the dock: an active query narrows every group
   // to matching names — main and maybeboard alike — with REAL indexes kept
   // (tile actions keep pointing at the true deck slots), groups forced open
@@ -950,32 +934,30 @@ function categorizedListHtml(d) {
       ),
     );
     const collapsed = _dlLive ? false : !!state.collapsed['AllCards'];
-    if (idxs.length) html += `<div class="cat-group">
+    if (idxs.length)
+      html += `<div class="cat-group">
       <div class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="AllCards" data-select-cards="${idxs.map((i) => `main:${i}`).join(' ')}"><span class="t">All Cards</span><span class="cat-price">${groupPriceLabel(idxs.map((i) => d.cards[i]))}</span><span class="n">${idxs.length}</span><span class="car">▾</span></div>
       <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(idxs, d.cards), d.cards, 'main')}</div>
     </div>`;
   }
 
   const companion = deckCompanion(d);
-  {
-    let mIdxs = d.maybeboard
-      .map((_, i) => i)
-      .filter((i) => d.maybeboard[i] !== companion)
-      .sort((a, b) => d.maybeboard[a].name.localeCompare(d.maybeboard[b].name));
-    if (_dlLive) mIdxs = mIdxs.filter((i) => _dlMatches(d.maybeboard[i]));
-    if (mIdxs.length || (!_dlLive && state._maybeboardDeckId === d.id)) {
-      if (!('Maybeboard' in state.collapsed)) state.collapsed['Maybeboard'] = true; // closed until opened
-      // A sideboard is part of the deck, not a pile of maybes: it starts open.
-      const collapsed = _dlLive
-        ? false
-        : deckIsConstructed(d)
-          ? !!state.collapsed['Sideboard']
-          : !!state.collapsed['Maybeboard'];
-      html += `<div class="cat-group" id="deckMaybeboardGroup">
-        <div id="deckMaybeboardHeading" tabindex="-1" class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${deckIsConstructed(d) ? 'Sideboard' : 'Maybeboard'}" data-select-cards="${mIdxs.map((i) => `maybe:${i}`).join(' ')}"><span class="t">${trS(sideName(d))}</span><span class="cat-price">${groupPriceLabel(mIdxs.map((i) => d.maybeboard[i]))}</span><span class="n">${mIdxs.length}</span><span class="car">▾</span></div>
-        <div class="cat-body ${collapsed ? 'collapsed' : ''}">${mIdxs.length ? dlGroupGridHtml(dedupeIdxs(mIdxs, d.maybeboard), d.maybeboard, 'maybe') : `<p class="empty-note">No cards in your ${sideName(d).toLowerCase()} yet. Move cards here from their deck options.</p>`}</div>
-      </div>`;
-    }
+  for (const loc of ['side', 'maybe']) {
+    const cards = deckBoard(d, loc);
+    if (loc === 'side' && !sideboardEnabled(d) && !cards.length) continue;
+    const name = deckBoardName(loc);
+    const indices = cards
+      .map((_, index) => index)
+      .filter((index) => cards[index] !== companion && _dlMatches(cards[index]));
+    if (_dlLive && !indices.length) continue;
+    indices.sort((a, b) => cards[a].name.localeCompare(cards[b].name));
+    state.collapsed[name] ??= loc === 'maybe';
+    const collapsed = !_dlLive && state.collapsed[name];
+    const icon = loc === 'side' ? ICONS.sideboard : ICONS.maybe;
+    html += `<div class="cat-group" id="deck${name}Group">
+      <div id="deck${name}Heading" tabindex="-1" class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${name}" data-select-cards="${indices.map((index) => `${loc}:${index}`).join(' ')}"><span class="t deck-board-title"><span class="ib" aria-hidden="true">${icon}</span>${name}</span><span class="cat-price">${groupPriceLabel(indices.map((index) => cards[index]))}</span><span class="n">${indices.length}</span><span class="car">▾</span></div>
+      <div class="cat-body ${collapsed ? 'collapsed' : ''}">${indices.length ? dlGroupGridHtml(dedupeIdxs(indices, cards), cards, loc) : `<p class="empty-note">No cards in your ${name.toLowerCase()} yet. Move cards here from their deck options.</p>`}</div>
+    </div>`;
   }
   if (_dlLive && !html)
     html = `<div class="empty-note">${trS('No cards match')}${_dlq ? ` “${escapeHtml(state.dlSearchQ)}”` : ' ' + trS('these filters').trim()}.</div>`;
@@ -987,11 +969,12 @@ function categorizedListHtml(d) {
    duplicates collapsed). Card-sheet navigation walks THIS, so swipe and
    chevrons move by visual proximity, exactly as the grid reads. */
 function displayOrderIdxs(d, loc) {
-  if (loc === 'maybe') {
-    const mIdxs = d.maybeboard
-      .map((_, i) => i)
-      .sort((a, b) => d.maybeboard[a].name.localeCompare(d.maybeboard[b].name));
-    return dedupeIdxs(mIdxs, d.maybeboard).map((g) => g.i);
+  if (loc === 'maybe' || loc === 'side') {
+    const cards = deckBoard(d, loc);
+    const indices = cards
+      .map((_, index) => index)
+      .sort((a, b) => cards[a].name.localeCompare(cards[b].name));
+    return dedupeIdxs(indices, cards).map((group) => group.i);
   }
   const out = [];
   const grouped =

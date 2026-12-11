@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
+import { revealDeckCardActions } from './helpers/deck-card.mjs';
 test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
   await page.route('**/*', (r) => {
@@ -119,7 +120,7 @@ test('Add companion searches actual companions, stores a sideboard copy and pres
     await page.evaluate(() => ({
       query: companionQuery,
       main: featureDeck.cards.length,
-      side: featureDeck.maybeboard.length,
+      side: featureDeck.sideboard.length,
       companion: slimDeckForSave(featureDeck).companion,
       playing: computePlaying().some((c) => c.name === featureCompanion.name),
     })),
@@ -139,7 +140,8 @@ test('Add companion searches actual companions, stores a sideboard copy and pres
       keywords: ['Partner'],
     };
     featureDeck.partner = { ...featureDeck.admiral, name: 'Test Partner' };
-    featureDeck.maybeboard.push({ ...featureDeck.maybeboard[0] });
+    const [companion] = featureDeck.sideboard.splice(0, 1);
+    featureDeck.maybeboard.push(companion, { ...companion });
     setDlView('stack');
     render();
   });
@@ -161,7 +163,10 @@ test('Add companion searches actual companions, stores a sideboard copy and pres
   await expect(page.locator('#decklistBox .deck-companion-group')).toHaveCount(0);
   await companion.locator('img').click();
   await expect(page.locator('#cardSheetOverlay .sheet-title')).toHaveText('Test Companion');
-  await expect(page.locator('#csChangePrinting')).toBeEnabled();
+  await revealDeckCardActions(page);
+  await expect(page.locator('#csChangePrinting')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#deckCardMenu')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
   expect(

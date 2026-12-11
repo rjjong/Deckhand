@@ -365,7 +365,7 @@ test('deck scanner defaults to physical copies, reuses owned cards and supports 
   expect(errors).toEqual([]);
 });
 
-test('Wants plus opens the binder dialog first and its large image edits the pending printing', async ({
+test('Wants plus lists the deck first and its large image edits the pending printing', async ({
   page,
 }, info) => {
   const errors = [];
@@ -393,8 +393,9 @@ test('Wants plus opens the binder dialog first and its large image edits the pen
     openBinderIn('__wants__');
   });
   await page.locator('.want-have').click();
-  const dialog = page.getByRole('dialog', { name: 'Choose binder', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Choose destination', exact: true });
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.binder-choice-list button').first()).toHaveAttribute('data-bc-deck', '0');
   await expect(page.locator('#printOverlay')).toHaveCount(0);
   expect(
     (await dialog.locator('.binder-printing-preview img').boundingBox()).width,
@@ -430,7 +431,7 @@ test('Wants plus opens the binder dialog first and its large image edits the pen
   expect(errors).toEqual([]);
 });
 
-test('Wants binder dialog works with no binders and stays readable in every color scheme', async ({
+test('Wants destination dialog works with no binders and stays readable in every color scheme', async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -445,7 +446,7 @@ test('Wants binder dialog works with no binders and stays readable in every colo
     openBinderIn('__wants__');
   });
   await page.locator('.want-have').click();
-  const dialog = page.getByRole('dialog', { name: 'Choose binder', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Choose destination', exact: true });
   await expect(dialog).toBeVisible();
   for (const theme of ['dark', 'light'])
     for (const guild of [

@@ -52,7 +52,7 @@ function openWorkspacePanel(page) {
 function desktopToolElements() {
   return [
     ...document.querySelectorAll(
-      '#advancedSearchScreen, #menuPop.deck-actions-page, #binderRulesSheet, #phOverlay.collection-value-page, #desktopTradePanel, .workspace-tool-overlay, #crOverlay',
+      '#advancedSearchScreen, #menuPop.deck-actions-page, #binderRulesSheet, #phOverlay.collection-value-page, #desktopTradePanel, .workspace-tool-overlay, #crOverlay:not(.cr-from-life)',
     ),
   ].concat(
     state.dlPanel === 'dsearch' ? [...document.querySelectorAll('#dlPanelBox.dl-cover')] : [],

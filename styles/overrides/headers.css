@@ -81,7 +81,7 @@ html .app-titlebar > .deck-title-subtitle {
   min-width: 0;
 }
 
-html .app-titlebar .header-filter {
+html :is(.app-titlebar, .card-details-panel-heading) .header-filter {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -97,12 +97,12 @@ html .app-titlebar .header-filter {
   cursor: pointer;
 }
 
-.app-titlebar .header-filter svg {
+:is(.app-titlebar, .card-details-panel-heading) .header-filter svg {
   width: 24px;
   height: 24px;
 }
 
-.app-titlebar .header-filter:focus-visible {
+:is(.app-titlebar, .card-details-panel-heading) .header-filter:focus-visible {
   outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }

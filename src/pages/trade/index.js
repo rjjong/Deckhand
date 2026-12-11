@@ -1,11 +1,8 @@
 // pages / trade / index
 
 /* ---------------- TRADE PAGE ----------------
-   A Cardmarket-trend trade calculator behind the ⚖ button on Search. Two
-   sides (You give / You get), each card added as one exact printing carrying
-   that printing's trend price; the verdict line says who adds how much to
-   balance the trade. Persists in localStorage so a trade survives closing
-   the app mid-negotiation. */
+   The trade draft stores incoming cards in a and outgoing cards in b.
+   Each side uses printing-level Cardmarket trend prices. */
 function loadTrade() {
   if (!state.trade) {
     let t = null;
@@ -27,6 +24,82 @@ function saveTrade() {
     toast('The trade could not be saved. Free some browser storage and try again.');
     return false;
   }
+}
+
+function sameTradePrinting(a, b) {
+  return (
+    playingNameKey(a.name) === playingNameKey(b.name) &&
+    String(a.set || '').toLowerCase() === String(b.set || '').toLowerCase() &&
+    String(a.cn || '') === String(b.cn || '') &&
+    !!a.foil === !!b.foil
+  );
+}
+
+function tradeSourceMatches(item, source) {
+  return (item.binder || null) === source.binder && (item.cond || 'NM') === source.condition;
+}
+
+function addInventoryToTrade(side, rows, open = () => switchPage('trade')) {
+  if (!rows.length || tradeConfirmBusy) return false;
+  const previous = loadTrade();
+  const next = previous[side].slice();
+  let added = 0;
+  for (const { item, qty } of rows) {
+    if (!item?.name || isCollectionBasicLand(item)) continue;
+    const source =
+      side === 'b' ? { binder: item.binder || null, condition: item.cond || 'NM' } : null;
+    if (source && !state.collection.items.includes(item)) continue;
+    const index = next.findIndex(
+      (entry) =>
+        sameTradePrinting(entry, item) &&
+        (source
+          ? entry.source?.binder === source.binder && entry.source?.condition === source.condition
+          : !entry.source),
+    );
+    const queued = Number(next[index]?.qty) || 0;
+    const available = source
+      ? state.collection.items.reduce(
+          (total, copy) =>
+            sameTradePrinting(copy, item) && tradeSourceMatches(copy, source)
+              ? total + Number(copy.qty ?? 1)
+              : total,
+          0,
+        ) - queued
+      : qty;
+    const count = Math.min(qty, available);
+    if (!(count > 0)) continue;
+    if (index >= 0) next[index] = { ...next[index], qty: queued + count };
+    else
+      next.push({
+        name: item.name,
+        set: item.set || '',
+        set_name: item.set_name || '',
+        cn: String(item.cn || ''),
+        cardmarketUrl: tradeCardmarketUrl(item),
+        img: item.img || '',
+        wb: item.border_color === 'white' ? 1 : 0,
+        eur: item.eur != null && Number.isFinite(Number(item.eur)) ? Number(item.eur) : null,
+        foil: !!item.foil,
+        qty: count,
+        type_line: item.type_line || '',
+        colors: item.colors || [],
+        rarity: item.rarity || '',
+        ...(source ? { source } : {}),
+      });
+    added += count;
+  }
+  if (!added) {
+    toast('No more copies can be added from this selection.');
+    return false;
+  }
+  state.trade = { ...previous, [side]: next };
+  if (!saveTrade()) {
+    state.trade = previous;
+    return false;
+  }
+  open();
+  toast(`${added} ${added === 1 ? 'card' : 'cards'} added to trade.`);
+  return true;
 }
 
 /* Trade prices are always LIVE: each time the trade page shows, every card
@@ -77,6 +150,13 @@ async function refreshTradePrices() {
               : (f.name === it.name || String(f.name).split(' // ')[0] === it.name) &&
                 (!it.set || String(f.set) === String(it.set).toLowerCase());
           if (!hit) return;
+          if (!it.cn && f.set && f.collector_number) {
+            it.set = f.set;
+            it.cn = String(f.collector_number);
+            it.set_name = f.set_name || it.set_name;
+            it.img = cardImageMedRaw(f) || it.img;
+            changed = true;
+          }
           if (f.purchase_uris?.cardmarket) {
             const marketUrl = tradeCardmarketUrl(f);
             if (it.cardmarketUrl !== marketUrl) {
@@ -175,7 +255,8 @@ function tradeRowsHtml(key) {
             <div class="tl">
               <span>
                 ${escapeHtml((it.set || '').toUpperCase())}${it.cn ? ' #' + escapeHtml(it.cn) : ''}
-                · ${it.eur != null ? `<span class="tr-eur">€${it.eur.toFixed(2)}</span>` : '—'}
+                ${it.foil ? ' · Foil' : ''} ·
+                ${it.eur != null ? `<span class="tr-eur">€${it.eur.toFixed(2)}</span>` : '—'}
               </span>
               <a
                 class="tr-market"
@@ -199,6 +280,7 @@ function tradeRowsHtml(key) {
                 </svg>
               </a>
             </div>
+            ${it.source ? `<small class="trade-source">${escapeHtml((it.source.binder ? binderName(it.source.binder) || 'Binder' : 'Unsorted') + ' · ' + it.source.condition)}</small>` : ''}
           </div>
           <div class="tr-qty">
             <button data-tq="${key}:${i}:-1">−</button>
@@ -217,21 +299,20 @@ function tradePageHtml() {
   const totA = tradeSideTotal(state.trade.a),
     totB = tradeSideTotal(state.trade.b);
   const missing = state.trade.a.concat(state.trade.b).some((it) => it.eur == null);
-  // Me (a) receives cards; You (b) holds the cards leaving my collection.
   const diff = totA - totB;
   const even = Math.abs(diff) < 0.005;
-  const partner = state.trade.partnerName || 'You';
+  const partner = state.trade.partnerName || 'Other person';
   const verdict = even
     ? trS('Even trade.')
     : diff > 0
-      ? `<span class="trade-verdict-label">${state.trade.partnerName ? escapeHtml(partner) + ' adds' : trS('You add')}</span> <span class="tr-eur">€${diff.toFixed(2)}</span>`
-      : `${trS('I add')} <span class="tr-eur">€${(-diff).toFixed(2)}</span>`;
+      ? `I add <span class="tr-eur">€${diff.toFixed(2)}</span>`
+      : `<span class="trade-verdict-label">${escapeHtml(partner)} adds</span> <span class="tr-eur">€${(-diff).toFixed(2)}</span>`;
   const sideCard = (
     key,
     label,
     tot,
   ) => `<section class="panel-card trade-side" aria-label="${escapeHtml(label)}">
-    ${toolPanelHeadingHtml(key === 'a' ? ICONS.imp : ICONS.exp, key === 'b' ? `<button type="button" id="tradePartnerName" class="trade-partner-name" aria-label="Edit trading partner name" title="Edit trading partner name">${escapeHtml(label)}${ICONS.edit}</button>` : label, key === 'a' ? 'Cards you receive' : 'Cards you give', `<strong class="trade-total">€${tot.toFixed(2)}</strong>`)}
+    ${toolPanelHeadingHtml(key === 'a' ? ICONS.imp : ICONS.exp, key === 'a' ? `<button type="button" id="tradePartnerName" class="trade-partner-name" aria-label="Edit trading partner name" title="Edit trading partner name">${escapeHtml(label)}${ICONS.edit}</button>` : label, key === 'a' ? 'Cards you receive' : 'Cards you give', `<strong class="trade-total">€${tot.toFixed(2)}</strong>`)}
     ${tradeRowsHtml(key)}
     <button type="button" class="hub-card trade-add" data-tradeadd="${key}"><span class="hub-icon" aria-hidden="true">${ICONS.plus}</span><span class="hub-copy"><strong>${trS('Add card')}</strong><small>${'Choose the exact printing'}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>
   </section>`;
@@ -279,7 +360,7 @@ function tradePageHtml() {
       </div>
     </div>
     <section class="hub-actions tool-sections" aria-label="${'Trade cards'}">
-      ${sideCard('b', partner, totB)} ${sideCard('a', 'Me', totA)}
+      ${sideCard('a', partner, totA)} ${sideCard('b', 'Me', totB)}
     </section>
     ${missing ? `<p class="hint">${trS('Some cards have no listed price and count as €0.00.')}</p>` : ''}
     <p class="hub-footnote">
@@ -299,7 +380,7 @@ function wireTradePage() {
       const [k, i, d] = b.dataset.tq.split(':');
       const it = state.trade[k] && state.trade[k][+i];
       if (!it) return;
-      it.qty = Math.max(1, Math.min(99, it.qty + parseInt(d, 10)));
+      it.qty = Math.max(1, Math.min(Math.max(99, it.qty), it.qty + parseInt(d, 10)));
       saveTrade();
       renderTradeView();
     }),
@@ -360,25 +441,41 @@ function wireTradePage() {
   });
 }
 
-/* Sealing the deal. Cards under Me (side a) join the collection — unfiled,
-   condition NM, ready to be sorted into binders later — and leave the Wants
-   list by name, whatever printing was wanted. Cards under You (side b) leave
-   the collection as their exact printing (name+set+number), pulled from any
-   binder and condition until the traded quantity is covered. */
+function tradeCollectionRemovals(gives) {
+  const removals = new Map();
+  const ordered = gives.slice().sort((a, b) => Number(!!b.source) - Number(!!a.source));
+  for (const card of ordered) {
+    if (isCollectionBasicLand(card)) continue;
+    let remaining = card.qty;
+    for (const item of state.collection.items) {
+      if (!remaining) break;
+      if (!sameTradePrinting(item, card) || (card.source && !tradeSourceMatches(item, card.source)))
+        continue;
+      const reserved = removals.get(item) || 0;
+      const count = Math.min(remaining, Math.max(0, Number(item.qty ?? 1) - reserved));
+      if (count > 0) removals.set(item, reserved + count);
+      remaining -= count;
+    }
+    if (remaining > 0 && card.source) {
+      toast(
+        `There aren’t enough copies of ${card.name} in the original location. Adjust the trade and try again.`,
+      );
+      return null;
+    }
+  }
+  return removals;
+}
+
 function confirmTrade() {
   if (tradeConfirmBusy) return;
   loadTrade();
-  // Panels swapped in .358: ME (a) = what I RECEIVE, YOU (b) = what leaves
-  // my binders. Joining and leaving follow suit.
   const original = state.trade;
   const snapshot = captureTradeHistory(original);
   const gives = snapshot.b,
     gets = snapshot.a;
   if (!gives.length && !gets.length) return;
   const q =
-    'Confirm this trade? Cards under Me join your collection; cards under ' +
-    (snapshot.partnerName || 'You') +
-    ' leave it.';
+    'Confirm this trade? Cards you receive join your collection and cards you give leave it.';
   openInAppConfirm(
     q,
     async (okd) => {
@@ -414,6 +511,11 @@ function confirmTrade() {
           neu.binder = ruledBinders().length ? await routeBinder(neu, _memo) : null;
           received.push(neu);
         }
+        const removals = tradeCollectionRemovals(gives);
+        if (!removals) return;
+        // Existing stock is debited before adding incoming copies of the same printing.
+        for (const [item, quantity] of removals) item.qty = Number(item.qty ?? 1) - quantity;
+        state.collection.items = state.collection.items.filter((item) => Number(item.qty ?? 1) > 0);
         for (const it of received) {
           const same = state.collection.items.find(
             (x) =>
@@ -430,23 +532,6 @@ function confirmTrade() {
             (w) => w.name !== it.name,
           );
         }
-        gives.forEach((it) => {
-          if (isCollectionBasicLand(it)) return;
-          let need = it.qty;
-          state.collection.items.forEach((ci) => {
-            if (need <= 0) return;
-            if (
-              ci.name === it.name &&
-              ci.set === (it.set || '') &&
-              (ci.cn || '') === (it.cn || '')
-            ) {
-              const take = Math.min(ci.qty, need);
-              ci.qty -= take;
-              need -= take;
-            }
-          });
-        });
-        state.collection.items = state.collection.items.filter((x) => x.qty > 0);
         saveCollection();
         completeTradeHistory(snapshot, original);
         saveTrade();

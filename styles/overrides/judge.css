@@ -1,10 +1,14 @@
 /* The judge owns a scrolling body above its question bar and fixed navigation. */
 
-html #crOverlay:not(.cr-popup) {
+html #crOverlay {
   height: 100dvh;
   padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
   box-sizing: border-box;
   overflow: hidden;
+}
+
+html #crOverlay.cr-from-life {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 html #crOverlay > .app-overlay-header {

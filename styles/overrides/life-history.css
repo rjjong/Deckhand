@@ -1,0 +1,160 @@
+.life-history-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 270;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  background: var(--ink);
+  color: var(--main-text);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.life-history-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  flex: none;
+  min-height: var(--header-h, 56px);
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--main-field-line);
+}
+
+.life-history-heading h2 {
+  margin: 0;
+  text-align: center;
+  font:
+    650 20px/1.2 'Cinzel',
+    serif;
+}
+
+.life-history-scroll {
+  align-self: center;
+  flex: 1 1 auto;
+  width: min(100%, 960px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.life-history-scroll:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: -2px;
+}
+
+.life-history-table {
+  width: var(--history-table-width);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.life-history-table th,
+.life-history-table td {
+  padding: 10px clamp(4px, 2vw, 16px);
+  border-right: 1px solid var(--main-field-line);
+  border-bottom: 1px solid var(--main-field-line);
+  overflow-wrap: anywhere;
+}
+
+.life-history-table th:first-child,
+.life-history-table td:first-child {
+  border-left: 1px solid var(--main-field-line);
+}
+
+.life-history-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--main-text) 8%, var(--ink));
+  text-align: center;
+}
+
+.life-history-seat {
+  display: block;
+  width: 18px;
+  height: 3px;
+  margin: 0 auto 6px;
+  border-radius: 4px;
+  background: var(--seat-color);
+}
+
+.life-history-row:nth-child(even) td {
+  background: color-mix(in srgb, var(--main-text) 3%, var(--ink));
+}
+
+.life-history-row td {
+  padding: 0;
+}
+
+.life-history-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px clamp(4px, 1.5vw, 14px);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.life-history-entry:hover,
+.life-history-entry:focus-visible {
+  background: color-mix(in srgb, var(--scheme-accent) 15%, transparent);
+}
+
+.life-history-entry:focus-visible {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: -2px;
+}
+
+.life-history-table-event .life-history-entry {
+  justify-content: flex-start;
+}
+
+.life-history-icon {
+  display: flex;
+  flex: none;
+}
+
+.life-history-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.life-history-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.life-history-empty {
+  height: 76px;
+  color: var(--main-sub);
+  text-align: center;
+}
+
+#lifeHistoryDetail {
+  z-index: 10020;
+}
+
+#lifeHistoryDetailDescription {
+  display: grid;
+  gap: 6px;
+  color: var(--main-sub);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#lifeHistoryDetailDescription p {
+  margin: 0;
+}

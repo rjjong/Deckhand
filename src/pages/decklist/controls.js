@@ -36,7 +36,11 @@ function openDeckSelectionMenu(d, anchor) {
     dlSelClear();
     return;
   }
-  const toSide = slots.some(({ loc }) => loc !== 'maybe');
+  const destinations = ['main', 'side', 'maybe'].filter(
+    (to) =>
+      (to !== 'side' || sideboardEnabled(d)) &&
+      slots.some(({ loc }) => loc !== to && (to !== 'main' || !isCommandSlot(loc))),
+  );
   const movesPartner =
     d.partner &&
     slots.some(({ loc }) => loc === 'admiral') &&
@@ -54,10 +58,12 @@ function openDeckSelectionMenu(d, anchor) {
   openFabMenu(
     [
       { label: ICONS.trash + 'Remove cards', fn: remove, danger: true },
-      {
-        label: ICONS.maybe + (toSide ? `Move to ${sideName(d)}` : 'Move to main deck'),
-        fn: () => dlSelApply(d, toSide ? 'maybe' : 'main'),
-      },
+      ...destinations.map((to) => ({
+        label:
+          (to === 'side' ? ICONS.sideboard : to === 'maybe' ? ICONS.maybe : ICONS.decks) +
+          `Move to ${deckBoardName(to)}`,
+        fn: () => dlSelApply(d, to),
+      })),
       ...(selectedDeckProxyCopies(d).length
         ? [{ label: ICONS.copy + 'Make proxies', fn: () => proxySelectedDeckCopies(d) }]
         : []),
@@ -162,7 +168,7 @@ function deckViewPickerHtml(mode = dlView()) {
 
 function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
   const hint = deckIsConstructed(d)
-    ? `${ensureMaybeboard(d).length} in sideboard`
+    ? `${deckBoard(d, 'side').length} in sideboard`
     : 'Including commander';
   return /* HTML */ `<section class="deck-list-tools" aria-labelledby="deckCardsHeading">
     <h2 id="deckCardsHeading">Cards</h2>
@@ -191,7 +197,11 @@ function deckCardBreakdownHtml(d, { showProxies = true } = {}) {
   const companion = deckCompanion(d);
   const counts = [['Main deck', d.cards.length]];
   if (!deckIsConstructed(d)) counts.push(['Command zone', deckLeaders(d).length]);
-  counts.push([sideName(d), ensureMaybeboard(d).length - Number(!!companion)]);
+  const side = deckBoard(d, 'side');
+  const maybe = deckBoard(d, 'maybe');
+  if (sideboardEnabled(d) || side.length)
+    counts.push(['Sideboard', side.length - Number(side.includes(companion))]);
+  counts.push(['Maybeboard', maybe.length - Number(maybe.includes(companion))]);
   if (companion) counts.push(['Companion', 1]);
   if (showProxies)
     counts.push(['Proxies', playingDeckCards(d).filter((card) => card.proxy).length]);
@@ -389,6 +399,7 @@ function openDeckActions(d) {
           ['mExport', ICONS.exp, 'Export deck', 'Copy, download, or print your deck list'],
         ])}
         ${group('Deck settings', [
+          ['mDeckSettings', ICONS.settings, 'Deck settings', 'House rules and sideboard'],
           ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
           [
             'mVirtual',
@@ -434,6 +445,9 @@ function wireMenu(d) {
   document
     .getElementById('deckDescription')
     ?.addEventListener('click', (event) => openDeckDescription(d, event.currentTarget));
+  const settings = document.getElementById('mDeckSettings');
+  settings?.setAttribute('aria-haspopup', 'dialog');
+  settings?.addEventListener('click', () => openDeckSettings(d.id, settings));
   action('renameDeckBtn', () =>
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;

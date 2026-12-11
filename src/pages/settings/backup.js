@@ -93,51 +93,13 @@ function backupAgeLabel() {
   return 'Last backup: ' + when + (days >= 1 ? ` (${days} d ago)` : '');
 }
 
-// Base64 of a long text, in slices (one giant String.fromCharCode overflows).
-function b64OfText(t) {
-  const u = new TextEncoder().encode(t);
-  let bin = '';
-  for (let i = 0; i < u.length; i += 0x8000)
-    bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
-/* "To your cloud or mail": the Android app's own share bridge (APK 4.1+),
-   else the browser's file sharing, else a plain download. */
-async function backupShare() {
-  const json = JSON.stringify(backupPayload()),
-    name = backupFileName();
-  try {
-    if (window.DeckhandExport && typeof window.DeckhandExport.share === 'function') {
-      window.DeckhandExport.share(b64OfText(json), 'application/json', name);
-      backupMarkDone();
-      return 'bridge';
-    }
-  } catch (e) {}
-  try {
-    const file = new File([json], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
-      backupMarkDone();
-      toast('Backup shared.');
-      return 'share';
-    }
-  } catch (e) {
-    if (e && e.name === 'AbortError') return 'cancel'; // the player closed the sheet
-  }
-  toast('Sharing is not available here — the backup goes to Downloads.');
-  backupDownload(json, name);
-  return 'download';
-}
-
-function backupDownload(json, name) {
-  json = json || JSON.stringify(backupPayload());
-  name = name || backupFileName();
+function backupDownload() {
+  const json = JSON.stringify(backupPayload());
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = name;
+  a.download = backupFileName();
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -149,60 +111,7 @@ function backupDownload(json, name) {
   );
 }
 
-// Kept for older callers: a full backup straight to Downloads.
-function backupAllDecks() {
-  backupDownload();
-}
-
-/* The choice sheet: cloud/mail first (by the thumb), Downloads second. */
-function openBackupSheet() {
-  const st = backupStats();
-  document.getElementById('backupSheet')?.remove();
-  const el = document.createElement('div');
-  el.className = 'deckpick-scrim';
-  el.id = 'backupSheet';
-  el.style.alignItems = 'flex-end';
-  // column-reverse sheet: DOM-first = foot.
-  el.innerHTML = /* HTML */ `<div
-    class="deckpick br-sheet bk-sheet"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Make a backup"
-  >
-    <div class="br-actions bk-actions">
-      <button type="button" class="primary-btn" id="bkShare">☁ ${'To your cloud or mail'}</button>
-      <button type="button" class="ghost-btn" id="bkSave">⬇ ${'Save to Downloads'}</button>
-    </div>
-    <div class="bk-hint">
-      ${'In the share menu pick, for example, <b>Google Drive</b>, <b>Nextcloud</b>, <b>Dropbox</b> or your <b>mail</b>. To restore: Menu → Settings → Backup → Restore, and pick the file — straight from your cloud too.'}
-    </div>
-    <div class="br-title">
-      <b>${inlIco('save', 16)}${'Make a backup'}</b
-      ><span
-        >${`${bkN(st.nDecks, 'deck', 'decks')}, ${bkN(st.nCards, 'card', 'cards')} in your collection, binders, Wants, tags and settings — all in one file.`}</span
-      ><span>${escapeHtml(backupAgeLabel())}</span>
-    </div>
-  </div>`;
-  brSheetOpen(el, 'backupSheet', pauseBackupCategory());
-  const close = () => brSheetClose('backupSheet');
-  wireAppDialogKeys(el, close);
-  el.querySelector('#bkShare').focus({ preventScroll: true });
-  el.addEventListener('click', (e) => {
-    if (e.target === el) close();
-  });
-  el.querySelector('#bkShare').addEventListener('click', async () => {
-    close();
-    await brAfterPop();
-    backupShare();
-  });
-  el.querySelector('#bkSave').addEventListener('click', async () => {
-    close();
-    await brAfterPop();
-    backupDownload();
-  });
-}
-
-async function restoreFromFile(file) {
+async function restoreFromFile(file, beforeRestore) {
   let payload;
   try {
     payload = JSON.parse(await file.text());
@@ -246,6 +155,7 @@ async function restoreFromFile(file) {
       ),
     );
     if (!okFull) return;
+    await beforeRestore?.();
     syncUnlink();
     _syncQuiet++;
     try {
@@ -334,6 +244,7 @@ async function restoreFromFile(file) {
         ),
       )
     : true;
+  await beforeRestore?.();
   if (replace) {
     await Promise.all(state.decksIndex.map((x) => deleteDeckStorage(x.id)));
     state.decksIndex = [];
@@ -365,25 +276,13 @@ async function restoreFromFile(file) {
   switchPage('decks');
 }
 
-function backupSettingsFieldsHtml() {
-  return /* HTML */ `<div id="backupBody">
-    <p>Back up decks, collection and settings in one file.</p>
-    <p id="lastBackupLine">${backupAgeLabel()}</p>
-    <p>
-      ${
-        state._persisted === true
-          ? inlIco('shield', 14) + 'Storage protected'
-          : state._persisted === false
-            ? inlIco('warn', 14) + 'Storage unprotected — install the app and back up'
-            : 'Checking storage…'
-      }
-    </p>
-    <div class="backup-category-actions">
-      <button type="button" class="ghost-btn" id="backupBtn">${inlIco('save')}Make a backup</button>
-      <button type="button" class="ghost-btn" id="restoreBtn">${inlIco('restore')}Restore</button>
-      <button type="button" class="ghost-btn" id="deletedDecksBtn">
-        ${inlIco('restore')}Deleted decks
-      </button>
+function accountBackupHtml() {
+  return /* HTML */ `<section class="account-backups" aria-labelledby="accountBackupTitle">
+    <h3 id="accountBackupTitle">Backups</h3>
+    <p id="lastBackupLine" role="status">${escapeHtml(backupAgeLabel())}</p>
+    <div class="account-backup-actions">
+      <button type="button" class="ghost-btn" id="bkSave" aria-label="Download backup">${inlIco('save')}Download</button>
+      <button type="button" class="ghost-btn" id="restoreBtn" aria-label="Restore backup">${inlIco('restore')}Restore</button>
     </div>
     <input
       type="file"
@@ -391,19 +290,19 @@ function backupSettingsFieldsHtml() {
       accept="application/json,.json,application/octet-stream,text/plain"
       hidden
     />
-  </div>`;
+  </section>`;
 }
 
-function wireBackupControls(dialog) {
+function wireAccountBackup(dialog, beforeRestore) {
   const restoreFile = dialog.querySelector('#restoreFile');
-  dialog.querySelector('#backupBtn').addEventListener('click', () => openBackupSheet());
+  if (!restoreFile) return;
+  dialog.querySelector('#bkSave').addEventListener('click', backupDownload);
   dialog.querySelector('#restoreBtn').addEventListener('click', () => restoreFile.click());
-  restoreFile.addEventListener('change', (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (f) restoreFromFile(f);
-    e.target.value = ''; // let the same file be picked again
+  restoreFile.addEventListener('change', () => {
+    const file = restoreFile.files[0];
+    restoreFile.value = '';
+    if (file) restoreFromFile(file, beforeRestore);
   });
-  dialog.querySelector('#deletedDecksBtn').addEventListener('click', () => openDeckVersions(null));
 }
 
 function wireMenuTools() {
@@ -446,7 +345,6 @@ function wireMenuTools() {
   });
   ensureCmdrBans(!((state.cmdrBans || {}).names || []).length);
   document.getElementById('apkUpdBtn')?.addEventListener('click', () => openApkUpdateSheet());
-  document.getElementById('lifeRow')?.addEventListener('click', () => switchPage('life'));
   document.getElementById('draftRow')?.addEventListener('click', () => switchPage('draft'));
   document.getElementById('crRow')?.addEventListener('click', openCROverlay);
   document.getElementById('fullRulesToggle')?.addEventListener('click', () => {

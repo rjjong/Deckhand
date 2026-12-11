@@ -242,7 +242,7 @@ function _skLookup(name) {
     const d = getDeck(state.activeDeckId);
     if (d) {
       pots.push(d.cards || []);
-      pots.push(d.maybeboard || []);
+      pots.push(deckBoard(d, 'side'), deckBoard(d, 'maybe'));
     }
   } catch (e) {}
   try {

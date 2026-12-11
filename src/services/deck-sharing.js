@@ -19,12 +19,14 @@ function b64urlDecode(str) {
 }
 
 function deckSharePayload(d) {
+  const houseRules = normalizeDeckHouseRules(d.houseRules);
   return {
     n: d.name,
     a: d.admiral ? d.admiral.name : null,
     a2: d.partner ? d.partner.name : null,
     c: d.cards.map((c) => c.name),
-    m: (d.maybeboard || []).map((c) => c.name),
+    m: deckBoard(d, 'maybe').map((c) => c.name),
+    s: deckBoard(d, 'side').map((c) => c.name),
     cp: deckCompanion(d)?.name,
     p: d.primer || '',
     ds: d.description || '',
@@ -33,6 +35,7 @@ function deckSharePayload(d) {
       return st ? { w: st.wins, l: st.losses } : null;
     })(),
     f: deckFormat(d),
+    ...(Object.keys(houseRules).length ? { houseRules } : {}),
   };
 }
 
@@ -148,9 +151,10 @@ async function openDeckShareDialog(deck) {
   const controller = new AbortController();
   brSheetOpen(root, 'deck-share', () => {
     controller.abort();
-    const returnTo = trigger?.isConnected && !trigger.closest('.dialog-leaving, [inert]')
-      ? trigger
-      : document.getElementById('menuBtn');
+    const returnTo =
+      trigger?.isConnected && !trigger.closest('.dialog-leaving, [inert]')
+        ? trigger
+        : document.getElementById('menuBtn');
     returnTo?.focus({ preventScroll: true });
   });
   const close = root.querySelector('#deckShareClose');
@@ -166,6 +170,8 @@ async function openDeckShareDialog(deck) {
   const payload = deckSharePayload(deck);
   let url, author;
   try {
+    await accountUsernameWrite?.task;
+    if (controller.signal.aborted) return;
     const response = await fetch('/api/deck-share', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -195,7 +201,9 @@ async function openDeckShareDialog(deck) {
   root.querySelector('#deckShareControls').hidden = false;
   status.textContent = qr.hidden
     ? 'QR code unavailable. You can still copy the link.'
-    : author ? 'Sharing as ' + author : 'Sharing anonymously';
+    : author
+      ? 'Sharing as ' + author
+      : 'Sharing anonymously';
   root.querySelector('#deckShareCopy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -238,11 +246,14 @@ async function checkShareLink(token) {
     )
       throw new Error('Missing deck list');
     if (
-      payload.m != null &&
-      (!Array.isArray(payload.m) ||
-        !payload.m.every((name) => typeof name === 'string' && name.trim()))
+      [payload.m, payload.s].some(
+        (board) =>
+          board != null &&
+          (!Array.isArray(board) ||
+            !board.every((name) => typeof name === 'string' && name.trim())),
+      )
     )
-      throw new Error('Invalid sideboard');
+      throw new Error('Invalid deck board');
   } catch (e) {
     console.error('share decode failed', e);
     appReady();

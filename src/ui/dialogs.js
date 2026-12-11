@@ -36,7 +36,7 @@ function reusableDialog(id) {
 
 /* Small reusable in-app text prompt (replaces native prompt). */
 function wireAppDialogKeys(el, close) {
-  el.addEventListener('keydown', (e) => {
+  const onKey = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -58,7 +58,9 @@ function wireAppDialogKeys(el, close) {
       e.preventDefault();
       first?.focus();
     }
-  });
+  };
+  el.addEventListener('keydown', onKey);
+  return () => el.removeEventListener('keydown', onKey);
 }
 
 function openDeckNamePrompt(title, initial, onOk) {

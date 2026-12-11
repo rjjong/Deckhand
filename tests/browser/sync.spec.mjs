@@ -60,21 +60,18 @@ test('a rejected sync explains the server validation error and retries the same 
     saveCollection();
     state.hideCollectionFolderPrices = true;
     await persistSettings();
-    clearTimeout(_syncTimer);
   });
-  await page.locator('#accountSync').click();
-  await expect(page.locator('#accountStatus')).toContainText(
+  await expect(page.locator('#accountSyncIssue')).toContainText(
     'could not accept part of your saved data',
   );
-  await expect(page.locator('#accountStatus')).not.toContainText('Could not connect');
-  await expect(page.locator('#syncLastLine')).toContainText('could not accept part');
+  await expect(page.locator('#syncLastLine')).toContainText('Last synced:');
   expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Pending retry deck');
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(9);
   expect(await page.evaluate(() => syncState().err)).toBe('change');
   expect(await page.evaluate(() => Object.keys(syncPending()).length)).toBeGreaterThan(0);
   rejected = false;
-  await page.locator('#accountSync').click();
-  await expect(page.locator('#accountStatus')).toHaveText('Saved to this server.');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('#accountSyncIssue')).toBeHidden();
   expect(await page.evaluate(() => syncState().err)).toBeNull();
   const saved = await page.evaluate(async () => (await syncCall({ op: 'sync', since: 0 })).changes);
   expect(saved['setting:hideCollectionFolderPrices'].v).toBe('true');
@@ -422,10 +419,12 @@ test('upgrading an existing link preserves an offline deck deletion', async ({ p
     decks: state.decksIndex.map((deck) => deck.id),
     remote: (await syncCall({ op: 'sync', since: 0 })).changes['deck:sync-Legacy'],
     protocol: syncState().protocol,
+    deletionSnapshots: (await dvList('sync-Legacy')).filter((version) => version.why === 'deleted'),
   }));
   expect(result.decks).toEqual([]);
   expect(result.remote.del).toBe(1);
   expect(result.protocol).toBe(2);
+  expect(result.deletionSnapshots).toEqual([]);
 });
 
 test('deck ownership waits for collection sync pages and restores automatically missing proxies when inventory arrives', async ({

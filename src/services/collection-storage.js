@@ -43,13 +43,50 @@ function loadCollection() {
   return { binders: [], items: [], wantsExclude: [], wantsManual: [] };
 }
 
+function refreshCollectionPrintingImage(item, printing) {
+  if (
+    !item.set ||
+    !item.cn ||
+    String(item.set).toLowerCase() !== printing.set ||
+    String(item.cn) !== String(printing.collector_number) ||
+    printing.image_status === 'missing' ||
+    printing.image_status === 'placeholder'
+  )
+    return false;
+  // Only refresh images from Scryfall and keep custom art intact.
+  const saved = String(item.img || '').match(
+    /^https:\/\/(?:cards\.scryfall\.io|img\.scryfall\.com)\/(?:cards\/)?([^/]+)\//i,
+  );
+  if (item.img && !saved) return false;
+  const images = printing.image_uris || printing.card_faces?.[0]?.image_uris;
+  if (!images) return false;
+  const format = saved?.[1];
+  const preferred = /^(normal|grid|jpeg|large|display|png)$/.test(format) ? images[format] : null;
+  const image =
+    preferred || images.normal || images.grid || images.jpeg || images.large || images.display || images.png;
+  if (typeof image !== 'string' || !image || image === item.img) return false;
+  item.img = image;
+  if (printing.border_color) item.border_color = printing.border_color;
+  return true;
+}
+
+function saveCollectionMetadataRefresh() {
+  _syncQuiet++;
+  try {
+    saveCollection();
+  } finally {
+    _syncQuiet--;
+  }
+}
+
 /* Collection items froze their price (it.eur) on the day they were added —
    which made the total-value graph a flat recording of a number that could
    not move. Once a day, when the collection opens, every unique printing is
    re-priced in batches through /cards/collection (exact set+number identifiers via
    postWithTimeout, honoring the POST rule), it.eur thaws to the live trend,
    per-card breadcrumbs are left, and the header total re-renders — so the
-   graphs finally track the market instead of the import date. */
+   graphs finally track the market instead of the import date. The same responses
+   refresh stored art for exact printings. */
 async function repriceCollectionDaily() {
   try {
     // Price data is cached daily; opening the collection is not a live-price poll.
@@ -95,6 +132,7 @@ async function repriceCollectionDaily() {
         items.forEach((it) => {
           const fresh = got.get(it.name + '|' + (it.set || '') + (it.cn ? '|' + it.cn : ''));
           if (!fresh) return;
+          if (refreshCollectionPrintingImage(it, fresh)) changed = true;
           const e = printEur(fresh, !!it.foil);
           if (e !== it.eur) {
             it.eur = e;
@@ -105,12 +143,7 @@ async function repriceCollectionDaily() {
       } catch (err) {}
     }
     if (changed) {
-      _syncQuiet++;
-      try {
-        saveCollection();
-      } finally {
-        _syncQuiet--;
-      } // 1.26: a price refresh is not an edit
+      saveCollectionMetadataRefresh();
       recordCollectionTotal(collectionTotalValue(state.collection.items));
       if (state.screen === 'collection') render(); // header total + '__col' breadcrumb re-record
     }
@@ -150,7 +183,7 @@ function saveCollection() {
         localStorage.setItem(LS_PREFIX + 'collection', JSON.stringify(state.collection));
       } catch (err) {
         toast(
-          '\u26A0 Storage full \u2014 the collection could not be saved. Make a backup in Extras.',
+          '\u26A0 Storage is full. Back up your collection from Account & Sync.',
         );
       }
     })();

@@ -918,30 +918,8 @@ function themeQueryClause(themeKey, admiralMode) {
   return '(' + parts.join(' or ') + ')';
 }
 
-/* Inspiration's chosen format drives every leader query on the page. */
-function browseFmt() {
-  return state.browseFormat || 'commander';
-}
-
 function browseKey() {
-  return JSON.stringify(state.browseSel) + '|' + browseFmt();
-}
-
-function browseLeaderBase() {
-  return browseFmt() === 'paupercommander'
-    ? 't:creature r:uncommon'
-    : browseFmt() === 'duel'
-      ? 'is:duelcommander'
-      : 't:legendary t:creature';
-}
-
-function browseSfOpts() {
-  return { format: browseFmt() === 'paupercommander' ? 'any' : browseFmt() };
-}
-
-/* Pauper Commander leaders are uncommon creatures, legendary or not. */
-function leaderTypeOk(c) {
-  return isLegendary(c) || (state.screen === 'browse' && browseFmt() === 'paupercommander');
+  return JSON.stringify(state.browseSel);
 }
 
 function browseCommanderMode() {
@@ -1814,31 +1792,18 @@ async function edhrecTagSections(slug, combo) {
   };
 }
 
-/* Renders the four sections and wires them. Card sections are wired BEFORE
-   leader sections enter the DOM below them? No — leaders render first, get
-   wired first; card tiles don't exist yet so the leader pass can't touch
-   them, and the data-w guard keeps the card pass off the leader tiles. */
-
-async function filterCardsByFormat(cards, fmt, role) {
-  role = role === 'leader' ? 'leader' : 'card';
+async function filterCardsByFormat(cards, fmt) {
   if (!fmt || fmt === 'commander') return new Set(cards.map((c) => c.name));
   if (!window._fmtOkMemo) window._fmtOkMemo = {};
-  const mk = fmt + ':' + role;
-  const memo = window._fmtOkMemo[mk] || (window._fmtOkMemo[mk] = {});
+  const memo = window._fmtOkMemo[fmt] || (window._fmtOkMemo[fmt] = {});
   const todo = Array.from(new Set(cards.map((c) => c.name))).filter((n) => memo[n] === undefined);
   for (const ch of chunkArr(todo, 15)) {
     const names = '(' + ch.map((n) => `!"${n.replace(/"/g, '')}"`).join(' or ') + ')';
-    let pre = '',
-      sfFmt = fmt;
-    if (role === 'leader') {
-      pre = fmt === 'paupercommander' ? 't:creature r:uncommon ' : 'is:commander ';
-      if (fmt === 'paupercommander') sfFmt = 'any';
-    }
     try {
-      const r = await searchAndVerifyLegal(pre + names, 'name', 60, { format: sfFmt });
+      const r = await searchAndVerifyLegal(names, 'name', 60, { format: fmt });
       const ok = new Set(
         (r.results || [])
-          .filter((c) => !isBanned(c) && (role !== 'leader' || leaderFitsFormat(c, fmt)))
+          .filter((c) => !isBanned(c))
           .map((c) => c.name),
       );
       ch.forEach((n) => {
@@ -1853,48 +1818,10 @@ async function filterCardsByFormat(cards, fmt, role) {
   return new Set(cards.map((c) => c.name).filter((n) => memo[n]));
 }
 
-function filterLeadersByFormat(cards, fmt) {
-  return filterCardsByFormat(cards, fmt, 'leader');
-}
-
 function renderEdhrecSections(box, key, S, keepScroll) {
   const pinned = null; // 1.7: the loose Inspiration page has no tie to any deck
-  // EDHREC's lists are Commander play data. Any other format first passes
-  // its leaders through that format's rules and ban list; nothing shows
-  // until the check is done, so an illegal commander never appears.
-  const bfmt = state.browseFormat || 'commander';
-  if (bfmt !== 'commander' && !(S._fmtOk && S._fmtOk.fmt === bfmt)) {
-    box.innerHTML = /* HTML */ `<div class="status">
-      <div class="spinner"></div>
-      Checking ${fmtLabelOf(bfmt)} legality…
-    </div>`;
-    const secCards = (S.cardSecs || []).flatMap((cs) => cs.list || []);
-    Promise.all([
-      filterLeadersByFormat((S.newCmd || []).concat(S.topCmd || []), bfmt),
-      filterCardsByFormat(secCards, bfmt, 'card'),
-    ]).then(([ok, okCards]) => {
-      S._fmtOk = { fmt: bfmt, ok, okCards };
-      if (
-        state.screen !== 'browse' ||
-        (state.browseFormat || 'commander') !== bfmt ||
-        !box.isConnected
-      )
-        return;
-      renderEdhrecSections(box, key, S, keepScroll);
-    });
-    return;
-  }
-  const fOk = (arr) =>
-    S._fmtOk && S._fmtOk.fmt === bfmt
-      ? (arr || []).filter((c) => S._fmtOk.ok.has(c.name))
-      : arr || [];
-  const fOkCard = (arr) =>
-    S._fmtOk && S._fmtOk.fmt === bfmt
-      ? (arr || []).filter((c) => S._fmtOk.okCards.has(c.name))
-      : arr || [];
-  const newCmd = fOk(S.newCmd),
-    topCmd = fOk(S.topCmd);
-  const noun = leaderNoun(bfmt, true);
+  const newCmd = S.newCmd || [];
+  const topCmd = S.topCmd || [];
   const lbl = (t) => `<div class="section-label" style="margin-top:14px;">${t}</div>`;
   const meta = S.meta || {};
   const metaOf = (c) => {
@@ -1941,16 +1868,13 @@ function renderEdhrecSections(box, key, S, keepScroll) {
   // Top, and Lands ends up at the very top. The color strip rides the foot.
   const secs = S.cardSecs || [];
   const chunks = [
-    section(trS('New') + ' ' + noun, newCmd, { showCommanderBtn: true }, leaderSub, leaderWire),
-    section(trS('Top') + ' ' + noun, topCmd, { showCommanderBtn: true }, leaderSub, leaderWire),
-  ].concat(secs.map((cs) => section(trS(cs.header), fOkCard(cs.list), {}, synSub, {}))); // 1.36: card tiles carry their + again
+    section(trS('New') + ' Commanders', newCmd, { showCommanderBtn: true }, leaderSub, leaderWire),
+    section(trS('Top') + ' Commanders', topCmd, { showCommanderBtn: true }, leaderSub, leaderWire),
+  ].concat(secs.map((cs) => section(trS(cs.header), cs.list, {}, synSub, {}))); // 1.36: card tiles carry their + again
   box.innerHTML =
     `<div class="edh-jump-row insp-jump"><button class="icon-btn edh-jump" id="edhJump" title="${trS('Jump to section')}">☰</button></div>` +
     chunks.filter(Boolean).reverse().join('') +
-    relHtml +
-    (bfmt !== 'commander' && !leaders.length && ((S.newCmd || []).length || (S.topCmd || []).length)
-      ? `<div class="empty-note">None of these commanders is legal in ${fmtLabelOf(bfmt)}.</div>`
-      : '');
+    relHtml;
   box.querySelectorAll('.edh-rel-chip').forEach((ch) =>
     ch.addEventListener('click', () => {
       const r = S.rel[+ch.dataset.ri];
@@ -2068,10 +1992,9 @@ async function loadEdhrecSectionedBrowse(box, key, slug, what) {
     if (cut > 0 && !byName.has(c.name.slice(0, cut))) byName.set(c.name.slice(0, cut), c);
   });
   const take = (names) => names.map((n) => byName.get(n)).filter(Boolean);
-  const _bf = browseFmt();
   const leaderOk = (c) =>
-    isLegendary(c) && true && isNonlandFront(c) && !isBanned(c, _bf) && colorSelectionAllows(c);
-  const cardOk = (c) => !isBanned(c, _bf) && true;
+    isLegendary(c) && true && isNonlandFront(c) && !isBanned(c, 'commander') && colorSelectionAllows(c);
+  const cardOk = (c) => !isBanned(c, 'commander') && true;
   const newCmd = take(sec.newCmd).filter(leaderOk);
   const topCmd = take(sec.topCmd)
     .filter(leaderOk)
@@ -2091,7 +2014,7 @@ async function loadEdhrecSectionedBrowse(box, key, slug, what) {
   }
   if (!leaders.length) {
     box.innerHTML = /* HTML */ `<div class="empty-note">
-      No ${leaderNoun(browseFmt(), true)} with play data for this ${what} in these colors — try
+      No Commanders with play data for this ${what} in these colors — try
       another combination.
     </div>`;
     return;

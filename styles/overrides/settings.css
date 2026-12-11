@@ -3,7 +3,23 @@
   cursor: default;
 }
 
-#settingsCategoryDialog :is(.startup-hint, #backupBody p) {
+.settings-category-group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-category-group + .settings-category-group {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.settings-category-group > h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+#settingsCategoryDialog .startup-hint {
   color: var(--main-sub);
   font-size: 13px;
   line-height: 1.5;
@@ -17,29 +33,39 @@
 
 #settingsCategoryDialog .guild-opt {
   min-height: 44px;
+  border: 1px solid var(--transfer-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--main-text) 3%, transparent);
+  color: var(--main-text);
 }
 
-#backupBody p {
-  margin: 0 0 8px;
+#settingsCategoryDialog .guild-opt > span {
+  color: inherit;
 }
 
-.backup-category-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+#settingsCategoryDialog .guild-opt:hover {
+  background: color-mix(in srgb, var(--main-text) 7%, transparent);
 }
 
-#settingsCategoryDialog .backup-category-actions button {
-  min-height: 42px;
-  padding: 8px 12px;
-  font-size: 13px;
+#settingsCategoryDialog .guild-opt[aria-pressed='true'] {
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
 }
 
-html :is(#backupSheet, #dvSheet) {
+#settingsCategoryDialog .guild-swatch {
+  border-color: var(--transfer-line);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gm) 62%, var(--ink)) 50%,
+    color-mix(in srgb, var(--gs) 62%, var(--ink)) 50%
+  );
+}
+
+#settingsCategoryDialog .hub-card:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+html #dvSheet {
   z-index: 205;
-}
-
-html #settingsCategoryDialog ~ :is(#backupSheet, #dvSheet) {
-  z-index: 1301;
 }

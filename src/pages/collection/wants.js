@@ -64,6 +64,72 @@ function dismissWantedCards(names) {
   saveCollection();
 }
 
+function wantedDeckChoices(rows) {
+  const choices = new Map();
+  const demand = playingDeckDemand();
+  const owned = playingOwnedCounts();
+  for (const row of rows) {
+    const key = playingNameKey(row.name);
+    const entry = demand.get(key);
+    if (!entry) continue;
+    const missing = entry.physical
+      .slice()
+      .sort((a, b) => Number(b.card.proxy === false) - Number(a.card.proxy === false))
+      .slice(owned.get(key) || 0);
+    for (const { deck, card } of entry.proxies.concat(missing)) {
+      if (deck.virtual || card._wantsDismissed) continue;
+      if (!choices.has(deck.id)) choices.set(deck.id, { deck, cards: new Map() });
+      const slots = choices.get(deck.id).cards;
+      if (!slots.has(key)) slots.set(key, []);
+      if (slots.get(key).length < row.qty) slots.get(key).push(card);
+    }
+  }
+  return choices;
+}
+
+function storeAcquiredWant(card, qty, binder) {
+  const slim = colFoilSlim(slimForCollection(card), card, !!card._foilPick);
+  const same = state.collection.items.find(
+    (item) =>
+      playingStackMatches(item, card) && item.cond === 'NM' && (item.binder || null) === binder,
+  );
+  if (same) same.qty = Number(same.qty ?? 1) + qty;
+  else state.collection.items.unshift({ ...slim, qty, cond: 'NM', binder, addedAt: Date.now() });
+  const key = playingNameKey(card.name);
+  state.collection.wantsManual = state.collection.wantsManual.filter(
+    (item) => playingNameKey(item.name) !== key,
+  );
+}
+
+function addWantedCardsToDeck(rows, deckId, printing) {
+  const choice = wantedDeckChoices(rows).get(deckId);
+  if (!choice) {
+    toast('This deck no longer needs those cards.');
+    return false;
+  }
+  const { deck, cards } = choice;
+  let added = 0;
+  for (const slots of cards.values()) {
+    for (const slot of slots) {
+      const position = playingDeckSlot(deck, slot);
+      if (!position) continue;
+      const acquired = printing || slot;
+      const copy = { ...playingDeckCopy(acquired, false), _playingMovedCondition: 'NM' };
+      if (printing) copy.pin = 1;
+      if (position.loc === 'admiral' || position.loc === 'partner') deck[position.loc] = copy;
+      else deckBoard(deck, position.loc)[position.index] = copy;
+      storeAcquiredWant(acquired, 1, null);
+      added++;
+    }
+  }
+  if (!added) return false;
+  saveCollection();
+  scheduleSave(deck);
+  toast(`${added} ${added === 1 ? 'card' : 'cards'} added to ${deck.name || 'Untitled deck'}.`);
+  if (state.screen === 'collection') render();
+  return true;
+}
+
 // A selected Wants row acquires its displayed quantity, preserving deck copies.
 function addWantedCardsToBinder(rows, cards, binder) {
   if (binder && !state.collection.binders.some((item) => item.id === binder))
@@ -84,21 +150,7 @@ function addWantedCardsToBinder(rows, cards, binder) {
       failed.push(row.name);
       return;
     }
-    const slim = colFoilSlim(slimForCollection(card), card, !!card._foilPick);
-    const same = state.collection.items.find(
-      (item) =>
-        item.name === slim.name &&
-        item.set === slim.set &&
-        item.cn === slim.cn &&
-        item.cond === 'NM' &&
-        !!item.foil === !!slim.foil &&
-        (item.binder || null) === binder,
-    );
-    if (same) same.qty += qty;
-    else state.collection.items.unshift({ ...slim, qty, cond: 'NM', binder, addedAt: Date.now() });
-    state.collection.wantsManual = state.collection.wantsManual.filter(
-      (item) => playingNameKey(item.name) !== key,
-    );
+    storeAcquiredWant(card, qty, binder);
     fulfillPlayingProxy(row.name, qty);
     completed.add(key);
     added += qty;
@@ -148,6 +200,10 @@ async function openWantedCard(name) {
 function openWantsSelectionMenu(anchor) {
   if (wantsBulkBusy || !state.wantSel?.size) return;
   const root = anchor.closest('.wants-page');
+  const deckActions = Array.from(wantedDeckChoices(selectedWantedRows()).values(), ({ deck }) => ({
+    label: ICONS.decks + 'Add to ' + escapeHtml(deck.name || 'Untitled deck'),
+    fn: () => addWantedCardsToDeck(selectedWantedRows(), deck.id),
+  }));
   const selectAll = () => {
     state.wantSel = new Set(
       Array.from(root.querySelectorAll('.want-tile')).map((tile) =>
@@ -174,11 +230,23 @@ function openWantsSelectionMenu(anchor) {
     [
       { label: ICONS.selectAll + 'Select all', fn: selectAll },
       { label: ICONS.binder + 'Add to binder…', fn: addSelectedWantsToBinder },
+      {
+        label: ICONS.trade + 'Add to trade',
+        fn: () => {
+          const rows = selectedWantedRows().map((item) => ({ item, qty: item.qty }));
+          if (addInventoryToTrade('a', rows)) clearWantsSelection();
+        },
+      },
       { label: ICONS.trash + 'Remove from Wants', fn: remove, danger: true },
       { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
+      ...deckActions.reverse(),
     ],
     anchor,
-    { label: 'Selected Wants actions', closeLabel: 'Close selection menu' },
+    {
+      label: 'Selected Wants actions',
+      closeLabel: 'Close selection menu',
+      startAtTop: deckActions.length > 0,
+    },
   );
 }
 

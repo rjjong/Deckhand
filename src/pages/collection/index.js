@@ -132,13 +132,16 @@ function collectionValueKey() {
 
 function collectionHeaderActionHtml() {
   const id = state.colFilter.binder;
-  if (!id)
-    return `<button type="button" id="tradeBtn" class="header-filter" aria-label="Trade calculator" title="${trS('Trade')}">${ICONS.trade}</button>`;
-  if (id === '__all__')
-    return `<button type="button" id="collectionStatsBtn" class="header-filter" aria-label="Collection stats" title="Collection value & history">${ICONS.chart}</button>`;
-  if (state.collection.binders.some((b) => b.id === id))
-    return `<button type="button" id="binderSettingsBtn" class="header-filter" aria-label="Edit binder settings" title="Binder settings">${ICONS.edit}</button>`;
-  return '';
+  const action =
+    id === '__all__'
+      ? `<button type="button" id="collectionStatsBtn" class="header-filter" aria-label="Collection stats" title="Collection value & history">${ICONS.chart}</button>`
+      : state.collection.binders.some((b) => b.id === id)
+        ? `<button type="button" id="binderSettingsBtn" class="header-filter" aria-label="Edit binder settings" title="Binder settings">${ICONS.edit}</button>`
+        : '';
+  return (
+    action +
+    `<button type="button" id="tradeBtn" class="header-filter" aria-label="Trade calculator" title="Trade">${ICONS.trade}</button>`
+  );
 }
 
 function openCollectionStats() {
@@ -201,6 +204,8 @@ function computeWants() {
       type_line: card.type_line || '',
       set: card.set || '',
       set_name: card.set_name || '',
+      cn: String(card.cn || card.collector_number || ''),
+      foil: !!(card.foil || card._foilPick),
       colors: card.colors || card.color_identity || [],
       rarity: card.rarity || '',
       border_color: card.border_color || '',
@@ -381,8 +386,9 @@ function collectionPageHtml() {
         ? colGridsHtml(items, sortChoice, (rows) =>
             collectionGridTiles(
               rows,
-              (it) =>
-                wantsMode
+              (it) => {
+                const art = it._collectionItem || it;
+                return wantsMode
                   ? `
       <div class="sr-tile col-tile want-tile${state.wantSel?.has(playingNameKey(it.name)) ? ' csel' : ''}" data-wn="${escapeHtml(it.name)}" tabindex="0" role="group" aria-label="${escapeHtml(it.name)}${state.wantSel?.has(playingNameKey(it.name)) ? ', selected' : ''}">
         <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${pwPillHtml(it.name)}<button type="button" class="want-have" data-wanthave="${escapeHtml(it.name)}" title="${'I got it'}" aria-label="${'I got it'}">\uFF0B</button></div>
@@ -394,14 +400,15 @@ function collectionPageHtml() {
       </div>`
                   : `
       <button class="sr-tile col-tile ${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? 'csel' : ''}" ${playingMode ? 'data-playing-ci' : 'data-ci'}="${itemIndex(it)}">
-        <img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? '<i class="foil-star col-foil" title="Foil">✨</i>' : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}${collectionMarkHtml(it, _colLegalCodes)}
+        <img loading="lazy" decoding="async" class="${art.border_color === 'white' ? 'wb-card' : ''}" src="${art.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? '<i class="foil-star col-foil" title="Foil">✨</i>' : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}${collectionMarkHtml(it, _colLegalCodes)}
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           ${playingMode ? `<div class="l2 playing-decks">In ${escapeHtml(it.decks.join(', '))}</div>` : ''}
           ${showBinder ? `<div class="l2 col-bnd">${binderIcon}${escapeHtml(it.binder ? binders.get(it.binder) || trS('Binder') : trS('No binder'))}</div>` : ''}
           <div class="l2" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((it.set || '').toUpperCase())}${it.cn ? ' #' + escapeHtml(it.cn) : ''} · ${escapeHtml(it.cond)}</span>${it.eur != null ? `<span style="color:var(--ink-text);font-family:'JetBrains Mono',monospace;flex:none;">€${(it.eur * it.qty).toFixed(2)}</span>` : ''}</div>
         </div>
-      </button>`,
+      </button>`;
+              },
               !wantsMode,
             ),
           )
@@ -498,14 +505,14 @@ function wireCollectionPage() {
       openFabMenu(
         [
           [
-            'bfAddCard',
-            `<span class="ib">${ICONS.search}</span>Add card to deck`,
-            () => switchPage('search'),
-          ],
-          [
             'bfScanCards',
             `<span class="ib">${SCANNER_ICON}</span>Scan deck`,
             () => openCardScanner({ mode: 'deck' }),
+          ],
+          [
+            'bfAddCard',
+            `<span class="ib">${ICONS.search}</span>Add card to deck`,
+            () => switchPage('search'),
           ],
         ],
         e.currentTarget,
@@ -515,14 +522,14 @@ function wireCollectionPage() {
     openFabMenu(
       [
         [
-          'bfAddCard',
-          `<span class="ib">${ICONS.search}</span>${trS('Add card')}`,
-          openCollectionCardSearch,
-        ],
-        [
           'bfScanCards',
           `<span class="ib">${SCANNER_ICON}</span>Scan cards`,
           () => openCardScanner({ binder: bid }),
+        ],
+        [
+          'bfAddCard',
+          `<span class="ib">${ICONS.search}</span>${trS('Add card')}`,
+          openCollectionCardSearch,
         ],
         ['bfImport', mIco('file') + trS('Import'), () => openCollectionImport(bid)],
       ],
@@ -533,12 +540,12 @@ function wireCollectionPage() {
     e.stopPropagation();
     openFabMenu(
       [
+        ['fabScanCards', `<span class="ib">${SCANNER_ICON}</span>Scan cards`, openCardScanner],
         [
           'fabAddCard',
           `<span class="ib">${ICONS.search}</span>${trS('Add card')}`,
           openCollectionCardSearch,
         ],
-        ['fabScanCards', `<span class="ib">${SCANNER_ICON}</span>Scan cards`, openCardScanner],
         [
           'fabAddBinder',
           `<span class="ib">${ICONS.collection}</span>${trS('New binder')}`,
@@ -783,6 +790,12 @@ function wireCollectionPage() {
               },
               false,
             );
+          },
+        },
+        {
+          label: ICONS.trade + 'Add to trade',
+          fn: () => {
+            if (addInventoryToTrade('b', collectionSelectedRows())) colSelClear();
           },
         },
         {

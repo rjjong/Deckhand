@@ -178,10 +178,13 @@ test('availability polling stops while hidden, in the rules browser and after le
   await page.goBack();
   await expect(page.locator('#crJudge')).toBeVisible();
   await expect.poll(f.calls).toBeGreaterThan(rules);
-  await page
-    .locator('#crOverlay .app-navigation')
-    .getByRole('button', { name: 'Decks', exact: true })
-    .click();
+  const back = page.locator('#crBack');
+  if (await back.isVisible()) await back.click();
+  else
+    await page
+      .locator('#crOverlay .app-navigation')
+      .getByRole('button', { name: 'Decks', exact: true })
+      .click();
   await expect(page.locator('#crOverlay')).toHaveCount(0);
   const closed = f.calls();
   await page.clock.fastForward(30000);

@@ -96,18 +96,24 @@ test('clearing trade history requires confirmation and preserves the active trad
     collection: JSON.stringify(state.collection),
   }));
   await settings(page);
-  const clear = page.locator('#clearTradeHistoryRow');
+  await expect(page.locator('#clearTradeHistoryRow')).toHaveCount(0);
+  const collectionSettings = page.locator('#collectionSettingsRow');
+  const collection = page.getByRole('dialog', { name: 'Collection', exact: true });
+  const clear = collection.locator('#clearTradeHistoryRow');
+  await collectionSettings.click();
   await expect(clear).toContainText('1 completed trade saved');
   await clear.click();
   await expect(page.locator('#inAppConfirm')).toContainText(
     'current trade and collection will be kept',
   );
   await page.locator('#iacCancel').click();
+  await expect(clear).toBeFocused();
   expect(await page.evaluate(() => loadTrade().history.length)).toBe(1);
   await clear.click();
   await page.locator('#iacOk').click();
   await expect(clear).toBeDisabled();
   await expect(clear).toContainText('No completed trades saved');
+  await expect(collection.getByRole('button', { name: 'Done' })).toBeFocused();
   expect(
     await page.evaluate(() => ({
       a: state.trade.a,
@@ -118,14 +124,70 @@ test('clearing trade history requires confirmation and preserves the active trad
   ).toEqual(before);
   await page.reload();
   await settings(page);
+  await collectionSettings.click();
   await expect(clear).toBeDisabled();
   expect(await page.evaluate(() => loadTrade().history.length)).toBe(0);
   expect(await page.evaluate(() => loadTrade().partnerName)).toBe('Riley');
+  await collection.getByRole('button', { name: 'Close collection', exact: true }).click();
   await page.evaluate(() => {
     switchPage('trade');
     openTradeHistory();
   });
   await expect(page.locator('.trade-history-empty')).toContainText('No previous trades');
+});
+
+test('clearing Life Tracker history removes events from active and saved games but preserves game state', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const first = {
+      count: 2,
+      players: [{ name: 'Alice', life: 19 }, { name: 'Bob', life: 30 }],
+      history: ['Alice lost 1 life.'],
+      turnNum: 4,
+    };
+    const second = {
+      ...first,
+      players: [{ name: 'Charlie', life: 16 }, { name: 'Dana', life: 13 }],
+      history: ['Rolled a d20: 17'],
+    };
+    const now = Date.now();
+    localStorage.setItem(LS_PREFIX + LIFE_SAVE_KEY, JSON.stringify([
+      { id: 'history-current', t: now, d: first },
+      { id: 'history-saved', t: now - 100, d: second },
+    ]));
+    Object.assign(state.life, first, { gameId: 'history-current' });
+  });
+  await settings(page);
+  await expect(page.locator('#clearLifeHistoryRow')).toHaveCount(0);
+  const openLifeSettings = page.locator('#lifeTrackerSettingsRow');
+  const life = page.getByRole('dialog', { name: 'Life Tracker', exact: true });
+  const clear = life.getByRole('button', { name: /^Clear Life Tracker history/ });
+  await openLifeSettings.click();
+  await clear.click();
+  await expect(page.locator('#settingsCategoryDialog')).toHaveAttribute('inert', '');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(clear).toBeFocused();
+  expect(await page.evaluate(() => state.life.history)).toEqual(['Alice lost 1 life.']);
+  await clear.click();
+  await page.getByRole('button', { name: 'Clear history', exact: true }).click();
+  await expect(clear).toBeDisabled();
+  await expect(life.getByRole('button', { name: 'Done' })).toBeFocused();
+  expect(await page.evaluate(() => state.life.history)).toEqual([]);
+  expect(await page.evaluate(() => state.life.players.map((player) => player.life))).toEqual([19, 30]);
+  await page.reload();
+  await settings(page);
+  await openLifeSettings.click();
+  await expect(clear).toBeDisabled();
+  expect(await page.evaluate(() => lifeSavesAll().map(({ id, d }) => ({
+    id,
+    history: d.history,
+    lives: d.players.map((player) => player.life),
+    turn: d.turnNum,
+  })))).toEqual([
+    { id: 'history-current', history: [], lives: [19, 30], turn: 4 },
+    { id: 'history-saved', history: [], lives: [16, 13], turn: 4 },
+  ]);
 });
 
 test('the collection preference hides every binder and automatic-folder total while retaining card prices and counts', async ({
@@ -175,10 +237,10 @@ test('Scan cards can launch directly into the collection camera and Back returns
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await settings(page);
-  await page.locator('#startupRow').click();
+  await page.locator('#personalizationRow').click();
   await expect(page.locator('#startupBody input')).toHaveCount(7);
   await page.getByRole('radio', { name: 'Scan cards', exact: true }).check();
-  await expect(page.locator('#startupRow .l2')).toHaveText('Scan cards');
+  await expect(page.locator('#personalizationRow .l2')).toContainText('Scan cards on launch');
   await page.reload();
   const scanner = page.getByRole('dialog', { name: 'Scan card camera', exact: true });
   await expect(scanner).toBeVisible();
@@ -192,7 +254,7 @@ test('Scan cards can launch directly into the collection camera and Back returns
   await expect(page.locator('#colSearchQ')).toBeVisible();
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   await page.locator('#menuSettings').click();
-  await page.locator('#startupRow').click();
+  await page.locator('#personalizationRow').click();
   await expect(page.getByRole('radio', { name: 'Scan cards', exact: true })).toBeChecked();
   await page.setViewportSize({ width: 320, height: 640 });
   expect(
@@ -280,12 +342,27 @@ test('new settings controls remain readable across themes on small screens', asy
         display.filter((sample) => sample.ratio < sample.minimum),
         `${theme} ${guild} collection`,
       ).toEqual([]);
-      await page.getByRole('button', { name: 'Close collection', exact: true }).click();
       await page.locator('#clearTradeHistoryRow').scrollIntoViewIfNeeded();
       const clear = await auditContrast(page, '#clearTradeHistoryRow');
       expect(
         clear.filter((sample) => sample.ratio < sample.minimum),
         `${theme} ${guild} trade`,
       ).toEqual([]);
+      await page.getByRole('button', { name: 'Close collection', exact: true }).click();
+      await page.locator('#personalizationRow').click();
+      const schemes = page.locator('#guildBody');
+      const selected = schemes.locator('[aria-pressed="true"]');
+      await selected.scrollIntoViewIfNeeded();
+      await expect(selected).toHaveCSS('background-image', 'none');
+      await expect(schemes.locator('[aria-pressed="false"]').first()).toHaveCSS(
+        'background-image',
+        'none',
+      );
+      const schemeContrast = await auditContrast(page, '#guildBody');
+      expect(
+        schemeContrast.filter((sample) => sample.ratio < sample.minimum),
+        `${theme} ${guild} color schemes`,
+      ).toEqual([]);
+      await page.getByRole('button', { name: 'Close personalization', exact: true }).click();
     }
 });

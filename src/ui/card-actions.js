@@ -117,50 +117,39 @@ function openCardActionSheet(d, card, loc, idx) {
   renderCardSheet(d, card, loc, idx);
 }
 
-function cardDeckQuantityHtml(d, card, loc, compact) {
+function cardDeckQuantityHtml(d, card, loc) {
   const leader = loc === 'admiral' || loc === 'partner';
-  const pool = loc === 'maybe' ? ensureMaybeboard(d) : d.cards;
-  const count = leader ? 1 : copiesIn(pool, card.name);
-  const label = loc === 'maybe' ? `In ${sideName(d).toLowerCase()}` : 'In deck';
-  const limited =
-    leader || atCopyLimit(d, card) || (loc === 'maybe' && !deckIsConstructed(d) && count > 0);
+  const count = leader ? 1 : copiesIn(deckBoard(d, loc), card.name);
+  const label =
+    loc === 'maybe' || loc === 'side' ? `In ${deckBoardName(loc).toLowerCase()}` : 'In deck';
+  const limited = leader || !!deckBoardEntryError(d, card, loc);
   const remove = `<button type="button" id="csRemove" aria-label="Remove one from deck" title="Remove one from deck" ${count === 0 ? 'disabled' : ''}>${ICONS.minus}</button>`;
   const add = `<button type="button" id="csAddOne" aria-label="Add one to deck" title="Add one to deck" ${limited ? 'disabled' : ''}>${ICONS.plus}</button>`;
-  if (compact)
-    return `<div class="deck-card-count" role="group" aria-label="${escapeHtml(label)}">
-      ${remove}<strong data-deck-count aria-live="polite">${count}</strong>${add}
-    </div>`;
-  return `<div class="card-quantity card-deck-quantity">
-    <div class="card-quantity-row">
-      <span>${escapeHtml(label)} <strong data-deck-count aria-live="polite">${count}</strong></span>
-      <div class="card-quantity-buttons">
-        ${add}${remove}
-      </div>
-    </div>
+  return `<div class="deck-card-count" role="group" aria-label="${escapeHtml(label)}">
+    ${remove}<strong data-deck-count aria-live="polite">${count}</strong>${add}
   </div>`;
 }
 
 function cardSheetRulesHtml(card) {
-  return /* HTML */ `
-      <div class="detail-sec sel-text">
-        <div class="detail-h">Oracle Text</div>
-        <div id="sheetOracle" data-cardname="${escapeHtml(card.name || '')}">
-          ${oracleBlockHtml(card)}
+  return /* HTML */ ` <div class="detail-sec sel-text">
+      <div class="detail-h">Oracle Text</div>
+      <div id="sheetOracle" data-cardname="${escapeHtml(card.name || '')}">
+        ${oracleBlockHtml(card)}
+      </div>
+    </div>
+    <div class="detail-sec">
+      <div class="detail-h">Legality</div>
+      ${legalityBlockHtml(card)}
+    </div>
+    <div class="detail-sec sel-text">
+      <div class="detail-h">Rulings</div>
+      <div id="csRulings">
+        <div class="status">
+          <div class="spinner"></div>
+          Loading rulings…
         </div>
       </div>
-      <div class="detail-sec">
-        <div class="detail-h">Legality</div>
-        ${legalityBlockHtml(card)}
-      </div>
-      <div class="detail-sec sel-text">
-        <div class="detail-h">Rulings</div>
-        <div id="csRulings">
-          <div class="status">
-            <div class="spinner"></div>
-            Loading rulings…
-          </div>
-        </div>
-      </div>`;
+    </div>`;
 }
 
 function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
@@ -174,9 +163,8 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   }
   const opening = !el.isConnected;
   const panel = applyCardPanel(el, { kind: 'deck', deck: d, card, loc, idx });
-  const compact = !panel;
   const focusedId = el.contains(document.activeElement) ? document.activeElement.id : '';
-  el.classList.toggle('deck-card-overlay', compact);
+  el.classList.add('deck-card-overlay');
   el._collectionItem = null;
   // Append new sheets only. Reappending a live sheet restarts its entrance
   // animation; background updates must also stay beneath pages opened later.
@@ -184,29 +172,43 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     if (!el.isConnected) document.body.appendChild(el);
     el.classList.toggle(
       'sheet-over-overlay',
-      Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')).some(
-        (o) => o !== el,
-      ),
+      Array.from(
+        document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)'),
+      ).some((o) => o !== el),
     );
   }
   const deckCopy = deckSelectionCard(d, loc, idx);
   el._playingDeckCopy = deckCopy;
-  const _reco = `<button class="ghost-btn" id="csReco" style="width:100%;"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
+  const reco = panel
+    ? `<button class="ghost-btn" id="csReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`
+    : '';
   const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
   const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
   const _prt = `<button class="ghost-btn" id="csChangePrinting" style="width:100%;"><span class="ib">${ICONS.swap}</span>${trS('Change printing')}</button>`;
   const _tag = `<button class="ghost-btn" id="csTags" style="width:100%;"><span class="ib">${ICONS.tag}</span>${trS('Tags')}</button>`;
-  const proxy = deckCopy && (d.virtual || !isCollectionBasicLand(deckCopy))
-    ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Make as proxy', !!d.virtual)
-    : '';
+  const proxy =
+    deckCopy && (d.virtual || !isCollectionBasicLand(deckCopy))
+      ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Make as proxy', !!d.virtual)
+      : '';
   let boardAction = '';
   let makeCommander = '';
   let addPartner = '';
   if (deckCopy && !isCommandSlot(loc)) {
-    boardAction = loc === 'main'
-      ? `<button class="ghost-btn" id="csToMaybe" type="button"><span class="ib">${ICONS.maybe}</span>${compact ? `Move to ${sideName(d).toLowerCase()}` : trS('To maybeboard')}</button>`
-      : `<button class="ghost-btn" id="csToMain" type="button"><span class="ib">${ICONS.maybe}</span>${compact ? 'Return to mainboard' : trS('To main deck')}</button>`;
-    if (leaderFitsFormat(card, deckFormat(d)) && !isBanned(card, d))
+    boardAction = ['main', 'side', 'maybe']
+      .filter((to) => to !== loc && (to !== 'side' || sideboardEnabled(d)))
+      .map((to) => {
+        const id = { main: 'csToMain', side: 'csToSide', maybe: 'csToMaybe' }[to];
+        const icon = to === 'side' ? ICONS.sideboard : to === 'maybe' ? ICONS.maybe : ICONS.decks;
+        const label =
+          to === 'main' ? 'Return to mainboard' : `Move to ${deckBoardName(to).toLowerCase()}`;
+        return `<button class="ghost-btn" id="${id}" data-deck-move="${to}" type="button"><span class="ib">${icon}</span>${label}</button>`;
+      })
+      .join('');
+    if (
+      !deckIsConstructed(d) &&
+      leaderFitsFormat(card, deckFormat(d)) &&
+      !deckBlockReason(card, d, { commander: true })
+    )
       makeCommander = `<button type="button" class="ghost-btn" id="csMakeCommander" style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);"><span class="ib" aria-hidden="true">${deckFormat(d) === 'commander' ? ICONS.shield : anchorSvg(18)}</span>Set as ${fmtName(d)}</button>`;
   } else if (deckCopy && loc === 'admiral' && !d.partner) {
     const ability = pairAbility(card);
@@ -218,50 +220,37 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   const art = `<img class="${wbClass(card)}" src="${escapeHtml(image)}" id="dcImg"
     alt="${escapeHtml(card.name)}" draggable="false"
     style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;">${dfcFlipHtml(card)}`;
-  const quantity = cardDeckQuantityHtml(d, card, loc, compact);
-  const discovery = `<div class="card-discovery-actions" role="group" aria-label="Discover cards">${_reco}${_sim}</div>`;
-  const rules = cardSheetRulesHtml(card);
-
-  if (compact) {
-    const neighbors = deckCardNeighbors(d, card, loc, idx);
-    el.innerHTML = compactCardHtml(card, {
-      art,
-      quantity,
-      options: (deckCopy ? _prt + boardAction + makeCommander : '') + _shr + _sim,
-      summary: deckCollectionBreakdownHtml(card, { compact: true, proxy }),
-      rules: rules + (addPartner ? `<div class="cs-actions-grid"><div class="card-editing-actions">${addPartner}</div></div>` : ''),
-      neighbors,
-      tagDeck: d,
-      tagId: 'csTags',
-    });
-    wireCompactCard(el, neighbors, (slot) => renderCardSheet(d, slot.card, slot.loc, slot.idx), { opening });
-    focusCompactCard(el, focusedId);
-  } else {
-    el.innerHTML = /* HTML */ `<div class="overlay-inner">
-      ${cardDetailsHeaderHtml(card)}
-      <main class="card-detail">
-        <div style="text-align:center;">
-          <span class="cd-hero" style="position:relative;display:block;width:100%;margin:0 auto;">${art}</span>
-        </div>
-        <div class="cs-actions-grid">
-          ${quantity} ${deckCollectionBreakdownHtml(card, { proxy })}
-          ${deckCopy ? `<div class="card-editing-actions">${boardAction}${makeCommander}${addPartner}${_prt}</div>` : ''}
-          <div class="card-secondary-actions">${_shr}${_tag}</div>
-          ${discovery}
-        </div>
-        ${rules}
-      </main>
-    </div>`;
-  }
-
+  const neighbors = deckCardNeighbors(d, card, loc, idx);
+  el.innerHTML = compactCardHtml(card, {
+    art,
+    quantity: cardDeckQuantityHtml(d, card, loc),
+    options:
+      (deckCopy ? _prt + boardAction + makeCommander + (panel ? addPartner : '') : '') +
+      _shr +
+      _sim +
+      reco,
+    summary: deckCollectionSummaryHtml(card, proxy),
+    rules:
+      cardSheetRulesHtml(card) +
+      (addPartner && !panel
+        ? `<div class="cs-actions-grid"><div class="card-editing-actions">${addPartner}</div></div>`
+        : ''),
+    neighbors,
+    tagDeck: d,
+    tagId: 'csTags',
+    panel,
+    backLabel: 'Back to deck',
+  });
+  wireCompactCard(el, neighbors, (slot) => renderCardSheet(d, slot.card, slot.loc, slot.idx), {
+    opening,
+  });
   if (scrollTop != null) el.querySelector('main').scrollTop = scrollTop;
-  else if (!compact) pinSheetToTop(el);
+  focusCompactCard(el, focusedId);
   wireCardDetailsNav(el, card);
-  el.querySelector('#cardPanelBack')?.addEventListener('click', closeTopOverlay);
   document
     .getElementById('dcImg')
     ?.addEventListener('click', () => showCardPreview(card, cardImageLarge(card)));
-  refreshDeckCollectionBreakdown(el);
+  wireCollectionCardLocations(el, card);
   // Saving updates the checkbox and quantities in place; rebuilding this
   // sheet would reset the user's scroll position.
   el.querySelector('#csProxy')?.addEventListener('change', (event) => {
@@ -276,52 +265,22 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     ?.addEventListener('click', () => openPrintingPicker(d, card, loc, idx));
   document.getElementById('csSimilar')?.addEventListener('click', () => openSimilarCards(card, d)); // 1.9: the deck's colours
   document.getElementById('csReco')?.addEventListener('click', () => openCardReco(card, d));
-  document.getElementById('csShare')?.addEventListener('click', (e) => {
-    if (!compact) e.stopPropagation();
-    openTileMenu(compact ? el.querySelector('#deckCardOptions') : e.currentTarget, [
+  el.querySelector('#csShare').addEventListener('click', () => {
+    openTileMenu(el.querySelector('#deckCardOptions'), [
       { label: trS('Share image'), fn: () => shareCardImage(card) },
       { label: trS('Share link'), fn: () => shareCardLink(card) },
     ]);
   });
-  const tagsButton = el.querySelector('#csTags');
-  if (compact) wireCompactCardTags(tagsButton, d, card);
-  else tagsButton.addEventListener('click', () => openCardTagPopup(d, card, tagsButton));
-  document.getElementById('csToMaybe')?.addEventListener('click', () => {
-    d.cards.splice(idx, 1);
-    ensureMaybeboard(d).push(card);
-    logDeckChange(d, { type: 'toMaybe', name: card.name, card });
-    scheduleSave(d);
-    toast(`${card.name} moved to Maybeboard.`);
-    closeTopOverlay();
-    refreshDecklistBox(d);
-  });
-  document.getElementById('csToMain')?.addEventListener('click', () => {
-    if (deckBlockReason(card, d)) {
-      toast(deckBlockReason(card, d) + '.');
-      return;
-    }
-    if (d.admiral && !colorIdentityOkDeck(card, d)) {
-      toast('Off-color for your leaders.');
-      return;
-    }
-    // Moving within one deck never changes the total count, so for the 60s
-    // only the main-deck count matters here; singleton formats keep one.
-    if (
-      deckIsConstructed(d)
-        ? false
-        : d.cards.some((x) => x.name === card.name) && !allowsDuplicates(card)
-    ) {
-      toast('Already in main deck (singleton).');
-      return;
-    }
-    d.maybeboard.splice(idx, 1);
-    d.cards.push(card);
-    ensurePlayingOwnership(d, [card]);
-    logDeckChange(d, { type: 'toMain', name: card.name, card });
-    scheduleSave(d);
-    toast(`${card.name} moved to Main Deck.`);
-    closeTopOverlay();
-    refreshDecklistBox(d);
+  wireCompactCardTags(el.querySelector('#csTags'), d, card);
+  el.querySelectorAll('[data-deck-move]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const to = button.dataset.deckMove;
+      if (!moveDeckCardBetweenBoards(d, deckCopy, loc, idx, to)) return;
+      scheduleSave(d);
+      toast(`${card.name} moved to ${deckBoardName(to)}.`);
+      closeTopOverlay();
+      refreshDecklistBox(d);
+    });
   });
   // Keep the sheet open and resolve a remaining copy after every edit. Indices
   // change when the final copy is removed or another card moves into its slot.
@@ -334,17 +293,17 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
       closeOverlayThen(() => refreshDecklistBox(d));
       return;
     }
-    const pool = loc === 'maybe' ? ensureMaybeboard(d) : d.cards;
+    const pool = deckBoard(d, loc);
     if (delta > 0) {
-      if (
-        atCopyLimit(d, card) ||
-        (loc === 'maybe' && !deckIsConstructed(d) && copiesIn(pool, card.name))
-      )
-        return;
+      if (deckBoardEntryError(d, card, loc)) return;
       const copy = playingDeckCopy(card);
       pool.push(copy);
       ensurePlayingOwnership(d, [copy]);
-      logDeckChange(d, { type: loc === 'maybe' ? 'addMaybe' : 'add', name: card.name, card: copy });
+      logDeckChange(d, {
+        type: loc === 'side' ? 'addSide' : loc === 'maybe' ? 'addMaybe' : 'add',
+        name: card.name,
+        card: copy,
+      });
     } else {
       const target = pool.includes(deckCopy)
         ? pool.indexOf(deckCopy)
@@ -352,7 +311,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
       if (target < 0) return;
       const [removed] = pool.splice(target, 1);
       logDeckChange(d, {
-        type: loc === 'maybe' ? 'removeMaybe' : 'remove',
+        type: loc === 'side' ? 'removeSide' : loc === 'maybe' ? 'removeMaybe' : 'remove',
         name: card.name,
         card: removed,
       });
@@ -372,7 +331,8 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   document.getElementById('csRemove')?.addEventListener('click', () => changeDeckQuantity(-1));
   document.getElementById('csMakeCommander')?.addEventListener('click', () => {
     // Both the card list and command zone change, including partner eligibility.
-    const arr = loc === 'maybe' ? d.maybeboard : d.cards;
+    const arr = deckBoard(d, loc);
+    if (deckCompanion(d) === deckCopy) delete d.companion;
     arr.splice(idx, 1);
     promoteToCommander(d, card);
     closeOverlayThen(() => render());
@@ -382,43 +342,6 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   });
   loadRulings(card);
   loadCardPrice(card);
-  const swPool = loc === 'maybe' ? d.maybeboard : loc === 'main' ? d.cards : null;
-  if (compact) removeSwipeNav(el);
-  else if (swPool && swPool.length > 1) {
-    const order = displayOrderIdxs(d, loc);
-    let pos = order.indexOf(idx);
-    if (pos < 0) pos = order.findIndex((i) => swPool[i] && swPool[i].name === card.name);
-    const go = (dir) => {
-      if (pos < 0 || !order.length) return;
-      const n = pos + dir;
-      if (n < 0 || n >= order.length) return;
-      try {
-        navigator.vibrate && navigator.vibrate(6);
-      } catch (e) {}
-      renderCardSheet(d, swPool[order[n]], loc, order[n]);
-    };
-    const peekPos = (dir) => {
-      const n = pos + dir;
-      return pos < 0 || n < 0 || n >= order.length ? -1 : n;
-    };
-    attachSwipeNav(
-      el,
-      () => go(1),
-      () => go(-1),
-      {
-        canNext: () => peekPos(1) >= 0,
-        canPrev: () => peekPos(-1) >= 0,
-        peekNext: () => {
-          const n = peekPos(1);
-          return n >= 0 ? cardImageMed(swPool[order[n]]) : null;
-        },
-        peekPrev: () => {
-          const n = peekPos(-1);
-          return n >= 0 ? cardImageMed(swPool[order[n]]) : null;
-        },
-      },
-    );
-  }
 }
 
 /* Every render of a card sheet bumps this generation counter. Async loaders

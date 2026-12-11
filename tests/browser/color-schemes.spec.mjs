@@ -133,8 +133,9 @@ for (const theme of ['dark', 'light'])
         await page.evaluate((screen) => switchPage(screen), screen);
         await capture(screen, '.app');
         if (screen === 'settings') {
-          await page.locator('#guildRow').click();
-          await capture('color chooser', '.app');
+          await page.locator('#personalizationRow').click();
+          await capture('personalization', '#settingsCategoryDialog .card-transfer-dialog');
+          await page.getByRole('button', { name: 'Close personalization', exact: true }).click();
         }
         const scroller = page.locator('.app .tab-viewport');
         if (
@@ -191,12 +192,6 @@ for (const theme of ['dark', 'light'])
       await capture('life radial', '#lifeMenuPop');
       await page.evaluate(() => {
         state.life.menuOpen = false;
-        state.life.toolsOpen = true;
-        renderLifeOverlay();
-      });
-      await capture('life tools', '#lifeToolsPanel');
-      await page.evaluate(() => {
-        state.life.toolsOpen = false;
         state.life.settingsOpen = true;
         renderLifeOverlay();
       });
@@ -206,7 +201,7 @@ for (const theme of ['dark', 'light'])
         state.life.historyOpen = true;
         renderLifeOverlay();
       });
-      await capture('life history', '#lifeHistoryPanel');
+      await capture('life history', '.life-history-screen');
       await page.evaluate(() =>
         openInAppConfirm('Restart this game?', () => {}, {
           title: 'Restart game',

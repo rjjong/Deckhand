@@ -259,28 +259,22 @@ function allCardNamesFor(q) {
     .catch(() => []);
 }
 
-const _leaderNames = {};
+let _leaderNames = null;
 
 function leaderNamesFor(q) {
-  const fmt = state.browseFormat || 'commander';
-  const k = fmt === 'paupercommander' ? 'pdh' : 'cmd';
   if (_bulkIdx && _bulkIdx.cards) {
-    const hit = _leaderNames[k];
-    if (hit && hit.src === _bulkIdx) return hit.names;
+    if (_leaderNames?.src === _bulkIdx) return _leaderNames.names;
     const set = new Set();
     _bulkIdx.cards.forEach((c) => {
       if (!c || !c.n || /^A-/.test(c.n)) return;
       const tl = String(c.tl || '').split('//')[0],
         ot = String(c.ot || '');
       const ok =
-        k === 'pdh'
-          ? /\bCreature\b/.test(tl) && c.r === 'uncommon'
-          : (/\bLegendary\b/.test(tl) && /\bCreature\b/.test(tl)) ||
-            /can be your commander/i.test(ot);
+        (/\bLegendary\b/.test(tl) && /\bCreature\b/.test(tl)) || /can be your commander/i.test(ot);
       if (ok && isRealCard({ type_line: c.tl, layout: c.ly })) set.add(c.n);
     });
-    _leaderNames[k] = { src: _bulkIdx, names: Array.from(set) };
-    return _leaderNames[k].names;
+    _leaderNames = { src: _bulkIdx, names: Array.from(set) };
+    return _leaderNames.names;
   }
   return allCardNamesFor(q); // no card database yet: every name (the search itself still filters)
 }

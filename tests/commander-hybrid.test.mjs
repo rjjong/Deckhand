@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../src/core/legality.js', import.meta.url), 'utf8');
-function setup(enabled = true) {
+function setup() {
   const context = vm.createContext({
-    state: { allowCommanderHybridColors: enabled },
     document: { addEventListener() {} },
     deckIsConstructed: (deck) =>
       ['modern', 'standard', 'legacy', 'vintage', 'pauper'].includes(deck.format),
@@ -13,8 +12,9 @@ function setup(enabled = true) {
   vm.runInContext(source, context);
   return context;
 }
-const deck = (colors = ['R'], format = 'commander') => ({
+const deck = (colors = ['R'], format = 'commander', enabled = true) => ({
   format,
+  houseRules: { allowCommanderHybridColors: enabled },
   admiral: { color_identity: colors },
 });
 const card = (cost = '{R/W}', identity = ['R', 'W'], extra = {}) => ({
@@ -27,10 +27,9 @@ const card = (cost = '{R/W}', identity = ['R', 'W'], extra = {}) => ({
 });
 
 test('hybrid color allowance is opt-in and each symbol can use either commander color', () => {
-  const c = setup(false),
+  const c = setup(),
     hybrid = card('{R/W}{R/W}{R/W}');
-  assert.equal(c.colorIdentityOkDeck(hybrid, deck()), false);
-  c.state.allowCommanderHybridColors = true;
+  assert.equal(c.colorIdentityOkDeck(hybrid, deck(['R'], 'commander', false)), false);
   assert.equal(c.colorIdentityOkDeck(hybrid, deck()), true);
   assert.equal(c.colorIdentityOkDeck(hybrid, deck(['W'])), true);
   assert.equal(c.colorIdentityOkDeck(hybrid, deck(['U'])), false);
