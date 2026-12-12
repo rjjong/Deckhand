@@ -490,7 +490,10 @@ test('deck overview and card controls fit phones while the header and search sta
     const subtitle = await page.locator('#deckTitleSubtitle').boundingBox();
     expect(subtitle.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
     expect(subtitle.y + subtitle.height).toBeLessThan(header.y + header.height);
-    expect(subtitle.x + subtitle.width / 2).toBeCloseTo(title.x + title.width / 2, 0);
+    if (size.width >= 1000) {
+      const padding = await page.locator('#deckTitleSubtitle').evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft));
+      expect(subtitle.x + padding).toBeCloseTo(title.x, 0);
+    } else expect(subtitle.x + subtitle.width / 2).toBeCloseTo(title.x + title.width / 2, 0);
     const controls = await page.locator('.deck-controls').boundingBox();
     const body = page.locator('.deck-workspace > .page-content');
     const viewport = await body.boundingBox();
@@ -498,7 +501,7 @@ test('deck overview and card controls fit phones while the header and search sta
     expect(header.height).toBe(64);
     expect(controls.y).toBeCloseTo(64, 0);
     expect(viewport.y).toBeCloseTo(controls.y + controls.height, 0);
-    expect(viewport.y + viewport.height).toBeCloseTo(nav.y, 0);
+    expect(viewport.y + viewport.height).toBeCloseTo(nav.width < size.width ? size.height : nav.y, 0);
     expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.locator('.deck-list-tools').scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name: 'Sort deck cards' })).toBeInViewport();
@@ -511,7 +514,7 @@ test('deck overview and card controls fit phones while the header and search sta
     const add = page.getByRole('button', { name: 'Add cards to this deck', exact: true });
     const bounds = await add.boundingBox();
     expect(bounds.height).toBe(54);
-    expect(bounds.y + bounds.height).toBeCloseTo(nav.y - 12, 0);
+    expect(bounds.y + bounds.height).toBeCloseTo(nav.width < size.width ? size.height - 22 : nav.y - 12, 0);
   }
   await page.setViewportSize(original);
   await page.locator('.deck-workspace > .page-content').evaluate((el) => (el.scrollTop = 0));
@@ -1079,10 +1082,11 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   const header = await page.locator('.app-header').boundingBox();
   const bar = await tabs.boundingBox();
   expect(bar.y).toBeCloseTo(header.y + header.height, 1);
-  expect(bar.x).toBeCloseTo(0, 1);
-  expect(bar.width).toBeCloseTo(page.viewportSize().width, 1);
+  const workspace = await page.locator('.app > main').boundingBox();
+  expect(bar.x).toBeCloseTo(workspace.x, 1);
+  expect(bar.width).toBeCloseTo(workspace.width, 1);
   const search = page.locator('.deck-search-field');
-  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(8, 0);
+  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(workspace.x ? 14 : 8, 0);
   await expect(tabs.getByRole('tab')).toHaveText(['Decklist', 'Stats', 'Inspiration']);
   const list = tabs.getByRole('tab', { name: 'Decklist', exact: true });
   await list.focus();
@@ -1520,13 +1524,14 @@ test('desktop stack categories start beneath their headings and always reveal th
       })),
     );
     for (const card of workspaceDeck.cards) state.priceCache[card.name] = { v: 1, t: Date.now() };
+    workspaceDeck.sideboard = [];
     workspaceDeck.maybeboard = [];
     state.sortMode = 'type-name';
     state.collapsed = {};
     setDlView('stack');
     refreshDecklistBox(workspaceDeck);
   });
-  const groups = page.locator('#decklistBox .cat-group');
+  const groups = page.locator('#decklistBox .cat-group:has(.vg-stack)');
   await expect(groups).toHaveCount(7);
   for (const group of await groups.all()) {
     const header = await group.locator('.cat-head').boundingBox();
@@ -1925,6 +1930,7 @@ test('desktop deck stacks stay compact when there are only a few cards or catego
   await page.mouse.move(2, 2);
   await page.evaluate(() => {
     workspaceDeck.cards = workspaceDeck.cards.slice(0, 3);
+    workspaceDeck.sideboard = [];
     workspaceDeck.maybeboard = [];
     setDlView('stack');
     refreshDecklistBox(workspaceDeck);

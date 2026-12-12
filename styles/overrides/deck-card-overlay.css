@@ -139,6 +139,7 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   }
 }
 
+.card-details-panel-heading .deck-card-options svg,
 .deck-card-heading button svg,
 .deck-card-tags svg {
   width: 20px;
@@ -198,6 +199,7 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   color: var(--main-text);
 }
 
+.card-details-panel-heading .deck-card-options,
 .deck-card-heading button {
   display: grid;
   place-items: center;
@@ -348,26 +350,66 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
 }
 
 .card-details-panel > .overlay-inner > .card-details-panel-heading {
-  display: flex;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   flex: none;
   align-items: center;
-  height: var(--app-titlebar-h);
+  min-height: var(--app-titlebar-h);
   padding: 8px 14px;
-  border-bottom: 1px solid transparent;
+  border-bottom: 1px solid var(--line);
   box-sizing: border-box;
 }
 
+.card-details-panel-heading .deck-card-options {
+  justify-self: end;
+}
+
+.card-details-panel-heading .deck-card-options:hover {
+  background: var(--scheme-glow);
+}
+
 .card-details-panel .deck-card-overview {
-  grid-template-rows: minmax(min(190px, 44dvh), 1fr) auto;
+  min-height: 0;
+  grid-template-rows: clamp(210px, 44dvh, 480px) auto;
+}
+
+.card-details-panel .deck-card-heading {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.card-details-panel .panel-printing {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--main-sub);
+  overflow-wrap: anywhere;
+}
+
+.panel-printing strong {
+  display: block;
+  font-size: 14px;
+  color: var(--main-text);
+}
+
+.card-details-panel .deck-card-count {
+  grid-column: 2;
+  grid-template-columns: auto auto minmax(12px, max-content) auto;
+}
+
+.card-details-panel .deck-card-count::before {
+  content: attr(aria-label);
+  font-size: 12px;
+  color: var(--main-sub);
 }
 
 .card-details-panel .deck-card-stage {
   --deck-card-gap: 8px;
   --deck-card-step-ratio: 0.96;
   --deck-card-side-scale: 0.9;
+  --deck-card-side-opacity: 0.38;
   position: relative;
   align-items: center;
-  padding-block: 4px 12px;
+  padding-block: 12px;
 }
 
 .card-details-panel .deck-card-track {

@@ -78,6 +78,21 @@ function compactCardHtml(
       ? `<button type="button" class="deck-card-arrow ${direction}" data-card-step="${direction}" aria-label="${label}" title="${label}">${ICONS.chevRight}</button>`
       : '';
   const tags = compactCardTagLabel(tagDeck, card);
+  const title = `<h1 id="deckCardName" class="sheet-title">${escapeHtml(card.name)}</h1>`;
+  const optionsButton = `<button type="button" class="deck-card-options" id="deckCardOptions"
+    aria-label="Card options" aria-expanded="false" aria-controls="deckCardMenu">${ICONS.dots}</button>`;
+  const number = card.collector_number || card.cn;
+  const edition = [
+    card.set_name || card.set?.toUpperCase(),
+    number && '#' + number,
+    card.foil && 'Foil',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const printing =
+    panel && (edition || card.type_line)
+      ? `<div class="panel-printing"><strong>${escapeHtml(edition)}</strong>${escapeHtml(card.type_line || '')}</div>`
+      : '';
   return /* HTML */ `${panel ? '' : '<div class="deck-card-shade" aria-hidden="true"></div>'}
     <div
       class="overlay-inner"
@@ -88,6 +103,7 @@ function compactCardHtml(
         panel
           ? `<header class="card-details-panel-heading">
         <button type="button" class="header-filter" id="cardPanelBack" aria-label="${backLabel}" title="${backLabel}">${ICONS.back}</button>
+        ${title}${optionsButton}
       </header>`
           : ''
       }
@@ -113,18 +129,7 @@ function compactCardHtml(
           </div>
           <section class="deck-card-summary" aria-label="Card overview">
             <div class="deck-card-heading">
-              <button
-                type="button"
-                class="deck-card-options"
-                id="deckCardOptions"
-                aria-label="Card options"
-                aria-expanded="false"
-                aria-controls="deckCardMenu"
-              >
-                ${ICONS.dots}
-              </button>
-              <h1 id="deckCardName" class="sheet-title">${escapeHtml(card.name)}</h1>
-              ${quantity}
+              ${panel ? printing : optionsButton + title} ${quantity}
             </div>
             ${summary}
             <div class="deck-card-meta">

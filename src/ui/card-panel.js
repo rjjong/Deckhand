@@ -10,6 +10,23 @@ function cancelPrintingForCard(openCard) {
   return true;
 }
 
+// Filters can stay mounted under a card so their draft and scroll position survive.
+// Return to that panel directly, or replace the card before opening fresh filters.
+function switchCardToFilters(openFilters) {
+  if (!cardPanelEnabled()) return false;
+  if (cancelPrintingForCard(openFilters)) return true;
+  if (!['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id)) return false;
+  if (activeDialog('advancedSearchScreen') || state.dlPanel === 'dsearch') {
+    closeTopOverlay();
+  } else {
+    const source = state.screen;
+    closeOverlayThen(() => {
+      if (state.screen === source && !state.overlayStack.length) openFilters();
+    });
+  }
+  return true;
+}
+
 function applyCardPanel(el, context) {
   const panel = cardPanelEnabled();
   el._cardPanelContext = context;
@@ -83,6 +100,11 @@ function syncCardPanelLayout() {
   if (!host && tool) {
     host = tool._toolPanelHost;
     side = tool.dataset.panelSide || 'right';
+  }
+  // Keep the grid at its docked width during the history transition.
+  if (!host && cardPanelEnabled() && !top) {
+    const leaving = document.querySelector('.card-details-panel.dialog-leaving');
+    if (leaving?._cardPanelHost?.isConnected) host = leaving._cardPanelHost;
   }
   document.querySelectorAll('.card-panel-source').forEach((source) => {
     if (source === host) return;

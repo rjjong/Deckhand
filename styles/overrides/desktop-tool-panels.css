@@ -26,12 +26,48 @@ html.desk
   overflow: hidden;
   box-shadow: -10px 0 28px rgb(0 0 0 / 0.2);
 }
-html.desk body > :is(#menu-panel, #settings-panel).desktop-tool-panel {
-  left: 0;
+html.desk
+  body
+  > :is(
+    #phOverlay,
+    #desktopTradePanel,
+    .workspace-tool-overlay,
+    #crOverlay
+  ).desktop-tool-panel[data-panel-side='left'] {
+  left: var(--rail, 0px);
   right: auto;
   border-left: 0;
   border-right: 1px solid var(--line);
   box-shadow: 10px 0 28px rgb(0 0 0 / 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.desk #root #advancedSearchScreen.desktop-tool-panel.entering,
+  html.desk #root #dlPanelBox.desktop-tool-panel,
+  html.desk body:has(#root :is(#advancedSearchScreen, #dlPanelBox).desktop-tool-panel)
+    > #cardSheetOverlay.card-details-panel {
+    animation: filter-panel-switch 170ms ease-out;
+  }
+
+  html.desk body > .desktop-tool-panel[data-panel-side='left']:not(.dialog-leaving) {
+    animation: tool-panel-reveal 170ms ease-out;
+  }
+}
+@keyframes filter-panel-switch {
+  from {
+    opacity: 0;
+    translate: 20px 0;
+  }
+}
+@keyframes tool-panel-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0);
+    opacity: 1;
+  }
 }
 
 .workspace-tool-overlay {
@@ -54,7 +90,6 @@ html .workspace-tool-overlay .app-titlebar > [data-tool-back] {
   grid-area: 1 / 1;
 }
 
-html .workspace-tool-overlay #menuSettings,
 html #crOverlay.desktop-tool-panel #crOpenRules {
   grid-area: 1 / 3;
 }
@@ -169,6 +204,7 @@ html.desk #desktopTradePanel.desktop-tool-panel > .overlay-inner {
   padding-bottom: 0;
 }
 #desktopTradePanel > .overlay-inner > main {
+  gap: 0;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -185,6 +221,7 @@ html.desk #desktopTradePanel.desktop-tool-panel > .overlay-inner {
   padding-bottom: 20px;
 }
 #desktopTradePanel .trade-toolbar-shell {
+  padding-block: 16px;
   flex: none;
 }
 #desktopTradePanel .tool-sections {
@@ -196,12 +233,29 @@ html.desk:has(#phOverlay.collection-value-page) #root[data-render-suspended='pri
   content-visibility: visible;
 }
 html.desk #root[data-render-suspended='price-history'] .app > main.card-panel-source {
-  width: 100%;
+  width: auto;
+  left: var(--rail, 0px);
   right: 0;
   margin-inline: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   html.desk .desktop-tool-panel {
     animation: none !important;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.desk #deckSettingsOverlay.deck-dialog-scrim {
+    padding: var(--app-header-h) 0 0;
+    align-items: stretch;
+    justify-content: flex-end;
+    box-sizing: border-box;
+  }
+  html.desk #deckSettingsOverlay .deck-dialog {
+    width: var(--card-panel-width);
+    height: 100%;
+    margin: 0 0 0 auto;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
   }
 }

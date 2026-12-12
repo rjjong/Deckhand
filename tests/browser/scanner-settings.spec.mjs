@@ -1,3 +1,4 @@
+import { openTool } from './helpers/navigation.mjs';
 import { test, expect } from '@playwright/test';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { mkdir } from 'node:fs/promises';
@@ -16,8 +17,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openSettings(page) {
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-  await page.locator('#menuSettings').click();
+  await openTool(page, 'settings');
   await page.locator('#scannerSettingsRow').click();
   await expect(page.locator('#scannerSettingsBody')).toBeVisible();
 }
@@ -56,6 +56,9 @@ test('scanner preferences save, survive reload and keep other app preferences', 
     guild: 'dimir',
     startupPage: 'collection',
     hideCollectionFolderPrices: false,
+    lifeDiceTheme: 'obsidian',
+    lifeTableDefaults: {},
+    lifeTurnTimer: false,
     scannerIgnoreSession: true,
     scannerIdThreshold: 0.75,
     scannerCornerThreshold: 0.08,

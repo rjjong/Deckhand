@@ -1,3 +1,4 @@
+import { openTool, railLink } from './helpers/navigation.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -170,16 +171,17 @@ test('Unsorted shows spare copies and removing them leaves Playing copies intact
   ).toBe(false);
 });
 
-test('Trade stays in the Collection title bar alongside folder actions and is available from Menu', async ({
+test('Trade stays available alongside folder actions', async ({
   page,
 }, info) => {
-  await expect(page.locator('.app-header #tradeBtn')).toBeVisible();
+  const trade = info.project.name === 'desktop' ? railLink(page, 'trade') : page.locator('#tradeBtn');
+  await expect(trade).toBeVisible();
   await page.locator('[data-binderopen="__all__"]').click();
-  await expect(page.locator('#tradeBtn')).toBeVisible();
+  await expect(trade).toBeVisible();
   await expect(page.locator('#binderSettingsBtn')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Collection stats', exact: true })).toBeVisible();
   await page.evaluate(() => openBinderIn('blue'));
-  await expect(page.locator('#tradeBtn')).toBeVisible();
+  await expect(trade).toBeVisible();
   await expect(page.locator('#collectionStatsBtn')).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit binder settings', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Binder settings', exact: true })).toBeVisible();
@@ -194,9 +196,9 @@ test('Trade stays in the Collection title bar alongside folder actions and is av
     document.getElementById('fabMenu')?.remove();
     openBinderIn('__wants__');
   });
-  await expect(page.locator('#tradeBtn')).toBeVisible();
+  await expect(trade).toBeVisible();
   await expect(page.locator('#collectionStatsBtn, #binderSettingsBtn')).toHaveCount(0);
-  await page.locator('#tradeBtn').click();
+  await trade.click();
   if (info.project.name === 'desktop') {
     await expect(page.locator('#desktopTradePanel')).toBeVisible();
     await page.locator('#desktopTradeBack').click();
@@ -204,8 +206,7 @@ test('Trade stays in the Collection title bar alongside folder actions and is av
     await expect(page.locator('#brandTitle')).toHaveText('TRADE');
     await page.goBack();
   }
-  await page.locator('#homeBtn').click();
-  await page.locator('#tradeRow').click();
+  await openTool(page, 'trade');
   if (info.project.name === 'desktop')
     await expect(page.locator('#desktopTradePanel .ov-title')).toHaveText('Trade');
   else await expect(page.locator('#brandTitle')).toHaveText('TRADE');
@@ -645,7 +646,7 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   await expect(page.locator('#brSave')).toBeInViewport();
   await page.screenshot({ path: `var/previews/binder-settings-${info.project.name}.png` });
   await page.locator('#brSave').click();
-  await expect(editor).toHaveCount(0);
+  await expect(page.locator('#binderRulesSheet')).toHaveCount(0);
   expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(false);
   expect(await page.evaluate(() => state.collection.binders.at(-1))).toMatchObject({
     name: 'New archive',
@@ -656,7 +657,7 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   await expect(page.locator('#brSort .cs-label')).toHaveText('Price (high–low)');
   await page.locator('[data-brk="rarity"][data-brv="rare"]').click();
   await page.goBack();
-  await expect(editor).toHaveCount(0);
+  await expect(page.locator('#binderRulesSheet')).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.binders.at(-1).rules.rarity)).toEqual(['rare']);
   expect(errors).toEqual([]);
 });
@@ -1076,7 +1077,11 @@ test('large collections only mount nearby tiles and open Import in place', async
   expect(await tiles.count()).toBeLessThan(70);
 
   await page.setViewportSize({ width: 800, height: 750 });
-  await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  // Wait for the grid to remeasure without manually scrolling past a lost anchor.
+  await expect.poll(() => viewport.evaluate(el =>
+    collectionGridView.grids.every(grid => !grid.windowed || grid.width === grid.element.clientWidth) &&
+    el.scrollHeight - el.clientHeight - el.scrollTop <= 2,
+  )).toBe(true);
   await expect(last).toBeInViewport();
   expect(await tiles.count()).toBeLessThan(70);
   await page.evaluate(() => {

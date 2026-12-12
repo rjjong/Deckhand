@@ -114,6 +114,6 @@ function renderLifeSetup(el, m) {
 
 function cancelLifeSetup() {
   closeModal();
-  dismissAllOverlays();
+  dismissAllOverlays('life-panel');
   render();
 }

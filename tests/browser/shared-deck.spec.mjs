@@ -145,9 +145,14 @@ test('a shared link downloads the default decklist before loading and shows alig
     const title = await view.locator('.app-titlebar').boundingBox();
     const searchBar = await view.locator('.deck-search-field').boundingBox();
     const decklist = await view.locator('main').boundingBox();
-    expect(searchBar.y).toBeGreaterThanOrEqual(title.y + title.height);
+    if (width >= 1000) {
+      expect(searchBar.y + searchBar.height).toBeLessThanOrEqual(title.y + title.height);
+      expect(searchBar.x).toBeGreaterThan(width / 2);
+      await page.keyboard.press('Control+f');
+      await expect(view.locator('input')).toBeFocused();
+    } else expect(searchBar.y).toBeGreaterThanOrEqual(title.y + title.height);
     expect(searchBar.y + searchBar.height).toBeLessThanOrEqual(decklist.y);
-    expect(searchBar.width).toBeGreaterThan(width - 24);
+    if (width < 1000) expect(searchBar.width).toBeGreaterThan(width - 24);
     expect(await view.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(
       0,
     );

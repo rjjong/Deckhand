@@ -1,3 +1,4 @@
+import { openPreferencesEntry } from './helpers/navigation.mjs';
 import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -33,11 +34,11 @@ test('a fresh installation opens directly and has no language or introduction co
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await expectDirectStartup(page, 'DECKHAND');
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await openPreferencesEntry(page);
   const metadata = await (await page.request.get('/version.json')).json();
   await expect(page.locator('#appFootNote')).toContainText(`Deckhand v${metadata.version}`);
   await expect(page.locator('#welcomeNote, #tourRow')).toHaveCount(0);
-  await page.locator('#menuSettings').click();
+  if (await page.locator('#menuSettings').isVisible()) await page.locator('#menuSettings').click();
   await expect(page.locator('#langRow, #languageBody, [data-lang-choice], #tourRow')).toHaveCount(
     0,
   );

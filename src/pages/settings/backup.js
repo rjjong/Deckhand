@@ -306,19 +306,6 @@ function wireAccountBackup(dialog, beforeRestore) {
 }
 
 function wireMenuTools() {
-  // A long press on the credits copies the diagnostics (no button needed).
-  {
-    const fn = document.getElementById('appFootNote');
-    if (fn)
-      wireTapHold(
-        fn,
-        () => {},
-        () => {
-          copyDiagnostics();
-        },
-        900,
-      );
-  }
   document.getElementById('diagCopy')?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(

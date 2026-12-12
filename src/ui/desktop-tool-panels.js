@@ -1,9 +1,10 @@
 // Desktop tools share the card panel's bounds and preserve their source page.
 const workspacePanelPages = {
-  menu: { title: 'Menu', side: 'left', wire: wireMenuPage },
-  settings: { title: 'Settings', side: 'left', wire: wireSettingsPage },
-  formatrules: { title: 'Format rules', side: 'right' },
-  banlists: { title: 'Ban lists', side: 'right' },
+  life: { title: 'Life Tracker', wire: wireLifePage },
+  draft: { title: 'Draft tools', wire: wireDraftPage },
+  settings: { title: 'Settings', wire: wireSettingsPage },
+  formatrules: { title: 'Format rules' },
+  banlists: { title: 'Ban lists' },
 };
 
 function openWorkspacePanel(page) {
@@ -13,40 +14,36 @@ function openWorkspacePanel(page) {
     const top = state.overlayStack.at(-1);
     if (top?.id === id) {
       closeTopOverlay();
-    } else if (page === 'menu' && top) {
-      const next = state.overlayStack.at(-2);
-      closeOverlayThen(() => {
-        if (next && next.id !== id && state.overlayStack.at(-1) === next) openWorkspacePanel(page);
-      });
     }
     return;
   }
-  const { title, side, wire } = workspacePanelPages[page];
+  const { title } = workspacePanelPages[page];
   const trigger = document.activeElement;
   const el = document.createElement('div');
   el.id = id;
   el.className = 'overlay workspace-tool-overlay';
-  el.dataset.panelSide = side;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', title);
-  const backLabel = page === 'settings' ? 'Back to menu' : 'Close ' + title.toLowerCase();
-  const back = `<button type="button" class="header-filter" data-tool-back aria-label="${backLabel}">${ICONS.back}</button>`;
-  const settings =
-    page === 'menu'
-      ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>`
-      : '';
-  el.innerHTML = `<div class="overlay-inner">${overlayCapHtml(title, back + settings)}${pageBodyHtml(page)}${overlayNavHtml()}</div>`;
   document.body.appendChild(el);
   pushOverlay(id, () => {
     fadeDialog(el);
     syncCardPanelLayout();
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   });
+  renderWorkspacePanel(el, page);
+  el.querySelector('[data-tool-back]').focus({ preventScroll: true });
+}
+
+function renderWorkspacePanel(el, page) {
+  const { title, wire } = workspacePanelPages[page];
+  const content = pageBodyHtml(page);
+  const backLabel = 'Close ' + title.toLowerCase();
+  const back = `<button type="button" class="header-filter" data-tool-back aria-label="${backLabel}">${ICONS.back}</button>`;
+  el.innerHTML = `<div class="overlay-inner">${overlayCapHtml(title, back + workspaceHeaderActions(page))}${content}${overlayNavHtml()}</div>`;
   wireOverlayNav(el);
   el.querySelector('[data-tool-back]').addEventListener('click', closeTopOverlay);
   wire?.();
   syncCardPanelLayout();
-  el.querySelector('[data-tool-back]').focus({ preventScroll: true });
 }
 
 function desktopToolElements() {
@@ -61,15 +58,16 @@ function desktopToolElements() {
 
 function syncDesktopToolPanels() {
   const wide = cardPanelEnabled();
-  if (wide && Object.hasOwn(workspacePanelPages, state.screen) && !state.overlayStack.length) {
+  const isTool = (page) => page === 'menu' || Object.hasOwn(workspacePanelPages, page);
+  if (wide && isTool(state.screen) && !state.overlayStack.length) {
     const ladder = state.navLadder || [];
     let source = ladder.length - 1;
-    while (source >= 0 && Object.hasOwn(workspacePanelPages, ladder[source])) source--;
+    while (source >= 0 && isTool(ladder[source])) source--;
     const pending = [...new Set([...ladder.slice(source + 1), state.screen])];
     state.screen = ladder[source] || 'home';
     state.navLadder = ladder.slice(0, source + 1);
     render();
-    pending.forEach(openWorkspacePanel);
+    pending.filter((page) => page !== 'menu').forEach(openWorkspacePanel);
   }
   if (
     wide &&
@@ -84,9 +82,12 @@ function syncDesktopToolPanels() {
   }
   const tools = desktopToolElements().filter((el) => !el.matches('.leaving, .dialog-leaving'));
   const overlays = [
-    ...document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving):not(.leaving)'),
+    ...document.querySelectorAll(
+      'body > .overlay:not(.swipe-leaving, .dialog-leaving):not(.leaving)',
+    ),
   ];
   const lastOverlay = overlays.at(-1);
+  if (wide) syncDesktopLinks(lastOverlay);
   const topEntry = state.overlayStack.at(-1)?.id;
   document.querySelectorAll('[data-desktop-tool-layer]').forEach((host) => {
     if (!wide || !tools.some((el) => !el.matches('.overlay') && host.contains(el))) {
@@ -95,10 +96,17 @@ function syncDesktopToolPanels() {
     }
   });
   for (const el of tools) {
+    el.dataset.panelSide = el.matches(
+      '#advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet',
+    )
+      ? 'right'
+      : 'left';
     el.classList.toggle('desktop-tool-panel', wide);
     if (el.matches('.workspace-tool-overlay, #crOverlay')) {
       el.classList.toggle('workspace-panel-covered', el !== lastOverlay);
     }
+    if (!el.matches('.overlay'))
+      el.inert = wide && !!lastOverlay?.matches('.card-details-panel, .card-printing-panel');
     if (wide && !el.matches('.overlay')) {
       const host = el.closest('.app > main');
       if (host) {
@@ -107,7 +115,9 @@ function syncDesktopToolPanels() {
             topEntry,
           ) ||
           (el.id === 'dlPanelBox' && !state.overlayStack.length);
-        host.style.zIndex = front ? '200' : 'auto';
+        // Let the outgoing card fade over the filters instead of cutting it off.
+        const exiting = document.querySelector('.card-details-panel.dialog-leaving');
+        host.style.zIndex = front && !exiting ? '200' : 'auto';
         host.dataset.desktopToolLayer = '';
       }
     }
@@ -204,7 +214,8 @@ document.addEventListener('keydown', (event) => {
       'collectionFilters',
       'spoilerFilters',
       'inspirationFilters',
-      'menu-panel',
+      'life-panel',
+      'draft-panel',
       'settings-panel',
       'formatrules-panel',
       'banlists-panel',

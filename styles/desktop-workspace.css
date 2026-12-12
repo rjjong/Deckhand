@@ -1,0 +1,646 @@
+/* The main workspace owns a rail. Full-screen overlays retain their own mobile toolbar. */
+html .app .desktop-only {
+  display: none;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk {
+    --rail: 210px;
+    --hairline: color-mix(in srgb, var(--main-text) 12%, transparent);
+    --desk-hover: color-mix(in srgb, var(--main-text) 6%, transparent);
+  }
+  html.desk .app,
+  html.desk :is(.desktop-tool-panel, .card-details-panel, .card-printing-panel) {
+    --nav-h: 0px;
+  }
+  html.desk .app {
+    --page-gutter: clamp(16px, 1.65vw, 32px);
+    --dw: min(1740px, calc(100vw - var(--rail)));
+  }
+  html.desk .app > .app-header.page-cap {
+    grid-template-columns: var(--rail) minmax(0, 1fr) auto;
+    gap: 0;
+    padding: 0 var(--page-gutter) 0 0 !important;
+    border-color: var(--hairline) !important;
+  }
+  html.desk .app-header #homeBtn {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-right: 1px solid var(--hairline);
+    border-radius: 0;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 18px;
+    color: var(--main-text);
+    font:
+      700 18px 'Cinzel',
+      Georgia,
+      serif;
+    letter-spacing: 0.04em;
+  }
+  html.desk .rail-preferences .banner-tab {
+    position: relative;
+  }
+  html.desk .rail-preferences .menu-alert {
+    top: 2px;
+    right: 2px;
+  }
+  html.desk .app-header #homeBtn .desktop-only {
+    display: block;
+  }
+  html.desk .app-header :is(#brandTitle, #deckTitleSubtitle) {
+    padding-inline: var(--page-gutter);
+    text-align: left;
+    justify-content: flex-start;
+  }
+  html.desk .app-header #deckTitleSubtitle {
+    bottom: 6px;
+  }
+  html.desk .app-navigation .jump-trigger {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 500 13px system-ui;
+    color: var(--main-sub);
+    border: 1px solid var(--hairline);
+    border-radius: 9px;
+    padding: 6px 9px 6px 12px;
+    background: var(--desk-hover);
+    cursor: pointer;
+  }
+  .jump-trigger svg {
+    width: 16px;
+    height: 16px;
+  }
+  .jump-trigger kbd,
+  .desktop-jump form button {
+    background: var(--ink);
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+    padding: 3px 6px;
+    font: 500 11px system-ui;
+    color: var(--main-sub);
+  }
+  .jump-trigger kbd {
+    margin-left: auto;
+  }
+  html.desk .app-header .cap-tools button:hover {
+    background: var(--desk-hover);
+    border-radius: 8px;
+    color: var(--main-text);
+  }
+  html.desk .app > nav.app-navigation {
+    inset: var(--app-header-h) auto 0 0 !important;
+    width: var(--rail);
+    height: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    border: 0;
+    border-right: 1px solid var(--hairline);
+    gap: 3px;
+    padding: 16px 12px;
+    background: var(--ink);
+    backdrop-filter: none;
+  }
+  html.desk .app > nav.app-navigation > div {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 3px;
+    margin: 0;
+  }
+  html.desk .app > nav.app-navigation .banner-tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    height: 44px;
+    padding: 0 14px;
+    gap: 14px;
+    border: none;
+    border-radius: 9px;
+    color: var(--main-sub);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  html.desk .app > nav.app-navigation .tab-label {
+    font: 500 14px system-ui;
+    letter-spacing: 0;
+  }
+  html.desk .app > nav.app-navigation svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  html.desk .app > nav.app-navigation .banner-tab:hover {
+    background: var(--desk-hover);
+    color: var(--main-text);
+  }
+  html.desk .app > nav.app-navigation [aria-expanded='true'],
+  html.desk .app > nav.app-navigation .active {
+    background: color-mix(in srgb, var(--scheme-accent) 15%, transparent);
+    color: var(--main-text);
+  }
+  html.desk .app > nav.app-navigation .active .tab-label {
+    font-weight: 700;
+  }
+  html.desk .app > nav.app-navigation .active::before {
+    left: 0;
+    top: 11px;
+    width: 3px;
+    height: 22px;
+  }
+  html.desk .app > nav.app-navigation .rail-tools {
+    margin-block: 14px;
+    border-top: 1px solid var(--hairline);
+    padding-top: 12px;
+  }
+  html.desk .app > nav.app-navigation [aria-expanded='true'] svg {
+    color: var(--scheme-accent);
+  }
+  .rail-heading {
+    padding: 6px 14px;
+    color: var(--main-sub);
+    font: 600 11px system-ui;
+    text-transform: uppercase;
+    letter-spacing: 0.13em;
+  }
+  html.desk .app > nav.app-navigation .rail-preferences {
+    margin-top: auto;
+    border-top: 1px solid var(--hairline);
+    padding-top: 12px;
+  }
+
+  /* Docking a tool changes the available width without covering page content. */
+  html.desk #root .app > main:is(.page-frame, .search-page) {
+    left: var(--rail);
+    width: auto;
+    margin-inline: auto;
+    max-width: var(--dw);
+  }
+  html.desk #root .app > main.card-panel-source:is(.page-frame, .search-page) {
+    width: auto;
+    left: var(--rail);
+    margin-inline: auto;
+  }
+  html.desk #root .app > main.card-panel-source[data-card-panel-side='left'] {
+    left: calc(var(--rail) + var(--card-panel-width));
+  }
+  html.desk #root .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab) {
+    right: max(
+      var(--page-gutter),
+      calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
+    ) !important;
+    bottom: 22px !important;
+  }
+  html.desk
+    #root
+    .app
+    > main.card-panel-source[data-card-panel-side='right']
+    :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab) {
+    right: calc(var(--card-panel-width) + var(--page-gutter)) !important;
+  }
+  html.desk #root .app > main.hub-page {
+    max-width: 840px;
+  }
+  html.desk #root .app > main.life-page .page-content {
+    justify-content: safe center;
+    padding-block: 36px;
+  }
+  /* Keep the last card at its natural ratio even during a column reflow. */
+  html.desk :is(#decklistBox, #sharedDeckGroups) .vg-stack.stack-ready > .vg-card.stack-base {
+    height: auto;
+    aspect-ratio: 63 / 88;
+    transition: none;
+  }
+  html.desk #root .app > main.deck-workspace {
+    --deck-section-gap: 14px;
+  }
+  html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid, .home-news.news-grid) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
+    gap: 14px;
+    justify-content: start;
+  }
+  html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid) > * {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+  }
+  html.desk #root .app .deck-grid:not(.as-list) {
+    --tile-width: 228px;
+    gap: 16px;
+  }
+  html.desk #root .app .deck-grid:not(.as-list) .library-tile {
+    aspect-ratio: 1.42;
+    border-radius: 13px;
+    transition:
+      border-color 0.16s,
+      box-shadow 0.16s;
+  }
+  html.desk #root .app .library-tile:hover {
+    border-color: var(--scheme-accent);
+    box-shadow: 0 5px 16px #0003;
+  }
+  html.desk #root .app :is(.deck-grid, .col-grid, .sr-grid)[hidden] {
+    display: none !important;
+  }
+  html.desk #root .app .home-news.news-grid {
+    --tile-width: 292px;
+    margin-bottom: 32px;
+  }
+  html.desk #root .app .home-news .news-row {
+    display: contents;
+  }
+  html.desk #root .app .home-news .news-item {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 14px;
+    background: var(--desk-hover);
+  }
+  html.desk #root .app .home-news .news-item:hover {
+    border-color: var(--scheme-accent);
+  }
+  html.desk .app :is(.hub-card, .page-searchbar button, .builder-tabs button):hover {
+    background-color: var(--desk-hover);
+  }
+  html.desk .app :is(button, a):focus-visible {
+    outline: 2px solid var(--scheme-accent);
+    outline-offset: -2px;
+  }
+  html.desk .app .home-recent:not(:empty),
+  html.desk .app .home-news-title {
+    display: block;
+  }
+  .home-recent h2,
+  .home-news-title {
+    text-align: left;
+    margin: 24px 0 12px;
+    color: var(--main-text);
+    font: 600 19px system-ui;
+  }
+  .home-recent > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 14px;
+  }
+  .home-recent button {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 0;
+    text-align: left;
+    border-radius: 12px;
+    border: 1px solid var(--hairline);
+    overflow: hidden;
+    background: var(--desk-hover);
+    color: var(--main-text);
+    cursor: pointer;
+  }
+  .home-recent button:hover {
+    border-color: var(--scheme-accent);
+  }
+  .recent-cover {
+    position: relative;
+    flex: none;
+    width: 76px;
+    height: 76px;
+    background: var(--ink);
+  }
+  .home-recent button > span:last-child {
+    min-width: 0;
+    padding-right: 10px;
+  }
+  .home-recent strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: 600 14px system-ui;
+  }
+  .home-recent small {
+    display: block;
+    color: var(--main-sub);
+    font: 12px system-ui;
+    margin-top: 5px;
+  }
+  html.desk .app .tab-viewport {
+    container-type: inline-size;
+  }
+  @container (min-width:760px) {
+    /* Leave partners together across the full width. A single leader fits beside the categories. */
+    html.desk
+      .app
+      #builderBody:has(> #deckCommandZone:not([hidden]) .leader-wrap:only-child):has(
+        > #decklistBox .cat-group
+      ) {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      column-gap: 16px;
+      align-items: start;
+    }
+    #builderBody > .deck-list-tools {
+      grid-column: 1/-1;
+    }
+    #builderBody > #deckCommandZone {
+      grid-area: 2/1;
+    }
+    #builderBody > #decklistBox {
+      grid-area: 2/2;
+      min-width: 0;
+    }
+    #builderBody > #dlPanelBox:empty {
+      display: none;
+    }
+    .app .account-warning {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      padding: 12px 16px;
+      gap: 2px 20px;
+    }
+    .app .account-warning p {
+      margin: 0;
+    }
+    .app .account-warning > div {
+      grid-area: 1/2/3/3;
+    }
+    .app .account-warning button.ghost-btn {
+      white-space: nowrap;
+      flex: none;
+      width: auto;
+      min-height: 36px;
+      background: var(--desk-hover);
+      box-shadow: none;
+      border: 1px solid var(--hairline);
+      color: inherit;
+      font: 600 13px system-ui;
+    }
+    .app .account-warning button.ghost-btn:hover {
+      border-color: var(--scheme-accent);
+    }
+    html.desk .app .deck-list-tools {
+      display: grid;
+      grid-template-columns: minmax(320px, 0.85fr) 1fr;
+      gap: 22px;
+      padding: 12px 16px;
+    }
+    .app .deck-list-tools h2 {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    html.desk .app .deck-cards-breakdown {
+      padding: 0 0 0 20px;
+      border: 0;
+      border-left: 1px solid var(--hairline);
+      gap: 8px 24px;
+    }
+  }
+  @media (max-width: 1199px) {
+    html.desk {
+      --rail: 76px;
+    }
+    html.desk .app > nav.app-navigation .banner-tab,
+    html.desk .app-header #homeBtn {
+      justify-content: center;
+      padding: 0;
+    }
+    html.desk .app-header #homeBtn .desktop-only,
+    html.desk .app > nav.app-navigation :is(.tab-label, .rail-heading) {
+      display: none;
+    }
+  }
+  @media (max-height: 765px) {
+    html.desk .app > nav.app-navigation .banner-tab {
+      height: 36px;
+    }
+    html.desk .app > nav.app-navigation .active::before {
+      top: 7px;
+    }
+    html.desk .app > nav.app-navigation .rail-tools {
+      margin-block: 6px;
+      padding-top: 6px;
+    }
+  }
+}
+
+dialog.desktop-jump {
+  width: min(540px, 90vw);
+  max-height: 72vh;
+  padding: 0;
+  margin: 14vh auto auto;
+  background: var(--ink);
+  border: 1px solid var(--main-field-line);
+  border-radius: 16px;
+  color: var(--main-text);
+  box-shadow: 0 20px 70px #0006;
+}
+.desktop-jump::backdrop {
+  background: #0007;
+  backdrop-filter: blur(4px);
+}
+.desktop-jump form,
+.desktop-jump .jump-list button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+}
+.desktop-jump form {
+  border-bottom: 1px solid var(--main-field-line);
+}
+.desktop-jump svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.desktop-jump form input {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: 0;
+  font: 16px system-ui;
+}
+.desktop-jump button {
+  cursor: pointer;
+}
+.desktop-jump .jump-list {
+  max-height: 52vh;
+  overflow: auto;
+  padding: 8px;
+}
+.desktop-jump .jump-list button {
+  width: 100%;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  font: 14px system-ui;
+}
+.desktop-jump .jump-list :is(button:hover, button.current) {
+  background: var(--scheme-glow);
+}
+.desktop-jump .jump-list button.current svg {
+  color: var(--scheme-accent);
+}
+.desktop-jump span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.desktop-jump small {
+  margin-left: auto;
+  color: var(--main-sub);
+}
+.desktop-jump p {
+  padding: 18px;
+  text-align: center;
+}
+
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk .app-navigation .jump-trigger {
+    min-height: 40px;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+  }
+  html.desk .app-navigation .jump-trigger:hover {
+    border-color: var(--scheme-accent);
+  }
+  @media (max-width: 1199px) {
+    html.desk .app-navigation .jump-trigger {
+      justify-content: center;
+      padding: 0;
+    }
+    .jump-trigger kbd {
+      display: none;
+    }
+  }
+  html.desk .app-header .cap-tools > :is(.page-searchbar, #deckMeterRow) {
+    width: clamp(350px, 36vw, 600px);
+    flex: none;
+    padding-block: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    height: auto;
+  }
+  html.desk .app-header #deckMeterRow {
+    padding: 0;
+  }
+  html.desk .app-header #deckMeterRow[hidden] {
+    display: none;
+  }
+  html.desk .app-header .page-searchbar::before,
+  html.desk .app-header .page-searchbar::after {
+    display: none;
+  }
+  html.desk .app-header .app-search-field {
+    min-height: 42px;
+  }
+  html.desk .app-header .app-search-field input {
+    height: 40px;
+  }
+  html.desk .app > main.search-page .search-content {
+    padding-top: 12px;
+  }
+  html.desk #draft-panel .tool-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.desk .workspace-tool-overlay .app-titlebar > :is(#draftResetBtn, #lifeTrackerSettings) {
+    grid-area: 1 / 3;
+  }
+  html.desk .reference-page .reference-list {
+    display: grid;
+    gap: 8px;
+  }
+  html.desk .reference-page .settings-row {
+    background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
+    border: 1px solid var(--main-field-line);
+    border-radius: 14px;
+    padding: 0 15px;
+    margin: 0;
+  }
+  html.desk .reference-page .settings-row:has(.l2:not([hidden])),
+  html.desk .reference-page .settings-row:hover {
+    border-color: var(--scheme-accent);
+  }
+  html.desk .reference-page .settings-row .sub-fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    color: var(--main-text);
+    font: 600 15px system-ui;
+  }
+  html.desk .reference-page :is([data-fmtruletxt], [data-banbox]):not([hidden]) {
+    padding: 12px 0 16px;
+    border-top: 1px solid var(--hairline);
+    line-height: 1.55;
+    color: var(--main-sub);
+    font-size: 14px;
+  }
+  html.desk .reference-page .banlist-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  html.desk .reference-page :is(.ban-item, .ghost-btn) {
+    width: 100%;
+    border: 1px solid var(--main-field-line);
+    border-radius: 9px;
+    padding: 9px;
+    color: var(--main-text);
+    background: var(--desk-hover);
+    white-space: normal;
+    font: 500 13px/1.35 system-ui;
+  }
+  html.desk .reference-page :is(.ban-item, .ghost-btn):hover {
+    background: var(--scheme-glow);
+  }
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk :is(#sharedDeck, #tradeAddOverlay) .app-titlebar {
+    grid-template-columns: 44px minmax(0, 1fr) clamp(350px, 36vw, 600px) auto;
+  }
+  html.desk :is(#sharedDeck, #tradeAddOverlay) .app-titlebar .app-search-field {
+    grid-area: 1 / 3;
+    width: 100%;
+    margin: 0;
+  }
+  html.desk #sharedDeckBack {
+    grid-area: 1 / 4;
+  }
+  html.desk #sharedDeck .deck-controls {
+    display: none;
+  }
+  html.desk body:has(#life-panel):has(#lifeSetupScreen) #lifeOverlay {
+    visibility: hidden;
+  }
+  html.desk body:has(#life-panel) #lifeSetupScreen {
+    inset: var(--app-header-h) auto 0 var(--rail);
+    width: var(--card-panel-width);
+    height: auto;
+    padding: 0;
+    box-shadow: 10px 0 28px rgb(0 0 0 / 0.2);
+  }
+  html.desk body:has(#life-panel) #lifeSetupScreen :is(.app-navigation, [data-app-menu]) {
+    display: none;
+  }
+  html.desk body:has(#life-panel) #lifeSetupScreen .brand-txt {
+    grid-area: 1 / 2;
+  }
+  html.desk body:has(#life-panel) #lifeSetupScreen .tool-sections {
+    grid-template-columns: 1fr;
+  }
+}

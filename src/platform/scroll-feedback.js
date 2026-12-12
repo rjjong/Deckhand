@@ -18,7 +18,7 @@ function installScrollBoundaryFeedback() {
   }
 
   function scrollOwner(target, direction) {
-    if (target?.closest(editing)) return null;
+    if (target?.closest(editing + ', .app-navigation, .app-titlebar')) return null;
     let candidate = null;
     for (let el = target; el && el !== document.body; el = el.parentElement) {
       if (!el.clientHeight) continue;
@@ -47,7 +47,14 @@ function installScrollBoundaryFeedback() {
       for (let i = 0; i < children.length; i++) {
         const child = children[direction < 0 ? i : children.length - 1 - i];
         const rect = child.getBoundingClientRect();
-        if (!rect.height || rect.bottom <= top || rect.top >= bottom) continue;
+        // A display:contents row has no box, but its children participate in
+        // the surrounding grid. Only skip the subtree if it really is hidden.
+        if (!rect.height) {
+          if (child.childElementCount && getComputedStyle(child).display === 'contents')
+            visit(child);
+          continue;
+        }
+        if (rect.bottom <= top || rect.top >= bottom) continue;
         const style = getComputedStyle(child);
         if (style.position === 'sticky' || style.position === 'fixed') continue;
         if (
@@ -64,24 +71,36 @@ function installScrollBoundaryFeedback() {
         // by a different distance without scaling it closes the gaps.
         const originY = rect.top + (parseFloat(style.transformOrigin.split(' ')[1]) || 0);
         const offset = (anchor - originY) * compression;
-        const animation = child.animate(
-          [
-            { translate: '0 0px', scale: '1 1' },
-            { translate: `0 ${offset}px`, scale: `1 ${1 - compression}` },
-          ],
-          { duration: 100, fill: 'both', composite: 'add', id: 'scroll-edge-stretch' },
-        );
-        animation.pause();
-        animation.currentTime = 0;
-        layers.push(animation);
+        layers.push({ child, offset });
       }
     }
 
+    // Finish measuring before applying transforms. Otherwise each animation
+    // invalidates layout while we are still reading the rest of the grid.
     visit(viewport);
-    return layers;
+    return layers.map(({ child, offset }) => {
+      const animation = child.animate(
+        [
+          { translate: '0 0px', scale: '1 1' },
+          { translate: `0 ${offset}px`, scale: `1 ${1 - compression}` },
+        ],
+        { duration: 100, fill: 'both', composite: 'add', id: 'scroll-edge-stretch' },
+      );
+      animation.pause();
+      animation.currentTime = 0;
+      return animation;
+    });
   }
 
+  // Docking a panel can change the grid and its anchor without a window resize.
+  const layoutObserver = new ResizeObserver(() => {
+    if (!stretch) return;
+    const { viewport, width, height } = stretch;
+    if (viewport.clientWidth !== width || viewport.clientHeight !== height) clearStretch();
+  });
+
   function clearStretch() {
+    layoutObserver.disconnect();
     // A replacement stretch must schedule its first frame with its own clock.
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -130,13 +149,27 @@ function installScrollBoundaryFeedback() {
   }
 
   function pull(viewport, direction, distance, source) {
-    if (reducedMotion.matches || !viewport.isConnected || !Number.isFinite(distance) || distance <= 0)
+    if (
+      reducedMotion.matches ||
+      !viewport.isConnected ||
+      !Number.isFinite(distance) ||
+      distance <= 0
+    )
       return;
     if (stretch?.viewport !== viewport || stretch.direction !== direction) {
       clearStretch();
       const layers = edgeLayers(viewport, direction);
       if (!layers.length) return;
-      stretch = { viewport, direction, layers, progress: 0, target: 0 };
+      stretch = {
+        viewport,
+        direction,
+        layers,
+        progress: 0,
+        target: 0,
+        width: viewport.clientWidth,
+        height: viewport.clientHeight,
+      };
+      layoutObserver.observe(viewport);
     }
     stretch.source = source;
     const current = Math.max(stretch.target, stretch.progress);

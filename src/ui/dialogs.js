@@ -10,9 +10,13 @@ function fadeDialog(root, onClosed = () => root?.remove(), surface = root) {
   root.classList.add('dialog-leaving');
   root.inert = true;
   root.setAttribute('aria-hidden', 'true');
-  const fade = surface.animate([{ opacity }, { opacity: 0 }], {
-    duration: 150,
-    easing: 'ease-out',
+  const panel = root.matches('.desktop-tool-panel, .card-details-panel, .card-printing-panel');
+  const end = panel
+    ? { opacity: 0, translate: root.dataset.panelSide === 'left' ? '-32px 0' : '32px 0' }
+    : { opacity: 0 };
+  const fade = surface.animate([{ opacity }, end], {
+    duration: panel ? 190 : 150,
+    easing: panel ? 'cubic-bezier(.22,.61,.36,1)' : 'ease-out',
     fill: 'forwards',
   });
   const finish = () => {
@@ -217,6 +221,7 @@ function openTileMenu(anchorEl, items) {
       top = Math.max(top, rect.bottom + 8);
     if (
       bar.classList.contains('app-navigation') &&
+      !(cardPanelEnabled() && bar.closest('.app')) &&
       rect.bottom >= viewportBottom - 1 &&
       rect.top < viewportBottom
     )

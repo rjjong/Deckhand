@@ -1,3 +1,4 @@
+import { openTool } from './helpers/navigation.mjs';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { test, expect } from '@playwright/test';
 
@@ -15,8 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('sync opens optional account controls without creating bearer codes', async ({ page }) => {
-  await page.locator('#homeBtn').click();
-  await page.locator('#menuSettings').click();
+  await openTool(page, 'settings');
   await page.locator('#settingsAccount').click();
   await expect(page.locator('#accountSheet')).toBeVisible();
   await expect(page.locator('#accountEmail')).toHaveAttribute('type', 'email');

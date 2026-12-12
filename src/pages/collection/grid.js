@@ -24,6 +24,7 @@ function wireCollectionGrids(page) {
   const view = collectionGridView;
   const viewport = page.querySelector('.tab-viewport');
   view.viewport = viewport;
+  view.desktop = isDesk();
   const elements = page.querySelectorAll('.col-grid');
   view.grids.forEach((grid, index) => {
     grid.element = elements[index];
@@ -81,12 +82,25 @@ function updateCollectionGrids(view = collectionGridView) {
   if (!view?.viewport?.isConnected) return;
   const viewport = view.viewport;
   if (viewport.closest('[data-render-suspended]')) return;
+  // Reflow can add hundreds of rows when a rail or side panel changes width.
+  // Keep the end anchored if the user was there before updating spacer heights.
+  const atEnd =
+    viewport.scrollTop > 0 &&
+    viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 2;
+  // The browser may have already resized the mounted tiles by the time the
+  // ResizeObserver runs. Remember the bottom from the previous layout too.
+  const heldEnd = view.endScrollTop != null && viewport.scrollTop >= view.endScrollTop - 2;
+  view.endScrollTop = atEnd ? viewport.scrollTop : null;
+  let reflowed = false;
   const bounds = viewport.getBoundingClientRect();
   for (const grid of view.grids) {
     const { element, items, tileHtml } = grid;
     if (!grid.windowed || element.hidden || !element.clientWidth) continue;
     const resized = grid.width !== element.clientWidth;
-    if (resized) measureCollectionGrid(grid);
+    if (resized) {
+      reflowed ||= grid.width != null;
+      measureCollectionGrid(grid);
+    }
     const { step, columns, height } = grid;
     if (!(step > 0)) continue;
     const offset = bounds.top - element.getBoundingClientRect().top;
@@ -115,6 +129,10 @@ function updateCollectionGrids(view = collectionGridView) {
     const top = Math.min(height, first * step);
     const bottom = end === start ? height - top : Math.max(0, rowCount - last) * step;
     element.style.paddingBlock = `${top}px ${bottom}px`;
+  }
+  if (reflowed && (atEnd || heldEnd)) {
+    viewport.scrollTop = viewport.scrollHeight;
+    view.endScrollTop = viewport.scrollTop;
   }
 }
 

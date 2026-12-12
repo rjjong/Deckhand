@@ -22,7 +22,6 @@ function isDesk() {
       set();
       try {
         render();
-        pageScroller().scrollTo(0, 0);
       } catch (e) {}
     });
   } catch (e) {}

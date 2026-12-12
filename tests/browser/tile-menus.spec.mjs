@@ -48,7 +48,7 @@ async function expectWithinBars(page) {
   const header = await page.locator('.app > .app-titlebar').boundingBox();
   const nav = await page.locator('.app > .app-navigation').boundingBox();
   expect(menu.y).toBeGreaterThanOrEqual(header.y + header.height + 7);
-  expect(menu.y + menu.height).toBeLessThanOrEqual(nav.y - 7);
+  expect(menu.y + menu.height).toBeLessThanOrEqual((nav.width < page.viewportSize().width ? page.viewportSize().height : nav.y) - 7);
   expect(menu.x).toBeGreaterThanOrEqual(7);
   expect(menu.x + menu.width).toBeLessThanOrEqual(page.viewportSize().width - 7);
 }
@@ -64,9 +64,9 @@ test('desktop right-click opens deck options immediately without opening the dec
   await expect(menu.locator('button')).toHaveCount(6);
   await expectWithinBars(page);
   expect(await page.evaluate(() => state.screen)).toBe('decks');
-  await menu.getByRole('button', { name: 'Set format…' }).click();
-  await expect(page.locator('#fmtpCancel')).toBeVisible();
-  await page.locator('#fmtpCancel').click();
+  await menu.getByRole('button', { name: 'Edit deck…' }).click();
+  await expect(page.locator('#deckTileEditCancel')).toBeVisible();
+  await page.locator('#deckTileEditCancel').click();
   await tile.click();
   await expect(page.locator('.deck-workspace')).toBeVisible();
 });
@@ -119,13 +119,13 @@ test('a short viewport gives the menu all available height and keeps its actions
   expect(await menu.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   const header = await page.locator('.app > .app-titlebar').boundingBox();
   const nav = await page.locator('.app > .app-navigation').boundingBox();
-  expect((await menu.boundingBox()).height).toBeCloseTo(nav.y - header.y - header.height - 16, 0);
+  expect((await menu.boundingBox()).height).toBeCloseTo((nav.width < page.viewportSize().width ? page.viewportSize().height : nav.y) - header.y - header.height - 16, 0);
   await menu.getByRole('button', { name: 'Delete deck' }).scrollIntoViewIfNeeded();
   await expect(menu.getByRole('button', { name: 'Delete deck' })).toBeInViewport();
-  await menu.getByRole('button', { name: 'Set format…' }).click();
+  await menu.getByRole('button', { name: 'Edit deck…' }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.locator('#fmtpCancel')).toBeVisible();
-  await page.locator('#fmtpCancel').click();
+  await expect(page.locator('#deckTileEditCancel')).toBeVisible();
+  await page.locator('#deckTileEditCancel').click();
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(30);
 });
 

@@ -26,7 +26,7 @@ function closeLifeMenuOnce() {
 
 function wireLifeCenterButton(button) {
   const leaveTable = () => {
-    dismissAllOverlays();
+    dismissAllOverlays('life-panel');
     render();
   };
   const holdCenter = () => {

@@ -107,7 +107,7 @@ function placeNameSuggest() {
   const visibleBottom = Math.min(
     window.innerHeight,
     viewport ? viewport.offsetTop + viewport.height : Infinity,
-    nav ? nav.getBoundingClientRect().top : Infinity,
+    nav && !cardPanelEnabled() ? nav.getBoundingClientRect().top : Infinity,
   );
   const top = Math.round(r.bottom + 6);
   const available = Math.max(0, Math.floor(visibleBottom - top - 8));

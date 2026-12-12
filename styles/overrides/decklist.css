@@ -62,7 +62,7 @@ html .app > main.deck-workspace.page-frame > .page-content {
 
 html
   .app
-  > main.deck-workspace.page-frame
+  > main.deck-workspace.page-frame:has(.deck-controls #deckMeterRow)
   > .page-content:has(#builderBody[aria-labelledby='deckTab-list']) {
   padding-top: 0;
 }

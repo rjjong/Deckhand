@@ -252,8 +252,7 @@ test('reversing a wheel gesture before the next frame keeps the edge animation v
     el.querySelectorAll('.news-item').forEach((item, index) => {
       if (index > 0) item.remove();
     });
-    const wheel = (deltaY) =>
-      el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY }));
+    const wheel = (deltaY) => el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY }));
     wheel(-80);
     const firstLayers = el
       .getAnimations({ subtree: true })
@@ -266,11 +265,103 @@ test('reversing a wheel gesture before the next frame keeps the edge animation v
   });
   expect(edges.firstCount).toBeGreaterThan(0);
   expect(edges.canceled).toBe(true);
-  await page.evaluate(() => new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
   expect(errors).toEqual([]);
   await expect.poll(() => edgeProgress(viewport)).toBeGreaterThan(20);
   await expect.poll(() => edgeProgress(viewport)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('desktop news cards move together at both limits without shifting the sidebar or header', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const view = page.locator('.home-page .tab-viewport');
+  const rail = page.locator('.app > .app-navigation');
+  const header = page.locator('.app > .app-header');
+  const sidebar = await rail.boundingBox(),
+    title = await header.boundingBox();
+  for (const direction of [-1, 1]) {
+    const cards = await view.evaluateHandle((el, dir) => {
+      el.scrollTop = dir < 0 ? 0 : el.scrollHeight;
+      const bounds = el.getBoundingClientRect();
+      return [...el.querySelectorAll('.news-item')]
+        .filter((card) => {
+          const r = card.getBoundingClientRect();
+          return r.top >= bounds.top && r.bottom <= bounds.bottom;
+        })
+        .map((card) => ({ card, rect: card.getBoundingClientRect() }));
+    }, direction);
+    await view.hover();
+    await page.mouse.wheel(0, direction * 150);
+    await expect
+      .poll(() =>
+        view.evaluate(
+          (el, { cards, dir }) => {
+            const bounds = el.getBoundingClientRect();
+            const anchor = dir < 0 ? bounds.bottom : bounds.top;
+            if (cards.length < 2) return false;
+            const ratios = cards.map(({ card, rect }) => {
+              const current = card.getBoundingClientRect();
+              return (current.top - anchor) / (rect.top - anchor);
+            });
+            return Math.max(...ratios) < 0.998 && Math.max(...ratios) - Math.min(...ratios) < 0.002;
+          },
+          { cards, dir: direction },
+        ),
+      )
+      .toBe(true);
+    expect(await rail.boundingBox()).toEqual(sidebar);
+    expect(await header.boundingBox()).toEqual(title);
+    await expect.poll(() => edgeProgress(view)).toBe(0);
+    await cards.dispose();
+  }
+});
+
+test('desktop wheel stays inside the open settings panel and leaves navigation still', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.setViewportSize({ width: 1280, height: 500 });
+  const rail = page.locator('.app > .app-navigation');
+  const view = page.locator('.home-page .tab-viewport');
+  await rail.hover();
+  await page.mouse.wheel(0, -150);
+  await page.waitForTimeout(80);
+  expect(await edgeProgress(rail)).toBe(0);
+  await rail.getByRole('button', { name: 'Open Settings' }).click();
+  const panel = page.locator('#settings-panel main');
+  await expect(panel).toBeVisible();
+  await panel.hover();
+  await page.mouse.wheel(0, -120);
+  await expect.poll(() => edgeProgress(panel)).toBeGreaterThan(20);
+  expect(await edgeProgress(view)).toBe(0);
+  expect(await edgeProgress(rail)).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => edgeProgress(panel)).toBe(0);
+});
+
+test('desktop reflow clears a held stretch and accepts the next wheel gesture', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const view = page.locator('.home-page .tab-viewport');
+  await view.hover();
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(() => edgeProgress(view)).toBeGreaterThan(20);
+  await page.locator('[data-rail-page="settings"]').click();
+  await expect(page.locator('#settings-panel')).toBeVisible();
+  await expect.poll(() => edgeProgress(view)).toBe(0);
+  await page.keyboard.up('ArrowUp');
+  await view.hover();
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => edgeProgress(view)).toBeGreaterThan(20);
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await expect.poll(() => edgeProgress(view)).toBe(0);
+  expect(await view.evaluate((el) => el.scrollTop)).toBe(0);
 });

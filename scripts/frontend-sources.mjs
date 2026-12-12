@@ -21,6 +21,7 @@ export const scripts = [
   'src/app/router.js',
   'src/ui/name-suggestions.js',
   'src/app/navigation.js',
+  'src/app/desktop-navigation.js',
   'src/pages/judge/availability.js',
   'src/pages/judge/stream.js',
   'src/pages/judge/index.js',
@@ -198,6 +199,7 @@ export const styles = [
   'styles/overrides/page-spacing.css',
   'styles/overrides/text.css',
   'styles/overrides/desktop-tool-panels.css',
+  'styles/desktop-workspace.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp'];

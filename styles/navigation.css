@@ -34,7 +34,8 @@ html .app > .app-header.page-cap {
   object-fit: contain;
   border-radius: 9px;
 }
-.header-menu .menu-alert {
+.header-menu .menu-alert,
+.rail-preferences .menu-alert {
   position: absolute;
   top: -2px;
   right: -2px;
@@ -364,14 +365,6 @@ html .app > main.hub-page::before {
 }
 .menu-tools [hidden] {
   display: none !important;
-}
-.menu-tools #appFootCell {
-  order: 99;
-  gap: 12px;
-}
-.menu-tools #appFootNote {
-  order: 99;
-  margin: 12px 0 0;
 }
 .hub-arrow {
   margin-left: auto;

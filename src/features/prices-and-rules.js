@@ -155,9 +155,6 @@ const FORMAT_RULES = [
 ];
 
 function fmtRulesBodyHtml() {
-  // Bottom-up (.acc-up): the digest sits right above the format's name, the
-  // Complete rules button above that, the full text above the button.
-
   const byId = {};
   FORMAT_RULES.forEach((r) => {
     byId[r[0]] = r;
@@ -166,7 +163,7 @@ function fmtRulesBodyHtml() {
     .map((k) => byId[k])
     .map(
       ([id, label, txt]) =>
-        `<div class="settings-row" data-fmtrule="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><div class="l1 sub-fold">${label}${foldIcoHtml(false)}</div><div class="l2" data-fmtruletxt="${id}" hidden><span>${txt}</span><button type="button" class="ghost-btn" data-fmtfull="${id}" style="display:block;width:100%;margin:2px 0;">${foldIcoHtml(false)} ${trS('Complete rules')}</button><div data-fmtfullbox="${id}" hidden></div></div></div></div>`,
+        `<div class="settings-row" data-fmtrule="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><button type="button" class="l1 sub-fold" aria-expanded="false">${label}${foldIcoHtml(false)}</button><div class="l2" data-fmtruletxt="${id}" hidden><span>${txt}</span><button type="button" class="ghost-btn" data-fmtfull="${id}" style="display:block;width:100%;margin:2px 0;">${foldIcoHtml(false)} ${trS('Complete rules')}</button><div data-fmtfullbox="${id}" hidden></div></div></div></div>`,
     )
     .join('');
 }
@@ -374,6 +371,43 @@ async function loadMtgNews(box) {
   }
 }
 
+// Offline snapshot of https://premodernmagic.com/banned-watched
+const PREMODERN_BANS = [
+  'Amulet of Quoz',
+  'Balance',
+  'Brainstorm',
+  'Bronze Tablet',
+  'Channel',
+  'Demonic Consultation',
+  'Earthcraft',
+  'Entomb',
+  'Flash',
+  'Force of Will',
+  'Goblin Recruiter',
+  'Grim Monolith',
+  'Jeweled Bird',
+  'Land Tax',
+  'Mana Vault',
+  'Memory Jar',
+  'Mind Twist',
+  "Mind's Desire",
+  'Mystical Tutor',
+  'Necropotence',
+  'Parallax Tide',
+  'Rebirth',
+  'Strip Mine',
+  'Tempest Efreet',
+  'Tendrils of Agony',
+  'Time Spiral',
+  'Timmerian Fiends',
+  'Tolarian Academy',
+  'Vampiric Tutor',
+  'Windfall',
+  'Worldgorger Dragon',
+  "Yawgmoth's Bargain",
+  "Yawgmoth's Will",
+];
+
 async function fillBanList(fmt, box) {
   box.innerHTML = '<span class="l2">Loading…</span>';
   try {
@@ -389,11 +423,18 @@ async function fillBanList(fmt, box) {
         restricted: B.restrictedNames,
       };
     } else if (!window._banCache[fmt]) {
-      const r = await sfFetch(
-        `${SF_BASE}/cards/search?order=name&q=${encodeURIComponent('banned:' + fmt)}`,
-      );
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
+      let j;
+      try {
+        const r = await sfFetch(
+          `${SF_BASE}/cards/search?order=name&q=${encodeURIComponent('banned:' + fmt)}`,
+        );
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        j = await r.json();
+        if (fmt === 'premodern' && !j.data?.length) throw new Error('Empty Premodern list');
+      } catch (error) {
+        if (fmt !== 'premodern') throw error;
+        j = { data: PREMODERN_BANS.map((name) => ({ name })) };
+      }
       window._banCache[fmt] = {
         names: (j.data || []).map((c) => c.name),
         more: !!j.has_more,
@@ -401,19 +442,12 @@ async function fillBanList(fmt, box) {
       };
     }
     const b = window._banCache[fmt];
-    // Two columns of tappable names — tap one for the card image.
-    // Bottom-up (.acc-up): the hint sits right above the format's name,
-    // the list above it, the restricted list (Vintage) and the notes on top.
     const grid = (names) =>
       `<div class="banlist-grid">${names.map((n) => `<button type="button" class="ban-item" data-name="${encodeURIComponent(n)}">${escapeHtml(n)}</button>`).join('')}</div>`;
-    // The notes are a long read, top to bottom: the one fold that opens
-
-    // for the other formats).
     const whyHtml = `<div class="banwhy-wrap"><button type="button" class="ghost-btn" data-banwhy="${fmt}" style="display:block;width:100%;margin:2px 0;">${foldIcoHtml(false)} ${trS('About this ban list')}</button><div data-banwhybox hidden></div></div>`;
     box.innerHTML =
-      `<div class="l2">${trS('Tap a name for the card.')}</div>` +
       whyHtml +
-      `<div>${isConstructedFmt(fmt) ? `<div class="ban-sub">${trS('Banned')} · ${b.names.length}</div>` : ''}${b.names.length ? grid(b.names) : `<div class="l2">${trS('Nothing banned beyond ante, Conspiracy and sticker cards.')}</div>`}</div>` +
+      `<div><div class="ban-sub">${trS('Banned')} · ${b.names.length}</div>${b.names.length ? grid(b.names) : `<div class="l2">${trS('Nothing banned beyond ante, Conspiracy and sticker cards.')}</div>`}</div>` +
       (b.more ? `<div class="l2">… ${b.total} total — full list on Scryfall.</div>` : '') +
       (b.restricted && b.restricted.length
         ? `<div><div class="ban-sub">${trS('Restricted — 1 copy')} · ${b.restricted.length}</div>${grid(b.restricted)}</div>`

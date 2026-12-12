@@ -5,7 +5,8 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Desktop card details use the mobile card carousel and compact overview in the right-side panel.',
+    'Desktop Trade and Spoilers shortcuts now live in the sidebar. Decklist and Stats have matching top spacing.',
+    'Switch between card details and advanced filters without losing your filter edits.',
   ],
 };
 
@@ -16,6 +17,40 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.3.40',
+    d: '2026-12-12',
+    en: [
+      'Jump to sits above News on desktop. Press Ctrl+F to search the current page or Ctrl+K to jump anywhere.',
+      'Life setup and Draft tools open beside the sidebar. Spoilers joins the main pages.',
+      'Format rules and ban lists have a new desktop layout, including a Premodern ban list.',
+    ],
+  },
+  {
+    v: '2.3.39',
+    d: '2026-12-12',
+    en: [
+      'On desktop, the Deckhand logo opens Home. Find installation and backup reminders in Settings.',
+      'Trade, Collection Value, Judge and rules open beside the sidebar. Filters and deck and binder controls stay on the right.',
+      'Desktop card details keep the name and options in view while you scroll through the printing, prices and rules.',
+    ],
+  },
+  {
+    v: '2.3.38',
+    d: '2026-12-12',
+    en: [
+      'Desktop scrolling keeps the sidebar still and moves news cards together at the top and bottom of the feed.',
+      'Desktop navigation now lives in a sidebar. Use Ctrl+K or ⌘K to jump to a page, deck or binder.',
+      'Home shows recently edited decks. Card grids and deck summaries adapt to the space beside open panels.',
+    ],
+  },
+  {
+    v: '2.3.36',
+    d: '2026-12-11',
+    en: [
+    'Desktop card details use the mobile card carousel and compact overview in the right-side panel.',
+    ],
+  },
   {
     v: '2.3.35',
     d: '2026-12-11',

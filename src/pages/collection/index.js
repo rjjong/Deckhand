@@ -138,6 +138,7 @@ function collectionHeaderActionHtml() {
       : state.collection.binders.some((b) => b.id === id)
         ? `<button type="button" id="binderSettingsBtn" class="header-filter" aria-label="Edit binder settings" title="Binder settings">${ICONS.edit}</button>`
         : '';
+  if (cardPanelEnabled()) return action;
   return (
     action +
     `<button type="button" id="tradeBtn" class="header-filter" aria-label="Trade calculator" title="Trade">${ICONS.trade}</button>`

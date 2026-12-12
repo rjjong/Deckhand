@@ -149,6 +149,8 @@ function advancedSearchScreenHtml() {
 }
 
 function openAdvancedSearch(mode) {
+  if (switchCardToFilters(() => openAdvancedSearch(mode))) return;
+  if (activeDialog('advancedSearchScreen')) return;
   const spoilers = mode === 'spoilers';
   const collection = mode === 'collection';
   const browse = mode === 'browse';
@@ -189,6 +191,7 @@ function openAdvancedSearch(mode) {
     },
   );
   render();
+  if (cardPanelEnabled()) syncCardPanelLayout();
   const screen = document.getElementById('advancedSearchScreen');
   screen?.classList.add('entering');
   screen?.addEventListener('animationend', () => screen.classList.remove('entering'), {
@@ -642,7 +645,7 @@ function wireRandomCardRefresh() {
       clear();
       if (refresh) {
         // Dismissing a phone keyboard can leave the search input focused.
-        const search = main.querySelector('#searchName');
+        const search = document.getElementById('searchName');
         if (document.activeElement === search) search.blur();
         // Keep the pulse inside the trusted release gesture, before loading.
         try {

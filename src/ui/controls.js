@@ -586,6 +586,7 @@ document.addEventListener('click', (e) => {
         foldToggle(
           t,
           (open) => {
+            lab.setAttribute('aria-expanded', String(open));
             const ic = lab.querySelector('.fold-ico');
             if (ic) ic.textContent = open ? '\u25B4' : '\u25BE';
           },
@@ -657,6 +658,7 @@ document.addEventListener('click', (e) => {
         foldToggle(
           box,
           (open) => {
+            lab.setAttribute('aria-expanded', String(open));
             const ic = lab.querySelector('.fold-ico');
             if (ic) ic.textContent = open ? '\u25B4' : '\u25BE';
           },

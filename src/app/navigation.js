@@ -317,8 +317,8 @@ function closeTopOverlay() {
    directly and drop the entries. Their history entries stay behind as
    inert pops — the state-driven ladder re-arms on every press (same
    pattern as the binder's inert entry), so back keeps behaving. */
-function dismissAllOverlays() {
-  while (state.overlayStack && state.overlayStack.length) {
+function dismissAllOverlays(stopAt = null) {
+  while (state.overlayStack?.length && state.overlayStack.at(-1).id !== stopAt) {
     const t = state.overlayStack.pop();
     try {
       t.closeFn();
@@ -517,6 +517,13 @@ function layoutPageViewport(page) {
 function renderInner() {
   stopDeckTabMotion();
   cleanupDeckStacks();
+  // Crossing the desktop breakpoint rebuilds the viewport. Pixel offsets
+  // from the old column count no longer identify the end of a large binder.
+  const restoreCollectionEnd =
+    state.screen === 'collection' &&
+    collectionGridView?.endScrollTop != null &&
+    collectionGridView.desktop !== isDesk() &&
+    collectionGridView.viewport.scrollTop >= collectionGridView.endScrollTop - 2;
   stopCollectionGrids?.();
   collectionGridView = null;
   closeFabMenu({ immediate: true });
@@ -537,6 +544,13 @@ function renderInner() {
   const page = root.querySelector('.app > main');
   layoutPageViewport(page);
   enhanceSearchFields(root);
+  if (cardPanelEnabled()) {
+    const field = page?.querySelector('.page-searchbar, #deckMeterRow');
+    if (field) {
+      root.querySelector('.app-header .cap-tools').prepend(field);
+      field.querySelector('input')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
+    }
+  }
   const viewport = root.querySelector('.tab-viewport');
   if (viewport) viewport.dataset.restoreScroll = String(tabScroll);
   headerObserver.disconnect();
@@ -568,11 +582,23 @@ function renderInner() {
   if (document.getElementById('desktopTradePanel')) renderTradeView();
   renderModal();
   renderPreview();
+  const lifePanel = activeDialog('life-panel');
+  if (
+    lifePanel &&
+    !state.lifeOpen &&
+    !!lifePanel.querySelector('#lifeResume') !==
+      !!(state.life.setupDone && state.life.players?.length)
+  )
+    renderWorkspacePanel(lifePanel, 'life');
   renderLifeOverlay();
   if (viewport) {
-    viewport.scrollTop = tabScroll;
+    const restore = () => {
+      if (viewport.isConnected)
+        viewport.scrollTop = restoreCollectionEnd ? viewport.scrollHeight : tabScroll;
+    };
+    restore();
     requestAnimationFrame(() => {
-      if (viewport.isConnected) viewport.scrollTop = tabScroll;
+      restore();
       delete viewport.dataset.restoreScroll;
     });
   }
@@ -699,8 +725,16 @@ function browseCapSelHtml() {
   }
 }
 
+function workspaceHeaderActions(page) {
+  if (page === 'life')
+    return `<button type="button" id="lifeTrackerSettings" class="header-filter" aria-label="Life Tracker Settings" title="Life Tracker Settings">${ICONS.settings}</button>`;
+  return page === 'draft' && state.draft?.phase !== 'setup'
+    ? `<button type="button" id="draftResetBtn" class="header-filter" aria-label="${'Reset draft'}" title="${'Reset draft'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"/></svg></button>`
+    : '';
+}
+
 function navHtml() {
-  const items = primaryNavItems();
+  const items = primaryNavItems().filter((it) => it.k !== 'life' || !cardPanelEnabled());
   const titles = {
     home: 'DECKHAND',
     menu: 'MENU',
@@ -749,11 +783,14 @@ function navHtml() {
           type="button"
           class="header-menu ${['menu', 'settings', 'formatrules', 'banlists'].includes(state.screen) ? 'active' : ''}"
           id="homeBtn"
-          data-app-menu
-          aria-label="Open menu"
-          title="Menu"
+          ${cardPanelEnabled() ? 'data-app-home aria-label="Deckhand home" title="Home"' : 'data-app-menu aria-label="Open menu" title="Menu"'}
         >
-          <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}
+          <img
+            src="icon-192.png"
+            alt=""
+            width="36"
+            height="36"
+          />${cardPanelEnabled() ? '' : backupBadgeHtml()}<span class="desktop-only">Deckhand</span>
         </button>
         <button
           type="button"
@@ -769,10 +806,9 @@ function navHtml() {
         <div class="cap-tools">
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
-          ${state.screen === 'life' ? `<button type="button" id="lifeTrackerSettings" class="header-filter" aria-label="Life Tracker Settings" title="Life Tracker Settings">${ICONS.settings}</button>` : ''}
-          ${state.screen === 'search' ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
+          ${workspaceHeaderActions(state.screen)}
+          ${state.screen === 'search' && !cardPanelEnabled() ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
           ${state.screen === 'spoilers' ? `<button type="button" id="spAdvToggle" class="header-filter" aria-label="Advanced spoiler filters" title="${trS('Advanced filters')}" aria-haspopup="dialog" aria-expanded="${state.spAdvOpen}">${ICONS.filter}</button>` : ''}
-          ${state.screen === 'draft' && state.draft?.phase !== 'setup' ? `<button type="button" id="draftResetBtn" class="header-filter" aria-label="${'Reset draft'}" title="${'Reset draft'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"/></svg></button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}
@@ -781,9 +817,20 @@ function navHtml() {
       `,
     )}
     <nav class="brand-banner app-navigation" aria-label="Main navigation">
+      <button
+        type="button"
+        class="desktop-only jump-trigger"
+        data-jump
+        aria-label="Jump to…"
+        title="Quick navigation (Ctrl or ⌘ K)"
+      >
+        ${ICONS.search} <span class="tab-label">Jump to…</span> <kbd>Ctrl K</kbd>
+      </button>
+      ${desktopNavGroup('home')}
       <div class="banner-tabs">
         ${items.map((it) => `<button type="button" class="banner-tab ${activeKey === it.k ? 'active' : ''}" data-page="${it.k}" title="${it.l}" aria-label="${it.l}"${activeKey === it.k ? ' aria-current="page"' : ''}>${it.i}<span class="tab-label">${it.l}</span></button>`).join('')}
       </div>
+      ${desktopNavGroup('library')} ${desktopNavGroup('tools')} ${desktopNavGroup('preferences')}
     </nav>`;
 }
 
@@ -966,10 +1013,10 @@ function needDeckHtml(msg) {
 
 function banListsBodyHtml() {
   const labels = Object.fromEntries(FORMAT_RULES.map(([id, label]) => [id, label]));
-  return EXTRAS_FMT_ORDER.filter((id) => labels[id] && id !== 'premodern')
+  return EXTRAS_FMT_ORDER.filter((id) => labels[id])
     .map(
       (id) =>
-        `<div class="settings-row" data-banfmt="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><div class="l1 sub-fold">${labels[id]}${foldIcoHtml(false)}</div><div class="l2" data-banbox="${id}" hidden></div></div></div>`,
+        `<div class="settings-row" data-banfmt="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><button type="button" class="l1 sub-fold" aria-expanded="false">${labels[id]}${foldIcoHtml(false)}</button><div class="l2" data-banbox="${id}" hidden></div></div></div>`,
     )
     .join('');
 }

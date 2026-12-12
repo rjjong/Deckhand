@@ -1,3 +1,4 @@
+import { openTool } from './helpers/navigation.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -81,8 +82,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function settings(page) {
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-  await page.locator('#menuSettings').click();
+  await openTool(page, 'settings');
   await expect(page.locator('.settings-page')).toBeVisible();
 }
 
@@ -252,8 +252,7 @@ test('Scan cards can launch directly into the collection camera and Back returns
   await expect(scanner).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('COLLECTION');
   await expect(page.locator('#colSearchQ')).toBeVisible();
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-  await page.locator('#menuSettings').click();
+  await openTool(page, 'settings');
   await page.locator('#personalizationRow').click();
   await expect(page.getByRole('radio', { name: 'Scan cards', exact: true })).toBeChecked();
   await page.setViewportSize({ width: 320, height: 640 });

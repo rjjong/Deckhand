@@ -107,6 +107,8 @@ function openLifeOverlay() {
     // Setup modal isn't its own history entry, so tear it down with the overlay
     if (state.modal && state.modal.type === 'lifeSetup') closeModal();
     document.getElementById('lifeOverlay')?.remove();
+    const panel = activeDialog('life-panel');
+    if (panel) renderWorkspacePanel(panel, 'life');
   });
   renderLifeOverlay();
   if (!state.life.setupDone) openModal('lifeSetup');

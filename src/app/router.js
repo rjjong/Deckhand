@@ -69,6 +69,7 @@ function searchFiltersActive() {
 }
 
 function switchPage(p, topnav) {
+  if (p === 'menu' && cardPanelEnabled()) p = 'home';
   if (cardPanelEnabled() && Object.hasOwn(workspacePanelPages, p)) {
     openWorkspacePanel(p);
     return;

@@ -5,7 +5,8 @@ function openTradeAdd(side) {
   // added while it was open is on the table the moment it comes down.
   pushOverlay('tradeAdd', () => {
     closeNameSuggest();
-    document.getElementById('tradeAddOverlay')?.remove();
+    el._releaseSearch?.();
+    el.remove();
     if (tradeViewOpen()) renderTradeView();
   });
   let el = document.getElementById('tradeAddOverlay');
@@ -36,6 +37,8 @@ function openTradeAdd(side) {
     </main>
     ${overlayNavHtml()}
   </div>`;
+  enhanceSearchFields(el);
+  dockOverlaySearch(el);
   wireOverlayNav(el);
   setTimeout(() => {
     try {

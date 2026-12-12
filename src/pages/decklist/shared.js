@@ -250,6 +250,7 @@ function openSharedDeck(payload) {
   const wasInert = app.inert;
   app.inert = true;
   const close = () => {
+    el._releaseSearch?.();
     watcher?.destroy();
     stopLayout?.();
     const menu = document.querySelector('#tileMenuPop[data-shared-deck-sort]');
@@ -299,6 +300,7 @@ function openSharedDeck(payload) {
     ${overlayNavHtml()}
   </div>`;
   document.body.appendChild(el);
+  dockOverlaySearch(el);
   pushOverlay('shared-deck', close, true);
   try {
     if (typeof CloseWatcher !== 'undefined') {

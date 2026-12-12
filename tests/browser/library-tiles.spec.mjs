@@ -127,7 +127,8 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
   );
   expect(dimensions.length).toBeGreaterThanOrEqual(4);
   for (const box of dimensions) {
-    expect(box.height).toBeGreaterThan(box.width / 1.2);
+    if (info.project.name === 'desktop') expect(box.width / box.height).toBeCloseTo(1.42, 2);
+    else expect(box.height).toBeGreaterThan(box.width / 1.2);
     expect(Math.abs(box.width - dimensions[0].width)).toBeLessThan(1);
     expect(Math.abs(box.height - dimensions[0].height)).toBeLessThan(1);
   }
@@ -313,12 +314,55 @@ test('desktop library edge stretch preserves the viewport when wheeling back to 
     await page.mouse.wheel(0, 500);
     await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.mouse.wheel(0, -5000);
-    const progress = () => viewport.evaluate((el) => el.getAnimations({ subtree: true })
-      .filter((animation) => animation.id === 'scroll-edge-stretch')
-      .map((animation) => animation.currentTime));
-    await expect.poll(async () => Math.max(0, ...await progress())).toBeGreaterThan(20);
+    const progress = () =>
+      viewport.evaluate((el) =>
+        el
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.id === 'scroll-edge-stretch')
+          .map((animation) => animation.currentTime),
+      );
+    await expect.poll(async () => Math.max(0, ...(await progress()))).toBeGreaterThan(20);
     expect(await viewport.boundingBox()).toEqual(bounds);
     await expect.poll(progress).toEqual([]);
   }
   expect(errors).toEqual([]);
+});
+
+test('desktop sidebar and quick navigation open pages, decks and binders across breakpoints', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const rail = page.locator('.app > nav');
+  const main = page.locator('.app > main');
+  const jump = page.locator('dialog.desktop-jump');
+  for (const width of [1920, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    const nav = await rail.boundingBox();
+    const area = await main.boundingBox();
+    expect(area.x).toBeGreaterThanOrEqual(nav.width);
+    expect(area.y + area.height).toBe(800);
+    expect(await main.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
+    await rail.getByRole('button', { name: 'Open News' }).click();
+    await page.locator('.home-recent button').filter({ hasText: 'Wild Bounty' }).click();
+    await expect(page.locator('#brandTitle')).toHaveText('Wild Bounty');
+  }
+  await page.keyboard.press('Control+k');
+  await jump.locator('input').fill('explorers');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#brandTitle')).toHaveText('Explorers of the Deep');
+  await page.locator('[data-jump]').click();
+  await jump.locator('input').fill('blue binder');
+  await jump.locator('.jump-list button').click();
+  await expect(page.locator('#brandTitle')).toHaveText('Blue binder');
+  await rail.getByRole('button', { name: 'Open Settings' }).click();
+  await expect(page.locator('#settings-panel')).toBeVisible();
+  await rail.getByRole('button', { name: 'Open Trade' }).click();
+  await expect(page.locator('#settings-panel')).toHaveCount(0);
+  await expect(page.locator('#desktopTradePanel')).toBeVisible();
+  await rail.getByRole('button', { name: 'Open Trade' }).click();
+  await expect(page.locator('#desktopTradePanel')).toHaveCount(0);
+  await expect(page.locator('#brandTitle')).toHaveText('Blue binder');
+  await page.setViewportSize({ width: 820, height: 800 });
+  await expect(rail.locator('button:visible')).toHaveCount(5);
+  await expect(page.locator('[data-jump]')).toBeHidden();
 });

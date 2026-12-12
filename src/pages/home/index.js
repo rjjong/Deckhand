@@ -8,6 +8,8 @@ function homePageHtml() {
   return /* HTML */ ` <main class="home-page">
     <div class="home-sea"></div>
     ${deckhandBrandingHtml('homeModeLogo')}
+    <div class="desktop-only home-recent"></div>
+    <h2 class="desktop-only home-news-title">Latest news</h2>
     <div class="home-news" id="homeNews"><span class="l2">Loading news…</span></div>
   </main>`;
 }
@@ -36,6 +38,25 @@ function wireHomePage() {
   });
   const nb = document.getElementById('homeNews');
   if (nb) loadMtgNews(nb);
+  const recent = document.querySelector('.home-recent');
+  if (recent && state.decksIndex?.length) {
+    const decks = sortLibraryDecks(state.decksIndex, { sort: 'updated', sortDir: 'desc' }).slice(
+      0,
+      4,
+    );
+    recent.innerHTML = `<h2>Recently edited</h2><div>${decks
+      .map(
+        (deck, i) => `<button type="button" data-recent="${i}">
+      <span class="recent-cover">${libraryTileArtHtml(deckCoverCard(deck), deck.coverArt, ICONS.decks)}</span>
+      <span><strong>${escapeHtml(deck.name || 'Untitled deck')}</strong><small>${escapeHtml(fmtLabelOf(deckFormat(deck)))}</small></span>
+    </button>`,
+      )
+      .join('')}</div>`;
+    recent
+      .querySelectorAll('button')
+      .forEach((button) => (button.onclick = () => openDeck(decks[button.dataset.recent].id)));
+    wireLibraryTileImages();
+  }
   const viewport = document.querySelector('.home-page .tab-viewport');
   const branding = document.querySelector('.home-branding');
   if (!viewport || !branding || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

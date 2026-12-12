@@ -408,7 +408,7 @@ function backupBadgeHtml() {
 
 function updateBackupBadges() {
   const badge = backupBadgeHtml();
-  document.querySelectorAll('[data-app-menu]').forEach((button) => {
+  document.querySelectorAll('[data-app-menu], .app > .app-navigation [data-rail-page="settings"]').forEach((button) => {
     const existing = button.querySelector('.menu-alert');
     if (!badge) existing?.remove();
     else if (!existing) button.insertAdjacentHTML('beforeend', badge);

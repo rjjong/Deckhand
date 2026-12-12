@@ -1,3 +1,4 @@
+import { openPreferencesEntry } from './helpers/navigation.mjs';
 import { test, expect, PASSWORD, prepare, seed, link, syncNow } from './helpers/accounts.mjs';
 import { mkdir } from 'node:fs/promises';
 import { idOf } from '../../server/services/sync.mjs';
@@ -98,10 +99,10 @@ test('signup, email verification and sign-in copy guest data into a private acco
     switchPage('decks');
   });
   await expect(page.locator('#homeBtn .menu-alert')).toHaveCount(0);
-  await page.locator('#homeBtn').click();
-  await expect(page.locator('.menu-page')).toBeVisible();
+  await openPreferencesEntry(page);
+  await expect(page.locator('.menu-page, .settings-page')).toBeVisible();
   await expect(page.locator('#backupNote')).toHaveCount(0);
-  await page.locator('#menuSettings').click();
+  if (await page.locator('#menuSettings').isVisible()) await page.locator('#menuSettings').click();
   await page.locator('#settingsAccount').click();
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('new@example.test');
   await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('readonly', '');

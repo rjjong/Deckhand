@@ -855,6 +855,7 @@ function dlBoxClass() {
 }
 
 function toggleDlPanel(d, panelKey) {
+  if (panelKey === 'dsearch' && switchCardToFilters(() => toggleDlPanel(d, panelKey))) return;
   if (panelKey === 'dsearch' && cardPanelEnabled() && state.overlayStack.length) {
     closeOverlayThen(() => toggleDlPanel(d, panelKey));
     return;
@@ -902,6 +903,7 @@ function toggleDlPanel(d, panelKey) {
     .querySelectorAll('[data-panel]')
     .forEach((x) => x.classList.toggle('active', x.dataset.panel === state.dlPanel));
   wireDlPanel(d);
+  if (cardPanelEnabled()) syncCardPanelLayout();
   // Full-screen tools and transfer dialogs own their scrolling content.
   pBox.querySelector('.deck-editor-body, .transfer-body')?.scrollTo(0, 0);
 }

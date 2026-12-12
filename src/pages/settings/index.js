@@ -1,17 +1,21 @@
 // pages / settings / index
 
 function settingsPageHtml() {
+  const desktop = cardPanelEnabled();
   return /* HTML */ `<main class="hub-page settings-page">
     <section class="hub-intro">
       <span class="hub-eyebrow">YOUR PREFERENCES</span>
       <h1>Make it yours.</h1>
       <p>Manage your account, backups, and app preferences.</p>
     </section>
+    ${desktop ? menuNoticesHtml() : ''}
     ${menuToolsHtml(true)}
+    ${desktop ? menuFooterHtml() : ''}
   </main>`;
 }
 
 function wireSettingsPage() {
+  if (cardPanelEnabled()) wireMenuExtras();
   wireSettingsCategory(
     'personalizationRow',
     'Personalization',
@@ -567,20 +571,6 @@ function menuToolsHtml(preferences = false) {
     <div class="settings-section">${tile('fmtRulesRow', ICONS.library, 'Format rules')}</div>
     <div class="settings-section">${tile('banListsRow', ICONS.ban, 'Ban lists')}</div>
     ${browser && !window.DECKHAND_CONFIG?.selfHosted && /Android/i.test(navigator.userAgent) ? `<div class="settings-section" id="apkRow">${tile('apkBtn', ICONS.phone, 'Android app', '<div class="l2" id="apkNote"></div>')}</div>` : ''}
-    <div class="settings-section" id="appFootCell">
-      <p class="hint" id="appFootNote" style="text-align:center;line-height:1.45;font-size:11px;">
-        Deckhand v${APP_VERSION} · ${'cards'}
-        <a href="https://scryfall.com" target="_blank" rel="noopener" style="color:var(--ink-text);"
-          >Scryfall</a
-        >
-        · ${'themes'}
-        <a href="https://edhrec.com" target="_blank" rel="noopener" style="color:var(--ink-text);"
-          >EDHREC</a
-        >
-        · ${'prices'} Cardmarket<br />Unofficial Fan Content under the Fan Content Policy. Not
-        approved/endorsed by Wizards. © Wizards of the Coast LLC.
-      </p>
-    </div>
   </section>`;
 }
 

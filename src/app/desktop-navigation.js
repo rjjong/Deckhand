@@ -1,0 +1,199 @@
+// Desktop shortcuts share the page router and panel actions with the menu.
+function desktopDestinations() {
+  return [
+    { k: 'home', l: 'News', i: ICONS.home, group: 'home' },
+    ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
+    { k: 'spoilers', l: 'Spoilers', i: ICONS.spark, group: 'library' },
+    { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
+    { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },
+    { k: 'judge', l: 'Ask AI Judge', i: ICONS.gavel, group: 'tools' },
+    { k: 'formatrules', l: 'Format rules', i: ICONS.library, group: 'tools' },
+    { k: 'banlists', l: 'Ban lists', i: ICONS.ban, group: 'tools' },
+    { k: 'settings', l: 'Settings', i: ICONS.settings, group: 'preferences' },
+  ];
+}
+
+function desktopNavGroup(group) {
+  const links = desktopDestinations().filter((item) => item.group === group);
+  return `<div class="desktop-only rail-${group}">
+    ${group === 'tools' ? '<span class="rail-heading">Tools</span>' : ''}
+    ${links.map(({ k, l, i }) => `<button type="button" class="banner-tab${state.screen === k ? ' active' : ''}" data-rail-page="${k}" title="${l}" aria-label="${k === 'life' ? l : 'Open ' + l}"${state.screen === k ? ' aria-current="page"' : ''}>${i}<span class="tab-label">${l}</span>${k === 'settings' && cardPanelEnabled() ? backupBadgeHtml() : ''}</button>`).join('')}
+  </div>`;
+}
+
+function goDesktopDestination(key) {
+  // A sidebar destination replaces the previous tool, including a nested detail view.
+  if (key === 'judge' || key === 'trade' || Object.hasOwn(workspacePanelPages, key)) {
+    const current = document.querySelector('[data-rail-page][aria-expanded="true"]');
+    if (current?.dataset.railPage === key) {
+      closeTopOverlay();
+      return;
+    }
+    dismissAllOverlays();
+  }
+  if (key === 'judge') openCROverlay();
+  else switchPage(key, true);
+}
+
+function syncDesktopLinks(panel) {
+  const active =
+    { desktopTradePanel: 'trade', crOverlay: 'judge' }[panel?.id] ||
+    panel?.id?.replace(/-panel$/, '');
+  const nav = document.querySelector('.app > .app-navigation');
+  if (!nav || nav.dataset.railPanel === (active || '')) return;
+  nav.dataset.railPanel = active || '';
+  for (const button of nav.querySelectorAll('[data-rail-page]')) {
+    const key = button.dataset.railPage;
+    if (key === 'trade' || key === 'judge' || Object.hasOwn(workspacePanelPages, key)) {
+      const expanded = String(key === active);
+      if (button.getAttribute('aria-expanded') !== expanded)
+        button.setAttribute('aria-expanded', expanded);
+    }
+  }
+}
+
+function showDesktopJump() {
+  if (
+    !cardPanelEnabled() ||
+    document.querySelector(
+      'dialog[open], body > .overlay:not(.desktop-tool-panel, .card-details-panel, .dialog-leaving)',
+    )
+  )
+    return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'desktop-jump';
+  dialog.setAttribute('aria-label', 'Quick navigation');
+  dialog.innerHTML = `<form method="dialog">${ICONS.search}<input autofocus type="text" placeholder="Find a page, deck or binder…" aria-label="Find a page, deck or binder" autocomplete="off"><button type="button" title="Close">Esc</button></form><div class="jump-list"></div>`;
+  const input = dialog.querySelector('input');
+  const list = dialog.querySelector('.jump-list');
+  const entries = [
+    ...desktopDestinations().map(({ k, l, i }) => ({
+      name: l,
+      icon: i,
+      type: 'Page',
+      go: () => goDesktopDestination(k),
+    })),
+    ...state.decksIndex.map((deck) => ({
+      name: deck.name || 'Untitled deck',
+      icon: ICONS.decks,
+      type: 'Deck',
+      go: () => openDeck(deck.id),
+    })),
+    ...(state.collection?.binders || []).map((binder) => ({
+      name: binder.name || 'Binder',
+      icon: ICONS.binder,
+      type: 'Binder',
+      go: () => {
+        switchPage('collection', true);
+        openBinderIn(binder.id);
+      },
+    })),
+  ];
+  let results, index;
+  function refresh() {
+    const term = input.value.trim().toLowerCase();
+    results = entries.filter((entry) => entry.name.toLowerCase().includes(term));
+    index = 0;
+    list.innerHTML =
+      results
+        .map(
+          ({ name, icon, type }, i) =>
+            `<button type="button" data-index="${i}" class="${i === 0 ? 'current' : ''}">${icon}<span>${escapeHtml(name)}</span><small>${type}</small></button>`,
+        )
+        .join('') || '<p>No matches</p>';
+    list.scrollTop = 0;
+  }
+  function choose(i) {
+    if (!results[i]) return;
+    dialog.close();
+    results[i].go();
+  }
+  input.oninput = refresh;
+  input.onkeydown = (e) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key) || !results.length) return;
+    e.preventDefault();
+    list.children[index].classList.remove('current');
+    index = (index + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
+    list.children[index].classList.add('current');
+    list.children[index].scrollIntoView({ block: 'nearest' });
+  };
+  input.form.onsubmit = (e) => {
+    e.preventDefault();
+    choose(index);
+  };
+  dialog.querySelector('form button').onclick = () => dialog.close();
+  list.onclick = (e) => choose(e.target.closest('button')?.dataset.index);
+  dialog.onclick = (e) => {
+    if (e.target === dialog) dialog.close();
+  };
+  dialog.onkeydown = (e) => e.stopPropagation();
+  dialog.onclose = () => dialog.remove();
+  refresh();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('[data-rail-page]');
+  if (link) goDesktopDestination(link.dataset.railPage);
+  if (e.target.closest?.('[data-jump]')) showDesktopJump();
+});
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      !e.shiftKey &&
+      !e.altKey &&
+      e.key?.toLowerCase() === 'f' &&
+      cardPanelEnabled()
+    ) {
+      const overlay = [
+        ...document.querySelectorAll(
+          'body > .overlay:not(.dialog-leaving, .desktop-tool-panel, .card-details-panel)',
+        ),
+      ].at(-1);
+      const field = overlay
+        ? overlay.querySelector('.app-titlebar .app-search-field input')
+        : document.querySelector('.app-header :is(.page-searchbar, #deckMeterRow) input');
+      if (
+        field?.getClientRects().length &&
+        !field.closest('[inert]') &&
+        !document.querySelector('dialog[open], [aria-modal="true"]:not(.dialog-leaving)')
+      ) {
+        e.preventDefault();
+        field.focus({ preventScroll: true });
+        field.select();
+      }
+      return;
+    }
+    if (
+      (e.metaKey || e.ctrlKey) &&
+      e.key?.toLowerCase() === 'k' &&
+      cardPanelEnabled() &&
+      document.querySelector('.jump-trigger') &&
+      !document.querySelector('dialog[open], [aria-modal="true"]:not(.dialog-leaving)')
+    ) {
+      e.preventDefault();
+      showDesktopJump();
+    }
+  },
+  true,
+);
+
+// Keep the same input and listeners when a full-screen overlay crosses the desktop breakpoint.
+function dockOverlaySearch(overlay) {
+  const field = overlay.querySelector('.trade-add-search, .deck-search-field');
+  const header = overlay.querySelector('.app-titlebar');
+  if (!header || !field) return;
+  field.querySelector('input')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
+  const slot = field.parentElement;
+  const media = matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)');
+  const dock = () => {
+    if (media.matches) header.insertBefore(field, header.querySelector('#sharedDeckBack'));
+    else slot.prepend(field);
+  };
+  dock();
+  media.addEventListener('change', dock);
+  overlay._releaseSearch = () => media.removeEventListener('change', dock);
+}

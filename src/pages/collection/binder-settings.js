@@ -120,7 +120,8 @@ function openBinderRules(b, isNew) {
       if (afterClose) afterClose();
       else if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+    if (el.classList.contains('desktop-tool-panel')) fadeDialog(el, finish);
+    else if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
     else {
       el.classList.add('leaving');
       setTimeout(finish, 240);

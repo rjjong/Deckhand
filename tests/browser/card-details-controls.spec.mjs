@@ -738,18 +738,18 @@ test('desktop card carousel previews neighbors and supports mouse, trackpad and 
   await page.mouse.down();
   await page.mouse.move(x - 106, y, { steps: 6 });
   await expect(sheet.locator('.deck-card-track')).not.toHaveCSS('transform', 'none');
-  await expect(summary.locator('h1')).toHaveText(cards[1].name);
+  await expect(header.locator('h1')).toHaveText(cards[1].name);
   await page.mouse.up();
-  await expect(summary.locator('h1')).toHaveText(cards[2].name);
+  await expect(header.locator('h1')).toHaveText(cards[2].name);
   await expect(next).toHaveCount(0);
 
   await page.mouse.wheel(-120, 0);
-  await expect(summary.locator('h1')).toHaveText(cards[1].name);
+  await expect(header.locator('h1')).toHaveText(cards[1].name);
   await page.keyboard.press('ArrowLeft');
-  await expect(summary.locator('h1')).toHaveText(cards[0].name);
+  await expect(header.locator('h1')).toHaveText(cards[0].name);
   await expect(previous).toHaveCount(0);
   await next.click();
-  await expect(summary.locator('h1')).toHaveText(cards[1].name);
+  await expect(header.locator('h1')).toHaveText(cards[1].name);
   await expect(sheet.locator('main.card-detail')).toHaveCSS('transform', 'none');
   await page.screenshot({ path: 'var/previews/desktop-card-carousel.png' });
 
