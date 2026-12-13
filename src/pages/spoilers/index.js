@@ -917,6 +917,7 @@ async function wireSpoilersPage() {
 }
 
 function syncTabsUI() {
+  if (cardPanelEnabled()) return;
   document.querySelectorAll('.b-tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.btab === state.builderTab);
     b.setAttribute('aria-selected', String(b.dataset.btab === state.builderTab));

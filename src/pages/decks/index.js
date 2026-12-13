@@ -199,7 +199,7 @@ function deckTileHtml(d) {
   const isActive = state.activeDeckId === d.id;
   const format = deckFormat(d);
   const issues = checkDeckLegality(d);
-  const identity = deckColorIdentity(d);
+  const identity = deckDisplayColors(d);
   return /* HTML */ `<div
     class="deck-tile library-tile${isActive ? ' active-marker' : ''}${d.fav ? ' deck-favorite' : ''}"
     data-id="${d.id}"
@@ -280,13 +280,61 @@ function deckLibraryFolders(nav) {
     : (state.folders || []).filter((folder) => !folder.parentId || isFmtFolder(folder.parentId));
 }
 
+// A rough default for unassigned decks. Only the player can judge intent and power.
+function estimatedCommanderBracket(deck) {
+  const count = [...deckLeaders(deck), ...(deck.cards || [])].filter(isGameChanger).length;
+  return count > 3 ? 4 : count ? 3 : 2;
+}
+
+function libraryDeckGroups(decks, mode) {
+  if (mode === 'color') {
+    const groups = new Map();
+    const names = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+    for (const deck of decks) {
+      const colors = deckDisplayColors(deck);
+      const key = 'color-' + (colors.join('') || 'C');
+      if (!groups.has(key))
+        groups.set(key, {
+          format: key,
+          label: colors.map((c) => names[c]).join(' / ') || 'Colorless',
+          colors,
+          decks: [],
+          rank: colors.length
+            ? colors.reduce((n, c) => n * 6 + WUBRG_ORDER.indexOf(c) + 1, 0)
+            : Infinity,
+        });
+      groups.get(key).decks.push(deck);
+    }
+    return [...groups.values()].sort((a, b) => a.rank - b.rank);
+  }
+  const groups = [];
+  for (const format of FMT_ORDER) {
+    const members = decks.filter((deck) => deckFormat(deck) === format);
+    if (!members.length) continue;
+    if (mode === 'bracket' && format === 'commander') {
+      const brackets = new Map();
+      for (const deck of members) {
+        const manual = [1, 2, 3, 4, 5].includes(deck.bracket);
+        const level = manual ? deck.bracket : estimatedCommanderBracket(deck);
+        if (!brackets.has(level))
+          brackets.set(level, { format: 'bracket-' + level, label: 'Bracket ' + level, decks: [] });
+        const group = brackets.get(level);
+        group.decks.push(deck);
+        if (!manual) group.estimated = true;
+      }
+      for (const level of [1, 2, 3, 4, 5])
+        if (brackets.has(level)) groups.push(brackets.get(level));
+    } else groups.push({ format, label: fmtLabelOf(format), decks: members });
+  }
+  return groups;
+}
+
 function deckFormatGroupsHtml(decks, nav) {
   state.deckGroupCollapsed ||= {};
-  const groups = FMT_ORDER.map((format) => ({
-    format,
-    label: fmtLabelOf(format),
-    decks: decks.filter((deck) => deckFormat(deck) === format),
-  }));
+  const mode = cardPanelEnabled() ? state.deckLibraryGroup : 'format';
+  if (mode === 'none')
+    return `<div class="deck-grid deck-format-grid">${sortLibraryDecks(decks).map(deckTileHtml).join('')}</div>`;
+  const groups = libraryDeckGroups(decks, mode);
   if (!nav)
     groups.unshift({
       format: 'favorites',
@@ -294,7 +342,7 @@ function deckFormatGroupsHtml(decks, nav) {
       decks: decks.filter((deck) => deck.fav),
     });
   return groups
-    .map(({ format, label, decks: members }) => {
+    .map(({ format, label, decks: members, colors, estimated }) => {
       const cards = sortLibraryDecks(members);
       if (!cards.length) return '';
       const key = encodeURIComponent(JSON.stringify([nav || null, format]));
@@ -302,7 +350,8 @@ function deckFormatGroupsHtml(decks, nav) {
       const collapsed = !!state.deckGroupCollapsed[key];
       return `<section class="deck-format-group" data-deckformat="${format}">
       <h2 class="section-label"><button type="button" class="col-group-toggle deck-group-toggle" data-deckgroup="${key}" aria-expanded="${!collapsed}" aria-controls="${id}">
-        <span class="col-group-name">${escapeHtml(label)}</span><span class="cg-n">· ${cards.length}</span>
+        ${colors ? `<span class="pips-mini" aria-hidden="true">${pipsHtml(colors, 'sm')}</span>` : ''}<span class="col-group-name">${escapeHtml(label)}</span><span class="cg-n">· ${cards.length}</span>
+        ${estimated ? '<span class="cg-n" title="Based on Game Changers. Set the bracket in Edit deck.">Includes estimates</span>' : ''}
         <svg class="col-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button></h2>
       <div class="deck-grid deck-format-grid" id="${id}"${collapsed ? ' hidden' : ''}>${cards.map(deckTileHtml).join('')}</div>
@@ -408,11 +457,13 @@ function backupBadgeHtml() {
 
 function updateBackupBadges() {
   const badge = backupBadgeHtml();
-  document.querySelectorAll('[data-app-menu], .app > .app-navigation [data-rail-page="settings"]').forEach((button) => {
-    const existing = button.querySelector('.menu-alert');
-    if (!badge) existing?.remove();
-    else if (!existing) button.insertAdjacentHTML('beforeend', badge);
-  });
+  document
+    .querySelectorAll('[data-app-menu], .app > .app-navigation [data-rail-page="settings"]')
+    .forEach((button) => {
+      const existing = button.querySelector('.menu-alert');
+      if (!badge) existing?.remove();
+      else if (!existing) button.insertAdjacentHTML('beforeend', badge);
+    });
 }
 
 function menuNoticeHtml() {
@@ -711,6 +762,10 @@ function openDeckTileEdit(deck) {
       <input class="col-filter-input" id="deckTileName" maxlength="${MAX_DECK_NAME_LENGTH}" required>
       <label for="deckTileFormat">Format</label>
       <select class="col-filter-input" id="deckTileFormat" data-nsel="native">${FMT_ORDER.map((key) => `<option value="${key}"${key === format ? ' selected' : ''}>${escapeHtml(fmtLabelOf(key))}</option>`).join('')}</select>
+      <label for="deckTileBracket">Commander bracket</label>
+      <select class="col-filter-input" id="deckTileBracket" data-nsel="native">
+        ${deckBracketOptions(deck)}
+      </select>
       <label for="deckTileCover">Cover art</label>
       <button class="ghost-btn" type="button" id="deckTileCover"></button>
     </form>`,
@@ -718,6 +773,14 @@ function openDeckTileEdit(deck) {
   );
   const name = dialog.querySelector('#deckTileName');
   name.value = deck.name;
+  const formatField = dialog.querySelector('#deckTileFormat');
+  const bracket = dialog.querySelector('#deckTileBracket');
+  const showBracket = () => {
+    bracket.hidden = dialog.querySelector('label[for="deckTileBracket"]').hidden =
+      formatField.value !== 'commander';
+  };
+  formatField.onchange = showBracket;
+  showBracket();
   const coverButton = dialog.querySelector('#deckTileCover');
   const paintCover = () => {
     const label = cover?.name || (!coverChanged && deck.cover) || 'Automatic';
@@ -756,6 +819,8 @@ function openDeckTileEdit(deck) {
     const nextFormat = dialog.querySelector('#deckTileFormat').value;
     closeOverlayThen(() => {
       deck.name = nextName;
+      if (nextFormat === 'commander' && bracket.value) deck.bracket = Number(bracket.value);
+      else delete deck.bracket;
       if (coverChanged) {
         if (cover) deck.coverArt = cover;
         else delete deck.coverArt;

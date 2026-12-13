@@ -5,8 +5,7 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Desktop Trade and Spoilers shortcuts now live in the sidebar. Decklist and Stats have matching top spacing.',
-    'Switch between card details and advanced filters without losing your filter edits.',
+    'Mobile deck tabs and search now share the translucent header. Tap the Commander bracket in the deck summary to override the estimate. Collection cards no longer show an Illegal badge.',
   ],
 };
 
@@ -17,6 +16,50 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.3.46',
+    d: '2026-12-13',
+    en: [
+      'Foil cards have a rainbow sheen that follows the pointer. Collection cards no longer show a Banned badge.',
+    ],
+  },
+  {
+    v: '2.3.45',
+    d: '2026-12-13',
+    en: [
+      'Group decks by color or Commander bracket on desktop. Set a bracket in Edit deck or use the Game Changer estimate. Deck colors now sit beside the title.',
+    ],
+  },
+  {
+    v: '2.3.44',
+    d: '2026-12-13',
+    en: [
+      'Desktop search, collection and deck headers now show the sort order and let you change grouping beside the search field.',
+    ],
+  },
+  {
+    v: '2.3.43',
+    d: '2026-12-13',
+    en: [
+      'Full-screen pages now scroll behind a translucent, blurred title bar on phones and desktops.',
+    ],
+  },
+  {
+    v: '2.3.42',
+    d: '2026-12-12',
+    en: [
+      'Desktop decks now have separate sort, grouping and view controls beside search. The deck format appears alongside size and value.',
+      'Scroll below the cards for Stats or open Deck Actions for Inspiration. Desktop page titles now stay on the current page when clicked.',
+    ],
+  },
+  {
+    v: '2.3.41',
+    d: '2026-12-12',
+    en: [
+      'Desktop Trade and Spoilers shortcuts now live in the sidebar. Decklist and Stats have matching top spacing.',
+      'Switch between card details and advanced filters without losing your filter edits.',
+    ],
+  },
   {
     v: '2.3.40',
     d: '2026-12-12',
@@ -48,7 +91,7 @@ const CHANGELOG_HISTORY = [
     v: '2.3.36',
     d: '2026-12-11',
     en: [
-    'Desktop card details use the mobile card carousel and compact overview in the right-side panel.',
+      'Desktop card details use the mobile card carousel and compact overview in the right-side panel.',
     ],
   },
   {

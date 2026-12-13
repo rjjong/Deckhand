@@ -354,16 +354,8 @@ function binderGroupOf(it, group) {
    heading preceding its grid in reading order. */
 function colGridsHtml(items, { sort, sortDir, group = 'none' }, tilesHtml) {
   binderSortItems(items, sort, sortDir);
-  if (group === 'none')
-    return /* HTML */ `<div class="col-grid">${tilesHtml(items)}</div>`;
-  const groups = new Map();
-  items.forEach((it) => {
-    const g = binderGroupOf(it, group);
-    if (!groups.has(g[1])) groups.set(g[1], { o: g[0], k: g[1], label: g[2], list: [] });
-    groups.get(g[1]).list.push(it);
-  });
-  return Array.from(groups.values())
-    .sort((a, c) => a.o - c.o)
+  if (group === 'none') return /* HTML */ `<div class="col-grid">${tilesHtml(items)}</div>`;
+  return cardGroups(items, group)
     .map((g) => {
       const n = g.list.reduce((a, it) => a + (it.qty || 1), 0);
       const collapseKey = encodeURIComponent(JSON.stringify([state.colFilter.binder, group, g.k]));
@@ -1339,7 +1331,9 @@ function openWantSheet(name) {
   el.querySelector('#wsTrade').addEventListener('click', () => {
     const item = computeWants().find((row) => row.name === name);
     if (item)
-      addInventoryToTrade('a', [{ item, qty: 1 }], () => closeOverlayThen(() => switchPage('trade')));
+      addInventoryToTrade('a', [{ item, qty: 1 }], () =>
+        closeOverlayThen(() => switchPage('trade')),
+      );
   });
   el.querySelector('#wsRemove').addEventListener('click', () => {
     if (playingWantsRequired(name)) return;
@@ -1374,16 +1368,17 @@ function fetchCollectionCard(item) {
   const { set, cn, name } = item;
   const load = async () => {
     const exact =
-      set && cn
-        ? await sfFetch(`${SF_BASE}/cards/${set}/${encodeURIComponent(cn)}`)
-        : null;
+      set && cn ? await sfFetch(`${SF_BASE}/cards/${set}/${encodeURIComponent(cn)}`) : null;
     const response = exact?.ok
       ? exact
       : await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(name)}`);
     if (!response.ok) return null;
     const card = await response.json();
     if (
-      !card || item.set !== set || item.cn !== cn || item.name !== name ||
+      !card ||
+      item.set !== set ||
+      item.cn !== cn ||
+      item.name !== name ||
       !state.collection.items.includes(item)
     )
       return null;
@@ -1689,4 +1684,15 @@ function renderColItemSheet(idx) {
     );
   });
   el.querySelector('#ciCloseSheet').addEventListener('click', closeTopOverlay);
+}
+
+function cardGroups(items, group) {
+  const groups = new Map();
+  items.forEach((it) => {
+    const card = group === 'color' && !it.cc && it.colors ? { ...it, cc: it.colors } : it;
+    const g = binderGroupOf(card, group);
+    if (!groups.has(g[1])) groups.set(g[1], { o: g[0], k: g[1], label: g[2], list: [] });
+    groups.get(g[1]).list.push(it);
+  });
+  return Array.from(groups.values()).sort((a, c) => a.o - c.o);
 }

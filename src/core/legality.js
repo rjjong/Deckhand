@@ -560,7 +560,12 @@ function deckFormatVerdict(card, d, { commander = false } = {}) {
   const format = deckFormat(d);
   const verdict = fmtVerdict(card, format);
   // Scryfall marks many uncommon commanders not legal in the main deck.
-  if (commander && format === 'paupercommander' && verdict === 'not_legal' && isPlayableDeckCard(card))
+  if (
+    commander &&
+    format === 'paupercommander' &&
+    verdict === 'not_legal' &&
+    isPlayableDeckCard(card)
+  )
     return 'legal';
   return verdict;
 }
@@ -779,6 +784,16 @@ function deckColorIdentity(d) {
   const set = new Set();
   deckLeaders(d).forEach((c) => (c.color_identity || []).forEach((x) => set.add(x)));
   return WUBRG_ORDER.filter((x) => set.has(x));
+}
+
+// A constructed deck has no commander to define its displayed colors.
+function deckDisplayColors(deck) {
+  if (!deckIsConstructed(deck) && deckLeaders(deck).length) return deckColorIdentity(deck);
+  const colors = new Set();
+  for (const card of deck.cards || []) {
+    for (const color of card.color_identity || card.colors || []) colors.add(color);
+  }
+  return WUBRG_ORDER.filter((color) => colors.has(color));
 }
 
 function colorIdentityOkDeck(card, d) {

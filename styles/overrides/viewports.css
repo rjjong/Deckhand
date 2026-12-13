@@ -106,10 +106,6 @@ html .app > main > * {
   order: 0 !important;
 }
 
-html.desk .app > main.has-dock:has(#builderBody) {
-  padding-top: 0 !important;
-}
-
 html .app > main > .searchbar,
 html .app > main > div:has(> #deckFilter) {
   order: -30 !important;
@@ -696,13 +692,6 @@ html .app > main .page-searchbar.sticky-searchbar::before {
   inset: -14px -16px -16px;
   z-index: -1;
   background: var(--ink);
-}
-
-/* Clip scrolling cards below the search field's top margin on every edge. */
-
-html .tab-viewport:has(> .sticky-searchbar) {
-  clip-path: inset(12px 0 0);
-  background: linear-gradient(var(--ink), var(--ink)) right top / 6px 100% no-repeat;
 }
 
 /* Search and Inspiration share one viewport-aligned background fade. */

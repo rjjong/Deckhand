@@ -101,7 +101,12 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
-  await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
+  if (page.viewportSize().width >= 1000)
+    await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
+  else {
+    await expect(view.locator('.deck-list-tools')).toContainText('Est. bracket');
+    await expect(view.locator('#deckBracket')).toHaveCount(0);
+  }
   await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
   await expect(view).toContainText('Loading card images');
   await expect(view.locator('#sharedDeckGroups')).toContainText('Test Spell');
@@ -142,6 +147,11 @@ test('a shared link downloads the default decklist before loading and shows alig
   const original = page.viewportSize();
   for (const width of [320, original.width]) {
     await page.setViewportSize({ width, height: original.height });
+    await expect(
+      view.locator(
+        width >= 1000 ? '.app-titlebar .deck-search-field' : '.deck-controls .deck-search-field',
+      ),
+    ).toBeVisible();
     const title = await view.locator('.app-titlebar').boundingBox();
     const searchBar = await view.locator('.deck-search-field').boundingBox();
     const decklist = await view.locator('main').boundingBox();
@@ -151,7 +161,10 @@ test('a shared link downloads the default decklist before loading and shows alig
       await page.keyboard.press('Control+f');
       await expect(view.locator('input')).toBeFocused();
     } else expect(searchBar.y).toBeGreaterThanOrEqual(title.y + title.height);
-    expect(searchBar.y + searchBar.height).toBeLessThanOrEqual(decklist.y);
+    expect(decklist.y).toBeCloseTo(title.y, 0);
+    await expect
+      .poll(async () => (await view.locator('#sharedDeckCards').boundingBox()).y)
+      .toBeGreaterThanOrEqual(searchBar.y + searchBar.height);
     if (width < 1000) expect(searchBar.width).toBeGreaterThan(width - 24);
     expect(await view.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(
       0,
@@ -171,8 +184,15 @@ test('a shared link downloads the default decklist before loading and shows alig
       });
     expect(metrics).toEqual({ x: 0, y: 0, width: 0, height: 0 });
   }
-  await view.getByRole('button', { name: 'Sort shared deck' }).click();
-  await page.locator('#tileMenuPop').getByRole('button', { name: 'Name only' }).click();
+  if (original.width >= 1000) {
+    await view.locator('#sharedOrder').click();
+    await page.locator('#tileMenuPop button').filter({ hasText: 'Name A' }).click();
+    await view.locator('#sharedGroup').click();
+    await page.locator('#tileMenuPop button').filter({ hasText: 'No grouping' }).click();
+  } else {
+    await view.getByRole('button', { name: 'Sort shared deck' }).click();
+    await page.locator('#tileMenuPop').getByRole('button', { name: 'Name only' }).click();
+  }
   await expect(view.locator('#sharedDeckGroups .cat-head .t')).toHaveText([
     'All Cards',
     'Maybeboard',
@@ -180,11 +200,16 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(
     view.locator('#sharedDeckGroups .shared-deck-group').first().locator('img').first(),
   ).toHaveAttribute('alt', 'Copper Myr');
-  await view.getByRole('button', { name: 'Sort shared deck' }).click();
-  await page
-    .locator('#tileMenuPop')
-    .getByRole('button', { name: 'Type → Mana Value → Name' })
-    .click();
+  if (original.width >= 1000) {
+    await view.locator('#sharedGroup').click();
+    await page.locator('#tileMenuPop button').filter({ hasText: 'Type' }).click();
+  } else {
+    await view.getByRole('button', { name: 'Sort shared deck' }).click();
+    await page
+      .locator('#tileMenuPop')
+      .getByRole('button', { name: 'Type → Mana Value → Name' })
+      .click();
+  }
   const proxy = await sharedAction(page, 'Proxy deck');
   const proxyEvent = page.waitForEvent('download');
   await proxy.click();

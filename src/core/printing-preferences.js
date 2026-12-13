@@ -114,9 +114,9 @@ function setPrintPref(chosen) {
   // sweep the images of this card IN THIS PLACE ONLY (the list under the
   // sheet: its overlay, or the page) and swap the art in place.
   const SHEET_EL = new Set(['printOverlay', 'cardSheetOverlay', 'cardPeekOverlay']);
-  const ovs = Array.from(document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')).filter(
-    (el) => !SHEET_EL.has(el.id),
-  );
+  const ovs = Array.from(
+    document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)'),
+  ).filter((el) => !SHEET_EL.has(el.id));
   const root =
     place.indexOf('ov:') === 0 ? ovs[ovs.length - 1] || null : document.querySelector('.app');
   try {
@@ -126,20 +126,9 @@ function setPrintPref(chosen) {
         const cur = img.getAttribute('src') || '';
         img.src = /\/small\//.test(cur) ? rec.i.s || rec.i.n : rec.i.n || rec.i.s;
         if (img.dataset && img.dataset.preview) img.dataset.preview = rec.i.n || rec.i.s;
-        // the foil star follows the choice live, in place
         const tile = img.parentElement;
-        if (tile) {
-          const star = tile.querySelector(':scope > .foil-star');
-          if (rec.f && !star) {
-            const i = document.createElement('i');
-            i.className = 'foil-star';
-            i.title = 'Foil printing';
-            i.textContent = '✨';
-            tile.appendChild(i);
-          } else if (!rec.f && star) {
-            star.remove();
-          }
-        }
+        if (tile?.matches('.sr-tile:not(.col-tile), .sc-tile, .vg-card'))
+          updateTileFoil(tile, rec.f);
         // The tile's PRICE follows the pick too — art swapping while the old
         // number stayed put was the loudest “nothing changed” signal around.
         const pt = img.closest('.sr-tile');

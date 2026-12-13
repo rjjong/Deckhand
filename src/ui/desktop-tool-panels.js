@@ -117,7 +117,8 @@ function syncDesktopToolPanels() {
           (el.id === 'dlPanelBox' && !state.overlayStack.length);
         // Let the outgoing card fade over the filters instead of cutting it off.
         const exiting = document.querySelector('.card-details-panel.dialog-leaving');
-        host.style.zIndex = front && !exiting ? '200' : 'auto';
+        // The scrollport extends under the title bar. Keep its header controls clickable.
+        host.style.zIndex = front && !exiting ? '1' : 'auto';
         host.dataset.desktopToolLayer = '';
       }
     }

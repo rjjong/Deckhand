@@ -1,0 +1,185 @@
+/* Only the backdrop blurs. Menus anchored to the header keep their viewport coordinates. */
+html .app-titlebar {
+  isolation: isolate;
+  background: transparent !important;
+  border-bottom-color: color-mix(in srgb, var(--main-text) 12%, transparent) !important;
+}
+html .app-titlebar::before,
+html .deck-controls:has(> .builder-tabs)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html .app-titlebar::before,
+  html .deck-controls:has(> .builder-tabs)::before {
+    background: color-mix(in srgb, var(--ink) 60%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html .app-titlebar::before,
+  html .deck-controls:has(> .builder-tabs)::before {
+    background: var(--ink);
+  }
+}
+
+html .app > main.deck-workspace .deck-controls:has(> .builder-tabs) {
+  isolation: isolate;
+  background: transparent;
+  margin: 0 calc(-1 * var(--page-gutter, 8px));
+}
+html .app .deck-workspace .deck-controls:has(> .builder-tabs) > .deck-dock {
+  padding-top: 0;
+}
+
+/* Extend the scrollport, keeping its resting content and scroll range unchanged. */
+html #root .app > main:is(.page-frame, .search-page) {
+  top: 0;
+  padding-top: var(--app-header-h) !important;
+  --page-inset: calc(var(--app-header-h) + var(--pinned-height, 0px));
+}
+html #root .app > main > .page-controls {
+  z-index: 42;
+}
+html #root .app > main > .tab-viewport {
+  margin-top: calc(-1 * var(--page-inset));
+  padding-top: calc(var(--page-inset) + var(--start-gap, 12px));
+  scroll-padding-top: var(--page-inset);
+}
+html #root .app > main.hub-page {
+  --start-gap: 0px;
+}
+html #root .app > main.deck-workspace {
+  --start-gap: 16px;
+}
+html #root .app > main.deck-workspace:has(.deck-controls #deckMeterRow:not([hidden])) {
+  --start-gap: 0px;
+}
+/* Search controls are already visible. Reserve their extra space only for results. */
+html
+  #root
+  .app
+  > main
+  > .tab-viewport:has(> .sticky-searchbar)
+  :is(.sr-tile, .if-tile, .section-label) {
+  scroll-margin-top: 74px;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk #root .app > main.life-page {
+    --start-gap: 36px;
+  }
+}
+
+/* Full-screen tools have their own scrolling body. Docked panels keep their own layout. */
+html .app-titlebar:not(.app-header) {
+  position: relative;
+  z-index: 45;
+}
+html
+  :is(
+    .overlay:not(.desktop-tool-panel, .card-printing-panel),
+    #lifeSetupScreen,
+    #advancedSearchScreen:not(.desktop-tool-panel),
+    .deck-editor-screen
+  )
+  :is(.app-titlebar, .app-page-subtitle, .deck-controls)
+  + :is(
+    main,
+    #crBody,
+    #advancedSearchBody,
+    .deck-actions-body,
+    .deck-editor-body,
+    .binder-settings-body,
+    .life-setup-body,
+    .scanner-body
+  ) {
+  --tool-inset: calc(var(--app-titlebar-h) + var(--tool-bar-height, 0px));
+  margin-top: calc(-1 * var(--tool-inset)) !important;
+  padding-top: calc(var(--tool-inset) + var(--tool-gap, 0px)) !important;
+  scroll-padding-top: var(--tool-inset);
+}
+:is(#advancedSearchBody, .deck-editor-body, .printing-content, .salt-content, #phOverlay main) {
+  --tool-gap: 16px;
+}
+:is(.binder-settings-body, .scanner-body) {
+  --tool-gap: 20px;
+}
+
+html .overlay:not(.desktop-tool-panel) .app-titlebar + :is(.app-page-subtitle, .deck-controls),
+html .app > main > .trade-toolbar-shell {
+  position: relative;
+  z-index: 42;
+  background: var(--page-backdrop);
+  background-attachment: fixed;
+}
+
+html #tradeHistoryOverlay .trade-history-content {
+  margin-top: calc(-1 * var(--app-titlebar-h));
+}
+html #tradeHistoryOverlay .trade-history-body {
+  padding-top: calc(var(--app-titlebar-h) + 16px);
+  scroll-padding-top: var(--app-titlebar-h);
+}
+
+/* Keep the compact phone controls inside the field. */
+html .app .page-searchbar.app-search-field,
+html .app .deck-search-field.app-search-field,
+html :is(#tradeAddOverlay, #sharedDeck) .app-search-field {
+  border-radius: 24px !important;
+  --search-field-fill: color-mix(in srgb, var(--main-text) 6%, transparent);
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk .app-titlebar .page-order {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: 6px;
+  }
+  html.desk .app-header .cap-tools > .page-searchbar.app-search-field {
+    margin: 0;
+  }
+  html.desk .app-titlebar .app-search-field {
+    min-height: 40px;
+  }
+  html.desk .app-titlebar .app-search-field input {
+    min-height: 38px;
+    height: 38px;
+  }
+  html.desk .app-titlebar .app-search-field > button:not(.sel-fab) {
+    height: 38px;
+    min-height: 38px;
+  }
+  .search-group-heading {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+#sharedDeck .page-order {
+  display: none;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk #sharedDeck .app-titlebar {
+    grid-template-columns: 44px minmax(0, 1fr) auto clamp(230px, 24vw, 430px) auto;
+  }
+  html.desk #sharedDeck .app-titlebar .page-order {
+    display: flex;
+    grid-area: 1 / 3;
+  }
+  html.desk #sharedDeck .app-titlebar .deck-search-field {
+    grid-area: 1 / 4;
+  }
+  html.desk #sharedDeck #sharedDeckBack {
+    grid-area: 1 / 5;
+  }
+  html.desk #sharedDeck #sharedDeckSort {
+    display: none;
+  }
+}

@@ -78,7 +78,7 @@ for (const health of ['ok', 'redirect']) {
     await login.click();
     await expect.poll(() => state.logins).toBe(1);
     await expect(page.locator('#netChip')).toHaveCount(0);
-    await page.locator('#brandTitle').click();
+    await page.locator('#homeBtn[data-app-home], #brandTitle[data-app-home]').click();
     await expect(page.locator('#homeNews .news-item')).toHaveText(/Commander news fixture/);
     expect(await page.locator('#homeModeLogo').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   });
@@ -125,7 +125,7 @@ test.describe('installed app session recovery', () => {
     const state = await prepare(page, context);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-    await page.locator('#brandTitle').click();
+    await page.locator('#homeBtn[data-app-home], #brandTitle[data-app-home]').click();
     await expect(page.locator('#homeNews .news-item')).toBeVisible();
     expect(await page.locator('#homeModeLogo').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     state.expired = true;
@@ -147,7 +147,7 @@ test.describe('installed app session recovery', () => {
     await page.locator('#netChip').click();
     await expect.poll(() => state.logins).toBe(1);
     await expect(page.locator('.app > .app-navigation')).toBeVisible();
-    await page.locator('#brandTitle').click();
+    await page.locator('#homeBtn[data-app-home], #brandTitle[data-app-home]').click();
     await expect(page.locator('#homeNews .news-item')).toBeVisible();
     expect(await page.locator('#homeModeLogo').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   });

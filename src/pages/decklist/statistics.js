@@ -327,14 +327,24 @@ function statsTabHtml(d) {
   `;
 }
 
+function refreshDesktopDeckStats(d) {
+  const section = document.getElementById('desktopDeckStats');
+  if (!section) return;
+  section.innerHTML = '<h2>Stats</h2>' + statsTabHtml(d);
+  wireStatsTab(d);
+}
+
 function applyDeckStatsFilter(d, filter) {
   state.dlSearchQ = '';
   state.dlSearchOpen = true;
   state.dlFilter = { ci: [], ...filter };
   state.dlFilterOn = true;
   state._dlSel = null;
-  showDeckList(d);
-  updateDeckMeter(d);
+  if (state.builderTab === 'list') refreshDecklistBox(d);
+  else {
+    showDeckList(d);
+    updateDeckMeter(d);
+  }
   document.querySelector('.deck-list-tools')?.scrollIntoView({ block: 'start' });
 }
 
@@ -915,9 +925,13 @@ function wireBuilderBody(d) {
     wireDeckListTools(d);
     wireDlPanel(d);
     wireDecklistInteractions(d);
+    refreshDesktopDeckStats(d);
   } else if (state.builderTab === 'stats') {
     wireStatsTab(d);
   } else if (state.builderTab === 'inspiration') {
+    document
+      .getElementById('desktopBackToDeck')
+      ?.addEventListener('click', () => selectDeckTab(d, 'list'));
     wireDeckInspiration(d);
   }
 }

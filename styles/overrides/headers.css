@@ -137,3 +137,22 @@ html #advancedSearchScreen > .app-titlebar {
     gap: 5px;
   }
 }
+
+#deckTitleColors {
+  flex: none;
+  gap: 2px;
+  margin-left: 8px;
+}
+#brandTitle:has(#deckTitleColors) #brandTitleInner {
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk #root .app > .app-header.page-cap:has(#menuBtn) {
+    padding-right: calc((var(--app-titlebar-h) - 40px) / 2) !important;
+  }
+}

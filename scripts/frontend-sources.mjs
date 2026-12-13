@@ -10,6 +10,7 @@ export const scripts = [
   'src/core/printing-preferences.js',
   'src/core/mana.js',
   'src/ui/card-helpers.js',
+  'src/ui/foil-glare.js',
   'src/core/tags.js',
   'src/services/scryfall.js',
   'src/services/query-cache.js',
@@ -185,6 +186,7 @@ export const styles = [
   'styles/overrides/search-fields.css',
   'styles/overrides/headers.css',
   'styles/overrides/collection.css',
+  'styles/overrides/foil-glare.css',
   'styles/overrides/playing.css',
   'styles/overrides/wants.css',
   'styles/overrides/card-transfers.css',
@@ -200,6 +202,7 @@ export const styles = [
   'styles/overrides/text.css',
   'styles/overrides/desktop-tool-panels.css',
   'styles/desktop-workspace.css',
+  'styles/overrides/transparent-headers.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp'];

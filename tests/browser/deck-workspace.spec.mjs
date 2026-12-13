@@ -55,6 +55,30 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
+async function openDeckSection(page, name) {
+  if (await page.locator('.builder-tabs').count()) {
+    await page.getByRole('tab', { name, exact: true }).click();
+  } else if (name === 'Inspiration') {
+    await page.locator('#menuBtn').click();
+    await page.locator('#mInspiration').click();
+    await expect(page.locator('.deck-inspiration')).toBeVisible();
+  } else if (name === 'Stats') {
+    await page.locator('#desktopDeckStats').scrollIntoViewIfNeeded();
+  } else if (await page.locator('#desktopBackToDeck').count()) {
+    await page.locator('#desktopBackToDeck').click();
+  } else {
+    await page.locator('.deck-list-tools').scrollIntoViewIfNeeded();
+  }
+}
+
+async function expectDeckSummary(page, format, count) {
+  await expect(page.locator('#deckTitleSubtitle')).toHaveCount(0);
+  if (await page.locator('#deckFormatValue').count())
+    await expect(page.locator('#deckFormatValue')).toHaveText(format);
+  else await expect(page.locator('#deckBracket')).toHaveCount(1);
+  await expect(page.locator('#deckCardCountValue')).toHaveText(new RegExp('^' + count + ' /'));
+}
+
 async function seedStatisticsDeck(page) {
   await page.evaluate(() => {
     const base = workspaceDeck.cards[0];
@@ -172,11 +196,11 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
 }) => {
   await seedStatisticsDeck(page);
   await page.locator('#dockSearchInput').fill('An unrelated previous search');
-  await page.locator('[data-btab="stats"]').click();
+  await openDeckSection(page, 'Stats');
   await expect(page.locator('#deckCombosPanel, #curveDetail, #msDetail')).toHaveCount(0);
   await page.locator('[data-cmc="6"]').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-btab="list"]')).toHaveClass(/active/);
+  await expect(page.locator('.deck-list-tools')).toBeInViewport();
   await expect(page.locator('#dockSearchInput')).toHaveValue('');
   expect(await visibleMainCardNames(page)).toEqual(['Deep sea giant', 'Diamond sentinel']);
   await page.getByRole('button', { name: 'Filter deck cards' }).click();
@@ -193,7 +217,7 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
     'Hybrid insight',
     'Mana prism',
   ]);
-  await page.locator('[data-btab="stats"]').click();
+  await openDeckSection(page, 'Stats');
   await page.locator('[data-cmc="0"]').click();
   expect(await visibleMainCardNames(page)).toEqual(['Free relic', 'Silent maze']);
   await page.getByRole('button', { name: 'Filter deck cards' }).click();
@@ -224,9 +248,9 @@ test('statistics color symbols and production bars apply the matching advanced c
     ['mprod', 'GEN', 'Mana production', 'Colorless', ['Wastes']],
   ];
   for (const [attribute, color, mode, label, names] of selections) {
-    await page.locator('[data-btab="stats"]').click();
+    await openDeckSection(page, 'Stats');
     await page.locator(`[data-${attribute}="${color}"]`).click();
-    await expect(page.locator('[data-btab="list"]')).toHaveClass(/active/);
+    await expect(page.locator('.deck-list-tools')).toBeInViewport();
     expect(await visibleMainCardNames(page)).toEqual(names);
     await page.getByRole('button', { name: 'Filter deck cards' }).click();
     await expect(page.locator('[data-cs="dfColorMode"]')).toContainText(mode);
@@ -459,7 +483,7 @@ test('deck overview and card controls fit phones while the header and search sta
   page,
 }, info) => {
   await expect(page.locator('#brandTitle')).toHaveText('Archive of the Tides');
-  await expect(page.locator('.b-tab.active')).not.toHaveCSS(
+  await expect(page.locator('.b-tab.active, .deck-view-segments [aria-pressed=true]')).not.toHaveCSS(
     '-webkit-text-fill-color',
     'rgba(0, 0, 0, 0)',
   );
@@ -471,7 +495,7 @@ test('deck overview and card controls fit phones while the header and search sta
   await expect(page.locator('#deckPriceValue')).toHaveText('€60.00');
   await expect(page.locator('.deck-list-tools #capDeckCount')).toHaveCount(1);
   await expect(page.locator('.deck-list-tools [aria-label="Estimated deck value"]')).toHaveCount(1);
-  await expect(page.locator('#deckTitleSubtitle')).toHaveText('Modern · 30 cards');
+  await expectDeckSummary(page, 'Modern', 30);
   await expect(page.locator('.deck-overview, #deckCommandZone:visible')).toHaveCount(0);
   await expect(page.locator('.deck-overview #deckReview')).toHaveCount(0);
   await expect(page.locator('.deck-list-tools #deckIssueText')).toHaveCount(0);
@@ -486,21 +510,17 @@ test('deck overview and card controls fit phones while the header and search sta
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     const header = await page.locator('.app-header').boundingBox();
-    const title = await page.locator('#brandTitleInner').boundingBox();
-    const subtitle = await page.locator('#deckTitleSubtitle').boundingBox();
-    expect(subtitle.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
-    expect(subtitle.y + subtitle.height).toBeLessThan(header.y + header.height);
-    if (size.width >= 1000) {
-      const padding = await page.locator('#deckTitleSubtitle').evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft));
-      expect(subtitle.x + padding).toBeCloseTo(title.x, 0);
-    } else expect(subtitle.x + subtitle.width / 2).toBeCloseTo(title.x + title.width / 2, 0);
-    const controls = await page.locator('.deck-controls').boundingBox();
+    await expect(page.locator('#deckTitleSubtitle')).toHaveCount(0);
+    if (size.width < 1000) await expect(page.locator('#deckCardsHeading')).toHaveCount(0);
+    const controls = page.locator(size.width < 1000 ? '.deck-controls' : '.app-header');
+    const before = await controls.boundingBox();
     const body = page.locator('.deck-workspace > .page-content');
     const viewport = await body.boundingBox();
     const nav = await page.locator('.app > .app-navigation').boundingBox();
     expect(header.height).toBe(64);
-    expect(controls.y).toBeCloseTo(64, 0);
-    expect(viewport.y).toBeCloseTo(controls.y + controls.height, 0);
+    expect(before.y).toBeCloseTo(size.width < 1000 ? 64 : 0, 0);
+    expect(viewport.y).toBeCloseTo(0, 0);
+    expect(await body.evaluate(el => parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(before.y + before.height - 1);
     expect(viewport.y + viewport.height).toBeCloseTo(nav.width < size.width ? size.height : nav.y, 0);
     expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.locator('.deck-list-tools').scrollIntoViewIfNeeded();
@@ -510,7 +530,7 @@ test('deck overview and card controls fit phones while the header and search sta
     ).toBe(true);
     await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
     expect(await page.locator('.app-header').boundingBox()).toEqual(header);
-    expect(await page.locator('.deck-controls').boundingBox()).toEqual(controls);
+    expect(await controls.boundingBox()).toEqual(before);
     const add = page.getByRole('button', { name: 'Add cards to this deck', exact: true });
     const bounds = await add.boundingBox();
     expect(bounds.height).toBe(54);
@@ -544,10 +564,16 @@ test('deck search, display modes, sorting and selection retain card indexes and 
     ['Stacks', 'stack'],
     ['Tiles', 'grid'],
   ]) {
-    await page.locator('.deck-view-picker summary').click();
-    await page.getByRole('menuitemradio', { name, exact: true }).click();
-    await expect(page.locator(`[data-dlview="${mode}"]`)).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('.deck-view-picker')).not.toHaveAttribute('open', '');
+    if (info.project.name === 'desktop') {
+      const button = page.locator(`[data-dlview="${mode}"]`);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    } else {
+      await page.locator('.deck-view-picker summary').click();
+      await page.getByRole('menuitemradio', { name, exact: true }).click();
+      await expect(page.locator(`[data-dlview="${mode}"]`)).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('.deck-view-picker')).not.toHaveAttribute('open', '');
+    }
     expect(await page.evaluate(() => dlView())).toBe(mode);
     if (mode === 'text') {
       await expect(page.locator('#decklistBox .vg-row').first()).toBeVisible();
@@ -557,20 +583,26 @@ test('deck search, display modes, sorting and selection retain card indexes and 
     if (mode === 'stack')
       await expect(page.locator('#decklistBox .vg-stack').first()).toBeVisible();
   }
-  const viewPicker = page.locator('.deck-view-picker');
-  await viewPicker.locator('summary').focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(viewPicker.getByRole('menuitemradio', { name: 'Tiles', exact: true })).toBeFocused();
-  await page.keyboard.press('ArrowUp');
-  await expect(viewPicker.getByRole('menuitemradio', { name: 'List', exact: true })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(viewPicker).not.toHaveAttribute('open', '');
-  await expect(viewPicker.locator('summary')).toBeFocused();
-  await page.getByRole('button', { name: 'Sort deck cards' }).click();
-  await expect(page.locator('#tileMenuPop')).toBeVisible();
-  await expect(page.locator('#modalRoot, #scryTagsSw')).toHaveCount(0);
-  await page.locator('#tileMenuPop').getByRole('button', { name: 'Name only', exact: false }).click();
-  expect(await page.evaluate(() => state.sortMode)).toBe('name');
+  if (info.project.name === 'desktop') {
+    await page.locator('#deckGroupBtn').click();
+    await page.locator('#tileMenuPop button').filter({ hasText: 'None' }).click();
+    await expect(page.locator('[data-cat="AllCards"]')).toBeVisible();
+  } else {
+    const viewPicker = page.locator('.deck-view-picker');
+    await viewPicker.locator('summary').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(viewPicker.getByRole('menuitemradio', { name: 'Tiles', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(viewPicker.getByRole('menuitemradio', { name: 'List', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(viewPicker).not.toHaveAttribute('open', '');
+    await expect(viewPicker.locator('summary')).toBeFocused();
+    await page.getByRole('button', { name: 'Sort deck cards' }).click();
+    await expect(page.locator('#tileMenuPop')).toBeVisible();
+    await expect(page.locator('#modalRoot, #scryTagsSw')).toHaveCount(0);
+    await page.locator('#tileMenuPop').getByRole('button', { name: 'Name only', exact: false }).click();
+    expect(await page.evaluate(() => state.sortMode)).toBe('name');
+  }
   const fab = page.locator('#dockAddCards');
   const selection = page.getByRole('dialog', { name: 'Selected deck card actions' });
   const tile = (loc, index) =>
@@ -584,7 +616,7 @@ test('deck search, display modes, sorting and selection retain card indexes and 
   await expect(selection.getByRole('button', { name: 'Search cards' })).toHaveCount(0);
   await selection.getByRole('button', { name: 'Move to Sideboard', exact: true }).click();
   await expect(page.locator('#deckCardCountValue')).toHaveText('29 / 60');
-  await expect(page.locator('#deckTitleSubtitle')).toHaveText('Modern · 29 cards');
+  await expectDeckSummary(page, 'Modern', 29);
   await expect(page.locator('#deckCountHint')).toHaveText('2 in sideboard');
   expect(await page.evaluate(() => workspaceDeck.sideboard.at(-1).name)).toBe('Archive 12');
 
@@ -702,12 +734,12 @@ test('the In deck counter removes commanders and partners without removing owned
   await expect(sheet).toHaveCount(0);
   await expect(zone.getByRole('img', { name: 'Navigator' })).toHaveCount(0);
   await expect(zone.getByRole('img', { name: 'Captain' })).toBeVisible();
-  await expect(page.locator('#deckTitleSubtitle')).toHaveText('Commander · 31 cards');
+  await expectDeckSummary(page, 'Commander', 31);
   await zone.getByRole('img', { name: 'Captain' }).click();
   await sheet.getByRole('button', { name: 'Remove one from deck' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(zone.locator('img')).toHaveCount(0);
-  await expect(page.locator('#deckTitleSubtitle')).toHaveText('Commander · 30 cards');
+  await expectDeckSummary(page, 'Commander', 30);
   expect(await page.evaluate(() => ({
     main: workspaceDeck.cards.length,
     leaders: deckLeaders(workspaceDeck).length,
@@ -722,6 +754,7 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   await actions.click();
   const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
   await expect(menu.locator('.deck-menu-group > h2')).toHaveText([
+    ...(info.project.name === 'desktop' ? ['Deck building'] : []),
     'History & notes',
     'Share & export',
     'Deck settings',
@@ -738,7 +771,7 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   const nav = await menu.locator('.app-navigation').boundingBox();
   const body = menu.locator('.deck-actions-body');
   const bounds = await body.boundingBox();
-  expect(bounds.y).toBeCloseTo(header.y + header.height, 0);
+  expect(bounds.y).toBeCloseTo(header.y, 0);
   expect(bounds.y + bounds.height).toBeCloseTo(nav.y, 0);
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -793,7 +826,7 @@ test('deck value refreshes in place and Add cards pins Search to the active deck
 async function expectDeckEditorToCoverControls(page) {
   if(await page.evaluate(()=>cardPanelEnabled() && state.dlPanel==='dsearch')){
     await expect(page.locator('#dlPanelBox')).toHaveClass(/desktop-tool-panel/);
-    await expect(page.locator('.deck-controls')).toBeVisible();
+    await expect(page.locator('.app-header #deckMeterRow')).toBeVisible();
     await expect(page.locator('#dockAddCards')).toBeVisible();
     await expect(page.locator('.app > .app-navigation')).not.toHaveAttribute('inert','');
     return;
@@ -836,8 +869,8 @@ test('deck filters cover pinned controls and closing restores the editor', async
   await expect(page.getByRole('button', { name: 'Filter deck cards' })).toBeFocused();
   await expect(page.locator('#dockFilterChev svg')).toHaveCount(1);
   await expect(page.locator('#dockSearchInput')).toHaveValue('Archive');
-  await page.locator('[data-btab="stats"]').click();
-  await expect(page.locator('[data-btab="stats"]')).toHaveClass(/active/);
+  await openDeckSection(page, 'Stats');
+  await expect(page.locator('.deck-stats-layout')).toBeVisible();
   await page.getByRole('button', { name: 'Add cards to this deck', exact: true }).click();
   await page.locator('#deckAddSearch').click();
   await expect(page.locator('#brandTitle')).toHaveText('SEARCH');
@@ -867,7 +900,7 @@ test('deck filters use a full-screen tool and card type links return to the card
   await expect(page.locator('#dockSearchInput')).toBeVisible();
   await expect(page.locator('#dockAddCards')).toBeVisible();
   expect(await page.evaluate(() => workspaceDeck.cards.length)).toBe(30);
-  await page.getByRole('tab', {name: 'Stats', exact: true}).click();
+  await openDeckSection(page, 'Stats');
   await page.locator('.deck-card-types [data-deck-type="Artifacts"]').click();
   await expect(page.locator('.cat-head[data-cat="Artifacts"]')).toBeInViewport();
   await page.evaluate(() => {
@@ -883,7 +916,7 @@ test('deck filters use a full-screen tool and card type links return to the card
   });
   await expect(page.locator('#deckCardCountValue')).toHaveText('31 / 100');
   await expect(page.locator('#deckCountHint')).toHaveText('Including commander');
-  await expect(page.locator('#deckTitleSubtitle')).toHaveText('Commander · 31 cards');
+  await expectDeckSummary(page, 'Commander', 31);
   await expect(page.locator('#deckCommandZone').getByRole('heading', { name: 'Commander' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Deck color identity' }).locator('svg')).toHaveCount(1);
   await expect(page.locator('#deckCommandAdd')).toHaveCount(0);
@@ -907,7 +940,7 @@ test('deck filters use a full-screen tool and card type links return to the card
   const command = await page.locator('#deckCommandZone').boundingBox();
   const list = await page.locator('#decklistBox').boundingBox();
   expect(command.y + command.height).toBeLessThan(list.y);
-  await expect(page.locator('#deckTitleSubtitle')).toHaveText('Commander · 32 cards');
+  await expectDeckSummary(page, 'Commander', 32);
   await page.locator('.deck-workspace > .page-content').evaluate((el) => (el.scrollTop = 0));
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/deck-commander-${info.project.name}.png` });
@@ -1011,7 +1044,8 @@ test('deck overview, controls, cards and action menus stay readable in all color
         },
         { guild, theme },
       );
-      for (const selector of ['.deck-controls', '.deck-list-tools']) {
+      const desktop = await page.evaluate(() => cardPanelEnabled());
+      for (const selector of [desktop ? '#deckMeterRow' : '.deck-controls', '.deck-list-tools']) {
         const samples = await auditContrast(page, selector);
         expect(samples.length).toBeGreaterThan(0);
         for (const sample of samples)
@@ -1020,11 +1054,14 @@ test('deck overview, controls, cards and action menus stay readable in all color
             `${guild} ${theme} ${JSON.stringify(sample)}`,
           ).toBeGreaterThanOrEqual(sample.minimum);
       }
-      await page.locator('.deck-view-picker summary').click();
-      const menu = await auditContrast(page, '.deck-view-menu');
-      for (const sample of menu)
-        expect(sample.ratio, `${guild} ${theme} view menu`).toBeGreaterThanOrEqual(sample.minimum);
-      await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+      if (desktop) await page.locator('[data-dlview="text"]').click();
+      else {
+        await page.locator('.deck-view-picker summary').click();
+        const menu = await auditContrast(page, '.deck-view-menu');
+        for (const sample of menu)
+          expect(sample.ratio, `${guild} ${theme} view menu`).toBeGreaterThanOrEqual(sample.minimum);
+        await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+      }
       await page.locator('#decklistBox .cat-group').first().scrollIntoViewIfNeeded();
       for (const selector of ['.deck-list-tools', '#decklistBox']) {
         const samples = await auditContrast(page, selector);
@@ -1078,6 +1115,7 @@ async function swipeDeck(page, { dx, dy = 0, selector = '#builderBody' }) {
 }
 
 test('deck category tabs meet the header, span the screen and support bounded keyboard navigation', async ({ page }) => {
+  test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   const tabs = page.getByRole('tablist', { name: 'Deck pages' });
   const header = await page.locator('.app-header').boundingBox();
   const bar = await tabs.boundingBox();
@@ -1086,7 +1124,7 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   expect(bar.x).toBeCloseTo(workspace.x, 1);
   expect(bar.width).toBeCloseTo(workspace.width, 1);
   const search = page.locator('.deck-search-field');
-  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(workspace.x ? 14 : 8, 0);
+  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(0, 0);
   await expect(tabs.getByRole('tab')).toHaveText(['Decklist', 'Stats', 'Inspiration']);
   const list = tabs.getByRole('tab', { name: 'Decklist', exact: true });
   await list.focus();
@@ -1109,7 +1147,8 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   await expect(page.locator('#legalityBox, #legalityWrap')).toHaveCount(0);
 });
 
-test('decklist spacing matches between tabs, search, Cards and Commander', async ({ page }) => {
+test('decklist spacing joins translucent tabs and search above the Commander summary', async ({ page }) => {
+  test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   await page.evaluate(() => {
     workspaceDeck.format = 'commander';
     workspaceDeck.admiral = { ...workspaceDeck.cards[0], name: 'Archive Captain', type_line: 'Legendary Creature' };
@@ -1118,7 +1157,24 @@ test('decklist spacing matches between tabs, search, Cards and Commander', async
   const sections = page.locator('.builder-tabs, .deck-search-field, #builderBody > .deck-list-tools, #deckCommandZone');
   await expect(sections).toHaveCount(4);
   const rects = await sections.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-  for (let i = 1; i < rects.length; i++) expect(rects[i].top - rects[i - 1].bottom).toBeCloseTo(8, 0);
+  for (let i = 1; i < rects.length; i++) expect(rects[i].top - rects[i - 1].bottom).toBeCloseTo(i === 1 ? 0 : 8, 0);
+  const controls = page.locator('.deck-controls');
+  await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  expect(await controls.evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
+  await expect(page.locator('#deckBracketLabel')).toContainText('Est. bracket');
+  const body = page.locator('.deck-workspace > .page-content');
+  await body.evaluate(el => el.scrollTop = 320);
+  await expect(controls).toBeInViewport();
+  expect((await controls.boundingBox()).y).toBeCloseTo(64, 0);
+  await page.screenshot({path:'var/mobile-bracket-scroll.png'});
+  await body.evaluate(el => el.scrollTop = 0);
+  await page.locator('#deckBracket').selectOption('5');
+  await expect(page.locator('#deckBracketLabel')).toHaveText('Bracket 5');
+  await page.evaluate(()=>render());
+  await expect(page.locator('#deckBracket')).toHaveValue('5');
+  await page.locator('#deckBracket').selectOption('');
+  await expect(page.locator('#deckBracketLabel')).toContainText('Est. bracket');
+  expect(await page.evaluate(()=>workspaceDeck.bracket)).toBeUndefined();
 });
 
 test('Deck Log and description are separate dialogs over Deck Actions', async ({ page }) => {
@@ -1172,6 +1228,7 @@ test('Deck Log and description are separate dialogs over Deck Actions', async ({
 });
 
 test('deck swipes move one category without wrapping or capturing vertical scrolling and controls', async ({ page }) => {
+  test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   const active = page.locator('.builder-tabs [aria-selected="true"]');
   for (const [dx, name] of [[140, 'Decklist'], [-140, 'Stats'], [-140, 'Inspiration'],
     [-140, 'Inspiration'], [140, 'Stats'], [140, 'Decklist'], [140, 'Decklist']]) {
@@ -1213,6 +1270,7 @@ test('a native mobile touch swipe changes only the deck category', async ({ page
 });
 
 test('sort sits after advanced filters while the view selector stays beside the price', async ({ page }) => {
+  test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   const filter = await page.locator('#dockFilterChev').boundingBox();
   const sort = await page.locator('.deck-search-field #deckSortBtn').boundingBox();
   expect(sort.x).toBeGreaterThanOrEqual(filter.x + filter.width);
@@ -1356,7 +1414,7 @@ test('desktop edge stretch moves content while keeping the deck list, stats and 
   };
   const deck = page.locator('.deck-workspace > .tab-viewport');
   await check(deck);
-  await page.getByRole('tab', { name: 'Stats', exact: true }).click();
+  await openDeckSection(page, 'Stats');
   await check(deck);
   await page.evaluate(() => {
     state.searchRan = true;
@@ -1572,13 +1630,20 @@ test('Deck Actions shows issues under the name and swaps its title bar icon', as
   const warning = action.locator('#deckActionsWarning');
   const dots = action.locator('#deckActionsDots');
   await expect(warning).toBeVisible();
-  await expect(dots).toBeHidden();
+  const desktop = await page.evaluate(() => cardPanelEnabled());
+  if (desktop) await expect(dots).toBeVisible();
+  else await expect(dots).toBeHidden();
   await expect(action).toHaveAccessibleDescription('Deck needs attention');
   const actionBox = await action.boundingBox();
   const warningBox = await warning.boundingBox();
-  expect(warningBox.x + warningBox.width / 2).toBeCloseTo(actionBox.x + actionBox.width / 2, 0);
-  expect(warningBox.y + warningBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
-  await expect(page.getByRole('region', { name: 'Cards', exact: true }).locator('[role="status"]')).toHaveCount(0);
+  if (desktop) {
+    expect(warningBox.x).toBeGreaterThan(actionBox.x);
+    expect(warningBox.x).toBeLessThan(actionBox.x + actionBox.width);
+  } else {
+    expect(warningBox.x + warningBox.width / 2).toBeCloseTo(actionBox.x + actionBox.width / 2, 0);
+    expect(warningBox.y + warningBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+  }
+  await expect(page.getByRole('region', { name: 'Deck summary', exact: true }).locator('[role="status"]')).toHaveCount(0);
   await action.click();
   const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
   const text = menu.locator('#deckIssueText');
@@ -1625,7 +1690,7 @@ test('deck Inspiration is a tab, Deck Log remains in the menu, and replacing an 
       main:[[4,'Archive 00'],[4,'New inspiration card']],side:[],
     }]}}};
   });
-  await page.getByRole('tab',{name:'Inspiration',exact:true}).click();
+  await openDeckSection(page, 'Inspiration');
   await expect(page.locator('.deck-inspiration')).toBeVisible();
   await expect(page.locator('#inspireResults .meta-tile')).toContainText('Archive control');
   await expect(page.locator('#inspireResults .mt-extra')).toHaveText('1/2 cards in common');
@@ -1637,7 +1702,7 @@ test('deck Inspiration is a tab, Deck Log remains in the menu, and replacing an 
   await expect(page.locator('#logGameBtn')).toBeVisible();
   await page.locator('#deckLogClose').click();
   await expect(page.locator('#deckLogOverlay')).toHaveCount(0);
-  await expect(page.getByRole('tab',{name:'Inspiration',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('.deck-inspiration')).toBeVisible();
   await page.evaluate(()=>switchPage('decks'));
   await page.locator('#deckFab').click();
   await expect(page.locator('#fabImportDeck')).toBeVisible();
@@ -1657,7 +1722,7 @@ test('Commander Inspiration keeps recommendations and theme changes inside the d
     state._inspireSelFor=workspaceDeck.id;
     render();
   });
-  await page.getByRole('tab',{name:'Inspiration',exact:true}).click();
+  await openDeckSection(page, 'Inspiration');
   await expect(page.locator('#inspireResults img[alt="Fresh recommendation"]')).toBeVisible();
   await expect(page.locator('.deck-inspiration .browse-selects')).toBeVisible();
   await page.evaluate(()=>_csHandlers.inspTheme('draw'));
@@ -1665,12 +1730,13 @@ test('Commander Inspiration keeps recommendations and theme changes inside the d
   await mkdir('var/previews', {recursive:true});
   await page.screenshot({path:`var/previews/deck-inspiration-tab-${info.project.name}.png`});
   expect(await page.evaluate(()=>state.screen)).toBe('decklist');
-  await page.getByRole('tab',{name:'Decklist',exact:true}).click();
+  await openDeckSection(page, 'Decklist');
   await expect(page.locator('.deck-list-tools')).toBeVisible();
   await expect(page.locator('#inspireResults')).toHaveCount(0);
 });
 
 test('swipe navigation slides only deck content and respects reduced motion', async ({ page }) => {
+  test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   const header=await page.locator('.app-header').boundingBox();
   const nav=await page.locator('.app > .app-navigation').boundingBox();
   await swipeDeck(page,{dx:-140});
@@ -1704,7 +1770,7 @@ test('deck Inspiration categories collapse independently, survive refreshes and 
     state._inspireSelFor = workspaceDeck.id;
     render();
   });
-  await page.getByRole('tab', {name: 'Inspiration', exact: true}).click();
+  await openDeckSection(page, 'Inspiration');
   const categories = page.locator('.deck-inspiration-category');
   await expect(categories).toHaveCount(2);
   await expect(page.locator('#inspLandBase, #cutToggle')).toHaveCount(0);
@@ -1717,8 +1783,8 @@ test('deck Inspiration categories collapse independently, survive refreshes and 
   await expect(lands.locator('.sr-grid')).toBeVisible();
   await page.evaluate(() => state._inspRepaint());
   await expect(creatures.locator('.sr-grid')).toBeHidden();
-  await page.getByRole('tab', {name: 'Decklist', exact: true}).click();
-  await page.getByRole('tab', {name: 'Inspiration', exact: true}).click();
+  await openDeckSection(page, 'Decklist');
+  await openDeckSection(page, 'Inspiration');
   await expect(creatures.locator('.sr-grid')).toBeHidden();
   await creatures.locator('summary').focus();
   await page.keyboard.press('Enter');
@@ -1796,13 +1862,14 @@ test('Stats owns the card-type counts and opens matching cards independently of 
     title:group.querySelector('h2').textContent,buttons:[...group.querySelectorAll('.hub-card')].map(button=>button.id),
   })));
   expect(groups).toEqual([
+    ...(info.project.name === 'desktop' ? [{title:'Deck building',buttons:['mInspiration']}] : []),
     {title:'History & notes',buttons:['deckLog','deckDescription','mVersions']},
     {title:'Share & export',buttons:['mShare','mExport']},
-    {title:'Deck settings',buttons:['mFormat','mVirtual']},
+    {title:'Deck settings',buttons:['mDeckSettings','mFormat','mVirtual']},
   ]);
   await menu.getByRole('button',{name:'Back to deck',exact:true}).click();
   await expect(menu).toHaveCount(0);
-  await page.getByRole('tab',{name:'Stats',exact:true}).click();
+  await openDeckSection(page, 'Stats');
   const types=page.getByRole('region',{name:'Card types',exact:true});
   await expect(types.locator('[data-deck-type="Creatures"] strong')).toHaveText('9');
   await expect(types.locator('[data-deck-type="Artifacts"] strong')).toHaveText('8');
@@ -1811,7 +1878,7 @@ test('Stats owns the card-type counts and opens matching cards independently of 
   await types.scrollIntoViewIfNeeded();
   await page.screenshot({path:`var/previews/deck-stats-card-types-${info.project.name}.png`});
   await types.locator('[data-deck-type="Artifacts"]').click();
-  await expect(page.getByRole('tab',{name:'Decklist',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('.deck-list-tools')).toBeInViewport();
   expect(await page.evaluate(()=>state.dlFilter.type)).toBe('Artifact');
   expect((await visibleMainCardNames(page)).length).toBe(7);
   await page.getByRole('button',{name:'Filter deck cards',exact:true}).click();
@@ -1846,12 +1913,12 @@ for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]
       render();
     },format);
     await expect(page.locator('#deckMaybeboardBtn')).toHaveCount(0);
-    await page.getByRole('tab',{name:'Stats',exact:true}).click();
+    await openDeckSection(page, 'Stats');
     await page.locator('#menuBtn').click();
     await expect(page.locator('#mMaybeboard, #mAddFolder, #mDuplicate')).toHaveCount(0);
     await page.getByRole('button',{name:'Back to deck',exact:true}).click();
     await expect(page.locator('#menuPop')).toHaveCount(0);
-    await page.getByRole('tab',{name:'Decklist',exact:true}).click();
+    await openDeckSection(page, 'Decklist');
     expect(await page.locator('.deck-list-tools').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   });
 }
@@ -1864,7 +1931,7 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
     logDeckChange(workspaceDeck, { type: 'remove', name: removed.name, card: removed });
     logDeckChange(workspaceDeck, { type: 'bulk', name: 'Edited deck notes' });
   });
-  const tools = page.getByRole('region', { name: 'Cards', exact: true });
+  const tools = page.getByRole('region', { name: 'Deck summary', exact: true });
   await expect(page.getByRole('region', { name: 'Deck overview', exact: true })).toHaveCount(0);
   await expect(tools).toBeVisible();
   const breakdown = tools.locator('.deck-cards-breakdown');
@@ -1882,7 +1949,7 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   }
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/deck-summary-columns-${info.project.name}.png` });
-  await page.getByRole('tab', { name: 'Stats', exact: true }).click();
+  await openDeckSection(page, 'Stats');
   const recent = page.getByRole('region', { name: 'Recent Changes', exact: true });
   const history = await recent.boundingBox(),
     curve = await page.locator('.panel-card:has(.curve-panel)').boundingBox();

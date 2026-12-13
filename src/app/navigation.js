@@ -475,6 +475,19 @@ ${msg}</pre>
   }
 }
 
+// The deck tabs and trade toolbar can change height without a full render.
+function measurePinnedControls(page) {
+  const height = [...page.querySelectorAll(':scope > .page-controls')].reduce(
+    (total, bar) => total + bar.getBoundingClientRect().height,
+    0,
+  );
+  page.style.setProperty('--pinned-height', height + 'px');
+}
+
+const controlsObserver = new ResizeObserver(([entry]) => {
+  if (entry.target.isConnected) measurePinnedControls(entry.target.parentElement);
+});
+
 const headerObserver = new ResizeObserver((entries) => {
   for (const entry of entries) {
     if (entry.target.closest('[data-render-suspended]')) continue;
@@ -548,11 +561,19 @@ function renderInner() {
     const field = page?.querySelector('.page-searchbar, #deckMeterRow');
     if (field) {
       root.querySelector('.app-header .cap-tools').prepend(field);
+      if (field.matches('.page-searchbar')) dockPageOrder(field);
       field.querySelector('input')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
     }
   }
   const viewport = root.querySelector('.tab-viewport');
   if (viewport) viewport.dataset.restoreScroll = String(tabScroll);
+  controlsObserver.disconnect();
+  if (page) {
+    measurePinnedControls(page);
+    page
+      .querySelectorAll(':scope > .page-controls')
+      .forEach((bar) => controlsObserver.observe(bar));
+  }
   headerObserver.disconnect();
   const header = root.querySelector('.app-header');
   if (header) {
@@ -668,7 +689,20 @@ function overlayNavHtml() {
   </nav>`;
 }
 
+// A wrapped subtitle or a shared deck's mobile search row adds another pinned row.
+function observeToolInset(el) {
+  const bar = el.querySelector('.app-titlebar + :is(.app-page-subtitle, .deck-controls)');
+  if (!bar) return;
+  const measure = () => {
+    if (bar.isConnected)
+      el.style.setProperty('--tool-bar-height', bar.getBoundingClientRect().height + 'px');
+  };
+  measure();
+  new ResizeObserver(measure).observe(bar);
+}
+
 function wireOverlayNav(el) {
+  observeToolInset(el);
   el.querySelectorAll('[data-ovnav]').forEach((b) =>
     b.addEventListener('click', () => {
       const v = b.dataset.ovnav;
@@ -758,6 +792,7 @@ function navHtml() {
     if (_p.length) title = _p[_p.length - 1].name;
   }
   const deck = state.screen === 'decklist' ? getDeck(state.activeDeckId) : null;
+  const desktop = cardPanelEnabled();
   if (deck) title = deck.name || 'Untitled deck';
   if (state.screen === 'collection' && state.colFilter && state.colFilter.binder) {
     // Inside a binder the page word IS the binder: its name in the top-left,
@@ -792,17 +827,13 @@ function navHtml() {
             height="36"
           />${cardPanelEnabled() ? '' : backupBadgeHtml()}<span class="desktop-only">Deckhand</span>
         </button>
-        <button
-          type="button"
-          class="brand-txt two-line${deck ? ' has-deck-subtitle' : ''}"
+        <${desktop ? 'div' : 'button type="button" data-app-home aria-label="Go to home" title="Go to home"'}
+          class="brand-txt two-line"
           id="brandTitle"
-          data-app-home
-          aria-label="Go to home"
-          title="Go to home"
         >
           <span id="brandTitleInner">${capInner}</span>
-        </button>
-        ${deck ? `<span id="deckTitleSubtitle" class="deck-title-subtitle">${escapeHtml(deckTitleSubtitle(deck))}</span>` : ''}
+          ${deck ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
+        </${desktop ? 'div' : 'button'}>
         <div class="cap-tools">
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
@@ -851,7 +882,13 @@ function fitBrandTitle() {
     box.style.fontSize = '';
     return;
   }
-  const avail = box.clientWidth - 2;
+  const colors = box.querySelector('#deckTitleColors');
+  const avail =
+    box.clientWidth -
+    2 -
+    (colors
+      ? colors.offsetWidth + 8 + parseFloat(getComputedStyle(box).paddingInlineStart) * 2
+      : 0);
   // Mid-render the box can report a sliver of its real width — fitting
   // against that shrinks titles like INSPIRATION to a whisper, and the size
   // sticks. Wait a frame and measure the finished layout instead.
@@ -890,8 +927,7 @@ function fitBrandTitle() {
   };
   // Break where the browser breaks: ordinary spaces, never a no-break one.
   const words = text.split(/[^\S\u00a0]+/).filter(Boolean);
-  const withSubtitle = box.classList.contains('has-deck-subtitle');
-  let size = withSubtitle && measure(text, 18) > avail ? 14 : 18;
+  let size = 18;
   for (; size >= 8.5; size -= 0.5) {
     if (words.some((w0) => measure(w0, size) > avail)) continue; // a word can never break
     if (maxLines === 1) {
@@ -913,7 +949,7 @@ function fitBrandTitle() {
   // A one- or two-word title on a phone can never truly need single digits
   // — if the measurer says so, it was measuring the wrong font or a
   // half-laid-out box. Floor it.
-  if (!withSubtitle && words.length <= 2 && text.length <= 16) size = Math.max(size, 15);
+  if (words.length <= 2 && text.length <= 16) size = Math.max(size, 15);
   box.style.fontSize = size + 'px';
   state._brandSize = size + 'px';
 }

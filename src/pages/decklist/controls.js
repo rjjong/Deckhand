@@ -97,15 +97,10 @@ function deckIssueMessage(issues) {
     : 'No deck-building issues found.';
 }
 
-function deckTitleSubtitle(d) {
-  const total = d.cards.length + deckLeaders(d).length;
-  return `${fmtLabelOf(deckFormat(d))}${d.virtual ? ' · Virtual' : ''} · ${total} ${total === 1 ? 'card' : 'cards'}`;
-}
-
 function deckActionsButtonHtml(deck) {
   const issues = checkDeckLegality(deck);
   return `<button type="button" class="header-filter" id="menuBtn" aria-label="Deck actions" title="Deck actions" aria-haspopup="dialog" aria-expanded="${!!state.menuOpen}" ${issues.length ? 'aria-describedby="deckActionsWarning"' : ''}>
-    <span id="deckActionsDots" aria-hidden="true" ${issues.length ? 'hidden' : ''}>${ICONS.dots}</span>
+    <span id="deckActionsDots" aria-hidden="true" ${issues.length && !cardPanelEnabled() ? 'hidden' : ''}>${ICONS.dots}</span>
     <span id="deckActionsWarning" role="img" aria-label="Deck needs attention" ${issues.length ? '' : 'hidden'}>${ICONS.warn}</span>
   </button>`;
 }
@@ -119,7 +114,7 @@ function deckCommandZoneHtml(d, options) {
   const colors = d.admiral ? deckColorIdentity(d) : [];
   return `<header class="cat-head deck-command-header">
     <h2 class="t">${escapeHtml(heading)}</h2>
-    ${d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
+    ${options?.readOnly && d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
   </header><div class="deck-overview-leaders">${cards}</div>`;
 }
 
@@ -148,6 +143,66 @@ function deckSetupAddActions(d) {
   return actions;
 }
 
+const desktopDeckGroups = { type: 'Type', tags: 'Tags', none: 'None' };
+const desktopDeckSorts = { name: 'Name', cmc: 'Mana value' };
+
+function desktopDeckControlsHtml() {
+  const { group, sort, direction } = state.desktopDeckOrder;
+  const mode = dlView();
+  const stack =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg>';
+  const list =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>';
+  return `${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
+    ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
+    <div class="deck-view-segments" role="group" aria-label="Card display">
+      ${[
+        ['stack', 'Stacks', stack],
+        ['grid', 'Tiles', VIEW_ICONS.grid],
+        ['text', 'List', list],
+      ]
+        .map(
+          ([key, label, icon]) =>
+            `<button type="button" data-dlview="${key}" aria-label="${label}" title="${label}" aria-pressed="${mode === key}">${icon}</button>`,
+        )
+        .join('')}
+    </div>`;
+}
+
+function wireDesktopDeckControls(row, d) {
+  const order = state.desktopDeckOrder;
+  const update = (changes, selector) => {
+    Object.assign(order, changes);
+    refreshDecklistBox(d);
+    document.querySelector(selector)?.focus({ preventScroll: true });
+  };
+  row.querySelector('#deckSortBtn').onclick = ({ currentTarget }) =>
+    openCardSortMenu(
+      currentTarget,
+      Object.entries(desktopDeckSorts).flatMap(([key, label]) => [
+        [key, 'asc', label + ' · Ascending'],
+        [key, 'desc', label + ' · Descending'],
+      ]),
+      order.sort,
+      order.direction,
+      (sort, direction) => update({ sort, direction }, '#deckSortBtn'),
+    );
+  row.querySelector('#deckGroupBtn').onclick = ({ currentTarget }) =>
+    openCardSortMenu(
+      currentTarget,
+      Object.entries(desktopDeckGroups).map(([key, label]) => [key, 'asc', label]),
+      order.group,
+      'asc',
+      (group) => update({ group }, '#deckGroupBtn'),
+    );
+  row.querySelectorAll('[data-dlview]').forEach((button) => {
+    button.onclick = () => {
+      setDlView(button.dataset.dlview);
+      update({}, '.deck-view-segments [aria-pressed="true"]');
+    };
+  });
+}
+
 function deckViewPickerHtml(mode = dlView()) {
   const modes = [
     ['grid', 'Tiles'],
@@ -166,12 +221,38 @@ function deckViewPickerHtml(mode = dlView()) {
   </details>`;
 }
 
+function deckBracketOptions(deck) {
+  const estimate = estimatedCommanderBracket(deck);
+  return `<option value="">Automatic · Estimated bracket ${estimate} from Game Changers</option>
+    ${[1, 2, 3, 4, 5].map((level) => `<option value="${level}" ${deck.bracket === level ? 'selected' : ''}>Bracket ${level}</option>`).join('')}`;
+}
+
+function deckBracketLabel(deck) {
+  return deck.bracket
+    ? 'Bracket ' + deck.bracket
+    : 'Est. bracket ' + estimatedCommanderBracket(deck);
+}
+
+function mobileDeckSummary(deck, readOnly) {
+  if (deckFormat(deck) !== 'commander')
+    return `<span id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(deck)))}${deck.virtual ? ' · Virtual' : ''}</span>`;
+  if (readOnly) return `<span>${deckBracketLabel(deck)}</span>`;
+  return `<label class="deck-bracket-picker">
+    <span id="deckBracketLabel">${deckBracketLabel(deck)}</span><span aria-hidden="true">▾</span>
+    <select id="deckBracket" data-nsel="native" aria-label="Commander bracket">${deckBracketOptions(deck)}</select>
+  </label>`;
+}
+
 function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
   const hint = deckIsConstructed(d)
     ? `${deckBoard(d, 'side').length} in sideboard`
     : 'Including commander';
-  return /* HTML */ `<section class="deck-list-tools" aria-labelledby="deckCardsHeading">
-    <h2 id="deckCardsHeading">Cards</h2>
+  const mobile = !cardPanelEnabled();
+  return /* HTML */ `<section
+    class="deck-list-tools${mobile ? ' compact-summary' : ''}"
+    aria-label="Deck summary"
+  >
+    ${mobile ? mobileDeckSummary(d, readOnly) : '<h2 id="deckCardsHeading">Cards</h2>'}
     <div class="deck-toolbar-metrics">
       <span
         class="deck-toolbar-metric"
@@ -187,7 +268,11 @@ function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
         <span class="deck-metric-label">Est. value</span
         ><strong id="deckPriceValue">${deckSummaryPriceHtml(d)}</strong>
       </span>
-      ${deckViewPickerHtml(mode)}
+      ${
+        !readOnly && cardPanelEnabled()
+          ? `<span class="deck-toolbar-metric"><span class="deck-metric-label">Format</span><strong id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(d)))}${d.virtual ? ' · Virtual' : ''}</strong></span>`
+          : deckViewPickerHtml(mode)
+      }
     </div>
     <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(d, { showProxies: !readOnly })}</dl>
   </section>`;
@@ -248,6 +333,14 @@ function syncDeckEditorModal() {
 
 function wireDeckListTools(d) {
   wireDeckViewPicker(d);
+  const bracket = document.getElementById('deckBracket');
+  if (bracket)
+    bracket.onchange = () => {
+      if (bracket.value) d.bracket = Number(bracket.value);
+      else delete d.bracket;
+      document.getElementById('deckBracketLabel').textContent = deckBracketLabel(d);
+      scheduleSave(d);
+    };
 }
 
 function openDeckCardSortMenu(anchor, d) {
@@ -384,6 +477,18 @@ function openDeckActions(d) {
             ${issues.length ? escapeHtml(deckIssueMessage(issues)) : ''}
           </p>
         </div>
+        ${
+          cardPanelEnabled()
+            ? group('Deck building', [
+                [
+                  'mInspiration',
+                  ICONS.spark,
+                  'Inspiration',
+                  'Explore card suggestions for this deck',
+                ],
+              ])
+            : ''
+        }
         ${group('History & notes', [
           ['deckLog', ICONS.history, 'Deck Log', 'Games and matchup plans'],
           [
@@ -434,6 +539,9 @@ function openDeckActions(d) {
 }
 
 function wireMenu(d) {
+  document
+    .getElementById('mInspiration')
+    ?.addEventListener('click', () => closeOverlayThen(() => selectDeckTab(d, 'inspiration')));
   const action = (id, run) =>
     document.getElementById(id)?.addEventListener('click', () => {
       popDeckMenu();

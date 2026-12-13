@@ -105,7 +105,7 @@ function sharedCardSnapshot(payload, resolved) {
   };
 }
 
-function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard) {
+function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard, descending = false) {
   const matches = (card) => norm(card.name).includes(query);
   const grouped = sort.startsWith('type-');
   const categories = grouped ? catsFor(deck) : ['All Cards'];
@@ -136,6 +136,7 @@ function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard) {
       entries.map(({ card }) => card),
       sort,
     );
+    if (descending) order.reverse();
     const tiles = order.map((index) => {
       const { card, qty } = entries[index];
       return renderCard(card, qty, mode);
@@ -244,6 +245,7 @@ function openSharedDeck(payload) {
   let stopLayout;
   let mode = dlView();
   let sort = SORT_MODES[0].key;
+  let direction = 'asc';
   let exportingProxies = false;
   let loading = true;
   const app = document.getElementById('root');
@@ -346,7 +348,14 @@ function openSharedDeck(payload) {
     stopLayout?.();
     for (const button of groups.querySelectorAll('[data-shared-card]'))
       targets.delete(button.dataset.sharedCard);
-    groups.innerHTML = sharedDeckGroupsHtml(deck, norm(search.value), mode, sort, renderCard);
+    groups.innerHTML = sharedDeckGroupsHtml(
+      deck,
+      norm(search.value),
+      mode,
+      sort,
+      renderCard,
+      direction === 'desc',
+    );
     if (mode === 'stack') {
       const stopColumns = wireDeckCategoryColumns(groups);
       const stopStacks = wireCardStacks(groups, el.querySelector('main'));
@@ -402,6 +411,64 @@ function openSharedDeck(payload) {
     }
   };
   search.addEventListener('input', renderGroups);
+  const order = document.createElement('div');
+  order.className = 'page-order';
+  el.querySelector('.app-titlebar').append(order);
+  const refreshOrder = () => {
+    const grouped = sort.startsWith('type-');
+    const key = sort.includes('cmc') ? 'cmc' : 'name';
+    order.innerHTML =
+      headerOrderHtml(
+        'sharedOrder',
+        SORT_ICON,
+        desktopDeckSorts[key],
+        direction === 'asc' ? 'Asc' : 'Desc',
+        'Sort shared deck',
+      ) +
+      headerOrderHtml(
+        'sharedGroup',
+        headerGroupIcon,
+        'Group',
+        grouped ? 'Type' : 'None',
+        'Group shared deck',
+      );
+    const apply = (type, field, dir) => {
+      sort = (type ? 'type-' : '') + (field === 'cmc' ? 'cmc-name' : 'name');
+      direction = dir;
+      refreshOrder();
+      renderGroups();
+    };
+    const [sortControl, groupControl] = order.children;
+    sortControl.onclick = () => {
+      openCardSortMenu(
+        sortControl,
+        [
+          ['name', 'asc', 'Name A → Z'],
+          ['name', 'desc', 'Name Z → A'],
+          ['cmc', 'asc', 'Mana value: low → high'],
+          ['cmc', 'desc', 'Mana value: high → low'],
+        ],
+        key,
+        direction,
+        (field, dir) => apply(grouped, field, dir),
+      );
+      document.getElementById('tileMenuPop').dataset.sharedDeckSort = '';
+    };
+    groupControl.onclick = () => {
+      openCardSortMenu(
+        groupControl,
+        [
+          ['type', 'asc', 'Type'],
+          ['none', 'asc', 'No grouping'],
+        ],
+        grouped ? 'type' : 'none',
+        'asc',
+        (value) => apply(value === 'type', key, direction),
+      );
+      document.getElementById('tileMenuPop').dataset.sharedDeckSort = '';
+    };
+  };
+  refreshOrder();
   const sortButton = el.querySelector('#sharedDeckSort');
   sortButton.addEventListener('click', () => {
     openCardSortMenu(
@@ -411,6 +478,8 @@ function openSharedDeck(payload) {
       'asc',
       (key) => {
         sort = key;
+        direction = 'asc';
+        refreshOrder();
         sortButton.classList.toggle('active', key !== SORT_MODES[0].key);
         renderGroups();
       },

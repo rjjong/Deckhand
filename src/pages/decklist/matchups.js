@@ -425,7 +425,8 @@ function listTabHtml(d) {
       ${command}
     </section>
     <div id="dlPanelBox" class="${dlBoxClass()}">${dlPanelHtml(d)}</div>
-    <div id="decklistBox">${categorizedListHtml(d)}</div>`;
+    <div id="decklistBox">${categorizedListHtml(d)}</div>
+    ${cardPanelEnabled() ? '<section id="desktopDeckStats" aria-label="Deck stats"></section>' : ''}`;
 }
 
 const DECK_COPY_FILTERS = [
@@ -844,6 +845,19 @@ function openAddCardsFor(d) {
   switchPage('search');
 }
 
+function deckGrouping() {
+  if (cardPanelEnabled()) return state.desktopDeckOrder.group;
+  if (state.sortMode === 'tags') return 'tags';
+  return !state.sortMode || state.sortMode.startsWith('type-') ? 'type' : 'none';
+}
+
+function sortDeckIndices(indices, cards, mobileMode) {
+  if (!cardPanelEnabled()) return sortIdxs(indices, cards, mobileMode);
+  const { sort, direction } = state.desktopDeckOrder;
+  const ordered = sortIdxs(indices, cards, sort);
+  return direction === 'desc' ? ordered.reverse() : ordered;
+}
+
 function categorizedListHtml(d) {
   normalizeDeckBoards(d);
   // Instant deck search from the dock: an active query narrows every group
@@ -863,9 +877,8 @@ function categorizedListHtml(d) {
   const _emptyAdd = !d.cards.length && !_dlLive ? dlEmptyAddHtml(d) : '';
   let html = _emptyAdd;
 
-  const grouped =
-    state.sortMode === 'type-cmc-name' || state.sortMode === 'type-name' || !state.sortMode;
-  if (state.sortMode === 'tags') {
+  const group = deckGrouping();
+  if (group === 'tags') {
     // Group by tag. A card carrying several tags shows up under each of them,
     // so a group's count reflects how many cards wear that tag.
     const tagNames = allDeckTags(d);
@@ -889,7 +902,7 @@ function categorizedListHtml(d) {
       html += `<div class="empty-note">No tags yet. Tap a card and use <strong>Tags</strong> to label it — then this view groups your deck by those tags.</div>`;
     }
     groups.forEach(([tag, idxs]) => {
-      const sorted = _dlMain(sortIdxs(idxs.slice(), d.cards, 'cmc-name'));
+      const sorted = _dlMain(sortDeckIndices(idxs.slice(), d.cards, 'cmc-name'));
       if (!sorted.length) return;
       const key = 'tag:' + tag;
       const collapsed = _dlLive ? false : !!state.collapsed[key];
@@ -898,14 +911,14 @@ function categorizedListHtml(d) {
         <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(sorted, d.cards), d.cards, 'main')}</div>
       </div>`;
     });
-  } else if (grouped) {
+  } else if (group === 'type') {
     const byCat = {};
     catsFor(d).forEach((c) => (byCat[c] = []));
     d.cards.forEach((c, i) => byCat[categoryOf(c, d)].push(i));
     catsFor(d).forEach((cat) => {
       let idxs = byCat[cat];
       if (!idxs.length) return;
-      idxs = _dlMain(sortIdxs(idxs, d.cards, state.sortMode));
+      idxs = _dlMain(sortDeckIndices(idxs, d.cards, state.sortMode));
       if (!idxs.length) return;
       const collapsed = _dlLive ? false : !!state.collapsed[cat];
       // The Lands header counts PURE lands; modal double-faced cards filed
@@ -927,7 +940,7 @@ function categorizedListHtml(d) {
     });
   } else if (d.cards.length) {
     const idxs = _dlMain(
-      sortIdxs(
+      sortDeckIndices(
         d.cards.map((_, i) => i),
         d.cards,
         state.sortMode,
@@ -950,7 +963,7 @@ function categorizedListHtml(d) {
       .map((_, index) => index)
       .filter((index) => cards[index] !== companion && _dlMatches(cards[index]));
     if (_dlLive && !indices.length) continue;
-    indices.sort((a, b) => cards[a].name.localeCompare(cards[b].name));
+    sortDeckIndices(indices, cards, 'name');
     state.collapsed[name] ??= loc === 'maybe';
     const collapsed = !_dlLive && state.collapsed[name];
     const icon = loc === 'side' ? ICONS.sideboard : ICONS.maybe;
@@ -971,15 +984,16 @@ function categorizedListHtml(d) {
 function displayOrderIdxs(d, loc) {
   if (loc === 'maybe' || loc === 'side') {
     const cards = deckBoard(d, loc);
-    const indices = cards
-      .map((_, index) => index)
-      .sort((a, b) => cards[a].name.localeCompare(cards[b].name));
+    const indices = sortDeckIndices(
+      cards.map((_, index) => index),
+      cards,
+      'name',
+    );
     return dedupeIdxs(indices, cards).map((group) => group.i);
   }
   const out = [];
-  const grouped =
-    state.sortMode === 'type-cmc-name' || state.sortMode === 'type-name' || !state.sortMode;
-  if (state.sortMode === 'tags') {
+  const group = deckGrouping();
+  if (group === 'tags') {
     const tagNames = allDeckTags(d);
     const byTag = {};
     tagNames.forEach((t) => (byTag[t] = []));
@@ -998,22 +1012,24 @@ function displayOrderIdxs(d, loc) {
     const groups = tagNames.map((t) => byTag[t]).filter((a) => a.length);
     if (untagged.length) groups.push(untagged);
     groups.forEach((idxs) => {
-      dedupeIdxs(sortIdxs(idxs.slice(), d.cards, 'cmc-name'), d.cards).forEach((g) =>
+      dedupeIdxs(sortDeckIndices(idxs.slice(), d.cards, 'cmc-name'), d.cards).forEach((g) =>
         out.push(g.i),
       );
     });
-  } else if (grouped) {
+  } else if (group === 'type') {
     const byCat = {};
     catsFor(d).forEach((c) => (byCat[c] = []));
     d.cards.forEach((c, i) => byCat[categoryOf(c, d)].push(i));
     catsFor(d).forEach((cat) => {
       const idxs = byCat[cat];
       if (!idxs.length) return;
-      dedupeIdxs(sortIdxs(idxs, d.cards, state.sortMode), d.cards).forEach((g) => out.push(g.i));
+      dedupeIdxs(sortDeckIndices(idxs, d.cards, state.sortMode), d.cards).forEach((g) =>
+        out.push(g.i),
+      );
     });
   } else {
     dedupeIdxs(
-      sortIdxs(
+      sortDeckIndices(
         d.cards.map((_, i) => i),
         d.cards,
         state.sortMode,

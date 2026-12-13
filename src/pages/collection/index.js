@@ -401,7 +401,7 @@ function collectionPageHtml() {
       </div>`
                   : `
       <button class="sr-tile col-tile ${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? 'csel' : ''}" ${playingMode ? 'data-playing-ci' : 'data-ci'}="${itemIndex(it)}">
-        <img loading="lazy" decoding="async" class="${art.border_color === 'white' ? 'wb-card' : ''}" src="${art.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? '<i class="foil-star col-foil" title="Foil">✨</i>' : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}${collectionMarkHtml(it, _colLegalCodes)}
+        <img loading="lazy" decoding="async" class="${art.border_color === 'white' ? 'wb-card' : ''}" src="${art.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? foilGlareHtml : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           ${playingMode ? `<div class="l2 playing-decks">In ${escapeHtml(it.decks.join(', '))}</div>` : ''}

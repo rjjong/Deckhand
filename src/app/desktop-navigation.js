@@ -197,3 +197,80 @@ function dockOverlaySearch(overlay) {
   media.addEventListener('change', dock);
   overlay._releaseSearch = () => media.removeEventListener('change', dock);
 }
+
+const headerOrderHtml = (id, icon, label, value, title) =>
+  `<button type="button" id="${id}" class="deck-order" aria-haspopup="menu" aria-label="${title}: ${value}" title="${title}">
+      ${icon}<span>${label} · ${value}</span><svg class="deck-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+    </button>`;
+const headerGroupIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8M5 8v8m14-8v8M8 19h8"/><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="16" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/></svg>';
+
+function updateHeaderSort(button, sort, dir) {
+  const label =
+    {
+      name: 'Name',
+      updated: 'Modified',
+      created: 'Created',
+      price: 'Price',
+      eur: 'Price',
+      mv: 'Mana value',
+      cmc: 'Mana value',
+      salt: 'Salt',
+      edhrec: 'Popularity',
+    }[sort] || 'Name';
+  const text = label + ' · ' + (dir === 'desc' ? 'Desc' : 'Asc');
+  button.querySelector('span').textContent = text;
+  button.setAttribute('aria-label', button.title + ': ' + text);
+}
+
+// Build the header before page handlers attach, retaining the existing sort actions.
+function dockPageOrder(field) {
+  const sort = field.querySelector('#deckSortBtn, #colSortBtn, #srSortBtn');
+  if (!sort) return;
+  const decks = sort.id === 'deckSortBtn';
+  const collection = sort.id === 'colSortBtn';
+  const choice = decks
+    ? deckSortChoice()
+    : collection
+      ? collectionSortChoice()
+      : { sort: state.searchSort, sortDir: state.searchSortDir, group: state.searchGroup };
+  const group = decks ? state.deckLibraryGroup || 'format' : choice.group || 'none';
+  const labels = {
+    format: 'Format',
+    bracket: 'Bracket',
+    none: 'None',
+    color: 'Color',
+    type: 'Type',
+    rarity: 'Rarity',
+    finish: 'Finish',
+  };
+  const options = decks
+    ? ['format', 'color', 'bracket', 'none']
+    : BR_GROUPS.filter((key) => key !== 'finish' || collection);
+  const title = sort.getAttribute('aria-label') || 'Sort results';
+  const tools = document.createElement('div');
+  tools.className = 'page-order';
+  tools.innerHTML =
+    headerOrderHtml(sort.id, SORT_ICON, '', '', title) +
+    headerOrderHtml('pageGroupBtn', headerGroupIcon, 'Group', labels[group], 'Group by');
+  updateHeaderSort(tools.firstElementChild, choice.sort, choice.sortDir);
+  sort.remove();
+  field.before(tools);
+  const button = tools.lastElementChild;
+  button.onclick = () =>
+    openCardSortMenu(
+      button,
+      options.map((key) => [key, 'asc', key === 'none' ? 'No grouping' : labels[key]]),
+      group,
+      'asc',
+      (key) => {
+        if (collection) saveCollectionOrder({ group: key });
+        else {
+          if (decks) state.deckLibraryGroup = key;
+          else state.searchGroup = key;
+          render();
+        }
+        document.getElementById('pageGroupBtn')?.focus({ preventScroll: true });
+      },
+    );
+}

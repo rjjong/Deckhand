@@ -151,9 +151,13 @@ test('collection printing changes keep the card tracked and all navigation usabl
       } else {
         await page.getByRole('button', { name: 'Close card details' }).click();
         await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
-        await page.locator('.app > .app-titlebar').getByRole('button', { name: 'Open menu' }).click();
+        await page
+          .locator('.app > .app-titlebar')
+          .getByRole('button', { name: 'Open menu' })
+          .click();
       }
-      if (info.project.name === 'desktop') expect(await page.evaluate(() => state.screen)).toBe('home');
+      if (info.project.name === 'desktop')
+        expect(await page.evaluate(() => state.screen)).toBe('home');
       else await expect(page.locator('.menu-page')).toBeVisible();
       await expect(page.locator('#cardSheetOverlay, #printOverlay')).toHaveCount(0);
       await page
@@ -786,10 +790,12 @@ async function expectDesktopTool(page, locator, info, side = 'right') {
   if (info.project.name === 'desktop') {
     await expect(locator).toHaveClass(/desktop-tool-panel/);
     const rail = await page.locator('.app > .app-navigation').boundingBox();
-    await expect.poll(async () => {
-      const rect = await locator.boundingBox();
-      return Math.round(side === 'left' ? rect.x : rect.x + rect.width);
-    }).toBe(side === 'left' ? rail.width : page.viewportSize().width);
+    await expect
+      .poll(async () => {
+        const rect = await locator.boundingBox();
+        return Math.round(side === 'left' ? rect.x : rect.x + rect.width);
+      })
+      .toBe(side === 'left' ? rail.width : page.viewportSize().width);
     const box = await locator.boundingBox();
     expect(box.width).toBeCloseTo(460, 0);
     expect(box.y).toBeCloseTo(64, 0);
@@ -938,10 +944,16 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
 
 test('deck filters and Deck Actions share desktop side-panel bounds', async ({ page }, info) => {
   await enterDeck(page);
-  await page.locator(info.project.name === 'desktop' ? '.app > .app-navigation [data-rail-page="settings"]' : '#homeBtn').click();
-  const menuContent = page.locator(info.project.name === 'desktop'
-    ? '#settings-panel main'
-    : '.app .menu-page .page-content');
+  await page
+    .locator(
+      info.project.name === 'desktop'
+        ? '.app > .app-navigation [data-rail-page="settings"]'
+        : '#homeBtn',
+    )
+    .click();
+  const menuContent = page.locator(
+    info.project.name === 'desktop' ? '#settings-panel main' : '.app .menu-page .page-content',
+  );
   await expect(menuContent).toBeVisible();
   const sideMargins = (element) => {
     const style = getComputedStyle(element);
@@ -952,7 +964,10 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
     await page.locator('#settings-panel [data-tool-back]').click();
     await expect(menuContent).toHaveCount(0);
   } else {
-    await page.locator('.app-navigation').getByRole('button', { name: 'Decks', exact: true }).click();
+    await page
+      .locator('.app-navigation')
+      .getByRole('button', { name: 'Decks', exact: true })
+      .click();
     await expect(menuContent).toHaveCount(0);
     await enterDeck(page);
   }
@@ -1027,7 +1042,9 @@ test('Trade opens over its source page on desktop and quantities update inside i
     switchPage('collection');
   });
   const desktop = info.project.name === 'desktop';
-  await page.locator(desktop ? '.app > .app-navigation [data-rail-page="trade"]' : '#tradeBtn').click();
+  await page
+    .locator(desktop ? '.app > .app-navigation [data-rail-page="trade"]' : '#tradeBtn')
+    .click();
   const trade = desktop
     ? page.locator('#desktopTradePanel')
     : page.locator('.app > main.trade-page');
@@ -1063,17 +1080,41 @@ test('Trade opens over its source page on desktop and quantities update inside i
   }
 });
 
-test('desktop Decklist and Stats have equal spacing below the tabs', async ({ page }, info) => {
+test('desktop deck toolbar keeps the title inert and Stats follows the cards', async ({
+  page,
+}, info) => {
   test.skip(info.project.name !== 'desktop');
   await enterDeck(page);
-  const gap = (selector) => page.locator(selector).first().evaluate((el) =>
-    el.getBoundingClientRect().top - document.querySelector('.deck-controls').getBoundingClientRect().bottom
-  );
-  const list = await gap('#builderBody .deck-list-tools');
-  await page.locator('#deckTab-stats').click();
-  await page.locator('.deck-stats-layout').waitFor();
-  expect(list).toBeGreaterThan(0);
-  await expect.poll(() => gap('.deck-stats-layout .panel-card')).toBeCloseTo(list, 0);
+  await page.locator('#brandTitle').click();
+  await expect(page.locator('.deck-workspace')).toBeVisible();
+  await expect(page.locator('.builder-tabs, #deckTitleSubtitle, .deck-view-picker')).toHaveCount(0);
+  await expect(page.locator('#deckFormatValue')).toHaveText('Modern');
+  for (const width of [1000, 1200, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    let edge = 0;
+    for (const selector of [
+      '#brandTitleInner',
+      '#deckSortBtn',
+      '#deckGroupBtn',
+      '.deck-view-segments',
+      '.deck-search-field',
+      '#menuBtn',
+    ]) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(edge);
+      edge = box.x + box.width;
+      expect(edge).toBeLessThanOrEqual(width);
+    }
+  }
+  const cards = await page.locator('#decklistBox').boundingBox();
+  const stats = await page.locator('#desktopDeckStats').boundingBox();
+  expect(stats.y).toBeGreaterThanOrEqual(cards.y + cards.height);
+  await page.locator('#deckGroupBtn').click();
+  await page.locator('#tileMenuPop button').filter({ hasText: 'None' }).click();
+  await page.locator('#deckSortBtn').click();
+  await page.locator('#tileMenuPop button').filter({ hasText: 'Name · Descending' }).click();
+  await expect(page.locator('#decklistBox .vg-card').first()).toHaveAttribute('data-idx', '1');
+  expect(await page.evaluate(() => displayOrderIdxs(panelDeck, 'main'))).toEqual([1, 0]);
 });
 
 test('desktop filters and tool menus stack correctly with card details and resize to full-screen', async ({
@@ -1131,7 +1172,9 @@ test('desktop filters and tool menus stack correctly with card details and resiz
   await hitInside('#cardSheetOverlay');
   await page.locator('#qChev').click();
   await expect(field).toHaveValue('artifact');
-  await expect.poll(() => page.evaluate(() => state.overlayStack.map(e => e.id))).toEqual(['advancedSearch']);
+  await expect
+    .poll(() => page.evaluate(() => state.overlayStack.map((e) => e.id)))
+    .toEqual(['advancedSearch']);
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
   await hitInside('#advancedSearchScreen');
   await page.setViewportSize({ width: 820, height: 900 });
@@ -1175,9 +1218,10 @@ for (const width of [null, 820, 1920]) {
       await expect(add.locator('.app-titlebar #taName')).toBeVisible();
       await page.keyboard.press('Control+f');
       await expect(add.locator('#taName')).toBeFocused();
-    } else expect(
-      Math.abs((await centered(add.locator('.searchbar'), add.locator('main'))).offset),
-    ).toBeLessThan(2);
+    } else
+      expect(
+        Math.abs((await centered(add.locator('.searchbar'), add.locator('main'))).offset),
+      ).toBeLessThan(2);
   });
 }
 
@@ -1238,7 +1282,9 @@ test('Playing card details name each deck using owned copies, including leaders 
     openBinderIn('__all__');
   });
   await page.locator('.col-tile img').first().click();
-  await expect(page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' })).toBeVisible();
+  await expect(
+    page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' }),
+  ).toBeVisible();
 });
 
 test('Playing moves select the source deck, ask before removing copies and maintain inventory', async ({
@@ -1297,7 +1343,9 @@ test('Playing moves select the source deck, ask before removing copies and maint
   expect(
     await page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0)),
   ).toBe(3);
-  const collectionCount = page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' });
+  const collectionCount = page
+    .locator('#cardSheetOverlay')
+    .getByRole('button', { name: 'In collection 3' });
   const locations = page.getByRole('dialog', { name: 'Collection locations' });
   await collectionCount.click();
   await expect(locations.getByRole('link', { name: /Receiving deck/ })).toBeVisible();
@@ -1321,7 +1369,7 @@ test('Playing moves select the source deck, ask before removing copies and maint
   await expect(page.locator('.col-tile')).toBeInViewport();
 });
 
-test('desktop card panel keeps actions accessible while reading rules', async ({page}, info) => {
+test('desktop card panel keeps actions accessible while reading rules', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop panel');
   await enterDeck(page);
   await page.evaluate(() => {
@@ -1332,18 +1380,135 @@ test('desktop card panel keeps actions accessible while reading rules', async ({
   const panel = page.locator('.card-details-panel');
   const title = panel.locator('.card-details-panel-heading #deckCardName');
   for (const height of [720, 1100]) {
-    await page.setViewportSize({width: 1366, height});
+    await page.setViewportSize({ width: 1366, height });
     await expect(title).toHaveText(base.name);
     await expect(panel.locator('.panel-printing')).toContainText('Original Edition · #1');
     const main = panel.locator('main');
-    await main.evaluate(el => el.scrollTop = 0);
+    await main.evaluate((el) => (el.scrollTop = 0));
     await expect(panel.locator('#sheetOracle')).toBeInViewport();
-    await expect(panel.locator('.cd-hero')).toBeInViewport({ratio: 0.99});
-    await page.screenshot({path: 'var/previews/card-desktop-' + height + '.png'});
-    await main.evaluate(el => el.scrollTop = el.scrollHeight);
+    await expect(panel.locator('.cd-hero')).toBeInViewport({ ratio: 0.99 });
+    await page.screenshot({ path: 'var/previews/card-desktop-' + height + '.png' });
+    await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await expect(title).toBeInViewport();
     await panel.locator('#deckCardOptions').click();
-    await expect(panel.locator('#deckCardMenu')).toBeInViewport({ratio: 0.99});
+    await expect(panel.locator('#deckCardMenu')).toBeInViewport({ ratio: 0.99 });
     await panel.locator('#deckCardOptions').click();
+  }
+});
+
+test('page order controls group decks, collection and search beside the field', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const choose = async (id, label) => {
+    await page.locator(id).click();
+    await page.locator('#tileMenuPop button').filter({ hasText: label }).first().click();
+  };
+  await page.setViewportSize({ width: 1000, height: 800 });
+  for (const screen of ['decks', 'collection', 'search']) {
+    await page.evaluate((screen) => switchPage(screen), screen);
+    const header = page.locator('.app-header');
+    await expect(header.locator('.page-order button')).toHaveCount(2);
+    const boxes = await header
+      .locator('#brandTitleInner, .page-order button, .page-searchbar')
+      .evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.left, r.right, r.height];
+        }),
+      );
+    expect(boxes).toHaveLength(4);
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i][0]).toBeGreaterThanOrEqual(boxes[i - 1][1] - 1);
+      expect(boxes[i][1]).toBeLessThanOrEqual(1000);
+    }
+    await page.keyboard.press('Control+f');
+    await expect(header.locator('input').first()).toBeFocused();
+    if (screen === 'decks') {
+      await choose('#pageGroupBtn', 'No grouping');
+      await expect(page.locator('.deck-format-group')).toHaveCount(0);
+      await expect(page.locator('.deck-format-grid .deck-tile')).toBeVisible();
+    } else if (screen === 'collection') {
+      await choose('#pageGroupBtn', 'Type');
+      await choose('#colSortBtn', 'Price: high');
+      await expect(page.locator('#pageGroupBtn')).toContainText('Type');
+      await expect(page.locator('#colSortBtn')).toContainText('Price · Desc');
+    } else {
+      await page.evaluate((card) => {
+        state.searchRan = true;
+        state.searching = false;
+        state.searchResults = [card, { ...card, id: 'second', name: 'Land', type_line: 'Land' }];
+        renderSearchResultsBox();
+      }, base);
+      await choose('#pageGroupBtn', 'Type');
+      await expect(page.locator('.search-group-heading')).toHaveCount(2);
+      await choose('#srSortBtn', 'Price: high');
+      await expect(page.locator('#srSortBtn')).toContainText('Price · Desc');
+      await expect(page.locator('#searchResultsBox .sr-tile')).toHaveCount(2);
+    }
+  }
+});
+
+test('deck library groups by colors and estimated or chosen Commander brackets', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.evaluate((card) => {
+    const leader = { ...card, color_identity: ['U'] };
+    const partner = { ...card, name: 'Partner', color_identity: ['B'] };
+    const commander = {
+      id: 'test-cmd',
+      name: 'Partners',
+      format: 'commander',
+      admiral: leader,
+      partner,
+      cards: [{ ...card, game_changer: true }],
+      maybeboard: [],
+    };
+    state.decksIndex.push(commander, { ...commander, id: 'other-cmd', name: 'Chosen', bracket: 5 });
+    render();
+  }, base);
+  const group = async (label) => {
+    await page.locator('#pageGroupBtn').click();
+    await page.locator('#tileMenuPop button').filter({ hasText: label }).click();
+  };
+  await group('Color');
+  await expect(page.locator('#deckFormat-color-UB .deck-tile')).toHaveCount(2);
+  await group('Bracket');
+  await expect(page.locator('#deckFormat-bracket-3')).toContainText('Partners');
+  await expect(page.locator('#deckFormat-bracket-5')).toContainText('Chosen');
+  await expect(page.locator('#deckFormat-modern')).toContainText('Selected deck');
+  await page.evaluate(() => openDeckTileEdit(getDeck('test-cmd')));
+  await page.locator('#deckTileBracket').selectOption('1');
+  await page.locator('#deckTileEdit button[type=submit]').click();
+  await expect(page.locator('#deckFormat-bracket-1')).toContainText('Partners');
+  await page.locator('#deckFormat-bracket-1 .deck-tile').click();
+  await expect(page.locator('#deckTitleColors svg')).toHaveCount(2);
+});
+
+test('deck colors stay beside long titles and clear the actions button', async ({ page }, info) => {
+  await page.evaluate(() => {
+    const d = getDeck('panel-deck');
+    d.name = 'A very long deck name with multiple words and colors';
+    d.cards[0].color_identity = ['G', 'W', 'R', 'U', 'B'];
+    render();
+  });
+  await enterDeck(page);
+  await expect(page.locator('#deckTitleColors svg')).toHaveCount(5);
+  for (const width of info.project.name === 'desktop' ? [1000, 1200, 1920] : [320, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.waitForTimeout(150);
+    const title = await page.locator('#brandTitleInner').boundingBox();
+    const colors = await page.locator('#deckTitleColors').boundingBox();
+    const menu = await page.locator('#menuBtn').boundingBox();
+    expect(title.width).toBeGreaterThan(35);
+    expect(colors.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
+    expect(colors.x + colors.width).toBeLessThanOrEqual(menu.x);
+    if (width >= 1000) {
+      expect(Math.abs(width - menu.x - menu.width - menu.y)).toBeLessThan(1.1);
+      expect(colors.x + colors.width).toBeLessThanOrEqual(
+        (await page.locator('#deckSortBtn').boundingBox()).x,
+      );
+    }
   }
 });

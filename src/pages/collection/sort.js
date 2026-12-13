@@ -13,7 +13,7 @@ function collectionSortChoice() {
   try {
     const choice = JSON.parse(localStorage.getItem(collectionFolderSortKey()));
     if (BR_SORTS.includes(choice?.sort) && ['asc', 'desc'].includes(choice.sortDir))
-      return { sort: choice.sort, sortDir: choice.sortDir };
+      return binderView({ view: choice });
   } catch {}
   return { sort: 'name', sortDir: 'asc' };
 }
@@ -33,19 +33,24 @@ function openCollectionSortMenu(anchor) {
     choice.sort,
     choice.sortDir,
     (sort, sortDir) => {
-      const binder = collectionSortBinder();
-      if (binder) {
-        binder.view = { ...binderView(binder), sort, sortDir };
-        saveCollection();
-      } else {
-        try {
-          localStorage.setItem(collectionFolderSortKey(), JSON.stringify({ sort, sortDir }));
-        } catch {
-          toast('The sort order could not be saved.');
-        }
-      }
-      csRerender();
+      saveCollectionOrder({ sort, sortDir });
       document.getElementById('colSortBtn')?.focus({ preventScroll: true });
     },
   );
+}
+
+function saveCollectionOrder(changes) {
+  const binder = collectionSortBinder();
+  const view = { ...collectionSortChoice(), ...changes };
+  if (binder) {
+    binder.view = view;
+    saveCollection();
+  } else {
+    try {
+      localStorage.setItem(collectionFolderSortKey(), JSON.stringify(view));
+    } catch {
+      toast('The display order could not be saved.');
+    }
+  }
+  csRerender();
 }

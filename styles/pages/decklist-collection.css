@@ -586,41 +586,6 @@
   position: relative;
 }
 
-.illegal-mark {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  z-index: 2;
-  background: #b5484d;
-  color: #fff;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 2px 5px;
-  border-radius: 4px;
-  pointer-events: none;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
-}
-
-.banned-mark {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  z-index: 2;
-  background: #7a0e14;
-  color: #fce6c4;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 2px 5px;
-  border-radius: 4px;
-  pointer-events: none;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 180, 120, 0.4);
-}
-
 .col-tile-info {
   padding: 7px 8px;
   text-align: left;

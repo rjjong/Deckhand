@@ -609,13 +609,18 @@ async function refillInspireCache(cacheKey, d) {
       const filtered = results.filter(
         (c) => !isBanned(c, d) && !deckLeaders(d).some((L) => L.name === c.name),
       );
+      // A background refill must not discard usable suggestions or reset the
+      // current section when the provider returns an empty or smaller pool.
+      const inDeck = new Set(playingDeckCards(d).map((card) => card.name));
+      const available = (cards) => cards.filter((card) => !inDeck.has(card.name)).length;
+      if (available(filtered) <= available(state.inspireCache[cacheKey] || [])) return;
       state.inspireCache[cacheKey] = filtered;
       if (
         isDeckInspirationActive() &&
         state.inspireDeckId === d.id &&
         cacheKey === inspireCacheKey(d)
       ) {
-        renderInspireFromCache(cacheKey, d);
+        renderInspireFromCache(cacheKey, d, true);
       }
     }
   } finally {

@@ -94,7 +94,7 @@ test('Life setup fits the desktop panel or mobile screen and starts the chosen f
     const nav=await setup.locator('.app-navigation').boundingBox();
     const footer=await setup.locator('.life-setup-footer').boundingBox();
     const bounds=await content.boundingBox();
-    expect(bounds.y).toBeCloseTo(header.y+header.height,0);
+    expect(bounds.y).toBeCloseTo(header.y,0);
     expect(bounds.y+bounds.height).toBeCloseTo(footer.y,0);
     expect(footer.y+footer.height).toBeCloseTo(docked ? size.height : nav.y,0);
     expect(await content.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
@@ -661,7 +661,7 @@ test('logo opens menu, settings remains accessible, and the title returns home',
 test('news logo stays decorative and menu Settings uses the top-right title bar', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.getByRole('button',{name:'Go to home',exact:true}).click();
+  await page.locator('#homeBtn[data-app-home], #brandTitle[data-app-home]').click();
   const logo=page.locator('#homeModeLogo');
   await expect(logo).toBeVisible();
   const logoSource = await logo.getAttribute('src');
@@ -761,7 +761,7 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   await page.goBack();
   await expect(page.locator('#previewRoot')).toHaveCount(0);
   await expect(workspaceTitle(page)).toHaveText(/BAN LISTS/i);
-  await page.locator('#brandTitle').click();
+  await page.locator('#homeBtn[data-app-home], #brandTitle[data-app-home]').click();
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   await expect(page.locator('.app-navigation .banner-tab[data-page]')).toHaveCount(info.project.name === 'desktop' ? 4 : 5);
   expect(errors).toEqual([]);
@@ -952,7 +952,7 @@ test('Ask AI Judge keeps its question above navigation and reads answers from th
     expect(h.height).toBeCloseTo((await page.locator('.app > .app-header').boundingBox()).height,0);
     expect(await header.locator('.ov-title').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     await expect(overlay.locator('#cjAvailability')).toHaveCount(0);
-    expect(b.y).toBeCloseTo(h.y+h.height,0);
+    expect(b.y).toBeCloseTo(h.y+(docked ? h.height : 0),0);
     expect(b.y+b.height).toBeCloseTo(bar.y,0);
     expect(bar.y+bar.height).toBeCloseTo(bottom,0);
     expect(q.y+q.height).toBeLessThanOrEqual(bottom);
@@ -1031,7 +1031,7 @@ test('Judge header logo opens Menu from questions, answers and rules, while its 
     if (info.project.name !== 'desktop') await expect(page.locator('.menu-page')).toBeVisible();
   }
   await openTool(page, 'judge');
-  await (info.project.name === 'desktop' ? page.locator('#brandTitle') : page.locator('#crOverlay .ov-title')).click();
+  await (info.project.name === 'desktop' ? page.locator('#homeBtn') : page.locator('#crOverlay .ov-title')).click();
   await expect(page.locator('#crOverlay')).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('DECKHAND');
   expect(errors).toEqual([]);
@@ -1058,7 +1058,8 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
     expect(await header.locator('.ov-title').evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
     expect(title.y).toBeGreaterThanOrEqual(bounds.y);
     expect(title.y+title.height).toBeLessThanOrEqual(bounds.y+bounds.height);
-    expect((await body.boundingBox()).y).toBeCloseTo(bounds.y+bounds.height,0);
+    const docked = await overlay.evaluate(el => el.classList.contains('desktop-tool-panel'));
+    expect((await body.boundingBox()).y).toBeCloseTo(bounds.y+(docked ? bounds.height : 0),0);
     expect(await header.evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
   }
   await page.screenshot({path:`var/previews/comprehensive-rules-header-${info.project.name}.png`});
@@ -1101,7 +1102,10 @@ test('every page scrolls only inside its content viewport', async ({page},info)=
     const controls=page.locator('.app > main > .page-controls:visible');
     const bars=await controls.evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {y:r.y,height:r.height};}));
     const contentTop=Math.max(header.y+header.height,...bars.map(bar=>bar.y+bar.height));
-    expect(Math.abs(bounds.y-contentTop)).toBeLessThan(1);
+    expect(bounds.y, screen).toBeCloseTo(0,0);
+    expect(await viewport.evaluate(el => parseFloat(getComputedStyle(el).paddingTop)),screen).toBeGreaterThanOrEqual(contentTop-1);
+    await expect(page.locator('.app-header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect(await page.locator('.app-header').evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
     expect(Math.abs(bounds.y+bounds.height-(nav.x===0 && nav.width<page.viewportSize().width ? page.viewportSize().height : nav.y))).toBeLessThan(1);
     await viewport.evaluate(el=>{
       const filler=document.createElement('div');
@@ -1120,10 +1124,11 @@ test('every page scrolls only inside its content viewport', async ({page},info)=
   await page.evaluate(()=>createNewDeck('Scroll fixture','commander'));
   const deck=page.locator('.app .tab-viewport[data-screen]');
   await expect(deck).toBeVisible();
-  const controls=await page.locator('.deck-controls').boundingBox();
+  const controls=await page.locator('.app-header:has(#deckMeterRow), .deck-controls:has(.builder-tabs)').boundingBox();
   const nav=await page.locator('.app > .app-navigation').boundingBox();
   const bounds=await deck.boundingBox();
-  expect(bounds.y).toBeCloseTo(controls.y+controls.height,0);
+  expect(bounds.y).toBeCloseTo(0,0);
+  expect(await deck.evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(controls.y+controls.height-1);
   expect(bounds.y+bounds.height).toBeCloseTo(info.project.name === "desktop" ? page.viewportSize().height : nav.y,0);
   await openPreferencesEntry(page);
   await page.locator('#menuSettings, #settingsAccount').scrollIntoViewIfNeeded();
@@ -1709,7 +1714,12 @@ test('Trade pins a bordered confirmation bar below its title and keeps its dialo
   const pinned=await toolbar.boundingBox();
   const shellBounds=await shell.boundingBox();
   const contentBounds=await viewport.boundingBox();
-  expect(contentBounds.y).toBeCloseTo(shellBounds.y+shellBounds.height,0);
+  if (await page.locator('#desktopTradePanel').count())
+    expect(contentBounds.y).toBeCloseTo(shellBounds.y+shellBounds.height,0);
+  else {
+    expect(contentBounds.y).toBeCloseTo(0,0);
+    expect(await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(shellBounds.y+shellBounds.height,0);
+  }
   await page.mouse.move(contentBounds.x+contentBounds.width/2,contentBounds.y+contentBounds.height/2);
   await page.mouse.wheel(0,450);
   await expect.poll(()=>viewport.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
@@ -2225,7 +2235,7 @@ test('Search uses Collection-style spacing with an integrated bar that stays vis
   for(const position of [300,1200,100000]){
     await viewport.evaluate((el,position)=>el.scrollTop=position,position);
     const rect=await bar.boundingBox();
-    expect(rect.y).toBeCloseTo(header.y+header.height+collection.top,0);
+    expect(rect.y).toBeCloseTo(collection.top,0);
     expect(rect.x).toBe((await viewport.boundingBox()).x+collection.inset);
     expect(await page.locator('#searchName').evaluate(el=>{
       const r=el.getBoundingClientRect();
@@ -2561,7 +2571,7 @@ test('Inspiration integrates and pins its search bar with space above scrolling 
   await viewport.evaluate(el=>el.scrollTop=0);
   const initial=await bar.boundingBox(), bounds=await viewport.boundingBox();
   expect(initial.x-bounds.x).toBeCloseTo(bounds.x+bounds.width-initial.x-initial.width,1);
-  expect(initial.y-bounds.y).toBeCloseTo(12,0);
+  expect(initial.y-bounds.y).toBeCloseTo((await page.locator('.app-header').boundingBox()).height+12,0);
   const gutter = await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft));
   expect(initial.width).toBeCloseTo(bounds.width - 2 * gutter, 0);
   await viewport.evaluate(el=>el.scrollTop=500);
@@ -2604,7 +2614,7 @@ test('Search and Spoilers scroll only between the title and tab bars', async ({ 
     const header = await page.locator('.app-header').boundingBox();
     const nav = await page.locator('.app > .app-navigation').boundingBox();
     const bounds = await viewport.boundingBox();
-    expect(Math.abs(bounds.y - (header.y + header.height))).toBeLessThan(1);
+    expect(bounds.y).toBeCloseTo(0,0);
     expect(Math.abs(bounds.y + bounds.height - (nav.width < page.viewportSize().width ? page.viewportSize().height : nav.y))).toBeLessThan(1);
     await expect(viewport).toHaveCSS('overflow-y','auto');
     await expect.poll(()=>viewport.evaluate(el=>el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
@@ -2898,7 +2908,10 @@ test('Packages has no settings, search, card action, or inspiration entry and is
     };
     render();
   });
-  await page.getByRole('tab', { name: 'Inspiration', exact: true }).click();
+  if (await page.evaluate(() => cardPanelEnabled())) {
+    await page.locator('#menuBtn').click();
+    await page.locator('#mInspiration').click();
+  } else await page.getByRole('tab', { name: 'Inspiration', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Deck inspiration' })).toBeVisible();
   await expect(page.locator('#inspPackages')).toHaveCount(0);
   await page.evaluate(()=>openDeckPickPopup({name:'Sol Ring',type_line:'Artifact',color_identity:[]}, 'main'));
@@ -2921,7 +2934,11 @@ test('idle startup skips unpublished files and speculative set searches', async 
 test('deck controls stay above the deck list', async ({ page }) => {
   await page.evaluate(() => createNewDeck('Layout fixture', 'commander'));
   await expect(page.locator('#brandTitle')).toHaveText('Layout fixture');
-  await expect(page.locator('.deck-controls .builder-tabs')).toBeVisible();
+  if (await page.evaluate(()=>cardPanelEnabled())) {
+    await expect(page.locator('.app-header #deckMeterRow')).toBeVisible();
+    await expect(page.locator('.builder-tabs')).toHaveCount(0);
+    return;
+  }
   await expect(page.locator('.deck-controls .deck-dock, .app-header .deck-dock')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   const header = await page.locator('.app-header').boundingBox();

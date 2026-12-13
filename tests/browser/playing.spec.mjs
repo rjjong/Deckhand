@@ -90,7 +90,7 @@ test('virtual decks persist, block owned moves and warn before conversion', asyn
   await page.getByRole('checkbox', { name: /Virtual deck/ }).check();
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const deckId = await page.evaluate(() => state.activeDeckId);
-  await expect(page.locator('#deckTitleSubtitle')).toContainText('Modern · Virtual');
+  await expect(page.locator('#deckFormatValue')).toContainText('Modern · Virtual');
   await page.evaluate(() => addCardToDeckValidated(getDeck(state.activeDeckId), playingCard));
   expect(await totalOwned(page)).toBe(1);
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(true);
@@ -130,7 +130,7 @@ test('virtual decks persist, block owned moves and warn before conversion', asyn
   await actions.click();
   await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
   await warning.getByRole('button', { name: 'Convert to virtual', exact: true }).click();
-  await expect(page.locator('#deckTitleSubtitle')).toContainText('Virtual');
+  await expect(page.locator('#deckFormatValue')).toContainText('Virtual');
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(true);
   expect(await page.evaluate(() => computePlaying().length)).toBe(0);
   expect(await totalOwned(page)).toBe(1);

@@ -1099,3 +1099,45 @@ test('large collections only mount nearby tiles and open Import in place', async
   await expect(last).toBeInViewport();
 
 });
+
+test('foil sheen follows the pointer on artwork and collection hides banned labels', async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    state.colFilter.binder = '__all__';
+    Object.assign(state.collection.items[0], { foil: true, legal_cmd: 'banned', qty: 2 });
+    state.collection.items[1].legal_cmd = 'not_legal';
+    render();
+  });
+  const tile = page.locator('.col-tile[data-ci="0"]');
+  await tile.scrollIntoViewIfNeeded();
+  await expect(page.locator('.col-tile .banned-mark,.foil-star')).toHaveCount(0);
+  await expect(page.locator('.col-tile .illegal-mark')).toHaveCount(0);
+  await expect(page.locator('.col-tile .foil-glare')).toHaveCount(1);
+  const glare = tile.locator('.foil-glare');
+  await expect(glare).toHaveCSS('pointer-events', 'none');
+  await expect(tile.locator('.vg-qty')).toHaveText('×2');
+  const img = await tile.locator('img').boundingBox();
+  const bounds = await glare.boundingBox();
+  for (const key of ['x', 'y', 'width', 'height'])
+    expect(Math.abs(img[key] - bounds[key])).toBeLessThan(1);
+  if (info.project.name === 'desktop') {
+    const shine = async (x) => {
+      await page.mouse.move(img.x + img.width * x, img.y + img.height * 0.4);
+      await expect
+        .poll(async () =>
+          glare.evaluate((el) => parseFloat(el.style.getPropertyValue('--light-x'))),
+        )
+        .toBeCloseTo(x * 100, 0);
+      return glare.evaluate((el) => getComputedStyle(el).backgroundPosition);
+    };
+    expect(await shine(0.25)).not.toBe(await shine(0.75));
+    await page.mouse.move(1, 1);
+    await expect(glare).not.toHaveAttribute('data-lit', '');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await tile.locator('img').hover();
+    await expect(glare).not.toHaveAttribute('data-lit', '');
+  }
+  await tile.locator('img').click();
+  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+});

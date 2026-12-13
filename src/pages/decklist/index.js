@@ -24,11 +24,13 @@ const DOCK_TYPE_ICONS = {
 };
 
 function deckMeterHtml() {
+  const desktop = cardPanelEnabled();
   return /* HTML */ `<div
     class="deck-dock"
     id="deckMeterRow"
     ${state.builderTab === 'list' ? '' : 'hidden'}
   >
+    ${desktop ? desktopDeckControlsHtml() : ''}
     <div class="deck-search-field app-search-field">
       <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
       <input
@@ -60,7 +62,10 @@ function deckMeterHtml() {
       >
         ${ICONS.filter}
       </button>
-      <button
+      ${
+        desktop
+          ? ''
+          : `<button
         type="button"
         class="deck-sort"
         id="deckSortBtn"
@@ -69,7 +74,8 @@ function deckMeterHtml() {
         aria-haspopup="menu"
       >
         ${SORT_ICON}
-      </button>
+      </button>`
+      }
     </div>
   </div>`;
 }
@@ -89,8 +95,13 @@ function decklistPageHtml() {
     return /* HTML */ `<main>
       ${needDeckHtml('No deck open yet. Choose or create one from My Stuff.')}
     </main>`;
+  const desktop = cardPanelEnabled();
+  if (desktop && state.builderTab === 'stats') state.builderTab = 'list';
   return /* HTML */ ` <main class="has-dock deck-workspace">
-    <div
+    ${
+      desktop
+        ? '<div id="builderBody"></div>'
+        : `<div
       class="builder-tabs"
       role="tablist"
       aria-label="Deck pages"
@@ -130,7 +141,8 @@ function decklistPageHtml() {
         Inspiration
       </button>
     </div>
-    <div id="builderBody" role="tabpanel" aria-labelledby="deckTab-${state.builderTab}"></div>
+    <div id="builderBody" role="tabpanel" aria-labelledby="deckTab-${state.builderTab}"></div>`
+    }
     ${deckMeterHtml()}
     <button
       type="button"
@@ -265,7 +277,11 @@ function checkConstructedLegality(d) {
   if (over.length) add('error', `More than 4 copies`, over);
   if (restr.length) add('error', `Restricted — one copy only`, restr);
   if (banned.length)
-    add(d.houseRules?.allowBannedDeckCards === true ? 'warn' : 'error', `Banned in ${label}`, banned);
+    add(
+      d.houseRules?.allowBannedDeckCards === true ? 'warn' : 'error',
+      `Banned in ${label}`,
+      banned,
+    );
   if (notLegal.length) add('error', `Not legal in ${label}`, notLegal);
   if (unknown.length) queueFmtLegality(unknown);
   return issues;
@@ -316,7 +332,7 @@ function wireDecklistPage() {
       ensureFmtBans(deckFormat(d));
     } catch (e) {}
   }
-  wireDeckTabs(d);
+  if (!cardPanelEnabled()) wireDeckTabs(d);
   wireMeterRow(d);
   refreshLegality(d);
   renderBuilderBody(d);

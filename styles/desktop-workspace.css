@@ -48,13 +48,10 @@ html .app .desktop-only {
   html.desk .app-header #homeBtn .desktop-only {
     display: block;
   }
-  html.desk .app-header :is(#brandTitle, #deckTitleSubtitle) {
+  html.desk .app-header #brandTitle {
     padding-inline: var(--page-gutter);
     text-align: left;
     justify-content: flex-start;
-  }
-  html.desk .app-header #deckTitleSubtitle {
-    bottom: 6px;
   }
   html.desk .app-navigation .jump-trigger {
     display: flex;
@@ -527,7 +524,7 @@ dialog.desktop-jump {
     }
   }
   html.desk .app-header .cap-tools > :is(.page-searchbar, #deckMeterRow) {
-    width: clamp(350px, 36vw, 600px);
+    width: clamp(230px, 24vw, 430px);
     flex: none;
     padding-block: 0;
     background: none;
@@ -642,5 +639,149 @@ dialog.desktop-jump {
   }
   html.desk body:has(#life-panel) #lifeSetupScreen .tool-sections {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk .app-header #brandTitle {
+    cursor: default;
+  }
+  html.desk .app .deck-controls:empty {
+    display: none;
+  }
+  html.desk .app-header .cap-tools > #deckMeterRow:not([hidden]) {
+    display: flex;
+    align-items: center;
+    width: auto;
+    gap: 10px;
+  }
+  html.desk .app-header #deckMeterRow .deck-search-field {
+    width: clamp(200px, 21vw, 430px);
+    flex: none;
+    border-radius: 24px !important;
+    min-height: 40px;
+    --search-field-fill: color-mix(in srgb, var(--main-text) 6%, transparent);
+  }
+  html.desk .app-header #deckMeterRow .deck-search-field input {
+    height: 38px;
+  }
+  html.desk .app-header #deckMeterRow .deck-search-field button {
+    min-height: 36px;
+    height: 36px;
+  }
+  html.desk .app-titlebar :is(.deck-order, .deck-view-segments, #menuBtn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: color-mix(in srgb, var(--main-text) 8%, transparent);
+    color: var(--main-text);
+    border-radius: 24px;
+    height: 40px;
+    box-shadow: none;
+  }
+  html.desk .app-titlebar .deck-order {
+    gap: 7px;
+    font:
+      500 13px system-ui,
+      sans-serif;
+    white-space: nowrap;
+    padding: 0 14px;
+    cursor: pointer;
+  }
+  html.desk .app-header .deck-view-segments {
+    overflow: hidden;
+  }
+  html.desk .app-header .deck-view-segments button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+  html.desk .app-header .deck-view-segments button:focus-visible {
+    outline-offset: -4px;
+  }
+  html.desk .app-titlebar :is(.deck-order, .deck-view-segments) svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  html.desk .app-titlebar .deck-order .deck-chevron {
+    width: 14px;
+    opacity: 0.7;
+  }
+  html.desk .app-header .deck-view-segments button[aria-pressed='true'] {
+    color: color-mix(in srgb, var(--main-text) 75%, var(--scheme-accent));
+    background: color-mix(in srgb, var(--scheme-accent) 14%, transparent);
+    box-shadow: inset 0 -2px var(--scheme-accent);
+  }
+  html.desk .app-titlebar :is(.deck-view-segments button, .deck-order, #menuBtn):hover {
+    background: color-mix(in srgb, var(--main-text) 15%, transparent);
+  }
+  html.desk .app-header #menuBtn {
+    width: 40px;
+    position: relative !important;
+  }
+  html.desk .app-header #menuBtn #deckActionsDots {
+    display: inline-flex;
+    transform: rotate(90deg);
+  }
+  html.desk .app-header #menuBtn #deckActionsWarning:not([hidden]) {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    background: var(--ink);
+    border-radius: 50%;
+  }
+  html.desk .app-header #menuBtn #deckActionsWarning svg {
+    width: 15px;
+    height: 15px;
+  }
+  #desktopDeckStats {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin-top: 24px;
+    border-top: 1px solid var(--hairline);
+  }
+  #desktopDeckStats > h2 {
+    margin: 18px 0 14px;
+    font-size: 20px;
+  }
+  .deck-inspiration .deck-return {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--desk-hover);
+    color: var(--main-text);
+    border: 1px solid var(--hairline);
+    border-radius: 22px;
+    margin-bottom: 12px;
+    cursor: pointer;
+  }
+  .deck-return svg {
+    width: 18px;
+    height: 18px;
+  }
+  @media (max-width: 1199px) {
+    html.desk .app-titlebar .deck-order {
+      padding: 0 10px;
+    }
+    html.desk .app-titlebar .deck-order > svg:first-child {
+      display: none;
+    }
+    html.desk .app-header .cap-tools > #deckMeterRow:not([hidden]) {
+      gap: 6px;
+    }
   }
 }

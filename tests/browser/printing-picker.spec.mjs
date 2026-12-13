@@ -58,7 +58,7 @@ async function openPicker(page, options) {
 test('printing choices read downward between the shared header and navigation without a hint', async ({
   page,
 }, info) => {
-  await page.locator('.app > .app-navigation button').first().focus();
+  await page.locator('.app > .app-navigation button:visible').first().focus();
   await openPicker(page);
   const picker = page.getByRole('dialog', { name: 'Change printing', exact: true });
   const main = picker.locator('main');
@@ -95,7 +95,8 @@ test('printing choices read downward between the shared header and navigation wi
     navBounds = await nav.boundingBox();
   const mainBounds = await main.boundingBox(),
     subtitleBounds = await subtitle.boundingBox();
-  expect(mainBounds.y).toBeCloseTo(subtitleBounds.y + subtitleBounds.height, 0);
+  expect(mainBounds.y).toBeCloseTo(headerBounds.y, 0);
+  expect(custom.y).toBeGreaterThanOrEqual(subtitleBounds.y + subtitleBounds.height);
   expect(mainBounds.y + mainBounds.height).toBeCloseTo(navBounds.y, 0);
   await picker.locator('.pp-wrap').last().scrollIntoViewIfNeeded();
   expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -109,7 +110,7 @@ test('printing choices read downward between the shared header and navigation wi
   await page.screenshot({ path: 'var/previews/printing-picker-' + info.project.name + '.png' });
   await picker.getByRole('button', { name: 'Close printing picker' }).click();
   await expect(page.locator('#printOverlay')).toHaveCount(0);
-  await expect(page.locator('.app > .app-navigation button').first()).toBeFocused();
+  await expect(page.locator('.app > .app-navigation button:visible').first()).toBeFocused();
 });
 
 test('regular, foil and foil-only choices retain their printing and price', async ({ page }) => {

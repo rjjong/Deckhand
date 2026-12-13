@@ -527,6 +527,7 @@ function openHistoryOverlay(d) {
         ${log.length ? log.map(histRowHtml).join('') : `<div class="empty-note">No changes logged yet — history starts recording from now on.</div>`}
       </main>
     </div>`;
+    observeToolInset(el);
     document.getElementById('histBack').addEventListener('click', closeTopOverlay);
     wireHistImages(el);
     el.querySelectorAll('[data-undo]').forEach((b) =>

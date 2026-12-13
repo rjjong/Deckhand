@@ -12,7 +12,8 @@ function deckInspirationTabHtml(d) {
   const template = document.createElement('template');
   template.innerHTML = inspirationPageHtml(d);
   const page = template.content.querySelector('main');
-  return `<section class="deck-inspiration" aria-label="Deck inspiration">${page?.innerHTML || ''}</section>`;
+  return `<section class="deck-inspiration" aria-label="Deck inspiration">
+    ${cardPanelEnabled() ? `<button class="deck-return" id="desktopBackToDeck">${ICONS.back} Back to decklist</button>` : ''}${page?.innerHTML || ''}</section>`;
 }
 
 function repaintDeckInspiration() {

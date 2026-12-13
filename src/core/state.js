@@ -43,6 +43,7 @@ let state = {
 
   builderTab: 'list', // list | stats | inspiration
   sortMode: 'type-cmc-name',
+  desktopDeckOrder: { group: 'type', sort: 'name', direction: 'asc' },
   dlPanel: null, // 'dsearch' | 'import' | 'import-cards' | 'export'
   dlSearchOpen: false, // dock magnifier: live find-in-deck bar
   dlSearchQ: '',

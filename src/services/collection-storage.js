@@ -247,10 +247,3 @@ function collectionCardStatus(it, legalCodeSet) {
   if (!it.legal_cmd && cmdrBanSet().has(nm)) return 'banned'; // old items without stored legalities
   return null;
 }
-
-function collectionMarkHtml(it, legalCodeSet) {
-  const s = collectionCardStatus(it, legalCodeSet);
-  if (s === 'banned') return '<span class="banned-mark">Banned</span>';
-  if (s === 'illegal') return '<span class="illegal-mark">Illegal</span>';
-  return '';
-}

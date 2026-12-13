@@ -47,6 +47,7 @@ function refreshDecklistBox(d) {
   if (box) {
     box.innerHTML = categorizedListHtml(d);
     wireDecklistInteractions(d, box);
+    refreshDesktopDeckStats(d);
   }
   if (box && state.screen === 'decklist') {
     const want = fromTop;
@@ -433,8 +434,24 @@ function refreshCapDeckCount(d) {
   if (state.screen !== 'decklist') return;
   const deck = d?.id === state.activeDeckId ? d : getDeck(state.activeDeckId);
   if (!deck) return;
-  const subtitle = document.getElementById('deckTitleSubtitle');
-  if (subtitle) subtitle.textContent = deckTitleSubtitle(deck);
+  const colors = document.getElementById('deckTitleColors');
+  if (colors) {
+    const identity = deckDisplayColors(deck);
+    if (colors.dataset.identity !== identity.join('')) {
+      colors.dataset.identity = identity.join('');
+      colors.innerHTML = pipsHtml(identity, 'sm');
+      fitBrandTitle();
+    }
+  }
+  const bracket = document.getElementById('deckBracket');
+  if (bracket) {
+    document.getElementById('deckBracketLabel').textContent = deckBracketLabel(deck);
+    bracket.options[0].textContent =
+      'Automatic · Estimated bracket ' + estimatedCommanderBracket(deck) + ' from Game Changers';
+  }
+  const format = document.getElementById('deckFormatValue');
+  if (format)
+    format.textContent = fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');
   const value = document.getElementById('deckCardCountValue');
   if (value) value.textContent = deckSummaryCount(deck);
   const breakdown = document.querySelector('.deck-cards-breakdown');
@@ -449,7 +466,7 @@ function refreshCapDeckCount(d) {
   const dots = document.getElementById('deckActionsDots');
   if (warning && dots) {
     warning.hidden = !issues.length;
-    dots.hidden = !!issues.length;
+    dots.hidden = !!issues.length && !cardPanelEnabled();
     const button = warning.closest('button');
     if (issues.length) button.setAttribute('aria-describedby', warning.id);
     else button.removeAttribute('aria-describedby');
@@ -462,9 +479,12 @@ function refreshCapDeckCount(d) {
 }
 
 function wireMeterRow(d) {
-  document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {
-    openDeckCardSortMenu(event.currentTarget, d);
-  });
+  const row = document.getElementById('deckMeterRow');
+  if (row?.querySelector('#deckGroupBtn')) wireDesktopDeckControls(row, d);
+  else
+    document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {
+      openDeckCardSortMenu(event.currentTarget, d);
+    });
   const input = document.getElementById('dockSearchInput');
   input?.addEventListener('input', () => {
     state.dlSearchQ = input.value;

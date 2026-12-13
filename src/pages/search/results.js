@@ -67,7 +67,8 @@ function applySearchSort(k, dir) {
   state.searchSort = k;
   state.searchSortDir = dir;
   const b = document.getElementById('srSortBtn');
-  if (b) b.classList.toggle('active', k !== 'name');
+  if (b?.classList.contains('deck-order')) updateHeaderSort(b, k, dir);
+  else if (b) b.classList.toggle('active', k !== 'name');
   if (state.searchRan && (state.searchResults || []).length) {
     state.searchResults = searchSortList(state.searchResults);
     const box = document.getElementById('searchResultsBox');
@@ -165,7 +166,18 @@ function renderSearchResultsBox() {
   // without a deck, the chosen Format hides what is not legal there (1.5).
   // "Show everything" in the Advanced filter opens the door again --
   // filtered at render time, so flipping it needs no new Scryfall query.
-  const srPool = searchVisiblePool(d);
+  let srPool = searchVisiblePool(d);
+  // Keep one paginated grid and use the same order for swiping through cards.
+  const headings = new Map();
+  if (cardPanelEnabled() && state.searchGroup && state.searchGroup !== 'none') {
+    srPool = cardGroups(srPool, state.searchGroup).flatMap(({ label, list }) => {
+      headings.set(
+        list[0],
+        `<h2 class="section-label search-group-heading">${state.searchGroup === 'color' ? label : escapeHtml(label)} · ${list.length}</h2>`,
+      );
+      return list;
+    });
+  }
   if (!srPool.length) {
     box.innerHTML = /* HTML */ `<div class="empty-note">
       ${
@@ -200,7 +212,7 @@ function renderSearchResultsBox() {
   pagedGrid(
     box,
     srPool,
-    (c) => searchRowHtml(c, d, { showCommanderBtn: true }),
+    (c) => (headings.get(c) || '') + searchRowHtml(c, d, { showCommanderBtn: true }),
     // Live array, not the cumulative slice: a tile wires its tap handler
     // exactly once, so a slice frozen at chunk time gave early tiles a pool
     // that ended mid-list — swiping forward off the last card of a chunk

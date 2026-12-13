@@ -120,7 +120,6 @@ html .cr-qwrap.app-search-field {
 /* Every pinned search surface uses the same viewport-aligned page fade. */
 html .app > main:has(.app-search-field),
 html .overlay:has(.app-search-field),
-html .app .deck-workspace .deck-controls,
 html #crOverlay .cr-bar,
 html .app .page-searchbar.app-search-field.sticky-searchbar::before {
   background: var(--page-backdrop);

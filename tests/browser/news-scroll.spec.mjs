@@ -365,3 +365,34 @@ test('desktop reflow clears a held stretch and accepts the next wheel gesture', 
   await expect.poll(() => edgeProgress(view)).toBe(0);
   expect(await view.evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+test('the fixed title bar shows the changing colors of content scrolling behind it', async ({ page }) => {
+  const view = page.locator('.home-page .tab-viewport');
+  await view.evaluate((el) => {
+    const strip = document.createElement('div');
+    strip.style.cssText = 'flex:none;height:1200px;background:linear-gradient(red 50%,blue 50%)';
+    el.prepend(strip);
+  });
+  const bounds = await view.boundingBox();
+  const header = page.locator('.app-header');
+  const original = await header.boundingBox();
+  const sample = async (scrollTop) => {
+    await view.evaluate((el, y) => { el.scrollTop = y; }, scrollTop);
+    await expect.poll(() => view.evaluate(el => el.scrollTop)).toBe(scrollTop);
+    const png = await page.screenshot({
+      clip: { x: Math.round(bounds.x + bounds.width / 2), y: 8, width: 4, height: 4 },
+    });
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const [red, , blue] = ctx.getImageData(1, 1, 1, 1).data;
+      return red - blue;
+    }, png.toString('base64'));
+  };
+  expect(await sample(260)).toBeGreaterThan(20);
+  expect(await sample(860)).toBeLessThan(-20);
+  expect(await header.boundingBox()).toEqual(original);
+});

@@ -1692,13 +1692,6 @@
   border-color: var(--scheme-accent);
 }
 
-.col-tile .foil-star.col-foil {
-  left: auto;
-  right: 8px;
-  bottom: auto;
-  top: 44px;
-}
-
 .want-have {
   position: absolute;
   bottom: 8px;

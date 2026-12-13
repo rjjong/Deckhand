@@ -919,17 +919,6 @@ html:has(#crOverlay) {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
 }
 
-.foil-star {
-  position: absolute;
-  left: 8%;
-  bottom: 47%;
-  font-size: 19px;
-  font-style: normal;
-  pointer-events: none;
-  z-index: 2;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9));
-}
-
 *:has(> .card-badges) {
   position: relative;
 }
