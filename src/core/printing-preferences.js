@@ -129,11 +129,6 @@ function setPrintPref(chosen) {
         const tile = img.parentElement;
         if (tile?.matches('.sr-tile:not(.col-tile), .sc-tile, .vg-card'))
           updateTileFoil(tile, rec);
-        // The tile's PRICE follows the pick too — art swapping while the old
-        // number stayed put was the loudest “nothing changed” signal around.
-        const pt = img.closest('.sr-tile');
-        const pe = pt && pt.querySelector('.st-price[data-pricecard]');
-        if (pe && rec.p != null && !isNaN(rec.p)) pe.textContent = fmtEur(rec.p);
       });
   } catch (e) {}
 }

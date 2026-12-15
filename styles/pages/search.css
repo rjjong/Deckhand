@@ -886,6 +886,10 @@
   border-radius: 4.75% / 3.5%;
 }
 
+.sr-tile:is([data-name], .if-tile, .ta-tile):not(.col-tile) > img {
+  object-fit: contain;
+}
+
 .sr-tile .st-body {
   padding: 8px 9px 4px;
 }
@@ -914,48 +918,6 @@
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.pair-cell .pair-prices {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  overflow: hidden;
-}
-
-.pair-cell .pair-prices .st-price {
-  margin-top: 0;
-  flex: 0 1 auto;
-  white-space: nowrap;
-}
-
-.pair-cell .pp-plus {
-  font-size: 11px;
-  color: var(--sub-text);
-  flex: none;
-}
-
-.pair-cell .st-meta-row .pair-btns {
-  margin-top: 0;
-  padding: 0;
-  flex: none;
-  display: flex;
-  gap: 6px;
-}
-
-.pair-cell .st-meta-row .pair-btns .add-btn {
-  flex: none;
-  width: auto;
-  min-width: 36px;
-  padding: 0 9px;
-  height: 30px;
-  border-radius: 9px;
-}
-
-.pair-cell .st-decks {
-  margin-left: 0;
 }
 
 .reco-pair-grid {
@@ -1001,85 +963,6 @@
 .sr-tile .st-price.st-price-lg {
   font-size: 15px;
   margin-top: 0;
-}
-
-.add-btn.add-btn-slim {
-  width: auto;
-  min-width: 36px;
-  padding: 0 9px;
-  height: 30px;
-  flex: none;
-  border-radius: 9px;
-  font-size: 16px;
-}
-
-/* 1.21: the pairings button: a round chip on the picture's right edge, the
-   double-faced flip's sibling (that one sits higher, at 28%) */
-
-.pair-pop-wrap {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  aspect-ratio: 63/88;
-  pointer-events: none;
-  z-index: 4;
-}
-
-.pair-pop-btn {
-  position: absolute;
-  right: 6%;
-  top: 50%;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 50%;
-  border: 2px solid var(--scheme-accent);
-  background: var(--acc-fill);
-  color: var(--on-acc);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: auto;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
-}
-
-/* 1.5: the + on a result tile was a thin glyph in the accent's dim shade --
-   lost on the cream and red schemes. It takes the tile's own text colour now,
-   bold and bigger, on a faint plate of that colour. */
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn {
-  color: var(--ink-text);
-  font-weight: 800;
-  font-size: 22px;
-  line-height: 1;
-  background: color-mix(in srgb, var(--ink-text) 12%, transparent);
-  border-color: color-mix(in srgb, var(--ink-text) 45%, transparent);
-}
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn svg {
-  color: var(--ink-text);
-}
-
-/* on the light (white-main) pages: near-black ink on a lighter plate */
-
-html[data-main='W'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn {
-  color: #111;
-  background: color-mix(in srgb, #ffffff 24%, transparent);
-  border-color: color-mix(in srgb, #241a04 45%, transparent);
-}
-
-html[data-main='W'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn svg {
-  color: #111;
-}
-
-/* ...and the IN DECK pill there: the accent's own ink vanished on the tile
-   (black on black in Dimir) -- it reads in the tile's text colour */
-
-:is(.sr-tile, .pair-cell) .tag.dupe {
-  color: var(--ink-text);
-  border-color: color-mix(in srgb, var(--ink-text) 45%, transparent);
 }
 
 .tile-info {

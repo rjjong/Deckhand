@@ -252,7 +252,8 @@ function loadInspFeed() {
   const trending = _inspTab === 'trending';
   const { count, combo } = state.browseSel;
   const key = _inspTab + '|' + win + (count ? '|' + count + combo : '');
-  const slug = trending && EDHREC_COMBO_SLUGS[combo?.toLowerCase()]?.[0];
+  // EDHREC's top cards use blue, while commander pages use mono-blue.
+  const slug = trending && EDHREC_COMBO_SLUGS[combo?.toLowerCase()]?.[0]?.replace(/^mono-/, '');
   // Color rankings use the unsuffixed URL for the full two-year window.
   const scoped = !!slug;
   const feed = (_inspFeed.data[key] ||= {
@@ -449,7 +450,6 @@ function wireBrowsePage() {
         .map(
           (c, i) => `<div class="sr-tile ta-tile" data-i="${i}" role="button">
         <img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy">${dfcFlipHtml(c)}
-        <div class="st-body"><div class="tp-set">${escapeHtml(c.name)}</div><div class="tp-sub">${escapeHtml(frontFace(c).type_line || '')}</div></div>
       </div>`,
         )
         .join('')}
@@ -697,12 +697,11 @@ async function loadTypal(box, key, keepScroll) {
       pagedGrid(
         live,
         pool,
-        (c) => searchRowHtml(c, pinned, { showCommanderBtn: true }),
-        (chunk) => {
+        searchRowHtml,
+        () => {
           wireResultButtons(pool, pinned, () => loadTypal(box, key, true), {
             onCardTap: (c) => openCommanderReco(c),
           });
-          loadTilePrices(chunk);
         },
       );
     }
@@ -963,25 +962,20 @@ function renderBrowseResults(key, keepScroll) {
     const edecksRaw = state.browseCache[edhrecDeckCountsKey(key)];
     const edecks = edecksRaw && typeof edecksRaw === 'object' ? edecksRaw : null;
     const merged = orderBrowseMerged(pool, pairs, edecks);
-    const after = (chunk) => {
+    const after = () => {
       wireResultButtons(pool, pinned, () => renderBrowseResults(key, true), wireOpts);
-      wireMergedPairTiles(merged, pinned, () => renderBrowseResults(key, true));
-      loadTilePrices(chunk.flatMap((x) => (x._pair ? x._pair : [x])));
+      wireMergedPairTiles(merged);
     };
-    const mTile = (it, idx) =>
-      it._pair
-        ? pairTileHtml(it._pair, idx, pairPlayDecks(it._pair, edecks))
-        : searchRowHtml(it, pinned, { showCommanderBtn: true, decks: singlePlayDecks(it, edecks) });
+    const mTile = (it, idx) => (it._pair ? pairTileHtml(it._pair, idx) : searchRowHtml(it));
     pagedGrid(box, merged, mTile, after, { initial });
     if (note) box.insertAdjacentHTML('beforeend', note);
     return;
   }
-  const after = (chunk) => {
+  const after = () => {
     wireResultButtons(pool, pinned, () => renderBrowseResults(key, true), wireOpts);
-    loadTilePrices(chunk);
   };
   const streaming = !pool._complete;
-  pagedGrid(box, pool, (c) => searchRowHtml(c, pinned, { showCommanderBtn: true }), after, {
+  pagedGrid(box, pool, searchRowHtml, after, {
     initial,
     stream: streaming,
   });

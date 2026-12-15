@@ -202,11 +202,10 @@ async function loadCardReco(card, themes, forDeck, comboKey) {
     pagedGrid(
       box,
       pool,
-      (c) => searchRowHtml(c, forDeck || null),
-      (chunk) => {
+      searchRowHtml,
+      () => {
         wireResultButtons(pool, forDeck || null, rewire);
         wireOverlayPick(crEl, box, pool);
-        loadTilePrices(chunk);
       },
     );
     return;
@@ -216,7 +215,7 @@ async function loadCardReco(card, themes, forDeck, comboKey) {
   const secHtml = (g, i) =>
     `<div class="edh-sec" data-csec="${i}"><div class="section-label" style="margin-top:14px;">${escapeHtml(g.title)}</div>${g.cards.length > CAP ? `<button class="ghost-btn edh-more" data-csec="${i}" style="width:100%;margin:0 0 6px;">${trS('More')}</button>` : ''}<div class="sr-grid" data-csg="${i}">${g.cards
       .slice(0, CAP)
-      .map((c) => searchRowHtml(c, forDeck || null))
+      .map(searchRowHtml)
       .join('')}</div></div>`;
   box.insertAdjacentHTML(
     'beforeend',
@@ -225,7 +224,6 @@ async function loadCardReco(card, themes, forDeck, comboKey) {
   );
   wireResultButtons(pool, forDeck || null, rewire);
   wireOverlayPick(crEl, box, pool); // 1.8
-  loadTilePrices(groups.flatMap((g) => g.cards.slice(0, CAP))); // every shown tile (bottom-up: the first section is drawn last)
   box.querySelectorAll('.edh-more[data-csec]').forEach((btn) =>
     btn.addEventListener('click', () => {
       const g = groups[+btn.dataset.csec];
@@ -237,12 +235,11 @@ async function loadCardReco(card, themes, forDeck, comboKey) {
         'beforeend',
         g.cards
           .slice(have, next)
-          .map((c) => searchRowHtml(c, forDeck || null))
+          .map(searchRowHtml)
           .join(''),
       );
       wireResultButtons(pool, forDeck || null, rewire);
       wireOverlayPick(crEl, box, pool);
-      loadTilePrices(g.cards.slice(have, next));
       if (next >= g.cards.length) btn.remove();
     }),
   );
@@ -316,11 +313,10 @@ async function cardRecoFocus(card, forDeck, comboKey, tag) {
   pagedGrid(
     b2,
     pool,
-    (c) => searchRowHtml(c, forDeck || null),
-    (chunk) => {
+    searchRowHtml,
+    () => {
       wireResultButtons(pool, forDeck || null, rewire);
       wireOverlayPick(crEl, b2, pool);
-      loadTilePrices(chunk);
     },
   );
 }
@@ -341,9 +337,7 @@ function primaryTypeOf(card) {
   return '';
 }
 
-/* The euro a card's TILE will actually display: remembered printing first,
-   then the shown printing's own price, then the cheap cache. One ladder,
-   shared by every price gate, so no cap can ever disagree with the screen. */
+/* Price filters use the preferred printing, shown printing, then cached price. */
 function shownEurOf(x) {
   try {
     const pp = printPrefFor(x);

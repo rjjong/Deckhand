@@ -111,103 +111,15 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
   }
 }
 
-function wireResultButtons(list, d, refreshFn, opts) {
-  opts = opts || {};
-
-  // d = a specific deck (pinned search, inspiration, browse-with-pin) → direct adds.
-  // d = null → Add offers deck and collection destinations in the popup.
-  const _has = (nm) => list.some((x) => x.name === nm); // 1.7: only claim tiles whose card this list holds
-  document
-    .querySelectorAll('.add-btn[data-name]:not([data-mb]):not([data-admiral])')
-    .forEach((btn) => {
-      if (btn.dataset.w || !_has(decodeURIComponent(btn.dataset.name))) return;
-      btn.dataset.w = '1';
-      btn.addEventListener('click', () => {
-        const c = list.find((x) => x.name === decodeURIComponent(btn.dataset.name));
-        if (!c) return;
-        if (d)
-          addCardToDeckValidated(
-            d,
-            playingDeckCopy(
-              c,
-              state.screen === 'search' && state.searchPinnedDeckId === d.id && state.searchProxy,
-            ),
-            refreshFn,
-          );
-        else openDeckPickPopup(c, 'main', refreshFn, null, true);
-      });
-    });
-  // 1.5: "-" takes one copy out of the pinned deck again
-  if (d)
-    document.querySelectorAll('.add-btn[data-rm]').forEach((btn) => {
-      if (btn.dataset.w) return;
-      btn.dataset.w = '1';
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const nm = decodeURIComponent(btn.dataset.rm);
-        let i = -1;
-        for (let k = (d.cards || []).length - 1; k >= 0; k--) {
-          if (d.cards[k].name === nm) {
-            i = k;
-            break;
-          }
-        }
-        if (i < 0) return;
-        const rm = d.cards.splice(i, 1)[0];
-        logDeckChange(d, { type: 'remove', name: rm.name, card: rm });
-        toast(`${rm.name} ${'removed from'} ${d.name}${''}.`);
-        scheduleSave(d);
-        const c = list.find((x) => x.name === nm) || rm;
-        if (refreshFn) refreshFn(c);
-      });
-    });
-  document.querySelectorAll('.add-btn[data-insp]').forEach((btn) => {
-    if (btn.dataset.w || !_has(decodeURIComponent(btn.dataset.name))) return;
-    btn.dataset.w = '1';
-    btn.addEventListener('click', () => {
-      const c = list.find((x) => x.name === decodeURIComponent(btn.dataset.name));
-      if (!c) return;
-      if (d) openCardReco(c, d);
-      else if (state.decksIndex.length) openDeckPickPopup(c, 'reco');
-      else openCardReco(c, null);
-    });
-  });
-  document.querySelectorAll('.add-btn[data-mb]').forEach((btn) => {
-    if (btn.dataset.w || !_has(decodeURIComponent(btn.dataset.name))) return;
-    btn.dataset.w = '1';
-    btn.addEventListener('click', () => {
-      const c = list.find((x) => x.name === decodeURIComponent(btn.dataset.name));
-      if (!c) return;
-      if (d) addToMaybeValidated(d, c, refreshFn);
-      else openDeckPickPopup(c, 'maybe', refreshFn);
-    });
-  });
-  document.querySelectorAll('.add-btn[data-admiral]').forEach((btn) => {
-    if (btn.dataset.w || !_has(decodeURIComponent(btn.dataset.name))) return;
-    btn.dataset.w = '1';
-    btn.addEventListener('click', () => {
-      const c = list.find((x) => x.name === decodeURIComponent(btn.dataset.name));
-      if (!c) return;
-      if (d) setCommanderValidated(d, c, refreshFn);
-      else openDeckPickPopup(c, 'admiral', refreshFn);
-    });
-  });
-  document.querySelectorAll('.sr-tile img, .sr-row img').forEach((img) => {
-    const _t = img.closest('[data-name]');
-    if (img.dataset.w || (_t && !_has(decodeURIComponent(_t.dataset.name)))) return;
-    img.dataset.w = '1'; // wireResultButtons runs repeatedly (per trio, per chunk) — one listener only
+function wireResultButtons(list, d, refreshFn, opts = {}) {
+  const byName = new Map(list.map((card) => [card.name, card]));
+  document.querySelectorAll('.sr-tile[data-name] > img[data-preview]:not([data-w])').forEach((img) => {
+    const card = byName.get(decodeURIComponent(img.parentElement.dataset.name));
+    if (!card) return;
+    img.dataset.w = '1';
     img.addEventListener('click', () => {
-      const tile = img.closest('[data-name]');
-      const c = tile && list.find((x) => x.name === decodeURIComponent(tile.dataset.name));
-      if (opts.onCardTap && c) {
-        opts.onCardTap(c);
-        return;
-      }
-      if (c) {
-        openCardInfo(c, { pool: list, refreshFn, deckId: d?.id });
-        return;
-      } // full details: price, Oracle text, rulings
-      showPreview(img.dataset.preview, img.dataset.wb === '1');
+      if (opts.onCardTap) opts.onCardTap(card);
+      else openCardInfo(card, { pool: list, refreshFn, deckId: d?.id });
     });
   });
 }

@@ -212,15 +212,14 @@ function renderSearchResultsBox() {
   pagedGrid(
     box,
     srPool,
-    (c) => (headings.get(c) || '') + searchRowHtml(c, d, { showCommanderBtn: true }),
+    (c) => (headings.get(c) || '') + searchRowHtml(c),
     // Live array, not the cumulative slice: a tile wires its tap handler
     // exactly once, so a slice frozen at chunk time gave early tiles a pool
     // that ended mid-list — swiping forward off the last card of a chunk
     // went nowhere. Every other grid already passes its live pool.
-    (chunk, shown) => {
+    () => {
       wireResultButtons(srPool, d, searchGridRefresh);
       wireSearchSelect(box, srPool);
-      loadTilePrices(chunk);
     },
     { initial: prevShown },
   );
@@ -248,85 +247,13 @@ function colorGroupOf(c) {
   return { W: 0, U: 1, B: 2, R: 3, G: 4 }[cols[0]] ?? 6;
 }
 
-/* Fill in the little price line on every visible result tile. Prices come
-   from the same cheapest-Cardmarket-printing lookup the decklist uses, so
-   anything already priced is instant from cache. */
-/* Tile prices are INSTANT: each tile shows a price already in hand — the
-   fresh cached cheapest when we know it, otherwise the returned printing's
-   own Cardmarket trend — with ZERO network requests. The true cheapest
-   across printings is computed only when a card's page opens
-   (loadCardPrice), which also refreshes the cache these tiles read next
-   time. A whole grid used to queue one prints-walk per tile through the
-   serial queue; that trickle is gone. */
-function loadTilePrices(cards) {
-  for (const c of cards) {
-    const els = document.querySelectorAll(
-      `.st-price[data-pricecard="${encodeURIComponent(c.name)}"]`,
-    );
-    if (!els.length) continue;
-    // The card object's own price is TODAY's Scryfall value — it outranks
-    // yesterday's cached cheapest. The cache answers only for objects that
-    // carry no prices of their own (collection items between syncs). And a
-    // remembered printing outranks everything: the tile WEARS that printing,
-    // so it must charge that printing's price.
-    const ppr = printPrefFor(c);
-    const own = ppr && typeof ppr.p === 'number' && !isNaN(ppr.p) ? ppr.p : printEur(c);
-    const hit = state.priceCache[c.name];
-    const v =
-      own != null && !isNaN(own) ? own : hit && Date.now() - hit.t < PRICE_TTL ? hit.v : null;
-    els.forEach((el) => {
-      if (v === null || v === undefined) {
-        el.innerHTML = '<span class="nopr" role="button">€✕</span>';
-      } else {
-        el.textContent = fmtEur(v);
-      }
-    });
-  }
-}
-
 /* Why the card sheet's Add button is off: the pinned deck's own rule, or,
    with no deck pinned, a ban in the format the page is about. */
 function ciBlockWhy(card, deck) {
   return deck ? deckBlockReason(card, deck) : isBanned(card) ? 'Banned' : '';
 }
 
-function searchRowHtml(c, d, opts) {
-  opts = opts || {};
-  const banned = d ? !!deckBlockReason(c, d) : isBanned(c);
-  let tag = 'ok',
-    tagTxt = '',
-    disabled = banned;
-  if (d) {
-    const colorOk = colorIdentityOkDeck(c, d);
-    const alreadyIn = atCopyLimit(d, c);
-    const noCommander = !d.admiral && !deckIsConstructed(d);
-    disabled = banned || !colorOk || alreadyIn || noCommander;
-    if (banned) {
-      tag = 'banned';
-      tagTxt = deckBlockReason(c, d) || 'Banned';
-    } else if (noCommander) {
-      tag = 'dupe';
-      tagTxt = 'Pick ' + fmtName(d) + ' first';
-    } else if (!colorOk) {
-      tag = 'banned';
-      tagTxt = 'Off-color';
-    }
-    // 1.30: no IN DECK pill -- the red minus already says the card is in
-  } else if (banned) {
-    tag = 'banned';
-    tagTxt = 'Banned';
-  }
-  const canBeCommander = opts.showCommanderBtn && leaderFitsFormat(c, ctxFmt()) && !banned;
-  // 1.5: in the deck (main deck, not in command) -> a "-" takes one out again;
-  // at the copy limit it replaces the "+", below it (the 60s) it sits beside
-  const inMain = d ? copiesIn(d.cards || [], c.name) : 0;
-  const showRm = inMain > 0 && !deckLeaders(d).some((L) => L.name === c.name);
-  const showAdd = !(showRm && atCopyLimit(d, c));
-  // 1.21: a card that can share command shows its pairings in a popup
-  const canPairPop = !!opts.showCommanderBtn && !!pairAbility(c);
-  if (canPairPop) {
-    (window._pairPopReg = window._pairPopReg || new Map()).set(c.name, c);
-  }
+function searchRowHtml(c) {
   return /* HTML */ `<div class="sr-tile" data-name="${encodeURIComponent(c.name)}">
     <img
       class="${wbClass(c)}"
@@ -335,18 +262,6 @@ function searchRowHtml(c, d, opts) {
       data-wb="${wbClass(c) ? 1 : ''}"
       alt="${escapeHtml(c.name)}"
       loading="lazy"
-    />${cardBadgesHtml(c)}${gcMarkHtml(c)}${canPairPop ? `<span class="pair-pop-wrap"><button type="button" class="pair-pop-btn" data-pairpop="${encodeURIComponent(c.name)}" title="${trS('Partner pairings')}" aria-label="${trS('Partner pairings')}">${PAIR_ICON}</button></span>` : ''}
-    <div class="st-body">
-      ${tag !== 'ok' ? `<div class="st-meta"><span class="tag ${tag}">${tagTxt}</span></div>` : ''}
-      <div class="st-meta-row">
-        <div class="st-price st-price-lg" data-pricecard="${encodeURIComponent(c.name)}">…</div>
-        <span style="display:flex;gap:6px;">
-          ${canBeCommander ? `<button class="add-btn add-btn-slim" data-admiral="1" data-name="${encodeURIComponent(c.name)}" title="Set as ${fmtName(d)}">${modeGlyph()}</button>` : ''}
-          ${showRm && !opts.noAdd ? `<button class="add-btn add-btn-slim add-btn-rm" data-rm="${encodeURIComponent(c.name)}" title="${trS('Remove from deck')}" aria-label="${trS('Remove from deck')}">\u2212</button>` : ''}
-          ${showAdd && !opts.noAdd ? `<button class="add-btn add-btn-slim" data-name="${encodeURIComponent(c.name)}" title="${d ? 'Add to Deck' : 'Add card'}" aria-label="${d ? 'Add to Deck' : 'Add card'}" ${disabled ? 'disabled' : ''}>+</button>` : ''}
-        </span>
-      </div>
-      ${opts.sub ? `<div class="st-decks">${escapeHtml(opts.sub)}</div>` : decksNoteHtml(opts.decks)}
-    </div>
+    />${cardBadgesHtml(c)}${gcMarkHtml(c)}
   </div>`;
 }

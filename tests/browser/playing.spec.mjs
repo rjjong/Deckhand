@@ -206,6 +206,14 @@ test('Commander maybeboard cards appear in Playing, keep proxy controls and reta
   ).toBe(true);
 });
 
+async function addPinnedSearchResult(page) {
+  const tile = page.locator('.search-page .sr-tile');
+  await expect(tile.locator('.st-body, .st-price, .add-btn, .pair-pop-btn')).toHaveCount(0);
+  await tile.locator('img').click({ delay: 560 });
+  await page.locator('#srSelFab').click();
+  await page.locator('#fabMenu .fab-action').filter({ hasText: 'Deck A' }).click();
+}
+
 test('pinned search reuses inventory, adds missing copies and sends explicit proxies to Wants', async ({
   page,
 }, info) => {
@@ -219,14 +227,13 @@ test('pinned search reuses inventory, adds missing copies and sends explicit pro
     state.searchRan = true;
     render();
   });
-  const add = page.locator('.search-page .add-btn[data-name]:not([data-mb]):not([data-admiral])');
   await expect(page.locator('#pinnedDeckProxy')).not.toBeChecked();
-  await add.click();
+  await addPinnedSearchResult(page);
   expect(await totalOwned(page)).toBe(1);
-  await add.click();
+  await addPinnedSearchResult(page);
   expect(await totalOwned(page)).toBe(2);
   await page.locator('#pinnedDeckProxy').check();
-  await add.click();
+  await addPinnedSearchResult(page);
   expect(await totalOwned(page)).toBe(2);
   expect(await page.evaluate(() => getDeck('a').cards.map((card) => !!card.proxy))).toEqual([
     false,
@@ -522,7 +529,7 @@ test('missing deck copies are proxies, collection removals update Card Details, 
     state.searchRan = true;
     render();
   });
-  await page.locator('.search-page .add-btn[data-name]:not([data-mb]):not([data-admiral])').click();
+  await addPinnedSearchResult(page);
   expect(await totalOwned(page)).toBe(1);
   expect(await page.evaluate(() => getDeck('a').cards.map((card) => card.proxy))).toEqual([
     true,

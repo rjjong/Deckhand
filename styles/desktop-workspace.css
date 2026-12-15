@@ -868,3 +868,92 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
     max-width: 100%;
   }
 }
+
+/* Commander recommendations share the workspace rail on desktop. */
+#recoOverlay :is(.reco-back, .reco-heading, .reco-select span) {
+  display: none;
+}
+#recoOverlay .reco-select,
+#recoOverlay .reco-intro {
+  margin: 8px 0;
+  text-align: center;
+}
+#recoOverlay .reco-admiral > img {
+  width: min(45%, 190px);
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk #recoOverlay {
+    --nav-h: 0px;
+    --page-gutter: clamp(16px, 1.65vw, 32px);
+    left: var(--rail);
+    width: auto;
+  }
+  html.desk #recoOverlay :is(.ov-nav, .header-menu) {
+    display: none !important;
+  }
+  html.desk #recoOverlay .reco-back {
+    display: inline-flex;
+    grid-area: 1 / 1;
+  }
+  html.desk #recoOverlay main {
+    display: grid !important;
+    grid-template-columns: clamp(190px, 20vw, 270px) minmax(0, 1fr);
+    gap: var(--page-gutter);
+    align-items: start;
+    max-width: 1740px;
+    padding-inline: var(--page-gutter);
+    padding-bottom: 90px;
+  }
+  html.desk #recoOverlay .reco-admiral {
+    position: sticky;
+    top: 8px;
+    margin: 0;
+    z-index: 8;
+  }
+  @media (max-height: 580px) {
+    html.desk #recoOverlay .reco-admiral {
+      position: relative;
+      top: auto;
+    }
+  }
+  html.desk #recoOverlay .reco-admiral > img {
+    width: min(100%, 41vh);
+    aspect-ratio: 63 / 88;
+    object-fit: contain;
+  }
+  html.desk #recoOverlay .reco-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+    color: var(--main-text);
+    margin: 8px 0 14px;
+  }
+  html.desk #recoOverlay .reco-select span {
+    display: inline;
+  }
+  html.desk #recoOverlay .reco-intro {
+    text-align: left;
+  }
+  html.desk body:has(> .card-details-panel, > .card-printing-panel) #recoOverlay {
+    right: var(--card-panel-width);
+  }
+  html.desk #recoOverlay .sr-grid {
+    --tile-width: calc(166px * var(--card-scale));
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
+    gap: 14px;
+  }
+  html.desk #recoOverlay .sr-grid > * {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+  }
+  html.desk #recoOverlay .edh-jump-row {
+    bottom: 20px !important;
+  }
+  html.desk #recoOverlay:has(.reco-fab:not([hidden])) .edh-jump-row {
+    bottom: 88px !important;
+  }
+}

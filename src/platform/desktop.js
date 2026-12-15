@@ -551,7 +551,7 @@ document.addEventListener(
     if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = ctxCardTarget(e.target);
     if (!tg) return;
-    if (e.target.closest('button:not(.vg-hit), .sel-check, .pair-pop-wrap, .dfc-flip, a')) return;
+    if (e.target.closest('button:not(.vg-hit), .sel-check, .dfc-flip, a')) return;
     const scope = tg.closest('.overlay') || document.querySelector('.app > main') || document;
     if (
       scope.querySelector('.sr-tile.selected, .sc-tile.selected, .vg-card.dl-msel, .col-tile.csel')

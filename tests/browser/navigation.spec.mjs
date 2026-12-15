@@ -1355,7 +1355,9 @@ test('Collection Add card opens Search and adds to the collection or selected bi
     await page.locator('#searchName').fill(card.name);
     await page.locator('#searchName').press('Enter');
     const tile=page.locator(`#searchResultsBox .sr-tile[data-name="${encodeURIComponent(card.name)}"]`);
-    await tile.getByRole('button',{name:'Add card',exact:true}).click();
+    await expect(tile.locator('.st-body, .st-price, .add-btn, .pair-pop-btn')).toHaveCount(0);
+    await tile.locator('img').dispatchEvent('click');
+    await page.locator('#cardSheetOverlay #ciAdd').click();
     const picker=page.locator('#deckPickScrim');
     const collection=picker.locator('[data-tocollection]');
     await expect(collection).toBeVisible();
@@ -1372,6 +1374,8 @@ test('Collection Add card opens Search and adds to the collection or selected bi
     await page.locator('#acQty').fill('2');
     await page.locator('#acAdd').click();
     await expect(page.locator('#addCollOverlay')).toHaveCount(0);
+    if(await page.locator('#cardSheetOverlay').count()) await page.goBack();
+    await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('admiral_app:collection')).items);
     expect(saved).toEqual([expect.objectContaining({name:card.name,qty:2,binder,set:'tst',cn:'7',cond:'NM'})]);
     expect(await page.evaluate(()=>state.decksIndex.every(d=>!d.cards.length))).toBe(true);
@@ -2151,7 +2155,7 @@ test('Inspiration has no format selector and searches for Commanders', async ({p
   expect(query).toContain('is:commander');
   expect(query).toContain('legal:commander');
   expect(query).not.toContain('legal:standard');
-  await expect(page.locator('#bsNameResults')).toContainText(queryName);
+  await expect(page.locator('#bsNameResults .sr-tile img')).toHaveAttribute('alt',queryName);
   await page.locator('#bsChev').click();
   const dialog=page.getByRole('dialog',{name:'Inspiration filters'});
   await expect(dialog).toBeVisible();
@@ -2537,7 +2541,17 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(reco.locator('#recoBody .section-label')).toHaveText(['High Synergy Cards','Creatures']);
   expect(await recoMain.evaluate(el=>el.scrollTop)).toBe(0);
   const hero=await reco.locator('.reco-admiral').boundingBox(), body=await reco.locator('#recoBody').boundingBox();
-  expect(hero.y+hero.height).toBeLessThanOrEqual(body.y);
+  await expect(reco.locator('.st-body, .st-price, .add-btn')).toHaveCount(0);
+  if(info.project.name==='desktop'){
+    expect(hero.x+hero.width).toBeLessThanOrEqual(body.x);
+    await expect(reco.locator('.ov-nav')).toBeHidden();
+    await expect(reco.locator('.reco-back')).toBeVisible();
+    const rail=await page.locator('.app > .app-navigation').boundingBox();
+    expect((await reco.boundingBox()).x).toBeGreaterThanOrEqual(rail.x+rail.width-1);
+  } else {
+    expect(hero.y+hero.height).toBeLessThanOrEqual(body.y);
+    await expect(reco.locator('.ov-nav')).toBeVisible();
+  }
   const sections=await reco.locator('#recoBody .edh-sec').all();
   let last=body.y;
   for(const section of sections){
@@ -2581,7 +2595,16 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await page.goBack();
   await expect(sheet).toHaveCount(0);
   await expect(reco).toBeVisible();
-  await page.goBack();
+  if(info.project.name==='desktop'){
+    const first=reco.locator('.sr-tile').first();
+    const before=(await first.boundingBox()).width;
+    await reco.locator('.card-size-slider input').press('End');
+    await expect.poll(async()=>(await first.boundingBox()).width).toBeGreaterThan(before);
+    await page.locator('.app [data-jump]').click();
+    await expect(page.locator('.desktop-jump')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await reco.locator('.reco-back').click();
+  } else await page.goBack();
   await expect(reco).toHaveCount(0);
   await expect(page.locator('.inspiration-page')).toBeVisible();
   expect(errors).toEqual([]);
@@ -3307,7 +3330,7 @@ test('Inspiration uses one result group and filters rising cards by identity',as
     _inspFeed.data['commander|week']={cards:[blue]};
   });
   const cards=await page.evaluate(()=>window.rising);
-  await page.route('https://json.edhrec.com/pages/top/mono-blue/upgraded/week.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:[{name:'Blue pick',trend_zscore:-2}]}}));
+  await page.route('https://json.edhrec.com/pages/top/blue/upgraded/week.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:[{name:'Blue pick',trend_zscore:-2}]}}));
   await page.route('https://json.edhrec.com/pages/top/*.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:cards.map(c=>({name:c.name,trend_zscore:1}))}}));
   await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data:cards}}));
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
@@ -3336,6 +3359,30 @@ test('Inspiration uses one result group and filters rising cards by identity',as
   await expect(page.locator('#browseResults .sr-tile img').first()).toHaveAttribute('alt','Red pick');
   await expect(page.locator('#browseResults .edh-more')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('Trending resolves each monocolor using its top cards page', async ({page})=>{
+  const colors = {w:'white',u:'blue',b:'black',r:'red',g:'green'};
+  const cards = Object.entries(colors).map(([key,name])=>({
+    name, color_identity:[key.toUpperCase()], legalities:{commander:'legal'}, image_uris:{normal:'/icon-192.png'}
+  }));
+  await page.route('https://json.edhrec.com/pages/top/*/upgraded/week.json',route=>{
+    const name=new URL(route.request().url()).pathname.split('/')[3];
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:[{name}]}});
+  });
+  await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data:cards}}));
+  await page.evaluate(()=>{
+    _inspTab='trending';
+    state.browseSel={count:'1',combo:'w'};
+    switchPage('browse');
+  });
+  for (const [combo,name] of Object.entries(colors)){
+    await page.evaluate(combo=>{
+      state.browseSel.combo=combo;
+      loadInspFeed();
+    },combo);
+    await expect(page.locator('#inspFeed .if-tile')).toHaveAttribute('title',name);
+  }
 });
 
 test('Dimir trending requests the scoped month list and merges its sections',async({page},info)=>{

@@ -219,16 +219,15 @@ function renderRecoOverlay() {
   const el = document.getElementById('recoOverlay');
   const R = state.reco;
   if (!el || !R) return;
-  const n = R.selected.size;
-  const theme = state.browseSel.theme
-    ? BROWSE_THEMES.find((t) => t.key === state.browseSel.theme)
-    : null;
+  const colors = new Set([...(R.admiral.color_identity || []), ...(R.partner?.color_identity || [])]);
+  const back = `<button type="button" class="header-filter reco-back" data-ovnav="back" aria-label="Back to Inspiration">${ICONS.back}</button>`;
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(recoCapTitle(R), cardSizeSliderHtml())}
+    ${overlayCapHtml(recoCapTitle(R), back + cardSizeSliderHtml())}
     <main>
       <div class="reco-admiral">
-        <div class="ra-hint" style="position:static;border-top:none;margin:0 0 6px;padding:0;">
-          Hold cards to select
+        <div class="reco-heading">
+          ${R.partner ? 'Commanders' : 'Commander'}
+          <span>${pipsHtml([...colors], 'sm')}</span>
         </div>
         ${
           R.partner
@@ -239,6 +238,7 @@ function renderRecoOverlay() {
             : `<img class="${wbClass(R.admiral)}" src="${cardImageLarge(R.admiral)}" id="recoAdmImg" alt="${escapeHtml(R.admiral.name)}">`
         }
         <div id="recoChipsSlot"></div>
+        <p class="hint reco-select">Hold cards to select<span> or Shift-click to select a range</span></p>
       </div>
       <div id="recoBody">
         ${R.loading ? `<div class="status"><div class="spinner"></div>${R._seedTheme ? trS('Charting themed recommendations…') : 'Charting recommendations…'}</div>` : ''}
@@ -1359,7 +1359,7 @@ function renderRecoBody() {
     : '';
   const hint =
     R.edhrecSourced && !activeTheme
-      ? `<p class="hint" style="text-align:center;margin:0 0 8px;">Most played with this ${fmtName()}, sorted on popularity.</p>`
+      ? `<p class="hint reco-intro">Most played with this ${fmtName()}</p>`
       : '';
   // The silent fallback was a mystery: EDHREC failing quietly meant no
   // dropdowns and no clue why. Say it plainly, and offer the road back.
@@ -1378,11 +1378,6 @@ function renderRecoBody() {
     return `<div class="sr-tile selectable ${sel ? 'selected' : ''}" data-name="${encodeURIComponent(c.name)}">
       <span class="sel-check">✓</span>
       <img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy">${cardBadgesHtml(c)}
-      <div class="st-body">
-        <div class="st-meta-row">
-          <div class="st-price st-price-lg" data-pricecard="${encodeURIComponent(c.name)}">…</div>
-        </div>
-      </div>
     </div>`;
   };
   // EDHREC's own sections, browse-style: sticky section labels, a ☰ jump
@@ -1415,7 +1410,6 @@ function renderRecoBody() {
           .join(''),
     );
     wireRecoChunk();
-    loadTilePrices(groups.flatMap((g) => g.cards.slice(0, shownOf(g)))); // every shown tile, More included
     const jb = box.querySelector('#recoJump');
     if (jb)
       jb.addEventListener('click', (e) => {
@@ -1453,16 +1447,12 @@ function renderRecoBody() {
             }
           }
           wireRecoChunk();
-          loadTilePrices(g.cards.slice(already, next));
         }
         if (next >= g.cards.length) btn.remove();
       }),
     );
   } else {
-    pagedGrid(box, pool, recoTile, (chunk) => {
-      wireRecoChunk();
-      loadTilePrices(chunk);
-    });
+    pagedGrid(box, pool, recoTile, wireRecoChunk);
   }
   // The Theme / Kindred menus live in the hero's slot, directly below the
   // commander card (1.1: painted and wired by paintRecoMenus).

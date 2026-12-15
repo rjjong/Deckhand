@@ -128,50 +128,6 @@
   color: var(--ink-text);
 }
 
-/* ===== 1.30 Result tiles: plus green, minus red =====
-   Solid plates with a light rim, so they read on every scheme; on a red
-   scheme the minus turns a brighter coral, on a green one the plus a
-   brighter green (with dark ink), so neither melts into its tile. */
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn[data-name]:not([data-admiral]),
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn-rm {
-  background: var(--pm-bg) !important;
-  color: var(--pm-ink) !important;
-  border: 2px solid color-mix(in srgb, #ffffff 65%, var(--pm-bg)) !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  font-weight: 800;
-}
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn[data-name]:not([data-admiral]) {
-  --pm-bg: #2e9b57;
-  --pm-ink: #ffffff;
-}
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn-rm {
-  --pm-bg: #c93c34;
-  --pm-ink: #ffffff;
-}
-
-html[data-main='G'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn[data-name]:not([data-admiral]) {
-  --pm-bg: #6ee597;
-  --pm-ink: #0b2a15;
-}
-
-html[data-main='R'] :is(.sr-tile, .pair-cell) .st-meta-row .add-btn-rm {
-  --pm-bg: #ff8a7a;
-  --pm-ink: #3a0906;
-}
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn[data-name]:not([data-admiral]):disabled {
-  filter: grayscale(1);
-  opacity: 0.38;
-  box-shadow: none;
-}
-
-:is(.sr-tile, .pair-cell) .st-meta-row .add-btn svg {
-  color: inherit !important;
-}
-
 /* 1.31 Color distribution: the percentages on a solid dark chip with a light
    rim -- readable over any symbol or bar colour, only a touch bigger. */
 

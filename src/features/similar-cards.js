@@ -594,14 +594,13 @@ async function openSimilarCards(card, colorScope) {
     // 1.36: the house tile with its green + (and the red − once it is in)
     box.innerHTML =
       (note ? `<p class="hint" style="text-align:center;margin:0 0 8px;">${note}</p>` : '') +
-      `<div class="sr-grid">${ranked.map((c) => searchRowHtml(c, scopeDeck || null)).join('')}</div>`;
+      `<div class="sr-grid">${ranked.map(searchRowHtml).join('')}</div>`;
     // 1.8: the house multi-select; a plain tap opens the card
     wireOverlayPick(box.closest('.overlay'), box, ranked, (nm) => {
       const i = ranked.findIndex((x) => x.name === nm);
       if (i >= 0) openCardInfo(ranked[i], { pool: ranked, poolIdx: i });
     });
     wireResultButtons(ranked, scopeDeck || null, () => simPaint(ranked, note));
-    loadTilePrices(ranked);
   };
   const simFocus = async (tag) => {
     if (!simCtx) return;

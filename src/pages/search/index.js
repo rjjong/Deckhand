@@ -1545,14 +1545,13 @@ function refreshSearchTile(name) {
   } catch (e) {}
   if (!tile) return false;
   const tmp = document.createElement('div');
-  tmp.innerHTML = searchRowHtml(c, d, { showCommanderBtn: true });
+  tmp.innerHTML = searchRowHtml(c);
   const fresh = tmp.firstElementChild;
   if (!fresh) return false;
   tile.replaceWith(fresh);
   const srPool = state.searchResults; // every result stays wirable (a tile may just have changed state)
   wireResultButtons(srPool, d, searchGridRefresh); // fresh node is unwired; everyone else skips
   wireSearchSelect(box, srPool);
-  loadTilePrices([c]); // cached — fills in instantly
   return true;
 }
 

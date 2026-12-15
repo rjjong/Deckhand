@@ -106,7 +106,6 @@ function openTradeAdd(side) {
               shelf +
               `<div class="sr-tile ta-tile" data-i="${i}" role="button">
         <img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy">${dfcFlipHtml(c)}
-        <div class="st-body"><div class="st-meta-row"><div class="st-price st-price-lg" data-pricecard="${encodeURIComponent(c.name)}">…</div></div></div>
       </div>`
             );
           })
@@ -117,7 +116,6 @@ function openTradeAdd(side) {
         .forEach((btn) =>
           btn.addEventListener('click', () => openTradePrints(side, list[+btn.dataset.i])),
         );
-      loadTilePrices(list);
     } catch (e) {
       box.innerHTML = '<p class="hint">Couldn\'t reach Scryfall.</p>';
     }

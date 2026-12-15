@@ -95,13 +95,12 @@ function renderBrowseGrid(box, key, cards, commanders = false) {
   pagedGrid(
     box,
     cards,
-    (c) => searchRowHtml(c, null, { showCommanderBtn: commanders }),
+    searchRowHtml,
     (chunk, shown) => {
       wireResultButtons(shown, null, () => renderBrowseResults(key, true), {
         onCardTap: (c) =>
           commanders ? openCommanderReco(c) : openCardReco(c, null, state.browseSel.combo),
       });
-      loadTilePrices(chunk);
     },
     { initial },
   );
@@ -250,8 +249,6 @@ function orderPair(a, b) {
    page doesn't carry (it stops where play falls off) goes below, singles in
    their existing order with unlisted pairs interleaved by average card rank
    against the singles' suffix-minimum — so curated seeds keep their place. */
-/* Deck-count lookups against an EDHREC counts map — shared by the ordering
-   and the "x decks" captions on the tiles themselves. */
 function singlePlayDecks(c, edecks) {
   if (!edecks) return undefined;
   let v = edecks[c.name];
@@ -264,11 +261,6 @@ function pairPlayDecks(pr, edecks) {
   const k1 = pr[0].name + ' // ' + pr[1].name,
     k2 = pr[1].name + ' // ' + pr[0].name;
   return edecks[k1] !== undefined ? edecks[k1] : edecks[k2];
-}
-
-function decksNoteHtml(n) {
-  if (typeof n !== 'number') return '';
-  return /* HTML */ `<div class="st-decks">${n.toLocaleString()} deck${n === 1 ? '' : 's'}</div>`;
 }
 
 function orderBrowseMerged(pool, pairs, edecks) {
@@ -305,173 +297,37 @@ function orderBrowseMerged(pool, pairs, edecks) {
   return known.map((x) => x.it).concat(rest);
 }
 
-/* 1.21: two linked rings -- "shares command with" */
-var PAIR_ICON =
-  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>';
-
-/* The pairings of one card, in a popup: every card it can share command
-   with (Partner, Partner with, Friends forever, Background, Doctor), legal in
-   the page's format, most played first -- the same pair tiles as Inspiration,
-   with the same actions (tap = the pair's recommendations, the leader button
-   = command of a deck, + = both into a deck). Bottom-up: the card itself at
-   the foot, the pairs above it, the most played lowest. */
-async function openPairPopup(card) {
-  const A = pairAbility(card);
-  if (!A) return;
-
-  pushOverlay('pairPop', () => {
-    document.getElementById('pairPopOverlay')?.remove();
-  });
-  let el = document.getElementById('pairPopOverlay');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'overlay';
-    el.id = 'pairPopOverlay';
-  }
-  document.body.appendChild(el);
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(card.name, cardSizeSliderHtml())}
-    <main>
-      <div class="reco-admiral">
-        <img
-          class="${wbClass(card)}"
-          src="${cardImageLarge(card)}"
-          alt="${escapeHtml(card.name)}"
-        />
-      </div>
-      <p class="hint" style="text-align:center;margin:0 0 8px;">
-        ${'Partner pairings'} — ${escapeHtml(A.label)}${A.with ? ' ' + escapeHtml(A.with) : ''}
-      </p>
-      <div id="pairPopBody">
-        <div class="status"><div class="spinner"></div></div>
-      </div>
-    </main>
-    ${overlayNavHtml()}
-  </div>`;
-  wireOverlayNav(el);
-  const fmt =
-    state.screen === 'browse'
-      ? 'commander'
-      : state.searchFormat && state.searchFormat !== 'any'
-        ? state.searchFormat
-        : 'commander';
-  const clause = pairSearchClause(card);
-  let list = [];
-  try {
-    const r = await searchAndVerifyLegal(clause, 'edhrec', 300, {
-      format: fmt === 'paupercommander' ? 'any' : fmt,
-    });
-    list = (r && r.results) || [];
-  } catch (e) {}
-  const box = document.getElementById('pairPopBody');
-  if (!box || !document.getElementById('pairPopOverlay')) return;
-  list = list.filter(
-    (c) =>
-      canPair(card, c) && !isBanned(c) && (fmt !== 'commander' || commanderVerdict(c) !== 'banned'),
-  );
-  if (!list.length) {
-    box.innerHTML = /* HTML */ `<div class="empty-note">${'No pairings found.'}</div>`;
-    return;
-  }
-  // the commander in front: a Background or a Doctor's companion sits behind its lead
-  const lead = (c) => (A.kind === 'background' || A.kind === 'companion' ? [c, card] : [card, c]);
-  const merged = list.map((c) => ({ _pair: lead(c) }));
-  // the count under the grid, next to the card: in view where the page opens
-  box.innerHTML = /* HTML */ `<div class="sr-grid">
-      ${merged.map((it, i) => pairTileHtml(it._pair, i, null)).join('')}
-    </div>
-    <p class="hint" style="text-align:center;margin:8px 0 4px;">
-      ${list.length} ${list.length === 1 ? 'pairing' : 'pairings'} · ${'most played at the bottom'}
-    </p>`;
-  const pinned =
-    state.screen === 'search' && state.searchPinnedDeckId
-      ? getDeck(state.searchPinnedDeckId)
-      : null;
-  wireMergedPairTiles(merged, pinned, null);
-  loadTilePrices(list.concat([card]));
-}
-
-document.addEventListener(
-  'click',
-  (e) => {
-    const b = e.target && e.target.closest && e.target.closest('[data-pairpop]');
-    if (!b) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const c = (window._pairPopReg || new Map()).get(decodeURIComponent(b.dataset.pairpop));
-    if (c) openPairPopup(c);
-  },
-  true,
-);
-
-/* A pairing rendered as a tile inside the main results grid — EDHREC-style
-   overlap (lead card in front, partner peeking out behind) and the same two
-   actions a single-commander tile offers. idx addresses the merged array. */
-function pairTileHtml(pr, idx, decks) {
+function pairTileHtml(pr, idx) {
   return /* HTML */ `<div class="pair-cell">
     <div class="pair-imgs">
       <img
         loading="lazy"
         class="${wbClass(pr[0])}"
         src="${cardImageMed(pr[0])}"
-        data-mpcard="${idx}:0"
+        data-mpcard="${idx}"
         alt="${escapeHtml(pr[0].name)}"
       />
       <img
         loading="lazy"
         class="${wbClass(pr[1])}"
         src="${cardImageMed(pr[1])}"
-        data-mpcard="${idx}:1"
+        data-mpcard="${idx}"
         alt="${escapeHtml(pr[1].name)}"
       />
     </div>
-    <div class="st-meta-row">
-      <span class="pair-prices"
-        ><span class="st-price" data-pricecard="${encodeURIComponent(pr[0].name)}">…</span
-        ><span class="pp-plus">+</span
-        ><span class="st-price" data-pricecard="${encodeURIComponent(pr[1].name)}">…</span></span
-      >
-      <span class="pair-btns">
-        <button class="add-btn" data-mpairadm="${idx}" title="Set as ${fmtName()}s">
-          ${modeGlyph()}
-        </button>
-        <button class="add-btn" data-mpairadd="${idx}" title="Add both to Deck">+</button>
-      </span>
-    </div>
-    ${decksNoteHtml(decks)}
   </div>`;
 }
 
-function wireMergedPairTiles(merged, pinned, refreshFn) {
+function wireMergedPairTiles(merged) {
   // Tapping either card behaves exactly like tapping a single commander in
   // this view: it opens that leader's recommendations page.
   document.querySelectorAll('img[data-mpcard]').forEach((img) => {
     if (img.dataset.w) return;
     img.dataset.w = '1';
     img.addEventListener('click', () => {
-      const [i, j] = img.dataset.mpcard.split(':').map(Number);
+      const i = Number(img.dataset.mpcard);
       const pr = merged[i] && merged[i]._pair;
       if (pr) openCommanderReco(pr[0], pr[1]);
-    });
-  });
-  document.querySelectorAll('.add-btn[data-mpairadm]').forEach((btn) => {
-    if (btn.dataset.w) return;
-    btn.dataset.w = '1';
-    btn.addEventListener('click', () => {
-      const it = merged[+btn.dataset.mpairadm];
-      if (!it || !it._pair) return;
-      if (pinned) setPairValidated(pinned, it._pair, refreshFn);
-      else openDeckPickPopup(it._pair[0], 'admiral', refreshFn, it._pair[1]);
-    });
-  });
-  document.querySelectorAll('.add-btn[data-mpairadd]').forEach((btn) => {
-    if (btn.dataset.w) return;
-    btn.dataset.w = '1';
-    btn.addEventListener('click', () => {
-      const it = merged[+btn.dataset.mpairadd];
-      if (!it || !it._pair) return;
-      if (pinned) addPairToDeckValidated(pinned, it._pair, refreshFn);
-      else openDeckPickPopup(it._pair[0], 'main', refreshFn, it._pair[1]);
     });
   });
 }

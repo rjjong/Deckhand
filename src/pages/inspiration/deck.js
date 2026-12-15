@@ -364,10 +364,9 @@ function renderInspEdh(d, entry, keepScroll, partial, okSet) {
     pagedGrid(
       box,
       cards,
-      (c) => (headings.get(c) || '') + searchRowHtml(c, d, { noAdd: true }),
-      (chunk) => {
+      (c) => (headings.get(c) || '') + searchRowHtml(c),
+      () => {
         wireRecommendationSelection(box, cards, d, refresh);
-        loadTilePrices(chunk);
       },
       { initial },
     );
