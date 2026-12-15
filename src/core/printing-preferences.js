@@ -128,7 +128,7 @@ function setPrintPref(chosen) {
         if (img.dataset && img.dataset.preview) img.dataset.preview = rec.i.n || rec.i.s;
         const tile = img.parentElement;
         if (tile?.matches('.sr-tile:not(.col-tile), .sc-tile, .vg-card'))
-          updateTileFoil(tile, rec.f);
+          updateTileFoil(tile, rec);
         // The tile's PRICE follows the pick too — art swapping while the old
         // number stayed put was the loudest “nothing changed” signal around.
         const pt = img.closest('.sr-tile');

@@ -130,7 +130,7 @@ function closeLifePopup() {
 
 function renderLifeOverlay() {
   let el = document.getElementById('lifeOverlay');
-  if (!state.lifeOpen) {
+  if (!state.lifeOpen || !state.life.setupDone) {
     if (el) el.remove();
     return;
   }

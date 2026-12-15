@@ -197,11 +197,10 @@ async function bulkSyncCheck(force) {
       oracle: !local || !(local.cardChunks > 0) || lp.oracle !== bulkPartStamp(remote, 'oracle'),
       rulings: !local || !(local.rulChunks > 0) || lp.rulings !== bulkPartStamp(remote, 'rulings'),
       tags:
-        hasLocalDataFile('tags-slim.jsonl.gz') &&
-        remote.tags != null &&
+        remote.tags?.cards > 0 &&
         (!local ||
           lp.tags !== bulkPartStamp(remote, 'tags') ||
-          (!(local.tagChunks > 0) && newBuild)),
+          !(local.tagChunks > 0)),
       combos:
         hasLocalDataFile('combos-slim.jsonl.gz') &&
         remote.combos != null &&
@@ -272,17 +271,19 @@ async function bulkSyncCheck(force) {
     if (need.tags)
       try {
         const tagRecs = [];
-        await _bulkStreamJsonl('tags-slim.jsonl.gz', (r) => tagRecs.push(r));
+        await _bulkStreamJsonl('tags-slim.jsonl.gz?v=' + encodeURIComponent(remote.tags.built), (r) => tagRecs.push(r));
+        if (tagRecs.length !== remote.tags.cards) throw new Error('Incomplete tag catalog');
         let n = 0;
         for (let x = 0; x < tagRecs.length; x += BULK_CHUNK) {
-          await bulkKvSet('tag:' + n++, tagRecs.slice(x, x + BULK_CHUNK));
+          if (!(await bulkKvSet('tag:' + n++, tagRecs.slice(x, x + BULK_CHUNK))))
+            throw new Error('Unable to store tag catalog');
           await _bulkYield();
         }
         for (let k = n; k < ti; k++) await bulkKvSet('tag:' + k, null);
         ti = n;
         tagCount = tagRecs.length;
       } catch (e) {
-        /* keep whatever we already had */
+        need.tags = false; // retry the new stamp on the next sync
       }
     // ---- combos: optional too. Only 2–4 card combos pass the door. ----
     if (need.combos)
@@ -325,7 +326,7 @@ async function bulkSyncCheck(force) {
       parts: {
         oracle: bulkPartStamp(remote, 'oracle'),
         rulings: bulkPartStamp(remote, 'rulings'),
-        tags: bulkPartStamp(remote, 'tags'),
+        tags: need.tags ? bulkPartStamp(remote, 'tags') : lp.tags,
         combos: bulkPartStamp(remote, 'combos'),
       },
     });
@@ -421,6 +422,11 @@ function bulkIndexReady() {
         await _bulkYield();
       }
     }
+    if (tagByOid) {
+      const known = new Set(BUDGET_OTAGS);
+      for (const labels of tagByOid.values()) for (const label of labels) known.add(label);
+      BUDGET_OTAGS.splice(0, BUDGET_OTAGS.length, ...known);
+    }
     _bulkIdx = {
       built: meta.built,
       sample: !!meta.sample,
@@ -430,6 +436,13 @@ function bulkIndexReady() {
       tagByOid,
       hasLx,
     };
+    if (tagByOid) {
+      window.dispatchEvent(new Event('oracle-tags-ready'));
+      if (state.screen === 'decklist' && state.builderTab === 'list' && deckGrouping() === 'tags') {
+        const deck = getDeck(state.activeDeckId);
+        if (deck) refreshDecklistBox(deck);
+      }
+    }
     return _bulkIdx;
   })();
   return _bulkLoadP;
@@ -543,24 +556,24 @@ async function bulkRulingsFor(card) {
    to be fetched. Null when the tags file (or index) isn't there. */
 function localTagSetSync(cardish) {
   if (!cardish) return null;
-  if (cardish._ltg !== undefined) return cardish._ltg;
+
   const ix = _bulkIdx;
   if (!ix || !ix.tagByOid) {
-    return (cardish._ltg = null);
+    return null;
   }
   let oid = cardish.oracle_id || cardish.o || null;
   if (!oid && (cardish.name || cardish.n)) {
     const c = ix.byName.get(String(cardish.name || cardish.n).toLowerCase());
     if (c) oid = c.o || null;
   }
-  if (!oid) return (cardish._ltg = null);
+  if (!oid) return null;
   const g = ix.tagByOid.get(oid);
-  return (cardish._ltg = g && g.length ? new Set(g) : new Set());
+  return new Set(g || []);
 }
 
 /* Tri-state like rulings: an array is an authoritative local answer (the
    card's app-relevant tags, possibly none); undefined means the tags file
-   isn't synced or the card is newer than it — probe the live API then. */
+   isn't synced or the card is newer than it. */
 function _localTagsDecide(ix, card) {
   if (!ix || !ix.tagByOid || !card) return undefined;
   let oid = card.oracle_id || null;

@@ -121,7 +121,9 @@ function renderModal() {
   newDeckViewportCleanup = null;
   let el = state.modal ? reusableDialog('modalRoot') : document.getElementById('modalRoot');
   if (!state.modal) {
-    fadeDialog(el, undefined, el?.firstElementChild);
+    // The full-screen table replaces setup in the same frame.
+    if (el?.firstElementChild?.id === 'lifeSetupScreen' && state.life.setupDone) el.remove();
+    else fadeDialog(el, undefined, el?.firstElementChild);
     return;
   }
   if (!el) {

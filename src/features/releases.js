@@ -5,7 +5,8 @@ const APP_VERSION = DECKHAND_VERSION;
 
 const CHANGELOG_NOTES = {
   en: [
-    'Mobile deck tabs and search now share the translucent header. Tap the Commander bracket in the deck summary to override the estimate. Collection cards no longer show an Illegal badge.',
+    'Deck Inspiration has header filters, desktop sorting, grouping and card sizing.',
+    'Hold a recommended card to select several and add them to the deck, maybeboard or enabled sideboard.',
   ],
 };
 
@@ -16,6 +17,245 @@ const CHANGELOG_NOTES = {
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.4.1',
+    d: '2026-12-14',
+    en: [
+      'Desktop side panel titles and descriptions now sit directly on the glass background, including Life Tracker setup.',
+    ],
+  },
+  {
+    v: '2.4.0',
+    d: '2026-12-14',
+    en: [
+      'Inspiration filters are in the top-right corner. Dropdowns open over the page and keep the sections in place.',
+      'The deck name editor now uses the desktop glass effect.',
+    ],
+  },
+  {
+    v: '2.3.77',
+    d: '2026-12-14',
+    en: [
+      'Inspiration has text-only filters, mana symbols and one scrolling list. Filter Trending Cards by color and explore deck recommendations without cards you already run.',
+      'Deck Actions → Print proxies downloads an A4 PDF of your proxy cards.',
+      'Land Calculator adjusts for discounted spells and cost-ignoring commanders, and warns about color imbalances of four or more basics.',
+      'Trade history opens in a desktop dialog. Land Calculator fills the screen on mobile.',
+    ],
+  },
+  {
+    v: '2.3.76',
+    d: '2026-12-14',
+    en: [
+      'Inspiration now loads more Top Commanders and Trending Cards as you scroll. Switch lists with the mobile tabs or desktop header buttons.',
+      'Find Suggest basic lands under Deck Actions → Deck building.',
+    ],
+  },
+  {
+    v: '2.3.75',
+    d: '2026-12-14',
+    en: [
+      'Oracle text and mana costs now show card symbols, including tap, hybrid mana, and Phyrexian mana.',
+    ],
+  },
+  {
+    v: '2.3.74',
+    d: '2026-12-14',
+    en: [
+      'Desktop side panel headers now share the transparent background of the panel.',
+    ],
+  },
+  {
+    v: '2.3.73',
+    d: '2026-12-14',
+    en: [
+      'On desktop, Land Calculator opens in the left panel so you can keep your current page in view.',
+    ],
+  },
+  {
+    v: '2.3.72',
+    d: '2026-12-14',
+    en: [
+      'Fixed a thin gap between the desktop header and side panels.',
+    ],
+  },
+  {
+    v: '2.3.71',
+    d: '2026-12-14',
+    en: [
+      'Deck Actions shows three vertical dots on every screen. A yellow land warning or red deck issue replaces the dots when needed.',
+    ],
+  },
+  {
+    v: '2.3.70',
+    d: '2026-12-14',
+    en: [
+      'Open tools on the left and card details or filters on the right at the same time. Translucent desktop panels keep the page at full width and the + button within reach.',
+    ],
+  },
+  {
+    v: '2.3.69',
+    d: '2026-12-14',
+    en: [
+      'Hold a Life Tracker name to rename a player or reuse a saved name. Manage custom tags from the tag editor.',
+      'Look for the warning beside Suggest basic lands and open Deck Actions for the recommended change.',
+    ],
+  },
+  {
+    v: '2.3.68',
+    d: '2026-12-14',
+    en: [
+    'New Game opens directly into setup with wider controls. Duel Commander and 60 cards automatically use two seats.',
+    ],
+  },
+  {
+    v: '2.3.67',
+    d: '2026-12-14',
+    en: [
+    'Land suggestions keep a basic for each pip color, highlight changes and flag differences of four or more lands. Ramp now defaults to 0.35.',
+    ],
+  },
+  {
+    v: '2.3.66',
+    d: '2026-12-14',
+    en: [
+    'Commander formats now start at 40 lands. Each mana curve recommendation increases by three lands.',
+    ],
+  },
+  {
+    v: '2.3.65',
+    d: '2026-12-14',
+    en: [
+    'Each ramp card with mana value 3 or less now reduces the land recommendation by 0.25 by default.',
+    ],
+  },
+  {
+    v: '2.3.64',
+    d: '2026-12-14',
+    en: [
+    'Land strategy turns off ramp reduction. The Lands category and calculator now count the same playable spell/land MDFCs.',
+    ],
+  },
+  {
+    v: '2.3.63',
+    d: '2026-12-14',
+    en: [
+    'See your current land count above the suggested split and optionally count spell/land MDFCs as half a land each.',
+    ],
+  },
+  {
+    v: '2.3.62',
+    d: '2026-12-14',
+    en: [
+    'The Land Calculator shows the format default, each adjustment and the calculation behind the final total.',
+    ],
+  },
+  {
+    v: '2.3.61',
+    d: '2026-12-14',
+    en: [
+    'Land recommendations appear above the adjustments. Only commanders and partners trigger automatic land strategy detection.',
+    ],
+  },
+  {
+    v: '2.3.60',
+    d: '2026-12-14',
+    en: [
+    'Expand each land adjustment independently. Review land strategy matches across your deck or set your own offset.',
+    ],
+  },
+  {
+    v: '2.3.59',
+    d: '2026-12-14',
+    en: [
+    'Group deck cards by User Tags to see only your own labels.',
+    ],
+  },
+  {
+    v: '2.3.58',
+    d: '2026-12-14',
+    en: [
+    'Card details show the tag count. Tune ramp, mana curve and commander land strategies in each deck’s Land Calculator.',
+    ],
+  },
+  {
+    v: '2.3.57',
+    d: '2026-12-14',
+    en: [
+    'Card tags now separate read-only Scryfall tags from your own. Create or reuse custom tags in one field.',
+    ],
+  },
+  {
+    v: '2.3.56',
+    d: '2026-12-14',
+    en: [
+      'The deck Land Calculator lists Ramp cards and counts each copy as half a land.',
+    ],
+  },
+  {
+    v: '2.3.55',
+    d: '2026-12-13',
+    en: [
+    'Use Land Calculator in the menu or choose Suggest basic lands in your deck for a breakdown by color.',
+    'Desktop lists pack shorter categories together. Commanders, partners and companions fit in one vertical column.',
+    ],
+  },
+  {
+    v: '2.3.54',
+    d: '2026-12-13',
+    en: [
+      'Search Spoilers by card name directly in the header and open advanced filters from the search bar.',
+    ],
+  },
+  {
+    v: '2.3.53',
+    d: '2026-12-13',
+    en: [
+      'Drag the card size slider beside the desktop sort controls. Deckhand remembers the size on this device.',
+    ],
+  },
+  {
+    v: '2.3.52',
+    d: '2026-12-13',
+    en: [
+    'Binder and folder searches stay attached to the translucent title bar as you scroll.',
+    'Foil cards catch the light at different angles as you tilt your phone or move the pointer.',
+    ],
+  },
+  {
+    v: '2.3.51',
+    d: '2026-12-13',
+    en: [
+    'Search and Inspiration now share a translucent header with their search fields. Foil tilt settings check for motion readings and explain how to restore access.',
+    ],
+  },
+  {
+    v: '2.3.50',
+    d: '2026-12-13',
+    en: [
+      'Tilt your phone to move the glare on foil cards. You can control motion access in Collection settings.',
+    ],
+  },
+  {
+    v: '2.3.49',
+    d: '2026-12-13',
+    en: [
+      'Deck, folder and binder artwork now stays aligned with its tile when scrolling past the edge of a page.',
+    ],
+  },
+  {
+    v: '2.3.48',
+    d: '2026-12-13',
+    en: [
+      'On mobile, deck search scrolls with the cards while the tabs stay flush against the title bar.',
+    ],
+  },
+  {
+    v: '2.3.47',
+    d: '2026-12-13',
+    en: [
+      'Mobile deck tabs and search now share the translucent header. Tap the Commander bracket in the deck summary to override the estimate. Collection cards no longer show an Illegal badge.',
+    ],
+  },
   {
     v: '2.3.46',
     d: '2026-12-13',

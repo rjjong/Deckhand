@@ -79,23 +79,28 @@ async function downloadProxyPdf(deckName, cards, artwork) {
   return missing;
 }
 
-/* ── Proxy sheet ─ nine 63×88 mm cards per A4, printed from the browser ── */
-function openProxySheet(d) {
-  const imgs = deckLeaders(d)
-    .concat(d.cards)
-    .map((c) => cardImageMed(c))
-    .filter(Boolean);
-  if (!imgs.length) {
-    toast('No card images to print yet.');
-    return;
+async function printDeckProxies(deck) {
+  const cards = [...deckLeaders(deck), ...deck.cards];
+  if (sideboardEnabled(deck)) cards.push(...deckBoard(deck, 'side'));
+  const companion = deckCompanion(deck);
+  if (companion && !cards.includes(companion)) cards.push(companion);
+  const proxies = cards.filter((card) => deck.virtual || card.proxy);
+  if (!proxies.length) return toast('There are no proxies in this deck.');
+  toast('Preparing proxy PDF…');
+  try {
+    const missing = await downloadProxyPdf(deck.name, proxies, (card) => {
+      const images = card.image_uris || card.card_faces?.[0]?.image_uris;
+      return [
+        ...new Set(
+          [images?.large, cardImageLarge(card), ...sharedArtwork(card), cardImageMed(card)].filter(
+            Boolean,
+          ),
+        ),
+      ];
+    });
+    if (missing) toast(`Missing artwork for ${missing} proxies. Their names appear in the PDF.`);
+  } catch (error) {
+    console.error('Proxy PDF export failed', error);
+    toast('Could not create the proxy PDF. Please try again.');
   }
-  const w = window.open('', '_blank');
-  if (!w) {
-    toast('Allow pop-ups to print proxies.');
-    return;
-  }
-  w.document
-    .write(`<html><head><title>${escapeHtml(d.name)} — proxies</title><style>@page{size:A4;margin:8mm;}*{margin:0;padding:0;}body{display:flex;flex-wrap:wrap;align-content:flex-start;}img{width:63mm;height:88mm;object-fit:cover;display:block;page-break-inside:avoid;}
-</style></head><body>${imgs.map((u) => `<img src="${u}">`).join('')}<script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script></body></html>`);
-  w.document.close();
 }

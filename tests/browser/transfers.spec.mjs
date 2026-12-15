@@ -120,12 +120,7 @@ test('deck transfers use themed cards and retain formats, downloads and file loa
     expect(download.suggestedFilename()).toBe('Transfer fixture.txt');
     expect(await readFile(await download.path(), 'utf8')).toBe(output);
   }
-  const popupOpened = page.waitForEvent('popup');
-  await dialog.getByRole('button', { name: 'Proxies', exact: true }).click();
-  const proxySheet = await popupOpened;
-  await expect(proxySheet).toHaveTitle('Transfer fixture — proxies');
-  await expect(proxySheet.locator('img')).toHaveCount(2);
-  await proxySheet.close();
+  await expect(dialog.getByRole('button', {name:'Proxies'})).toHaveCount(0);
   const original = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 480 });
   await expectFits(page, dialog);
@@ -245,4 +240,22 @@ test('transfer dialogs remain readable in every guild and light or dark mode', a
       ).toEqual([]);
       await page.evaluate(() => closeTopOverlay());
     }
+});
+
+test('Print proxies downloads a PDF containing just the marked copies',async ({page})=>{
+  await page.evaluate(()=>{
+    const d=getDeck(state.activeDeckId);
+    d.cards[0].proxy=true;
+    d.cards[0].image_uris={large:'/icon-192.png'};
+    d.cards.push(...Array(10).fill({...d.cards[1],proxy:false}));
+  });
+  await page.locator('#menuBtn').click();
+  const waiting=page.waitForEvent('download');
+  await page.locator('#printProxies').click();
+  const file=await waiting;
+  expect(file.suggestedFilename()).toBe('Transfer fixture - proxies.pdf');
+  const {PDFDocument}=await import('pdf-lib');
+  const pdf=await PDFDocument.load(await readFile(await file.path()));
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).node.Resources().toString()).toContain('Image');
 });

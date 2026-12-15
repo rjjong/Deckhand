@@ -42,9 +42,11 @@ function wireCollectionGrids(page) {
   };
   const observer = new ResizeObserver(onScroll);
   observer.observe(viewport);
+  window.addEventListener('deckhandcardsize', onScroll);
   viewport.addEventListener('scroll', onScroll, { passive: true });
   stopCollectionGrids = () => {
     observer.disconnect();
+    window.removeEventListener('deckhandcardsize', onScroll);
     viewport.removeEventListener('scroll', onScroll);
     cancelAnimationFrame(frame);
     stopCollectionGrids = null;
@@ -66,6 +68,7 @@ function measureCollectionGrid(grid) {
   const rect = tile.getBoundingClientRect();
   const gap = parseFloat(style.columnGap) || 0;
   grid.width = element.clientWidth;
+  grid.size = desktopCardSize;
   grid.columns = Math.max(
     1,
     Math.floor((element.getBoundingClientRect().width + gap + 0.05) / (rect.width + gap)),
@@ -96,7 +99,7 @@ function updateCollectionGrids(view = collectionGridView) {
   for (const grid of view.grids) {
     const { element, items, tileHtml } = grid;
     if (!grid.windowed || element.hidden || !element.clientWidth) continue;
-    const resized = grid.width !== element.clientWidth;
+    const resized = grid.width !== element.clientWidth || grid.size !== desktopCardSize;
     if (resized) {
       reflowed ||= grid.width != null;
       measureCollectionGrid(grid);

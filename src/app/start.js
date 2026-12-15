@@ -25,20 +25,8 @@ setTimeout(() => {
 
 qdbPrune();
 
-// Tile-art warm-up joins the app's background start-up work: hydrate the
-// stored set immediately, then walk the full key list while the request
-// queue is idle -- by the time Inspiration opens, the grids are dressed.
-setTimeout(() => {
-  try {
-    hydrateTileArtReady();
-  } catch (e) {}
-}, 1500);
-
-setTimeout(() => {
-  try {
-    preloadBrowseTileArt();
-  } catch (e) {}
-}, 6000);
+// Meta-deck covers can use existing artwork. Inspiration filters need no images.
+setTimeout(() => hydrateTileArtReady().catch(() => {}), 1500);
 
 resolveLegalSets()
   .then(() => checkForNewSets())

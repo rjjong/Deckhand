@@ -169,6 +169,8 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // In-deck test for the sheet's main button: leaders and duplicate-allowed
   // cards (basics etc.) stay on the Add side — only a removable main-deck
   // copy flips the button to Remove.
+  const alreadyRecommended = () => pinned && isDeckInspirationActive(pinned.id) &&
+    playingDeckCards(pinned).some(c => edhNameKey(c.name) === edhNameKey(card.name));
   const pinnedHasCard = () =>
     !!(
       pinned &&
@@ -347,6 +349,11 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // badges never go stale (they used to, when adding from this sheet).
   const syncCiAdd = () => {
     if (!ciAddBtn || ciBlockWhy(card, pinned) || !pinned) return;
+    if (alreadyRecommended()) {
+      ciAddBtn.textContent = 'Already in deck';
+      ciAddBtn.disabled = true;
+      return;
+    }
     const has = pinnedHasCard();
     ciAddBtn.textContent = has ? `− Remove from ${pinned.name}` : `+ Add to ${pinned.name}`;
     ciAddBtn.style.color = has ? 'var(--danger)' : 'var(--ink-text)';
@@ -355,17 +362,19 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   syncCiAdd();
   ciAddBtn?.addEventListener('click', () => {
     if (pinned) {
+      if (alreadyRecommended()) return syncCiAdd();
       if (pinnedHasCard()) {
         const i = pinned.cards.findIndex((x) => x.name === card.name);
         const rm = pinned.cards.splice(i, 1)[0];
         logDeckChange(pinned, { type: 'remove', name: rm.name, card: rm });
         toast(`${rm.name} removed from ${pinned.name}.`);
         scheduleSave(pinned);
-      } else if (!addCardToDeckValidated(pinned, playingDeckCopy(card, state.searchProxy))) {
+      } else if (!addCardToDeckValidated(pinned, playingDeckCopy(card, !!pinned.virtual || (state.screen === 'search' && state.searchPinnedDeckId === pinned.id && state.searchProxy)))) {
         return; // rejected (off-color, in command, …) — nothing changed
       }
       syncCiAdd();
-      if (typeof opts.refreshFn === 'function') {
+      if (isDeckInspirationActive(pinned.id) && state._inspRepaint) state._inspRepaint();
+      else if (typeof opts.refreshFn === 'function') {
         try {
           opts.refreshFn(card);
         } catch (e) {}

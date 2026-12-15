@@ -263,43 +263,12 @@ function wireWantsSelection() {
     paintWantsSelection();
   };
   root.querySelectorAll('.want-tile').forEach((tile) => {
-    let timer,
-      held = false,
-      start;
-    const disarm = () => clearTimeout(timer);
-    tile.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('button') || (event.pointerType === 'mouse' && event.button !== 0))
-        return;
-      held = false;
-      start = { x: event.clientX, y: event.clientY };
-      timer = setTimeout(() => {
-        held = true;
-        toggle(tile.dataset.wn);
-      }, 480);
-    });
-    tile.addEventListener('pointermove', (event) => {
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) disarm();
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((name) =>
-      tile.addEventListener(name, disarm),
+    wireSelectableTile(
+      tile,
+      () => state.wantSel?.size,
+      () => toggle(tile.dataset.wn),
+      () => openWantedCard(tile.dataset.wn),
     );
-    tile.addEventListener('contextmenu', (event) => event.preventDefault());
-    tile.addEventListener('click', (event) => {
-      if (event.target.closest('button')) return;
-      if (held) {
-        held = false;
-        event.preventDefault();
-        return;
-      }
-      if (state.wantSel?.size) toggle(tile.dataset.wn);
-      else openWantedCard(tile.dataset.wn);
-    });
-    tile.addEventListener('keydown', (event) => {
-      if (event.target !== tile || ![' ', 'Enter'].includes(event.key)) return;
-      event.preventDefault();
-      if (event.key === ' ' || state.wantSel?.size) toggle(tile.dataset.wn);
-      else openWantedCard(tile.dataset.wn);
-    });
   });
   paintWantsSelection();
 }

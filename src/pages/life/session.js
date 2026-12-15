@@ -110,6 +110,6 @@ function openLifeOverlay() {
     const panel = activeDialog('life-panel');
     if (panel) renderWorkspacePanel(panel, 'life');
   });
-  renderLifeOverlay();
-  if (!state.life.setupDone) openModal('lifeSetup');
+  if (state.life.setupDone) renderLifeOverlay();
+  else openModal('lifeSetup');
 }

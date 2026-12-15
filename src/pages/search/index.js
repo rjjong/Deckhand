@@ -90,7 +90,8 @@ let advancedApplyOnClose = false;
 function advancedSearchScreenHtml() {
   const spoilers = state.screen === 'spoilers';
   const collection = state.screen === 'collection';
-  const browse = state.screen === 'browse';
+  const deckInspiration = state.screen === 'decklist';
+  const browse = deckInspiration || state.screen === 'browse';
   const title = browse
     ? 'Inspiration filters'
     : collection
@@ -140,7 +141,7 @@ function advancedSearchScreenHtml() {
       `,
     )}
     <div id="advancedSearchBody">
-      ${browse ? browseFiltersHtml() : collection ? collectionAdvancedPanelHtml() : spoilers ? spoilerAdvancedPanelHtml() : `<div class="adv-row"><label for="advName">${trS('Name')}</label><input id="advName" type="text" value="${escapeHtml(state.searchName)}" placeholder="Card name…"></div>${advancedPanelHtml()}`}
+      ${deckInspiration ? deckRecommendationFiltersHtml() : browse ? browseFiltersHtml() : collection ? collectionAdvancedPanelHtml() : spoilers ? spoilerAdvancedPanelHtml() : `<div class="adv-row"><label for="advName">${trS('Name')}</label><input id="advName" type="text" value="${escapeHtml(state.searchName)}" placeholder="Card name…"></div>${advancedPanelHtml()}`}
     </div>
     <button type="button" id="advGo" aria-label="${'Search cards'}" title="${'Search cards'}">
       ${ICONS.search}
@@ -155,7 +156,7 @@ function openAdvancedSearch(mode) {
   const collection = mode === 'collection';
   const browse = mode === 'browse';
   if (browse) {
-    state.browseNameQ = document.getElementById('bsName')?.value || '';
+    if (state.screen === 'browse') state.browseNameQ = document.getElementById('bsName')?.value || '';
     state.bsAdvOpen = true;
   } else if (spoilers) state.spAdvOpen = true;
   else if (collection) state.colAdvOpen = true;
@@ -672,7 +673,9 @@ function wireAdvancedPanel() {
     .getElementById('advancedSearchClose')
     ?.addEventListener('click', () => closeTopOverlay());
   document.getElementById('advancedSearchReset')?.addEventListener('click', () => {
-    if (state.screen === 'browse') {
+    if (state.screen === 'decklist') {
+      Object.assign(state.inspireSel, { group: '', color: '', kindred: '', theme: '' });
+    } else if (state.screen === 'browse') {
       sfDropQueuedFor('browse');
       state.browseSel = { count: '', combo: '', theme: '', type: '' };
       state.browseTypal = null;
@@ -723,7 +726,7 @@ function wireAdvancedPanel() {
     } catch (err) {} // a pending 'change' lands first
     applyAdvancedSearch();
   });
-  if (state.screen === 'browse' || state.screen === 'spoilers' || state.screen === 'collection') {
+  if (state.screen === 'decklist' || state.screen === 'browse' || state.screen === 'spoilers' || state.screen === 'collection') {
     screen?.querySelectorAll('input:not([type]), input[type="text"]').forEach((inp) => {
       inp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {

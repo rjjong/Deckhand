@@ -310,6 +310,9 @@ function openTradeHistory() {
     ${overlayNavHtml()}
   </div>`;
   document.body.appendChild(el);
+  el.addEventListener('click', event => {
+    if (event.target === el && cardPanelEnabled()) closeTopOverlay();
+  });
   const closeActions = wireTradeHistoryActions(el);
   pushOverlay('trade-history', () => {
     closeActions();

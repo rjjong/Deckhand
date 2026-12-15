@@ -3,6 +3,7 @@
 function openDeckAddMenu(d, event) {
   event.stopPropagation();
   const anchor = event.currentTarget;
+  if (state.builderTab === 'inspiration') return openRecommendationMenu(d, anchor);
   if (state._dlSel?.size) {
     openDeckSelectionMenu(d, anchor);
     return;
@@ -86,6 +87,34 @@ function deckSummaryCount(d) {
   return `${count} / ${deckTotal(d)}`;
 }
 
+// Recommendations belong in the UI only, never in the format verdict.
+function deckLandAdvice(deck) {
+  const { target, current, balanceChanges } = deckLandPlan(deck);
+  const diff = target - current;
+  if (Math.abs(diff) >= 4 || balanceChanges.length) {
+    return {
+      level: 'warn',
+      landAdvice: true,
+      text: [
+        Math.abs(diff) >= 4 ? `Land Calculator recommends ${target} lands. You have ${current}. ${diff > 0 ? 'Add' : 'Remove'} ${Math.abs(diff)} lands.` : '',
+        balanceChanges.length ? 'Check the color balance · ' + balanceChanges.join(' · ') : '',
+      ].filter(Boolean).join(' '),
+    };
+  }
+  return null;
+}
+
+function deckDisplayIssues(deck) {
+  const issues = checkDeckLegality(deck);
+  const advice = deckLandAdvice(deck);
+  if (advice) issues.push(advice);
+  return issues;
+}
+
+function onlyLandAdvice(issues) {
+  return issues.length === 1 && issues[0].landAdvice === true;
+}
+
 function deckIssueMessage(issues) {
   return issues.length
     ? issues
@@ -98,10 +127,10 @@ function deckIssueMessage(issues) {
 }
 
 function deckActionsButtonHtml(deck) {
-  const issues = checkDeckLegality(deck);
+  const issues = deckDisplayIssues(deck);
   return `<button type="button" class="header-filter" id="menuBtn" aria-label="Deck actions" title="Deck actions" aria-haspopup="dialog" aria-expanded="${!!state.menuOpen}" ${issues.length ? 'aria-describedby="deckActionsWarning"' : ''}>
-    <span id="deckActionsDots" aria-hidden="true" ${issues.length && !cardPanelEnabled() ? 'hidden' : ''}>${ICONS.dots}</span>
-    <span id="deckActionsWarning" role="img" aria-label="Deck needs attention" ${issues.length ? '' : 'hidden'}>${ICONS.warn}</span>
+    <span id="deckActionsDots" aria-hidden="true" ${issues.length ? 'hidden' : ''}>${ICONS.dots}</span>
+    <span id="deckActionsWarning" class="${onlyLandAdvice(issues) ? 'land-advice' : ''}" role="img" aria-label="Deck needs attention" ${issues.length ? '' : 'hidden'}>${ICONS.warn}</span>
   </button>`;
 }
 
@@ -143,7 +172,7 @@ function deckSetupAddActions(d) {
   return actions;
 }
 
-const desktopDeckGroups = { type: 'Type', tags: 'Tags', none: 'None' };
+const desktopDeckGroups = { type: 'Type', tags: 'Tags', userTags: 'User Tags', none: 'None' };
 const desktopDeckSorts = { name: 'Name', cmc: 'Mana value' };
 
 function desktopDeckControlsHtml() {
@@ -153,7 +182,7 @@ function desktopDeckControlsHtml() {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg>';
   const list =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>';
-  return `${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
+  return `${cardSizeSliderHtml()}${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
     ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
     <div class="deck-view-segments" role="group" aria-label="Card display">
       ${[
@@ -452,7 +481,9 @@ function openDeckActions(d) {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Deck actions');
-  const issues = checkDeckLegality(d);
+  const issues = deckDisplayIssues(d);
+  const advice = issues.find(issue => issue.landAdvice);
+  const landWarning = `<i id="landAdviceIcon" role="img" aria-label="Land count warning" ${advice ? `title="${advice.text}"` : 'hidden'}>${ICONS.warn}</i>`;
   const group = (title, items) =>
     `<section class="deck-menu-group"><h2>${title}</h2>${items.map(([id, icon, label, detail]) => menuCardHtml(id, icon, label, detail)).join('')}</section>`;
   root.innerHTML = /* HTML */ `<div class="overlay-inner">
@@ -473,22 +504,14 @@ function openDeckActions(d) {
               ${ICONS.edit}
             </button>
           </div>
-          <p id="deckIssueText" role="status" ${issues.length ? '' : 'hidden'}>
+          <p id="deckIssueText" class="${onlyLandAdvice(issues) ? 'land-advice' : ''}" role="status" ${issues.length ? '' : 'hidden'}>
             ${issues.length ? escapeHtml(deckIssueMessage(issues)) : ''}
           </p>
         </div>
-        ${
-          cardPanelEnabled()
-            ? group('Deck building', [
-                [
-                  'mInspiration',
-                  ICONS.spark,
-                  'Inspiration',
-                  'Explore card suggestions for this deck',
-                ],
-              ])
-            : ''
-        }
+        ${group('Deck building', [
+          ['deckLands', LAND_ICON, 'Suggest basic lands' + landWarning, 'Calculate the mana base for this deck'],
+          ...(cardPanelEnabled() ? [['mInspiration', ICONS.spark, 'Inspiration', 'Explore card suggestions for this deck']] : []),
+        ])}
         ${group('History & notes', [
           ['deckLog', ICONS.history, 'Deck Log', 'Games and matchup plans'],
           [
@@ -501,7 +524,8 @@ function openDeckActions(d) {
         ])}
         ${group('Share & export', [
           ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
-          ['mExport', ICONS.exp, 'Export deck', 'Copy, download, or print your deck list'],
+          ['mExport', ICONS.exp, 'Export deck', 'Copy or download your deck list'],
+          ['printProxies', inlIco('printer'), 'Print proxies', 'Download a print-ready PDF of proxy cards'],
         ])}
         ${group('Deck settings', [
           ['mDeckSettings', ICONS.settings, 'Deck settings', 'House rules and sideboard'],
@@ -556,14 +580,17 @@ function wireMenu(d) {
   const settings = document.getElementById('mDeckSettings');
   settings?.setAttribute('aria-haspopup', 'dialog');
   settings?.addEventListener('click', () => openDeckSettings(d.id, settings));
-  action('renameDeckBtn', () =>
+  action('renameDeckBtn', () => {
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;
       d.name = normalizeDeckName(name);
       scheduleSave(d);
       render();
-    }),
-  );
+    });
+    document.getElementById('inAppPrompt')?.classList.add('deck-rename');
+  });
+  action('deckLands', () => openLandCalculator(d));
+  action('printProxies', () => printDeckProxies(d));
   action('mExport', () => toggleDlPanel(d, 'export'));
   action('mFormat', () => openFormatPicker(d));
   action('mVirtual', () => {

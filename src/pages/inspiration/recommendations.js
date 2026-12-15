@@ -224,7 +224,7 @@ function renderRecoOverlay() {
     ? BROWSE_THEMES.find((t) => t.key === state.browseSel.theme)
     : null;
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(recoCapTitle(R))}
+    ${overlayCapHtml(recoCapTitle(R), cardSizeSliderHtml())}
     <main>
       <div class="reco-admiral">
         <div class="ra-hint" style="position:static;border-top:none;margin:0 0 6px;padding:0;">
@@ -295,7 +295,7 @@ async function edhrecFetchNetwork(path) {
     const res = await fetch('https://json.edhrec.com' + path, { signal: ctrl.signal });
     if (!res.ok) return null;
     const data = await res.json();
-    return data?.container?.json_dict ? data : null;
+    return data?.container?.json_dict || Array.isArray(data?.cardviews) ? data : null;
   } catch {
     return null;
   } finally {
@@ -1235,7 +1235,7 @@ function placeRecoJump() {
   const navH =
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 66;
   const fab = document.getElementById('recoCreate');
-  const base = navH + (fab && !fab.hidden ? 96 : 52) + (_safeBottomPx || 0);
+  const base = navH + (fab && !fab.hidden ? 96 : 52) + (parseFloat(getComputedStyle(document.querySelector('.app-navigation') || document.body).paddingBottom) || 0);
   const menus = ov.querySelector('#recoChipsSlot .reco-themes');
   let b = base;
   if (menus && menus.offsetHeight) {
@@ -1599,9 +1599,9 @@ function addRecoPicksToDeck(d) {
 
   let admiralSet = false;
   if (!d.admiral) {
-    d.admiral = R.admiral;
+    d.admiral = playingDeckCopy(R.admiral, !!d.virtual);
     if (R.partner) {
-      d.partner = R.partner;
+      d.partner = playingDeckCopy(R.partner, !!d.virtual);
       logDeckChange(d, { type: 'admiral', name: R.partner.name, card: R.partner, prev: null });
     }
     logDeckChange(d, { type: 'admiral', name: R.admiral.name, card: R.admiral, prev: null });
@@ -1610,8 +1610,11 @@ function addRecoPicksToDeck(d) {
   let added = 0,
     offColor = 0,
     dupes = 0;
+  // The catalog objects are shared across decks. Only mutate deck-owned copies.
+  const occupied = new Set(playingDeckCards(d).map(card => edhNameKey(card.name)));
+  const additions = admiralSet ? deckLeaders(d) : [];
   picks.forEach((c) => {
-    if (d.cards.some((x) => x.name === c.name) || (d.admiral && d.admiral.name === c.name)) {
+    if (occupied.has(edhNameKey(c.name))) {
       dupes++;
       return;
     }
@@ -1619,11 +1622,17 @@ function addRecoPicksToDeck(d) {
       offColor++;
       return;
     }
-    d.cards.push(c);
-    logDeckChange(d, { type: 'add', name: c.name, card: c });
+    const copy = playingDeckCopy(c, !!d.virtual);
+    occupied.add(edhNameKey(c.name));
+    d.cards.push(copy);
+    additions.push(copy);
+    logDeckChange(d, { type: 'add', name: copy.name, card: copy });
     added++;
   });
-  persistDeck(d);
+  if (additions.length) {
+    ensurePlayingOwnership(d, additions);
+    persistDeck(d);
+  }
   const bits = [`${added} added to ${d.name}`];
   if (admiralSet) bits.unshift(`${R.admiral.name} takes the helm`);
   if (offColor) bits.push(`${offColor} outside its colors`);
@@ -1644,8 +1653,8 @@ function createDeckFromReco() {
     const d = {
       id: uid(),
       name: name.trim() || R.admiral.name,
-      admiral: R.admiral,
-      partner: R.partner || null,
+      admiral: playingDeckCopy(R.admiral, false),
+      partner: R.partner ? playingDeckCopy(R.partner, false) : null,
       cards: [],
       maybeboard: [],
       tags: {},
@@ -1658,12 +1667,17 @@ function createDeckFromReco() {
     logDeckChange(d, { type: 'admiral', name: R.admiral.name, card: R.admiral, prev: null });
     if (R.partner)
       logDeckChange(d, { type: 'admiral', name: R.partner.name, card: R.partner, prev: null });
-    picks.forEach((c) => {
-      d.cards.push(c);
-      logDeckChange(d, { type: 'add', name: c.name, card: c });
-    });
+    const occupied = new Set(deckLeaders(d).map(card => edhNameKey(card.name)));
+    for (const card of picks) {
+      if (occupied.has(edhNameKey(card.name))) continue;
+      const copy = playingDeckCopy(card, false);
+      occupied.add(edhNameKey(copy.name));
+      d.cards.push(copy);
+      logDeckChange(d, { type: 'add', name: copy.name, card: copy });
+    }
+    ensurePlayingOwnership(d, playingDeckCards(d));
     persistDeck(d);
-    toast(`${d.name} launched with ${picks.length + 1} cards.`);
+    toast(`${d.name} launched with ${playingDeckCards(d).length} cards.`);
     closeTopOverlay();
     openDeck(d.id);
   });

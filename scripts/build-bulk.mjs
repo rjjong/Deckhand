@@ -224,52 +224,8 @@ export function legalityLetters(leg){
   const s = LX_FORMATS.map(f=>LX_LETTER[leg[f]] || 'n').join('');
   return /^n+$/.test(s) ? '' : s;   // never legal anywhere: leave the field out
 }
-/* Only the tags the app actually consults — everything else is trimmed. */
-export const APP_TAGS = new Set(['removal','creature-removal','artifact-removal','enchantment-removal','planeswalker-removal','spot-removal','boardwipe','edict','bounce','tuck','bite','burn','counterspell','threaten','sacrifice-outlet','stifle','ramp','mana-rock','mana-dork','ritual','land-ramp','mana-doubler','mana-sink','untapper','lands-matter','cheat-into-play','draw','cantrip','card-advantage','wheel','impulse','rummage','tutor','peek','draw-engine','mill','self-mill','discard','reanimate','recursion','regrowth','graveyard-hate','token-doubler','anthem','overrun','counters-matter','counter-doubler','protection','fog','prevent-damage','lifegain','tax','hatebear','silence','rule-of-law','pillowfort','damage-doubler','extra-combat','extra-attack','evasion','unblockable','lure','attack-trigger','combat-trick','blink','flicker','clone','copy-spell','copy-permanent','copy-trigger','death-trigger','cast-trigger','group-hug','group-slug','voting','donate','extra-turn','removal-exile','removal-fight','removal-sacrifice','removal-toughness','removal-land','removal-permanent','mass-land-denial','mass-shrink','theft','theft-permanent','repeatable-token-generator','repeatable-creature-tokens','repeatable-artifact-tokens','repeatable-treasures','repeatable-clues','repeatable-food','repeatable-blood','repeatable-gold','affinity-for-tokens','creates-token-of-a-card','counter-fuel','counter-fuel-pt','counter-fuel-any','counter-fuel-energy','counter-fuel-loyalty','tutor-creature','tutor-artifact','tutor-land','tutor-enchantment','tutor-instant','tutor-sorcery','tutor-planeswalker','tutor-battle','tutor-legendary','tutor-color','gives-flying','gives-haste','gives-trample','gives-deathtouch','gives-lifelink','gives-menace','gives-hexproof','gives-indestructible','gives-first-strike','gives-double-strike','gives-vigilance','gives-flash','gives-evasion','gives-unblockable','gives-protection','gives-reach','repeatable-draw','repeatable-card-advantage','repeatable-impulse','repeatable-loot','repeatable-rummage','draw-matters','draw-to-seven','discard-outlet','discard-symmetrical','discard-matters','brainstorm','mana-fix','mana-filter','mana-increaser','mana-producer','mana-storage','utility-land','cost-reducer','cost-reducer-instant-sorcery','cost-reducer-creature','cost-reducer-artifact','free-cast-another','extra-land','extra-untap','extra-combat-phase','extra-draw-step','mana-value-matters','mass-reanimation','reanimate-creature','reanimate-from-any','leaving-graveyard-matters','castable-from-graveyard','sacrifice-matters','opponent-sacrifices','opponent-sacrifice-matters','mutual-sacrifice','free-sacrifice-outlet','repeatable-sacrifice-outlet','opponent-loses-life','life-loss-matters','lifegain-matters','opponent-lifegain','cards-in-exile-matter','castable-from-exile','storm-like','storm-count-matters','magecraft','landfall','land-count-matters','hand-size-matters','monarch-matters','sacrifice-outlet-creature','sacrifice-outlet-artifact','alternate-win-condition','lose-trigger','prevents-win-loss']);
-/* The Oracle Tags bulk file turned out to be a DICTIONARY — 4,500+ rows
-   defining which tags exist (label, description, hierarchy), with no card
-   memberships at all. So it feeds the browsable tags-index.json, while the
-   memberships are gathered the other way round: one paged Scryfall search
-   per APP_TAG, run weekly from this machine — ~150 polite requests total
-   instead of 17 per card per phone. */
-export function tagDictEntry(rec){
-  if(!rec || typeof rec !== 'object') return null;
-  if(rec.type && rec.type !== 'oracle') return null;   // art tags stay out
-  const slug = rec.slug || rec.label;
-  if(!slug) return null;
-  return { slug: String(slug), description: rec.description ? String(rec.description) : '' };
-}
-export async function tagMembers(tag, fetchImpl, delayMs, budget){
-  const f = fetchImpl || fetch;
-  const oids = new Set();
-  const wait = (ms)=>new Promise(res=>setTimeout(res, ms));
-  let url = 'https://api.scryfall.com/cards/search?unique=cards&q=' + encodeURIComponent('otag:' + tag);
-  let retries = 0;
-  for(let page = 0; url && page < 60; page++){
-    const r = await f(url, UA);
-    if(!r.ok && r.status !== 404){
-      // 429, 403, 5xx — all of it is the throttle talking, and its windows
-      // are LONG. Short backoffs burned retries and zeroed REAL tags
-      // (boardwipe, lifegain, token-generator...). Wait a full minute,
-      // then longer — within the run's overall patience budget.
-      const pause = 60000 + 30000 * retries;
-      if(++retries > 8 || (budget && (budget.ms -= pause) < 0)){
-        console.log(`  otag:${tag}: throttled out (last ${r.status}) at page ${page}${budget && budget.ms < 0 ? ' — patience budget spent' : ''}`);
-        break;
-      }
-      await wait(pause);
-      page--;
-      continue;
-    }
-    if(!r.ok) break;                                   // a TRUE 404: the tag has no cards
-    retries = 0;
-    const d = await r.json();
-    (d.data || []).forEach(c=>{ if(c && c.oracle_id) oids.add(c.oracle_id); });
-    url = d.has_more ? d.next_page : null;
-    if(url) await wait(delayMs == null ? 500 : delayMs);
-  }
-  return oids;
-}
+import { publishOracleTags } from './oracle-tags.mjs';
+
 /* ---- stream a GIANT JSON array without ever holding it whole ----
    Commander Spellbook's variants.json is bigger than Node's maximum
    string (the 0x1ffffe8 crash) — so this walks the byte stream and
@@ -345,9 +301,8 @@ async function writeJsonlGz(path, lines){
 }
 
 /* ---- what has to be rebuilt this run ----
-   Card data and combos change with every set, so they run weekly. Rulings and
-   the function tags barely move, and the tags alone cost ~150 polite searches
-   at Scryfall -- by far the longest part of the job. Those run monthly.
+   The standalone builder refreshes rulings and tags monthly. The production
+   service also checks the Oracle Tags bulk feed daily.
    Legality is not in this list at all: it comes from the
    official ban list the app fetches itself every 24 hours, and from the
    legality field inside the card file. It never waited on this build. */
@@ -511,69 +466,14 @@ async function main(){
     console.log(`rulings-slim.jsonl.gz: ${rulingCount} rulings on ${rmap.size} cards`);
   }
 
-  // Oracle Tags, part 1: the DICTIONARY — every tag Scryfall knows, with
-  // its description, published as browsable tags-index.json. Optional;
-  // problems here never sink the job.
-  let tagIndexCount = (prev && prev.tags && prev.tags.index) || 0;
-  try{
-    if(!tagsDue){
-      console.log('tags-index.json: kept (monthly, not due)');
-    }else if(!idx._tags){
-      console.log('No oracle_tags entry in the bulk index — skipping the tag dictionary.');
-    }else{
-      const tagsUrl = requireDownloadUrl(idx._tags, 'Oracle Tags');
-      console.log('Oracle Tags dictionary:', tagsUrl);
-      const dict = [];
-      for await (const rec of bulkLines(tagsUrl)){
-        const e = tagDictEntry(rec);
-        if(e) dict.push(e);
-      }
-      dict.sort((a, b)=>a.slug.localeCompare(b.slug));
-      await writeFile(`${OUT_DIR}/tags-index.json`, JSON.stringify(dict, null, 1) + '\n');
-      tagIndexCount = dict.length;
-      console.log(`tags-index.json: ${tagIndexCount} oracle tags (browse it on the site)`);
-    }
-  }catch(e){
-    console.log('Tag dictionary step failed — continuing without it:', e && e.message || e);
-  }
-
-  // Oracle Tags, part 2: MEMBERSHIPS — one paged search per app tag, from
-  // this one machine. This is the expensive part: ~150 paged searches, most of
-  // the job's half hour. Monthly, because a printed card's function does not
-  // change; only new cards need tagging, and they arrive with their set.
   let tagsSection = prev && prev.tags;
-  let tagCards = (tagsSection && tagsSection.cards) || 0;
-  if(!tagsDue){
-    console.log('tags-slim.jsonl.gz: kept (last built ' + (tagsSection && tagsSection.built) + ')');
-  }else try{
-    const tmap = new Map();
-    // One hour of cumulative throttle-waiting for the whole run — beyond
-    // that, remaining tags pass and the ratchet below protects the data.
-    const budget = { ms: 60 * 60000 };
-    for(const tag of APP_TAGS){
-      const oids = await tagMembers(tag, undefined, undefined, budget);
-      oids.forEach(oid=>{
-        let g = tmap.get(oid);
-        if(!g){ g = new Set(); tmap.set(oid, g); }
-        g.add(tag);
-      });
-      console.log(`  otag:${tag} → ${oids.size} cards`);
+  if (tagsDue && idx._tags) {
+    try {
+      tagsSection = await publishOracleTags(OUT_DIR, idx._tags, tagsSection);
+      console.log('Oracle Tags:', tagsSection.cards, 'cards');
+    } catch (error) {
+      console.warn('Keeping previous Oracle Tags:', error.message);
     }
-    // Ratchet: a throttled, thinner run must never erase last week's file.
-    let prevCount = 0;
-    try{ prevCount = gunzipSync(await readFile(`${OUT_DIR}/tags-slim.jsonl.gz`)).toString('utf-8').split('\n').filter(Boolean).length; }catch(e){}
-    if(tmap.size < 1000 || tmap.size < prevCount * 0.8){
-      console.log(`Tag memberships thinner than the previous run (${tmap.size} vs ${prevCount}) — keeping the previous file.`);
-      tagCards = prevCount;
-    }else{
-      const lines = (function*(){ for(const [oid, g] of tmap) yield JSON.stringify({ o: oid, g: Array.from(g) }) + '\n'; })();
-      const sha = await writeJsonlGz(`${OUT_DIR}/tags-slim.jsonl.gz`, lines);
-      tagCards = tmap.size;
-      tagsSection = stampOf(prev && prev.tags, sha, { cards: tagCards, index: tagIndexCount });
-      console.log(`tags-slim.jsonl.gz: ${tagCards} tagged cards across ${APP_TAGS.size} tags`);
-    }
-}catch(e){
-    console.log('Tag membership step failed — continuing without it:', e && e.message || e);
   }
 
   // Commander Spellbook combos — optional artifact; problems here never
@@ -638,7 +538,7 @@ async function main(){
     built: NOW_ISO,
     oracle:  stampOf(prev && prev.oracle, oracleSha, { count: oracleCount, sourceUpdatedAt: idx.oracle_cards.updated_at }),
     rulings: rulingsSection || null,
-    tags:    tagsSection || (tagIndexCount ? { index: tagIndexCount, cards: tagCards, built: NOW_ISO } : null),
+    tags:    tagsSection || null,
     combos:  comboSha ? stampOf(prev && prev.combos, comboSha, { count: comboCount })
                       : ((prev && prev.combos) || { count: comboCount, built: NOW_ISO })
   };

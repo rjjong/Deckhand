@@ -344,11 +344,12 @@ function collectionPageHtml() {
       true,
       wantsMode ? null : collectionTotalQuantity(valueItems),
     );
+  const warning = `<div class="account-warning-slot">${accountWarningHtml()}</div>`;
   return /* HTML */ `<main
     class="collection-page${wantsMode ? ' wants-page' : ''}${wantsMode && state.wantSel?.size ? ' wants-selecting' : ''}"
   >
-    <div class="account-warning-slot">${accountWarningHtml()}</div>
-    <div class="searchbar page-searchbar collection-searchbar">
+    ${f.binder ? '' : warning}
+    <div class="searchbar page-searchbar collection-searchbar${f.binder ? ' sticky-searchbar' : ''}">
       <input
         id="colSearchQ"
         enterkeyhint="search"
@@ -377,6 +378,7 @@ function collectionPageHtml() {
         ${SORT_ICON}
       </button>
     </div>
+    ${f.binder ? warning : ''}
     <div id="colAdvSlot">${state.colAdvOpen ? advancedSearchScreenHtml() : ''}</div>
     ${wantsMode ? '<span class="sr-only" id="wantSelectionCount" role="status"></span>' : ''}
     ${f.binder || colFilterActive() ? '' : collectionBindersGridHtml()}
@@ -401,7 +403,7 @@ function collectionPageHtml() {
       </div>`
                   : `
       <button class="sr-tile col-tile ${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? 'csel' : ''}" ${playingMode ? 'data-playing-ci' : 'data-ci'}="${itemIndex(it)}">
-        <img loading="lazy" decoding="async" class="${art.border_color === 'white' ? 'wb-card' : ''}" src="${art.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? foilGlareHtml : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}
+        <img loading="lazy" decoding="async" class="${art.border_color === 'white' ? 'wb-card' : ''}" src="${art.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? foilGlareHtml(it.id || [it.name, it.set, it.cn].join('|')) : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           ${playingMode ? `<div class="l2 playing-decks">In ${escapeHtml(it.decks.join(', '))}</div>` : ''}

@@ -20,7 +20,7 @@ const SCANNER_ASSETS = 'deckhand-scanner-__DECKHAND_SCANNER_BUNDLE__-threads-v1'
 // Long enough that a quick connection still serves the newest deploy at once,
 // short enough that a slow one never holds the launcher's icon hostage.
 const SHELL_WAIT = 1200;
-const SHELL = ['./', './index.html', './assets/app.js?v=' + BUILD, './assets/app.css?v=' + BUILD, './assets/images/deckhand-badge.webp', './runtime-config.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './assets/scanner/collectorvision/scanner.worker.mjs?v=' + BUILD, './assets/scanner/collectorvision/corner.worker.mjs?v=' + BUILD];
+const SHELL = ['./', './index.html', './assets/app.js?v=' + BUILD, './assets/app.css?v=' + BUILD, './assets/images/deckhand-badge.webp', './assets/images/oracle-symbols.svg', './runtime-config.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './assets/scanner/collectorvision/scanner.worker.mjs?v=' + BUILD, './assets/scanner/collectorvision/corner.worker.mjs?v=' + BUILD];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(url => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));

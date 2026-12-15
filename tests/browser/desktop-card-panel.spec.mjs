@@ -272,13 +272,17 @@ test('desktop left-click and right-click share the card panel in tiles, stacks a
     const bounds = await panel.boundingBox();
     const deck = await page.locator('.deck-workspace').boundingBox();
     expect(bounds.x + bounds.width).toBeCloseTo(1280, 0);
-    expect(deck.x + deck.width).toBeLessThanOrEqual(bounds.x + 1);
+    expect(deck.x + deck.width).toBeCloseTo(1280, 0);
     const add = await page.locator('#dockAddCards').boundingBox();
     expect(add.x + add.width).toBeLessThan(bounds.x);
     expect(await panel.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     );
-    await page.locator('#decklistBox .vg-card[data-idx="1"]').locator('img, .vg-hit').click();
+    // The panel now overlays the right edge of wide rows.
+    await page
+      .locator('#decklistBox .vg-card[data-idx="1"]')
+      .locator('img, .vg-hit')
+      .click({ position: { x: 12, y: 12 } });
     await expect(panel.locator('.sheet-title')).toHaveText(other.name);
     expect(await page.evaluate(() => state.overlayStack.map((entry) => entry.id))).toEqual([
       'cardSheet',
@@ -329,6 +333,7 @@ test('desktop printing stays inside the panel and Back or Escape returns to the 
     const scroll = await panel.locator('main').evaluate((el) => el.scrollTop);
     const picker = page.locator('#printOverlay');
     await expect(picker).toHaveClass(/card-printing-panel/);
+    await expectClearPanelHeader(picker);
     await expect(picker.locator('.ta-tile')).toHaveCount(2);
     await expect(picker.locator('.app-navigation')).toBeHidden();
     await expect
@@ -391,6 +396,7 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
         if (source === 'deck-inspiration') {
           panelDeck.format = 'commander';
           panelDeck.cards = [];
+          state.searchProxy = true;
           state.decksIndex.push({
             id: 'other-deck',
             name: 'Other deck',
@@ -455,7 +461,7 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
       .toBe(1280);
     const bounds = await panel.boundingBox();
     const host = await page.locator('.app > main.card-panel-source').boundingBox();
-    expect(host.x + host.width).toBeLessThanOrEqual(bounds.x + 1);
+    expect(host.x + host.width).toBeCloseTo(page.viewportSize().width, 0);
     await mkdir('var/previews', { recursive: true });
     await page.screenshot({ path: `var/previews/shared-card-panel-${source}.png` });
     await revealDeckCardActions(page);
@@ -474,13 +480,15 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
         .toEqual([base.name]);
       expect(await page.evaluate(() => getDeck('other-deck').cards.length)).toBe(0);
       await expect(page.locator('.deckpick-scrim')).toHaveCount(0);
-      await panel.getByRole('button', { name: '− Remove from Selected deck', exact: true }).click();
-      await expect.poll(() => page.evaluate(() => panelDeck.cards.length)).toBe(0);
+      await expect(panel.getByRole('button',{name:'Already in deck'})).toBeDisabled();
+      expect(await page.evaluate(()=>panelDeck.cards[0].proxy)).toBeFalsy();
+      await expect(image).toHaveCount(0);
     }
     await page.locator('#cardPanelBack').click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator('.card-panel-source')).toHaveCount(0);
-    await image.click();
+    if(source==='deck-inspiration')await page.locator('#inspireResults .sr-tile img').first().click();
+    else await image.click();
     await expect(panel).toBeVisible();
     await page
       .locator('.app > .app-navigation')
@@ -785,10 +793,21 @@ test('collection Move to files existing binder copies in the chosen deck without
   ).toBe(3);
 });
 
+async function expectClearPanelHeader(panel) {
+  const header = panel
+    .locator('.app-titlebar, .card-details-panel-heading, .transfer-heading')
+    .first();
+  await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(header).toHaveCSS('background-image', 'none');
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  expect(await header.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
+}
+
 async function expectDesktopTool(page, locator, info, side = 'right') {
   await expect(locator).toBeVisible();
   if (info.project.name === 'desktop') {
     await expect(locator).toHaveClass(/desktop-tool-panel/);
+    await expectClearPanelHeader(locator);
     const rail = await page.locator('.app > .app-navigation').boundingBox();
     await expect
       .poll(async () => {
@@ -836,6 +855,7 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   const judge = page.locator('#crOverlay');
   const docked = async (panel, side) => {
     await expect(panel).toHaveClass(/desktop-tool-panel/);
+    await expectClearPanelHeader(panel);
     await expect(deck).toHaveAttribute('data-card-panel-side', side);
     const box = await panel.boundingBox();
     const source = await deck.boundingBox();
@@ -845,10 +865,10 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
     if (side === 'left') {
       const rail = await page.locator('.app > .app-navigation').boundingBox();
       expect(box.x).toBe(rail.width);
-      expect(source.x).toBeCloseTo(box.x + box.width, 0);
+      expect(source.x).toBeCloseTo(rail.width, 0);
     } else {
       expect(box.x + box.width).toBeCloseTo(page.viewportSize().width, 0);
-      expect(source.x + source.width).toBeCloseTo(box.x, 0);
+      expect(source.x + source.width).toBeCloseTo(page.viewportSize().width, 0);
     }
   };
   const railLink = (key) => page.locator(`.app > .app-navigation [data-rail-page="${key}"]`);
@@ -1423,7 +1443,7 @@ test('page order controls group decks, collection and search beside the field', 
       expect(boxes[i][1]).toBeLessThanOrEqual(1000);
     }
     await page.keyboard.press('Control+f');
-    await expect(header.locator('input').first()).toBeFocused();
+    await expect(header.locator('.page-searchbar input')).toBeFocused();
     if (screen === 'decks') {
       await choose('#pageGroupBtn', 'No grouping');
       await expect(page.locator('.deck-format-group')).toHaveCount(0);
@@ -1511,4 +1531,119 @@ test('deck colors stay beside long titles and clear the actions button', async (
       );
     }
   }
+});
+
+test('independent left and right panels overlay a fixed deck and leave Add reachable', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop panels');
+  await enterDeck(page);
+  const deck = page.locator('.app > main');
+  const before = await deck.boundingBox();
+  const openLeft = (key) => page.locator('[data-rail-page="' + key + '"]').click();
+  const left = page.locator('#settings-panel');
+  const card = page.locator('#cardSheetOverlay');
+  const fab = page.locator('#dockAddCards');
+  await page.locator('#decklistBox .vg-card[data-idx="0"] img').click();
+  await expect(card).toBeVisible();
+  await openLeft('settings');
+  await expect(left).toBeVisible();
+  await expect(card).toBeVisible();
+  await expect(page.locator('html')).toHaveClass(/dual-panels/);
+  expect(await deck.boundingBox()).toEqual(before);
+  for (const panel of [left, card]) {
+    await expectClearPanelHeader(panel);
+    expect(await panel.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('blur');
+  }
+  for (const width of [1280, 1000, 1200, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await fab.click({ trial: true, timeout: 2500 });
+    const add = await fab.boundingBox(),
+      l = await left.boundingBox(),
+      r = await card.boundingBox();
+    const glassBottom = await page.locator('.app > .app-header').evaluate((header) => {
+      const glass = getComputedStyle(header, '::before');
+      return header.getBoundingClientRect().top + parseFloat(glass.top) + parseFloat(glass.height);
+    });
+    expect(l.y).toBeCloseTo(glassBottom, 1);
+    expect(r.y).toBeCloseTo(glassBottom, 1);
+    expect(add.x).toBeGreaterThan(l.x + l.width);
+    expect(add.x + add.width).toBeLessThan(r.x);
+  }
+  await page.screenshot({ path: 'var/previews/dual-panels.png' });
+  await fab.click();
+  await page.locator('#fabMenu .fab-menu-close').click();
+  await expect(card).toBeVisible();
+  await expect(left).toBeVisible();
+  await card.locator('#cardPanelBack').click();
+  await expect(card).toHaveCount(0);
+  await expect(left).toBeVisible();
+  await page.locator('#dockFilterChev').click();
+  await expect(page.locator('#dlPanelBox')).toHaveClass(/desktop-tool-panel/);
+  await expect(left).toBeVisible();
+  await openLeft('formatrules');
+  await expect(left).toHaveCount(0);
+  await expect(page.locator('#formatrules-panel')).toBeVisible();
+  await page.locator('.dl-panel-x').click();
+  await page.locator('#menuBtn').click();
+  await expect(page.locator('#menuPop')).toBeVisible();
+  await page.locator('#formatrules-panel [data-tool-back]').click();
+  await expect(page.locator('#formatrules-panel')).toHaveCount(0);
+  await expect(page.locator('#menuPop')).toBeVisible();
+  await page.locator('#deckActionsClose').click();
+  await expect(page.locator('#menuPop')).toHaveCount(0);
+  expect(await page.evaluate(() => state.overlayStack.map((entry) => entry.id))).toEqual([]);
+});
+
+test('Oracle symbols render on each face, preserving lines and unknown tokens', async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    const sample = document.createElement('section');
+    sample.id = 'oracleExample';
+    sample.style.cssText =
+      'position:fixed;inset:0 auto auto 0;width:320px;padding:12px;background:var(--ink);z-index:9999';
+    sample.innerHTML = oracleBlockHtml({
+      card_faces: [
+        { name: 'Day', mana_cost: '{2}{W/U}{G/P}', oracle_text: '{T}: Add {W}.\n{Q}: Add {C}{C}.' },
+        { name: 'Night', oracle_text: 'Pay {E}{E}. {UNKNOWN} <img>' },
+      ],
+    });
+    document.body.append(sample);
+  });
+  const sample = page.locator('#oracleExample');
+  await expect(sample.locator('.oracle-cost svg')).toHaveCount(3);
+  await expect(sample.locator('.oracle-text svg')).toHaveCount(7);
+  await expect(sample.getByRole('img', { name: 'tap this permanent', exact: true })).toBeVisible();
+  await expect(sample.getByRole('img', { name: 'one white mana', exact: true })).toBeVisible();
+  await expect(sample.locator('.oracle-text').last()).toContainText('{UNKNOWN} <img>');
+  await expect(sample.locator('img')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      sample.locator('use').evaluateAll((nodes) => nodes.every((el) => el.getBBox().width > 0)),
+    )
+    .toBe(true);
+  await sample.screenshot({ path: 'var/previews/oracle-' + info.project.name + '.png' });
+});
+
+test('desktop side panels keep Land Calculator totals and Inspiration controls opaque',async ({page},info)=>{
+  test.skip(info.project.name!=='desktop','Desktop panels');
+  const opaque=async (locator)=>{
+    await expect(locator).toBeVisible();
+    const alpha=await locator.evaluate(el=>{
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.fillStyle=getComputedStyle(el).backgroundColor;
+      ctx.fillRect(0,0,1,1);
+      return ctx.getImageData(0,0,1,1).data[3];
+    });
+    expect(alpha).toBe(255);
+  };
+  await page.evaluate(()=>openWorkspacePanel('lands'));
+  await opaque(page.locator('#lands-panel .land-total'));
+  await opaque(page.locator('#lands-panel input').first());
+  await page.locator('#lands-panel [data-tool-back]').click();
+  await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
+  await page.locator('#bsChev').click();
+  for (const selector of ['.bs-row','.if-win.active','.cselect-btn'])
+    await opaque(page.locator('#advancedSearchBody '+selector).first());
 });

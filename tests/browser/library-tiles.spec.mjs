@@ -366,3 +366,60 @@ test('desktop sidebar and quick navigation open pages, decks and binders across 
   await expect(rail.locator('button:visible')).toHaveCount(5);
   await expect(page.locator('[data-jump]')).toBeHidden();
 });
+
+test('narrow desktop keeps partially visible deck art and both bars inside one stretch layer', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.setViewportSize({ width: 458, height: 958 });
+  await page.evaluate(() => {
+    state.folders = [];
+    const deck = state.decksIndex[0];
+    state.decksIndex = Array.from({ length: 19 }, (_, i) => ({
+      ...deck,
+      id: 'edge-' + i,
+      name: 'Deck ' + i,
+    }));
+    render();
+  });
+  const viewport = page.locator('.decks-page .tab-viewport');
+  await viewport.hover();
+  for (const direction of [-1, 1]) {
+    await viewport.evaluate((el, dir) => (el.scrollTop = dir < 0 ? 0 : el.scrollHeight), direction);
+    await page.mouse.wheel(0, direction * 300);
+    await page.waitForFunction(() =>
+      document.getAnimations().some((a) => a.id === 'scroll-edge-stretch' && a.currentTime > 60),
+    );
+    const metrics = await viewport.evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      const items = [...el.querySelectorAll('.deck-tile')].filter((tile) => {
+        const r = tile.getBoundingClientRect();
+        return r.bottom > bounds.top && r.top < bounds.bottom;
+      });
+      return items.map((tile) => {
+        const frame = tile.getBoundingClientRect();
+        const art = tile.querySelector('.library-tile-art').getBoundingClientRect();
+        const heading = tile.querySelector('.library-tile-heading').getBoundingClientRect();
+        const details = tile.querySelector('.library-tile-details').getBoundingClientRect();
+        return {
+          split: tile
+            .getAnimations({ subtree: true })
+            .some((a) => a.id === 'scroll-edge-stretch' && a.effect.target !== tile),
+          gap: Math.max(
+            Math.abs(art.top - heading.top - 1),
+            Math.abs(details.bottom - art.bottom - 1),
+            Math.abs(art.top - frame.top - 1),
+            Math.abs(frame.bottom - art.bottom - 1),
+          ),
+        };
+      });
+    });
+    expect(metrics.length).toBeGreaterThan(2);
+    expect(metrics.filter((m) => m.split || m.gap > 0.5)).toEqual([]);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.getAnimations().some((a) => a.id === 'scroll-edge-stretch')),
+      )
+      .toBe(false);
+  }
+});

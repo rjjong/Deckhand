@@ -250,81 +250,6 @@ html .card-tags-dialog > .card-tags-sheet {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.card-tags-dialog .tag-editor {
-  max-width: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--main-text);
-}
-.card-tags-dialog .tag-editor .detail-h {
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-  color: var(--main-sub);
-  font:
-    600 10px/1.5 'Inter',
-    sans-serif;
-  letter-spacing: 0.1em;
-}
-.card-tags-dialog .tag-chip {
-  border-width: 1px;
-  border-color: color-mix(in srgb, var(--main-text) 24%, transparent);
-  color: var(--main-text);
-  background: color-mix(in srgb, var(--main-text) 5%, var(--ink));
-  box-shadow: none;
-}
-.card-tags-dialog .tag-chip.tag-scry {
-  border-color: var(--scheme-accent);
-}
-.card-tags-dialog .tag-add-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 6px;
-}
-html .card-tags-dialog .tag-add-row input {
-  min-width: 0;
-  width: 100%;
-  margin: 0;
-  padding: 10px 11px;
-  border: 1px solid color-mix(in srgb, var(--main-text) 24%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
-  color: var(--main-text);
-  font:
-    400 16px/1.4 'Inter',
-    sans-serif;
-}
-.card-tags-dialog .tag-chip button {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-}
-.card-tags-dialog .tag-add-row > button {
-  margin: 0;
-  border: 1px solid color-mix(in srgb, var(--main-text) 24%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
-  color: var(--main-text);
-}
-.card-tags-dialog .tag-drop {
-  position: static;
-  grid-column: 1 / -1;
-  order: 1;
-  width: 100%;
-  max-height: 240px;
-  border: 1px solid color-mix(in srgb, var(--main-text) 24%, transparent);
-  background: var(--ink);
-  color: var(--main-text);
-}
-.card-tags-dialog > .card-tags-sheet > #cardTagsDone {
-  flex: none;
-}
-
 .card-details-page :is(#ciTagBox, #csTagBox):empty {
   display: none;
 }
@@ -429,33 +354,6 @@ html.desk #printOverlay.card-printing-panel .app-navigation {
 
 html.desk #printOverlay.card-printing-panel .pp-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-html.desk #root .app > main.card-panel-source:is(.page-frame, .search-page) {
-  width: calc(100% - var(--card-panel-width));
-  right: var(--card-panel-width);
-  left: 0;
-  margin-inline: 0;
-}
-html.desk #root .app > main.card-panel-source[data-card-panel-side='left'] {
-  right: 0;
-  left: var(--card-panel-width);
-}
-
-html.desk .card-panel-source.overlay > .overlay-inner > main {
-  width: calc(100% - var(--card-panel-width));
-  max-width: none;
-  margin-inline: 0 auto;
-}
-html.desk .card-panel-source.overlay[data-card-panel-side='left'] > .overlay-inner > main {
-  margin-inline: auto 0;
-}
-
-html.desk
-  #root
-  .card-panel-source[data-card-panel-side='right']
-  :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab) {
-  right: calc(var(--card-panel-width) + 14px) !important;
 }
 
 @keyframes card-details-panel-enter {
@@ -566,4 +464,110 @@ html .collection-move-picker .dp-row {
 [data-playing-location-target]:focus-within {
   outline: 2px solid var(--scheme-accent);
   outline-offset: -2px;
+}
+
+html #cardTagsDialog .card-tags-sheet {
+  padding: 0;
+  gap: 0;
+  max-width: 480px;
+  background: var(--ink);
+  color: var(--main-text);
+  border: 1px solid var(--hairline);
+  border-radius: 22px;
+  text-align: left;
+}
+#cardTagsDialog header {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+#cardTagsDialog header div { min-width: 0; }
+#cardTagsDialog header h2 { margin: 0; font-size: 19px; }
+#cardTagsDialog header p { margin: 2px 0 0; }
+#cardTagsDialog .hub-icon { color: var(--gold); flex: none; }
+#cardTagsDialog .card-tags-body { padding: 0 16px 16px; }
+#cardTagsDialog button {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--main-text) 6%, transparent);
+  border: 1px solid var(--main-field-line);
+  border-radius: 20px;
+  color: var(--main-text);
+  cursor: pointer;
+  font: 500 13px/1.35 'Inter', sans-serif;
+  overflow-wrap: anywhere;
+}
+#cardTagsDialog #cardTagsDone { margin-left: auto; flex: none; font-weight: 600; }
+#cardTagsDialog .tag-entry {
+  display: flex;
+  position: sticky;
+  top: 0;
+  gap: 8px;
+  padding: 16px 0 10px;
+  background: var(--ink);
+  z-index: 1;
+}
+#cardTagsDialog #tagInput {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  background: color-mix(in srgb, var(--main-text) 5%, var(--ink));
+  border: 1px solid var(--main-field-line);
+  color: var(--main-text);
+  border-radius: 14px;
+  padding: 0 12px;
+  font-size: 16px;
+}
+#cardTagsDialog :is(button:hover, input:focus, button:focus-visible) {
+  border-color: var(--scheme-accent);
+}
+#cardTagsDialog #tagAddBtn {
+  background: var(--gold);
+  color: #17130b;
+  border: none;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-weight: 650;
+}
+#cardTagsDialog #tagAddBtn:disabled { opacity: .48; }
+#cardTagsDialog h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 600 14px 'Inter',sans-serif;
+  margin: 0 0 10px;
+}
+#cardTagsDialog :is(.tag-library, .card-tags-body section) { padding: 12px 0; }
+#cardTagsDialog .oracle-section { border-top: 1px solid var(--hairline); }
+#cardTagsDialog :is(.tag-chips, .tag-options, .oracle-chips) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#cardTagsDialog .tag-chips button { border-color: var(--scheme-accent); }
+#cardTagsDialog .tag-chips button span { margin-left: 6px; font-size: 16px; }
+#cardTagsDialog :is(.tag-empty, .tag-feedback, h3 span) {
+  color: var(--main-sub);
+  font: 500 12px/1.4 'Inter',sans-serif;
+}
+#cardTagsDialog h3 svg { width: 15px; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.8; margin-right: 4px; }
+#cardTagsDialog .oracle-chips span:not(.tag-empty) {
+  border-radius: 9px;
+  padding: 7px 10px;
+  font: 500 13px/1.35 'Inter',sans-serif;
+  background: color-mix(in srgb, var(--main-text) 7%, transparent);
+  overflow-wrap: anywhere;
+}
+
+#cardTagsDialog .tag-manage summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font: 600 14px 'Inter', sans-serif;
+}
+#cardTagsDialog .tag-manage { margin-bottom: 12px; }
+#cardTagsDialog [data-deletetag] svg {
+  color: var(--danger-ink);
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
 }

@@ -120,19 +120,13 @@ html .cr-qwrap.app-search-field {
 /* Every pinned search surface uses the same viewport-aligned page fade. */
 html .app > main:has(.app-search-field),
 html .overlay:has(.app-search-field),
-html #crOverlay .cr-bar,
-html .app .page-searchbar.app-search-field.sticky-searchbar::before {
+html #crOverlay .cr-bar {
   background: var(--page-backdrop);
   background-attachment: fixed;
 }
 
 html #crOverlay .cr-bar {
   border-top: 0;
-}
-
-/* Paint the sticky field above its full-width fading backdrop. */
-html .app .page-searchbar.app-search-field.sticky-searchbar::before {
-  z-index: -2;
 }
 
 html .app .page-searchbar.app-search-field.sticky-searchbar::after {

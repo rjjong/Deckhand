@@ -125,6 +125,7 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
   wireAppDialogKeys(el, close);
   const inp = document.getElementById('iapInput');
   if (Number.isInteger(options.maxLength)) inp.maxLength = options.maxLength;
+  options.setup?.(inp, finish);
   inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

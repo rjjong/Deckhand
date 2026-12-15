@@ -261,6 +261,28 @@ function spSetsPending() {
 function spoilersPageHtml() {
   const sets = currentPreviewSets();
   return /* HTML */ `<main id="spMainPage">
+    <div class="searchbar page-searchbar sticky-searchbar">
+      <input
+        id="spFq"
+        type="search"
+        enterkeyhint="search"
+        autocomplete="off"
+        aria-label="Search spoilers by card name"
+        placeholder="Card name…"
+        value="${escapeHtml(state.spFilter.q)}"
+      />
+      <button
+        type="button"
+        class="ghost-btn search-tool"
+        id="spAdvToggle"
+        title="${trS('Advanced filters')}"
+        aria-label="Advanced spoiler filters"
+        aria-haspopup="dialog"
+        aria-expanded="${state.spAdvOpen}"
+      >
+        ${ICONS.filter}
+      </button>
+    </div>
     ${
       sets.length
         ? `<div id="spBody"><div class="status"><div class="spinner"></div></div></div>`
@@ -278,15 +300,6 @@ function spoilerAdvancedPanelHtml() {
   const sf = state.spFilter;
   const colorOrder = ['W', 'U', 'B', 'R', 'G', 'C'];
   return /* HTML */ `<div class="adv-panel" id="spAdvBox">
-    <div class="adv-row">
-      <label>Name</label
-      ><input
-        id="spFq"
-        class="col-filter-input"
-        placeholder="Card name…"
-        value="${escapeHtml(sf.q)}"
-      />
-    </div>
     <div class="adv-row">
       <label>Type</label
       ><input
@@ -872,6 +885,7 @@ async function wireSpoilersPage() {
   );
   document.getElementById('spFq')?.addEventListener('input', (e) => {
     state.spFilter.q = e.target.value;
+    document.querySelector('#spMainPage .tab-viewport')?.scrollTo(0, 0);
     spRepaint();
   });
   document.getElementById('spTypeText')?.addEventListener('input', (e) => {

@@ -33,15 +33,15 @@ function setIconHtml(code) {
 function cselectHtml(id, options, value, placeholder, o) {
   o = o || {};
   const cur = options.find((x) => String(x.v) === String(value ?? ''));
-  const open = state.openCSelect === id && !o.disabled;
+  const open = (o.open ?? (state.openCSelect === id)) && !o.disabled;
   // bl: an option may carry a separate compact button label (the card pickers
   // show image-only tiles in the panel but the plain name on the closed button).
   const label = cur ? (cur.bl != null ? cur.bl : cur.l) : placeholder || 'Select…';
   return /* HTML */ `<div class="cselect ${o.cls || ''}">
-    <button class="cselect-btn" data-cs="${id}" ${o.disabled ? 'disabled' : ''} type="button">
+    <button class="cselect-btn" data-cs="${id}" aria-expanded="${open}" ${o.disabled ? 'disabled' : ''} type="button">
       ${cur && cur.icons ? `<span class="co-icons">${cur.icons}</span>` : ''}
       <span class="cs-label">${label}</span>
-      <span class="cs-car">${open ? '▴' : '▾'}</span>
+      <span class="cs-car" aria-hidden="true">${open ? '▴' : '▾'}</span>
     </button>
     ${
       open
@@ -117,9 +117,6 @@ function cselectHtml(id, options, value, placeholder, o) {
   </div>`;
 }
 
-/* Inspiration drop-ups: each panel opens upward from its own button, so the
-   room it has differs per select. Size the open panel to reach just under
-   the page cap, then keep the foot (most popular) in view. */
 /* The open filter sheet must rest ON the bar stack underneath it -- the
    search row and its Advanced toggle -- instead of floating a fixed 120px
    above the nav and leaving a strip of page showing through. Measured live,
@@ -128,20 +125,24 @@ function csFitSheetFoot() {
   // Compatibility hook: filter panels now follow their search bar in flow.
 }
 
+// Keep the dropdown anchored to its trigger without making the section taller.
 function csFitBrowsePanel() {
-  try {
-    const wrap = document.querySelector('.app > main > .browse-selects');
-    if (!wrap) return;
-    const p = wrap.querySelector('.cselect-panel');
-    if (!p) return;
-    const host = p.closest('.cselect');
-    if (!host) return;
-    const hb = host.getBoundingClientRect().bottom;
-    p.style.bottom = 'auto';
-    p.style.top = 'calc(100% + 4px)';
-    p.style.maxHeight = Math.max(160, Math.floor(window.innerHeight - hb - 100)) + 'px';
-  } catch (e) {}
+  const body = document.getElementById('advancedSearchBody');
+  const panel = body?.querySelector('.inspiration-filter-list .cselect-panel');
+  if (!panel) return;
+  const bounds = body.getBoundingClientRect();
+  const trigger = panel.previousElementSibling.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = Math.max(bounds.top, viewport?.offsetTop || 0);
+  const bottom = Math.min(bounds.bottom, viewport ? viewport.offsetTop + viewport.height : innerHeight);
+  const above = trigger.top - top - 12;
+  const below = bottom - trigger.bottom - 12;
+  const up = below < Math.min(panel.scrollHeight, 300) && above > below;
+  panel.classList.toggle('open-above', up);
+  panel.style.maxHeight = Math.max(96, Math.min(310, up ? above : below)) + 'px';
 }
+
+window.visualViewport?.addEventListener('resize', csFitBrowsePanel);
 
 const CS_SHEETS = '.adv-panel, #colAdvBox';
 
@@ -321,7 +322,7 @@ document.addEventListener(
       }
       return;
     }
-    const fm = document.getElementById('fabMenu');
+    const fm = document.querySelector('#fabMenu:not(.leaving)');
     if (fm) {
       if (!inside('#fabMenu')) {
         swallow();
@@ -680,10 +681,7 @@ document.addEventListener('click', (e) => {
       owned: state.colFilter.binder !== '__wants__',
     });
   }
-  if (e.target?.closest?.('#proxyExport')) {
-    const d = getDeck(state.activeDeckId);
-    if (d) openProxySheet(d);
-  }
+
 });
 
 /* Quoted-name links in the deck's description & primer: tap opens the card's
@@ -1040,6 +1038,7 @@ document.addEventListener('click', (e) => {
   // The deck menu can dismiss from an outside tap when it owns the view.
   if (
     state.menuOpen &&
+    !(cardPanelEnabled() && e.target.closest?.('[data-panel-side="left"], [data-rail-page]')) &&
     state.overlayStack.at(-1)?.id === 'deckMenu' &&
     !(e.target.closest && (e.target.closest('#menuPop') || e.target.closest('#menuBtn')))
   ) {

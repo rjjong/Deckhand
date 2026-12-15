@@ -33,6 +33,7 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
     }
   };
   const renderMore = () => {
+    if (io && shown && !grid.isConnected) return done();
     if (shown >= items.length) {
       // Streaming mode: the array may still be growing in the background —
       // poll briefly instead of tearing down, so new arrivals keep flowing.
@@ -74,7 +75,12 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
     shown = upto;
     if (afterChunk) afterChunk(chunk, items.slice(0, shown));
     if (shown >= items.length && (!opts.stream || items._complete)) done();
-    else if (sentinel) seatSentinel(); // keep it at the loading edge
+    else if (sentinel) {
+      seatSentinel();
+      // A wide grid can still fit the next page without crossing a threshold.
+      io.unobserve(sentinel);
+      io.observe(sentinel);
+    }
   };
   const seatSentinel = () => {
     if (!sentinel) return;
@@ -203,5 +209,45 @@ function wireResultButtons(list, d, refreshFn, opts) {
       } // full details: price, Oracle text, rulings
       showPreview(img.dataset.preview, img.dataset.wb === '1');
     });
+  });
+}
+
+function wireSelectableTile(tile, selecting, toggle, open) {
+  let timer,
+    held = false,
+    start;
+  const disarm = () => clearTimeout(timer);
+  tile.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button') || (event.pointerType === 'mouse' && event.button !== 0))
+      return;
+    held = false;
+    start = { x: event.clientX, y: event.clientY };
+    timer = setTimeout(() => {
+      held = true;
+      toggle();
+    }, 480);
+  });
+  tile.addEventListener('pointermove', (event) => {
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) disarm();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((name) =>
+    tile.addEventListener(name, disarm),
+  );
+  tile.addEventListener('contextmenu', (event) => event.preventDefault());
+  tile.addEventListener('click', (event) => {
+    if (event.target.closest('button')) return;
+    if (held) {
+      held = false;
+      event.preventDefault();
+      return;
+    }
+    if (selecting()) toggle();
+    else open();
+  });
+  tile.addEventListener('keydown', (event) => {
+    if (event.target !== tile || ![' ', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === ' ' || selecting()) toggle();
+    else open();
   });
 }

@@ -1,6 +1,7 @@
 /* New Life games use a full page, with only its settings area scrolling. */
 
 html #lifeSetupScreen {
+  animation: none;
   inset: 0;
   width: 100%;
   height: 100dvh;
@@ -33,7 +34,7 @@ html #lifeSetupScreen > .app-navigation {
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-width: 680px;
+  max-width: 900px;
   align-self: center;
   overflow: auto;
   overscroll-behavior: contain;
@@ -46,7 +47,7 @@ html #lifeSetupScreen .life-setup-page {
   gap: 28px;
   width: 100%;
   margin: 0;
-  padding: 16px 22px 28px;
+  padding: 12px 0 24px;
   overflow: visible;
 }
 
@@ -54,6 +55,12 @@ html #lifeSetupScreen .life-setup-page {
   z-index: 9000;
 }
 
+#lifeSetupScreen .panel-card {
+  padding: 14px 10px;
+}
+#lifeSetupScreen .life-layout-section[hidden] {
+  display: none;
+}
 .life-format-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -97,7 +104,7 @@ html .life-setup-page .llay {
 }
 
 html .life-setup-page .llay-grid {
-  width: min(70px, 100%);
+  width: 100%;
   margin: 0 auto;
 }
 
@@ -120,9 +127,9 @@ html .life-setup-page :is(.life-format-card.active, .llay.on) {
 .life-setup-footer {
   flex: none;
   width: 100%;
-  max-width: 680px;
+  max-width: 900px;
   align-self: center;
-  padding: 12px 22px 16px;
+  padding: 12px var(--page-gutter) 16px;
   border-top: 1px solid var(--line);
 }
 
@@ -990,3 +997,38 @@ html .dg-actions .dg-initiative.on {
   border-color: var(--scheme-accent);
   background: color-mix(in srgb, var(--scheme-accent) 10%, transparent);
 }
+
+.life-player-name button.pname-input {
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.life-name-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  width: 100%;
+  max-height: min(28dvh, 220px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.life-name-history:empty { display: none; }
+.life-name-history button {
+  background: none;
+  color: var(--main-text);
+  border: none;
+  border-bottom: 1px solid var(--main-field-line);
+  min-height: 44px;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.life-name-history button[aria-label] {
+  display: grid;
+  place-items: center;
+  color: var(--main-sub);
+}
+.life-name-history svg { width: 18px; height: 18px; }

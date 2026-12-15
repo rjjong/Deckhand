@@ -198,7 +198,7 @@ function cardSaltPut(name, v) {
 function deckTileHtml(d) {
   const isActive = state.activeDeckId === d.id;
   const format = deckFormat(d);
-  const issues = checkDeckLegality(d);
+  const issues = deckDisplayIssues(d);
   const identity = deckDisplayColors(d);
   return /* HTML */ `<div
     class="deck-tile library-tile${isActive ? ' active-marker' : ''}${d.fav ? ' deck-favorite' : ''}"
@@ -211,7 +211,7 @@ function deckTileHtml(d) {
         <div class="library-tile-format">
           ${escapeHtml(fmtLabelOf(format))}
           <span
-            class="library-deck-warning"
+            class="library-deck-warning${onlyLandAdvice(issues) ? ' land-advice' : ''}"
             role="img"
             aria-label="Deck needs attention"
             ${issues.length ? `title="${escapeHtml(deckIssueMessage(issues)).replaceAll('"', '&quot;')}"` : 'hidden'}
@@ -235,10 +235,11 @@ function refreshDeckTileWarnings() {
     if (!warning) continue;
     if (!messages.has(id)) {
       const deck = getDeck(id);
-      const issues = deck ? checkDeckLegality(deck) : [];
-      messages.set(id, issues.length ? deckIssueMessage(issues) : '');
+      const issues = deck ? deckDisplayIssues(deck) : [];
+      messages.set(id, {message: issues.length ? deckIssueMessage(issues) : '', advice: onlyLandAdvice(issues)});
     }
-    const message = messages.get(id);
+    const {message, advice} = messages.get(id);
+    warning.classList.toggle('land-advice', advice);
     warning.hidden = !message;
     warning.title = message;
   }
@@ -1197,13 +1198,7 @@ function openDeck(id) {
         healDeckCardFlags(d);
       }, 1200);
   } catch (e) {}
-  try {
-    const d2 = getDeck(id);
-    if (d2)
-      setTimeout(() => {
-        ensureDeckOtags(d2);
-      }, 1500);
-  } catch (e) {}
+  bulkIndexReady().catch(() => null);
 }
 
 function openPasteListSheet(opts) {

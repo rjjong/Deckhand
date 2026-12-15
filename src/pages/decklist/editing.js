@@ -327,6 +327,7 @@ function wireDecklistInteractions(d, root = document) {
 function paintDeckSelection() {
   const button = document.getElementById('dockAddCards');
   if (!button) return;
+  if (state.builderTab === 'inspiration') return paintRecommendationSelection();
   const count = state._dlSel?.size || 0;
   for (const tile of document.querySelectorAll('.deck-workspace .vg-card[data-select-cards]')) {
     const keys = tile.dataset.selectCards?.split(' ') || [];
@@ -456,23 +457,31 @@ function refreshCapDeckCount(d) {
   if (value) value.textContent = deckSummaryCount(deck);
   const breakdown = document.querySelector('.deck-cards-breakdown');
   if (breakdown) breakdown.innerHTML = deckCardBreakdownHtml(deck);
-  const issues = checkDeckLegality(deck);
+  const issues = deckDisplayIssues(deck);
   const hint = document.getElementById('deckCountHint');
   if (hint)
     hint.textContent = deckIsConstructed(deck)
       ? `${deckBoard(deck, 'side').length} in sideboard`
       : 'Including commander';
+  const landIcon = document.getElementById('landAdviceIcon');
+  if (landIcon) {
+    const advice = issues.find(issue => issue.landAdvice);
+    landIcon.hidden = !advice;
+    landIcon.title = advice?.text || '';
+  }
   const warning = document.getElementById('deckActionsWarning');
   const dots = document.getElementById('deckActionsDots');
   if (warning && dots) {
+    warning.classList.toggle('land-advice', onlyLandAdvice(issues));
     warning.hidden = !issues.length;
-    dots.hidden = !!issues.length && !cardPanelEnabled();
+    dots.hidden = !!issues.length;
     const button = warning.closest('button');
     if (issues.length) button.setAttribute('aria-describedby', warning.id);
     else button.removeAttribute('aria-describedby');
   }
   const issue = document.getElementById('deckIssueText');
   if (issue) {
+    issue.classList.toggle('land-advice', onlyLandAdvice(issues));
     issue.hidden = !issues.length;
     issue.textContent = issues.length ? deckIssueMessage(issues) : '';
   }

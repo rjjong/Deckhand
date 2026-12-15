@@ -64,12 +64,109 @@ function repaintOracleBox() {
   if (full) box.innerHTML = oracleBlockHtml(full);
 }
 
+// Scryfall's symbol descriptions also define the keys in oracle-symbols.svg.
+const oracleSymbolLabels = {
+  "T": "tap this permanent",
+  "Q": "untap this permanent",
+  "E": "an energy counter",
+  "P": "modal budget pawprint",
+  "PW": "planeswalker",
+  "CHAOS": "chaos",
+  "A": "an acorn counter",
+  "TK": "a ticket counter",
+  "X": "X generic mana",
+  "Y": "Y generic mana",
+  "Z": "Z generic mana",
+  "0": "zero mana",
+  "½": "one-half generic mana",
+  "1": "one generic mana",
+  "2": "two generic mana",
+  "3": "three generic mana",
+  "4": "four generic mana",
+  "5": "five generic mana",
+  "6": "six generic mana",
+  "7": "seven generic mana",
+  "8": "eight generic mana",
+  "9": "nine generic mana",
+  "10": "ten generic mana",
+  "11": "eleven generic mana",
+  "12": "twelve generic mana",
+  "13": "thirteen generic mana",
+  "14": "fourteen generic mana",
+  "15": "fifteen generic mana",
+  "16": "sixteen generic mana",
+  "17": "seventeen generic mana",
+  "18": "eighteen generic mana",
+  "19": "nineteen generic mana",
+  "20": "twenty generic mana",
+  "100": "one hundred generic mana",
+  "1000000": "one million generic mana",
+  "∞": "infinite generic mana",
+  "W/U": "one white or blue mana",
+  "W/B": "one white or black mana",
+  "B/R": "one black or red mana",
+  "B/G": "one black or green mana",
+  "U/B": "one blue or black mana",
+  "U/R": "one blue or red mana",
+  "R/G": "one red or green mana",
+  "R/W": "one red or white mana",
+  "G/W": "one green or white mana",
+  "G/U": "one green or blue mana",
+  "B/G/P": "one black mana, one green mana, or 2 life",
+  "B/R/P": "one black mana, one red mana, or 2 life",
+  "G/U/P": "one green mana, one blue mana, or 2 life",
+  "G/W/P": "one green mana, one white mana, or 2 life",
+  "R/G/P": "one red mana, one green mana, or 2 life",
+  "R/W/P": "one red mana, one white mana, or 2 life",
+  "U/B/P": "one blue mana, one black mana, or 2 life",
+  "U/R/P": "one blue mana, one red mana, or 2 life",
+  "W/B/P": "one white mana, one black mana, or 2 life",
+  "W/U/P": "one white mana, one blue mana, or 2 life",
+  "C/W": "one colorless mana or one white mana",
+  "C/U": "one colorless mana or one blue mana",
+  "C/B": "one colorless mana or one black mana",
+  "C/R": "one colorless mana or one red mana",
+  "C/G": "one colorless mana or one green mana",
+  "2/W": "two generic mana or one white mana",
+  "2/U": "two generic mana or one blue mana",
+  "2/B": "two generic mana or one black mana",
+  "2/R": "two generic mana or one red mana",
+  "2/G": "two generic mana or one green mana",
+  "H": "one colored mana or two life",
+  "W/P": "one white mana or two life",
+  "U/P": "one blue mana or two life",
+  "B/P": "one black mana or two life",
+  "R/P": "one red mana or two life",
+  "G/P": "one green mana or two life",
+  "C/P": "one colorless mana or two life",
+  "HW": "one-half white mana",
+  "HR": "one-half red mana",
+  "W": "one white mana",
+  "U": "one blue mana",
+  "B": "one black mana",
+  "R": "one red mana",
+  "G": "one green mana",
+  "C": "one colorless mana",
+  "S": "one snow mana",
+  "L": "one mana from a legendary source",
+  "D": "one potential land drop"
+};
+
+function oracleSymbolsHtml(text) {
+  return escapeHtml(text).replace(/\{([A-Z0-9/½∞]+)\}/g, (token, key) => {
+    if (!Object.hasOwn(oracleSymbolLabels, key)) return token;
+    const label = escapeHtml(oracleSymbolLabels[key]);
+    const id = key.replaceAll('/', '-');
+    return `<svg class="oracle-symbol" role="img" aria-label="${label}"><title>${label}</title><use href="/assets/images/oracle-symbols.svg#pip-${id}"/></svg>`;
+  });
+}
+
 function oracleBlockHtml(card) {
   card = cardWithLocalText(card);
   const faces = card.card_faces && card.card_faces.length ? card.card_faces : [card];
   return faces
     .map((f) => {
-      const cost = (f.mana_cost || '').replace(/[{}]/g, '');
+      const cost = f.mana_cost;
       const pt =
         f.power !== undefined && f.power !== null
           ? `${f.power}/${f.toughness}`
@@ -79,10 +176,10 @@ function oracleBlockHtml(card) {
       return /* HTML */ `<div class="oracle-face">
         <div class="oracle-head">
           <span class="oracle-name">${escapeHtml(f.name || card.name)}</span>
-          ${cost ? `<span class="oracle-cost">${escapeHtml(cost)}</span>` : ''}
+          ${cost ? `<span class="oracle-cost">${oracleSymbolsHtml(cost)}</span>` : ''}
         </div>
         <div class="oracle-type">${escapeHtml(f.type_line || '')}${pt ? ` · ${pt}` : ''}</div>
-        ${f.oracle_text ? `<div class="oracle-text">${escapeHtml(f.oracle_text).replace(/\n/g, '<br>')}</div>` : ''}
+        ${f.oracle_text ? `<div class="oracle-text">${oracleSymbolsHtml(f.oracle_text)}</div>` : ''}
         ${f.flavor_text ? `<div class="oracle-flavor">${escapeHtml(f.flavor_text).replace(/\n/g, '<br>')}</div>` : ''}
       </div>`;
     })
@@ -528,385 +625,4 @@ async function loadRulings(card) {
         Couldn't load rulings — check your connection.
       </div>`;
   }
-}
-
-/* The picker's option list, Stef's order: this card's own Scryfall tags
-   first (DOM-first = at the BOTTOM of the column-reverse drop-up, right by
-   the input, marked ⚙), then everything else — the full Scryfall catalog
-   plus the person's own tags — alphabetically. Pure for testing. */
-function _tagNorm(t) {
-  return String(t)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '');
-}
-
-/* Stef's menu, three labeled sections. DOM order = visual bottom-up in the
-   column-reverse drop-up, each divider sitting UNDER its items:
-     … all remaining Scryfall tags …
-     ─ All Scryfall tags ─
-     … the person's own tags …
-     ─ Your tags ─
-     … this card's recommendations …
-     ─ Scryfall recommended ─   (bottom, right by the input)
-   Dedup ignores case and punctuation; a tag lives in the FIRST section it
-   qualifies for, and the person's spelling wins every collision. */
-/* Reveal the opened tag editor without jumping past it to the card's rulings. */
-function keepSheetFoot(el) {
-  if (isDesk()) return;
-  const m = el && el.closest && el.closest('main');
-  if (!m) return;
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      try {
-        el.scrollIntoView({ block: 'nearest' });
-      } catch (e) {}
-    }),
-  );
-}
-
-function buildTagPickerSections(applied, autoTags, userTags, catalog) {
-  const appliedN = new Set((applied || []).map(_tagNorm));
-  const userByNorm = new Map();
-  (userTags || []).forEach((t) => {
-    const k = _tagNorm(t);
-    if (k && !userByNorm.has(k)) userByNorm.set(k, String(t));
-  });
-  const seen = new Set();
-  const take = (t) => {
-    const k = _tagNorm(t);
-    if (!k || appliedN.has(k) || seen.has(k)) return null;
-    seen.add(k);
-    return userByNorm.get(k) || String(t);
-  };
-  const collect = (arr) => {
-    const out = [];
-    (arr || []).forEach((t) => {
-      const v = take(t);
-      if (v) out.push(v);
-    });
-    out.sort((a, b) => a.localeCompare(b));
-    return out;
-  };
-  /* The app has been noting when each tag was last chosen since v2.51.5xx and
-     never used it. It does now: a short list of the ones you reach for, at the
-     very foot of the drop-up where your thumb already is, newest first. The
-     `seen` set means they are not repeated in the sections above. */
-  const recent = (() => {
-    let m = {};
-    try {
-      m = tagRecency() || {};
-    } catch (e) {
-      return [];
-    }
-    const known = new Map();
-    [].concat(userTags || [], catalog || []).forEach((t) => {
-      const k = _tagNorm(t);
-      if (k && !known.has(k)) known.set(k, String(t));
-    });
-    return Object.keys(m)
-      .map((k) => ({ t: known.get(_tagNorm(k)) || k, at: m[k] }))
-      .filter((x) => x.t && x.at)
-      .sort((a, b) => b.at - a.at) // newest first = nearest the thumb
-      .slice(0, 8)
-      .map((x) => x.t);
-  })();
-  // DOM order is bottom-to-top here: the list is drawn column-reverse.
-  const takeAll = (arr) => {
-    const out = [];
-    (arr || []).forEach((t) => {
-      const v = take(t);
-      if (v) out.push(v);
-    });
-    return out;
-  };
-  return [
-    { label: 'Recently used', items: takeAll(recent) },
-    { label: 'Scryfall recommended', items: collect(autoTags) },
-    { label: 'Your tags', items: collect(userTags) },
-    { label: 'All Scryfall tags', items: collect(catalog) },
-  ];
-}
-
-function renderTagEditor(d, card, box) {
-  box._tagAbort?.abort();
-  const events = new AbortController();
-  box._tagAbort = events;
-  const keepPosition = () => {
-    if (!box.closest('.card-tags-dialog')) keepSheetFoot(box);
-  };
-  const tags = getCardTags(d, card.name);
-  // This card's Scryfall tags: the persistent probe cache answers
-  // instantly; otherwise the (now local-first) detector fills it and the
-  // list re-sorts in place the moment it knows.
-  let autoTags = (loadOtagCache()[card.name] || []).slice();
-  if (!loadOtagCache()[card.name]) {
-    detectOtagsForCards([card])
-      .then((m) => {
-        autoTags = (m[card.name] || []).slice();
-        if (!box.isConnected) return;
-        if (autoTags.length) {
-          const _l = drop && drop.querySelector('.tag-drop-list');
-          const keep = drop && !drop.hidden ? (_l ? _l.scrollTop : 0) : null;
-          box._keepDrop = keep;
-          renderTagEditor(d, card, box);
-        } else renderDrop();
-      })
-      .catch(() => {});
-  }
-  const pickerSections = () =>
-    buildTagPickerSections(getCardTags(d, card.name), autoTags, allAppTags(), BUDGET_OTAGS);
-  box.innerHTML = /* HTML */ `<div class="tag-editor">
-    <div class="detail-h" style="margin-top:0;">
-      Tags on this card
-      ${infoBtnHtml('Tags follow a card into all your decks; removing one hides it in this deck only. Sort the decklist by Tags to group cards by them.')}
-    </div>
-    <div class="tag-chips">
-      ${(() => {
-        // 1.37: outside a deck (Search, Similar, Inspiration...) the card shows
-        // the tags Scryfall gives it too -- as in a deck, minus the remove
-        const scry = d
-          ? []
-          : autoTags.filter(
-              (t) => !tags.some((x) => String(x).toLowerCase() === String(t).toLowerCase()),
-            );
-        if (!tags.length && !scry.length) return '<span class="tag-none">No tags yet.</span>';
-        // 1.45: in a deck, a tag that came from Scryfall (not typed by you) has the gold rim
-        const mine = new Set(
-          (ensureGlobalTags()[card.name] || []).map((x) => String(x).toLowerCase()),
-        );
-        return (
-          tags
-            .map(
-              (t) =>
-                `<span class="tag-chip${d && !mine.has(String(t).toLowerCase()) ? ' tag-scry' : ''}"${d && !mine.has(String(t).toLowerCase()) ? ' title="Scryfall"' : ''}>${escapeHtml(t)}<button data-rmtag="${encodeURIComponent(t)}">×</button></span>`,
-            )
-            .join('') +
-          scry
-            .map((t) => `<span class="tag-chip tag-scry" title="Scryfall">${escapeHtml(t)}</span>`)
-            .join('')
-        );
-      })()}
-    </div>
-    <div class="tag-add-row" style="position:relative;">
-      <input id="tagInput" type="text" placeholder="Add tag…" maxlength="24" autocomplete="off" />
-      <button
-        class="ghost-btn"
-        id="tagCatChev"
-        title="Browse all tags"
-        style="width:auto;flex:0 0 auto;padding:9px 12px;"
-      >
-        ▴
-      </button>
-      <div class="pd-panel tag-drop" id="tagDrop" hidden></div>
-      <button class="ghost-btn" id="tagAddBtn" style="width:auto;flex:0 0 auto;padding:9px 14px;">
-        Add
-      </button>
-    </div>
-  </div>`;
-  const refresh = () => {
-    if (d) scheduleSave(d);
-    renderTagEditor(d, card, box);
-    if (d) refreshDecklistBox(d);
-    keepPosition();
-  };
-  const input = box.querySelector('#tagInput');
-  const commit = () => {
-    const v = input.value;
-    if (!v.trim()) return;
-    if (addCardTag(d, card.name, v)) refresh();
-    else {
-      toast('That tag is already on this card.');
-      input.value = '';
-    }
-  };
-  box.querySelector('#tagAddBtn').addEventListener('click', commit);
-  // drop-UP of every tag in the app, filtered live as you type
-  const drop = box.querySelector('#tagDrop');
-  /* 1.26: the list carries its OWN search field at its foot (the input row
-     sits under the popup, out of sight), and the list scrolls above it. */
-  const dropList = () => drop && drop.querySelector('.tag-drop-list');
-  const dropQ = () => drop && drop.querySelector('#tagDropQ');
-  const ensureDropShell = () => {
-    if (!drop || dropList()) return;
-
-    drop.innerHTML = /* HTML */ `<div class="tag-drop-search">
-        <span class="tds-ico">${ICONS.search}</span
-        ><input type="text" id="tagDropQ" autocomplete="off" placeholder="${'Search tags…'}" />
-      </div>
-      <div class="tag-drop-list"></div>`;
-    const dq = dropQ();
-    if (box._dropQ) {
-      dq.value = box._dropQ;
-    }
-    dq.addEventListener('input', () => {
-      box._dropQ = dq.value;
-      renderDrop();
-    });
-    dq.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        hideDrop();
-        return;
-      }
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const v = dq.value.trim();
-      if (!v) return;
-      // An exact match is picked; anything else becomes a new tag.
-      const hit = Array.from(drop.querySelectorAll('[data-picktag]')).find(
-        (b) => decodeURIComponent(b.dataset.picktag).toLowerCase() === v.toLowerCase(),
-      );
-      const t = hit ? decodeURIComponent(hit.dataset.picktag) : v;
-      box._keepDrop = 0;
-      box._dropQ = '';
-      if (addCardTag(d, card.name, t)) refresh();
-      else {
-        box._keepDrop = null;
-        toast('That tag is already on this card.');
-      }
-    });
-  };
-  const renderDrop = () => {
-    if (!drop) return;
-    ensureDropShell();
-    const dq = dropQ(),
-      list = dropList();
-    const q = ((dq && dq.value) || input.value || '').trim().toLowerCase();
-    const secs = pickerSections()
-      .map((sec) => ({
-        label: sec.label,
-        items: sec.items.filter((t) => !q || t.toLowerCase().includes(q)).slice(0, 400),
-      }))
-      .filter((sec) => sec.items.length);
-
-    if (!secs.length && !(dq && dq.value)) {
-      drop.hidden = true;
-      return;
-    }
-    list.innerHTML = secs.length
-      ? secs
-          .map(
-            (sec) =>
-              `<div class="tag-drop-h"><span>${trS(sec.label)}</span><b>${sec.items.length}</b></div>` +
-              sec.items
-                .map(
-                  (t) =>
-                    `<button type="button" data-picktag="${encodeURIComponent(t)}">${escapeHtml(t)}</button>`,
-                )
-                .join(''),
-          )
-          .join('')
-      : `<div class="tag-drop-none">${'No tag found — Enter creates it.'}</div>`;
-    if (_dropHideT) {
-      clearTimeout(_dropHideT);
-      _dropHideT = null;
-    } // a fresh show outlives any stale hide
-    drop.hidden = false;
-    state._localCsClose = hideDrop; // back folds the list
-    list.querySelectorAll('[data-picktag]').forEach((b) =>
-      b.addEventListener('mousedown', (ev) => {
-        ev.preventDefault(); // fire before the input's blur hides the panel
-        const t = decodeURIComponent(b.dataset.picktag);
-        // The list stays open for the next tag, at the same scroll spot,
-        // until you close it.
-        box._keepDrop = list.scrollTop;
-        if (addCardTag(d, card.name, t)) refresh();
-        else box._keepDrop = null;
-      }),
-    );
-  };
-  const hideDrop = () => {
-    if (drop) drop.hidden = true;
-    box._dropStay = false;
-    box._dropQ = '';
-    const _dq = drop && drop.querySelector('#tagDropQ');
-    if (_dq) _dq.value = '';
-    if (state._localCsClose === hideDrop) state._localCsClose = null;
-  };
-  // mousedown-preventDefault keeps the input focused — tapping the chevron
-  // with the keyboard up used to blur it, whose delayed hide then closed
-  // the freshly opened list a heartbeat later.
-  box.querySelector('#tagCatChev').addEventListener('mousedown', (ev) => ev.preventDefault());
-  box.querySelector('#tagCatChev').addEventListener('click', () => {
-    if (!drop.hidden) {
-      hideDrop();
-      return;
-    }
-    input.focus();
-    renderDrop();
-    try {
-      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches)
-        drop.querySelector('#tagDropQ')?.focus();
-    } catch (e) {}
-  });
-  // The tag box appears right where the Tags button was, so the tap that
-  // opened it can land on this input a heartbeat later and fling the whole
-  // list open. A focus in the first moments of its life is that stray tap,
-  // never a deliberate one.
-  const _bornAt = Date.now();
-  input.addEventListener('focus', () => {
-    if (Date.now() - _bornAt < 500) return;
-    renderDrop();
-  });
-  input.addEventListener('input', renderDrop);
-  let _dropHideT = null;
-  input.addEventListener('blur', () => {
-    _dropHideT = setTimeout(() => {
-      if (
-        box._keepDrop == null &&
-        drop &&
-        drop.isConnected &&
-        document.activeElement !== input &&
-        !drop.contains(document.activeElement) &&
-        !box._dropStay
-      )
-        hideDrop();
-    }, 150);
-  });
-  // A tap anywhere outside the tag row folds the list immediately — blur
-  // alone missed taps on regions that never steal focus.
-  document.addEventListener(
-    'pointerdown',
-    (ev) => {
-      if (!drop || drop.hidden || !drop.isConnected) return;
-      if (ev.target.closest && ev.target.closest('.tag-add-row')) return;
-      if (_dropHideT) {
-        clearTimeout(_dropHideT);
-        _dropHideT = null;
-      }
-      hideDrop();
-    },
-    { capture: true, signal: events.signal },
-  );
-  // Reopen after a pick (the whole box was redrawn with the new chip).
-  if (box._keepDrop != null) {
-    const st = box._keepDrop;
-    box._keepDrop = null;
-    box._dropStay = true; // picked from the list: stay open without the keyboard
-    renderDrop();
-    try {
-      const _l = drop.querySelector('.tag-drop-list');
-      if (_l) _l.scrollTop = st;
-    } catch (e) {}
-  }
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      commit();
-    }
-  });
-  box.querySelectorAll('[data-rmtag]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const t = decodeURIComponent(b.dataset.rmtag);
-      if (d) removeCardTag(d, card.name, t);
-      else removeCardTagGlobal(card.name, t); // deckless sheet: global registry
-      refresh();
-    }),
-  );
-  box.querySelectorAll('[data-addtag]').forEach((b) =>
-    b.addEventListener('click', () => {
-      addCardTag(d, card.name, decodeURIComponent(b.dataset.addtag));
-      refresh();
-    }),
-  );
 }

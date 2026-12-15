@@ -1,5 +1,9 @@
 // pages / life / setup
 
+function lifeTwoPlayerOnly(format) {
+  return format === 'duel' || format === 'constructed';
+}
+
 function renderLifeSetup(el, m) {
   let picked = m.lifeLayout || state.life.layout;
   if (!LIFE_LAYOUTS.some((x) => x.id === picked)) picked = '4q';
@@ -35,7 +39,7 @@ function renderLifeSetup(el, m) {
               ${LIFE_FMTS.map((f) => `<button type="button" class="hub-card life-format-card ${lifeFmt() === f ? 'active' : ''}" data-lifefmt="${f}" aria-pressed="${lifeFmt() === f}"><strong>${escapeHtml(lifeFmtLabel(f))}</strong><small>${fmtSpec(f === 'constructed' ? 'standard' : f).life} ${'starting life'}</small></button>`).join('')}
             </div>
           </section>
-          <section class="panel-card">
+          <section class="panel-card life-layout-section" ${lifeTwoPlayerOnly(lifeFmt()) ? 'hidden' : ''}>
             ${toolPanelHeadingHtml(ICONS.draft, 'Table layout', 'Choose how your players are seated')}
             <div class="life-layout-grid">${LIFE_LAYOUTS.map(thumb).join('')}</div>
           </section>
@@ -60,34 +64,35 @@ function renderLifeSetup(el, m) {
       cancelLifeSetup();
     }
   });
-  document.querySelectorAll('[data-lifefmt]').forEach((b) =>
+  el.querySelectorAll('[data-lifefmt]').forEach((b) =>
     b.addEventListener('click', () => {
       try {
         localStorage.setItem(LS_PREFIX + 'lifeFmt', b.dataset.lifefmt);
       } catch (e) {}
-      document.querySelectorAll('[data-lifefmt]').forEach((x) => {
+      el.querySelectorAll('[data-lifefmt]').forEach((x) => {
         x.classList.toggle('active', x === b);
         x.setAttribute('aria-pressed', String(x === b));
       });
+      el.querySelector('.life-layout-section').hidden = lifeTwoPlayerOnly(b.dataset.lifefmt);
       // every seat preview shows the new starting life at once
-      document.querySelectorAll('.llay-grid b').forEach((x) => {
+      el.querySelectorAll('.llay-grid b').forEach((x) => {
         x.textContent = String(lifeStart());
       });
     }),
   );
-  document.querySelectorAll('[data-setup-lay]').forEach((b) => {
+  el.querySelectorAll('[data-setup-lay]').forEach((b) => {
     b.addEventListener('click', () => {
       picked = b.dataset.setupLay;
       m.lifeLayout = picked;
-      document.querySelectorAll('[data-setup-lay]').forEach((x) => {
+      el.querySelectorAll('[data-setup-lay]').forEach((x) => {
         x.classList.toggle('on', x === b);
         x.setAttribute('aria-pressed', String(x === b));
       });
     });
   });
-  document.getElementById('startGameBtn').addEventListener('click', () => {
-    const lay =
-      LIFE_LAYOUTS.find((x) => x.id === picked) || LIFE_LAYOUTS.find((x) => x.id === '4q');
+  el.querySelector('#startGameBtn').addEventListener('click', () => {
+    const layoutId = lifeTwoPlayerOnly(lifeFmt()) ? '2f' : picked;
+    const lay = LIFE_LAYOUTS.find((x) => x.id === layoutId);
     state.life.layout = lay.id;
     state.life.count = lay.count;
     state.life.expandedIdx = null;
@@ -96,7 +101,7 @@ function renderLifeSetup(el, m) {
     applyLifeTableDefaults();
     // The format may have changed since the seats were filled: every
     // player starts at this format's life.
-    (state.life.players || []).forEach((p) => {
+    ensureLifePlayers().forEach((p) => {
       p.life = lifeStart(state.life.count);
       p.poison = 0;
       p.dmg = [];

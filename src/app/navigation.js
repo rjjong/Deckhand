@@ -28,6 +28,7 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
     ok = false,
     engaged = false,
     dir = 0;
+  let inspirationSwipe = false;
   let pane = null,
     appEl = null,
     W = 1,
@@ -124,6 +125,7 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
     'touchstart',
     (e) => {
       ok = false;
+      inspirationSwipe = false;
       sx = null;
       if (engaged) return;
       if (!PAGE_STRIP.includes(stripScreen(state.screen))) return;
@@ -153,8 +155,15 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
           ok = false;
           return;
         } // vertical intent: scrolling wins
-        if (Math.abs(dx) > 26 && Math.abs(dx) > 1.6 * Math.abs(dy)) engage(dx > 0 ? 1 : -1);
-        else return;
+        inspirationSwipe = false;
+        if (Math.abs(dx) <= 26 || Math.abs(dx) <= 1.6 * Math.abs(dy)) return;
+        // An inward swipe selects the other ranking. Outward swipes keep page navigation.
+        if (state.screen === 'browse' && (_inspTab === 'commander' ? dx < 0 : dx > 0)) {
+          inspirationSwipe = Math.abs(dx) > Math.min(95, window.innerWidth * 0.2);
+          e.preventDefault();
+          return;
+        }
+        engage(dx > 0 ? 1 : -1);
       }
       e.preventDefault(); // the strip owns this gesture now
       moveTo(dx);
@@ -162,6 +171,8 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
     { passive: false },
   );
   const end = () => {
+    if (inspirationSwipe && ok && !engaged) document.querySelector('.inspiration-tabs [aria-selected="false"]')?.click();
+    inspirationSwipe = false;
     if (!engaged) {
       ok = false;
       sx = null;
@@ -330,6 +341,7 @@ function dismissAllOverlays(stopAt = null) {
    the swipe strip uses it to paint the NEIGHBOR page while your finger
    drags, launcher-style. */
 function pageBodyHtml(screen) {
+  if (screen === 'lands') return '<main class="hub-page land-calculator-body"></main>';
   if (screen === 'menu') return menuPageHtml();
   if (screen === 'life') return lifePageHtml();
   if (screen === 'home') return homePageHtml();
@@ -513,7 +525,7 @@ function layoutPageViewport(page) {
   content.className = 'page-content tab-viewport';
   content.dataset.screen = state.screen;
   const bars =
-    '.searchbar, .browse-selects, .reco-themes, .deck-controls, .trade-toolbar-shell, .adv-toggle, #colAdvBox, #spAdvBox, #spAdvToggle';
+    '.searchbar, .browse-selects, .reco-themes, .deck-controls, .trade-toolbar-shell, .adv-toggle, #colAdvBox, #spAdvBox';
   for (const child of [...page.children]) {
     const controls =
       (!child.classList.contains('page-searchbar') && child.matches(bars)) ||
@@ -528,6 +540,7 @@ function layoutPageViewport(page) {
 }
 
 function renderInner() {
+  _inspCancelRetry();
   stopDeckTabMotion();
   cleanupDeckStacks();
   // Crossing the desktop breakpoint rebuilds the viewport. Pixel offsets
@@ -562,7 +575,14 @@ function renderInner() {
     if (field) {
       root.querySelector('.app-header .cap-tools').prepend(field);
       if (field.matches('.page-searchbar')) dockPageOrder(field);
-      field.querySelector('input')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
+      field.querySelector('input:not([type=range])')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
+    }
+    const header = root.querySelector('.app-header .cap-tools');
+    if (state.screen === 'browse') header.prepend(page.querySelector('.inspiration-tabs'));
+    const order = header?.querySelector('.page-order');
+    if (order) order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
+    else if (['spoilers', 'browse'].includes(state.screen)) {
+      header?.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
     }
   }
   const viewport = root.querySelector('.tab-viewport');
@@ -626,6 +646,7 @@ function renderInner() {
   if (state.advOpen || state.spAdvOpen || state.colAdvOpen || state.bsAdvOpen) {
     const scroller = document.getElementById('advancedSearchBody');
     if (scroller) scroller.scrollTop = advancedScroll;
+    if (state.bsAdvOpen && state.openCSelect) csFitBrowsePanel();
     if (advancedFocus) document.getElementById(advancedFocus)?.focus({ preventScroll: true });
   }
 }
@@ -721,7 +742,7 @@ function wireOverlayNav(el) {
    and kindred words, in the cap's own gold. */
 function browseCapSelHtml() {
   try {
-    const sel = state.browseSel || {};
+    const sel = _inspTab === 'trending' ? {combo:state.browseSel.combo} : state.browseSel || {};
     if (!(sel.combo || sel.theme || sel.tribe)) return '';
     const icons = sel.combo
       ? sel.combo === 'c'
@@ -831,6 +852,7 @@ function navHtml() {
           class="brand-txt two-line"
           id="brandTitle"
         >
+          ${desktop && deck ? `<button id="desktopBackToDeck" type="button" aria-label="Back to decklist" ${state.builderTab === 'inspiration' ? '' : 'hidden'}>${ICONS.back}</button>` : ''}
           <span id="brandTitleInner">${capInner}</span>
           ${deck ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
         </${desktop ? 'div' : 'button'}>
@@ -838,8 +860,8 @@ function navHtml() {
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
           ${workspaceHeaderActions(state.screen)}
+          ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'search' && !cardPanelEnabled() ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
-          ${state.screen === 'spoilers' ? `<button type="button" id="spAdvToggle" class="header-filter" aria-label="Advanced spoiler filters" title="${trS('Advanced filters')}" aria-haspopup="dialog" aria-expanded="${state.spAdvOpen}">${ICONS.filter}</button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}

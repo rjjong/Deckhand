@@ -87,7 +87,7 @@ function appBackStep(viaHistory) {
       } catch (err) {}
     }
   };
-  if (document.getElementById('fabMenu')) {
+  if (document.querySelector('#fabMenu:not(.leaving)')) {
     closeFabMenu();
     rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
     return true;
@@ -340,41 +340,9 @@ function appBackStep(viaHistory) {
     return true;
   }
   // Close the active deck panel before leaving the deck.
-  if (state.dlPanel) {
-    const wasSearch = state.dlPanel === 'dsearch';
-    state.dlPanel = null;
-    const box = document.getElementById('dlPanelBox');
-    if (box) {
-      fadeDialog(box, () => {
-        if (!box.isConnected || state.dlPanel) return;
-        box.className = '';
-        box.inert = false;
-        box.removeAttribute('aria-hidden');
-        syncDeckEditorModal();
-        const d = getDeck(state.activeDeckId);
-        if (d) {
-          box.innerHTML = dlPanelHtml(d);
-          document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active'));
-          // Restore the list and the filter button when the tool closes.
-          if (wasSearch) {
-            if (!state.dlSearchOpen) {
-              state.dlFilter = { ci: [] };
-              state.dlFilterOn = false;
-            }
-            try {
-              refreshDecklistBox(d);
-            } catch (err) {}
-            scrollToPageFoot();
-          }
-          document.getElementById('dockFilterChev')?.setAttribute('aria-expanded', 'false');
-          document
-            .getElementById(wasSearch ? 'dockFilterChev' : 'menuBtn')
-            ?.focus({ preventScroll: true });
-        }
-      });
-      rearm({ screen: state.screen }, '#' + state.screen);
-      return true;
-    }
+  if (state.dlPanel && closeDeckListPanel()) {
+    rearm({ screen: state.screen }, '#' + state.screen);
+    return true;
   }
   // On Stats or Deck Log, back returns to the Decklist tab before leaving
   // the page; only from the Decklist tab does back climb the page ladder.
@@ -448,3 +416,40 @@ initialSettings.then(() => {
     ensureCmdrBans();
   } catch (e) {}
 });
+
+function closeDeckListPanel() {
+  const wasSearch = state.dlPanel === 'dsearch';
+  state.dlPanel = null;
+  const box = document.getElementById('dlPanelBox');
+  if (box) {
+    fadeDialog(box, () => {
+      if (!box.isConnected || state.dlPanel) return;
+      box.className = '';
+      box.inert = false;
+      box.removeAttribute('aria-hidden');
+      syncDeckEditorModal();
+      const d = getDeck(state.activeDeckId);
+      if (d) {
+        box.innerHTML = dlPanelHtml(d);
+        document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active'));
+        // Restore the list and the filter button when the tool closes.
+        if (wasSearch) {
+          if (!state.dlSearchOpen) {
+            state.dlFilter = { ci: [] };
+            state.dlFilterOn = false;
+          }
+          try {
+            refreshDecklistBox(d);
+          } catch (err) {}
+          scrollToPageFoot();
+        }
+        document.getElementById('dockFilterChev')?.setAttribute('aria-expanded', 'false');
+        document
+          .getElementById(wasSearch ? 'dockFilterChev' : 'menuBtn')
+          ?.focus({ preventScroll: true });
+      }
+    });
+    return true;
+  }
+  return false;
+}

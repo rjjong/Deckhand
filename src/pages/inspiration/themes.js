@@ -919,7 +919,9 @@ function themeQueryClause(themeKey, admiralMode) {
 }
 
 function browseKey() {
-  return JSON.stringify(state.browseSel);
+  // A display group selects a list from the same cached response.
+  const {group, ...filters} = state.browseSel;
+  return JSON.stringify(filters);
 }
 
 function browseCommanderMode() {
@@ -1818,154 +1820,12 @@ async function filterCardsByFormat(cards, fmt) {
   return new Set(cards.map((c) => c.name).filter((n) => memo[n]));
 }
 
-function renderEdhrecSections(box, key, S, keepScroll) {
-  const pinned = null; // 1.7: the loose Inspiration page has no tie to any deck
-  const newCmd = S.newCmd || [];
-  const topCmd = S.topCmd || [];
-  const lbl = (t) => `<div class="section-label" style="margin-top:14px;">${t}</div>`;
-  const meta = S.meta || {};
-  const metaOf = (c) => {
-    const cut = c.name.indexOf(' // ');
-    return meta[c.name] || (cut > 0 ? meta[c.name.slice(0, cut)] : null) || null;
-  };
-  // Leader tiles carry EDHREC's own play numbers; card tiles their synergy.
-  const leaderSub = (c) => {
-    const m = metaOf(c);
-    if (!m || typeof m.decks !== 'number') return {};
-    let t = m.decks.toLocaleString() + ' deck' + (m.decks === 1 ? '' : 's');
-    if (m.potential) t += ' · ' + Math.round((1000 * m.decks) / m.potential) / 10 + '%';
-    return { sub: t };
-  };
-  const synSub = (c) => {
-    const m = metaOf(c);
-    if (!m || typeof m.synergy !== 'number') return {};
-    const pct = Math.round(m.synergy * 100);
-    return { sub: (pct >= 0 ? '+' : '') + pct + '% ' + trS('synergy') };
-  };
-  const grid = (cards, opts, subOf) =>
-    `<div class="sr-grid">${cards.map((c) => searchRowHtml(c, pinned, Object.assign({}, opts, subOf ? subOf(c) : {}))).join('')}</div>`;
-  // Sections render their first dozen tiles; the rest waits behind a
-  // Show-all button — a long page paints in a blink instead of all at once.
-  const CAP = 10;
-  const pools = [];
-  const section = (title, cards, opts, subOf, wire) => {
-    if (!cards || !cards.length) return '';
-    const idx = pools.length;
-    pools.push({ title, cards, opts, subOf, wire });
-    return `<div class="edh-sec" data-si="${idx}">${lbl(title)}${cards.length > CAP ? `<button class="ghost-btn edh-more" data-si="${idx}" style="width:100%;margin:0 0 6px;">${trS('More')}</button>` : ''}${grid(cards.slice(0, CAP), opts, subOf)}</div>`;
-  };
-  // Colour strip: how many decks play this theme per colour combination —
-  // tap to jump to that combination.
-  const relHtml =
-    S.rel && S.rel.length
-      ? `<div class="edh-rel">${S.rel.map((r, i) => `<button class="edh-rel-chip" data-ri="${i}" title="${escapeHtml(r.label)}">${r.colors && r.colors.length ? manaRowSvg(r.colors.join(''), 18) : manaIconSvg('C', 18)}<b>${r.count.toLocaleString()}</b></button>`).join('')}</div>`
-      : '';
-  const leaders = newCmd.concat(topCmd);
-  const leaderWire = { onCardTap: (c) => openCommanderReco(c) };
-  // Bottom-up assembly: sections are built in reading priority (New, Top,
-  // then EDHREC's card lists ending in Lands) and the DOM order is the
-  // REVERSE -- so the page FOOT, where reading starts, opens with New and
-  // Top, and Lands ends up at the very top. The color strip rides the foot.
-  const secs = S.cardSecs || [];
-  const chunks = [
-    section(trS('New') + ' Commanders', newCmd, { showCommanderBtn: true }, leaderSub, leaderWire),
-    section(trS('Top') + ' Commanders', topCmd, { showCommanderBtn: true }, leaderSub, leaderWire),
-  ].concat(secs.map((cs) => section(trS(cs.header), cs.list, {}, synSub, {}))); // 1.36: card tiles carry their + again
-  box.innerHTML =
-    `<div class="edh-jump-row insp-jump"><button class="icon-btn edh-jump" id="edhJump" title="${trS('Jump to section')}">☰</button></div>` +
-    chunks.filter(Boolean).reverse().join('') +
-    relHtml;
-  box.querySelectorAll('.edh-rel-chip').forEach((ch) =>
-    ch.addEventListener('click', () => {
-      const r = S.rel[+ch.dataset.ri];
-      if (!r) return;
-      const seg =
-        String(r.url || '')
-          .split('/')
-          .filter(Boolean)
-          .pop() || '';
-      let comboKey = null;
-      for (const k in EDHREC_COMBO_SLUGS) {
-        if ((EDHREC_COMBO_SLUGS[k] || []).includes(seg)) {
-          comboKey = k;
-          break;
-        }
-      }
-      if (!comboKey) return;
-      const n = r.colors.length;
-      state.browseSel.count = n >= 4 ? '45' : String(n);
-      state.browseSel.combo = comboKey;
-      render();
-    }),
-  );
-  wireResultButtons(leaders, pinned, () => renderEdhrecSections(box, key, S, true), leaderWire);
-  loadTilePrices(leaders.slice(0, CAP * 2));
-  if (secs.length) {
-    const cardsPool = [].concat(...secs.map((cs) => cs.list));
-    wireResultButtons(cardsPool, pinned, () => renderEdhrecSections(box, key, S, true), {});
-    loadTilePrices([].concat(...secs.map((cs) => cs.list.slice(0, CAP))));
-  }
-  // The ☰ menu lists every rendered section; tapping one glides there. The
-  // house dropdown brings the gatekeeper, back-button close, and flip-up
-  // positioning along for free.
-  const jb = box.querySelector('#edhJump');
-  if (jb) {
-    if (pools.length < 2) jb.closest('.edh-jump-row').style.display = 'none';
-    jb.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openTileMenu(
-        jb,
-        pools
-          .map((p, i) => ({
-            label: p.title,
-            fn: () => {
-              const el = box.querySelector(`.edh-sec[data-si="${i}"]`);
-              // Bottom-up: a section STARTS at its foot (the label) — land there,
-              // exactly like the deck-Inspiration and reco jumps.
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'end' });
-            },
-          }))
-          .reverse(),
-      );
-    });
-    bindInspJump();
-  }
-  // Show-all: swap the capped grid for the full one, wire and price the rest.
-  box.querySelectorAll('.edh-more').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      const p = pools[+btn.dataset.si];
-      const wrap = btn.closest('.edh-sec');
-      if (!p || !wrap) return;
-      const already = Math.min(p.cards.length, p.shown || CAP);
-      const next = Math.min(p.cards.length, already + 10);
-      p.shown = next;
-      const g = wrap.querySelector('.sr-grid');
-      // Anchor on the grid's DOM-first tile (visual FOOT row): after the swap
-      // it must sit exactly where it was, so the new batch and the More button
-      // extend upward, out of view, instead of shoving the reader's cards down.
-      const _a0 = g && g.firstElementChild ? g.firstElementChild.getBoundingClientRect().top : null;
-      if (g) g.outerHTML = grid(p.cards.slice(0, next), p.opts, p.subOf);
-      if (_a0 !== null) {
-        const ng = wrap.querySelector('.sr-grid');
-        if (ng && ng.firstElementChild) {
-          const _dy = ng.firstElementChild.getBoundingClientRect().top - _a0;
-          if (_dy) {
-            const _se = pageScroller();
-            _se.scrollTop += _dy;
-          }
-        }
-      }
-      if (next >= p.cards.length) btn.remove();
-      wireResultButtons(
-        p.cards.slice(0, next),
-        pinned,
-        () => renderEdhrecSections(box, key, S, true),
-        p.wire || {},
-      );
-      loadTilePrices(p.cards.slice(already, next));
-    }),
-  );
-  if (!keepScroll) scrollToPageFoot();
+function renderEdhrecSections(box, key, sections) {
+  const group = state.browseSel.group;
+  const section = sections.cardSecs?.find(item => item.header === group);
+  const commanders = group === 'new' ? sections.newCmd :
+    (sections.topCmd?.length ? sections.topCmd : sections.newCmd);
+  renderBrowseGrid(box, key, section?.list || commanders || [], !section);
 }
 
 async function loadEdhrecSectionedBrowse(box, key, slug, what) {

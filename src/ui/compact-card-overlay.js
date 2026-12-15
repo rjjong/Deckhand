@@ -43,10 +43,7 @@ function deckCardNeighbors(deck, card, loc, idx) {
 }
 
 function compactCardTagLabel(deck, card) {
-  const tags = getCardTags(deck, card.name);
-  const auto = deck ? [] : loadOtagCache()[card.name] || [];
-  const labels = new Map([...auto, ...tags].map((tag) => [tag.toLowerCase(), tag]));
-  return [...labels.values()].join(' · ') || 'No tags';
+  return String(getCardTags(deck, card.name, card).length);
 }
 
 function compactCardHtml(
@@ -139,7 +136,7 @@ function compactCardHtml(
                 class="deck-card-tags"
                 type="button"
                 aria-label="Edit tags"
-                title="${escapeHtml(tags)}"
+                title="Edit tags (${tags})"
               >
                 ${ICONS.tag}<span>${escapeHtml(tags)}</span>
               </button>
@@ -604,13 +601,21 @@ function closeCardDetailsSurface() {
   else fadeDialog(el);
 }
 
+window.addEventListener('oracle-tags-ready', () => {
+  document.querySelectorAll('.deck-card-tags').forEach(button => button._refreshTags?.());
+});
+
 function wireCompactCardTags(button, deck, card) {
+  const update = () => {
+    if (!button.isConnected) return;
+    const label = compactCardTagLabel(deck, card);
+    button.querySelector('span').textContent = label;
+    button.title = `Edit tags (${label})`;
+  };
+  button._refreshTags = update;
+  if (!_bulkIdx) bulkIndexReady().then(update).catch(() => {});
   button.addEventListener('click', () => {
-    openCardTagPopup(deck, card, button, (trigger) => {
-      const tags = compactCardTagLabel(deck, card);
-      trigger.querySelector('span').textContent = tags;
-      trigger.title = tags;
-    });
+    openCardTagPopup(deck, card, button, update);
   });
 }
 

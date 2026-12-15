@@ -26,15 +26,6 @@ html .app .deck-workspace .deck-controls {
   padding-inline: 0;
 }
 
-html .app > main .page-searchbar.sticky-searchbar::before {
-  left: calc(-1 * var(--page-gutter));
-  right: calc(-1 * var(--page-gutter));
-}
-
-html .app > main.page-frame > .page-controls {
-  margin-inline: calc(-1 * var(--page-gutter)) !important;
-}
-
 html #crOverlay #crBody,
 html #crOverlay .cr-bar {
   max-width: var(--dw, 100%);

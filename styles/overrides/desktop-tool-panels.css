@@ -232,12 +232,6 @@ html.desk #desktopTradePanel.desktop-tool-panel > .overlay-inner {
 html.desk:has(#phOverlay.collection-value-page) #root[data-render-suspended='price-history'] {
   content-visibility: visible;
 }
-html.desk #root[data-render-suspended='price-history'] .app > main.card-panel-source {
-  width: auto;
-  left: var(--rail, 0px);
-  right: 0;
-  margin-inline: auto;
-}
 @media (prefers-reduced-motion: reduce) {
   html.desk .desktop-tool-panel {
     animation: none !important;
@@ -246,12 +240,16 @@ html.desk #root[data-render-suspended='price-history'] .app > main.card-panel-so
 
 @media (hover: hover) and (pointer: fine) {
   html.desk #deckSettingsOverlay.deck-dialog-scrim {
+    pointer-events: none;
+    background: transparent;
+    backdrop-filter: none;
     padding: var(--app-header-h) 0 0;
     align-items: stretch;
     justify-content: flex-end;
     box-sizing: border-box;
   }
   html.desk #deckSettingsOverlay .deck-dialog {
+    pointer-events: auto;
     width: var(--card-panel-width);
     height: 100%;
     margin: 0 0 0 auto;

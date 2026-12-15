@@ -69,10 +69,10 @@ html #sharedDeck .deck-controls {
   background: var(--ink);
 }
 
-html .app .deck-workspace .builder-tabs {
+html .app :is(.deck-workspace, .inspiration-page) .builder-tabs {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tab-count, 3), minmax(0, 1fr));
   padding: 0;
   gap: 0;
   border: 0;
@@ -81,12 +81,12 @@ html .app .deck-workspace .builder-tabs {
   background: transparent;
 }
 
-.deck-workspace .builder-tabs::after {
+:is(.deck-workspace, .inspiration-page) .builder-tabs::after {
   content: '';
   position: absolute;
   bottom: 0;
   left: 0;
-  width: calc(100% / 3);
+  width: calc(100% / var(--tab-count, 3));
   height: 2px;
   background: var(--scheme-accent);
   transform: translateX(calc(var(--deck-tab-index, 0) * 100%));
@@ -94,7 +94,7 @@ html .app .deck-workspace .builder-tabs {
   pointer-events: none;
 }
 
-html .deck-workspace .b-tab {
+html :is(.deck-workspace, .inspiration-page) .b-tab {
   min-height: 46px;
   min-width: 0;
   padding: 8px 6px;
@@ -112,7 +112,7 @@ html .deck-workspace .b-tab {
   box-shadow: none;
 }
 
-html .deck-workspace .b-tab.active {
+html :is(.deck-workspace, .inspiration-page) .b-tab.active {
   background: transparent;
   color: var(--ink-text);
   box-shadow: none;
@@ -352,6 +352,10 @@ html #sharedDeck .shared-deck-card {
 
 #menuBtn > :is(#deckActionsDots, #deckActionsWarning):not([hidden]) {
   display: flex;
+}
+
+#deckActionsDots {
+  transform: rotate(90deg);
 }
 
 #deckActionsWarning {
@@ -1439,7 +1443,7 @@ html
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .deck-workspace .builder-tabs::after,
+  :is(.deck-workspace, .inspiration-page) .builder-tabs::after,
   html :is(#decklistBox, #sharedDeckGroups) .vg-stack.stack-ready > .vg-card {
     transition: none;
   }

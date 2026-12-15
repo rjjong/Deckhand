@@ -866,7 +866,7 @@ function dlBoxClass() {
 
 function toggleDlPanel(d, panelKey) {
   if (panelKey === 'dsearch' && switchCardToFilters(() => toggleDlPanel(d, panelKey))) return;
-  if (panelKey === 'dsearch' && cardPanelEnabled() && state.overlayStack.length) {
+  if (panelKey === 'dsearch' && cardPanelEnabled() && !state.overlayStack.every(isLeftPanelEntry)) {
     closeOverlayThen(() => toggleDlPanel(d, panelKey));
     return;
   }
@@ -919,6 +919,14 @@ function toggleDlPanel(d, panelKey) {
 }
 
 function wireBuilderBody(d) {
+  syncDeckInspirationHeader(d);
+  const back = document.getElementById('desktopBackToDeck');
+  if (back) {
+    back.hidden = state.builderTab !== 'inspiration';
+    back.onclick = () => selectDeckTab(d, 'list');
+  }
+  const add = document.getElementById('dockAddCards');
+  if (add) add.hidden = state.builderTab === 'inspiration';
   syncDeckEditorModal();
   if (state.builderTab === 'list') {
     ensureDeckPriced(d);
@@ -929,9 +937,6 @@ function wireBuilderBody(d) {
   } else if (state.builderTab === 'stats') {
     wireStatsTab(d);
   } else if (state.builderTab === 'inspiration') {
-    document
-      .getElementById('desktopBackToDeck')
-      ?.addEventListener('click', () => selectDeckTab(d, 'list'));
     wireDeckInspiration(d);
   }
 }
@@ -944,6 +949,11 @@ function wireDlPanel(d) {
     editor.querySelector('.dl-panel-x')?.focus({ preventScroll: true });
   }
   document.querySelector('.dl-panel-x')?.addEventListener('click', () => {
+    // The deck filter has its own history entry outside the overlay stack.
+    if (cardPanelEnabled() && state.dlPanel === 'dsearch' && state.overlayStack.some(isLeftPanelEntry)) {
+      closeDeckListPanel();
+      return;
+    }
     try {
       history.back();
     } catch (e) {

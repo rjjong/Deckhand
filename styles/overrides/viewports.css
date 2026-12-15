@@ -290,13 +290,6 @@ html #advancedSearchScreen {
   margin: 0;
 }
 
-html #advancedSearchBody .browse-selects .cselect > .cselect-panel {
-  position: static !important;
-  width: 100%;
-  margin: 4px 0 0;
-  max-height: min(50dvh, 400px);
-}
-
 html #advancedSearchScreen .adv-panel {
   position: static !important;
   display: flex;
@@ -426,6 +419,15 @@ html :where(.cat-head, .detail-h, .sp-shelf, .chip-label) {
   order: -1 !important;
 }
 
+html .app .inspiration-page .inspiration-tabs {
+  --tab-count: 2;
+  flex: none;
+  margin-bottom: 12px;
+}
+#inspFeed [data-more] {
+  display: grid;
+  justify-items: center;
+}
 html .app > main.inspiration-page #inspFeed {
   margin: 0 0 12px;
 }
@@ -685,19 +687,9 @@ html .app > main .page-searchbar.sticky-searchbar {
   background: none;
 }
 
-html .app > main .page-searchbar.sticky-searchbar::before {
-  content: '';
-  position: absolute;
-  /* Cover the field border and subpixel rounding at the title-bar edge. */
-  inset: -14px -16px -16px;
-  z-index: -1;
-  background: var(--ink);
-}
-
 /* Search and Inspiration share one viewport-aligned background fade. */
 
 html .app > main:is(.search-page, .inspiration-page),
-html .app > main:is(.search-page, .inspiration-page) .page-searchbar.sticky-searchbar::before,
 html :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) {
   background: var(--page-backdrop);
   background-attachment: fixed;

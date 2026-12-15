@@ -25,8 +25,10 @@ const DOCK_TYPE_ICONS = {
 
 function deckMeterHtml() {
   const desktop = cardPanelEnabled();
+  if (state.builderTab === 'inspiration')
+    return `<div class="${desktop ? 'deck-dock' : 'deck-inline-search'}" id="deckMeterRow" hidden></div>`;
   return /* HTML */ `<div
-    class="deck-dock"
+    class="${desktop ? 'deck-dock' : 'deck-inline-search'}"
     id="deckMeterRow"
     ${state.builderTab === 'list' ? '' : 'hidden'}
   >
@@ -98,6 +100,8 @@ function decklistPageHtml() {
   const desktop = cardPanelEnabled();
   if (desktop && state.builderTab === 'stats') state.builderTab = 'list';
   return /* HTML */ ` <main class="has-dock deck-workspace">
+    ${deckMeterHtml()}
+    <div id="bsAdvSlot">${state.bsAdvOpen && state.builderTab === 'inspiration' ? advancedSearchScreenHtml() : ''}</div>
     ${
       desktop
         ? '<div id="builderBody"></div>'
@@ -143,7 +147,6 @@ function decklistPageHtml() {
     </div>
     <div id="builderBody" role="tabpanel" aria-labelledby="deckTab-${state.builderTab}"></div>`
     }
-    ${deckMeterHtml()}
     <button
       type="button"
       class="deck-fab"

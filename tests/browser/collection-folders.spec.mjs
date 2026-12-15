@@ -1100,6 +1100,26 @@ test('large collections only mount nearby tiles and open Import in place', async
 
 });
 
+test('foil patterns vary by printing and stay stable across collection renders', async ({ page }) => {
+  await page.evaluate(() => {
+    state.colFilter.binder = '__all__';
+    state.collection.items[0].foil = state.collection.items[1].foil = true;
+    render();
+  });
+  const patterns = () => page.locator('.col-tile .foil-glare').evaluateAll((foils) =>
+    foils.map((foil) => {
+      const css = getComputedStyle(foil);
+      return [css.backgroundImage, css.backgroundSize, css.backgroundPosition];
+    }),
+  );
+  const first = await patterns();
+  expect(first).toHaveLength(2);
+  expect(first[0][0]).toContain('repeating-linear-gradient');
+  expect(first[0]).not.toEqual(first[1]);
+  await page.evaluate(() => render());
+  expect(await patterns()).toEqual(first);
+});
+
 test('foil sheen follows the pointer on artwork and collection hides banned labels', async ({
   page,
 }, info) => {
@@ -1140,4 +1160,169 @@ test('foil sheen follows the pointer on artwork and collection hides banned labe
   }
   await tile.locator('img').click();
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+});
+
+test('phone tilt moves visible foils, handles rotation and respects reduced motion', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile');
+  await page.addInitScript(() => {
+    DeviceOrientationEvent.requestPermission = undefined;
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    state.collection.items = [
+      { name: 'Tilt test', img: '/icon-192.png', qty: 1, cond: 'NM', set: 'tst' },
+    ];
+    switchPage('collection');
+    state.colFilter.binder = '__all__';
+    state.collection.items[0].foil = true;
+    render();
+  });
+  const foil = page.locator('.col-tile .foil-glare');
+  await foil.scrollIntoViewIfNeeded();
+  const tilt = (beta, gamma) =>
+    page.evaluate(
+      ([beta, gamma]) => {
+        window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta, gamma }));
+      },
+      [beta, gamma],
+    );
+  const pos = () => foil.evaluate((el) => getComputedStyle(el).backgroundPosition);
+  const still = await pos();
+  await page.waitForTimeout(100);
+  await tilt(null, null);
+  await tilt(40, 0);
+  await tilt(50, 14);
+  await expect(foil).toHaveAttribute('data-tilted', '');
+  await expect.poll(pos).not.toBe(still);
+  await expect
+    .poll(() => foil.evaluate((el) => parseFloat(el.style.getPropertyValue('--tilt-x'))))
+    .toBeGreaterThan(65);
+  await page.evaluate(() =>
+    Object.defineProperty(screen.orientation, 'angle', { configurable: true, value: 90 }),
+  );
+  await tilt(0, 0);
+  await tilt(15, 0);
+  await expect
+    .poll(() => foil.evaluate((el) => parseFloat(el.style.getPropertyValue('--tilt-x'))))
+    .toBeGreaterThan(85);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(pos).toBe(still);
+  await tilt(20, 30);
+  await expect(foil).not.toHaveAttribute('data-tilted', '');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openTool(page, 'settings');
+  await page.locator('#collectionSettingsRow').click();
+  const toggle = page.locator('#foilTilt');
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await page.reload();
+  await openTool(page, 'settings');
+  await page.locator('#collectionSettingsRow').click();
+  await expect(toggle).not.toBeChecked();
+});
+
+test('motion permission is only requested when enabling tilt in settings', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile');
+  await page.addInitScript(() => {
+    window.motionRequests = 0;
+    DeviceOrientationEvent.requestPermission = async () =>
+      ++window.motionRequests === 1 ? 'denied' : 'granted';
+  });
+  await page.reload();
+  await openTool(page, 'settings');
+  await page.locator('#collectionSettingsRow').click();
+  const toggle = page.locator('#foilTilt');
+  await expect(toggle).not.toBeChecked();
+  expect(await page.evaluate(() => window.motionRequests)).toBe(0);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  const status = page.locator('#foilTiltStatus');
+  await expect(status).toContainText('denied motion access');
+  await expect(status).toContainText('Motion sensors');
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  expect(await page.evaluate(() => window.motionRequests)).toBe(2);
+  await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', {beta: null, gamma: null})));
+  await expect(status).toContainText('No motion readings received');
+  await toggle.click();
+  await toggle.click();
+  await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', {beta: 10, gamma: 5})));
+  await expect(status).toContainText('Motion readings received.');
+
+  await page.evaluate(() => {
+    state.collection.items = [
+      { name: 'Tilt test', img: '/icon-192.png', qty: 1, cond: 'NM', set: 'tst', foil: true },
+    ];
+    switchPage('collection');
+    state.colFilter.binder = '__all__';
+    render();
+  });
+  const foil = page.locator('.col-tile .foil-glare');
+  await foil.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        window.dispatchEvent(
+          new DeviceOrientationEvent('deviceorientation', { beta: 45, gamma: 10 }),
+        );
+        return document.querySelector('.foil-glare').hasAttribute('data-tilted');
+      }),
+    )
+    .toBe(true);
+});
+
+test('binder search stays attached to the title while scrolling', async ({ page }) => {
+  await page.evaluate(() => {
+    state.colFilter.binder = 'blue';
+    state.collection.items = Array.from({ length: 60 }, (_, i) => ({
+      ...state.collection.items[1], name: 'Mage ' + i, cn: String(i),
+    }));
+    render();
+  });
+  const field = page.locator('#colSearchQ');
+  await expect(field).toBeVisible();
+  for (const offset of [0, 420]) {
+    const viewport = page.locator('.collection-page .tab-viewport');
+    await viewport.evaluate((el, y) => el.scrollTop = y, offset);
+    await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBe(offset);
+    const gap = await field.evaluate(el => {
+      if (el.closest('.app-header')) return 0;
+      return el.closest('.searchbar').getBoundingClientRect().top -
+        document.querySelector('.app-header').getBoundingClientRect().bottom;
+    });
+    expect(Math.abs(gap)).toBeLessThan(1);
+  }
+});
+
+test('card size slider reflows virtual rows and remembers the preference across pages', async ({page}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.evaluate(() => {
+    const template = state.collection.items[0];
+    state.collection.items = Array.from({length: 500}, (_, i) => ({
+      ...template, name: 'Card ' + String(i).padStart(3, '0'),
+    }));
+    openBinderIn('__all__');
+  });
+  const slider = page.getByRole('slider', { name: 'Card size' });
+  const viewport = page.locator('.collection-page .tab-viewport');
+  const tile = viewport.locator('.col-tile').first();
+  const width = (await tile.boundingBox()).width;
+  await slider.press('End');
+  await expect.poll(async () => (await tile.boundingBox()).width).toBeGreaterThan(width);
+  await viewport.evaluate(el => el.scrollTop = el.scrollHeight);
+  await expect(viewport.locator('.col-tile').last()).toContainText('Card 499');
+  await slider.press('Home');
+  await expect.poll(async () => (await tile.boundingBox()).width).toBeLessThan(width);
+  await expect(viewport.locator('.col-tile').last()).toBeInViewport();
+  for (const screen of ['search', 'browse', 'spoilers', 'decks']) {
+    await page.evaluate(key => switchPage(key), screen);
+    await expect(slider).toHaveValue('70');
+  }
+  await page.reload();
+  await page.evaluate(() => switchPage('collection'));
+  await expect(slider).toHaveValue('70');
 });

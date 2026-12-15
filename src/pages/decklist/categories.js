@@ -1,17 +1,26 @@
-// Pack desktop stacks into columns, placing short categories together.
+// Pack desktop stacks and lists into columns, placing short categories together.
 // Column membership changes only on resize, never during card hover.
 function wireDeckCategoryColumns(root = document.getElementById('decklistBox')) {
-  if (!isDesk() || !root?.querySelector('.vg-stack')) return () => {};
+  const list = !!root?.querySelector('.vg-text');
+  if (!isDesk() || (!list && !root?.querySelector('.vg-stack'))) return () => {};
   const groups = [...root.children].filter((node) => node.matches('.cat-group'));
   if (groups.length < 2) return () => {};
   let columns = [],
+    lastSize = 0,
     lastWidth = 0,
     lastCount = 0;
   function layout() {
     const width = root.clientWidth;
-    if (!width || width === lastWidth) return;
+    const size = cardPanelEnabled() ? desktopCardSize : 100;
+    if (!width || (width === lastWidth && size === lastSize)) return;
+    lastSize = size;
     lastWidth = width;
-    const count = Math.min(6, groups.length, Math.max(1, Math.floor((width + 18) / 258)));
+    const columnWidth = list ? 290 : (240 * size) / 100;
+    const count = Math.min(
+      list ? groups.length : 6,
+      groups.length,
+      Math.max(1, Math.floor((width + 18) / (columnWidth + 18))),
+    );
     if (count === lastCount) return;
     lastCount = count;
     const weighted = groups
@@ -19,9 +28,10 @@ function wireDeckCategoryColumns(root = document.getElementById('decklistBox')) 
         group,
         index,
         // The full bottom card and heading occupy about twelve title strips.
-        weight: group.matches('details:not([open])') || group.querySelector('.cat-body.collapsed')
-          ? 2
-          : 12 + group.querySelectorAll('.vg-card').length,
+        weight:
+          group.matches('details:not([open])') || group.querySelector('.cat-body.collapsed')
+            ? 2
+            : (list ? 2 : 12) + group.querySelectorAll('.vg-card').length,
       }))
       .sort((a, b) => b.weight - a.weight || a.index - b.index);
     const next = Array.from({ length: count }, () => {
@@ -49,8 +59,10 @@ function wireDeckCategoryColumns(root = document.getElementById('decklistBox')) 
   layout();
   const observer = new ResizeObserver(layout);
   observer.observe(root);
+  window.addEventListener('deckhandcardsize', layout);
   return () => {
     observer.disconnect();
+    window.removeEventListener('deckhandcardsize', layout);
     for (const column of columns) {
       if (root.contains(column)) column.replaceWith(...column.children);
     }

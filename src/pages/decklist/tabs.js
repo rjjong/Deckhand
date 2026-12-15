@@ -29,6 +29,10 @@ function animateDeckTab(direction) {
 
 function selectDeckTab(d, tab, focus = false, swipe = false) {
   if (!DECK_TABS.includes(tab) || state.builderTab === tab) return;
+  if (state.bsAdvOpen && state.overlayStack.at(-1)?.id === 'inspirationFilters') {
+    closeOverlayThen(() => selectDeckTab(d, tab, focus, swipe));
+    return;
+  }
   const direction = DECK_TABS.indexOf(tab) > DECK_TABS.indexOf(state.builderTab) ? 1 : -1;
   stopDeckTabMotion();
   state.builderTab = tab;

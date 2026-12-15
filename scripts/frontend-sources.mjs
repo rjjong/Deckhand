@@ -49,6 +49,7 @@ export const scripts = [
   'src/pages/decklist/stacks.js',
   'src/pages/decklist/inspiration.js',
   'src/pages/decklist/log.js',
+  'src/pages/decklist/lands.js',
   'src/services/collection-storage.js',
   'src/services/collection-csv.js',
   'src/services/deck-sharing.js',
@@ -202,10 +203,11 @@ export const styles = [
   'styles/overrides/text.css',
   'styles/overrides/desktop-tool-panels.css',
   'styles/desktop-workspace.css',
+  'styles/overrides/lands.css',
   'styles/overrides/transparent-headers.css',
 ];
 
-export const media = ['assets/images/deckhand-badge.webp'];
+export const media = ['assets/images/deckhand-badge.webp', 'assets/images/oracle-symbols.svg'];
 
 export const staticFiles = [
   'index.html',

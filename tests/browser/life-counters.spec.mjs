@@ -697,3 +697,42 @@ test('life, poison and commander damage buttons step once with mouse or touch', 
   await expect(second.locator('.dmg-ov-val')).toHaveText('0');
   expect(await page.evaluate(() => ensureLifePlayers()[0].life)).toBe(40);
 });
+
+test('player name requires a hold and remembers ranked, removable choices', async ({page},info) => {
+  const name = player(page).locator('.pname-input');
+  await name.click();
+  await expect(page.locator('#inAppPrompt')).toHaveCount(0);
+  const edit = async () => {
+    await expect(page.locator('#inAppPrompt')).toHaveCount(0);
+    if (info.project.name === 'mobile') {
+      const client = await page.context().newCDPSession(page);
+      const r = await name.boundingBox();
+      await client.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+      await expect(page.locator('#iapInput')).toBeVisible();
+      await client.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+      await client.detach();
+    } else {
+      await name.hover();
+      await page.mouse.down();
+      await expect(page.locator('#iapInput')).toBeVisible();
+      await page.mouse.up();
+    }
+  };
+  await edit();
+  await page.locator('#iapInput').fill('Alex');
+  await page.locator('#iapOk').click();
+  await expect(name).toHaveText('Alex');
+  await page.evaluate(() => {
+    lifeNameHistory().use('Bob');
+    lifeNameHistory().use('Alex');
+    lifeNameHistory().use('Chris');
+  });
+  await edit();
+  const names = page.locator('.life-name-history button:not([aria-label])');
+  await expect(names).toHaveText(['Alex','Chris','Bob']);
+  await page.getByRole('button',{name:'Forget Alex'}).click();
+  await expect(names).toHaveText(['Chris','Bob']);
+  await names.last().click();
+  await expect(name).toHaveText('Bob');
+  expect(await page.evaluate(()=>lifeNameHistory().entries.map(e=>e.name))).toEqual(['Bob','Chris']);
+});

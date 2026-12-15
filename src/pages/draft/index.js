@@ -280,35 +280,6 @@ function draftStepSecs(p) {
       : 0;
 }
 
-// Basic lands split over the colours by how many spells each colour has
-// (largest remainder, so the total is always exact).
-function draftLandSplit(counts, total) {
-  const cols = Object.keys(counts).filter((c) => counts[c] > 0);
-  const sum = cols.reduce((a, c) => a + counts[c], 0);
-  const out = {};
-  if (!sum || !total) return out;
-  const raw = cols.map((c) => ({ c, v: (total * counts[c]) / sum }));
-  let used = 0;
-  raw.forEach((r) => {
-    out[r.c] = Math.floor(r.v);
-    used += out[r.c];
-  });
-  raw.sort((a, b) => b.v - Math.floor(b.v) - (a.v - Math.floor(a.v)) || counts[b.c] - counts[a.c]);
-  for (let i = 0; used < total; i = (i + 1) % raw.length) {
-    out[raw[i].c]++;
-    used++;
-  }
-  return out;
-}
-
-const DRAFT_BASICS = {
-  W: 'Plains',
-  U: 'Island',
-  B: 'Swamp',
-  R: 'Mountain',
-  G: 'Forest',
-};
-
 // ---- countdown timers: {total, endsAt, pausedLeft} -- idle, running, or paused
 function drTLeft(t, now) {
   if (!t) return 0;
@@ -732,9 +703,9 @@ function draftPhaseHtml(d) {
   }
   if (d.phase === 'building') {
     const t = d.build;
-    const split = draftLandSplit(d.landCounts || {}, d.landTotal || 17);
+    const split = splitBasicLands(d.landCounts || {}, d.landTotal || 17);
     const res = Object.keys(split)
-      .map((c) => `<b>${split[c]}</b> ${DRAFT_BASICS[c]}`)
+      .map((c) => `<b>${split[c]}</b> ${BASIC_LAND_NAMES[c]}`)
       .join(' · ');
     return /* HTML */ `<div class="panel-card dr-center">
         <div class="dr-big">${'Deckbuilding'}</div>
@@ -752,7 +723,7 @@ function draftPhaseHtml(d) {
       <div class="panel-card">
         <div class="panel-h">${'Basic lands'}</div>
         <p class="hint">${'How many spells of each colour? The lands follow.'}</p>
-        ${['W', 'U', 'B', 'R', 'G'].map((c) => `<div class="dr-set"><div class="dr-mana">${manaIconSvg(c, 22)}<span>${DRAFT_BASICS[c]}</span></div>${draftStepHtml('land' + c, (d.landCounts || {})[c] || 0)}</div>`).join('')}
+        ${['W', 'U', 'B', 'R', 'G'].map((c) => `<div class="dr-set"><div class="dr-mana">${manaIconSvg(c, 22)}<span>${BASIC_LAND_NAMES[c]}</span></div>${draftStepHtml('land' + c, (d.landCounts || {})[c] || 0)}</div>`).join('')}
         <div class="dr-set">
           <div><div class="l1">${'Lands in total'}</div></div>
           ${draftStepHtml('ltot', d.landTotal || 17)}

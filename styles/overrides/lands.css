@@ -1,0 +1,242 @@
+#deckLands #landAdviceIcon:not([hidden]) {
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+#landCalculatorOverlay .transfer-body,
+html #lands-panel .overlay-inner > .land-calculator-body {
+  color: var(--main-text);
+  font:
+    500 14px/1.45 'Inter',
+    sans-serif;
+  gap: 16px;
+  padding: clamp(12px, 4vw, 22px);
+}
+:is(#landCalculatorOverlay, #lands-panel) p {
+  color: var(--main-sub);
+  margin: 4px 0;
+  font-size: 13px;
+}
+.land-current,
+.land-format,
+.land-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.land-total {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--scheme-accent) 12%, var(--ink));
+  padding: 14px;
+  font-size: 13px;
+}
+.land-total strong {
+  font-size: 21px;
+}
+.land-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.land-inputs label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.land-inputs svg {
+  flex: none;
+}
+html :is(#landCalculatorOverlay, #lands-panel) :is(input[type='number'], select) {
+  background: var(--ink);
+  color: var(--main-text);
+  border: 1px solid var(--main-field-line);
+  padding: 8px;
+  min-height: 42px;
+  min-width: 0;
+  font-size: 16px;
+  border-radius: 10px;
+}
+.land-inputs input {
+  width: 100%;
+}
+:is(#landCalculatorOverlay, #lands-panel) table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: clamp(12px, 3.5vw, 14px);
+  font-variant-numeric: tabular-nums;
+}
+:is(#landCalculatorOverlay, #lands-panel) :is(th, td) {
+  padding: 10px 1px;
+  border-bottom: 1px solid var(--line);
+}
+:is(#landCalculatorOverlay, #lands-panel) th:first-child {
+  text-align: left;
+}
+:is(#landCalculatorOverlay, #lands-panel) th svg {
+  vertical-align: middle;
+}
+:is(#landCalculatorOverlay, #lands-panel) thead {
+  color: var(--main-sub);
+  font-size: 12px;
+}
+.land-ramp {
+  margin: 8px 0;
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+}
+.land-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.land-ramp ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.land-settings {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--main-field-line);
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.land-default {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 12px 6px;
+  font-weight: 600;
+}
+.land-equation {
+  flex-basis: 100%;
+  color: var(--main-sub);
+}
+#landResults > .land-total {
+  margin-top: 12px;
+}
+.land-setting {
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.land-setting[open] {
+  border-color: var(--scheme-accent);
+}
+.land-setting summary [data-delta] {
+  float: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--main-sub);
+}
+.land-setting[open] summary {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.land-auto {
+  border: 1px solid var(--main-field-line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--main-text);
+  background: transparent;
+  cursor: pointer;
+}
+.land-factor {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 1fr) 4ch;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--main-sub);
+}
+.land-factor input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--gold);
+}
+.land-factor output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.land-current {
+  padding: 4px 2px 10px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.land-current strong {
+  font-size: 17px;
+}
+.land-current small {
+  flex-basis: 100%;
+  color: var(--main-sub);
+  font-size: 13px;
+}
+
+:is(#landCalculatorOverlay, #lands-panel) .land-add {
+  color: var(--success-ink);
+  font-weight: 700;
+}
+:is(#landCalculatorOverlay, #lands-panel) .land-cut {
+  color: var(--danger-ink);
+  font-weight: 700;
+}
+#deckActionsWarning.land-advice,
+.library-deck-warning.land-advice {
+  color: #ffce42;
+}
+.deck-menu-intro #deckIssueText.land-advice {
+  color: var(--accent-ink);
+}
+
+#landAdviceIcon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: #ffce42;
+}
+html #landCalculatorOverlay .land-balance-warning {
+  color: var(--main-text);
+  padding: 10px;
+  border-left: 3px solid var(--gold);
+}
+.land-balance-warning svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  color: var(--gold);
+}
+@media (max-width: 999px), (hover: none), (pointer: coarse) {
+  html #landCalculatorOverlay.deck-dialog-scrim {
+    padding: 0 !important;
+  }
+  html #landCalculatorOverlay .transfer-dialog.deck-dialog {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: 100% !important;
+    margin: 0;
+    border: 0;
+    border-radius: 0 !important;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+    box-sizing: border-box;
+  }
+  html #landCalculatorOverlay .transfer-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}

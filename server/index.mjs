@@ -1,3 +1,4 @@
+import { fork } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { createApp } from './app.mjs';
 import { createScannerService } from './scanner/service.mjs';
@@ -24,6 +25,15 @@ app.server.listen(port, host, () => {
   console.log(`Deckhand: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
   console.log(`SQLite: ${databasePath}`);
 });
+// Parse and compress the daily tag catalog off the HTTP event loop.
+if (process.env.NODE_ENV === 'production' && process.env.DATA_DIR) {
+  const refresh = () => {
+    const job = fork(new URL('../scripts/oracle-tags.mjs', import.meta.url));
+    job.on('error', err => console.error('Oracle tag worker:', err.message));
+    job.once('close', () => setTimeout(refresh, 6 * 3600000).unref());
+  };
+  refresh();
+}
 let stopping = false;
 async function stop() {
   if (stopping) return;

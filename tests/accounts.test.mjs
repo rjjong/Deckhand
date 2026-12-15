@@ -138,7 +138,7 @@ test('deck shares are short, carry only their snapshot and use the account usern
   assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
 });
 
-test('authenticated sync stores collection-price and Life Tracker preferences alongside decks and collection', async (t) => {
+test('authenticated sync stores custom tags, collection-price and Life Tracker preferences alongside decks and collection', async (t) => {
   const f = await fixture(t);
   const session = await f.register('boolean-settings@example.test');
   const deck = {
@@ -153,6 +153,7 @@ test('authenticated sync stores collection-price and Life Tracker preferences al
   const changes = {
     ['deck:' + deck.id]: { t: 1, v: JSON.stringify(deck) },
     [itemKey]: { t: 1, v: JSON.stringify(item) },
+    globalTags: { t: 1, v: JSON.stringify({ 'Sol Ring': ['Keep', 'Tested'] }) },
     'setting:hideCollectionFolderPrices': { t: 1, v: 'false' },
     'setting:startupPage': { t: 1, v: '"scan-collection"' },
     'setting:lifeTableDefaults': { t: 1, v: '{"rotate":false,"poison":true}' },
@@ -175,6 +176,7 @@ test('authenticated sync stores collection-price and Life Tracker preferences al
   assert.equal(second.status, 200);
   const anotherDevice = await f.login('boolean-settings@example.test');
   const saved = await f.call({ op: 'sync', since: 0 }, anotherDevice, '/api/sync');
+  assert.deepEqual(JSON.parse(saved.body.changes.globalTags.v), { 'Sol Ring': ['Keep', 'Tested'] });
   assert.equal(saved.body.changes['setting:hideCollectionFolderPrices'].v, 'true');
   assert.deepEqual(JSON.parse(saved.body.changes['setting:lifeTableDefaults'].v), {
     rotate: false,

@@ -356,7 +356,7 @@ function openSharedDeck(payload) {
       renderCard,
       direction === 'desc',
     );
-    if (mode === 'stack') {
+    if (mode === 'stack' || mode === 'text') {
       const stopColumns = wireDeckCategoryColumns(groups);
       const stopStacks = wireCardStacks(groups, el.querySelector('main'));
       stopLayout = () => {
@@ -439,6 +439,7 @@ function openSharedDeck(payload) {
       renderGroups();
     };
     const [sortControl, groupControl] = order.children;
+    order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
     sortControl.onclick = () => {
       openCardSortMenu(
         sortControl,
@@ -473,7 +474,7 @@ function openSharedDeck(payload) {
   sortButton.addEventListener('click', () => {
     openCardSortMenu(
       sortButton,
-      SORT_MODES.filter(({ key }) => key !== 'tags').map(({ key, label }) => [key, 'asc', label]),
+      SORT_MODES.filter(({ key }) => key !== 'tags' && key !== 'userTags').map(({ key, label }) => [key, 'asc', label]),
       sort,
       'asc',
       (key) => {

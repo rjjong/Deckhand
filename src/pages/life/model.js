@@ -827,6 +827,9 @@ function doRestartLife() {
   state.life.turnNum = 1;
   ensureLifePlayers();
   lifeLog({ type: 'restart', label: 'Game restarted' });
-  renderLifeOverlay();
-  openModal('lifeSetup');
+  if (!state.lifeOpen) openLifeOverlay();
+  else {
+    document.getElementById('lifeOverlay')?.remove();
+    openModal('lifeSetup');
+  }
 }

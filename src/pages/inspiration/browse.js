@@ -50,13 +50,12 @@ async function loadDeckMeta(d) {
     }),
   );
   hydrateMetaArt(live);
-  scrollToPageFoot();
 }
 
 function browseFilterButtonHtml() {
   return /* HTML */ `<button
     type="button"
-    class="ghost-btn search-tool"
+    class="header-filter"
     id="bsChev"
     aria-label="Advanced inspiration filters"
     title="${trS('Advanced filters')}"
@@ -93,270 +92,255 @@ function inspirationPeriodHtml() {
 
 function browseFiltersHtml() {
   const sel = state.browseSel;
-  const combos = COLOR_COMBOS[sel.count] || null;
-  const anyColors = fmtFolderGlyph('commander', 14) + ' Commanders — any colors';
-  return /* HTML */ `<div class="browse-selects inspiration-filter-list">
+  const combos = COLOR_COMBOS[sel.count];
+  const trending = _inspTab === 'trending';
+  const sections = state.browseCache[browseKey()]?._sections;
+  const groups = [{ v: '', l: 'Top Commanders' }];
+  if (browseColorOnly())
+    groups.push({ v: 'staples', l: 'Staples' }, { v: 'mana', l: 'Mana Staples' });
+  if (sections) {
+    if (sections.newCmd?.length) groups.push({ v: 'new', l: 'New Commanders' });
+    for (const section of sections.cardSecs || [])
+      if (section.list?.length) groups.push({ v: section.header, l: escapeHtml(section.header) });
+  }
+  return `<div class="browse-selects inspiration-filter-list">
     ${inspirationPeriodHtml()}
     <section class="bs-row">
       <h2>Color identity</h2>
-      ${cselectHtml(
-        'bsCount',
-        [
-          {
-            v: '',
-            l: anyColors,
-            gen: manaPentagonSvg(20),
-          },
-        ].concat(
-          COLOR_COUNTS.filter((c) => c.key).map((c) => ({
-            v: c.key,
-            l: c.label,
-            art: bsArtSf(c.clause),
-          })),
-        ),
-        sel.count,
-        anyColors,
-        { tiles: true },
-      )}
+      ${cselectHtml('bsCount', [{ v: '', l: 'Any colors' }, ...COLOR_COUNTS.filter((c) => c.key).map((c) => ({ v: c.key, l: c.label }))], sel.count)}
       ${
         combos
           ? cselectHtml(
               'bsCombo',
-              [{ v: '', l: 'Any combination', gen: manaPentagonSvg(20) }].concat(
-                sortCombosByPlay(combos).map((c) => ({
+              [
+                { v: '', l: 'Any combination' },
+                ...sortCombosByPlay(combos).map((c) => ({
                   v: c.key,
                   l: c.label,
                   icons: manaRowSvg(c.key, 18),
-                  art: bsArtSf(c.key === 'c' ? 'id=c' : 'id=' + c.key),
                 })),
-              ),
+              ],
               sel.combo,
-              'Colors — any combination',
-              { tiles: true },
             )
           : ''
       }
     </section>
+    ${
+      trending
+        ? ''
+        : `${groups.length > 1 ? `<section class="bs-row"><h2>Show</h2>${cselectHtml('bsGroup', groups, sel.group || '')}</section>` : ''}
     <section class="bs-row">
       <h2>Deck themes</h2>
-      ${sel.tribe ? '' : cselectHtml('bsTheme', [{ v: '', l: 'Theme — none', gen: '📜' }].concat(browseThemeOptions().map((o) => Object.assign({}, o, { art: bsThemeArt(o.v) }))), sel.theme, 'Theme — none', { search: true, tiles: true })}
-      ${sel.theme ? '' : cselectHtml('bsTribe', [{ v: '', l: 'Kindred — none', gen: '🐾' }].concat(browseKindredOptions().map((t) => ({ v: t.slug, l: t.label, art: bsArtEd(t.slug) }))), sel.tribe || '', 'Kindred — none', { search: true, tiles: true })}
-    </section>
+      ${sel.tribe ? '' : cselectHtml('bsTheme', [{ v: '', l: 'Theme — none' }, ...browseThemeOptions().map(({ v, l }) => ({ v, l }))], sel.theme, 'Theme — none', { search: true })}
+      ${sel.theme ? '' : cselectHtml('bsTribe', [{ v: '', l: 'Kindred — none' }, ...browseKindredOptions().map((t) => ({ v: t.slug, l: t.label }))], sel.tribe || '', 'Kindred — none', { search: true })}
+    </section>`
+    }
   </div>`;
 }
 
 function browsePageHtml() {
   return /* HTML */ ` <main class="inspiration-page">
-    <div class="searchbar page-searchbar sticky-searchbar">
+    ${cardPanelEnabled() ? inspirationTabsHtml() : `<section class="deck-controls">${inspirationTabsHtml()}</section>`}
+    <div class="searchbar page-searchbar">
       <input
         id="bsName"
         enterkeyhint="search"
-        placeholder="${trS('Search by card name')}"
+        placeholder="${trS('Card name...')}"
         autocomplete="off"
         autocapitalize="none"
         spellcheck="false"
         value="${escapeHtml(state.browseNameQ || '')}"
       />
-      ${browseFilterButtonHtml()}
     </div>
     <div id="bsAdvSlot">${state.bsAdvOpen ? advancedSearchScreenHtml() : ''}</div>
-    <div class="browse-hero" id="inspFeed"></div>
+    <div class="browse-hero" id="inspFeed" role="tabpanel" aria-labelledby="insp-${_inspTab}"></div>
     <div id="bsNameResults"></div>
     <div id="browseResults"></div>
   </main>`;
 }
 
-/* Art tap from the leader name search: pairable leaders first get the
-   second-seat sheet — pick a legal pairing, or Continue without one to sail
-   standalone — then land on the recommendations page (solo or as a pair). */
-
 const _inspFeed = { data: {} };
-
 let _inspFeedWin = 'week';
-
-const INSP_WIN_LABELS = {
-  week: 'This week',
-  month: 'This month',
-  year: 'This year',
-  all: 'All time',
-  // Said plainly, because it answers a different question than the others:
-  // most-played CARD, not most-played commander.
-  popular: 'Most played overall',
-};
-
-async function _inspFeedWinNames(win) {
-  try {
-    const page = await edhrecFetchJson(`/pages/commanders/${win}.json`);
-    const secs = edhrecSectionsFrom(page);
-    const names = ((secs[0] && secs[0].names) || []).slice(0, 60);
-    return names.length ? names : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-async function _inspFeedFetch(win) {
-  const winNames = await _inspFeedWinNames(win);
-  const alias = (map, c) => {
-    if (!map.has(c.name)) map.set(c.name, c);
-    const cut = c.name.indexOf(' // ');
-    if (cut > 0 && !map.has(c.name.slice(0, cut))) map.set(c.name.slice(0, cut), c);
-  };
-  const pickByWindow = (byName) => {
-    const seen = new Set();
-    const picked = [];
-    for (const nm of winNames) {
-      let c = byName.get(nm);
-      if (!c && nm.indexOf(' // ') > 0) c = byName.get(nm.split(' // ')[0].trim());
-      if (c && !seen.has(c.name)) {
-        seen.add(c.name);
-        picked.push(c);
-      }
-    }
-    return picked;
-  };
-  if (winNames) {
-    try {
-      const cards = [];
-      for (const chunk of chunkArr(winNames, 70)) {
-        const r = await postWithTimeout(
-          `${SF_BASE}/cards/collection`,
-          { identifiers: chunk.map((n) => ({ name: n })) },
-          6000,
-        );
-        if (r.ok) {
-          const d = await r.json();
-          cards.push(...(d.data || []));
-        }
-      }
-      const byName = new Map();
-      cards.filter((c) => c.legalities?.commander === 'legal').forEach((c) => alias(byName, c));
-      const picked = pickByWindow(byName);
-      if (picked.length >= 4) return { cards: picked.slice(0, 8), win };
-    } catch (e) {}
-  }
-  const { results, error } = await searchAndVerifyLegal('is:commander', 'edhrec', 24, {
-    format: 'commander',
-  });
-  if (error && !(results || []).length) return null;
-  // 'popular' is NOT a period: it is Scryfall's rank of the card itself.
-  return { cards: (results || []).slice(0, 8), win: 'popular', fallback: true };
-}
-
-/* A network hiccup must not leave this page on a dead end. When the feed comes
-   back empty the note says so and the page tries again by itself, with room
-   between attempts; tapping it retries at once. Guarded on page and period,
-   so a pending retry for a view the person already left is dropped. */
-let _inspRetryT = null,
-  _inspRetryN = 0;
+let _inspTab = 'commander';
+let _inspObserver;
+let _inspRetryT;
+let _inspRetryN = 0;
+const INSP_WIN_LABELS = { week: 'This week', month: 'This month', year: 'This year' };
 
 function _inspCancelRetry() {
-  if (_inspRetryT) {
-    clearTimeout(_inspRetryT);
-    _inspRetryT = null;
-  }
+  clearTimeout(_inspRetryT);
+  _inspObserver?.disconnect();
 }
 
-function _inspRetryLater(win) {
-  _inspCancelRetry();
-  if (_inspRetryN >= 3) return false;
-  const wait = [4000, 9000, 20000][_inspRetryN] || 20000;
-  _inspRetryN++;
-  _inspRetryT = setTimeout(() => {
-    _inspRetryT = null;
-    if (state.screen !== 'browse' || _inspFeedWin !== win) return;
-    const b = document.getElementById('inspFeed');
-    if (!b) return;
-    sfDropQueuedFor('browse'); // clear the doomed backlog before asking again
-    delete b.dataset.busy;
-    loadInspFeed();
-  }, wait);
-  return true;
-}
-
-async function loadInspFeed() {
-  const box = document.getElementById('inspFeed');
-  if (!box) return;
-  if (box.offsetParent === null) return; // hidden: results own the page
-  if (box.dataset.busy) return;
-  box.dataset.busy = '1';
-  const win = _inspFeedWin;
-  // The feed follows the search bar; its period is chosen in advanced filters.
-  box.innerHTML = /* HTML */ `<div class="edh-sec if-sec">
-    <div class="section-label"><span data-iflab>Top Commanders</span></div>
-    <div class="sr-grid" data-ifgrid>
-      <div class="status"><div class="spinner"></div></div>
-    </div>
+function inspirationTabsHtml() {
+  return `<div class="builder-tabs inspiration-tabs" role="tablist" aria-label="Inspiration" style="--deck-tab-index:${_inspTab === 'commander' ? 0 : 1}">
+    ${[
+      ['commander', 'Top Commanders'],
+      ['trending', 'Trending Cards'],
+    ]
+      .map(
+        ([key, title]) =>
+          `<button type="button" class="b-tab ${key === _inspTab ? 'active' : ''}" id="insp-${key}" role="tab" data-insp-tab="${key}" aria-controls="inspFeed" aria-selected="${key === _inspTab}" tabindex="${key === _inspTab ? 0 : -1}">${title}</button>`,
+      )
+      .join('')}
   </div>`;
-  if (!box.dataset.wired) {
-    box.dataset.wired = '1';
-    box.addEventListener('click', (e) => {
-      if (e.target.closest('[data-ifretry]')) {
-        _inspCancelRetry();
-        _inspRetryN = 0;
-        delete document.getElementById('inspFeed').dataset.busy;
-        loadInspFeed();
-        return;
-      }
-      const t = e.target.closest('.if-tile');
-      if (!t) return;
-      const c = (_inspFeed.data[t.dataset.ifkey] || { cards: [] }).cards[+t.dataset.ifi];
-      if (!c) return;
-      maybePairThenReco(c);
-    });
-  }
-  const tile = (c, key, i) =>
-    `<button type="button" class="sr-tile if-tile" data-ifkey="${key}" data-ifi="${i}" title="${escapeHtml(c.name)}"><img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy"></button>`;
-  const key = 'commander|' + win;
-  let out = _inspFeed.data[key];
-  if (!out) {
-    // Hard ceiling on the wait. The serial queue retries a dead endpoint six
-    // times with backoff, and the feed asks for several things in a row, so a
-    // flat line could keep this spinner turning indefinitely -- the page stayed
-    // busy and only switching period broke the spell. Past this point the note
-    // goes up and the retry lane takes over; whatever is still in flight is
-    // dropped when the next attempt starts.
-    try {
-      out = await Promise.race([
-        _inspFeedFetch(win),
-        new Promise((r) => setTimeout(() => r(null), 12000)),
-      ]);
-    } catch (e) {
-      out = null;
-    }
-    // Only a REAL period answer is worth keeping; a fallback is retried on
-    // the next visit rather than frozen in for the session.
-    if (out && out.cards && out.cards.length && !out.fallback) _inspFeed.data[key] = out;
-  }
-  delete box.dataset.busy;
-  if (state.screen !== 'browse' || _inspFeedWin !== win) return;
-  const grid = box.querySelector('[data-ifgrid]');
-  if (!grid || !grid.isConnected) return;
-  const _got = !!(out && out.cards && out.cards.length);
-  let _retrying = false;
-  if (_got) {
-    _inspCancelRetry();
-    _inspRetryN = 0;
-  } else {
-    _retrying = _inspRetryLater(win);
-    // This page only ever calls two endpoints, so it can never reach the three
-    // DISTINCT failures the offline banner waits for. Ask for the active probe
-    // instead: it goes and checks the line, and is the only thing allowed to
-    // raise the banner -- a slow connection is left alone.
-    try {
-      _netConfirmDown();
-    } catch (e) {}
-  }
+}
 
-  grid.innerHTML = _got
-    ? out.cards.map((c, i) => tile(c, key, i)).join('')
-    : `<div class="empty-note" data-ifretry="1" style="flex:1 1 100%;cursor:pointer;">${
-        _retrying
-          ? 'No answer from Scryfall just now \u2014 trying again shortly. Tap to retry now.'
-          : 'Could not load these. Tap to retry.'
-      }</div>`;
-  const lab = box.querySelector('[data-iflab]');
-  if (lab && out) lab.textContent = `Top Commanders · ${trS(INSP_WIN_LABELS[out.win] || '')}`;
+// EDHREC wraps the first ranking page in cardlists. Continuations contain
+// cardviews directly. Keep the provider's order and follow its next link.
+async function inspirationBatch(feed, trending) {
+  if (!feed.names.length && feed.next) {
+    const path = feed.next;
+    const page = await edhrecFetchJson('/pages/' + path);
+    const list = page?.container?.json_dict?.cardlists?.[0] || page;
+    if (!Array.isArray(list?.cardviews)) throw new Error('Ranking unavailable');
+    feed.pages.add(path);
+    feed.next =
+      typeof list.more === 'string' &&
+      list.more.startsWith(trending ? 'top/' : 'commanders/') &&
+      /^(top|commanders)\/[a-z0-9-]+\.json$/i.test(list.more) &&
+      !feed.pages.has(list.more)
+        ? list.more
+        : null;
+    for (const row of list.cardviews) {
+      if (!_edhNameOk(row?.name) || feed.seen.has(row.name)) continue;
+      if (trending && !(row.trend_zscore > 0)) continue;
+      feed.seen.add(row.name);
+      feed.names.push(row.name);
+    }
+  }
+  const names = feed.names.slice(0, 36);
+  if (!names.length) return [];
+  const response = await postWithTimeout(
+    SF_BASE + '/cards/collection',
+    { identifiers: names.map((name) => ({ name })) },
+    8000,
+  );
+  if (!response.ok) throw new Error('Card lookup failed');
+  const { data } = await response.json();
+  const byName = new Map();
+  for (const card of data) {
+    if (card.legalities?.commander !== 'legal' || !colorSelectionAllows(card, feed.colors))
+      continue;
+    byName.set(card.name, card);
+    byName.set(card.name.split(' // ')[0], card);
+  }
+  feed.names.splice(0, names.length);
+  const added = [];
+  for (const name of names) {
+    const card = byName.get(name) || byName.get(name.split(' // ')[0]);
+    if (card && !feed.shown.has(card.name)) {
+      feed.shown.add(card.name);
+      added.push(card);
+    }
+  }
+  return added;
+}
+
+function loadInspFeed() {
+  const box = document.getElementById('inspFeed');
+  if (!box || state.browseNameQ || (_inspTab === 'commander' && browseReady())) return;
+  _inspCancelRetry();
+  const win = _inspFeedWin;
+  const trending = _inspTab === 'trending';
+  const { count, combo } = state.browseSel;
+  const key = _inspTab + '|' + win + (count ? '|' + count + combo : '');
+  const feed = (_inspFeed.data[key] ||= {
+    colors: { count, combo },
+    cards: [],
+    names: [],
+    seen: new Set(),
+    shown: new Set(),
+    pages: new Set(),
+    next: (trending ? 'top/' : 'commanders/') + win + '.json',
+  });
+  box.innerHTML = `<div class="edh-sec if-sec">
+    <div class="section-label"><span data-iflab>${INSP_WIN_LABELS[win]} · EDHREC</span></div>
+    <div class="sr-grid" data-ifgrid></div>
+    <div data-more></div>
+  </div>`;
+  const grid = box.querySelector('[data-ifgrid]');
+  const more = box.querySelector('[data-more]');
+  const current = () =>
+    more.isConnected &&
+    !state.browseNameQ &&
+    state.screen === 'browse' &&
+    trending === (_inspTab === 'trending') &&
+    win === _inspFeedWin;
+  let emptyBatches = 0;
+  const paint = () => {
+    const start = grid.childElementCount;
+    grid.insertAdjacentHTML(
+      'beforeend',
+      feed.cards
+        .slice(start)
+        .map(
+          (card, i) =>
+            `<button type="button" class="sr-tile if-tile" data-ifi="${start + i}" title="${escapeHtml(card.name).replaceAll('"', '&quot;')}"><img class="${wbClass(card)}" src="${cardImageMed(card)}" alt="${escapeHtml(card.name).replaceAll('"', '&quot;')}" loading="lazy"></button>`,
+        )
+        .join(''),
+    );
+    if (!feed.next && !feed.names?.length) {
+      more.textContent = feed.cards.length ? '' : 'No cards found for this period.';
+      return;
+    }
+    more.textContent = '';
+    if (emptyBatches >= (count ? 12 : 3) && !feed.names.length && feed.next) {
+      more.textContent = 'No more matches in the latest rankings.';
+      return;
+    }
+    observer.observe(more);
+  };
+  const load = async () => {
+    if (!current() || more.hasAttribute('aria-busy')) return;
+    observer.unobserve(more);
+    more.setAttribute('aria-busy', 'true');
+    more.innerHTML =
+      '<div class="status" role="status" aria-label="Loading cards"><div class="spinner"></div></div>';
+    try {
+      // A render or quick tab change can reattach to an in-flight batch.
+      feed.pending ||= inspirationBatch(feed, trending)
+        .then((cards) => {
+          feed.cards.push(...cards);
+          return cards.length;
+        })
+        .finally(() => {
+          feed.pending = null;
+        });
+      const added = await feed.pending;
+      emptyBatches = added ? 0 : emptyBatches + 1;
+      if (!current()) return;
+      _inspRetryN = 0;
+      paint();
+    } catch {
+      if (!current()) return;
+      more.innerHTML =
+        '<button type="button" class="ghost-btn edh-more">Could not load cards. Retry</button>';
+      if (_inspRetryN < 3) _inspRetryT = setTimeout(load, [4000, 9000, 20000][_inspRetryN++]);
+    } finally {
+      more.removeAttribute('aria-busy');
+    }
+  };
+  const observer = (_inspObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) load();
+    },
+    { root: box.closest('.tab-viewport'), rootMargin: '0px 0px 300px' },
+  ));
+  more.onclick = () => {
+    clearTimeout(_inspRetryT);
+    emptyBatches = 0;
+    load();
+  };
+  grid.onclick = (event) => {
+    const tile = event.target.closest('.if-tile');
+    if (!tile) return;
+    const card = feed.cards[Number(tile.dataset.ifi)];
+    if (trending) openCardInfo(card, { pool: feed.cards });
+    else maybePairThenReco(card);
+  };
+  if (feed.cards.length) paint();
+  else load();
 }
 
 function maybePairThenReco(c) {
@@ -377,41 +361,65 @@ function maybePairThenReco(c) {
 }
 
 function wireBrowsePage() {
+  const trending = _inspTab === 'trending';
+  const tabs = document.querySelector('.inspiration-tabs');
+  const selectTab = (key) => {
+    if (key === _inspTab) return;
+    _inspTab = key;
+    _inspRetryN = 0;
+    state.browseNameQ = '';
+    closeNameSuggest();
+    document.querySelector('.inspiration-page .tab-viewport').scrollTop = 0;
+    render();
+    document.getElementById('insp-' + key)?.focus({ preventScroll: true });
+  };
+  tabs.onclick = (event) => {
+    const button = event.target.closest('[data-insp-tab]');
+    if (button) selectTab(button.dataset.inspTab);
+  };
+  tabs.onkeydown = (event) => {
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      selectTab(['ArrowLeft', 'Home'].includes(event.key) ? 'commander' : 'trending');
+    }
+  };
   wireBrowseFilters();
-  ensureEdhrecTags();
-  hydrateTileArtReady().then((did) => {
-    try {
-      if (did && state.screen === 'browse' && state.openCSelect) csRerender();
-    } catch (e) {}
-  });
-  preloadBrowseTileArt();
+  if (!trending) ensureEdhrecTags();
   loadInspFeed();
   state._crossLanded = false; // landing classes were baked into this render
   let _bsSeq = 0;
-  const runLeaderSearch = async () => {
+  const runInspirationSearch = async () => {
     const q = (document.getElementById('bsName')?.value || '').trim();
     state.browseNameQ = q;
     const mySeq = ++_bsSeq;
     const box = () => document.getElementById('bsNameResults');
     if (!box()) return;
+    const filtered = !trending && document.getElementById('browseResults');
+    if (filtered) filtered.hidden = !!q;
     if (!q) {
       box().innerHTML = '';
+      loadInspFeed();
       return;
     }
+    _inspCancelRetry();
     box().innerHTML = /* HTML */ `<div class="status"><div class="spinner"></div></div>`;
     let results = [];
+    const cardsOnly = trending || (state.browseSel.group && state.browseSel.group !== 'new');
     try {
-      const r = await searchAndVerifyLegal(`is:commander ${q}`, 'name', 40, {
+      const r = await searchAndVerifyLegal(cardsOnly ? q : `is:commander ${q}`, 'name', 40, {
         format: 'commander',
       });
-      results = r.results || [];
+      results = (r.results || []).filter((card) => colorSelectionAllows(card));
     } catch (e) {}
-    if (mySeq !== _bsSeq) return; // superseded by a newer search
-    results = results.filter((c) => !isBanned(c, 'commander') && leaderFitsFormat(c, 'commander'));
+    if (mySeq !== _bsSeq || !tabs.isConnected) return; // superseded by a newer search
+    if (!cardsOnly)
+      results = results.filter(
+        (c) => !isBanned(c, 'commander') && leaderFitsFormat(c, 'commander'),
+      );
     if (!box()) return;
     if (!results.length) {
       box().innerHTML = /* HTML */ `<div class="empty-note" style="margin:8px 0;">
-        No eligible Commander matches “${escapeHtml(q)}”.
+        No ${cardsOnly ? 'card' : 'eligible Commander'} matches “${escapeHtml(q)}”.
       </div>`;
       return;
     }
@@ -429,49 +437,60 @@ function wireBrowsePage() {
     box()
       .querySelectorAll('.ta-tile')
       .forEach((btn) =>
-        btn.addEventListener('click', () => maybePairThenReco(results[+btn.dataset.i])),
+        btn.addEventListener('click', () =>
+          cardsOnly
+            ? openCardInfo(results[+btn.dataset.i], { pool: results })
+            : maybePairThenReco(results[+btn.dataset.i]),
+        ),
       );
-    scrollToPageFoot();
   };
   document.getElementById('bsName')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      runLeaderSearch();
+      runInspirationSearch();
     }
   });
-  // 1.10: the live suggestion list from Search -- leaders only here
-  wireNameSuggest(document.getElementById('bsName'), leaderNamesFor, (name) => {
-    const inp = document.getElementById('bsName');
-    if (inp) inp.value = name;
-    runLeaderSearch();
+  document.getElementById('bsName')?.addEventListener('input', (event) => {
+    if (!event.target.value.trim() && state.browseNameQ) runInspirationSearch();
   });
-  if (state.browseNameQ) runLeaderSearch(); // restore results after a re-render
-  if (state.browseSel && state.browseSel.combo) ensureComboTagRanks(state.browseSel.combo);
+  wireNameSuggest(
+    document.getElementById('bsName'),
+    trending || (state.browseSel.group && state.browseSel.group !== 'new')
+      ? allCardNamesFor
+      : leaderNamesFor,
+    (name) => {
+      const inp = document.getElementById('bsName');
+      if (inp) inp.value = name;
+      runInspirationSearch();
+    },
+  );
+  if (state.browseNameQ) runInspirationSearch(); // restore results after a re-render
+  if (!trending && state.browseSel && state.browseSel.combo)
+    ensureComboTagRanks(state.browseSel.combo);
   _csHandlers.bsCount = (v) => {
     sfDropQueuedFor('browse');
     state.browseSel.count = v;
     state.browseSel.combo = ''; // combos belong to a color count
     state.browseTypal = null;
-    state.openCSelect = 'bsCombo'; // flow straight into picking the combination
+    state.browseSel.group = '';
     render();
-    // 1.31: this opening skips csRerender, so the page did not know a sheet
-    // was open and the Top Commanders feed showed behind the picker.
-    try {
-      const m = document.querySelector('.app > main');
-      if (m) m.classList.add('cs-open');
-    } catch (e) {}
-    csFitBrowsePanel();
+  };
+  _csHandlers.bsGroup = (v) => {
+    state.browseSel.group = v;
+    render();
   };
   _csHandlers.bsCombo = (v) => {
     sfDropQueuedFor('browse');
     state.browseSel.combo = v;
+    state.browseSel.group = '';
     state.browseTypal = null;
-    if (v) ensureComboTagRanks(v);
+    if (!trending && v) ensureComboTagRanks(v);
     render();
   };
   _csHandlers.bsTheme = (v) => {
     sfDropQueuedFor('browse');
     state.browseSel.theme = v;
+    state.browseSel.group = '';
     if (v) state.browseSel.tribe = '';
     state.browseTypal = null;
     render();
@@ -479,12 +498,13 @@ function wireBrowsePage() {
   _csHandlers.bsTribe = (v) => {
     sfDropQueuedFor('browse');
     state.browseSel.tribe = v;
+    state.browseSel.group = '';
     if (v) state.browseSel.theme = '';
     state.browseTypal = null;
     render();
   };
   wireCSelects();
-  loadBrowse();
+  if (!trending) loadBrowse();
 }
 
 const TYPAL_TRIBES = [
@@ -676,7 +696,6 @@ async function loadTypal(box, key, keepScroll) {
       state.browseTypal = null;
       render();
     });
-    if (!keepScroll) scrollToPageFoot();
     return;
   }
   // Gallery view: bucket the top legendaries by creature type
@@ -729,7 +748,6 @@ async function loadTypal(box, key, keepScroll) {
       render();
     }),
   );
-  if (!keepScroll) scrollToPageFoot();
 }
 
 async function loadBrowse() {
@@ -740,6 +758,12 @@ async function loadBrowse() {
     return;
   }
   const key = browseKey();
+  if (browseColorOnly() && state.browseSel.group) {
+    box.innerHTML = '<div class="status"><div class="spinner"></div></div>';
+    await loadColorStaples(key, state.browseSel.combo);
+    if (box.isConnected && key === browseKey()) renderBrowseResults(key);
+    return;
+  }
   if (browseCommanderMode() && state.browseSel.combo) {
     loadLeaderPairs(
       key,
@@ -757,7 +781,6 @@ async function loadBrowse() {
           : th
         : '';
     loadEdhrecDeckCounts(key, state.browseSel.combo, tagSlug);
-    if (browseColorOnly()) loadColorStaples(key, state.browseSel.combo);
   }
   // A cached EMPTY pool is a remembered failure, not an answer — treat it
   // as no cache at all, so the page reloads with its spinner instead of
@@ -829,11 +852,11 @@ async function loadBrowse() {
     searchAndVerifyLegal(fullClause, 'edhrec', 300, { format: 'commander' }),
     curatedPromise.catch(() => []),
   ]);
-  if (key !== browseKey()) return; // selection changed mid-flight
+  if (key !== browseKey() || _inspTab !== 'commander' || !box.isConnected) return; // selection changed mid-flight
   let list = (results || []).filter((c) => !isBanned(c));
   if (admiralMode) list = list.filter((c) => isLegendary(c) && hasPowerToughness(c));
 
-  const inColor = (curatedAll || []).filter(colorSelectionAllows);
+  const inColor = (curatedAll || []).filter((card) => colorSelectionAllows(card));
   if (inColor.length) {
     const seen = new Set(inColor.map((c) => c.name));
     list = inColor.concat(list.filter((c) => !seen.has(c.name)));
@@ -856,8 +879,7 @@ async function loadBrowse() {
 
 /* Does the current color picker admit this card? Mirrors the query's color
    clause so curated seeds are held to the same standard. */
-function colorSelectionAllows(card) {
-  const sel = state.browseSel;
+function colorSelectionAllows(card, sel = state.browseSel) {
   if (sel.combo) return colorIdentityExact(card, sel.combo);
   if (sel.count) {
     const n = (card.color_identity || []).length;
@@ -871,6 +893,12 @@ function renderBrowseResults(key, keepScroll) {
   const box = document.getElementById('browseResults');
   if (!box) return;
   const pool = state.browseCache[key] || []; // live array — background waves keep growing it
+  if (_inspTab === 'trending' || key !== browseKey()) return;
+  if (browseColorOnly() && state.browseSel.group) {
+    const staples = state.browseCache[colorStaplesKey(key)];
+    if (staples && !staples.then) renderBrowseGrid(box, key, staples[state.browseSel.group] || []);
+    return;
+  }
   if (pool._sections) {
     renderEdhrecSections(box, key, pool._sections);
     return;
@@ -903,9 +931,7 @@ function renderBrowseResults(key, keepScroll) {
     admiralMode && state.browseSel.theme
       ? `<p class="hint" style="margin:8px 0 0;">Commanders for this theme, most-played first.</p>`
       : '';
-  // Bottom-up: the caption used to open the box (visual TOP of a list that
-  // can run ten screens tall); it now rides the FOOT, right where reading
-  // starts. #browseResults is a normal flow column, so DOM-last = bottom.
+  const initial = box.querySelector('.sr-grid')?.childElementCount;
   box.innerHTML = '';
   // Two-commander pairs are treated like any other eligible commander: they
   // share one ranking with the singles. Order comes from EDHREC's own deck
@@ -923,13 +949,8 @@ function renderBrowseResults(key, keepScroll) {
       it._pair
         ? pairTileHtml(it._pair, idx, pairPlayDecks(it._pair, edecks))
         : searchRowHtml(it, pinned, { showCommanderBtn: true, decks: singlePlayDecks(it, edecks) });
-    if (browseColorOnly()) {
-      renderColorBrowse(box, key, { items: merged, tile: mTile, after }, keepScroll);
-      return;
-    }
-    pagedGrid(box, merged, mTile, after);
+    pagedGrid(box, merged, mTile, after, { initial });
     if (note) box.insertAdjacentHTML('beforeend', note);
-    if (!keepScroll) scrollToPageFoot();
     return;
   }
   const after = (chunk) => {
@@ -937,20 +958,10 @@ function renderBrowseResults(key, keepScroll) {
     loadTilePrices(chunk);
   };
   const streaming = !pool._complete;
-  if (browseColorOnly()) {
-    renderColorBrowse(
-      box,
-      key,
-      { items: pool, tile: (c) => searchRowHtml(c, pinned, { showCommanderBtn: true }), after },
-      keepScroll,
-    );
-    pairNote();
-    return;
-  }
   pagedGrid(box, pool, (c) => searchRowHtml(c, pinned, { showCommanderBtn: true }), after, {
+    initial,
     stream: streaming,
   });
   if (note) box.insertAdjacentHTML('beforeend', note);
   pairNote();
-  if (!keepScroll) scrollToPageFoot();
 }

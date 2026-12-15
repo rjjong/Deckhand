@@ -535,6 +535,7 @@ function wireColorSchemeSettings(dialog) {
 function menuToolsHtml(preferences = false) {
   const hints = {
     tradeRow: 'Compare cards and confirm a trade',
+    landRow: 'Calculate basic lands from mana symbols',
     draftRow: 'Seats, timers, pairings and standings',
     crRow: 'Look up rules and ask a question',
     fmtRulesRow: 'Read the rules for each format',
@@ -566,6 +567,7 @@ function menuToolsHtml(preferences = false) {
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">
     <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
+    <div class="settings-section">${tile('landRow', LAND_ICON, 'Land Calculator')}</div>
     <div class="settings-section">${tile('draftRow', ICONS.draft, 'Draft tools')}</div>
     <div class="settings-section">${tile('crRow', ICONS.gavel, 'Ask AI judge')}</div>
     <div class="settings-section">${tile('fmtRulesRow', ICONS.library, 'Format rules')}</div>

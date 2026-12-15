@@ -399,6 +399,7 @@ const SORT_MODES = [
   { key: 'cmc-name', label: 'Mana Value → Name' },
   { key: 'name', label: 'Name only' },
   { key: 'tags', label: 'Tags → Mana Value → Name' },
+  { key: 'userTags', label: 'User Tags → Mana Value → Name' },
 ];
 
 const TYPE_CHIPS = [

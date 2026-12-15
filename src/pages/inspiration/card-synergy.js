@@ -60,7 +60,7 @@ function openCardReco(card, forDeck, comboKey) {
   // The real app navigation at the foot, back button included -- like every
   // other sub-page. The old top bar's second line now sits under the card.
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml('Played with ' + card.name)}
+    ${overlayCapHtml('Played with ' + card.name, cardSizeSliderHtml())}
     <main>
       <div class="tag-focus-row" id="crTagRow" hidden></div>
       <div class="reco-admiral">
@@ -548,26 +548,6 @@ const BUDGET_OTAGS = [
   'prevents-win-loss',
 ];
 
-/* Live probing (cards newer than the weekly file) stays on the core 17 —
-   probing 170 tags per unknown card would resurrect the convoy tenfold. */
-const CORE_OTAGS = [
-  'removal',
-  'boardwipe',
-  'counterspell',
-  'ramp',
-  'tutor',
-  'burn',
-  'lifegain',
-  'mill',
-  'discard',
-  'draw',
-  'reanimate',
-  'protection',
-  'sacrifice-outlet',
-  'graveyard-hate',
-  'peek',
-];
-// the living probe core — dead slugs earn no requests
 /* 1.25 Tag focus: a drop-up under the card on Similar cards and on a card's
    Recommendations, listing the card's own function tags. Picking one makes
    the page suggest cards for that one job. */
@@ -624,13 +604,9 @@ const BUDGET_TAG_LABELS = {
   peek: 'Peek',
 };
 
-/* Oracle tags are near-static (Tagger curates functions, not prices), so the
-   per-card tag map persists for a week. It's a few kilobytes of names and
-   short strings — parsed lazily on first use, written debounced, invisible to
-   boot time and to every other feature. */
+// Keep old cached labels as a fallback until the first catalog sync.
 const OTAG_TTL = 7 * 24 * 3600 * 1000;
 
-let _otagSaveT = null;
 
 function loadOtagCache() {
   if (state._otagCache) return state._otagCache;
@@ -642,72 +618,7 @@ function loadOtagCache() {
   return (state._otagCache = m);
 }
 
-function saveOtagCache() {
-  clearTimeout(_otagSaveT);
-  _otagSaveT = setTimeout(() => {
-    try {
-      localStorage.setItem(
-        LS_PREFIX + 'otags',
-        JSON.stringify({ t: Date.now(), map: state._otagCache || {} }),
-      );
-    } catch (e) {}
-  }, 500);
-}
-
-async function detectOtagsForCards(cards, bg) {
-  const cache = loadOtagCache();
-  const byName = {};
-  cards.forEach((c) => {
-    byName[c.name] = cache[c.name] ? cache[c.name].slice() : [];
-  });
-  let need = cards.filter((c) => !cache[c.name]);
-  if (!need.length) return byName;
-  // Local-first: the weekly tags file answers instantly for every card it
-  // knows — the probe convoy below only rides for cards newer than the
-  // file (or until the file first syncs).
-  try {
-    const ix = await bulkIndexReady();
-    if (ix && ix.tagByOid) {
-      const still = [];
-      for (const c of need) {
-        const t = _localTagsDecide(ix, c);
-        if (Array.isArray(t)) {
-          byName[c.name] = t.slice();
-          cache[c.name] = t.slice();
-        } else still.push(c);
-      }
-      if (still.length !== need.length) saveOtagCache();
-      need = still;
-      if (!need.length) return byName;
-    }
-  } catch (e) {}
-  // Chunked so the query URL stays well inside Scryfall's length limit even
-  // when a deck has many pricey cards.
-  const groups = chunkArr(need, 22);
-  for (const group of groups) {
-    const nameClause = '(' + group.map((c) => exactNameClause(c.name)).join(' or ') + ')';
-    await runLimited(
-      CORE_OTAGS,
-      async (tag) => {
-        try {
-          const res = await sfFetch(
-            `${SF_BASE}/cards/search?unique=cards&q=${encodeURIComponent(nameClause + ' otag:' + tag)}`,
-            0,
-            !!bg,
-          );
-          if (!res.ok) return; // 404 = none of them carry this tag
-          const data = await res.json();
-          (data.data || []).forEach((hit) => {
-            if (byName[hit.name]) byName[hit.name].push(tag);
-          });
-        } catch (e) {}
-      },
-      4,
-    );
-  }
-  need.forEach((c) => {
-    cache[c.name] = (byName[c.name] || []).slice();
-  });
-  saveOtagCache();
-  return byName;
+async function detectOtagsForCards(cards) {
+  if (!_bulkIdx) await bulkIndexReady().catch(() => null);
+  return Object.fromEntries(cards.map(card => [card.name, oracleTagsFor(card)]));
 }

@@ -74,9 +74,19 @@ test('Life setup fits the desktop panel or mobile screen and starts the chosen f
   page.on('pageerror',error=>errors.push(error.message));
   await page.evaluate(()=>{state.guild='dimir';applyTheme();});
   await page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true}).click();
+  if(info.project.name==='desktop'){
+    await expect(page.locator('#life-panel .hub-intro')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await expect(page.locator('#lifeNewGame')).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  }
   await page.getByRole('button',{name:'New game'}).click();
   const setup=page.getByRole('dialog',{name:'New game',exact:true});
   const content=setup.locator('.life-setup-body');
+  if(info.project.name==='desktop'){
+    for(const selector of ['.panel-card','.tool-panel-heading']){
+      await expect(setup.locator(selector).first()).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    }
+    await expect(setup.locator('.llay:not(.on)').first()).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  }
   await expect(setup.getByRole('heading', { name: 'Table layout', exact: true })).toBeVisible();
   await expect(setup.locator('[data-setup-lay]')).toHaveCount(12);
   await expect(setup.locator('[data-lifefmt]')).toHaveCount(4);
@@ -107,11 +117,11 @@ test('Life setup fits the desktop panel or mobile screen and starts the chosen f
   await setup.locator('[data-lifefmt="constructed"]').click();
   await expect(setup.locator('[data-lifefmt="constructed"]')).toHaveAttribute('aria-pressed','true');
   await expect(setup.locator('.llay-grid b').first()).toHaveText('20');
-  await setup.locator('[data-setup-lay="2f"]').click();
-  await expect(setup.locator('[data-setup-lay="2f"]')).toHaveAttribute('aria-pressed','true');
+  await expect(setup.locator('.life-layout-section')).toBeHidden();
+  await expect(page.locator('#lifeOverlay')).toHaveCount(0);
   await page.setViewportSize(original);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  await expect(setup.locator('[data-setup-lay="2f"]')).toHaveAttribute('aria-pressed','true');
+  await expect(setup.locator('.life-layout-section')).toBeHidden();
   await setup.locator('#startGameBtn').click();
   await expect(setup).toHaveCount(0);
   await expect(page.locator('#lifeGrid .life-card-v2')).toHaveCount(2);
@@ -1923,9 +1933,9 @@ test('search and sort controls open below the header and pages start at the top'
       return rect?.height ? rect.bottom : 0;
     });
     expect(field.y).toBeLessThan(Math.max(header.y + header.height, noticeBottom) + 50);
-    if(name === 'Search'){
+    if(name === 'Search' || name === 'Inspiration'){
       const bar = await page.locator(input).evaluate(el=> (el.closest('.searchbar') || el.parentElement).getBoundingClientRect().top);
-      expect(bar - header.y - header.height).toBeCloseTo(12,0);
+      expect(bar - header.y - header.height).toBeCloseTo(0,0);
     }
   }
   await nav.getByRole('button', { name: 'Search', exact: true }).click();
@@ -1977,10 +1987,13 @@ test('Inspiration period filters live in advanced filters and the cards sit clos
     const bar=await page.locator(info.project.name==='desktop' ? '.app-header' : '.inspiration-page .page-searchbar').boundingBox();
     const title=await page.locator('#inspFeed .section-label').boundingBox();
     const cards=await page.locator('#inspFeed .if-tile').first().boundingBox();
-    if (info.project.name==='desktop') expect(title.y).toBeGreaterThanOrEqual(bar.y+bar.height);
-    else expect(title.y-bar.y-bar.height).toBeCloseTo(16,0);
+    const desktop = info.project.name === 'desktop';
+    const tabs = page.locator(desktop ? '.app-header .inspiration-tabs' : '.inspiration-page .inspiration-tabs');
+    await expect(tabs.getByRole('tab')).toHaveText(['Top Commanders','Trending Cards']);
+    const bottom = bar;
+    expect(title.y).toBeGreaterThanOrEqual(bottom.y+bottom.height);
     expect(cards.y-title.y-title.height).toBeCloseTo(8,0);
-    expect(cards.y-bar.y-bar.height).toBeLessThan(50);
+    expect(cards.y-bottom.y-bottom.height).toBeLessThan(50);
   };
   await checkSpacing();
   for(const [win,label] of [['month','Month'],['year','Year']]){
@@ -2022,8 +2035,9 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   await expect(page.locator('.app > main > .browse-selects')).toHaveCount(0);
   const field=await input.boundingBox();
   const button=await toggle.boundingBox();
-  expect(button.x).toBeGreaterThanOrEqual(field.x+field.width);
-  expect(button.y).toBe(field.y);
+  const header = await page.locator('.app-header').boundingBox();
+  expect(button.x+button.width).toBeGreaterThan(header.x+header.width-36);
+  expect(button.y+button.height/2).toBeCloseTo(header.y+header.height/2,0);
   expect(button.width).toBe(44);
   await expect(toggle.locator('svg path')).toHaveAttribute('d','M4 4h16l-6 7v7l-4 2v-9z');
   await input.fill('Elf');
@@ -2043,7 +2057,14 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   const dockedField = await input.boundingBox();
   for(const id of ['bsCount','bsTheme','bsTribe']){
     const trigger=dialog.locator(`[data-cs="${id}"]`);
+    const section = dialog.locator('.bs-row').filter({has:page.locator(`[data-cs="${id}"]`)});
+    const height = (await section.boundingBox()).height;
     await trigger.click();
+    expect((await section.boundingBox()).height).toBe(height);
+    await expect(trigger).toHaveAttribute('aria-expanded','true');
+    await expect(dialog.locator('.cselect-panel')).toHaveCSS('position','absolute');
+    await expect(dialog.locator('.cselect-panel')).toBeInViewport({ratio:0.99});
+    if (id==='bsTheme') await page.screenshot({path:`var/previews/inspiration-dropdown-${info.project.name}.png`});
     await expect(dialog.locator('.cselect-panel')).toBeVisible();
     await expect.poll(async()=>{
       const {x,width}=await input.boundingBox();
@@ -2055,7 +2076,9 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   }
   await dialog.locator('[data-cs="bsCount"]').click();
   await dialog.locator('[data-csopt="bsCount"][data-val="2"]').click();
-  await expect(dialog.locator('[data-csopt="bsCombo"][data-val="gu"]')).toBeVisible();
+  await dialog.locator('[data-cs="bsCombo"]').click();
+  await expect(dialog.locator('[data-csopt="bsCombo"][data-val="gu"] svg').first()).toBeVisible();
+  await expect(dialog.locator('.cselect-panel img,[data-art]')).toHaveCount(0);
   await dialog.locator('[data-csopt="bsCombo"][data-val="gu"]').click();
   expect(await page.evaluate(()=>state.browseSel.combo)).toBe('gu');
   await dialog.locator('[data-cs="bsTheme"]').click();
@@ -2228,14 +2251,16 @@ test('Search uses Collection-style spacing with an integrated bar that stays vis
     const rect=el.getBoundingClientRect(),bounds=el.closest('.tab-viewport').getBoundingClientRect();
     return Math.abs((rect.left-bounds.left)-(bounds.right-rect.right));
   })).toBeLessThan(1);
-  expect(geometry).toMatchObject(collection);
+  const titleHeight = (await page.locator('.app-header').boundingBox()).height;
+  expect(geometry).toMatchObject({...collection,top:titleHeight});
+  expect(await bar.evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
   expect(geometry.fillsWidth).toBe(true);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const header=await page.locator('.app-header').boundingBox(), nav=await page.locator('.app > .app-navigation').boundingBox();
   for(const position of [300,1200,100000]){
     await viewport.evaluate((el,position)=>el.scrollTop=position,position);
     const rect=await bar.boundingBox();
-    expect(rect.y).toBeCloseTo(collection.top,0);
+    expect(rect.y).toBeCloseTo(titleHeight,0);
     expect(rect.x).toBe((await viewport.boundingBox()).x+collection.inset);
     expect(await page.locator('#searchName').evaluate(el=>{
       const r=el.getBoundingClientRect();
@@ -2485,13 +2510,13 @@ test('Inspiration shares its background fade and opens recommendations and card 
     await expect(page.locator('.app-header #bsName')).toBeVisible();
   } else {
     const backgrounds=await page.locator('.inspiration-page').evaluate(el=>{
-      const pageStyle=getComputedStyle(el), toolbar=getComputedStyle(el.querySelector('.sticky-searchbar'),'::before');
+      const pageStyle=getComputedStyle(el), toolbar=getComputedStyle(el.querySelector('.deck-controls'),'::before');
       return {page:pageStyle.backgroundImage,toolbar:toolbar.backgroundImage,body:getComputedStyle(document.body,'::before').backgroundImage,
-        fixed:[pageStyle,toolbar].every(style=>style.backgroundAttachment.split(',').every(value=>value.trim()==='fixed'))};
+        blur:toolbar.backdropFilter};
     });
     expect(backgrounds.page).toBe(backgrounds.body);
-    expect(backgrounds.toolbar).toBe(backgrounds.page);
-    expect(backgrounds.fixed).toBe(true);
+    expect(backgrounds.toolbar).toBe('none');
+    expect(backgrounds.blur).toContain('blur');
   }
   await expect(page.locator('#inspFeed .section-label')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await expect(page.locator('#inspFeed .section-label')).toHaveCSS('background-image','none');
@@ -2552,7 +2577,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   expect(errors).toEqual([]);
 });
 
-test('Inspiration integrates and pins its search bar with space above scrolling cards', async ({page},info)=>{
+test('Inspiration pins the tabs and scrolls the search bar below them', async ({page},info)=>{
   if (info.project.name === 'desktop') await page.setViewportSize({width:820,height:844});
   await page.setViewportSize({width:page.viewportSize().width,height:420});
   await page.evaluate(()=>{
@@ -2569,27 +2594,22 @@ test('Inspiration integrates and pins its search bar with space above scrolling 
   await expect(bar).toBeVisible();
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await viewport.evaluate(el=>el.scrollTop=0);
+  const tabs = page.locator('.inspiration-tabs');
+  const initialTabs = await tabs.boundingBox();
   const initial=await bar.boundingBox(), bounds=await viewport.boundingBox();
   expect(initial.x-bounds.x).toBeCloseTo(bounds.x+bounds.width-initial.x-initial.width,1);
-  expect(initial.y-bounds.y).toBeCloseTo((await page.locator('.app-header').boundingBox()).height+12,0);
+  expect(initial.y).toBeGreaterThan(initialTabs.y + initialTabs.height);
   const gutter = await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft));
   expect(initial.width).toBeCloseTo(bounds.width - 2 * gutter, 0);
   await viewport.evaluate(el=>el.scrollTop=500);
   expect(await viewport.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  expect(await bar.boundingBox()).toEqual(initial);
-  expect(await bar.evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    return document.elementFromPoint(r.left+r.width/2,r.bottom+8)?.closest('.page-searchbar')===el;
-  })).toBe(true);
+  expect((await bar.boundingBox()).y).toBeLessThan(initial.y);
+  expect(await tabs.boundingBox()).toEqual(initialTabs);
+  await viewport.evaluate(el=>el.scrollTop=0);
   await page.locator('#bsChev').click();
   await expect(page.getByRole('dialog',{name:'Inspiration filters'})).toBeVisible();
   await page.locator('#advancedSearchClose').click();
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
-  expect(await bar.evaluate(el=>{
-    const r=el.getBoundingClientRect();
-    return [r.left-4,r.right+4].every(x=>[r.top+8,r.bottom+8].every(y=>
-      document.elementFromPoint(x,y)?.closest('.sticky-searchbar')===el));
-  })).toBe(true);
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-integrated-sticky-${info.project.name}.png`});
 });
@@ -2718,13 +2738,28 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   await (info.project.name==='desktop' ? railLink(page,'spoilers') : page.locator('#spoilersBtn')).click();
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
   await expect(page.locator('#spMainPage [data-spjump]')).toHaveCount(0);
-  const filters = page.locator('.app-header').getByRole('button',{name:'Advanced spoiler filters'});
+  const bar = page.locator('.page-searchbar:has(#spFq)');
+  const filters = bar.getByRole('button',{name:'Advanced spoiler filters'});
+  const name = bar.locator('#spFq');
+  if (info.project.name === 'desktop') {
+    await expect(page.locator('.app-header #spFq')).toBeVisible();
+    await page.keyboard.press('Control+f');
+    await expect(name).toBeFocused();
+  } else {
+    const header = await page.locator('.app-header').boundingBox();
+    expect((await bar.boundingBox()).y).toBeCloseTo(header.y + header.height, 0);
+  }
+  await name.fill('artifact');
+  await expect(page.locator('#spBody .sc-tile')).toHaveCount(1);
+  await expect(page.locator('#spBody .sc-tile')).toHaveAttribute('data-spn','Preview Artifact');
+  await name.fill('Preview');
+  await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
   await expect(filters).toBeVisible();
   expect(await filters.locator('svg').evaluate(el=>el.outerHTML)).toBe(searchIcon);
   await expect(filters).toHaveCSS('border-top-width','0px');
   await expect(page.locator('#spMainPage > #spAdvToggle, #spMainPage > #spAdvBox')).toHaveCount(0);
-  const title = await page.locator('#brandTitle').boundingBox();
-  expect((await filters.boundingBox()).x).toBeGreaterThanOrEqual(title.x + title.width);
+  const input = await name.boundingBox();
+  expect((await filters.boundingBox()).x).toBeGreaterThanOrEqual(input.x + input.width - 1);
   await filters.click();
   const dialog = page.getByRole('dialog',{name:'Spoiler filters',exact:true});
   await expect(dialog).toBeVisible();
@@ -2736,7 +2771,7 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
     await expect.poll(()=>dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
   }
   expect(await page.evaluate(()=>getComputedStyle(document.querySelector('#advancedSearchScreen')).position)).toBe('fixed');
-  await page.locator('#spFq').fill('Preview');
+  await expect(dialog.locator('#spFq, input[placeholder="Card name…"]')).toHaveCount(0);
   await page.locator('#spTypeText').fill('Dragon');
   await page.locator('label.ccheck').filter({has:page.locator('[data-spcolor="R"]')}).click();
   await page.locator('label.rcheck').filter({has:page.locator('[data-sprarity="rare"]')}).click();
@@ -2925,7 +2960,7 @@ test('idle startup skips unpublished files and speculative set searches', async 
     body: 'window.DECKHAND_CONFIG = {selfHosted:true,scryfallBase:"/api/scryfall",dataFiles:["bulk-meta.json","oracle-slim.jsonl.gz","rulings-slim.jsonl.gz"]};' }));
   page.on('request', request => requests.push(new URL(request.url())));
   await page.reload();
-  await page.evaluate(async () => { await checkForNewSets(); preloadBrowseTileArt(); await bulkSyncCheck(true); await dailyPricesCheck(); });
+  await page.evaluate(async () => { await checkForNewSets(); await bulkSyncCheck(true); await dailyPricesCheck(); });
   await page.waitForTimeout(6500); // Includes the legacy six-second art prewarm timer.
   expect(requests.filter(url => /prices-meta|tags-slim|combos-slim|scryfall\/cards\/random/.test(url.pathname)
     || (url.pathname.endsWith('/cards/search') && /set:|is:universesbeyond/.test(url.searchParams.get('q') || '')))).toEqual([]);
@@ -2939,7 +2974,7 @@ test('deck controls stay above the deck list', async ({ page }) => {
     await expect(page.locator('.builder-tabs')).toHaveCount(0);
     return;
   }
-  await expect(page.locator('.deck-controls .deck-dock, .app-header .deck-dock')).toBeVisible();
+  await expect(page.locator('.page-content > .deck-inline-search')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   const header = await page.locator('.app-header').boundingBox();
   const controls = await page.locator('.deck-controls').boundingBox();
@@ -3160,4 +3195,141 @@ test('desktop sidebar tools and page search follow the active page', async ({pag
   await expect(page.locator('#life-panel')).toHaveAttribute('data-panel-side','left');
   await page.locator('#lifeNewGame').click();
   await expect(page.locator('#lifeSetupScreen')).toBeVisible();
+});
+
+test('Life setup locks Duel Commander to two seats and starts without overlapping screens', async ({page}) => {
+  await page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true}).click();
+  await page.locator('#lifeNewGame').click();
+  const setup = page.locator('#lifeSetupScreen');
+  await setup.locator('[data-setup-lay="5q"]').click();
+  await setup.locator('[data-lifefmt="duel"]').click();
+  await expect(setup.locator('.life-layout-section')).toBeHidden();
+  await setup.locator('[data-lifefmt="paupercommander"]').click();
+  await expect(setup.locator('[data-setup-lay="5q"]')).toHaveAttribute('aria-pressed','true');
+  await setup.locator('[data-lifefmt="duel"]').click();
+  await expect(page.locator('#lifeOverlay')).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    document.getElementById('startGameBtn').click();
+    return [!!document.getElementById('lifeSetupScreen'),state.life.layout,state.life.players.length];
+  })).toEqual([false,'2f',2]);
+  await expect(page.locator('#lifeGrid .life-card-v2')).toHaveCount(2);
+});
+
+test('Life setup with a previous game does not flash the old table', async ({page}) => {
+  await page.evaluate(() => {
+    Object.assign(state.life, {count:4,layout:'4q',setupDone:true});
+    ensureLifePlayers();
+    localStorage.setItem(LS_PREFIX+'lifeFmt','constructed');
+  });
+  await page.locator('.app > .app-navigation').getByRole('button',{name:'Life',exact:true}).click();
+  await page.locator('#lifeNewGame').click();
+  await expect(page.locator('#inAppConfirm')).toBeVisible();
+  await expect(page.locator('#lifeOverlay')).toHaveCount(0);
+  await page.locator('#iacOk').click();
+  await expect(page.locator('#lifeSetupScreen')).toBeVisible();
+  await expect(page.locator('.life-layout-section')).toBeHidden();
+  await expect(page.locator('#lifeOverlay')).toHaveCount(0);
+  await page.locator('#startGameBtn').click();
+  await expect(page.locator('#lifeGrid .life-card-v2')).toHaveCount(2);
+});
+
+test('Inspiration appends EDHREC pages on scroll and keeps rising cards separate', async ({page},info)=>{
+  await page.setViewportSize({width:info.project.name==='desktop'?1000:390,height:650});
+  const requests=[];
+  await page.route('https://json.edhrec.com/pages/**', route=>{
+    const path=new URL(route.request().url()).pathname;
+    const match=path.match(/^\/pages\/(commanders|top)\/week(-pastweek-1)?\.json$/);
+    if (!match) return route.fallback();
+    requests.push(path);
+    const [,kind,next]=match;
+    const cardviews=Array.from({length:next?5:72},(_,i)=>({
+      name:kind+' '+(i+(next?71:0)),trend_zscore:i===1?-2:1,
+    }));
+    const list={cardviews,more:next?null:kind+'/week-pastweek-1.json'};
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:next?list:{container:{json_dict:{cardlists:[list]}}}});
+  });
+  await page.route('**/api/scryfall/cards/collection', route=>{
+    const data=route.request().postDataJSON().identifiers.map(({name})=>({
+      name,id:name,set:'tst',type_line:'Artifact',image_uris:{normal:'/icon-192.png'},legalities:{commander:'legal'},
+    }));
+    return route.fulfill({json:{data:data.reverse()}});
+  });
+  await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
+  await expect(page.locator('#bsName')).toHaveAttribute('placeholder','Card name...');
+  const viewport=page.locator('.inspiration-page .tab-viewport');
+  const tiles=page.locator('#inspFeed .if-tile');
+  for(const kind of ['commanders','top']){
+    if(kind==='top') {
+      const trending = page.getByRole('tab',{name:'Trending Cards'});
+      await expect(trending).toBeInViewport({ratio:0.99});
+      await trending.click();
+      await expect(trending).toHaveAttribute('aria-selected','true');
+    }
+    await expect(tiles.first()).toHaveAttribute('title',kind+' 0');
+    await expect(tiles.nth(1)).toHaveAttribute('title',kind+(kind==='top'?' 2':' 1'));
+    expect(requests).not.toContain('/pages/'+kind+'/week-pastweek-1.json');
+    await expect.poll(async()=>{
+      await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+      return tiles.count();
+    }).toBe(kind==='top'?74:76);
+    await expect(tiles.last()).toHaveAttribute('title',kind+' 75');
+    expect(requests.filter(path=>path.includes(kind+'/week-pastweek'))).toHaveLength(1);
+  }
+  await tiles.last().click();
+  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+});
+
+test('Inspiration stops automatic pagination after consecutive empty trend pages',async ({page})=>{
+  let pages = 0;
+  await page.route('https://json.edhrec.com/pages/top/*.json',route=>{
+    pages++;
+    const list={cardviews:[{name:'Not rising',trend_zscore:-1}],more:'top/week-pastweek-'+pages+'.json'};
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:pages===1?{container:{json_dict:{cardlists:[list]}}}:list});
+  });
+  await page.evaluate(()=>{ _inspFeed.data['commander|week']={cards:[{name:'Test',image_uris:{normal:'/icon-192.png'}}]}; });
+  await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
+  await page.getByRole('tab',{name:'Trending Cards'}).click();
+  await expect.poll(()=>pages).toBeGreaterThanOrEqual(3);
+  await expect(page.locator('#inspFeed [data-more]')).toContainText('No more matches');
+  await expect(page.locator('#inspFeed .edh-more')).toHaveCount(0);
+  expect(pages).toBe(3);
+});
+
+test('Inspiration uses one result group and filters rising cards by identity',async({page},info)=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.evaluate(()=>{
+    const blue={name:'Blue pick',color_identity:['U'],legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png'}};
+    window.rising=[blue,{...blue,name:'Red pick',color_identity:['R']}];
+    _inspFeed.data['commander|week']={cards:[blue]};
+  });
+  const cards=await page.evaluate(()=>window.rising);
+  await page.route('https://json.edhrec.com/pages/top/*.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:cards.map(c=>({name:c.name,trend_zscore:1}))}}));
+  await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data:cards}}));
+  await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
+  await page.getByRole('tab',{name:'Trending Cards'}).click();
+  await page.locator('#bsChev').click();
+  await page.locator('[data-cs=bsCount]').click();
+  await page.locator('[data-csopt=bsCount][data-val="1"]').click();
+  await page.locator('[data-cs=bsCombo]').click();
+  await page.locator('[data-csopt=bsCombo][data-val="u"]').click();
+  await page.locator('#advancedSearchClose').click();
+  await expect(page.locator('#inspFeed .if-tile')).toHaveCount(1);
+  await expect(page.locator('#inspFeed .if-tile')).toHaveAttribute('title','Blue pick');
+  await page.evaluate(()=>{
+    const key=browseKey();
+    state.browseCache[key]=Object.assign([rising[0]],{_complete:true});
+    state.browseCache[colorStaplesKey(key)]={staples:[rising[1]],mana:[rising[0]]};
+    state.browseCache[pairsCacheKey(key)]=[];
+    state.browseCache[edhrecDeckCountsKey(key)]={};
+  });
+  await page.getByRole('tab',{name:'Top Commanders'}).click();
+  await expect(page.locator('#browseResults .sr-tile img').first()).toHaveAttribute('alt','Blue pick');
+  await page.locator('#bsChev').click();
+  await page.locator('[data-cs=bsGroup]').click();
+  await page.locator('[data-csopt=bsGroup][data-val=staples]').click();
+  await page.locator('#advancedSearchClose').click();
+  await expect(page.locator('#browseResults .sr-tile img').first()).toHaveAttribute('alt','Red pick');
+  await expect(page.locator('#browseResults .edh-more')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

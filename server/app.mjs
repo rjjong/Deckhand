@@ -20,7 +20,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
   ['/', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
-  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'life-dice.mjs', 'life-dice.LICENSE.txt']
+  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
   ['/assets/pdf-lib.min.js', 'node_modules/pdf-lib/dist/pdf-lib.min.js'],
   ['/manifest.json', 'manifest.json'], ['/version.json', 'public/version.json'],
@@ -30,7 +30,7 @@ const STATIC = new Map([
 ]);
 const MIME = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
   json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8',
-  png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', map: 'application/json; charset=utf-8', gz: 'application/gzip', wasm: 'application/wasm' };
+  png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', map: 'application/json; charset=utf-8', gz: 'application/gzip', wasm: 'application/wasm' };
 
 function json(res, status, body, headers = {}) {
   res.writeHead(status, { 'content-type': MIME.json, 'cache-control': 'no-store',

@@ -71,67 +71,28 @@ function tagHides(d) {
   return d.tagHide;
 }
 
-function getCardTags(d, name) {
-  let g = ensureGlobalTags()[name] || [];
-  // In a deck, a card starts WITH its Scryfall recommended tags. They are not
-  // copied anywhere: removing one simply hides it in this deck, like any tag.
-  // Honor the automatic-tag preference in older decks and backups;
-  // tags you added yourself always stay.
-  if (d && d.scryTags !== false) {
-    let auto = null;
-    try {
-      auto = (state._otagCache || loadOtagCache())[name];
-    } catch (e) {}
-    if (auto && auto.length) {
-      const have = new Set(g.map((t) => String(t).toLowerCase()));
-      const extra = auto.filter((t) => !have.has(String(t).toLowerCase()));
-      if (extra.length) g = g.concat(extra);
-    }
-  }
-  const hidden = (d && d.tagHide && d.tagHide[name]) || [];
-  return g.filter((t) => !hidden.some((h) => h.toLowerCase() === t.toLowerCase()));
+function oracleTagsFor(card) {
+  return _localTagsDecide(_bulkIdx, card) ?? loadOtagCache()[card.name] ?? [];
 }
 
-/* Every card of a deck gets its recommended tags from the phone's own tag
-   file, once per deck per session -- no network convoy for a whole deck.
-   Cards the file does not know yet get theirs when their tag box opens. */
-const _deckOtagsDone = new Set();
+function customCardTags(deck, name) {
+  const hidden = deck?.tagHide?.[name] || [];
+  return (ensureGlobalTags()[name] || []).filter(
+    (tag) => !hidden.some((h) => h.toLowerCase() === tag.toLowerCase()),
+  );
+}
 
-async function ensureDeckOtags(d) {
-  try {
-    if (!d || _deckOtagsDone.has(d.id)) return;
-    _deckOtagsDone.add(d.id);
-    const ix = await bulkIndexReady();
-    if (!ix || !ix.tagByOid) {
-      _deckOtagsDone.delete(d.id);
-      return;
-    }
-    const cache = loadOtagCache();
-    let added = 0;
-    deckLeaders(d)
-      .concat(d.cards || [], deckBoard(d, 'side'), deckBoard(d, 'maybe'))
-      .forEach((c) => {
-        if (!c || !c.name || cache[c.name]) return;
-        const t = _localTagsDecide(ix, c);
-        if (Array.isArray(t)) {
-          cache[c.name] = t.slice();
-          added++;
-        }
-      });
-    if (added) {
-      saveOtagCache();
-      if (state.screen === 'decklist' && state.activeDeckId === d.id) {
-        try {
-          refreshDecklistBox(d);
-        } catch (e) {}
-      }
-    }
-  } catch (e) {}
+function getCardTags(deck, name, card = { name }) {
+  // Legacy hides and preferences apply only to custom labels.
+  const tags = new Map(oracleTagsFor(card).map((tag) => [tag.toLowerCase(), tag]));
+  for (const tag of customCardTags(deck, name)) tags.set(tag.toLowerCase(), tag);
+  return [...tags.values()];
 }
 
 function addCardTag(d, name, tag) {
   const t = (tag || '').trim();
-  if (!t) return false;
+  if (!t || oracleTagsFor({ name }).some((tag) => tag.toLowerCase() === t.toLowerCase()))
+    return false;
   const g = ensureGlobalTags();
   const list = g[name] || (g[name] = []);
   const already = list.some((x) => x.toLowerCase() === t.toLowerCase());
@@ -152,6 +113,7 @@ function addCardTag(d, name, tag) {
 }
 
 function removeCardTag(d, name, tag) {
+  if (!customCardTags(d, name).some((t) => t.toLowerCase() === tag.toLowerCase())) return;
   // LOCAL: hide in this deck only — the global registry is untouched
   const hides = tagHides(d);
   const list = hides[name] || (hides[name] = []);
@@ -166,6 +128,23 @@ function removeCardTagGlobal(name, tag) {
   g[name] = g[name].filter((x) => x.toLowerCase() !== String(tag).toLowerCase());
   if (!g[name].length) delete g[name];
   saveGlobalTags();
+}
+
+function deleteCustomTag(tag) {
+  const key = tag.toLowerCase();
+  const registry = ensureGlobalTags();
+  for (const [name, tags] of Object.entries(registry)) {
+    registry[name] = tags.filter((value) => value.toLowerCase() !== key);
+    if (!registry[name].length) delete registry[name];
+  }
+  saveGlobalTags();
+  const recent = tagRecency();
+  delete recent[key];
+  try {
+    localStorage.setItem(LS_PREFIX + 'tagRecency', JSON.stringify(recent));
+  } catch {
+    warnStorageOnce();
+  }
 }
 
 function infoBtnHtml(text) {
@@ -198,9 +177,20 @@ function allAppTags() {
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
-function allDeckTags(d) {
-  const set = new Set();
-  const cards = playingDeckCards(d);
-  cards.forEach((c) => getCardTags(d, c.name).forEach((t) => set.add(t)));
-  return Array.from(set).sort((a, b) => a.localeCompare(b));
+// Reuse the same groups for rendering and card detail navigation.
+function deckTagGroups(deck, group) {
+  const groups = new Map();
+  const untagged = [];
+  deck.cards.forEach((card, index) => {
+    const tags =
+      group === 'userTags' ? customCardTags(deck, card.name) : getCardTags(deck, card.name, card);
+    if (!tags.length) untagged.push(index);
+    for (const tag of tags) {
+      if (!groups.has(tag)) groups.set(tag, []);
+      groups.get(tag).push(index);
+    }
+  });
+  const ordered = [...groups].sort(([a], [b]) => a.localeCompare(b));
+  if (untagged.length) ordered.push(['Untagged', untagged]);
+  return ordered;
 }

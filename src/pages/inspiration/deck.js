@@ -23,57 +23,57 @@ function inspirationPageHtml(d) {
           Appoint a Commander for <strong>${escapeHtml(d.name)}</strong> first — recommendations are
           built from its color identity.
         </p>
-        <button id="goDecklistBtn">Go to Decklist</button>
       </div>
     </main>`;
   }
+  return '<main><div id="inspireResults"></div></main>';
+}
+
+function deckRecommendationFiltersHtml() {
+  return `<div class="browse-selects inspiration-filter-list deck-reco-filters">
+    <section class="bs-row"><h2>Recommendation type</h2>
+      <select id="inspGroup" data-nsel="native" aria-label="Recommendation type"><option value="">All recommendations</option></select>
+    </section>
+    <section class="bs-row"><h2>Color</h2><div id="inspColor" class="deck-color-select"></div></section>
+    <section class="bs-row"><h2>Themes</h2><select id="inspTheme" data-nsel="native" aria-label="Deck themes"></select></section>
+  </div>`;
+}
+
+function fillInspThemes(d) {
+  const menu = document.getElementById('inspTheme');
+  if (!menu) return;
   const sel = state.inspireSel;
-  // The menus hold THIS leader's own EDHREC themes and kindreds (the same
-  // list its recommendations page shows); one pick at a time, as on EDHREC.
-  const themes = inspEdhThemes(d);
-  const ks = kindredNameSet();
-  const isKin = (t) => !!t.k || ks.has(String(t.label || '').toLowerCase());
-  const kinList = themes.filter(isKin),
-    thList = themes.filter((t) => !isKin(t));
-  return /* HTML */ ` <main>
-    <div class="browse-selects">
-      ${sel.theme ? '' : `<div class="bs-row">${cselectHtml('inspKindred', [{ v: '', l: trS('Kindred — none'), gen: '🐾' }].concat(kinList.map((t) => ({ v: t.slug, l: escapeHtml(t.label), art: inspSlugArt(t.slug, d) }))), sel.kindred || '', trS('Kindred — none'), { search: true, tiles: true })}</div>`}
-      ${sel.kindred ? '' : `<div class="bs-row">${cselectHtml('inspTheme', [{ v: '', l: trS('Theme — none'), gen: '📜' }].concat(thList.map((t) => ({ v: t.slug, l: escapeHtml(t.label), art: inspSlugArt(t.slug, d) }))), sel.theme || '', trS('Theme — none'), { search: true, tiles: true })}</div>`}
-    </div>
-    <div id="inspireResults"></div>
-  </main>`;
+  const kinds = kindredNameSet();
+  menu.replaceChildren(new Option('All themes', ''));
+  for (const t of inspEdhThemes(d)) {
+    const kind = t.k || kinds.has(String(t.label || '').toLowerCase());
+    const option = new Option((kind ? 'Kindred · ' : '') + t.label, t.slug);
+    option.dataset.type = kind ? 'kindred' : 'theme';
+    menu.add(option);
+  }
+  menu.value = sel.theme || sel.kindred || '';
 }
 
 function wireDeckInspiration(d) {
-  document
-    .getElementById('goDecklistBtn')
-    ?.addEventListener('click', () => selectDeckTab(d, 'list'));
-  if (deckIsConstructed(d)) {
-    loadDeckMeta(d);
-    return;
-  }
+  if (deckIsConstructed(d)) return loadDeckMeta(d);
   if (!d.admiral) return;
-  // Drop-up tiles: pull every stored art into the sync ready-map before a
-  // panel can open; the FIRST hydration repaints an already-open panel once
-  // (scroll preserved by csRerender). Fresh keys fill in lazily per tile.
-  hydrateTileArtReady().then((did) => {
-    try {
-      if (did && isDeckInspirationActive() && state.openCSelect) csRerender();
-    } catch (e) {}
-  });
-  // EDHREC serves one theme page at a time: picking a Kindred clears the
-  // Theme and the other way round.
-  _csHandlers.inspKindred = (v) => {
-    state.inspireSel = { kindred: v || '', theme: '' };
-    state._inspShown = {};
-    repaintDeckInspiration();
-  };
-  _csHandlers.inspTheme = (v) => {
-    state.inspireSel = { kindred: '', theme: v || '' };
-    state._inspShown = {};
-    repaintDeckInspiration();
-  };
-  wireCSelects();
+  const box = document.getElementById('inspireResults');
+  box.selection = new Map();
+  if (state.bsAdvOpen) {
+    wireAdvancedPanel();
+    fillInspThemes(d);
+    const sel = state.inspireSel;
+    document.getElementById('inspGroup').onchange = (event) => {
+      sel.group = event.target.value;
+      state._inspRepaint?.();
+    };
+    document.getElementById('inspTheme').onchange = (event) => {
+      sel.kindred = sel.theme = sel.group = '';
+      if (event.target.value)
+        sel[event.target.selectedOptions[0].dataset.type] = event.target.value;
+      loadInspiration(d);
+    };
+  }
   loadInspiration(d);
 }
 
@@ -97,18 +97,10 @@ function inspEdhThemes(d) {
 /* A deck's view of an EDHREC pool: its colours, its format (legality and
    ban list), no leaders, nothing already in the main deck or maybeboard. */
 function inspEdhFilter(d, pool, okSet) {
-  const inDeck = new Set(
-    d.cards
-      .map((c) => c.name)
-      .concat(
-        deckBoard(d, 'side').map((c) => c.name),
-        deckBoard(d, 'maybe').map((c) => c.name),
-      )
-      .concat(deckLeaders(d).map((c) => c.name)),
-  );
+  const inDeck = new Set(playingDeckCards(d).map((c) => edhNameKey(c.name)));
   return (pool || []).filter(
     (c) =>
-      !inDeck.has(c.name) &&
+      !inDeck.has(edhNameKey(c.name)) &&
       colorIdentityOkDeck(c, d) &&
       !isBanned(c, d) &&
       (!okSet || okSet.has(c.name)),
@@ -236,21 +228,11 @@ async function inspEdhTheme(d, slug) {
   }
 }
 
-/* The menus were drawn before this leader's theme list was known: draw the
-   page once more now that it is (the pool keeps loading underneath). */
+// Only update the dropdown when the themes arrive. Replacing the list loses scroll position.
 function inspThemesArrived(key) {
   const d = getDeck(state.inspireDeckId);
   if (!isDeckInspirationActive() || !d || !d.admiral || inspLeaderKey(d) !== key) return;
-  if (state.openCSelect) return;
-  if (
-    document.querySelector('#inspKindred, [data-cs="inspKindred"]') &&
-    state._inspMenusFor === key
-  )
-    return;
-  state._inspMenusFor = key;
-  const y = pageScroller().scrollTop;
-  repaintDeckInspiration();
-  pageScroller().scrollTo(0, y);
+  fillInspThemes(d);
 }
 
 function inspPaintIfCurrent(key, slug) {
@@ -286,7 +268,7 @@ async function loadInspiration(d) {
     </div>`;
   let entry = null;
   try {
-    entry = slug ? await inspEdhTheme(d, slug) : await inspEdhMain(d);
+    entry = ready || (slug ? await inspEdhTheme(d, slug) : await inspEdhMain(d));
   } catch (e) {}
   if (!current()) return;
   if (entry) {
@@ -322,123 +304,65 @@ async function loadInspiration(d) {
   loadInspirationScryfall(d);
 }
 
-/* The \u2630 of deck Inspiration rides just above the Theme / Kindred menus
-   (in the gap under the explanation) and, once those scroll out of view,
-   sinks to a spot just above the bottom navigation. */
-let _inspJumpBound = false,
-  _safeBottomPx = null;
-
-function placeInspJump() {
-  const row = document.querySelector('.app > main .edh-jump-row.insp-jump');
-  if (!row) return;
-  if (_safeBottomPx === null) {
-    try {
-      const pr = document.createElement('div');
-      pr.style.cssText =
-        'position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none;';
-      document.body.appendChild(pr);
-      _safeBottomPx = pr.offsetHeight || 0;
-      pr.remove();
-    } catch (e) {
-      _safeBottomPx = 0;
-    }
-  }
-  const navH =
-    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 66;
-  let min = navH + 14 + _safeBottomPx;
-  // 1.30: a page with the sticky search bar above the nav (Inspiration):
-  // the burger rests just above that bar, never on it.
-  const sbar = document.querySelector('.app > main > .searchbar');
-  if (sbar) {
-    const r = sbar.getBoundingClientRect();
-    if (r.height && r.top < window.innerHeight)
-      min = Math.max(min, window.innerHeight - r.top + 10);
-  }
-  const sel = document.querySelector('.app > main > .browse-selects');
-  let b = min;
-  if (sel) {
-    const top = sel.getBoundingClientRect().top;
-    if (top > 0) b = Math.max(min, window.innerHeight - top + 5);
-  }
-  row.style.bottom = Math.round(b) + 'px';
-}
-
-function bindInspJump() {
-  placeInspJump();
-  if (_inspJumpBound) return;
-  _inspJumpBound = true;
-  let raf = 0;
-  const go = () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      placeInspJump();
-    });
-  };
-  window.addEventListener('scroll', go, { passive: true, capture: true });
-  window.addEventListener('resize', go);
-}
-
 function renderInspEdh(d, entry, keepScroll, partial, okSet) {
   const box = document.getElementById('inspireResults');
-  if (!box) return;
-  if (okSet) entry._ok = okSet;
-  const pool = inspEdhFilter(d, entry.pool, entry._ok || null);
-  const fromFoot = pageScroller().scrollTop;
-  state._inspRepaint = () => renderInspEdh(d, entry, true, partial);
-  if (!pool.length) {
-    box.innerHTML = /* HTML */ `<div class="empty-note">
-      ${trS('Nothing left to recommend here — every pick is already in your deck.')}
-    </div>`;
-    if (!keepScroll) scrollToPageFoot();
-    return;
-  }
-  // Keep the order of EDHREC's recommendation sections.
-  const groups = edhGroupPool(pool, entry.sections || []).map((g) => ({
-    title: trS(g.title),
-    cards: g.cards,
-  }));
-  const CAP = 10;
-  state._inspShown = state._inspShown || {};
-  const shownOf = (g) => Math.min(g.cards.length, state._inspShown[g.title] || CAP);
-  const shown = [];
-  // Still streaming in: a spinner at the TOP, where the rest will appear.
-  box.innerHTML =
-    (partial ? `<div class="status"><div class="spinner"></div></div>` : '') +
-    groups
-      .map((g, i) => {
-        const n = shownOf(g);
-        const cards = g.cards.slice(0, n);
-        shown.push(...cards);
-        const content = `${g.cards.length > n ? `<button class="ghost-btn edh-more" data-si="${i}" style="width:100%;margin:0 0 6px;">${trS('More')}</button>` : ''}<div class="sr-grid">${cards.map((c) => searchRowHtml(c, d)).join('')}</div>`;
-        return deckInspirationCategoryHtml(d, g, i, content);
-      })
-      .join('') +
-    `<div class="edh-jump-row insp-jump"><button class="icon-btn edh-jump" id="inspJump" title="${trS('Jump to section')}">☰</button></div>`;
-  bindInspJump();
-  wireDeckInspirationCategories(box);
-  document.getElementById('inspJump')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const items = groups.map((g, i) => ({
-      label: g.title,
-      fn: () => {
-        jumpToDeckInspirationCategory(box, i);
-      },
-    }));
-    openTileMenu(e.currentTarget, items);
-  });
-  box.querySelectorAll('.edh-more').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      const g = groups[+btn.dataset.si];
-      if (!g) return;
-      state._inspShown[g.title] = shownOf(g) + 10;
-      renderInspEdh(d, entry, true, partial);
-    }),
+  if (!box || !isDeckInspirationActive(d.id)) return;
+  const sel = state.inspireSel;
+  const pool = inspEdhFilter(d, entry.pool, okSet);
+  const groups = edhGroupPool(pool, entry.sections || []);
+  if (document.getElementById('inspGroup')) paintRecommendationFilters(pool, groups, sel, partial);
+  const group = groups.find((g) => g.title === sel.group);
+  let cards = (sel.group ? group?.cards || [] : pool).filter(
+    (c) => !sel.color || colorIdentityExact(c, sel.color.toLowerCase()),
   );
-  wireResultButtons(shown, d, () => renderInspEdh(d, entry, true, partial));
-  loadTilePrices(shown);
-  if (keepScroll) pageScroller().scrollTo(0, fromFoot);
-  else scrollToPageFoot();
+  const headings = new Map();
+  if (cardPanelEnabled()) {
+    if (sel.sort) cards.sort(_lsCmp(sel.sort, sel.direction, _LS_CARD));
+    if (sel.groupBy && sel.groupBy !== 'none') {
+      cards = cardGroups(cards, sel.groupBy).flatMap(({ label, list }) => {
+        headings.set(
+          list[0],
+          `<h2 class="section-label search-group-heading">${sel.groupBy === 'color' ? label : escapeHtml(label)} · ${list.length}</h2>`,
+        );
+        return list;
+      });
+    }
+  }
+  const visible = new Set(cards.map((c) => c.name));
+  for (const name of box.selection.keys()) if (!visible.has(name)) box.selection.delete(name);
+  const sc = pageScroller();
+  const y = sc.scrollTop;
+  const initial = box.querySelectorAll('.sr-tile').length;
+  const refresh = () => {
+    if (box.isConnected && state._inspRepaint === refresh)
+      renderInspEdh(d, entry, true, partial, okSet);
+  };
+  state._inspRepaint = refresh;
+  box.innerHTML = '';
+  if (cards.length) {
+    pagedGrid(
+      box,
+      cards,
+      (c) => (headings.get(c) || '') + searchRowHtml(c, d, { noAdd: true }),
+      (chunk) => {
+        wireRecommendationSelection(box, cards, d, refresh);
+        loadTilePrices(chunk);
+      },
+      { initial },
+    );
+  } else if (!partial)
+    box.innerHTML = '<div class="empty-note">No new cards match these filters.</div>';
+  if (partial)
+    box.insertAdjacentHTML('beforeend', '<div class="status"><div class="spinner"></div></div>');
+  if (entry.fallback) {
+    box.insertAdjacentHTML(
+      'beforeend',
+      '<button class="ghost-btn" id="inspRetryEdh">Try EDHREC again</button>',
+    );
+    box.querySelector('#inspRetryEdh').onclick = () => loadInspiration(d);
+  }
+  if (!cards.length) paintRecommendationSelection();
+  if (keepScroll) sc.scrollTop = y;
 }
 
 function inspireClause(d) {
@@ -490,111 +414,11 @@ async function loadInspirationScryfall(d) {
   renderInspireFromCache(cacheKey, d);
 }
 
-/* Grouping for the deck-Inspiration list, factored out so the Node battery
-   can test it. Display typing happens HERE, not via primaryTypeOf: that
-   helper skips Land entirely (and lowercases for its scoring callers),
-   which filed every land under a lowercase "Others" at the page FOOT and
-   broke the Lands pin. Titles are proper plurals; Lands pin to the very
-   TOP (never the headline), the biggest section ends at the page foot. */
-function inspireGroups(display) {
-  const PLUR = {
-    Planeswalker: 'Planeswalkers',
-    Creature: 'Creatures',
-    Instant: 'Instants',
-    Sorcery: 'Sorceries',
-    Enchantment: 'Enchantments',
-    Artifact: 'Artifacts',
-    Battle: 'Battles',
-    Land: 'Lands',
-    Other: 'Others',
-  };
-  const dispType = (c) => {
-    const tl = frontFace(c).type_line || '';
-    for (const t of [
-      'Planeswalker',
-      'Creature',
-      'Instant',
-      'Sorcery',
-      'Enchantment',
-      'Artifact',
-      'Battle',
-      'Land',
-    ]) {
-      if (tl.includes(t)) return t;
-    }
-    return 'Other';
-  };
-  const byType = new Map();
-  display.forEach((c) => {
-    const t = dispType(c);
-    if (!byType.has(t)) byType.set(t, []);
-    byType.get(t).push(c);
-  });
-  let groups = Array.from(byType.entries())
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([t, cards]) => ({ title: PLUR[t], cards }));
-  // Bottom-up: the biggest type ends at the page FOOT where reading starts;
-  // Lands pin to the very TOP -- they are never the headline.
-  const landsG = groups.filter((g) => g.title === 'Lands');
-  groups = groups.filter((g) => g.title !== 'Lands');
-  groups.reverse();
-  return landsG.concat(groups);
-}
-
 function renderInspireFromCache(cacheKey, d, keepScroll) {
-  const box = document.getElementById('inspireResults');
-  if (!box || !isDeckInspirationActive(d.id)) return;
   const pool = state.inspireCache[cacheKey] || [];
-  const inDeck = new Set(playingDeckCards(d).map((c) => c.name));
-  const remaining = pool.filter((c) => !inDeck.has(c.name));
-  // EDHREC popularity IS the order — the pool arrived sorted that way;
-  // the old colour re-sort buried the most-played picks mid-list.
-  const display = remaining.slice(0, 60);
-  // Running low on unused recommendations for this category? Quietly fetch a
-  // bigger pool in the background so adding cards keeps surfacing new ones
-  // instead of just shrinking the list.
-  if (remaining.length < 15 && !(state.inspireRefilling && state.inspireRefilling[cacheKey])) {
+  renderInspEdh(d, { pool, fallback: true }, keepScroll);
+  if (inspEdhFilter(d, pool).length < 15 && !state.inspireRefilling?.[cacheKey])
     refillInspireCache(cacheKey, d);
-  }
-  if (!display.length) {
-    box.innerHTML = /* HTML */ `<div class="empty-note">
-      Nothing left to recommend here — you've already added the top picks for this category. Try
-      another one.
-    </div>`;
-    if (!keepScroll) scrollToPageFoot();
-    return;
-  }
-  const edhNote = `<div style="text-align:center;margin:10px 0 0;"><p class="hint" style="margin:0 0 6px;">${trS("EDHREC play data didn't load — showing the app's own synergy picks.")}</p><button class="ghost-btn" id="inspRetryEdh" style="width:100%;">↻ ${trS('Try EDHREC again')}</button></div>`;
-  const groups = inspireGroups(display).reverse();
-  box.innerHTML =
-    groups
-      .map((g, i) => {
-        const content = `<div class="sr-grid">${g.cards.map((c) => searchRowHtml(c, d)).join('')}</div>`;
-        return deckInspirationCategoryHtml(d, g, i, content);
-      })
-      .join('') +
-    `<div class="edh-jump-row insp-jump"><button class="icon-btn edh-jump" id="inspJump" title="${trS('Jump to section')}">☰</button></div>` +
-    edhNote;
-  bindInspJump();
-  wireDeckInspirationCategories(box);
-  document.getElementById('inspJump')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openTileMenu(
-      e.currentTarget,
-      groups.map((g, i) => ({
-        label: g.title,
-        fn: () => {
-          jumpToDeckInspirationCategory(box, i);
-        },
-      })),
-    );
-  });
-  document.getElementById('inspRetryEdh')?.addEventListener('click', () => {
-    loadInspiration(d);
-  });
-  wireResultButtons(display, d, () => renderInspireFromCache(cacheKey, d, true));
-  loadTilePrices(display); // every tile, not just the first 36
-  if (!keepScroll) scrollToPageFoot();
 }
 
 async function refillInspireCache(cacheKey, d) {
@@ -635,3 +459,57 @@ const COLOR_COUNTS = [
   { key: '3', label: '3 colors', clause: 'c=3' },
   { key: '45', label: '4 & 5 colors', clause: 'c>=4' },
 ];
+
+function paintRecommendationFilters(pool, groups, sel, partial) {
+  const groupMenu = document.getElementById('inspGroup');
+  const colorMenu = document.getElementById('inspColor');
+  const colors = new Map([['', 'Any colors']]);
+  const labels = Object.values(COLOR_COMBOS).flat();
+  for (const card of pool) {
+    const id = WUBRG_ORDER.filter((k) => card.color_identity?.includes(k)).join('') || 'C';
+    if (!colors.has(id)) {
+      const match = labels.find((c) => colorIdentityExact(card, c.key));
+      colors.set(id, match?.label || id);
+    }
+  }
+  if (sel.color && !colors.has(sel.color)) colors.set(sel.color, sel.color);
+  const choices = Array.from(colors, ([v, l]) => ({ v, l, icons: v ? manaRowSvg(v, 16) : '' }));
+  colorMenu._dismiss?.();
+  const closeColors = () => {
+    if (state._localCsClose === closeColors) state._localCsClose = null;
+    colorMenu._dismiss = null;
+    drawColors(false);
+  };
+  const drawColors = (open = false) => {
+    colorMenu.innerHTML = cselectHtml('deckIdentity', choices, sel.color || '', 'Any colors', {
+      open,
+    });
+    colorMenu.querySelector('[data-cs]').onclick = (e) => {
+      e.stopPropagation();
+      if (open) return closeColors();
+      colorMenu._dismiss = closeColors;
+      state._localCsClose = closeColors;
+      drawColors(true);
+      csFitBrowsePanel();
+    };
+    colorMenu.querySelectorAll('[data-csopt]').forEach((option) => {
+      option.onclick = (event) => {
+        event.stopPropagation();
+        state._localCsClose = null;
+        sel.color = option.dataset.val;
+        state._inspRepaint?.();
+      };
+    });
+  };
+  drawColors();
+  groupMenu.replaceChildren(
+    new Option('All recommendations', ''),
+    ...groups.map((g) => new Option(g.title, g.title)),
+  );
+  groupMenu.value = sel.group || '';
+  const group = groups.find((g) => g.title === sel.group);
+  if (!group && sel.group && !partial) {
+    groupMenu.add(new Option(sel.group, sel.group));
+    groupMenu.value = sel.group;
+  }
+}

@@ -139,7 +139,7 @@ async function openMetaDeck(fmt, a) {
   const mainN = (a.main || []).reduce((t, [q]) => t + q, 0);
   const sideN = (a.side || []).reduce((t, [q]) => t + q, 0);
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(a.name)}
+    ${overlayCapHtml(a.name, cardSizeSliderHtml())}
     <main>
       <div class="reco-admiral md-hero">
         <div id="mdKey"></div>
@@ -186,7 +186,9 @@ async function openMetaDeck(fmt, a) {
     if (cut > 0) byName.set(c.name.slice(0, cut), c);
   });
   const find = (n) => byName.get(n) || byName.get(String(n).split(' // ')[0]) || null;
-  const key = find(a.key);
+  const source = isDeckInspirationActive() && getDeck(state.activeDeckId);
+  const known = new Set(source ? playingDeckCards(source).map((c) => edhNameKey(c.name)) : []);
+  const key = !known.has(edhNameKey(a.key)) && find(a.key);
   const kb = document.getElementById('mdKey');
   if (kb && key) {
     kb.innerHTML = `<img class="${wbClass(key)}" src="${cardImageLarge(key)}" alt="${escapeHtml(key.name)}">`;
@@ -199,6 +201,7 @@ async function openMetaDeck(fmt, a) {
   });
   const missing = [];
   (a.main || []).forEach(([q, n]) => {
+    if (known.has(edhNameKey(n))) return;
     const c = find(n);
     if (!c) {
       missing.push(q + ' ' + n);
@@ -208,6 +211,7 @@ async function openMetaDeck(fmt, a) {
   });
   const side = [];
   (a.side || []).forEach(([q, n]) => {
+    if (known.has(edhNameKey(n))) return;
     const c = find(n);
     if (c) side.push([q, c]);
     else missing.push('SB ' + q + ' ' + n);
@@ -228,6 +232,11 @@ async function openMetaDeck(fmt, a) {
     (missing.length
       ? `<div class="md-sec"><div class="section-label">${trS('Not found')}</div><div class="md-missing">${missing.map((m) => `<span>${escapeHtml(m)}</span>`).join('')}</div></div>`
       : '');
+  if (source)
+    body.insertAdjacentHTML(
+      'afterbegin',
+      '<p class="hint">Only cards missing from your deck are shown. Copy saves the full list.</p>',
+    );
   body.querySelectorAll('.md-card').forEach((t) =>
     t.addEventListener('click', () => {
       const c = find(decodeURIComponent(t.dataset.mdn));

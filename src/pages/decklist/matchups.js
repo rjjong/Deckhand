@@ -550,7 +550,7 @@ function _deckFilterPredicate(d, f) {
       if (op === '<=' ? !(mv <= v) : op === '>=' ? !(mv >= v) : mv !== v) return false;
     }
     if (tagQ) {
-      const user = getCardTags(d, c.name).map(low);
+      const user = getCardTags(d, c.name, c).map(low);
       let auto = [];
       if (e && e.o && ix.tagByOid) {
         auto = ix.tagByOid.get(e.o) || [];
@@ -726,9 +726,6 @@ function dlPanelHtml(d) {
         <textarea class="bulk-textarea" id="exportText" readonly>${escapeHtml(text)}</textarea>
         <div class="transfer-actions">
           <button type="button" class="ghost-btn" id="copyExport">${inlIco('copy')}Copy</button>
-          <button type="button" class="ghost-btn" id="proxyExport">
-            ${inlIco('printer')}Proxies
-          </button>
           <button type="button" class="primary-btn" id="downloadExport">
             ${inlIco('save')}Download .txt
           </button>
@@ -847,7 +844,7 @@ function openAddCardsFor(d) {
 
 function deckGrouping() {
   if (cardPanelEnabled()) return state.desktopDeckOrder.group;
-  if (state.sortMode === 'tags') return 'tags';
+  if (state.sortMode === 'tags' || state.sortMode === 'userTags') return state.sortMode;
   return !state.sortMode || state.sortMode.startsWith('type-') ? 'type' : 'none';
 }
 
@@ -878,26 +875,8 @@ function categorizedListHtml(d) {
   let html = _emptyAdd;
 
   const group = deckGrouping();
-  if (group === 'tags') {
-    // Group by tag. A card carrying several tags shows up under each of them,
-    // so a group's count reflects how many cards wear that tag.
-    const tagNames = allDeckTags(d);
-    const byTag = {};
-    tagNames.forEach((t) => (byTag[t] = []));
-    const untagged = [];
-    d.cards.forEach((c, i) => {
-      const tags = getCardTags(d, c.name);
-      if (!tags.length) {
-        untagged.push(i);
-        return;
-      }
-      tags.forEach((t) => {
-        if (!byTag[t]) byTag[t] = [];
-        byTag[t].push(i);
-      });
-    });
-    const groups = tagNames.map((t) => [t, byTag[t]]).filter((g) => g[1].length);
-    if (untagged.length) groups.push(['Untagged', untagged]);
+  if (group === 'tags' || group === 'userTags') {
+    const groups = deckTagGroups(d, group);
     if (!groups.length) {
       html += `<div class="empty-note">No tags yet. Tap a card and use <strong>Tags</strong> to label it — then this view groups your deck by those tags.</div>`;
     }
@@ -925,12 +904,7 @@ function categorizedListHtml(d) {
       // under their nonland front add a note: 36 (40 incl. 4 mdfc).
       let nLabel = String(idxs.length);
       if (cat === 'Lands' && !_dlq) {
-        const mdfcN = d.cards.filter((c) => {
-          const f = (c.type_line || '').split('//');
-          return (
-            f.length > 1 && !f[0].includes('Land') && f.slice(1).some((x) => x.includes('Land'))
-          );
-        }).length;
+        const mdfcN = d.cards.filter(isSpellLandMdfc).length;
         if (mdfcN) nLabel = `${idxs.length} (${idxs.length + mdfcN} incl. ${mdfcN} mdfc)`;
       }
       html += `<div class="cat-group">
@@ -993,25 +967,8 @@ function displayOrderIdxs(d, loc) {
   }
   const out = [];
   const group = deckGrouping();
-  if (group === 'tags') {
-    const tagNames = allDeckTags(d);
-    const byTag = {};
-    tagNames.forEach((t) => (byTag[t] = []));
-    const untagged = [];
-    d.cards.forEach((c, i) => {
-      const tags = getCardTags(d, c.name);
-      if (!tags.length) {
-        untagged.push(i);
-        return;
-      }
-      tags.forEach((t) => {
-        if (!byTag[t]) byTag[t] = [];
-        byTag[t].push(i);
-      });
-    });
-    const groups = tagNames.map((t) => byTag[t]).filter((a) => a.length);
-    if (untagged.length) groups.push(untagged);
-    groups.forEach((idxs) => {
+  if (group === 'tags' || group === 'userTags') {
+    deckTagGroups(d, group).forEach(([, idxs]) => {
       dedupeIdxs(sortDeckIndices(idxs.slice(), d.cards, 'cmc-name'), d.cards).forEach((g) =>
         out.push(g.i),
       );

@@ -754,7 +754,7 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   await actions.click();
   const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
   await expect(menu.locator('.deck-menu-group > h2')).toHaveText([
-    ...(info.project.name === 'desktop' ? ['Deck building'] : []),
+    'Deck building',
     'History & notes',
     'Share & export',
     'Deck settings',
@@ -763,6 +763,16 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   await expect(menu.locator('#deckBulkEdit, [data-deck-type]')).toHaveCount(0);
   await expect(menu.getByRole('button', { name: /Jump to section/ })).toHaveCount(0);
   await expect(menu.locator('.deck-menu-heading #renameDeckBtn')).toHaveCount(1);
+  if (info.project.name === 'desktop') {
+    await expect(menu.locator('.deck-menu-intro')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await menu.locator('#renameDeckBtn').click();
+    const editor = page.locator('#inAppPrompt .app-dialog');
+    await expect(editor).toHaveCSS('backdrop-filter', /blur/);
+    await page.screenshot({path:'var/previews/rename-desktop.png', animations:'disabled'});
+    await page.locator('#iapCancel').click();
+    await expect(page.locator('#inAppPrompt')).toHaveCount(0);
+    await actions.click();
+  }
   await page.setViewportSize({ width: 320, height: 480 });
   const deckTitle = await menu.locator('.deck-menu-heading h1').boundingBox();
   const rename = await menu.locator('#renameDeckBtn').boundingBox();
@@ -1124,7 +1134,7 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   expect(bar.x).toBeCloseTo(workspace.x, 1);
   expect(bar.width).toBeCloseTo(workspace.width, 1);
   const search = page.locator('.deck-search-field');
-  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(0, 0);
+  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(8, 0);
   await expect(tabs.getByRole('tab')).toHaveText(['Decklist', 'Stats', 'Inspiration']);
   const list = tabs.getByRole('tab', { name: 'Decklist', exact: true });
   await list.focus();
@@ -1157,13 +1167,23 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   const sections = page.locator('.builder-tabs, .deck-search-field, #builderBody > .deck-list-tools, #deckCommandZone');
   await expect(sections).toHaveCount(4);
   const rects = await sections.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-  for (let i = 1; i < rects.length; i++) expect(rects[i].top - rects[i - 1].bottom).toBeCloseTo(i === 1 ? 0 : 8, 0);
+  for (let i = 1; i < rects.length; i++) expect(rects[i].top - rects[i - 1].bottom).toBeCloseTo(8, 0);
   const controls = page.locator('.deck-controls');
   await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(await controls.evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
   await expect(page.locator('#deckBracketLabel')).toContainText('Est. bracket');
   const body = page.locator('.deck-workspace > .page-content');
+  const header = page.locator('.app-header');
+  await expect(header).toHaveCSS('border-bottom-width', '0px');
+  const tabsBefore = await controls.boundingBox();
+  expect(tabsBefore.y).toBeCloseTo((await header.boundingBox()).height, 1);
+  const search = page.locator('#dockSearchInput');
+  const start = await search.boundingBox();
+  await body.evaluate(el => el.scrollTop = 40);
+  expect((await search.boundingBox()).y).toBeCloseTo(start.y - 40, 0);
   await body.evaluate(el => el.scrollTop = 320);
+  await expect(search).not.toBeInViewport();
+  expect(await controls.boundingBox()).toEqual(tabsBefore);
   await expect(controls).toBeInViewport();
   expect((await controls.boundingBox()).y).toBeCloseTo(64, 0);
   await page.screenshot({path:'var/mobile-bracket-scroll.png'});
@@ -1630,24 +1650,18 @@ test('Deck Actions shows issues under the name and swaps its title bar icon', as
   const warning = action.locator('#deckActionsWarning');
   const dots = action.locator('#deckActionsDots');
   await expect(warning).toBeVisible();
-  const desktop = await page.evaluate(() => cardPanelEnabled());
-  if (desktop) await expect(dots).toBeVisible();
-  else await expect(dots).toBeHidden();
+  await expect(dots).toBeHidden();
   await expect(action).toHaveAccessibleDescription('Deck needs attention');
   const actionBox = await action.boundingBox();
   const warningBox = await warning.boundingBox();
-  if (desktop) {
-    expect(warningBox.x).toBeGreaterThan(actionBox.x);
-    expect(warningBox.x).toBeLessThan(actionBox.x + actionBox.width);
-  } else {
-    expect(warningBox.x + warningBox.width / 2).toBeCloseTo(actionBox.x + actionBox.width / 2, 0);
-    expect(warningBox.y + warningBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
-  }
+  expect(warningBox.x + warningBox.width / 2).toBeCloseTo(actionBox.x + actionBox.width / 2, 0);
+  expect(warningBox.y + warningBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
   await expect(page.getByRole('region', { name: 'Deck summary', exact: true }).locator('[role="status"]')).toHaveCount(0);
   await action.click();
   const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
   const text = menu.locator('#deckIssueText');
   await expect(text).toContainText('30 to add');
+  await expect(warning).not.toHaveClass(/land-advice/);
   const name = await menu.getByRole('heading', { name: 'Archive of the Tides' }).boundingBox();
   expect((await text.boundingBox()).y).toBeGreaterThan(name.y + name.height);
   await page.evaluate(() => {
@@ -1656,10 +1670,34 @@ test('Deck Actions shows issues under the name and swaps its title bar icon', as
     workspaceDeck.maybeboard = [];
     refreshCapDeckCount(workspaceDeck);
   });
+  await expect(text).toContainText('Add 21 lands');
+  await expect(warning).toHaveClass(/land-advice/);
+  await expect(dots).toBeHidden();
+  await expect(warning).toBeVisible();
+  await expect(page.locator('#deckLands #landAdviceIcon')).toHaveAttribute('title', /Add 21 lands/);
+  await expect(warning).toHaveCSS('color', 'rgb(255, 206, 66)');
+  const setLands = count => page.evaluate(count => {
+    workspaceDeck.cards = Array.from({length:60}, (_,i) => ({
+      ...workspaceDeck.cards[59], name: i<count ? 'Island' : 'Legal '+i,
+      type_line:i<count ? 'Basic Land — Island' : 'Creature'
+    }));
+    refreshCapDeckCount(workspaceDeck);
+  },count);
+  await setLands(17);
+  await expect(text).toContainText('Add 4 lands');
+  await setLands(25);
+  await expect(text).toContainText('Remove 4 lands');
+  await setLands(24);
+  await expect(page.locator('#landAdviceIcon')).toBeHidden();
   await expect(text).toBeHidden();
   await menu.getByRole('button', { name: 'Back to deck', exact: true }).click();
   await expect(warning).toBeHidden();
   await expect(dots).toBeVisible();
+  const circles = dots.locator('circle');
+  const first = await circles.first().boundingBox();
+  const last = await circles.last().boundingBox();
+  expect(first.x).toBeCloseTo(last.x, 0);
+  expect(last.y).toBeGreaterThan(first.y);
   await expect(action).not.toHaveAttribute('aria-describedby');
 });
 
@@ -1724,8 +1762,15 @@ test('Commander Inspiration keeps recommendations and theme changes inside the d
   });
   await openDeckSection(page, 'Inspiration');
   await expect(page.locator('#inspireResults img[alt="Fresh recommendation"]')).toBeVisible();
-  await expect(page.locator('.deck-inspiration .browse-selects')).toBeVisible();
-  await page.evaluate(()=>_csHandlers.inspTheme('draw'));
+  await expect(page.locator('#inspQuery')).toHaveCount(0);
+  await page.locator('#bsChev').click();
+  await expect(page.locator('#advancedSearchBody .deck-reco-filters')).toBeVisible();
+  await page.locator('#inspColor [data-cs]').click();
+  await page.locator('#inspColor [data-val="U"]').click();
+  await expect(page.locator('#inspColor .cselect-panel')).toHaveCount(0);
+  await page.locator('#inspTheme').selectOption('draw');
+  await page.locator('#advGo').click();
+  await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect(page.locator('#inspireResults img[alt="Theme recommendation"]')).toBeVisible();
   await mkdir('var/previews', {recursive:true});
   await page.screenshot({path:`var/previews/deck-inspiration-tab-${info.project.name}.png`});
@@ -1756,7 +1801,7 @@ test('swipe navigation slides only deck content and respects reduced motion', as
   expect(await page.locator('#builderBody').evaluate(body=>body.getAnimations().length)).toBe(0);
 });
 
-test('deck Inspiration categories collapse independently, survive refreshes and tab changes, and have no land-base button', async ({ page }) => {
+test('deck Inspiration filters a single list and keeps scroll position on a late repaint', async ({ page }) => {
   await page.evaluate(() => {
     const base = workspaceDeck.cards[0];
     workspaceDeck.format = 'commander';
@@ -1771,40 +1816,82 @@ test('deck Inspiration categories collapse independently, survive refreshes and 
     render();
   });
   await openDeckSection(page, 'Inspiration');
-  const categories = page.locator('.deck-inspiration-category');
-  await expect(categories).toHaveCount(2);
-  await expect(page.locator('#inspLandBase, #cutToggle')).toHaveCount(0);
-  const creatures = categories.filter({has: page.locator('summary', {hasText: 'Creatures'})});
-  const lands = categories.filter({has: page.locator('summary', {hasText: 'Lands'})});
-  await expect(creatures.locator('.sr-grid img')).toHaveCount(10);
-  await creatures.locator('summary').click();
-  await expect(creatures).not.toHaveAttribute('open', '');
-  await expect(creatures.locator('.sr-grid')).toBeHidden();
-  await expect(lands.locator('.sr-grid')).toBeVisible();
-  await page.evaluate(() => state._inspRepaint());
-  await expect(creatures.locator('.sr-grid')).toBeHidden();
-  await openDeckSection(page, 'Decklist');
-  await openDeckSection(page, 'Inspiration');
-  await expect(creatures.locator('.sr-grid')).toBeHidden();
-  await creatures.locator('summary').focus();
-  await page.keyboard.press('Enter');
-  await expect(creatures.locator('.sr-grid')).toBeVisible();
-  await creatures.getByRole('button', {name: 'More', exact: true}).click();
-  await expect(creatures.locator('.sr-grid img')).toHaveCount(12);
-  await lands.locator('summary').click();
-  await expect(lands.locator('.sr-grid')).toBeHidden();
-  await page.locator('#inspJump').click();
-  await page.locator('#tileMenuPop').getByRole('button', {name: 'Utility Lands', exact: true}).click();
-  await expect(lands.locator('.sr-grid')).toBeVisible();
-  await expect(lands.locator('summary')).toBeInViewport();
-  // The fallback recommendations also retain expandable groups.
-  await page.evaluate(() => {
-    state.inspireCache[inspireCacheKey(workspaceDeck)] = state._inspEdh[inspLeaderKey(workspaceDeck)].pool;
-    renderInspireFromCache(inspireCacheKey(workspaceDeck), workspaceDeck, true);
+  const tiles = page.locator('#inspireResults .sr-tile');
+  await expect(tiles).toHaveCount(13);
+  await expect(page.locator('#inspJump, #goDecklistBtn, #inspireResults .add-btn, #inspireResults .edh-more')).toHaveCount(0);
+  await expect(page.locator('#dockAddCards')).toBeHidden();
+  await page.locator('#bsChev').click();
+  await page.locator('#inspGroup').selectOption({label:'Utility Lands'});
+  await expect(tiles).toHaveCount(1);
+  await page.locator('#inspGroup').selectOption('');
+  await page.locator('#advancedSearchClose').click();
+  await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
+  await expect(tiles).toHaveCount(13);
+  const before = await page.evaluate(()=> {
+    const sc=pageScroller();
+    sc.scrollTop=275;
+    return sc.scrollTop;
   });
-  await expect(categories).toHaveCount(2);
-  await categories.first().locator('summary').click();
-  await expect(categories.first().locator('.sr-grid')).toBeHidden();
+  await page.evaluate(()=> {
+    inspThemesArrived(inspLeaderKey(workspaceDeck));
+    state._inspRepaint();
+  });
+  expect(await page.evaluate(()=>pageScroller().scrollTop)).toBe(before);
+  await page.evaluate(()=> {
+    workspaceDeck.cards.push({name:'New pick 0 // Other face',proxy:true});
+    state._inspRepaint();
+  });
+  await expect(tiles).toHaveCount(12);
+});
+
+test('deck Inspiration orders cards and adds selections to each enabled board', async ({page},info) => {
+  await page.evaluate(() => {
+    workspaceDeck.format = 'commander';
+    workspaceDeck.admiral = {...workspaceDeck.cards[0],name:'Captain',type_line:'Legendary Creature — Wizard'};
+    workspaceDeck.houseRules = { enableCommanderSideboards: true };
+    const pool = ['Zulu', 'Alpha', 'Delta', 'Beta', 'Echo'].map((name,i) => ({
+      ...workspaceDeck.cards[i], name, id: name, colors:i===2?[]:['U']
+    }));
+    state._inspEdh = {[inspLeaderKey(workspaceDeck)]: {pool, sections:[], themes:[]}};
+    render();
+  });
+  await openDeckSection(page,'Inspiration');
+  const tiles = page.locator('#inspireResults .sr-tile');
+  await expect(tiles).toHaveCount(5);
+  if(info.project.name==='desktop'){
+    const controls = page.locator('#recommendationTools');
+    await expect(controls.locator('input[type=range]')).toBeVisible();
+    await controls.locator('#inspSortBtn').click();
+    await page.locator('#tileMenuPop button').filter({hasText:'Name · Ascending'}).click();
+    await expect(tiles.first()).toHaveAttribute('aria-label','Alpha');
+    for(const group of ['Type','Color']){
+      await controls.locator('#inspGroupBtn').click();
+      await page.locator('#tileMenuPop button').filter({hasText:group}).click();
+      await expect(page.locator('#inspireResults h2').first()).toBeVisible();
+    }
+  }
+  const fab=page.locator('#dockAddCards');
+  for(const [label, board, remaining] of [['deck','cards',3],['maybeboard','maybeboard',2],['sideboard','sideboard',1]]){
+    const first = tiles.first();
+    const chosen = await first.getAttribute('aria-label');
+    await first.hover();
+    await page.mouse.down();
+    await expect(first).toHaveAttribute('aria-pressed','true');
+    await page.mouse.up();
+    if(board==='cards') await tiles.nth(1).click();
+    await expect(fab).toBeVisible();
+    await fab.click();
+    await page.locator('#fabMenu button').filter({hasText:'Add to '+label}).click();
+    await expect(tiles).toHaveCount(remaining);
+    expect(await page.evaluate(([board, chosen])=>workspaceDeck[board].some(c=>c.name===chosen),[board,chosen])).toBe(true);
+    await expect(fab).toBeHidden();
+  }
+  await page.evaluate(()=>workspaceDeck.houseRules.enableCommanderSideboards=false);
+  await tiles.first().press('Space');
+  await fab.click();
+  await expect(page.locator('#fabMenu')).not.toContainText('Add to sideboard');
+  await page.locator('#fabMenu button').filter({hasText:'Deselect all'}).click();
+  await expect(fab).toBeHidden();
 });
 
 test('Versions uses a themed scrollable dialog and restores saved decks as copies', async ({ page }, info) => {
@@ -1862,9 +1949,9 @@ test('Stats owns the card-type counts and opens matching cards independently of 
     title:group.querySelector('h2').textContent,buttons:[...group.querySelectorAll('.hub-card')].map(button=>button.id),
   })));
   expect(groups).toEqual([
-    ...(info.project.name === 'desktop' ? [{title:'Deck building',buttons:['mInspiration']}] : []),
+    {title:'Deck building',buttons:info.project.name === 'desktop' ? ['deckLands','mInspiration'] : ['deckLands']},
     {title:'History & notes',buttons:['deckLog','deckDescription','mVersions']},
-    {title:'Share & export',buttons:['mShare','mExport']},
+    {title:'Share & export',buttons:['mShare','mExport','printProxies']},
     {title:'Deck settings',buttons:['mDeckSettings','mFormat','mVirtual']},
   ]);
   await menu.getByRole('button',{name:'Back to deck',exact:true}).click();
@@ -2020,4 +2107,403 @@ test('desktop deck stacks stay compact when there are only a few cards or catego
   });
   await expect(stacks).toHaveCount(1);
   expect((await stacks.locator('.stack-base').boundingBox()).width).toBeLessThanOrEqual(240);
+});
+
+test('card size slider resizes tiles and stacks without moving focus to search', async ({page}, info) => {
+  const size = page.getByRole('slider', { name: 'Card size' });
+  if (info.project.name !== 'desktop') return expect(size).toHaveCount(0);
+  for (const width of [1000, 1301, 1500]) {
+    await page.setViewportSize({width, height: 860});
+    await expect(size).toBeVisible();
+    await expect(page.locator('#menuBtn')).toBeInViewport({ratio: 0.99});
+    await expect(page.locator('#brandTitle')).toBeInViewport();
+  }
+  for (const mode of ['grid', 'stack']) {
+    await page.evaluate(mode => {
+      setDlView(mode);
+      refreshDecklistBox(workspaceDeck);
+    }, mode);
+    const card = page.locator('#decklistBox .vg-card').first();
+    await size.press('Home');
+    await expect.poll(async () => (await card.boundingBox()).width).toBeLessThan(180);
+    await size.press('End');
+    await expect.poll(async () => (await card.boundingBox()).width).toBeGreaterThan(275);
+    await expect(size).toBeFocused();
+  }
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('#dockSearchInput')).toBeFocused();
+});
+
+test('land calculator splits costs and accounts for land sources in editable decks', async ({page},info) => {
+  const limits = await page.evaluate(() => {
+    const pips = { ...emptyLandCounts(), W: 3, U: 1 };
+    const plan = landAllocation(pips, 24, Array(10).fill(['U']));
+    const full = landAllocation(pips, 24, Array(25).fill(['U']));
+    return [plan.W, plan.U, full.W, full.U, ...SEARCH_FORMATS.map(([id]) => landBaseline(id))];
+  });
+  expect(limits).toEqual([13, 1, 1, 1, 40, 40, 40, 40, 24, 24, 24, 24, 24, 24]);
+  await page.evaluate(() => { state.globalTags = { Captain: ['Landfall'] }; });
+  const plan = await page.evaluate(() => deckLandPlan({
+    format: 'commander',
+    admiral: { name: 'Captain', cmc: 4, mana_cost: '{2}{R}{U}', color_identity: ['R','U'],
+      oracle_text: 'Landfall — Whenever a land enters, draw a card.' },
+    cards: [
+      {name: 'Hybrid', mana_cost: '{3}{R/U}', cmc: 4},
+      {name: 'Island', type_line: 'Basic Land — Island'},
+      {name: 'Snow-Covered Island', type_line: 'Basic Snow Land — Island'},
+      {name: 'Dual', type_line: 'Land', produced_mana: ['R','U']},
+      {name: 'Red', type_line: 'Land', produced_mana: ['R']},
+    ],
+    sideboard: [{name:'Extra',mana_cost:'{G}'}],
+  }));
+  expect(plan.target).toBe(42);
+  expect(plan.pips).toMatchObject({R:1.5,U:1.5,G:0});
+  expect(plan.suggested).toMatchObject({R:19,U:21});
+  expect(plan.basics.U).toBe(2);
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await expect(dialog).toContainText('21 lands');
+  await expect(dialog).toContainText('Island');
+  await expect(dialog.locator('table')).toBeInViewport();
+  await dialog.evaluate(el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished)));
+  await page.screenshot({path:'var/previews/land-plan-'+info.project.name+'.png'});
+  await dialog.locator('.transfer-close').click();
+  await expect(dialog).toHaveCount(0);
+  if (info.project.name === 'desktop') await page.locator('[data-rail-page="lands"]').click();
+  else {
+    await page.evaluate(() => switchPage('menu'));
+    await page.locator('#landRow').click();
+  }
+  const desktop = info.project.name === 'desktop';
+  const manual = desktop ? page.locator('#lands-panel') : dialog;
+  if (desktop) {
+    await expect(manual).toHaveClass(/desktop-tool-panel/);
+    await expect(manual).toHaveAttribute('data-panel-side', 'left');
+    await expect(page.locator('[data-rail-page="lands"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(manual.locator('#landFormat')).toHaveValue('limited');
+  await manual.locator('[data-pip="W"]').fill('2');
+  await manual.locator('[data-pip="U"]').fill('1');
+  await expect(manual.locator('tbody strong')).toHaveText(['11','6']);
+  await manual.evaluate(el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished)));
+  await page.screenshot({path:'var/previews/land-calc-'+info.project.name+'.png'});
+  await manual.locator('#landFormat').selectOption('commander');
+  await expect(manual.locator('tbody strong')).toHaveText(['27','13']);
+  await manual.locator('#landFormat').selectOption('modern');
+  await expect(manual.locator('tbody strong')).toHaveText(['16','8']);
+  if (desktop) {
+    await manual.locator('[data-tool-back]').click();
+    await expect(manual).toHaveCount(0);
+    await expect(page.locator('#menuBtn')).toBeVisible();
+  }
+});
+
+test('desktop lists pack short categories and contain scaled leaders', async ({page},info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.setViewportSize({width:1400,height:940});
+  await page.evaluate(() => {
+    const d = workspaceDeck;
+    d.format = 'commander';
+    d.admiral = d.cards[0];
+    d.partner = d.cards[1];
+    d.cards = d.cards.slice(2);
+    for (let i=0;i<d.cards.length;i++)
+      d.cards[i].type_line = ['Planeswalker','Instant','Sorcery','Enchantment','Artifact'][i] || 'Creature';
+    setDlView('text');
+    render();
+  });
+  const columns = page.locator('#decklistBox .deck-stack-column');
+  await expect.poll(() => columns.count()).toBeGreaterThan(1);
+  await expect(page.locator('.deck-stack-column > .cat-group + .cat-group').first()).toBeVisible();
+  for (const key of ['Home','End']) {
+    await page.locator('.card-size-slider input').press(key);
+    const zone = await page.locator('#deckCommandZone').boundingBox();
+    const [leader,partner] = await page.locator('#deckCommandZone .vg-card').evaluateAll(nodes =>
+      nodes.map(n => n.getBoundingClientRect().toJSON()));
+    expect(leader.right).toBeLessThan(zone.x+zone.width);
+    expect(partner.top).toBeGreaterThan(leader.bottom);
+    expect(partner.bottom).toBeLessThan(zone.y+zone.height);
+  }
+  await page.screenshot({path:'var/previews/land-leaders.png'});
+});
+
+test('land calculator credits visible Ramp tags per nonland copy', async ({ page }) => {
+  const results = await page.evaluate(() => {
+    const d = workspaceDeck;
+    const spell = (name) => ({ name, type_line: 'Artifact', cmc: 2, mana_cost: '{1}{U}' });
+    state.globalTags = { Signet: ['Ramp'], Hidden: ['ramp'], Island: ['Ramp'], Other: ['Ramp'] };
+    state._otagCache = { Rock: ['ramp'], Signet: ['ramp'] };
+    d.tagHide = { Hidden: ['Ramp'] };
+    d.cards = [spell('Signet'), spell('Signet'), spell('Rock'), spell('Hidden'),
+      {name: 'Island', type_line: 'Basic Land — Island'}];
+    d.sideboard = [spell('Other')];
+    d.maybeboard = [spell('Other')];
+    const plan = deckLandPlan(d);
+    const even = deckLandPlan({ ...d, cards: [...d.cards, spell('Rock')] });
+    const legacy = deckLandPlan({ ...d, scryTags: false });
+    return [plan.rampCount, plan.target, plan.suggested.U, even.target, legacy.rampCount];
+  });
+  expect(results).toEqual([3, 20, 20, 20, 3]);
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await expect(dialog.locator('.land-total')).toContainText('20 lands');
+  await expect(dialog.locator('.land-equation')).toHaveText('24 − 1.05 − 3 = 19.95 (rounded up)');
+  await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
+  await expect(dialog.locator('.land-ramp p').first()).toContainText('3 × 0.35 = −1.05 lands');
+  await expect(dialog.locator('.land-ramp li')).toHaveText(['1× Rock', '2× Signet']);
+  await expect(dialog).not.toContainText('Snow-covered basics');
+});
+
+test('land calculator uses curve boundaries and only one commander strategy bonus', async ({page}) => {
+  const values = await page.evaluate(() => {
+    const deck = {format:'commander', cards:[], admiral:{name:'Captain'},partner:{name:'Mate'}};
+    const targets = [2.5,2.51,3,3.01,3.49,3.5,4,4.01,4.5,5,5.1].map(cmc =>
+      deckLandPlan({...deck,cards:[{name:'Spell',cmc}]}).target);
+    state._otagCache = {Mate:['landfall-other']};
+    const partner = deckLandPlan(deck).target;
+    state.globalTags = {Captain:['Lands matter']};
+    return [...targets, partner, deckLandPlan(deck).target,
+      deckLandPlan({...deck, landSettings:{strategy:false}}).target];
+  });
+  expect(values).toEqual([37,38,38,39,39,40,40,41,41,42,43,42,42,40]);
+});
+
+test('land calculator remembers per-deck adjustments', async ({page}) => {
+  await page.evaluate(() => {
+    state.globalTags = {Rock:['Ramp']};
+    workspaceDeck.cards = Array.from({length:4},()=>({name:'Rock',cmc:2,mana_cost:'{2}'}));
+  });
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
+  await dialog.locator('summary').filter({hasText:'Mana curve'}).click();
+  const total = dialog.locator('.land-total');
+  await expect(total).toContainText('20 lands');
+  await dialog.locator('[name=curve]').uncheck();
+  await expect(total).toContainText('23 lands');
+  const factor = dialog.locator('[name=factor]');
+  await factor.fill('0.75');
+  await expect(total).toContainText('21 lands');
+  await dialog.locator('[name=ramp]').uncheck();
+  await expect(factor).toBeDisabled();
+  await expect(total).toContainText('24 lands');
+  await dialog.locator('.transfer-close').click();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  await expect(total).toContainText('24 lands');
+  await expect(factor).toHaveValue('0.75');
+});
+
+test('User Tags groups deck cards by visible custom labels only', async ({page},info) => {
+  await page.evaluate(() => {
+    const [first, second, third] = workspaceDeck.cards;
+    state.globalTags = { [second.name]: ['Combo', 'Keep'], [third.name]: ['Hidden'] };
+    workspaceDeck.tagHide = { [third.name]: ['Hidden'] };
+    state._otagCache = { [first.name]: ['ramp'], [second.name]: ['card-draw'] };
+  });
+  await page.locator(info.project.name === 'desktop' ? '#deckGroupBtn' : '#deckSortBtn').click();
+  await page.locator('#tileMenuPop button').filter({ hasText: 'User Tags' }).click();
+  await expect(page.locator('#decklistBox [data-cat^="tag:"] .t')).toHaveText(['Combo','Keep','Untagged']);
+  await expect(page.locator('[data-cat="tag:Untagged"] .n')).toHaveText('29');
+  expect(await page.evaluate(() => displayOrderIdxs(workspaceDeck, 'main').slice(0,2))).toEqual([1,1]);
+});
+
+test('land calculator detects only commander land strategies and respects overrides', async ({page},info) => {
+  const values = await page.evaluate(() => {
+    const admiral = {name:'Borborygmos Enraged'};
+    state._otagCache = {[admiral.name]:['discard-outlet-land']};
+    const deck = {format:'commander',cards:[],admiral};
+    const tagged = deckLandPlan(deck);
+    state._otagCache = {};
+    admiral.oracle_text = 'Discard a land card: Borborygmos Enraged deals 3 damage to any target.';
+    const text = deckLandPlan(deck);
+    const off = deckLandPlan({...deck, landSettings:{strategy:false,offset:6}});
+    deck.admiral = {name:'Captain'};
+    deck.cards = [1,2,3,4].map(n => ({name:'Payoff '+n,oracle_text:'Landfall — Whenever a land enters under your control, draw a card.'}));
+    const matches = deckLandPlan(deck);
+    deck.maybeboard = [deck.cards.pop()];
+    return [tagged.theme,text.theme,off.theme,matches.theme,deckLandPlan(deck).theme];
+  });
+  expect(values).toEqual([2,2,0,0,0]);
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await expect(dialog.locator('#landResults + .land-settings')).toBeVisible();
+  await expect(dialog.locator('.land-settings > .land-default:first-child')).toContainText('Modern default');
+  await expect(dialog.locator('.land-default strong')).toHaveText('24 lands');
+  await expect(dialog.locator('.land-settings > .land-final:last-child .land-total')).toBeVisible();
+  await expect(dialog).not.toContainText('The split uses');
+  const strategy = dialog.locator('summary').filter({hasText:'Land strategy'});
+  await expect(dialog.locator('.land-setting')).toHaveCount(4);
+  await strategy.click();
+  const toggle = dialog.locator('[name=strategy]');
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await dialog.locator('[name=offset]').fill('6');
+  await expect(dialog.locator('.land-total')).toContainText('27 lands');
+  await expect(dialog.locator('.land-equation')).toHaveText('24 − 3 + 6 = 27');
+  await page.screenshot({path:'var/previews/land-strategy-'+info.project.name+'.png'});
+  await dialog.locator('.transfer-close').click();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  await expect(strategy).toContainText('+6 lands');
+  await strategy.click();
+  await toggle.uncheck();
+  await expect(dialog.locator('.land-total')).toContainText('21 lands');
+  await dialog.locator('.land-auto').click();
+  await expect(dialog.locator('[data-info=strategy]')).toContainText('Automatic');
+});
+
+test('land calculator counts only playable spell/land MDFCs for half a land', async ({page}) => {
+  await page.evaluate(() => {
+    const spell = {name:'Spell // Land',layout:'modal_dfc',type_line:'Instant // Land',mana_cost:'{U}'};
+    workspaceDeck.cards = [
+      {name:'Island',type_line:'Basic Land — Island'},
+      {name:'Pathway',layout:'modal_dfc',type_line:'Land // Land'},
+      spell, spell, {...spell, name:'Third', cmc:1, card_faces:[{type_line:'Creature'}, {type_line:'Land'}]},
+      {...spell, name:'Transform',layout:'transform'},
+      {...spell, name:'Other',type_line:'Creature // Sorcery'}
+    ];
+    workspaceDeck.sideboard = [spell];
+    workspaceDeck.landSettings = {curve:false};
+    state.globalTags = {Third:['Ramp']};
+  });
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await expect(dialog.locator('.land-current')).toContainText('Current lands · 2');
+  await expect(dialog.locator('.land-current')).toContainText('3.5 effective');
+  await expect(dialog.locator('.land-equation')).toHaveText('24 − 1.5 = 22.5 (rounded up)');
+  await expect(dialog.locator('.land-current')).toContainText('Add 21');
+  await dialog.locator('summary').filter({hasText:'MDFC lands'}).click();
+  await dialog.locator('[name=mdfc]').uncheck();
+  await expect(dialog.locator('.land-current')).not.toContainText('effective');
+  await expect(dialog.locator('.land-equation')).toHaveText('24 − 0.35 = 23.65 (rounded up)');
+  await expect(dialog.locator('.land-current')).toContainText('Add 22');
+});
+
+test('land calculator and Lands header exclude transforming backs and agree on playable MDFCs', async ({page}) => {
+  const counts = await page.evaluate(() => {
+    const d = workspaceDeck;
+    const spell = {...d.cards[0], type_line:'Creature // Land',layout:'transform'};
+    d.cards = [d.cards[3],spell];
+    const count = () => {
+      const root = document.createElement('div');
+      root.innerHTML = categorizedListHtml(d);
+      return [root.querySelector('[data-cat="Lands"] .n').textContent,deckLandPlan(d).mdfcs.length];
+    };
+    const before = count();
+    d.cards.push({...spell,layout:'modal_dfc',type_line:'Creature',card_faces:[{type_line:'Creature'},{type_line:'Land'}]});
+    return [before,count()];
+  });
+  expect(counts).toEqual([['1',0],['1 (2 incl. 1 mdfc)',1]]);
+});
+
+test('land calculator suspends ramp for detected and manual land strategies', async ({page}) => {
+  const result = await page.evaluate(() => {
+    const d = workspaceDeck;
+    state.globalTags = {Captain:['Landfall'], Rock:['Ramp']};
+    d.cards = [{name:'Rock',cmc:2},{name:'Rock',cmc:2}];
+    d.landSettings = {factor:0.75,curve:false};
+    const plan = deckLandPlan({...d,format:'commander',admiral:{name:'Captain'}});
+    return [plan.strategyEnabled,plan.credit,plan.target];
+  });
+  expect(result).toEqual([true,0,42]);
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
+  await dialog.locator('summary').filter({hasText:'Land strategy'}).click();
+  const strategy = dialog.locator('[name=strategy]');
+  const ramp = dialog.locator('[name=ramp]');
+  await strategy.check();
+  await expect(ramp).toBeDisabled();
+  await expect(ramp).not.toBeChecked();
+  await expect(dialog.locator('[name=factor]')).toBeDisabled();
+  await expect(dialog.locator('.land-total')).toContainText('26 lands');
+  await strategy.uncheck();
+  await expect(ramp).toBeChecked();
+  await expect(dialog.locator('[name=factor]')).toHaveValue('0.75');
+  await expect(dialog.locator('.land-total')).toContainText('23 lands');
+  await ramp.uncheck();
+  await strategy.check();
+  await strategy.uncheck();
+  await expect(ramp).not.toBeChecked();
+});
+
+test('land calculator credits only ramp with known mana value up to three', async ({page}) => {
+  const values = await page.evaluate(() => {
+    const d = workspaceDeck;
+    d.cards = [0,1,2,3,4,8,undefined].map((cmc,i) => ({name:'Ramp '+i,cmc}));
+    state.globalTags = Object.fromEntries(d.cards.map(card=>[card.name,['Ramp']]));
+    const plan = deckLandPlan(d);
+    const custom = deckLandPlan({...d,landSettings:{factor:0.5}});
+    return [[...plan.ramp.keys()],plan.factor,plan.credit,custom.credit];
+  });
+  expect(values).toEqual([['Ramp 0','Ramp 1','Ramp 2','Ramp 3'],0.35,1.4,2]);
+});
+
+test('land calculator shows colored changes and reserves searchable basics in a full mana base', async ({page}) => {
+  await page.evaluate(() => {
+    workspaceDeck.landSettings = {curve:false};
+    workspaceDeck.cards = [
+      {name:'Spell',mana_cost:'{U}{W}',type_line:'Instant'},
+      ...Array.from({length:24},(_,i)=>({name:'Dual '+i,type_line:'Land',produced_mana:['U','W']})),
+      {name:'Island',type_line:'Basic Land — Island'},
+      {name:'Island',type_line:'Basic Land — Island'}
+    ];
+  });
+  await page.locator('#menuBtn').click();
+  await page.locator('#menuPop #deckLands').click();
+  const dialog = page.locator('#landCalculatorOverlay');
+  await expect(dialog.locator('tbody strong')).toHaveText(['1','1']);
+  await expect(dialog.locator('td.land-add')).toHaveText('+1');
+  await expect(dialog.locator('td.land-cut')).toHaveText('-1');
+  await expect(dialog).toContainText('Replace 2 nonbasic lands');
+  await expect(dialog).toContainText('22 nonbasic · 2 basic');
+  for (const [selector,positive] of [['td.land-add',true],['td.land-cut',false]]) {
+    const [r,g] = await dialog.locator(selector).evaluate(el=>getComputedStyle(el).color.match(/\d+/g).map(Number));
+    expect(g>r).toBe(positive);
+  }
+});
+
+test('land calculator discounts spells, detects cost ignoring, and checks distribution separately',async ({page},info)=>{
+  const plan=await page.evaluate(()=>{
+    state._otagCache={'Free Captain':['cost-ignorer'],'Giant':['discount-self']};
+    const deck={format:'commander',admiral:{name:'Free Captain',cmc:2,mana_cost:'{U}',color_identity:['U','R']},
+      cards:[{name:'Giant',cmc:8,mana_cost:'{7}{R}'}],landSettings:{curve:false}};
+    const first = deckLandPlan(deck);
+    const advice = n => {
+      deck.cards.length=1;
+      for(let i=0;i<38;i++)deck.cards.push({name:i<19+n?'Island':'Mountain',type_line:'Basic Land'});
+      return deckLandAdvice(deck)?.text || '';
+    };
+    return [first.average,first.offset,first.target,advice(3),advice(4)];
+  });
+  expect(plan.slice(0,4)).toEqual([3,-2,38,'']);
+  expect(plan[4]).toContain('color balance');
+  await page.evaluate(()=>openLandCalculator());
+  if(info.project.name==='mobile')expect(await page.locator('#landCalculatorOverlay .deck-dialog').boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+});
+
+test('Inspiration keeps existing copies and never mutates the shared recommendation',async ({page})=>{
+  const result=await page.evaluate(()=>{
+    const d=workspaceDeck;
+    d.format='commander';
+    d.virtual=true;
+    d.admiral={...d.cards[0],name:'Commander',proxy:true};
+    const pick={...d.cards[0],name:'New pick',proxy:false};
+    const taken={...pick,name:'Existing'};
+    d.cards=[{...taken,proxy:true}];
+    state.reco={pool:[taken,pick],selected:new Set([taken.name,pick.name])};
+    addRecoPicksToDeck(d);
+    return {copies:d.cards.map(c=>[c.name,c.proxy]),original:pick.proxy,shared:d.cards.includes(pick)};
+  });
+  expect(result).toEqual({copies:[['Existing',true],['New pick',true]],original:false,shared:false});
 });

@@ -21,7 +21,7 @@ function switchCardToFilters(openFilters) {
   } else {
     const source = state.screen;
     closeOverlayThen(() => {
-      if (state.screen === source && !state.overlayStack.length) openFilters();
+      if (state.screen === source && state.overlayStack.every(isLeftPanelEntry)) openFilters();
     });
   }
   return true;
@@ -41,14 +41,6 @@ function applyCardPanel(el, context) {
   if (panel) {
     el.setAttribute('role', 'complementary');
     el.setAttribute('aria-label', context.kind === 'deck' ? 'Deck card details' : 'Card details');
-    if (!el._cardPanelHost?.isConnected) {
-      const overlays = [...document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')];
-      const source = overlays.at(-1);
-      el._cardPanelHost =
-        source && source !== el && !source.matches('[id^="cardSheetOverlay"], #printOverlay')
-          ? source
-          : document.querySelector('.app > main');
-    }
   } else {
     el.removeAttribute('role');
     el.removeAttribute('aria-label');
@@ -85,51 +77,7 @@ function syncCardPanelLayout() {
       renderCardPanelContext(sheet, scrollTop);
     }
   }
-  const tool = syncDesktopToolPanels();
-  const top = [...document.querySelectorAll('body > .overlay:not(.swipe-leaving, .dialog-leaving)')].at(-1);
-  let host = null;
-  let side = 'right';
-  if (
-    sheet?.classList.contains('card-details-panel') &&
-    (top === sheet || top?.classList.contains('card-printing-panel'))
-  ) {
-    if (!sheet._cardPanelHost?.isConnected)
-      sheet._cardPanelHost = document.querySelector('.app > main');
-    host = sheet._cardPanelHost;
-  }
-  if (!host && tool) {
-    host = tool._toolPanelHost;
-    side = tool.dataset.panelSide || 'right';
-  }
-  // Keep the grid at its docked width during the history transition.
-  if (!host && cardPanelEnabled() && !top) {
-    const leaving = document.querySelector('.card-details-panel.dialog-leaving');
-    if (leaving?._cardPanelHost?.isConnected) host = leaving._cardPanelHost;
-  }
-  document.querySelectorAll('.card-panel-source').forEach((source) => {
-    if (source === host) return;
-    source.classList.remove('card-panel-source');
-    delete source.dataset.cardPanelSide;
-    const saved = source._cardPanelScroll;
-    if (saved?.element.isConnected) {
-      saved.element.scrollTop = saved.top;
-      saved.element.scrollLeft = saved.left;
-    }
-    delete source._cardPanelScroll;
-  });
-  if (host) host.dataset.cardPanelSide = side;
-  if (host && !host.classList.contains('card-panel-source')) {
-    const scroller = host.matches('main')
-      ? host.querySelector('.tab-viewport') || host
-      : host.querySelector('.overlay-inner > main');
-    if (scroller)
-      host._cardPanelScroll = {
-        element: scroller,
-        top: scroller.scrollTop,
-        left: scroller.scrollLeft,
-      };
-    host.classList.add('card-panel-source');
-  }
+  syncDesktopToolPanels();
 }
 
 let cardPanelLayoutFrame = 0;

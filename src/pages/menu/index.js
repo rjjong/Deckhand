@@ -41,6 +41,7 @@ function menuPageHtml() {
 }
 
 function wireMenuPage() {
+  document.getElementById('landRow')?.addEventListener('click', () => openLandCalculator());
   document.getElementById('tradeRow')?.addEventListener('click', () => switchPage('trade'));
   document.getElementById('menuSettings')?.addEventListener('click', () => switchPage('settings'));
   wireMenuExtras();

@@ -983,7 +983,7 @@ function cardBadgesHtml(c) {
   const _isFoil = _pf ? !!_pf.f : !!c._foilPick;
   return (
     (b.length ? `<span class="card-badges">${b.join('')}</span>` : '') +
-    (_isFoil ? foilGlareHtml : '') +
+    (_isFoil ? foilGlareHtml(_pf?.id || c.id || c.name || '') : '') +
     dfcFlipHtml(c)
   );
 }

@@ -1,11 +1,82 @@
 // Desktop tools share the card panel's bounds and preserve their source page.
 const workspacePanelPages = {
   life: { title: 'Life Tracker', wire: wireLifePage },
+  lands: {
+    title: 'Land Calculator',
+    wire: () => mountManualLandCalculator(document.querySelector('#lands-panel main')),
+  },
   draft: { title: 'Draft tools', wire: wireDraftPage },
   settings: { title: 'Settings', wire: wireSettingsPage },
   formatrules: { title: 'Format rules' },
   banlists: { title: 'Ban lists' },
 };
+
+// A panel may have its own back steps (printing, rules, etc.). Keep those
+// steps together when interacting with the other edge of the workspace.
+const leftPanelEntries = new Set([
+  ...Object.keys(workspacePanelPages).map((page) => page + '-panel'),
+  'trade-panel',
+  'pricehist',
+  'cr',
+  'crrules',
+  'crq',
+]);
+const rightPanelEntries = new Set([
+  'cardSheet',
+  'cardInfo',
+  'printing',
+  'deckMenu',
+  'deckSettings',
+  'binderRulesSheet',
+  'advancedSearch',
+  'collectionFilters',
+  'spoilerFilters',
+  'inspirationFilters',
+]);
+function isLeftPanelEntry(entry) {
+  return leftPanelEntries.has(entry.id);
+}
+
+function activatePanelSide(side) {
+  const stack = state.overlayStack;
+  if (!cardPanelEnabled() || stack.length < 2) return;
+  let start = stack.length;
+  while (
+    start &&
+    (isLeftPanelEntry(stack[start - 1]) || rightPanelEntries.has(stack[start - 1].id))
+  )
+    start--;
+  const group = stack.slice(start);
+  const active = (entry) => isLeftPanelEntry(entry) === (side === 'left');
+  if (!group.length || active(group.at(-1)) || !group.some(active)) return;
+  stack.splice(
+    start,
+    group.length,
+    ...group.filter((entry) => !active(entry)),
+    ...group.filter(active),
+  );
+}
+
+// Back buttons use the same history path as Escape and the browser Back button.
+document.addEventListener(
+  'click',
+  (event) => {
+    if (!cardPanelEnabled()) return;
+    const panel = event.target.closest(
+      '.desktop-tool-panel, .card-details-panel, .card-printing-panel, #deckSettingsOverlay',
+    );
+    if (panel) activatePanelSide(panel.dataset.panelSide || 'right');
+    else if (event.target.closest('.app > main, .app > .app-header')) activatePanelSide('right');
+  },
+  true,
+);
+
+function dismissLeftPanels() {
+  activatePanelSide('left');
+  while (state.overlayStack.length && isLeftPanelEntry(state.overlayStack.at(-1))) {
+    state.overlayStack.pop().closeFn();
+  }
+}
 
 function openWorkspacePanel(page) {
   const id = page + '-panel';
@@ -87,8 +158,13 @@ function syncDesktopToolPanels() {
     ),
   ];
   const lastOverlay = overlays.at(-1);
-  if (wide) syncDesktopLinks(lastOverlay);
-  const topEntry = state.overlayStack.at(-1)?.id;
+  const left = tools
+    .filter((el) =>
+      el.matches('.workspace-tool-overlay, #crOverlay, #desktopTradePanel, #phOverlay'),
+    )
+    .at(-1);
+  if (wide) syncDesktopLinks(left);
+  const topEntry = state.overlayStack.findLast((entry) => !isLeftPanelEntry(entry))?.id;
   document.querySelectorAll('[data-desktop-tool-layer]').forEach((host) => {
     if (!wide || !tools.some((el) => !el.matches('.overlay') && host.contains(el))) {
       host.style.removeProperty('z-index');
@@ -102,11 +178,13 @@ function syncDesktopToolPanels() {
       ? 'right'
       : 'left';
     el.classList.toggle('desktop-tool-panel', wide);
-    if (el.matches('.workspace-tool-overlay, #crOverlay')) {
-      el.classList.toggle('workspace-panel-covered', el !== lastOverlay);
+    if (el.dataset.panelSide === 'left') {
+      el.classList.toggle('workspace-panel-covered', el !== (wide ? left : lastOverlay));
     }
     if (!el.matches('.overlay'))
-      el.inert = wide && !!lastOverlay?.matches('.card-details-panel, .card-printing-panel');
+      el.inert =
+        wide &&
+        overlays.some((panel) => panel.matches('.card-details-panel, .card-printing-panel'));
     if (wide && !el.matches('.overlay')) {
       const host = el.closest('.app > main');
       if (host) {
@@ -114,23 +192,13 @@ function syncDesktopToolPanels() {
           ['advancedSearch', 'collectionFilters', 'spoilerFilters', 'inspirationFilters'].includes(
             topEntry,
           ) ||
-          (el.id === 'dlPanelBox' && !state.overlayStack.length);
+          (el.id === 'dlPanelBox' && state.overlayStack.every(isLeftPanelEntry));
         // Let the outgoing card fade over the filters instead of cutting it off.
         const exiting = document.querySelector('.card-details-panel.dialog-leaving');
         // The scrollport extends under the title bar. Keep its header controls clickable.
         host.style.zIndex = front && !exiting ? '1' : 'auto';
         host.dataset.desktopToolLayer = '';
       }
-    }
-    if (!el._toolPanelHost?.isConnected) {
-      const ownIndex = overlays.indexOf(el);
-      const previous = ownIndex > 0 ? overlays[ownIndex - 1] : null;
-      el._toolPanelHost =
-        previous?._cardPanelHost ||
-        previous?._toolPanelHost ||
-        (previous && !previous.classList.contains('card-details-page')
-          ? previous
-          : document.querySelector('.app > main'));
     }
     const dialog = el.matches('[role="dialog"]') ? el : el.querySelector('[role="dialog"]');
     if (dialog) {
@@ -158,9 +226,19 @@ function syncDesktopToolPanels() {
         el.inert = !wide;
       });
   }
-  return wide
-    ? tools.filter((el) => el === lastOverlay || (!lastOverlay && !el.matches('.overlay'))).at(-1)
-    : null;
+  const right =
+    wide &&
+    (tools.some((el) => el.dataset.panelSide === 'right') ||
+      !!document.querySelector(
+        'body > :is(.card-details-panel,.card-printing-panel):not(.dialog-leaving)',
+      ));
+  const main = document.querySelector('.app > main');
+  if (main) {
+    main.classList.toggle('card-panel-source', !!(wide && (left || right)));
+    if (wide && (left || right)) main.dataset.cardPanelSide = right ? 'right' : 'left';
+    else delete main.dataset.cardPanelSide;
+  }
+  document.documentElement.classList.toggle('dual-panels', !!(wide && left && right));
 }
 
 function tradeViewOpen() {
@@ -220,6 +298,7 @@ document.addEventListener('keydown', (event) => {
       'settings-panel',
       'formatrules-panel',
       'banlists-panel',
+      'lands-panel',
       'cr',
       'crrules',
       'crq',

@@ -1,10 +1,5 @@
 // pages / inspiration / color-pairings
 
-/* ---- 1.30: only a colour combination chosen ----
-   EDHREC's colour pages come in three: the commanders, the Staples
-   (/commanders/<colour>/staples.json) and the Mana Staples. All three show,
-   each ending in a More button that adds the next ten above it (bottom-up:
-   Commanders at the foot, Staples above, Mana Staples on top). */
 function browseColorOnly() {
   const s = state.browseSel;
   return browseCommanderMode() && !!s.combo && !s.theme && !s.tribe;
@@ -36,8 +31,13 @@ function edhrecColorStapleList(data) {
 
 async function loadColorStaples(key, combo) {
   const sk = colorStaplesKey(key);
-  if (state.browseCache[sk] !== undefined) return;
-  state.browseCache[sk] = null; // null = loading
+  if (state.browseCache[sk] !== undefined) return state.browseCache[sk];
+  const pending = fetchColorStaples(combo);
+  state.browseCache[sk] = pending;
+  state.browseCache[sk] = await pending;
+}
+
+async function fetchColorStaples(combo) {
   const slugs = EDHREC_COMBO_SLUGS[(combo || '').toLowerCase()] || [];
   const pull = async (subs) => {
     for (const cs of slugs)
@@ -85,181 +85,30 @@ async function loadColorStaples(key, combo) {
     return out;
   };
   const res = { staples: pick(stL), mana: pick(manaL), meta };
-  state.browseCache[sk] = res.staples.length || res.mana.length ? res : false;
-  if (key === browseKey() && state.browseCache[key]) renderBrowseResults(key, true);
+  return res;
 }
 
-/* Keep visible Inspiration cards in place while streamed content grows. */
-function holdBrowseView(box) {
-  if (!box || box._holdView || !window.ResizeObserver) return;
-  box._holdView = true;
-  const sc = box.closest('.tab-viewport') || pageScroller();
-  let anchor = null,
-    top = 0,
-    position = 0,
-    frame = 0;
-  const pick = () => {
-    const bounds = sc.getBoundingClientRect();
-    position = sc.scrollTop;
-    anchor =
-      [...box.querySelectorAll('.sr-grid > *, .section-label')].find((el) => {
-        const r = el.getBoundingClientRect();
-        return r.height > 0 && r.bottom > bounds.top && r.top < bounds.bottom;
-      }) || null;
-    top = anchor ? anchor.getBoundingClientRect().top : 0;
-  };
-  const onScroll = () => {
-    if (!frame)
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        pick();
-      });
-  };
-  const observer = new ResizeObserver(() => {
-    if (!box.isConnected) {
-      observer.disconnect();
-      sc.removeEventListener('scroll', onScroll);
-      return;
-    }
-    if (Math.abs(sc.scrollTop - position) > 1) {
-      pick();
-      return;
-    }
-    if (anchor?.isConnected) {
-      const delta = anchor.getBoundingClientRect().top - top;
-      if (Math.abs(delta) > 0.5) sc.scrollTop += delta;
-    }
-    pick();
-  });
-  observer.observe(box);
-  sc.addEventListener('scroll', onScroll, { passive: true });
-  pick();
-}
-
-/* cmd = { items, tile(it, idx) -> html, after(chunk) } for the commanders. */
-function renderColorBrowse(box, key, cmd, keepScroll) {
-  holdBrowseView(box);
-  // 1.7: the loose Inspiration page has no tie to any deck (that is what the
-  // deck's own Inspiration button is for) -- no pinned deck here
-  const pinned = null;
-  const CAP = 10;
-  const shownK = key + '::shown';
-  const shown = state.browseCache[shownK] || (state.browseCache[shownK] = {});
-  const st = state.browseCache[colorStaplesKey(key)];
-  const meta = (st && st.meta) || {};
-  const subOf = (c) => {
-    const cut = c.name.indexOf(' // ');
-    const m = meta[c.name] || (cut > 0 ? meta[c.name.slice(0, cut)] : null);
-    if (!m || typeof m.decks !== 'number') return {};
-    let t = m.decks.toLocaleString() + ' deck' + (m.decks === 1 ? '' : 's');
-    if (m.potential) t += ' · ' + Math.round((1000 * m.decks) / m.potential) / 10 + '%';
-    return { sub: t };
-  };
-  const cardSec = (id, title, list) => ({
-    id,
-    title,
-    items: list,
-    html: (part) => part.map((c) => searchRowHtml(c, pinned, Object.assign({}, subOf(c)))).join(''), // 1.36: + again
-    after: (chunk, all) => {
-      wireResultButtons(all, pinned, () => renderBrowseResults(key, true), {});
+function renderBrowseGrid(box, key, cards, commanders = false) {
+  const initial = box.querySelector('.sr-grid')?.childElementCount;
+  box.innerHTML = cards.length ? '' : '<div class="empty-note">No matching cards found.</div>';
+  if (!cards.length) return;
+  pagedGrid(
+    box,
+    cards,
+    (c) => searchRowHtml(c, null, { showCommanderBtn: commanders }),
+    (chunk, shown) => {
+      wireResultButtons(
+        shown,
+        null,
+        () => renderBrowseResults(key, true),
+        commanders ? { onCardTap: (c) => openCommanderReco(c) } : {},
+      );
       loadTilePrices(chunk);
     },
-  });
-  // reading order: Commanders first (the foot), then Staples, then Mana Staples
-  const secs = [
-    {
-      id: 'cmd',
-      title: trS('Top') + ' Commanders',
-      items: cmd.items,
-      html: (part) => part.map((it, i) => cmd.tile(it, i)).join(''),
-      after: (chunk) => cmd.after(chunk),
-    },
-  ]
-    .concat(
-      st && st.staples && st.staples.length ? [cardSec('st', trS('Staples'), st.staples)] : [],
-    )
-    .concat(st && st.mana && st.mana.length ? [cardSec('mana', trS('Mana Staples'), st.mana)] : []);
-  const nOf = (sx) => Math.min(sx.items.length, Math.max(CAP, shown[sx.id] || 0));
-  const moreBtn = (sx) =>
-    `<button class="ghost-btn edh-more" data-csk="${sx.id}" style="width:100%;margin:0 0 6px;">${trS('More')}</button>`;
-  // keep the commanders where the reader has them when sections arrive above
-  const anc = keepScroll ? box.querySelector('.edh-sec[data-csk="cmd"]') : null;
-  const y0 = anc ? anc.getBoundingClientRect().bottom : null;
-  box.innerHTML =
-    `<div class="edh-jump-row insp-jump"><button class="icon-btn edh-jump" id="colJump" title="${trS('Jump to section')}">☰</button></div>` +
-    secs
-      .map(
-        (sx) =>
-          `<div class="edh-sec" data-csk="${sx.id}"><div class="section-label" style="margin-top:14px;">${escapeHtml(sx.title)}</div>${sx.items.length > nOf(sx) ? moreBtn(sx) : ''}<div class="sr-grid">${sx.html(sx.items.slice(0, nOf(sx)))}</div></div>`,
-      )
-      .join('');
-  secs.forEach((sx) => {
-    const n = nOf(sx);
-    sx.after(sx.items.slice(0, n), sx.items.slice(0, n));
-  });
-  if (y0 !== null) {
-    const now = box.querySelector('.edh-sec[data-csk="cmd"]');
-    if (now) {
-      const dy = now.getBoundingClientRect().bottom - y0;
-      if (dy) {
-        const se = pageScroller();
-        se.scrollTop += dy;
-      }
-    }
-  }
-  // More: the next ten, ABOVE the ones already there; the reader's cards stay put
-  box.querySelectorAll('.edh-more[data-csk]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      const sx = secs.find((x) => x.id === btn.dataset.csk);
-      const wrap = btn.closest('.edh-sec');
-      if (!sx || !wrap) return;
-      const already = nOf(sx);
-      const next = Math.min(sx.items.length, already + 10);
-      shown[sx.id] = next;
-      const g = wrap.querySelector('.sr-grid');
-      const a0 = g && g.firstElementChild ? g.firstElementChild.getBoundingClientRect().top : null;
-      if (g) g.innerHTML = sx.html(sx.items.slice(0, next));
-      if (a0 !== null && g && g.firstElementChild) {
-        const dy = g.firstElementChild.getBoundingClientRect().top - a0;
-        if (dy) {
-          const se = pageScroller();
-          se.scrollTop += dy;
-        }
-      }
-      if (next >= sx.items.length) btn.remove();
-      sx.after(sx.items.slice(already, next), sx.items.slice(0, next));
-    }),
+    { initial },
   );
-  const jb = box.querySelector('#colJump');
-  if (jb) {
-    if (secs.length < 2) jb.closest('.edh-jump-row').style.display = 'none';
-    jb.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openTileMenu(
-        jb,
-        secs.map((sx) => ({
-          label: sx.title,
-          fn: () => {
-            const el = box.querySelector(`.edh-sec[data-csk="${sx.id}"]`);
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          },
-        })),
-      );
-    });
-    bindInspJump();
-  }
-  if (!keepScroll) {
-    // 1.2: straight to the foot in this very frame -- waiting for the next
-    // frames flashed the top of the list first
-    try {
-      const se = pageScroller();
-      se.scrollTop = 0;
-    } catch (e) {}
-    scrollToPageFoot();
-  }
 }
 
-/* ---- Two-commander pairings for a chosen color combination ---- */
 function pairsCacheKey(key) {
   return key + '::pairs';
 }
@@ -344,14 +193,7 @@ async function loadLeaderPairs(key, combo, theme) {
   try {
     const themeClause = theme ? themeQueryClause(theme, true) : '';
     const r = await searchAndVerifyLegal(
-      [
-        't:legendary',
-        colClause,
-        ANY_PAIR_CLAUSE,
-        themeClause,
-      ]
-        .filter(Boolean)
-        .join(' '),
+      ['t:legendary', colClause, ANY_PAIR_CLAUSE, themeClause].filter(Boolean).join(' '),
       'edhrec',
       350,
       { format: 'commander' },
@@ -490,7 +332,7 @@ async function openPairPopup(card) {
   }
   document.body.appendChild(el);
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(card.name)}
+    ${overlayCapHtml(card.name, cardSizeSliderHtml())}
     <main>
       <div class="reco-admiral">
         <img

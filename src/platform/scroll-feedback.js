@@ -3,7 +3,7 @@ function installScrollBoundaryFeedback() {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const editing = 'textarea, select, input[type="range"], [contenteditable="true"]';
   const edgeItem =
-    'button, a, h1, h2, h3, h4, h5, h6, .cat-group, .cat-head, .vg-card, .sr-tile, .sc-tile';
+    'button, a, h1, h2, h3, h4, h5, h6, .cat-group, .cat-head, .vg-card, .sr-tile, .sc-tile, .library-tile';
   let touch;
   let stretch;
   let pending;

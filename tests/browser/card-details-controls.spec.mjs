@@ -1,3 +1,5 @@
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -376,7 +378,7 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   await expect(popup.locator('.tag-chips')).toContainText('Deck tag');
   await page.goBack();
   await expect(popup).toHaveCount(0);
-  await expect(sheet.locator('#csTags')).toHaveText('Deck tag');
+  await expect(sheet.locator('#csTags')).toHaveText('1');
   expect(errors).toEqual([]);
 });
 
@@ -761,4 +763,79 @@ test('desktop card carousel previews neighbors and supports mouse, trackpad and 
   await sheet.getByRole('button', { name: 'Back to page', exact: true }).click();
   await expect(sheet).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('official tags stay locked across decks while custom tags can be reused', async ({page},info) => {
+  await page.evaluate(() => {
+    const card = controlCards[0];
+    card.oracle_id = 'fixture-id';
+    _bulkIdx.tagByOid.set(card.oracle_id, ['card-draw','ramp','land-ramp','mana-fixing']);
+    state.globalTags = { 'Beta Mage':['Tested', 'Keep', 'Trade'] };
+    const deck = {id:'custom', name:'Testing', format:'modern', cards:[card],
+      tagHide:{[card.name]:['Ramp']}, scryTags:false, maybeboard:[], sideboard:[]};
+    state.decksIndex = [deck];
+    openCardActionSheet(deck, card, 'main', 0);
+  });
+  await expect(page.locator('#csTags')).toHaveText('4');
+  const bounds = await page.locator('#csTags').evaluate(button => {
+    const parent = button.closest('#cardSheetOverlay').getBoundingClientRect();
+    return button.getBoundingClientRect().right <= parent.right + 1;
+  });
+  expect(bounds).toBe(true);
+  await page.locator('#csTags').click();
+  const popup = page.locator('#cardTagsDialog');
+  await expect(popup.locator('.oracle-chips')).toContainText('ramp');
+  await expect(popup.locator('.oracle-chips button')).toHaveCount(0);
+  await popup.locator('#tagInput').fill('Ramp');
+  await popup.locator('#tagInput').press('Enter');
+  await expect(popup.locator('.tag-feedback')).toContainText('already');
+  await popup.locator('#tagInput').fill('tes');
+  await popup.locator('[data-picktag="Tested"]').click();
+  await expect(popup.locator('.tag-chips')).toContainText('Tested');
+  await page.screenshot({path:'var/previews/tags-new-'+info.project.name+'.png'});
+  await popup.locator('[data-rmtag="Tested"]').click();
+  await expect(popup.locator('.oracle-chips')).toContainText('ramp');
+  await expect(popup.locator('.tag-chips')).not.toContainText('Tested');
+  await popup.locator('.tag-manage summary').click();
+  const remove = popup.locator('[data-deletetag="Tested"]');
+  await remove.click();
+  await page.locator('#iacCancel').click();
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await page.locator('#iacOk').click();
+  await expect(remove).toHaveCount(0);
+  expect(await page.evaluate(() => loadGlobalTags()['Beta Mage'])).toEqual(['Keep','Trade']);
+  await expect(popup.locator('.oracle-chips')).toContainText('ramp');
+  await popup.locator('#cardTagsDone').click();
+  await expect(page.locator('#csTags')).toHaveText('4');
+});
+
+test('synced Oracle tags update the open editor and survive offline index reload', async ({page}) => {
+  const oid = '6ad8011d-3471-4369-9d68-b264cc027487';
+  const data = process.env.TEST_ORACLE_TAGS
+    ? await readFile(process.env.TEST_ORACLE_TAGS)
+    : gzipSync(JSON.stringify({o:oid, g:['ramp','mana-rock']})+'\n');
+  const count = gunzipSync(data).toString().trim().split('\n').length;
+  await page.route('**/bulk-meta.json', route => route.fulfill({ json:{
+    built:'fixture', tags:{built:'new', cards:count},
+  }}));
+  await page.route('**/tags-slim.jsonl.gz*',route => route.fulfill({body:data,contentType:'application/gzip'}));
+  await page.evaluate(async oid => {
+    await bulkKvSet('meta', {built:'fixture',cardChunks:1,rulChunks:1,parts:{oracle:'fixture',rulings:'fixture'}});
+    await bulkKvSet('cards:0',[{n:'Sol Ring',o:oid}]);
+    _bulkIdx = null;
+    _bulkLoadP = null;
+    openCardInfo({...controlCards[0],name:'Sol Ring',oracle_id:oid});
+  },oid);
+  await page.locator('#ciTags').click();
+  await page.locator('#tagInput').fill('Still typing');
+  await page.evaluate(async () => {await bulkSyncCheck(true); await bulkIndexReady();});
+  await expect(page.locator('.oracle-chips')).toContainText('mana-rock');
+  await expect(page.locator('#tagInput')).toHaveValue('Still typing');
+  expect(await page.evaluate(async () => {
+    _bulkIdx = null;
+    _bulkLoadP = null;
+    const ix = await bulkIndexReady();
+    return [ix.tagByOid.size, getCardTags(null, 'Sol Ring').includes('ramp')];
+  })).toEqual([count, true]);
 });

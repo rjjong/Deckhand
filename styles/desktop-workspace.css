@@ -20,7 +20,11 @@ html .app .desktop-only {
     grid-template-columns: var(--rail) minmax(0, 1fr) auto;
     gap: 0;
     padding: 0 var(--page-gutter) 0 0 !important;
-    border-color: var(--hairline) !important;
+    /* Keep the blur flush with the panels, including the divider pixel. */
+    border-bottom: 0 !important;
+  }
+  html.desk .app > .app-header.page-cap::before {
+    box-shadow: inset 0 -1px var(--hairline);
   }
   html.desk .app-header #homeBtn {
     width: 100%;
@@ -169,22 +173,14 @@ html .app .desktop-only {
     padding-top: 12px;
   }
 
-  /* Docking a tool changes the available width without covering page content. */
+  /* Panels overlay the workspace. Only floating actions move out of their way. */
   html.desk #root .app > main:is(.page-frame, .search-page) {
     left: var(--rail);
     width: auto;
     margin-inline: auto;
     max-width: var(--dw);
   }
-  html.desk #root .app > main.card-panel-source:is(.page-frame, .search-page) {
-    width: auto;
-    left: var(--rail);
-    margin-inline: auto;
-  }
-  html.desk #root .app > main.card-panel-source[data-card-panel-side='left'] {
-    left: calc(var(--rail) + var(--card-panel-width));
-  }
-  html.desk #root .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab) {
+  html.desk #root .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab, #spPickFab) {
     right: max(
       var(--page-gutter),
       calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
@@ -195,8 +191,11 @@ html .app .desktop-only {
     #root
     .app
     > main.card-panel-source[data-card-panel-side='right']
-    :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab) {
-    right: calc(var(--card-panel-width) + var(--page-gutter)) !important;
+    :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab, #spPickFab) {
+    right: max(
+      calc(var(--card-panel-width) + var(--page-gutter)),
+      calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
+    ) !important;
   }
   html.desk #root .app > main.hub-page {
     max-width: 840px;
@@ -330,14 +329,14 @@ html .app .desktop-only {
     container-type: inline-size;
   }
   @container (min-width:760px) {
-    /* Leave partners together across the full width. A single leader fits beside the categories. */
+    /* Reserve room for the scaled leader art and the category padding. */
     html.desk
       .app
-      #builderBody:has(> #deckCommandZone:not([hidden]) .leader-wrap:only-child):has(
+      #builderBody:has(> #deckCommandZone:not([hidden]) .leader-wrap):has(
         > #decklistBox .cat-group
       ) {
       display: grid;
-      grid-template-columns: 230px minmax(0, 1fr);
+      grid-template-columns: calc(200px * var(--card-scale) + 30px) minmax(0, 1fr);
       column-gap: 16px;
       align-items: start;
     }
@@ -621,9 +620,6 @@ dialog.desktop-jump {
   html.desk #sharedDeck .deck-controls {
     display: none;
   }
-  html.desk body:has(#life-panel):has(#lifeSetupScreen) #lifeOverlay {
-    visibility: hidden;
-  }
   html.desk body:has(#life-panel) #lifeSetupScreen {
     inset: var(--app-header-h) auto 0 var(--rail);
     width: var(--card-panel-width);
@@ -728,24 +724,29 @@ dialog.desktop-jump {
   html.desk .app-titlebar :is(.deck-view-segments button, .deck-order, #menuBtn):hover {
     background: color-mix(in srgb, var(--main-text) 15%, transparent);
   }
+  html.desk .app-header .inspiration-tabs {
+    display: flex;
+    gap: 6px;
+    margin: 0 6px;
+    border: 0;
+  }
+  html.desk .app-header .inspiration-tabs .b-tab {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--main-text) 8%, transparent);
+    color: var(--main-text);
+    font: 600 13px system-ui, sans-serif;
+    white-space: nowrap;
+  }
+  html.desk .app-header .inspiration-tabs .b-tab.active {
+    border-color: var(--scheme-accent);
+    background: var(--scheme-glow);
+  }
   html.desk .app-header #menuBtn {
     width: 40px;
     position: relative !important;
-  }
-  html.desk .app-header #menuBtn #deckActionsDots {
-    display: inline-flex;
-    transform: rotate(90deg);
-  }
-  html.desk .app-header #menuBtn #deckActionsWarning:not([hidden]) {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    background: var(--ink);
-    border-radius: 50%;
-  }
-  html.desk .app-header #menuBtn #deckActionsWarning svg {
-    width: 15px;
-    height: 15px;
   }
   #desktopDeckStats {
     grid-column: 1 / -1;
@@ -783,5 +784,87 @@ dialog.desktop-jump {
     html.desk .app-header .cap-tools > #deckMeterRow:not([hidden]) {
       gap: 6px;
     }
+  }
+}
+
+.card-size-slider {
+  display: none;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk .app-titlebar .card-size-slider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 24px;
+    background: var(--desk-hover);
+    color: var(--main-text);
+  }
+  .card-size-slider::before, .card-size-slider::after {
+    content: '';
+    width: 7px;
+    aspect-ratio: 63 / 88;
+    border: 1.5px solid currentColor;
+    border-radius: 2px;
+    opacity: .8;
+  }
+  .card-size-slider::after {
+    width: 11px;
+  }
+  html.desk .app-titlebar .card-size-slider input {
+    width: clamp(72px, 6vw, 122px);
+    height: 32px;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--scheme-accent);
+  }
+  html.desk #root .app :is(.sr-grid, .col-grid) {
+    --tile-width: calc(166px * var(--card-scale));
+  }
+  html.desk #root .app .deck-grid:not(.as-list) {
+    --tile-width: calc(228px * var(--card-scale));
+  }
+  html.desk .overlay:has(.card-size-slider) .sr-grid > *,
+  html.desk :is(.app, #sharedDeck, #metaDeckOverlay) :is(.visual-grid:not(.vg-stack, .vg-text), .sc-grid) > * {
+    flex-basis: calc(200px * var(--card-scale));
+    max-width: calc(200px * var(--card-scale));
+  }
+  html.desk :is(#decklistBox, #sharedDeckGroups) {
+    --deck-stack-max-card: calc(240px * var(--card-scale));
+  }
+  html.desk :is(#decklistBox, #sharedDeckGroups):has(.vg-stack) > .cat-group {
+    flex-basis: calc(220px * var(--card-scale));
+    width: calc(220px * var(--card-scale));
+  }
+  @media (max-width: 1300px) {
+    html.desk .app-titlebar:has(.card-size-slider) .deck-order span {
+      display: none;
+    }
+    html.desk .app-titlebar:has(.card-size-slider) .deck-order > svg:first-child {
+      display: block;
+    }
+  }
+}
+
+html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) {
+  grid-template-columns: repeat(var(--deck-category-columns), minmax(0, 1fr));
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk :is(.app, #sharedDeck) .deck-command-zone .leader-row.visual-grid {
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    gap: 12px;
+  }
+  html.desk :is(.app, #sharedDeck) .deck-command-zone .leader-row.visual-grid > .leader-wrap {
+    flex: none;
+    width: min(100%, calc(200px * var(--card-scale)));
+    max-width: 100%;
+  }
+  html.desk .deck-command-zone .leader-wrap .vg-card {
+    box-sizing: border-box;
+    max-width: 100%;
   }
 }

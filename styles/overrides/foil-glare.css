@@ -5,8 +5,8 @@
   isolation: isolate;
 }
 .foil-glare {
-  --light-x: 32%;
-  --light-y: 28%;
+  --light-x: var(--tilt-x, 32%);
+  --light-y: var(--tilt-y, 28%);
   position: absolute;
   top: 0;
   left: 0;
@@ -19,7 +19,7 @@
   background:
     radial-gradient(ellipse at var(--light-x) var(--light-y), #fff9, #fff2 14%, transparent 42%),
     repeating-linear-gradient(
-      118deg,
+      var(--foil-angle),
       #ff637ba8,
       #ffda5199 6%,
       #53ffbb88 12%,
@@ -28,17 +28,24 @@
       #ff65be88 30%,
       #ff637ba8 36%
     ),
-    repeating-linear-gradient(116deg, #fff2 0 1px, transparent 1px 4px);
+    /* A faint crossing reflection travels against the primary rainbow. */
+    linear-gradient(calc(var(--foil-angle) - 74deg), transparent 35%, #f9fcff42 50%, transparent 65%),
+    repeating-linear-gradient(calc(var(--foil-angle) - 2deg), #fff2 0 1px, transparent 1px 4px);
   background-size:
     100% 100%,
-    220% 190%,
+    var(--foil-width) 190%,
+    175% 160%,
     100% 100%;
   background-position:
     center,
-    var(--light-x) var(--light-y),
+    calc(var(--light-x) + var(--foil-phase)) var(--light-y),
+    calc(100% - var(--light-x)) calc(100% - var(--light-y)),
     center;
   mask-image: linear-gradient(130deg, #0009, #000 32%, #0006 54%, #000d 80%, #0008);
   transition: opacity 180ms ease;
+}
+.foil-glare[data-tilted] {
+  opacity: 0.72;
 }
 .foil-glare[data-lit] {
   opacity: 0.83;

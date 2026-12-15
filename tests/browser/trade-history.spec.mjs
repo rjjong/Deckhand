@@ -220,7 +220,7 @@ test('the trader pencil renames directly and holding a trade selects it for remo
   await expect(page.locator('#tileMenuPop')).toHaveCount(0);
   await expect(remove).toHaveAccessibleName('Remove 1 selected trade');
   const removeBounds = await remove.boundingBox();
-  const navBounds = await overlay.locator('.app-navigation').boundingBox();
+  const navBounds = info.project.name === 'desktop' ? {y:await overlay.locator('.overlay-inner').evaluate(el=>el.getBoundingClientRect().bottom)} : await overlay.locator('.app-navigation').boundingBox();
   expect(removeBounds.y + removeBounds.height).toBeLessThan(navBounds.y);
   await overlay.locator('[data-trade-id="third"] summary').click();
   await expect(remove).toHaveAccessibleName('Remove 2 selected trades');

@@ -194,17 +194,142 @@ function lifeRolesHtml(p) {
 
 function lifePlayerNameHtml(p, idx, editable = true) {
   return `<div class="life-player-name">
-    ${editable ? `<input class="pname-input" data-idx="${idx}" aria-label="Player ${idx + 1} name" value="${escapeHtml(p.name).replace(/"/g, '&quot;')}" size="${Math.max(4, Math.min(14, p.name.length || 8))}">` : `<span class="life-name-text">${escapeHtml(p.name)}</span>`}
+    ${editable ? `<button type="button" class="pname-input" data-idx="${idx}" title="Hold to change name" aria-haspopup="dialog">${escapeHtml(p.name)}</button>` : `<span class="life-name-text">${escapeHtml(p.name)}</span>`}
   </div>`;
+}
+
+function lifeNameHistory() {
+  const key = LS_PREFIX + 'lifePlayerNames';
+  let entries = [];
+  const save = () => {
+    try {
+      localStorage.setItem(key, JSON.stringify(entries));
+    } catch {
+      warnStorageOnce();
+    }
+  };
+  const record = (name, time) => {
+    name = name?.trim();
+    if (!name || /^Player \d+$/i.test(name)) return;
+    const existing = entries.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      existing.count++;
+      existing.time = time;
+      existing.name = name;
+    } else entries.push({ name, count: 1, time });
+  };
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(key));
+  } catch {}
+  if (Array.isArray(stored)) entries = stored;
+  else {
+    // Import saved tables once so removing a suggestion stays permanent.
+    for (const game of lifeSavesAll().reverse())
+      for (const player of game.d?.players || []) record(player.name, game.t || 0);
+    save();
+  }
+  return {
+    entries: entries.sort((a, b) => b.count - a.count || b.time - a.time),
+    use(name) {
+      const latest = entries.reduce((time, entry) => Math.max(time, entry.time), 0);
+      record(name, Math.max(Date.now(), latest + 1));
+      save();
+    },
+    forget(entry) {
+      entries.splice(entries.indexOf(entry), 1);
+      save();
+    },
+  };
+}
+
+function editLifeName(idx) {
+  const player = ensureLifePlayers()[idx];
+  const fallback = 'Player ' + (idx + 1);
+  const history = lifeNameHistory();
+  openInAppPrompt(
+    'Player name',
+    fallback,
+    player.name === fallback ? '' : player.name,
+    (value) => {
+      if (value === null) return;
+      player.name = value.trim() || fallback;
+      history.use(player.name);
+      lifeAutosave({ immediate: true });
+      renderLifeGrid();
+    },
+    {
+      setup(input, finish) {
+        input.autocomplete = 'off';
+        const list = document.createElement('div');
+        list.className = 'life-name-history';
+        input.after(list);
+        let query = '';
+        const draw = () => {
+          list.replaceChildren();
+          for (const entry of history.entries) {
+            if (!entry.name.toLowerCase().includes(query)) continue;
+            const choose = document.createElement('button');
+            choose.type = 'button';
+            choose.textContent = entry.name;
+            choose.onclick = () => finish(entry.name);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.setAttribute('aria-label', 'Forget ' + entry.name);
+            remove.innerHTML = ICONS.close;
+            remove.onclick = () => {
+              history.forget(entry);
+              draw();
+            };
+            list.append(choose, remove);
+          }
+        };
+        input.addEventListener('input', () => {
+          query = input.value.trim().toLowerCase();
+          draw();
+        });
+        draw();
+      },
+    },
+  );
+}
+
+function wireLifeName(button) {
+  let timer;
+  const cancel = () => clearTimeout(timer);
+  button.oncontextmenu = (event) => event.preventDefault();
+  // A synthetic click on release would dismiss the newly opened prompt.
+  button.addEventListener(
+    'touchend',
+    (event) => {
+      if (event.cancelable) event.preventDefault();
+    },
+    { passive: false },
+  );
+  button.onpointerdown = (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.stopPropagation();
+    button.setPointerCapture(event.pointerId);
+    const { clientX, clientY } = event;
+    button.onpointermove = (move) => {
+      if (Math.hypot(move.clientX - clientX, move.clientY - clientY) > 10) cancel();
+    };
+    timer = setTimeout(() => {
+      if (button.isConnected) editLifeName(+button.dataset.idx);
+    }, 550);
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = cancel;
+  button.onclick = (event) => {
+    event.stopPropagation();
+    if (event.detail === 0) editLifeName(+button.dataset.idx);
+  };
 }
 
 function lifePlayerFooterHtml(p, idx) {
   return `<div class="life-player-footer">
     <div class="life-role-corner">${lifeRolesHtml(p)}</div>
     <div class="life-leading-counters">${lifeCounterChipHtml(p, idx, 'commander')}</div>
-    <div class="life-player-name">
-      <input class="pname-input" data-idx="${idx}" aria-label="Player ${idx + 1} name" value="${escapeHtml(p.name).replace(/"/g, '&quot;')}" size="${Math.max(4, Math.min(14, p.name.length || 8))}">
-    </div>
+    ${lifePlayerNameHtml(p, idx)}
     <div class="life-extra-counters" role="group" aria-label="${escapeHtml(p.name).replace(/"/g, '&quot;')} counters">${LIFE_VISIBLE_COUNTERS.filter(
       ({ id }) => id !== 'commander',
     )
@@ -214,7 +339,7 @@ function lifePlayerFooterHtml(p, idx) {
 }
 
 function lifeTapZoneHtml(side, attributes, label) {
-  return `<button type="button" class="tap-zone ${side === 'minus' ? 'left' : 'right'}" ${attributes} aria-label="${escapeHtml(label)}"><span class="tap-glyph" aria-hidden="true">${side === 'minus' ? '−' : '+'}</span></button>`;
+  return `<button type="button" class="tap-zone ${side === 'minus' ? 'left' : 'right'}" ${attributes} aria-label="${escapeHtml(label).replaceAll('"', '&quot;')}"><span class="tap-glyph" aria-hidden="true">${side === 'minus' ? '−' : '+'}</span></button>`;
 }
 
 function lifeCardHtml(p, idx, count) {
@@ -349,7 +474,7 @@ function lifeCardHtml(p, idx, count) {
           class="submenu-toggle lbadge"
           data-idx="${idx}"
           title="More player options"
-          aria-label="More options for ${escapeHtml(p.name)}"
+          aria-label="More options for ${escapeHtml(p.name).replaceAll('"', '&quot;')}"
         >
           ${lifeBadgeHtml(p, idx)}
         </button>
@@ -646,13 +771,7 @@ function wireLifeGrid() {
       ),
     );
   });
-  document.querySelectorAll('.pname-input').forEach((inp) => {
-    inp.addEventListener('input', () => {
-      ensureLifePlayers()[+inp.dataset.idx].name = inp.value || 'Player ' + (+inp.dataset.idx + 1);
-    });
-    inp.addEventListener('blur', lifeAutosave);
-    inp.addEventListener('click', (e) => e.stopPropagation());
-  });
+  document.querySelectorAll('.pname-input').forEach(wireLifeName);
   document.querySelectorAll('.lval2[data-setlife]').forEach((v) => {
     v.addEventListener('click', (e) => {
       e.stopPropagation();

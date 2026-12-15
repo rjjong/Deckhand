@@ -5,6 +5,7 @@ function desktopDestinations() {
     ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
     { k: 'spoilers', l: 'Spoilers', i: ICONS.spark, group: 'library' },
     { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
+    { k: 'lands', l: 'Land Calculator', i: LAND_ICON, group: 'tools' },
     { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },
     { k: 'judge', l: 'Ask AI Judge', i: ICONS.gavel, group: 'tools' },
     { k: 'formatrules', l: 'Format rules', i: ICONS.library, group: 'tools' },
@@ -22,14 +23,15 @@ function desktopNavGroup(group) {
 }
 
 function goDesktopDestination(key) {
-  // A sidebar destination replaces the previous tool, including a nested detail view.
+  // Rail tools share the left edge and leave the right panel in place.
   if (key === 'judge' || key === 'trade' || Object.hasOwn(workspacePanelPages, key)) {
+    activatePanelSide('left');
     const current = document.querySelector('[data-rail-page][aria-expanded="true"]');
     if (current?.dataset.railPage === key) {
       closeTopOverlay();
       return;
     }
-    dismissAllOverlays();
+    dismissLeftPanels();
   }
   if (key === 'judge') openCROverlay();
   else switchPage(key, true);
@@ -155,7 +157,7 @@ window.addEventListener(
       ].at(-1);
       const field = overlay
         ? overlay.querySelector('.app-titlebar .app-search-field input')
-        : document.querySelector('.app-header :is(.page-searchbar, #deckMeterRow) input');
+        : document.querySelector('.app-header :is(.page-searchbar, #deckMeterRow) input:not([type="range"])');
       if (
         field?.getClientRects().length &&
         !field.closest('[inert]') &&
@@ -274,3 +276,37 @@ function dockPageOrder(field) {
       },
     );
 }
+
+// Keep desktop density local so a wide monitor doesn't change the phone layout.
+const desktopCardSizeKey = 'deckhand:desktopCardSize';
+let desktopCardSize = 100;
+try {
+  const saved = Number(localStorage.getItem(desktopCardSizeKey));
+  if (saved >= 70 && saved <= 160 && saved % 5 === 0) desktopCardSize = saved;
+} catch {}
+document.documentElement.style.setProperty('--card-scale', desktopCardSize / 100);
+
+function cardSizeSliderHtml() {
+  return `<label class="card-size-slider" title="Card size">
+    <input type="range" min="70" max="160" step="5" value="${desktopCardSize}"
+      aria-label="Card size" aria-valuetext="${desktopCardSize}%">
+  </label>`;
+}
+
+document.addEventListener('input', (event) => {
+  const field = event.target;
+  if (!field.matches('.card-size-slider input')) return;
+  desktopCardSize = field.valueAsNumber;
+  document.documentElement.style.setProperty('--card-scale', desktopCardSize / 100);
+  for (const slider of document.querySelectorAll('.card-size-slider input')) {
+    slider.value = field.value;
+    slider.setAttribute('aria-valuetext', desktopCardSize + '%');
+  }
+  window.dispatchEvent(new Event('deckhandcardsize'));
+});
+document.addEventListener('change', (event) => {
+  if (!event.target.matches('.card-size-slider input')) return;
+  try {
+    localStorage.setItem(desktopCardSizeKey, String(desktopCardSize));
+  } catch {}
+});

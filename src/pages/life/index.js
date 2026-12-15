@@ -28,9 +28,8 @@ function lifePageHtml() {
 function wireLifePage() {
   document.getElementById('lifeResume')?.addEventListener('click', openLifeOverlay);
   document.getElementById('lifeNewGame')?.addEventListener('click', () => {
-    const playing = state.life.setupDone;
-    openLifeOverlay();
-    if (playing) restartLife();
+    if (state.life.setupDone) restartLife();
+    else openLifeOverlay();
   });
   document.getElementById('lifeSavedGames')?.addEventListener('click', openLifeRestore);
   const settings = document.getElementById('lifeTrackerSettings');
