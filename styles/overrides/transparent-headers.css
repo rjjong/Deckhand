@@ -309,7 +309,7 @@ html.desk.dual-panels {
       .deck-settings-group,
       .scanner-setting-toggle,
       .settings-row,
-      .settings-section,
+      .settings-section:not(:where(.settings-page .menu-tools > .settings-section)),
       .settings-category-group,
       .reference-list details,
       .deck-card-rules
@@ -433,7 +433,7 @@ html #advancedSearchBody .inspiration-filter-list .cselect > .cselect-panel.open
   font: 500 14px/1.35 Inter, system-ui, sans-serif;
   border-bottom: 1px solid color-mix(in srgb, var(--main-text) 14%, var(--ink));
 }
-html #advancedSearchBody .inspiration-filter-list .cs-car {
+html :is(#advancedSearchBody, .detail-fields) .inspiration-filter-list .cs-car {
   inset: 50% 12px auto auto;
   transform: translateY(-50%);
   font-size: 0;

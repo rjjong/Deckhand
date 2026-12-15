@@ -724,13 +724,13 @@ dialog.desktop-jump {
   html.desk .app-titlebar :is(.deck-view-segments button, .deck-order, #menuBtn):hover {
     background: color-mix(in srgb, var(--main-text) 15%, transparent);
   }
-  html.desk .app-header .inspiration-tabs {
+  html.desk :is(.app-header, .inspiration-detail) .inspiration-tabs {
     display: flex;
     gap: 6px;
     margin: 0 6px;
     border: 0;
   }
-  html.desk .app-header .inspiration-tabs .b-tab {
+  html.desk :is(.app-header, .inspiration-detail) .inspiration-tabs .b-tab {
     min-height: 40px;
     padding: 0 14px;
     border: 1px solid transparent;
@@ -740,7 +740,7 @@ dialog.desktop-jump {
     font: 600 13px system-ui, sans-serif;
     white-space: nowrap;
   }
-  html.desk .app-header .inspiration-tabs .b-tab.active {
+  html.desk :is(.app-header, .inspiration-detail) .inspiration-tabs .b-tab.active {
     border-color: var(--scheme-accent);
     background: var(--scheme-glow);
   }
@@ -870,32 +870,31 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
 }
 
 /* Commander recommendations share the workspace rail on desktop. */
-#recoOverlay :is(.reco-back, .reco-heading, .reco-select span) {
+:is(#recoOverlay, #cardRecoOverlay) :is(.reco-back, .reco-heading, .reco-select span) {
   display: none;
 }
-#recoOverlay .reco-select,
-#recoOverlay .reco-intro {
+:is(#recoOverlay, #cardRecoOverlay) .reco-select {
   margin: 8px 0;
   text-align: center;
 }
-#recoOverlay .reco-admiral > img {
+:is(#recoOverlay, #cardRecoOverlay) .reco-admiral > img {
   width: min(45%, 190px);
 }
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
-  html.desk #recoOverlay {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) {
     --nav-h: 0px;
     --page-gutter: clamp(16px, 1.65vw, 32px);
     left: var(--rail);
     width: auto;
   }
-  html.desk #recoOverlay :is(.ov-nav, .header-menu) {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) :is(.ov-nav, .header-menu) {
     display: none !important;
   }
-  html.desk #recoOverlay .reco-back {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-back {
     display: inline-flex;
     grid-area: 1 / 1;
   }
-  html.desk #recoOverlay main {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) main {
     display: grid !important;
     grid-template-columns: clamp(190px, 20vw, 270px) minmax(0, 1fr);
     gap: var(--page-gutter);
@@ -904,24 +903,24 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
     padding-inline: var(--page-gutter);
     padding-bottom: 90px;
   }
-  html.desk #recoOverlay .reco-admiral {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-admiral {
     position: sticky;
     top: 8px;
     margin: 0;
     z-index: 8;
   }
   @media (max-height: 580px) {
-    html.desk #recoOverlay .reco-admiral {
+    html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-admiral {
       position: relative;
       top: auto;
     }
   }
-  html.desk #recoOverlay .reco-admiral > img {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-admiral > img {
     width: min(100%, 41vh);
     aspect-ratio: 63 / 88;
     object-fit: contain;
   }
-  html.desk #recoOverlay .reco-heading {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -929,35 +928,238 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
     color: var(--main-text);
     margin: 8px 0 14px;
   }
-  html.desk #recoOverlay .reco-select span {
+  html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-select span {
     display: inline;
   }
-  html.desk #recoOverlay .reco-intro {
-    text-align: left;
-  }
-  html.desk body:has(> .card-details-panel, > .card-printing-panel) #recoOverlay {
-    right: var(--card-panel-width);
+  html.desk body:has(> .card-details-panel, > .card-printing-panel) :is(#recoOverlay, #cardRecoOverlay) {
+    padding-right: var(--card-panel-width);
+    box-sizing: border-box;
   }
   /* Keep the same column count as the 14px grid at each slider setting. */
   html.desk #root .app :is(.search-page, .inspiration-page, .deck-inspiration) .sr-grid,
-  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid {
+  html.desk :is(#metaDeckOverlay, .inspiration-detail) .sr-grid {
     --tile-width: calc(166px * var(--card-scale) + 8px);
     gap: 6px;
   }
-  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid {
+  html.desk :is(#metaDeckOverlay, .inspiration-detail) .sr-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
   }
-  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid > * {
+  html.desk :is(#metaDeckOverlay, .inspiration-detail) .sr-grid > * {
     width: 100%;
     max-width: none;
     min-width: 0;
     margin: 0;
   }
-  html.desk #recoOverlay .edh-jump-row {
-    bottom: 20px !important;
+}
+
+html .inspiration-detail .detail-tabs {
+  flex: none;
+  order: -1;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1.25fr 0.7fr 1.2fr;
+  padding: 0;
+  gap: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+html .inspiration-detail .ov-cap {
+  order: -2;
+}
+html .inspiration-detail .detail-tabs .b-tab {
+  white-space: normal;
+  min-height: 46px;
+  padding: 6px 3px;
+  font:
+    600 clamp(11px, 3vw, 13px)/1.25 Inter,
+    system-ui,
+    sans-serif;
+  color: var(--main-text);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  box-shadow: none;
+}
+html .inspiration-detail .detail-tabs .b-tab.active {
+  border-color: var(--scheme-accent);
+}
+html .inspiration-detail .detail-body {
+  min-width: 0;
+}
+html .inspiration-detail :is([role='tabpanel'], .edh-sec > div, .edh-more)[hidden],
+html .inspiration-detail.detail-secondary :is(.reco-fab, .reco-select) {
+  display: none !important;
+}
+html :is(#recoOverlay, #cardRecoOverlay) .deck-format-group > .section-label {
+  display: block;
+  padding: 0;
+  border: 0;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+html .inspiration-detail .deck-format-group:first-child {
+  margin-top: 0;
+}
+html .inspiration-detail .edh-sec .sr-grid {
+  margin-top: 0;
+}
+html .inspiration-detail .edh-more {
+  width: 100%;
+  margin-top: 10px;
+}
+.detail-decks {
+  display: grid;
+  gap: 8px;
+}
+.detail-decks a {
+  text-decoration: none;
+}
+.detail-filter-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 340;
+  display: flex;
+  background: #0005;
+}
+.detail-filter-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--page-backdrop);
+  color: var(--main-text);
+  width: 100%;
+  min-height: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+.detail-filter-panel :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 12px;
+}
+.detail-filter-panel header h2 {
+  margin: 0;
+  font:
+    700 18px Cinzel,
+    serif;
+}
+.detail-filter-panel header button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.detail-filter-panel header svg {
+  width: 24px;
+  height: 24px;
+}
+.detail-filter-panel footer button {
+  flex: 1;
+  min-height: 44px;
+}
+.detail-fields {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 18px;
+}
+html .detail-fields .detail-contents {
+  display: block !important;
+}
+.detail-fields .if-winrow {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.detail-fields .if-win {
+  flex: 1;
+}
+html .detail-fields .inspiration-filter-list .detail-contents .if-win[aria-pressed='true'] {
+  border-color: var(--scheme-accent);
+  background: var(--scheme-glow);
+}
+.detail-fields .searchbar {
+  margin: 0;
+}
+html .detail-fields .cselect > .cselect-panel.inline {
+  position: static;
+  max-height: 240px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column !important;
+}
+html .detail-fields .cselect-opt {
+  flex: none;
+}
+html .detail-fields .cselect-btn {
+  width: 100%;
+  min-width: 0;
+}
+.detail-fields .cs-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk .desktop-tool-panel .settings-page .menu-tools > .settings-section {
+    display: contents;
+    background: none !important;
   }
-  html.desk #recoOverlay:has(.reco-fab:not([hidden])) .edh-jump-row {
-    bottom: 88px !important;
+  html.desk .settings-page .hub-card {
+    border-color: transparent !important;
+    box-shadow: none !important;
+    outline-offset: 2px;
+  }
+  html.desk
+    .app-titlebar
+    :is(#qChev, #colChev, #bsChev, #dockFilterChev, #spAdvToggle, .detail-filter) {
+    color: white !important;
+    width: 40px;
+    height: 40px;
+    border-radius: 50% !important;
+    background: color-mix(in srgb, var(--main-text) 8%, transparent) !important;
+  }
+  html.desk .app-titlebar .app-search-field :is(#bsChev, #colChev, #qChev, #dockFilterChev) {
+    background: none !important;
+    order: 10;
+    flex: none;
+  }
+  html.desk
+    .app-titlebar
+    :is(#qChev, #colChev, #bsChev, #dockFilterChev, #spAdvToggle, .detail-filter)
+    svg {
+    color: white !important;
+    stroke: currentColor;
+    filter: drop-shadow(0 1px 2px #0007);
+  }
+  html.desk .inspiration-detail .app-titlebar {
+    grid-template-columns: 44px minmax(0, 1fr) auto 40px;
+  }
+  html.desk .inspiration-detail .detail-tabs {
+    justify-content: center;
+    padding-block: 12px;
+  }
+  html.desk .inspiration-detail .detail-tabs .b-tab {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--main-text) 8%, transparent);
+  }
+  html.desk .inspiration-detail .detail-tabs .b-tab.active {
+    border-color: var(--scheme-accent);
+    background: var(--scheme-glow);
+  }
+  .detail-filter-panel {
+    width: min(420px, 40vw);
+    margin-left: var(--rail);
+    box-shadow: 0 8px 26px #0004;
   }
 }

@@ -75,13 +75,10 @@ function openCommanderReco(admiral, partner) {
   }
 }
 
-/* 1.1: the cap of a leader's page names what is chosen -- "Leader - Theme",
-   like Inspiration's own cap -- so it stays in view while scrolling. A pick
-   made while the list still loads (R._pick) counts too. */
 function recoCapTitle(R) {
   const base = R.admiral.name + (R.partner ? ' & ' + R.partner.name : '');
   // 1.3: the Theme/Kindred chosen on Inspiration (the seed) counts from the start
-  const sl = R._pick || R._seedTheme || R.activeThemeSlug || '';
+  const sl = R._seedTheme || R.activeThemeSlug || '';
   if (!sl) return base;
   const t = (R.themes || []).find((x) => x.slug === sl);
   const lab = t
@@ -101,157 +98,11 @@ function recoPaintCap() {
   if (t.textContent !== want) t.textContent = want; // the title fitter refits it
 }
 
-/* 1.1: the Theme / Kindred menus, on their own -- painted the moment the
-   leader's theme list is known, so a pick can be made while the cards still
-   load. Lives in #recoChipsSlot, under the commander card (the page foot). */
-function paintRecoMenus() {
-  const R = state.reco;
-  const slot = document.getElementById('recoChipsSlot');
-  if (!R || !slot) return;
-  const cachedThemes = (state._recoCache[recoCacheKey(R.admiral, R.partner)] || {}).themes;
-  const chipList = (R.themes && R.themes.length ? R.themes : cachedThemes || []).slice();
-  const curSl = R._pick || R._seedTheme || R.activeThemeSlug || '';
-  if (curSl && !chipList.some((t) => t.slug === curSl)) {
-    chipList.unshift({
-      label: curSl.replace(/-/g, ' ').replace(/(^|\s)\w/g, (ch) => ch.toUpperCase()),
-      slug: curSl,
-      count: 0,
-    });
-  }
-  const activeTheme = curSl ? chipList.find((t) => t.slug === curSl) : null;
-  // The chip row grew into two Inspiration-style searchable dropdowns —
-  // Theme and Kindred — fed by the same commander-page tag list (most
-  // played with this leader, in EDHREC's own order). kindredNameSet and the
-  // harvest's k flag split the list the same way the browse page does.
-  const ks = kindredNameSet();
-  const isKin = (t) => !!t.k || ks.has(String(t.label || '').toLowerCase());
-  const kinList = chipList.filter(isKin);
-  const thList = chipList.filter((t) => !isKin(t));
-  const activeIsKin = activeTheme ? isKin(activeTheme) : false;
-  // Below the hero: Kindred first (upper), Theme beneath it at the foot.
-  slot.innerHTML = chipList.length
-    ? `<div class="reco-themes" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:8px;">
-        ${kinList.length && !(activeTheme && !activeIsKin) ? cselectHtml('recoKindred', [{ v: '', l: trS('Kindred — none') }].concat(kinList.map((t) => ({ v: t.slug, l: escapeHtml(t.label) }))), activeIsKin ? curSl : '', trS('Kindred — none'), { search: true }) : ''}
-        ${thList.length && !activeIsKin ? cselectHtml('recoTheme', [{ v: '', l: trS('Theme — none') }].concat(thList.map((t) => ({ v: t.slug, l: escapeHtml(t.label) }))), activeIsKin ? '' : curSl, trS('Theme — none'), { search: true }) : ''}
-      </div>`
-    : '';
-  // Scoped cselect wiring — the global wireCSelects only binds page elements
-  // at page render, and its refresh path repaints the page, not this overlay.
-  _csHandlers['recoTheme'] = _csHandlers['recoKindred'] = (v) => {
-    const R2 = state.reco;
-    if (!R2) return;
-    if (R2.loading || R2._streaming) {
-      // the list is still on its way: hold the pick, apply it when it lands
-      // (a pick -- "none" too -- replaces the choice brought from Inspiration)
-      R2._pick = v || null;
-      R2._seedTheme = null;
-      paintRecoMenus();
-      const box = document.getElementById('recoBody');
-      if (box)
-        box.innerHTML = /* HTML */ `<div class="status">
-          <div class="spinner"></div>
-          ${R2._pick ? trS('Charting themed recommendations…') : 'Charting recommendations…'}
-        </div>`;
-      return;
-    }
-    const cur = R2.activeThemeSlug || '';
-    if (v === cur) {
-      paintRecoMenus();
-      return;
-    } // unchanged — just close the panel
-    if (!v) {
-      loadRecoTheme(cur);
-      return;
-    } // "none" — same slug toggles back to the main list
-    loadRecoTheme(v); // switching loads the new theme directly
-  };
-  slot.querySelectorAll('[data-cs]').forEach((b) =>
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const csId = b.dataset.cs;
-      // Same rule as everywhere else: the button you tapped keeps its place.
-      keepAnchored(
-        b,
-        () => {
-          state.openCSelect = state.openCSelect === csId ? null : csId;
-          paintRecoMenus();
-        },
-        () => {
-          try {
-            return document.querySelector('#recoOverlay [data-cs="' + CSS.escape(csId) + '"]');
-          } catch (err) {
-            return null;
-          }
-        },
-      );
-    }),
-  );
-  slot.querySelectorAll('[data-csopt]').forEach((opt) =>
-    opt.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = opt.dataset.csopt,
-        val = opt.dataset.val;
-      state.openCSelect = null;
-      const h = _csHandlers[id];
-      if (h) h(val);
-      else paintRecoMenus();
-    }),
-  );
-  wireCsSearchRows(slot);
-  recoPaintCap();
-  if (typeof placeRecoJump === 'function') placeRecoJump();
-}
-
-// A pick held while loading goes through the moment the main list is final.
-function recoReleasePick(R) {
-  if (!R || state.reco !== R || !R._pick) return false;
-  const p = R._pick;
-  R._pick = null;
-  if (R.error) {
-    renderRecoBody();
-    return true;
-  }
-  loadRecoTheme(p);
-  return true;
-}
-
 function renderRecoOverlay() {
   const el = document.getElementById('recoOverlay');
   const R = state.reco;
   if (!el || !R) return;
-  const colors = new Set([...(R.admiral.color_identity || []), ...(R.partner?.color_identity || [])]);
-  const back = `<button type="button" class="header-filter reco-back" data-ovnav="back" aria-label="Back to Inspiration">${ICONS.back}</button>`;
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml(recoCapTitle(R), back + cardSizeSliderHtml())}
-    <main>
-      <div class="reco-admiral">
-        <div class="reco-heading">
-          ${R.partner ? 'Commanders' : 'Commander'}
-          <span>${pipsHtml([...colors], 'sm')}</span>
-        </div>
-        ${
-          R.partner
-            ? `<div class="reco-pair-grid">
-          <img class="${wbClass(R.admiral)}" src="${cardImageLarge(R.admiral)}" id="recoAdmImg" alt="${escapeHtml(R.admiral.name)}">
-          <img class="${wbClass(R.partner)}" src="${cardImageLarge(R.partner)}" id="recoAdmImg2" alt="${escapeHtml(R.partner.name)}">
-        </div>`
-            : `<img class="${wbClass(R.admiral)}" src="${cardImageLarge(R.admiral)}" id="recoAdmImg" alt="${escapeHtml(R.admiral.name)}">`
-        }
-        <div id="recoChipsSlot"></div>
-        <p class="hint reco-select">Hold cards to select<span> or Shift-click to select a range</span></p>
-      </div>
-      <div id="recoBody">
-        ${R.loading ? `<div class="status"><div class="spinner"></div>${R._seedTheme ? trS('Charting themed recommendations…') : 'Charting recommendations…'}</div>` : ''}
-      </div>
-    </main>
-    ${overlayNavHtml()}
-  </div>`;
-  wireOverlayNav(el);
-  document
-    .getElementById('recoAdmImg')
-    .addEventListener('click', () => openCardInfo(R.admiral, { pool: R.pool }));
-  const p2 = document.getElementById('recoAdmImg2');
-  if (p2) p2.addEventListener('click', () => openCardInfo(R.partner, { pool: R.pool }));
+  mountInspirationDetail(el, {card:R.admiral,partner:R.partner,commander:R});
   if (!document.getElementById('recoCreate')) {
     const fb = document.createElement('button');
     fb.id = 'recoCreate';
@@ -266,7 +117,6 @@ function renderRecoOverlay() {
     fb.onclick = openRecoDeckChooser;
   }
   if (!R.loading) renderRecoBody();
-  else paintRecoMenus(); // 1.1: the menus are there while the list loads
 }
 
 function edhrecSlug(name) {
@@ -943,7 +793,6 @@ async function loadRecoPool() {
       R._mainPool = local;
       R.localSourced = true;
       renderRecoBody();
-      recoReleasePick(R);
     } else if (_netDown) {
       // No database to fall back on and the line is down: say so now rather
       // than spinning through another half minute of doomed retries.
@@ -982,7 +831,6 @@ async function loadRecoPool() {
     } else if (!R.pool.length) R.error = true;
     R._streaming = false;
     renderRecoBody();
-    recoReleasePick(R);
   } finally {
     clearTimeout(relief);
     clearInterval(watch);
@@ -1022,7 +870,6 @@ async function _loadRecoPoolOnline() {
       R.themes = page.themes || [];
       R.sections = page.sections || [];
       mergeEdhrecTags(R.themes);
-      paintRecoMenus(); // 1.1: choose a theme while the cards still load
       // Every card EDHREC lists, not the first 90: those ran out halfway
       // (Instants), so Enchantments, Lands and the rest never showed.
       const names = (page.names || []).slice(0, 400);
@@ -1082,11 +929,6 @@ async function _loadRecoPoolOnline() {
           R.pool = pool.slice(0, 400);
           R._mainPool = R.pool;
           renderRecoBody();
-          // A theme picked while the list loaded wins over any browse seed.
-          if (recoReleasePick(R)) {
-            R._seedTheme = null;
-            return;
-          }
           // Arrived here from a play-data theme on the browse page? Follow
           // through: pre-select that same theme chip for this leader. The
           // seed is released FIRST — the themed render itself must never be
@@ -1130,11 +972,9 @@ async function _loadRecoPoolOnline() {
       R._mainPool = local;
       R.localSourced = true;
       renderRecoBody();
-      recoReleasePick(R);
       return;
     }
     R.error = true;
-    R._pick = null;
     renderRecoBody();
     return;
   }
@@ -1152,10 +992,6 @@ async function _loadRecoPoolOnline() {
   R.pool = built;
   R.localSourced = false;
   renderRecoBody();
-  if (recoReleasePick(R)) {
-    R._seedTheme = null;
-    return;
-  }
   // Seeded from a theme/Kindred page: chain straight into that theme's own
   // list — its page is already in the cache from the browse just left, so
   // the scoped recommendations are the first settled view.
@@ -1225,62 +1061,20 @@ async function loadRecoTheme(slug) {
   renderRecoBody();
 }
 
-/* The \u2630 on a commander's recommendations page rests just above the
-   Theme / Kindred menus at the page foot and, as those scroll away, sinks to
-   its usual spot over the nav (higher while the selection \uFF0B shows). */
-function placeRecoJump() {
-  const ov = document.getElementById('recoOverlay');
-  const row = ov && ov.querySelector('.edh-jump-row');
-  if (!row) return;
-  const navH =
-    parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 66;
-  const fab = document.getElementById('recoCreate');
-  const base = navH + (fab && !fab.hidden ? 96 : 52) + (parseFloat(getComputedStyle(document.querySelector('.app-navigation') || document.body).paddingBottom) || 0);
-  const menus = ov.querySelector('#recoChipsSlot .reco-themes');
-  let b = base;
-  if (menus && menus.offsetHeight) {
-    const top = menus.getBoundingClientRect().top;
-    if (top > 0) b = Math.max(base, window.innerHeight - top + 8);
-  }
-  row.style.transition = 'none';
-  row.style.bottom = Math.round(b) + 'px';
-}
-
-function bindRecoJump() {
-  const ov = document.getElementById('recoOverlay');
-  const sc = ov && ov.querySelector('main');
-  if (sc && !sc.dataset.jumpBound) {
-    sc.dataset.jumpBound = '1';
-    let raf = 0;
-    sc.addEventListener(
-      'scroll',
-      () => {
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          placeRecoJump();
-        });
-      },
-      { passive: true },
-    );
-  }
-  placeRecoJump();
-  requestAnimationFrame(placeRecoJump);
-}
-
 function renderRecoBody() {
   const box = document.getElementById('recoBody');
   const R = state.reco;
   if (!box || !R) return;
+  const view = box.closest('.inspiration-detail').detail;
+  if (view.filtered || view.pending) return;
   // Seeded from a theme page: the general list is never the requested view,
   // so while the seed is pending every render holds the themed spinner —
   // one choke point instead of hunting each early render in the pool loader.
-  if ((R._seedTheme || R._pick) && !R.error) {
+  if (R._seedTheme && !R.error) {
     box.innerHTML = /* HTML */ `<div class="status">
       <div class="spinner"></div>
       ${trS('Charting themed recommendations…')}
     </div>`;
-    paintRecoMenus();
     return;
   }
   if (R.error) {
@@ -1343,190 +1137,24 @@ function renderRecoBody() {
     </div>`;
     return;
   }
-  const cachedThemes = (state._recoCache[recoCacheKey(R.admiral, R.partner)] || {}).themes;
-  const chipList = (R.themes && R.themes.length ? R.themes : cachedThemes || []).slice();
-  if (R.activeThemeSlug && !chipList.some((t) => t.slug === R.activeThemeSlug)) {
-    chipList.unshift({
-      label: R.activeThemeSlug.replace(/-/g, ' ').replace(/(^|\s)\w/g, (ch) => ch.toUpperCase()),
-      slug: R.activeThemeSlug,
-      count: 0,
-    });
-  }
-  const activeTheme = R.activeThemeSlug ? chipList.find((t) => t.slug === R.activeThemeSlug) : null;
-  // An active theme is announced loudly — a brass banner, not a footnote.
-  const themeBanner = activeTheme
-    ? `<div class="reco-theme-banner">${escapeHtml(activeTheme.label)} — ${trS('theme recommendations')}</div>`
-    : '';
-  const hint =
-    R.edhrecSourced && !activeTheme
-      ? `<p class="hint reco-intro">Most played with this ${fmtName()}</p>`
-      : '';
-  // The silent fallback was a mystery: EDHREC failing quietly meant no
-  // dropdowns and no clue why. Say it plainly, and offer the road back.
-  // Offline: the picks came from the phone's own database. Say so plainly —
-  // a page that looks live but is a week old is worse than one that admits it.
-  const fallbackNote =
-    R.localSourced && !activeTheme
-      ? `<div style="text-align:center;margin:0 0 8px;"><p class="hint" style="margin:0 0 6px;">${trS('No connection — these picks come from the card database on your phone.')}</p><button class="ghost-btn" id="recoRetryEdh" style="width:100%;">↻ ${trS('Try again')}</button></div>`
-      : !R.edhrecSourced && !activeTheme
-        ? `<div style="text-align:center;margin:0 0 8px;"><p class="hint" style="margin:0 0 6px;">${trS("EDHREC play data didn't load — showing the app's own synergy picks.")}</p><button class="ghost-btn" id="recoRetryEdh" style="width:100%;">↻ ${trS('Try EDHREC again')}</button></div>`
-        : '';
-  // (the Theme / Kindred menus: paintRecoMenus, 1.1)
-  box.innerHTML = themeBanner + hint + fallbackNote;
-  const recoTile = (c) => {
-    const sel = R.selected.has(c.name);
-    return `<div class="sr-tile selectable ${sel ? 'selected' : ''}" data-name="${encodeURIComponent(c.name)}">
-      <span class="sel-check">✓</span>
-      <img class="${wbClass(c)}" src="${cardImageMed(c)}" alt="${escapeHtml(c.name)}" loading="lazy">${cardBadgesHtml(c)}
-    </div>`;
-  };
-  // EDHREC's own sections, browse-style: sticky section labels, a ☰ jump
-  // menu, and Show-all caps per section. Theme views and synergy fallbacks
-  // keep the flat popularity grid.
-  const groups = [];
-  // Theme views carry EDHREC's own section headers too (New Cards, Top
-  // Cards, Creatures, …) — same layout and ☰ jump menu as the main list.
-  const secSrc = activeTheme ? R.themeSections || [] : (R.edhrecSourced && R.sections) || [];
-  // EDHREC's own sections (all of them), and whatever no list names in its
-  // type section -- also for the app's own synergy picks when EDHREC is out.
-  const _eg = edhGroupPool(pool, secSrc);
-  if (_eg.length >= 2) {
-    _eg.forEach((g) => groups.push({ title: trS(g.title), cards: g.cards }));
-  }
-  if (groups.length >= 2) {
-    const CAP = 10;
-    R._shown = R._shown || {};
-    const shownOf = (g) => Math.min(g.cards.length, R._shown[g.title] || CAP);
-    box.insertAdjacentHTML(
-      'beforeend',
-      `<div class="edh-jump-row"><button class="icon-btn edh-jump" id="recoJump" title="${trS('Jump to section')}">☰</button></div>` +
-        groups
-          .map((g, i) => {
-            const n = shownOf(g);
-            // Ten most-played first; the More button rides at the section's TOP
-            // (just under the previous stripe, bottom-up) and deals ten more.
-            return `<div class="edh-sec" data-si="${i}"><div class="section-label" style="margin-top:14px;">${escapeHtml(g.title)}</div>${g.cards.length > n ? `<button class="ghost-btn edh-more" data-si="${i}" style="width:100%;margin:0 0 6px;">${trS('More')}</button>` : ''}<div class="sr-grid" data-sg="${i}">${g.cards.slice(0, n).map(recoTile).join('')}</div></div>`;
-          })
-          .join(''),
-    );
-    wireRecoChunk();
-    const jb = box.querySelector('#recoJump');
-    if (jb)
-      jb.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openTileMenu(
-          jb,
-          groups.map((g, i) => ({
-            label: g.title,
-            fn: () => {
-              const s = box.querySelector(`.edh-sec[data-si="${i}"]`);
-              if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            },
-          })),
-        );
-      });
-    box.querySelectorAll('.edh-more').forEach((btn) =>
-      btn.addEventListener('click', () => {
-        const g = groups[+btn.dataset.si];
-        if (!g) return;
-        const already = Math.min(g.cards.length, R._shown[g.title] || CAP);
-        const next = Math.min(g.cards.length, already + 10);
-        R._shown[g.title] = next;
-        const gr = box.querySelector(`.sr-grid[data-sg="${btn.dataset.si}"]`);
-        if (gr) {
-          const _a0 = gr.firstElementChild
-            ? gr.firstElementChild.getBoundingClientRect().top
-            : null;
-          gr.innerHTML = g.cards.slice(0, next).map(recoTile).join('');
-          if (_a0 !== null && gr.firstElementChild) {
-            const _dy = gr.firstElementChild.getBoundingClientRect().top - _a0;
-            if (_dy) {
-              const _m = btn.closest('main');
-              const _sc = _m && _m.scrollHeight > _m.clientHeight ? _m : pageScroller();
-              _sc.scrollTop += _dy;
-            }
-          }
-          wireRecoChunk();
-        }
-        if (next >= g.cards.length) btn.remove();
-      }),
-    );
-  } else {
-    pagedGrid(box, pool, recoTile, wireRecoChunk);
-  }
-  // The Theme / Kindred menus live in the hero's slot, directly below the
-  // commander card (1.1: painted and wired by paintRecoMenus).
-  paintRecoMenus();
-  bindRecoJump();
-  wireCsSearchRows(box);
-  document.getElementById('recoRetryEdh')?.addEventListener('click', () => {
-    const R2 = state.reco;
-    if (!R2) return;
-    delete state._recoCache[recoCacheKey(R2.admiral, R2.partner)];
-    R2.loading = true;
-    R2.pool = [];
-    R2.themes = [];
-    R2.edhrecSourced = false;
-    R2.localSourced = false;
-    R2.error = false;
-    R2.activeThemeSlug = null;
-    R2._mainPool = null;
-    renderRecoOverlay();
-    loadRecoPool();
-  });
-  function wireRecoChunk() {
-    // Standard gestures, like the decklist: TAP opens the card's detail
-    // view; LONG-PRESS toggles selection for the ＋ add flow.
-    box.querySelectorAll('.sr-tile.selectable').forEach((tile) => {
-      if (tile.dataset.w) return;
-      tile.dataset.w = '1';
-      let lpT = null,
-        lpFired = false;
-      const name = () => decodeURIComponent(tile.dataset.name);
-      const toggle = () => {
-        const nm = name();
-        if (R.selected.has(nm)) R.selected.delete(nm);
-        else R.selected.add(nm);
-        tile.classList.toggle('selected', R.selected.has(nm));
-        const btn = document.getElementById('recoCreate');
-        const n = R.selected.size;
-        if (btn) {
-          btn.hidden = !n;
-          btn.innerHTML = selFabLabel(n);
-        }
-        placeRecoJump();
-      };
-      const arm = () => {
-        lpFired = false;
-        clearTimeout(lpT);
-        lpT = setTimeout(() => {
-          lpFired = true;
-          try {
-            navigator.vibrate && navigator.vibrate(8);
-          } catch (err) {}
-          toggle();
-        }, 480);
-      };
-      const disarm = () => clearTimeout(lpT);
-      registerRangeTile(tile, toggle);
-      tile.addEventListener('pointerdown', arm);
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
-        tile.addEventListener(ev, disarm),
-      );
-      tile.addEventListener('contextmenu', (e) => e.preventDefault());
-      tile.addEventListener('click', () => {
-        if (lpFired) {
-          lpFired = false;
-          return;
-        }
-        if (R.selected.size) {
-          toggle();
-          return;
-        } // selection active: taps keep selecting
-        const c = R.pool.find((x) => x.name === name());
-        if (c) openCardInfo(c, { pool: R.pool });
-      });
-    });
+  view.pool = pool;
+  view.sections = R.activeThemeSlug ? R.themeSections || [] : R.sections || [];
+  view.themes = R.themes || [];
+  view.filters.theme = R.activeThemeSlug || '';
+  recoPaintCap();
+  paintDetailCards(view);
+  if (!R.edhrecSourced && !R.activeThemeSlug) {
+    const note = R.localSourced ? 'Offline recommendations from the device library.' : 'Showing synergy picks while EDHREC is unavailable.';
+    box.insertAdjacentHTML('afterbegin', `<p class="hint">${note} <button type="button" class="ghost-btn" id="recoRetryEdh">Try again</button></p>`);
+    box.querySelector('#recoRetryEdh').onclick = () => {
+      delete state._recoCache[recoCacheKey(R.admiral,R.partner)];
+      R.loading = true;
+      R.localSourced = false;
+      R.pool = [];
+      R._mainPool = null;
+      renderRecoOverlay();
+      loadRecoPool();
+    };
   }
 }
 
@@ -1586,7 +1214,7 @@ function openRecoDeckChooser() {
 function addRecoPicksToDeck(d) {
   const R = state.reco;
   if (!R || !d) return;
-  const picks = R.pool.filter((c) => R.selected.has(c.name));
+  const picks = (R.visibleCards || R.pool).filter((c) => R.selected.has(c.name));
 
   let admiralSet = false;
   if (!d.admiral) {
@@ -1640,7 +1268,7 @@ function createDeckFromReco() {
   if (!R || !R.selected.size) return;
   openDeckNamePrompt('Name your new deck', R.admiral.name, (name) => {
     if (name === null) return; // cancelled
-    const picks = R.pool.filter((c) => R.selected.has(c.name));
+    const picks = (R.visibleCards || R.pool).filter((c) => R.selected.has(c.name));
     const d = {
       id: uid(),
       name: name.trim() || R.admiral.name,

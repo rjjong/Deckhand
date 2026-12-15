@@ -1,11 +1,7 @@
 // pages / inspiration / card-synergy
 
-/* ---------------- CARD SYNERGY ("played with") ----------------
-   The ✦ button on any card opens an EDHREC-style view: the card on top, and
-   below it the most-played legal cards that share its themes and fit its
-   colors. Themes are detected from the card's own text against our theme
-   catalog (lifegain, tutors-adjacent draw, protection, and so on), then
-   Scryfall ranks the matches by EDHREC play data. */
+// Played With uses the card's EDHREC lists. If these are unavailable,
+// rank cards that share its themes or functions by EDHREC popularity.
 function themeMatchesCard(theme, card) {
   const faces = card.card_faces && card.card_faces.length ? card.card_faces : [card];
   const text = faces
@@ -34,11 +30,6 @@ function openCardReco(card, forDeck, comboKey) {
   // sheet they stay inside that deck's colour identity -- only its colours,
   // nothing else of the deck. Adding goes through the pick button.
   if (forDeck && !deckLeaders(forDeck).length) forDeck = null;
-  const combo = comboKey
-    ? Object.values(COLOR_COMBOS)
-        .flat()
-        .find((c) => c.key === comboKey) || null
-    : null;
   let el = document.getElementById('cardRecoOverlay');
   if (!el) {
     el = document.createElement('div');
@@ -49,276 +40,58 @@ function openCardReco(card, forDeck, comboKey) {
   pushOverlay('cardReco', () => {
     document.getElementById('cardRecoOverlay')?.remove();
   });
-  const themes = detectCardThemes(card);
-
-  const scope = combo
-    ? `within ${combo.label} colors`
-    : forDeck && forDeck.admiral
-      ? `within ${forDeck.admiral.name}'s colors`
-      : 'any colors';
-  // The real app navigation at the foot, back button included -- like every
-  // other sub-page. The old top bar's second line now sits under the card.
-  el.innerHTML = /* HTML */ `<div class="overlay-inner">
-    ${overlayCapHtml('Played with ' + card.name, cardSizeSliderHtml())}
-    <main>
-      <div class="tag-focus-row" id="crTagRow" hidden></div>
-      <div class="reco-admiral">
-        <img
-          class="${wbClass(card)}"
-          src="${cardImageLarge(card)}"
-          id="crImg"
-          alt="${escapeHtml(card.name)}"
-        />
-        <div class="ra-nm">${escapeHtml(card.name)}</div>
-        <div class="ra-sub">${escapeHtml(frontFace(card).type_line || '')}</div>
-        ${deckColorNoteHtml(forDeck)}
-      </div>
-      <div id="crBody">
-        <div class="status"><div class="spinner"></div></div>
-      </div>
-    </main>
-    ${overlayNavHtml()}
-  </div>`;
-  wireOverlayNav(el);
-  document
-    .getElementById('crImg')
-    .addEventListener('click', () => showCardPreview(card, cardImageLarge(card)));
-  loadCardReco(card, themes, forDeck || null, comboKey || null);
-}
-
-async function loadCardReco(card, themes, forDeck, comboKey) {
-  // Synergy from Scryfall: we read the card's OWN function tags (what it does)
-  // and find other cards that share those roles/themes, ranked by EDHREC
-  // popularity via order:edhrec. The chosen colors set the ceiling — the
-  // picked combination (id<=) or, from older paths, a deck's identity.
-  const idClause = comboKey
-    ? comboKey === 'c'
-      ? 'id=c'
-      : 'id<=' + comboKey
-    : forDeck && forDeck.admiral
-      ? idClauseForDeck(forDeck)
-      : '';
-  // 1) detect this card's function tags
-  const tagMap = await detectOtagsForCards([card]);
-  const cardTags = tagMap[card.name] || [];
-  // 1.25: the tag focus drop-up under the card
-  {
-    const ov = document.getElementById('cardRecoOverlay');
-    if (ov) ov._crCtx = { idClause, pool: (ov._crCtx && ov._crCtx.pool) || null };
-    tagFocusRowFill('crTagRow', 'crTagSel', cardTags, (t) => {
-      if (t) cardRecoFocus(card, forDeck, comboKey, t);
-      else loadCardReco(card, themes, forDeck, comboKey);
+  const view = mountInspirationDetail(el, { card, deck: forDeck, comboKey });
+  const load = () =>
+    loadPlayedWith(view).catch(() => {
+      if (el.detail === view && !view.filtered && !view.pending)
+        detailFailure(view.panels[0].firstElementChild, load);
     });
-  }
-  const themeParts = themes && themes.length ? themes.map((t) => t.clause) : [];
-  // 2) build a synergy clause: shares a tag OR shares a theme pattern
-  const signalParts = cardTags.map((t) => 'otag:' + t).concat(themeParts);
-  let pool = [];
-  if (signalParts.length) {
-    const clause = ['(' + signalParts.join(' or ') + ')', idClause].filter(Boolean).join(' ');
-    const { results } = await searchAndVerifyLegal(clause, 'edhrec', 200);
-    pool = (results || []).filter((c) => !isBanned(c) && c.name !== card.name);
-  }
-  // 3) fallback: colour-matched format staples by popularity
-  if (pool.length < 6) {
-    const { results, error } = await searchAndVerifyLegal(idClause, 'edhrec', 200);
-    const errBox = document.getElementById('crBody');
-    if (!errBox) return;
-    if (error && !pool.length) {
-      errBox.innerHTML = /* HTML */ `<div class="error-note">
-        Couldn't reach Scryfall. Check your connection and try again.
-      </div>`;
-      return;
-    }
-    const seen = new Set(pool.map((c) => c.name));
-    (results || [])
-      .filter((c) => !isBanned(c) && c.name !== card.name && !seen.has(c.name))
-      .forEach((c) => pool.push(c));
-  }
-  pool = pool.slice(0, 150);
-  // EDHREC's own page for this card: its card lists (not the commander
-  // lists) become the sections, in the colours this page is limited to.
-  let edhSecs = [];
-  try {
-    const data = await edhrecFetchJson('/pages/cards/' + edhrecSlug(card.name) + '.json');
-    edhSecs = edhrecSectionsFrom(data).filter((x) => !/commander/i.test(x.header));
-  } catch (e) {}
-  if (edhSecs.length && edhSecs.reduce((n, x) => n + x.names.length, 0) >= 12) {
-    const idSet = comboKey
-      ? new Set(comboKey === 'c' ? [] : comboKey.toUpperCase().split(''))
-      : forDeck && forDeck.admiral
-        ? new Set(deckLeaders(forDeck).flatMap((x) => x.color_identity || []))
-        : null;
-    const keepE = (c) =>
-      !isBanned(c) &&
-      c.name !== card.name &&
-      (!idSet || (c.color_identity || []).every((x) => idSet.has(x)));
-    const all = [];
-    const seenN = new Set();
-    edhSecs.forEach((x) =>
-      x.names.forEach((n) => {
-        if (!seenN.has(n)) {
-          seenN.add(n);
-          all.push(n);
-        }
-      }),
-    );
-    try {
-      const got = await resolveEdhrecNames(all.slice(0, 300), keepE);
-      if (got.length >= 6) pool = got;
-      else edhSecs = [];
-    } catch (e) {
-      edhSecs = [];
-    }
-  } else edhSecs = [];
-  const box = document.getElementById('crBody');
-  if (!box) return; // overlay closed meanwhile
-  {
-    const ov = document.getElementById('cardRecoOverlay');
-    if (ov && ov._crCtx) ov._crCtx.pool = pool;
-  }
-  if (document.getElementById('crTagSel')?.value) return; // 1.25: a tag focus took over meanwhile
-  if (!pool.length) {
-    box.innerHTML = /* HTML */ `<div class="empty-note">
-      No recommendations found for this card.
-    </div>`;
-    return;
-  }
-  const roleTxt = cardTags.length
-    ? ` — sharing its role${cardTags.length > 1 ? 's' : ''} (${cardTags.slice(0, 3).map(escapeHtml).join(', ')})`
-    : '';
-  box.innerHTML = /* HTML */ `<p class="hint" style="margin:0 0 4px;text-align:center;">
-    Cards that play well with ${escapeHtml(card.name)}${edhSecs.length ? '' : roleTxt}, most-played
-    first.
-  </p>`;
-  const groups = edhGroupPool(pool, edhSecs).map((g) => ({ title: trS(g.title), cards: g.cards }));
-  const rewire = () => {
-    const t = document.getElementById('crTagSel')?.value;
-    if (t) cardRecoFocus(card, forDeck, comboKey, t);
-    else loadCardReco(card, themes, forDeck, comboKey);
-  };
-  const crEl = box.closest('.overlay');
-  if (groups.length < 2) {
-    pagedGrid(
-      box,
-      pool,
-      searchRowHtml,
-      () => {
-        wireResultButtons(pool, forDeck || null, rewire);
-        wireOverlayPick(crEl, box, pool);
-      },
-    );
-    return;
-  }
-  // Keep EDHREC's section order and put each heading above its cards.
-  const CAP = 12;
-  const secHtml = (g, i) =>
-    `<div class="edh-sec" data-csec="${i}"><div class="section-label" style="margin-top:14px;">${escapeHtml(g.title)}</div>${g.cards.length > CAP ? `<button class="ghost-btn edh-more" data-csec="${i}" style="width:100%;margin:0 0 6px;">${trS('More')}</button>` : ''}<div class="sr-grid" data-csg="${i}">${g.cards
-      .slice(0, CAP)
-      .map(searchRowHtml)
-      .join('')}</div></div>`;
-  box.insertAdjacentHTML(
-    'beforeend',
-    groups.map(secHtml).join('') +
-      `<div class="edh-jump-row insp-jump"><button class="icon-btn edh-jump" id="crJump" title="${trS('Jump to section')}">☰</button></div>`,
-  );
-  wireResultButtons(pool, forDeck || null, rewire);
-  wireOverlayPick(crEl, box, pool); // 1.8
-  box.querySelectorAll('.edh-more[data-csec]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      const g = groups[+btn.dataset.csec];
-      const gr = box.querySelector(`.sr-grid[data-csg="${btn.dataset.csec}"]`);
-      if (!g || !gr) return;
-      const have = gr.children.length,
-        next = Math.min(g.cards.length, have + CAP);
-      gr.insertAdjacentHTML(
-        'beforeend',
-        g.cards
-          .slice(have, next)
-          .map(searchRowHtml)
-          .join(''),
-      );
-      wireResultButtons(pool, forDeck || null, rewire);
-      wireOverlayPick(crEl, box, pool);
-      if (next >= g.cards.length) btn.remove();
-    }),
-  );
-  document.getElementById('crJump')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openTileMenu(
-      e.currentTarget,
-      groups.map((g, i) => ({
-        label: g.title,
-        fn: () => {
-          box
-            .querySelector(`.edh-sec[data-csec="${i}"]`)
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        },
-      })),
-    );
-  });
+  load();
 }
 
-/* 1.25: Recommendations focused on ONE of the card's function tags: cards
-   played with it that do that job first, then the most-played cards with
-   that function, in the same colours. */
-async function cardRecoFocus(card, forDeck, comboKey, tag) {
-  const ov = document.getElementById('cardRecoOverlay');
-  const box = document.getElementById('crBody');
-  if (!ov || !box) return;
-  const ctx = ov._crCtx || {};
-  box.innerHTML = '<div class="status"><div class="spinner"></div></div>';
-  const first = (ctx.pool || []).filter((c) => {
-    try {
-      const l = localTagSetSync(c);
-      return !!(l && l.has(tag));
-    } catch (e) {
-      return false;
-    }
-  });
-  let rest = [];
-  try {
-    const { results } = await searchAndVerifyLegal(
-      ['otag:' + tag, ctx.idClause || ''].filter(Boolean).join(' '),
-      'edhrec',
-      120,
-    );
-    rest = (results || []).filter((c) => !isBanned(c) && c.name !== card.name);
-  } catch (e) {}
-  if ((document.getElementById('crTagSel')?.value || '') !== tag) return; // another pick meanwhile
-  const b2 = document.getElementById('crBody');
-  if (!b2) return;
-  const seen = new Set(),
-    pool = [];
-  first.concat(rest).forEach((c) => {
-    if (c && !seen.has(c.name)) {
-      seen.add(c.name);
-      pool.push(c);
-    }
-  });
-
-  if (!pool.length) {
-    b2.innerHTML = /* HTML */ `<div class="empty-note">
-      ${'No cards found for this function.'}
-    </div>`;
-    return;
+async function loadPlayedWith(view) {
+  const { card, deck, comboKey, el } = view;
+  const data = await detailSource(view);
+  if (!el.isConnected || el.detail !== view) return;
+  const id = comboKey
+    ? new Set(comboKey === 'c' ? [] : comboKey.toUpperCase())
+    : deck
+      ? new Set(deckLeaders(deck).flatMap((c) => c.color_identity || []))
+      : null;
+  const keep = (c) =>
+    c.name !== card.name &&
+    !isBanned(c) &&
+    (!id || (c.color_identity || []).every((k) => id.has(k)));
+  const sections = edhrecSectionsFrom(data).filter((x) => !/commander/i.test(x.header));
+  let pool = [];
+  if (sections.length) {
+    const names = [...new Set(sections.flatMap((s) => s.names))];
+    pool = (await namesToLegalCards(names)).filter(keep);
   }
-  b2.innerHTML = /* HTML */ `<p class="hint" style="margin:0 0 4px;text-align:center;">
-    ${'Focused on'}
-    <b>${escapeHtml(otagLabel(tag))}</b
-    >${first.length ? ' — cards played with ' + escapeHtml(card.name) + ' first' : ''}.
-  </p>`;
-  const crEl = b2.closest('.overlay');
-  const rewire = () => cardRecoFocus(card, forDeck, comboKey, tag);
-  pagedGrid(
-    b2,
-    pool,
-    searchRowHtml,
-    () => {
-      wireResultButtons(pool, forDeck || null, rewire);
-      wireOverlayPick(crEl, b2, pool);
-    },
-  );
+  if (!pool.length) {
+    const tags = await detectOtagsForCards([card]);
+    const clauses = (tags[card.name] || [])
+      .map((t) => 'otag:' + t)
+      .concat(detectCardThemes(card).map((t) => t.clause));
+    const identity = comboKey
+      ? comboKey === 'c'
+        ? 'id=c'
+        : 'id<=' + comboKey
+      : deck
+        ? idClauseForDeck(deck)
+        : '';
+    const query = [clauses.length ? '(' + clauses.join(' or ') + ')' : '', identity]
+      .filter(Boolean)
+      .join(' ');
+    const result = await searchAndVerifyLegal(query, 'edhrec', 200);
+    pool = (result.results || []).filter(keep);
+    if (!pool.length && clauses.length)
+      pool = ((await searchAndVerifyLegal(identity, 'edhrec', 200)).results || []).filter(keep);
+  }
+  if (!el.isConnected || el.detail !== view) return;
+  view.pool = pool;
+  view.sections = sections;
+  if (!view.filtered && !view.pending) paintDetailCards(view);
 }
 
 function primaryTypeOf(card) {

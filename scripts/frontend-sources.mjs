@@ -99,6 +99,7 @@ export const scripts = [
   'src/pages/inspiration/metagame.js',
   'src/pages/inspiration/browse.js',
   'src/pages/inspiration/color-pairings.js',
+  'src/pages/inspiration/detail.js',
   'src/pages/inspiration/card-synergy.js',
   'src/pages/inspiration/recommendations.js',
   'src/pages/settings/scanner.js',

@@ -175,18 +175,6 @@ function csRerender() {
     if (offsets[i] == null) return;
     el.scrollTop = offsets[i];
   });
-  // Dropdowns now live inside the reco overlay too; the page render above
-  // never touches overlays, so refresh the reco body when it's up (outside
-  // taps and hardware back both land here via the gatekeeper).
-  if (document.getElementById('recoOverlay') && state.reco) {
-    const m = document.querySelector('#recoOverlay main');
-    const t = m ? m.scrollTop : 0;
-    try {
-      if (state.reco.loading) paintRecoMenus();
-      else renderRecoBody();
-    } catch (e) {}
-    if (m) m.scrollTop = t;
-  }
   const dpPick = document.querySelector('#deckPickScrim #recoColorPick');
   if (dpPick && dpPick._paint) {
     try {

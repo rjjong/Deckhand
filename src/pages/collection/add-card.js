@@ -381,7 +381,6 @@ function recoSelClear() {
     fb.hidden = true;
     fb.innerHTML = selFabLabel(0);
   }
-  placeRecoJump();
 }
 
 /* One back press drops the multi-select on screen, before anything else

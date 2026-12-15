@@ -1,3 +1,4 @@
+import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -108,6 +109,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   const storage = openStorage(databasePath);
   const accounts = createAccountService({ storage, env, mailer: mailer || createMailer(env, fetchImpl) });
   const cache = createDataCache({ directory: dataDirectory });
+  const inspiration = createInspiration(fetchImpl);
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
   let newsCache, newsPending;
   const server = createServer(async (req, res) => {
@@ -172,6 +174,12 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           return payload
             ? json(res, 200, { ok: true, payload }, { 'cache-control': 'private, max-age=3600' })
             : json(res, 404, { ok: false, error: 'not_found' });
+        }
+        if (api === 'inspiration' && req.method === 'GET') {
+          const result = await inspiration(new URL(req.url, 'http://localhost').searchParams);
+          return result
+            ? json(res, 200, result, { 'cache-control': 'private, max-age=1800' })
+            : json(res, 502, { error: 'inspiration_unavailable' });
         }
         if (api === 'news' && req.method === 'GET') {
           if (!newsCache || newsCache.expires < Date.now()) {

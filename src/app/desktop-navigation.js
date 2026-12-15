@@ -58,7 +58,7 @@ function showDesktopJump() {
   if (
     !cardPanelEnabled() ||
     document.querySelector(
-      'dialog[open], body > .overlay:not(#recoOverlay, .desktop-tool-panel, .card-details-panel, .dialog-leaving)',
+      'dialog[open], body > .overlay:not(#recoOverlay, #cardRecoOverlay, .desktop-tool-panel, .card-details-panel, .dialog-leaving)',
     )
   )
     return;

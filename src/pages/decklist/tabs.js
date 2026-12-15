@@ -85,7 +85,7 @@ function wireTabSwipe(page, onSwipe) {
         event.touches.length !== 1 ||
         state.dlPanel ||
         state._dlSel?.size ||
-        state.overlayStack.length ||
+        (state.overlayStack.length && !page.closest('.inspiration-detail')) ||
         event.target.closest(
           'button:not(.if-tile), input, textarea, select, a, summary, [contenteditable], canvas',
         )
@@ -127,7 +127,7 @@ function wireTabSwipe(page, onSwipe) {
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.5) {
         gesture.horizontal = true;
         // Cancel a card's pending long-press without canceling this swipe.
-        event.target.closest('.vg-card')?.dispatchEvent(new Event('pointerleave'));
+        event.target.closest('.vg-card, .sr-tile')?.dispatchEvent(new Event('pointerleave'));
         if (event.cancelable) event.preventDefault();
       }
     },

@@ -2535,7 +2535,15 @@ test('Search selection floats above navigation and can add to the pinned maybebo
   expect(b.x-a.x-a.width).toBeCloseTo(6,0);
   const desktop=info.project.name==='desktop';
   if(desktop){
-    await tiles.first().click({modifiers:['Shift']});
+    const end=await tiles.nth(3).boundingBox();
+    await page.mouse.move(a.x+a.width/2,a.y+a.height/2);
+    await page.mouse.down();
+    await expect(tiles.first()).toHaveClass(/selected/);
+    await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:30});
+    await page.mouse.up();
+    await expect(page.locator('#searchResultsBox .selected')).toHaveCount(4);
+    await tiles.nth(1).click({modifiers:['Alt','Shift']});
+    await expect(page.locator('#searchResultsBox .selected')).toHaveCount(1);
     await tiles.nth(3).click({modifiers:['Shift']});
   }else{
     await tiles.first().click({delay:560});

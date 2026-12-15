@@ -580,7 +580,10 @@ function renderInner() {
       field.querySelector('input:not([type=range])')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
     }
     const header = root.querySelector('.app-header .cap-tools');
-    if (state.screen === 'browse') header.prepend(page.querySelector('.inspiration-tabs'));
+    if (state.screen === 'browse') {
+      header.prepend(page.querySelector('.inspiration-tabs'));
+      field?.append(header.querySelector('#bsChev'));
+    }
     const order = header?.querySelector('.page-order');
     if (order) order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
     else if (['spoilers', 'browse'].includes(state.screen)) {

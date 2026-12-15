@@ -2501,6 +2501,50 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
   expect(errors).toEqual([]);
 });
 
+test('Desktop settings buttons sit on a transparent section',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>switchPage('settings'));
+  const section=page.locator('.settings-page .menu-tools > .settings-section').first();
+  await expect(section).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await page.screenshot({path:'var/previews/settings-buttons.png'});
+});
+
+test('Played with filters scope recommendations and decks to the selected commander',async({page})=>{
+  const queries=[];
+  await page.route('**/api/inspiration?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    queries.push(params);
+    return route.fulfill({json:params.get('tab')==='decks'?{decks:[]}:{sections:[{header:'Top Cards',names:['Arcane Signet']}]}});
+  });
+  await page.evaluate(()=>{
+    const card=name=>({name,id:name,type_line:'Artifact',color_identity:[],legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png',large:'/icon-192.png'}});
+    edhrecFetchJson=async()=>({similar:['Mana Vault'],container:{json_dict:{cardlists:[
+      {header:'Top Commanders',cardviews:[card('Atraxa, Praetors’ Voice')]},
+      {header:'Top Cards',cardviews:[card('Arcane Signet')]}
+    ]}}});
+    namesToLegalCards=async names=>names.map(card);
+    openCardReco(card('Sol Ring'));
+  });
+  const overlay=page.locator('#cardRecoOverlay');
+  await expect(overlay.locator('#crBody .sr-tile')).toHaveCount(1);
+  await overlay.getByRole('tab',{name:'Similar Cards'}).click();
+  await expect(overlay.locator('[role=tabpanel]:visible .sr-tile')).toHaveCount(1);
+  await overlay.locator('.detail-filter').click();
+  const panel=page.locator('.detail-filter-panel');
+  await panel.locator('[data-mode=out]').click();
+  await panel.locator('input[aria-label="Card name"]').fill('Mana Vault');
+  await panel.locator('[data-apply]').click();
+  await overlay.getByRole('tab',{name:'Decks'}).click();
+  await expect(overlay.locator('.detail-decks')).toBeVisible();
+  expect(queries).toHaveLength(2);
+  for(const params of queries){
+    expect(params.get('leader')).toBe('atraxa-praetors-voice');
+    expect(params.get('in')).toBe('Sol Ring');
+    expect(params.get('out')).toBe('Mana Vault');
+  }
+});
+
 test('Inspiration shares its background fade and opens recommendations and card details from the top', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -2522,6 +2566,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(page.locator('#inspFeed .if-tile')).toHaveCSS('border-top-width','1px');
   if (info.project.name === 'desktop') {
     await expect(page.locator('.app-header #bsName')).toBeVisible();
+    await expect(page.locator('.app-header .page-searchbar #bsChev')).toHaveCSS('color','rgb(255, 255, 255)');
   } else {
     const backgrounds=await page.locator('.inspiration-page').evaluate(el=>{
       const pageStyle=getComputedStyle(el), toolbar=getComputedStyle(el.querySelector('.deck-controls'),'::before');
@@ -2538,7 +2583,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   const reco=page.locator('#recoOverlay'), recoMain=reco.locator('main');
   await expect(reco).toBeVisible();
   await expect(reco.locator('.sr-tile').first()).toHaveCSS('border-top-width','1px');
-  await expect(reco.locator('#recoBody .section-label')).toHaveText(['High Synergy Cards','Creatures']);
+  await expect(reco.locator('#recoBody .section-label .col-group-name')).toHaveText(['High Synergy Cards','Creatures']);
   expect(await recoMain.evaluate(el=>el.scrollTop)).toBe(0);
   const hero=await reco.locator('.reco-admiral').boundingBox(), body=await reco.locator('#recoBody').boundingBox();
   await expect(reco.locator('.st-body, .st-price, .add-btn')).toHaveCount(0);
@@ -2566,10 +2611,32 @@ test('Inspiration shares its background fade and opens recommendations and card 
   }
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-recommendations-top-${info.project.name}.png`});
+  const toggle=reco.locator('.deck-group-toggle').first();
+  await toggle.click();
+  await expect(reco.locator('.sr-grid').first()).toBeHidden();
+  await toggle.click();
+  await expect(reco.locator('.sr-grid').first()).toBeVisible();
+  await page.route('**/api/inspiration?*',route=>route.fulfill({json:{decks:[{tags:['Tokens'],urlhash:'sample'}]}}));
+  await reco.getByRole('tab',{name:'Decks'}).click();
+  await expect(reco.locator('.detail-decks a')).toHaveAttribute('href','https://edhrec.com/deckpreview/sample');
+  await reco.getByRole('tab',{name:'Recommendations'}).click();
+  const filter=reco.locator('.detail-filter');
+  if(info.project.name==='desktop')await expect(filter).toHaveCSS('color','rgb(255, 255, 255)');
+  await filter.click();
+  const drawer=page.locator('.detail-filter-panel');
+  await expect(drawer).toBeVisible();
+  await page.screenshot({path:'var/previews/drawer-'+info.project.name+'.png'});
+  await drawer.locator('[data-cs=detail-bracket]').click();
+  await drawer.locator('[data-csopt=detail-bracket][data-val="3"]').click();
+  await expect(drawer.locator('[data-cs=detail-bracket]')).toContainText('Upgraded');
+  await drawer.locator('[data-mode=out]').click();
+  await drawer.getByRole('button',{name:'Close filters'}).click();
+  const original=await reco.boundingBox();
   // An untrusted click bypasses the desktop mouse-preview shortcut and opens the full sheet.
   await reco.locator('.sr-tile.selectable').first().dispatchEvent('click');
   const sheet=page.locator('#cardSheetOverlay'), details=sheet.locator('main.card-detail');
   await expect(sheet).toBeVisible();
+  await expect.poll(()=>reco.boundingBox()).toEqual(original);
   await expect(page.locator('#ciImg')).toBeVisible();
   await expect.poll(()=>details.evaluate(el=>el.scrollTop)).toBe(0);
   const image=await page.locator('#ciImg').boundingBox();

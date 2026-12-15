@@ -281,8 +281,51 @@ function inclusiveRange(items, anchor, target) {
 (function shiftSelect() {
   const anchors = new WeakMap();
   const selected = (t) => t.matches('.selected,.dl-msel,.csel,[aria-pressed="true"]');
+  const scopeOf = (tile) =>
+    tile.closest('.overlay,main,dialog,[role=dialog],.scanner-log') || document.body;
+  let press;
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      press = null;
+      if (event.pointerType !== 'mouse' || event.button !== 0 || !isDesk()) return;
+      const tile = hit(event) || event.target.closest('.col-tile[data-ci]');
+      if (tile) press = { tile, scope: scopeOf(tile), start: event.timeStamp };
+    },
+    true,
+  );
+  document.addEventListener(
+    'dragstart',
+    (event) => {
+      if (press?.tile.contains(event.target)) event.preventDefault();
+    },
+    true,
+  );
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      if (!press || !(event.buttons & 1) || event.pointerType !== 'mouse') return;
+      const tile = hit(event) || event.target.closest('.col-tile[data-ci]');
+      if (!tile || tile === press.tile || scopeOf(tile) !== press.scope) return;
+      if (event.timeStamp - press.start < 450 || !selected(press.tile)) return;
+      if (!selected(tile)) {
+        if (tile._rangeToggle) tile._rangeToggle();
+        else tile.closest('.collection-page')?._toggleCollectionCard?.(tile);
+      }
+      anchors.set(press.scope, tile);
+    },
+    true,
+  );
+  for (const type of ['pointerup', 'pointercancel', 'blur'])
+    window.addEventListener(
+      type,
+      () => {
+        press = null;
+      },
+      type !== 'blur',
+    );
   function hit(event) {
-    if (!isDesk() || event.button !== 0) return;
+    if (!isDesk() || (event.type !== 'pointermove' && event.button !== 0)) return;
     const tile = event.target.closest?.('[data-range-tile]');
     const button = event.target.closest?.('button:not(.vg-hit)');
     if (tile && (!button || button === tile)) return tile;
@@ -300,8 +343,7 @@ function inclusiveRange(items, anchor, target) {
     (event) => {
       const tile = hit(event);
       if (!tile) return;
-      const scope =
-        tile.closest('.overlay,main,dialog,[role=dialog],.scanner-log') || document.body;
+      const scope = scopeOf(tile);
       const previous = anchors.get(scope);
       anchors.set(scope, tile);
       if (!event.shiftKey) return;
@@ -311,7 +353,8 @@ function inclusiveRange(items, anchor, target) {
         (t) => t.getClientRects().length,
       );
       const anchor = previous && selected(previous) ? previous : tiles.find(selected);
-      for (const t of inclusiveRange(tiles, anchor, tile)) if (!selected(t)) t._rangeToggle();
+      for (const t of inclusiveRange(tiles, anchor, tile))
+        if (selected(t) === event.altKey) t._rangeToggle();
     },
     true,
   );

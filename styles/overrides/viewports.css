@@ -460,13 +460,13 @@ html #advancedSearchScreen.inspiration-filter-screen {
   background: var(--page-backdrop);
 }
 
-#advancedSearchBody .inspiration-filter-list {
+:is(#advancedSearchBody, .detail-fields) .inspiration-filter-list {
   --inspiration-filter-border: color-mix(in srgb, var(--main-text) 18%, transparent);
   display: grid;
   gap: 12px;
 }
 
-#advancedSearchBody .inspiration-filter-list > .bs-row {
+:is(#advancedSearchBody, .detail-fields) .inspiration-filter-list > .bs-row {
   min-width: 0;
   padding: 14px;
   border: 1px solid var(--inspiration-filter-border);
@@ -487,7 +487,7 @@ html #advancedSearchScreen.inspiration-filter-screen {
   margin-top: 8px;
 }
 
-html #advancedSearchBody .inspiration-filter-list :is(.cselect-btn, .if-win) {
+html :is(#advancedSearchBody, .detail-fields) .inspiration-filter-list :is(.cselect-btn, .if-win) {
   min-height: 44px;
   border: 1px solid var(--inspiration-filter-border);
   border-radius: 10px;
@@ -500,7 +500,7 @@ html #advancedSearchBody .inspiration-filter-list :is(.cselect-btn, .if-win) {
 }
 
 html
-  #advancedSearchBody
+  :is(#advancedSearchBody, .detail-fields)
   .inspiration-filter-list
   :is(.cselect:has(> .cselect-panel) > .cselect-btn, .if-win.active) {
   border-color: var(--scheme-accent);

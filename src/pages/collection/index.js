@@ -719,6 +719,7 @@ function wireCollectionPage() {
     }
     updateColSelFab();
   };
+  page._toggleCollectionCard = (tile) => colToggleSel(Number(tile.dataset.ci), tile);
   let longPress;
   let pressedTile;
   let selectedByHold;
@@ -762,7 +763,11 @@ function wireCollectionPage() {
       const anchor = selected.has(state.colRangeAnchor)
         ? state.colRangeAnchor
         : selected.values().next().value;
-      for (const i of inclusiveRange(indices, anchor, target)) selected.add(i);
+      for (const i of inclusiveRange(indices, anchor, target)) {
+        if (event.altKey) selected.delete(i);
+        else selected.add(i);
+      }
+      if (!selected.size) state.colSel = null;
       state.colRangeAnchor = target;
       render();
       return;
