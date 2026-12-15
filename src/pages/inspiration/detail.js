@@ -1,3 +1,16 @@
+function dockInspirationTabs(el) {
+  const tabs = el.querySelector('.detail-tabs');
+  if (cardPanelEnabled()) el.querySelector('.card-size-slider').before(tabs);
+  else el.querySelector('.app-titlebar').after(tabs);
+}
+
+matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').addEventListener(
+  'change',
+  () => {
+    document.querySelectorAll('.inspiration-detail').forEach(dockInspirationTabs);
+  },
+);
+
 // Both recommendation pages keep their tab and filter state on the overlay.
 // Card details can sit above either page without replacing its scroll container.
 function mountInspirationDetail(el, model) {
@@ -5,7 +18,9 @@ function mountInspirationDetail(el, model) {
   const title = commander
     ? [card.name, partner?.name].filter(Boolean).join(' & ')
     : 'Played with ' + card.name;
-  const tabs = ['Recommendations', 'Decks', commander ? 'Similar Commanders' : 'Similar Cards'];
+  const tabs = commander
+    ? ['Recommendations', 'Decks', 'Similar Commanders']
+    : ['Recommendations', 'Similar Cards'];
   const colors = new Set([...(card.color_identity || []), ...(partner?.color_identity || [])]);
   const art = (c, id) =>
     `<img id="${id}" class="${wbClass(c)}" src="${cardImageLarge(c)}" alt="${escapeHtml(c.name)}">`;
@@ -15,7 +30,7 @@ function mountInspirationDetail(el, model) {
   el.classList.add('inspiration-detail');
   el.innerHTML = `<div class="overlay-inner">
     ${overlayCapHtml(title, tools)}
-    <div class="builder-tabs inspiration-tabs detail-tabs" role="tablist" aria-label="${escapeHtml(title)}" style="--tab-count:3;--deck-tab-index:0">
+    <div class="builder-tabs inspiration-tabs detail-tabs" role="tablist" aria-label="${escapeHtml(title)}" style="--tab-count:${tabs.length};--deck-tab-index:0">
       ${tabs.map((name, i) => `<button type="button" role="tab" class="b-tab ${i ? '' : 'active'}" aria-selected="${!i}" aria-controls="${el.id}-tab-${i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
     </div>
     <main>
@@ -38,6 +53,7 @@ function mountInspirationDetail(el, model) {
           .join('')}
       </div>
     </main>${overlayNavHtml()}</div>`;
+  dockInspirationTabs(el);
   wireOverlayNav(el);
   const buttons = [...el.querySelectorAll('.detail-tabs button')];
   const panels = [...el.querySelectorAll('[role=tabpanel]')];
@@ -55,6 +71,7 @@ function mountInspirationDetail(el, model) {
   const select = (index, focus) => {
     if (!buttons[index] || index === view.tab) return;
     view.scroll[view.tab] = main.scrollTop;
+    view.deckRequest?.abort();
     view.tab = index;
     buttons.forEach((b, i) => {
       b.classList.toggle('active', i === index);
@@ -71,7 +88,13 @@ function mountInspirationDetail(el, model) {
   buttons.forEach((b, i) => {
     b.onclick = () => select(i, true);
     b.onkeydown = (e) => {
-      const next = { ArrowLeft: (i + 2) % 3, ArrowRight: (i + 1) % 3, Home: 0, End: 2 }[e.key];
+      const count = tabs.length;
+      const next = {
+        ArrowLeft: (i + count - 1) % count,
+        ArrowRight: (i + 1) % count,
+        Home: 0,
+        End: count - 1,
+      }[e.key];
       if (next != null) {
         e.preventDefault();
         select(next, true);
@@ -243,6 +266,7 @@ async function detailQuery(view, tab) {
 }
 
 async function applyDetailFilters(view, filters) {
+  view.deckRequest?.abort();
   view.filters = filters;
   const { el, commander: R } = view;
   if (R) {
@@ -326,6 +350,34 @@ async function applyDetailFilters(view, filters) {
   }
 }
 
+async function openInspirationDeck(view, button) {
+  if (button.hasAttribute('aria-busy')) return;
+  view.deckRequest?.abort();
+  const request = (view.deckRequest = new AbortController());
+  const icon = button.querySelector('.hub-arrow');
+  button.setAttribute('aria-busy', 'true');
+  icon.innerHTML = '<span class="spinner"></span>';
+  try {
+    const response = await fetch(
+      '/api/inspiration?' + new URLSearchParams({ deck: button.dataset.deckPreview }),
+      { signal: request.signal },
+    );
+    if (!response.ok) throw new Error('Deck unavailable');
+    const payload = await response.json();
+    if (!payload.a || !Array.isArray(payload.c) || !payload.c.length)
+      throw new Error('Missing cards');
+    if (!request.signal.aborted && button.isConnected && state.overlayStack.at(-1)?.id === 'reco')
+      openSharedDeck(payload, button);
+  } catch {
+    if (!request.signal.aborted && button.isConnected)
+      toast('Could not load this EDHREC deck. Select it to try again.');
+  } finally {
+    button.removeAttribute('aria-busy');
+    icon.textContent = '›';
+    if (view.deckRequest === request) view.deckRequest = null;
+  }
+}
+
 async function loadDetailTab(view, index) {
   const panel = view.panels[index],
     f = view.filters;
@@ -333,24 +385,23 @@ async function loadDetailTab(view, index) {
   panel.dataset.loaded = '1';
   panel.innerHTML = '<div class="status"><div class="spinner"></div></div>';
   try {
-    if (index === 1) {
-      const { decks, leader } = await detailQuery(view, 'decks');
+    if (view.commander && index === 1) {
+      const { decks } = await detailQuery(view, 'decks');
       if (f !== view.filters) return;
       const rows = decks.filter((d) => /^[\w-]+$/.test(d.urlhash));
-      panel.innerHTML = `<h2 class="section-label">${leader ? 'Led by ' + escapeHtml(leader) : 'Recent decks'} · EDHREC</h2>
+      panel.innerHTML = `<h2 class="section-label">Recent decks · EDHREC</h2>
       <div class="detail-decks">${
         rows
           .map(
-            (
-              d,
-              i,
-            ) => `<a class="hub-card" href="https://edhrec.com/deckpreview/${d.urlhash}" target="_blank" rel="noopener noreferrer">
+            (d, i) => `<button type="button" class="hub-card" data-deck-preview="${d.urlhash}">
         <span class="hub-icon">${ICONS.decks}</span>
-        <span class="hub-copy"><strong>${escapeHtml(d.tags?.join(' · ') || (leader || view.card.name) + ' #' + (i + 1))}</strong>
-        <small>${escapeHtml([d.savedate, (f.bracket || d.bracket) && 'Bracket ' + (f.bracket || d.bracket), d.price != null && '$' + d.price].filter(Boolean).join(' · '))}</small></span><span class="hub-arrow" aria-label="Open on EDHREC">↗</span></a>`,
+        <span class="hub-copy"><strong>${escapeHtml(d.tags?.join(' · ') || view.card.name + ' #' + (i + 1))}</strong>
+        <small>${escapeHtml([d.savedate, (f.bracket || d.bracket) && 'Bracket ' + (f.bracket || d.bracket), d.price != null && '$' + d.price].filter(Boolean).join(' · '))}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`,
           )
           .join('') || '<p class="empty-note">No decks match these filters.</p>'
       }</div>`;
+      for (const button of panel.querySelectorAll('[data-deck-preview]'))
+        button.onclick = () => openInspirationDeck(view, button);
     } else {
       const source = await detailSource(view);
       if (!source) throw new Error('Unavailable');
@@ -385,7 +436,7 @@ function openDetailFilters(view) {
       <button type="button" class="ghost-btn if-win" data-mode="out">Without card</button></div>
       <div class="searchbar"><input type="text" placeholder="Card name…" aria-label="Card name" autocomplete="off"></div>
     </section></div>
-    <p class="hint">Colors narrow card results. Deck filters apply to recommendations and decks.</p>
+    <p class="hint">Colors narrow card results. Deck filters apply to recommendations${view.commander ? ' and decks' : ''}.</p>
     </div>
     <footer><button class="ghost-btn" data-reset>Reset</button><button class="primary-btn" data-apply>Apply filters</button></footer>
     </section>`;

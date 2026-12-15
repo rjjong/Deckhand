@@ -71,3 +71,30 @@ test('Filtered galleries retain section order and concurrent requests share the 
     { header: 'Top Cards', names: ['Sol Ring'] },
   ]);
 });
+
+test('EDHREC deck previews keep partners, companion and card quantities in a shared snapshot', () => {
+  const url = inspirationUrl(new URLSearchParams({ deck: 'deck_12-3' }));
+  assert.equal(url.href, 'https://edhrec.com/deckpreview/deck_12-3');
+  assert.equal(inspirationUrl(new URLSearchParams({ deck: '../bad' })), null);
+  const recs = [
+    { name: 'First', role: 'commander', count: 1 },
+    { name: 'Second', category: 'type-commander', count: 1 },
+    { name: 'Island', count: 3 },
+    { name: 'Sol Ring', count: 1 },
+    { name: 'Companion', role: 'companion', count: 1 },
+  ];
+  const render = () => fixture({ route: { deckpreviewSlug: 'deck_12-3' }, decklist: { recs } });
+  assert.deepEqual(readInspiration(render(), url), {
+    n: 'First & Second',
+    by: 'EDHREC',
+    f: 'commander',
+    a: 'First',
+    a2: 'Second',
+    c: ['Island', 'Island', 'Island', 'Sol Ring'],
+    cp: 'Companion',
+    m: ['Companion'],
+    s: [],
+  });
+  recs[2].count = -1;
+  assert.throws(() => readInspiration(render(), url), /Invalid deck/);
+});

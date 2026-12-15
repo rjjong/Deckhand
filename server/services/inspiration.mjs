@@ -21,6 +21,12 @@ function pageData(html) {
 }
 
 export function inspirationUrl(params) {
+  if (params.has('deck')) {
+    const id = params.get('deck');
+    return /^[A-Za-z0-9_-]{1,80}$/.test(id)
+      ? new URL('https://edhrec.com/deckpreview/' + id)
+      : null;
+  }
   const slug = params.get('leader'),
     theme = params.get('theme'),
     bracket = params.get('bracket'),
@@ -53,8 +59,56 @@ export function inspirationUrl(params) {
   return url;
 }
 
+// The preview gallery omits the commander and does not preserve quantities.
+// Convert the decklist into the same name-based snapshot as a Deckhand share.
+function inspirationDeck(page, url) {
+  const list = page.decklist;
+  if (url.pathname !== '/deckpreview/' + page.route.deckpreviewSlug || !Array.isArray(list?.recs))
+    throw new Error('Missing deck list');
+  const leaders = [],
+    cards = [],
+    maybe = [],
+    side = [];
+  let companion = null,
+    total = 0;
+  for (const { name, count, role, category } of list.recs) {
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.length > 300 ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      total + count > 500
+    )
+      throw new Error('Invalid deck entry');
+    total += count;
+    let destination = cards;
+    if (role === 'commander' || category === 'type-commander') destination = leaders;
+    else if (role === 'companion' || category === 'type-companion') {
+      companion = name;
+      destination = maybe;
+    } else if (role === 'sideboard') destination = side;
+    else if (role === 'maybeboard') destination = maybe;
+    for (let i = 0; i < count; i++) destination.push(name);
+  }
+  if (!cards.length || leaders.length < 1 || leaders.length > 2)
+    throw new Error('Incomplete deck list');
+  return {
+    n: leaders.join(' & '),
+    by: 'EDHREC',
+    f: 'commander',
+    a: leaders[0],
+    a2: leaders[1],
+    cp: companion,
+    c: cards,
+    m: maybe,
+    s: side,
+  };
+}
+
 export function readInspiration(html, url) {
   const page = pageData(html);
+  if (url.pathname.startsWith('/deckpreview/')) return inspirationDeck(page, url);
   const expected = url.searchParams.get('f')?.split(';') || [];
   const actual = (page.route.advancedFilters || []).map(
     (f) => (f.slug === 'withCard' ? 'in=' : 'out=') + f.card,

@@ -2510,12 +2510,12 @@ test('Desktop settings buttons sit on a transparent section',async({page},info)=
   await page.screenshot({path:'var/previews/settings-buttons.png'});
 });
 
-test('Played with filters scope recommendations and decks to the selected commander',async({page})=>{
+test('Played with has two tabs and scopes recommendations to the selected commander',async({page},info)=>{
   const queries=[];
   await page.route('**/api/inspiration?*',route=>{
     const params=new URL(route.request().url()).searchParams;
     queries.push(params);
-    return route.fulfill({json:params.get('tab')==='decks'?{decks:[]}:{sections:[{header:'Top Cards',names:['Arcane Signet']}]}});
+    return route.fulfill({json:{sections:[{header:'Top Cards',names:['Arcane Signet']}]}});
   });
   await page.evaluate(()=>{
     const card=name=>({name,id:name,type_line:'Artifact',color_identity:[],legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png',large:'/icon-192.png'}});
@@ -2528,21 +2528,23 @@ test('Played with filters scope recommendations and decks to the selected comman
   });
   const overlay=page.locator('#cardRecoOverlay');
   await expect(overlay.locator('#crBody .sr-tile')).toHaveCount(1);
-  await overlay.getByRole('tab',{name:'Similar Cards'}).click();
+  await expect(overlay.getByRole('tab')).toHaveText(['Recommendations','Similar Cards']);
+  await expect(overlay.locator('.app-titlebar [role=tab]')).toHaveCount(info.project.name==='desktop'?2:0);
+  await overlay.getByRole('tab',{name:'Recommendations'}).press('End');
   await expect(overlay.locator('[role=tabpanel]:visible .sr-tile')).toHaveCount(1);
   await overlay.locator('.detail-filter').click();
   const panel=page.locator('.detail-filter-panel');
+  const bounds=await panel.boundingBox();
+  expect(bounds.x+bounds.width).toBeCloseTo(page.viewportSize().width,0);
   await panel.locator('[data-mode=out]').click();
   await panel.locator('input[aria-label="Card name"]').fill('Mana Vault');
   await panel.locator('[data-apply]').click();
-  await overlay.getByRole('tab',{name:'Decks'}).click();
-  await expect(overlay.locator('.detail-decks')).toBeVisible();
-  expect(queries).toHaveLength(2);
-  for(const params of queries){
-    expect(params.get('leader')).toBe('atraxa-praetors-voice');
-    expect(params.get('in')).toBe('Sol Ring');
-    expect(params.get('out')).toBe('Mana Vault');
-  }
+  await overlay.getByRole('tab',{name:'Similar Cards'}).press('ArrowRight');
+  await expect(overlay.locator('#crBody')).toContainText('In decks led by');
+  expect(queries).toHaveLength(1);
+  expect(queries[0].get('leader')).toBe('atraxa-praetors-voice');
+  expect(queries[0].get('in')).toBe('Sol Ring');
+  expect(queries[0].get('out')).toBe('Mana Vault');
 });
 
 test('Inspiration shares its background fade and opens recommendations and card details from the top', async ({page},info)=>{
@@ -2582,6 +2584,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await page.locator('#inspFeed .if-tile').click();
   const reco=page.locator('#recoOverlay'), recoMain=reco.locator('main');
   await expect(reco).toBeVisible();
+  await expect(reco.locator('.app-titlebar [role=tab]')).toHaveCount(info.project.name==='desktop'?3:0);
   await expect(reco.locator('.sr-tile').first()).toHaveCSS('border-top-width','1px');
   await expect(reco.locator('#recoBody .section-label .col-group-name')).toHaveText(['High Synergy Cards','Creatures']);
   expect(await recoMain.evaluate(el=>el.scrollTop)).toBe(0);
@@ -2618,13 +2621,39 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(reco.locator('.sr-grid').first()).toBeVisible();
   await page.route('**/api/inspiration?*',route=>route.fulfill({json:{decks:[{tags:['Tokens'],urlhash:'sample'}]}}));
   await reco.getByRole('tab',{name:'Decks'}).click();
-  await expect(reco.locator('.detail-decks a')).toHaveAttribute('href','https://edhrec.com/deckpreview/sample');
+  await expect(reco.locator('.detail-decks button')).toContainText('Tokens');
+  await page.route('**/api/inspiration?deck=sample',route=>route.fulfill({json:{
+    n:'Fade Commander',by:'EDHREC',a:'Fade Commander',f:'commander',c:['Detail fixture 0','Detail fixture 0']
+  }}));
+  const data=await reco.evaluate(el=>[el.detail.card,el.detail.cards[0]]);
+  await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data}}));
+  await reco.locator('.detail-decks button').click();
+  const shared=page.locator('#sharedDeck');
+  await expect(shared).toBeVisible();
+  await expect(shared.locator('.shared-deck-status')).toBeEmpty();
+  await expect(shared.locator('#sharedCommandZone')).toBeVisible();
+  await expect(shared.locator('#sharedDeckGroups')).toContainText('×2');
+  expect(await page.evaluate(()=>state.decksIndex.length)).toBe(0);
+  await shared.getByRole('button',{name:'Save options'}).click();
+  await page.getByRole('dialog',{name:'Shared deck actions'}).getByRole('button',{name:'Add to collection'}).click();
+  const save=page.getByRole('dialog',{name:'Add to collection',exact:true});
+  await expect(save.getByRole('checkbox',{name:'Use proxies'})).toBeChecked();
+  await save.getByRole('button',{name:'Add to collection',exact:true}).click();
+  await expect(save).toHaveCount(0);
+  expect(await page.evaluate(()=>playingDeckCards(state.decksIndex[0]).map(c=>[c.name,c.proxy]))).toEqual([
+    ['Fade Commander',true],['Detail fixture 0',true],['Detail fixture 0',true]
+  ]);
+  await shared.locator('#sharedDeckBack').click();
+  await expect(shared).toHaveCount(0);
+  await expect(reco.getByRole('tab',{name:'Decks'})).toHaveAttribute('aria-selected','true');
   await reco.getByRole('tab',{name:'Recommendations'}).click();
   const filter=reco.locator('.detail-filter');
   if(info.project.name==='desktop')await expect(filter).toHaveCSS('color','rgb(255, 255, 255)');
   await filter.click();
   const drawer=page.locator('.detail-filter-panel');
   await expect(drawer).toBeVisible();
+  const bounds=await drawer.boundingBox();
+  expect(bounds.x+bounds.width).toBeCloseTo(page.viewportSize().width,0);
   await page.screenshot({path:'var/previews/drawer-'+info.project.name+'.png'});
   await drawer.locator('[data-cs=detail-bracket]').click();
   await drawer.locator('[data-csopt=detail-bracket][data-val="3"]').click();

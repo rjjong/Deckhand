@@ -231,7 +231,9 @@ function openSharedCollectionDialog(view, deck, incomplete) {
   });
 }
 
-function openSharedDeck(payload) {
+function openSharedDeck(payload, trigger = null) {
+  const source = trigger?.closest('.inspiration-detail');
+  if (source) source.inert = true;
   const el = document.createElement('div');
   el.className = 'overlay';
   el.id = 'sharedDeck';
@@ -261,6 +263,11 @@ function openSharedDeck(payload) {
       closeFabMenu({ immediate: true });
     el.remove();
     app.inert = wasInert;
+    if (source) {
+      source.inert = false;
+      trigger.focus({ preventScroll: true });
+      return;
+    }
     const url = new URL(location.href);
     url.searchParams.delete('deck');
     history.replaceState(history.state, '', url);
@@ -303,7 +310,7 @@ function openSharedDeck(payload) {
   </div>`;
   document.body.appendChild(el);
   dockOverlaySearch(el);
-  pushOverlay('shared-deck', close, true);
+  pushOverlay('shared-deck', close, !source);
   try {
     if (typeof CloseWatcher !== 'undefined') {
       watcher = new CloseWatcher();
