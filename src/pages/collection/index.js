@@ -763,11 +763,7 @@ function wireCollectionPage() {
       const anchor = selected.has(state.colRangeAnchor)
         ? state.colRangeAnchor
         : selected.values().next().value;
-      for (const i of inclusiveRange(indices, anchor, target)) {
-        if (event.altKey) selected.delete(i);
-        else selected.add(i);
-      }
-      if (!selected.size) state.colSel = null;
+      for (const i of inclusiveRange(indices, anchor, target)) selected.add(i);
       state.colRangeAnchor = target;
       render();
       return;

@@ -23,7 +23,7 @@ function mountInspirationDetail(el, model) {
         <div class="reco-heading">${partner ? 'Commanders' : commander ? 'Commander' : 'Card'}<span>${pipsHtml([...colors], 'sm')}</span></div>
         ${partner ? `<div class="reco-pair-grid">${art(card, 'recoAdmImg')}${art(partner, 'recoAdmImg2')}</div>` : art(card, commander ? 'recoAdmImg' : 'crImg')}
         ${model.deck ? deckColorNoteHtml(model.deck) : ''}
-        <p class="hint reco-select">Hold cards to select<span> or drag across cards. Shift selects a range. Alt + Shift deselects it.</span></p>
+        <p class="hint reco-select">Hold a card to select it.<span> Drag to select more, or start on a selected card to deselect. Shift-click selects a range.</span></p>
       </aside>
       <div class="detail-body">
         ${tabs

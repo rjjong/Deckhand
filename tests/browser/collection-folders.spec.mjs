@@ -1332,6 +1332,26 @@ test('card size slider reflows virtual rows and remembers the preference across 
   await expect(slider).toHaveValue('70');
 });
 
+test('Dragging from a selected binder card deselects only the selected cards crossed',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await page.evaluate(()=>{
+    state.collection.items=Array.from({length:8},(_,i)=>({...state.collection.items[0],name:'Item '+i,cn:String(i),binder:'blue'}));
+    openBinderIn('__all__');
+  });
+  const tiles=page.locator('.col-grid .col-tile[data-ci]');
+  await tiles.first().click({delay:560});
+  await tiles.nth(2).click();
+  await expect(page.locator('#colSelFab')).toHaveText('2');
+  const start=await tiles.first().boundingBox(), end=await tiles.nth(2).boundingBox();
+  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+  await page.mouse.down();
+  await expect(tiles.first()).not.toHaveClass(/csel/);
+  await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:24});
+  await page.mouse.up();
+  await expect(page.locator('.col-grid .csel')).toHaveCount(0);
+  await expect(page.locator('#colSelFab')).toBeHidden();
+});
+
 test('Desktop Shift selects a range in a binder across unmounted rows',async({page},info)=>{
   test.skip(info.project.name!=='desktop');
   await page.evaluate(()=>{

@@ -2522,6 +2522,37 @@ test('Inspiration keeps existing copies and never mutates the shared recommendat
   expect(result).toEqual({copies:[['Existing',true],['New pick',true]],original:false,shared:false});
 });
 
+test('Deck tiles wait for local ramp tags and show real warnings without opening a deck',async({page})=>{
+  const initial=await page.evaluate(()=>{
+    const base=workspaceDeck.cards[0];
+    const spells=Array.from({length:43},(_,i)=>({...base, name:'Spell '+i, oracle_id:'id-'+i,cmc:2}));
+    const lands=Array.from({length:17},()=>({...base,name:'Island',type_line:'Basic Land — Island',mana_cost:''}));
+    workspaceDeck.cards=spells.concat(lands);
+    state.decksIndex=[workspaceDeck,{...workspaceDeck,id:'short-deck',name:'Incomplete',cards:spells}];
+    _bulkIdx=null;
+    _bulkLoadP=null;
+    deckWarningIndexChecked=false;
+    const tags=spells.slice(0,12).map(c=>({o:c.oracle_id,g:['ramp']}));
+    bulkKvGet=async key=>{
+      if(key==='meta') return {cardChunks:1,tagChunks:1};
+      if(key==='cards:0') return spells.map(c=>({n:c.name,o:c.oracle_id}));
+      if(key==='tag:0') return new Promise(resolve=>{window.finishTags=()=>resolve(tags);});
+    };
+    const premature=deckLandAdvice(workspaceDeck)?.text;
+    switchPage('decks');
+    return premature;
+  });
+  expect(initial).toContain('Add 4 lands');
+  const valid=page.locator('[data-id="workspace-deck"] .library-deck-warning').first();
+  await expect(valid).toHaveCount(1);
+  await page.waitForFunction(()=>!!window.finishTags);
+  await expect(valid).toBeHidden();
+  await page.evaluate(()=>window.finishTags());
+  await expect(page.locator('[data-id="short-deck"] .library-deck-warning').first()).toHaveAttribute('title',/17 to add/);
+  await expect(valid).toBeHidden();
+  expect(await page.evaluate(()=>deckLandAdvice(workspaceDeck))).toBeNull();
+});
+
 test('Search selection floats above navigation and can add to the pinned maybeboard',async({page},info)=>{
   await page.evaluate(()=>{
     openAddCardsFor(workspaceDeck);
@@ -2542,7 +2573,12 @@ test('Search selection floats above navigation and can add to the pinned maybebo
     await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:30});
     await page.mouse.up();
     await expect(page.locator('#searchResultsBox .selected')).toHaveCount(4);
-    await tiles.nth(1).click({modifiers:['Alt','Shift']});
+    await page.mouse.down();
+    await expect(tiles.nth(3)).not.toHaveClass(/selected/);
+    const secondX=b.x+b.width/2, y=b.y+b.height/2;
+    await page.mouse.move(secondX,y,{steps:20});
+    await page.mouse.move(end.x+end.width/2,y,{steps:20});
+    await page.mouse.up();
     await expect(page.locator('#searchResultsBox .selected')).toHaveCount(1);
     await tiles.nth(3).click({modifiers:['Shift']});
   }else{

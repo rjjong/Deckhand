@@ -195,10 +195,25 @@ function cardSaltPut(name, v) {
   ];
 }
 
+// Land targets and format verdicts depend on the local card index. Wait
+// for the first lookup, then use saved card data if the index is unavailable.
+let deckWarningIndexChecked = false;
+let deckWarningLoad = null;
+
+function prepareDeckWarnings() {
+  if (_bulkIdx || deckWarningIndexChecked || deckWarningLoad) return;
+  if (!document.querySelector('.library-deck-warning')) return;
+  deckWarningLoad = bulkIndexReady().catch(() => null).then(() => {
+    deckWarningIndexChecked = true;
+    deckWarningLoad = null;
+    if (state.screen === 'decks') refreshDeckTileWarnings();
+  });
+}
+
 function deckTileHtml(d) {
   const isActive = state.activeDeckId === d.id;
   const format = deckFormat(d);
-  const issues = deckDisplayIssues(d);
+  const issues = _bulkIdx || deckWarningIndexChecked ? deckDisplayIssues(d) : [];
   const identity = deckDisplayColors(d);
   return /* HTML */ `<div
     class="deck-tile library-tile${isActive ? ' active-marker' : ''}${d.fav ? ' deck-favorite' : ''}"
@@ -228,6 +243,7 @@ function deckTileHtml(d) {
 }
 
 function refreshDeckTileWarnings() {
+  if (deckWarningLoad) return;
   const messages = new Map();
   for (const tile of document.querySelectorAll('.deck-tile[data-id]')) {
     const id = tile.dataset.id;
@@ -572,6 +588,7 @@ async function sweepDeckPrices() {
 }
 
 function wireHome() {
+  prepareDeckWarnings();
   wireLibraryTileImages();
   wireDeckGroups();
   document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {

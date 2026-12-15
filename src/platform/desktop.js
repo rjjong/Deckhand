@@ -290,7 +290,9 @@ function inclusiveRange(items, anchor, target) {
       press = null;
       if (event.pointerType !== 'mouse' || event.button !== 0 || !isDesk()) return;
       const tile = hit(event) || event.target.closest('.col-tile[data-ci]');
-      if (tile) press = { tile, scope: scopeOf(tile), start: event.timeStamp };
+      // The tile's own hold handler toggles it first. Carry that change
+      // across the gesture, even if the pointer revisits a card.
+      if (tile) press = { tile, scope: scopeOf(tile), select: !selected(tile) };
     },
     true,
   );
@@ -307,8 +309,8 @@ function inclusiveRange(items, anchor, target) {
       if (!press || !(event.buttons & 1) || event.pointerType !== 'mouse') return;
       const tile = hit(event) || event.target.closest('.col-tile[data-ci]');
       if (!tile || tile === press.tile || scopeOf(tile) !== press.scope) return;
-      if (event.timeStamp - press.start < 450 || !selected(press.tile)) return;
-      if (!selected(tile)) {
+      if (selected(press.tile) !== press.select) return;
+      if (selected(tile) !== press.select) {
         if (tile._rangeToggle) tile._rangeToggle();
         else tile.closest('.collection-page')?._toggleCollectionCard?.(tile);
       }
@@ -354,7 +356,7 @@ function inclusiveRange(items, anchor, target) {
       );
       const anchor = previous && selected(previous) ? previous : tiles.find(selected);
       for (const t of inclusiveRange(tiles, anchor, tile))
-        if (selected(t) === event.altKey) t._rangeToggle();
+        if (!selected(t)) t._rangeToggle();
     },
     true,
   );
