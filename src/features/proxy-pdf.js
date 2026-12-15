@@ -40,17 +40,16 @@ async function downloadProxyPdf(deckName, cards, artwork) {
   const mm = 72 / 25.4;
   const width = 63 * mm;
   const height = 88 * mm;
-  const gap = 2 * mm;
   const [pageWidth, pageHeight] = PageSizes.A4;
-  const left = (pageWidth - 3 * width - 2 * gap) / 2;
-  const top = (pageHeight + 3 * height + 2 * gap) / 2;
+  const left = (pageWidth - 3 * width) / 2;
+  const top = (pageHeight + 3 * height) / 2;
   let page;
 
   cards.forEach((card, index) => {
     const slot = index % 9;
     if (!slot) page = pdf.addPage(PageSizes.A4);
-    const x = left + (slot % 3) * (width + gap);
-    const y = top - Math.floor(slot / 3) * (height + gap) - height;
+    const x = left + (slot % 3) * width;
+    const y = top - Math.floor(slot / 3) * height - height;
     const image = images[index];
     if (image) {
       page.drawImage(image, { x, y, width, height });

@@ -213,6 +213,7 @@ function wireResultButtons(list, d, refreshFn, opts) {
 }
 
 function wireSelectableTile(tile, selecting, toggle, open) {
+  registerRangeTile(tile, toggle);
   let timer,
     held = false,
     start;

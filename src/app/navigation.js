@@ -341,6 +341,8 @@ function dismissAllOverlays(stopAt = null) {
    the swipe strip uses it to paint the NEIGHBOR page while your finger
    drags, launcher-style. */
 function pageBodyHtml(screen) {
+  if (screen === 'lands' && !cardPanelEnabled())
+    return '<main class="hub-page"><div id="landPage" class="land-calculator-body"></div></main>';
   if (screen === 'lands') return '<main class="hub-page land-calculator-body"></main>';
   if (screen === 'menu') return menuPageHtml();
   if (screen === 'life') return lifePageHtml();
@@ -612,7 +614,14 @@ function renderInner() {
     else if (state.screen === 'search') wireSearchPage();
     else if (state.screen === 'browse') wireBrowsePage();
     else if (state.screen === 'settings') wireSettingsPage();
-    else if (state.screen === 'spoilers') wireSpoilersPage();
+    else if (state.screen === 'lands') {
+      const body = document.getElementById('landPage');
+      const deck = state.landDeckId && getDeck(state.landDeckId);
+      if (body && deck) {
+        body._refreshLandTags = mountLandAdjustments(body, deck);
+        if (!_bulkIdx) bulkIndexReady().catch(() => null);
+      } else if (body) mountManualLandCalculator(body);
+    } else if (state.screen === 'spoilers') wireSpoilersPage();
     else if (state.screen === 'collection') wireCollectionPage();
     else if (state.screen === 'trade') wireTradePage();
     else if (state.screen === 'draft') wireDraftPage();
@@ -800,6 +809,7 @@ function navHtml() {
     settings: 'SETTINGS',
     formatrules: 'FORMAT RULES',
     banlists: 'BAN LISTS',
+    lands: 'Land Calculator',
     spoilers: 'SPOILERS',
     trade: 'TRADE',
     draft: 'DRAFT',
@@ -861,6 +871,7 @@ function navHtml() {
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
           ${workspaceHeaderActions(state.screen)}
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
+          ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !cardPanelEnabled() ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}

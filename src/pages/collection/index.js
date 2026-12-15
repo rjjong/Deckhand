@@ -382,7 +382,7 @@ function collectionPageHtml() {
     <div id="colAdvSlot">${state.colAdvOpen ? advancedSearchScreenHtml() : ''}</div>
     ${wantsMode ? '<span class="sr-only" id="wantSelectionCount" role="status"></span>' : ''}
     ${f.binder || colFilterActive() ? '' : collectionBindersGridHtml()}
-    ${!f.binder && !colFilterActive() ? '<h2 class="section-label collection-unsorted-title">Unsorted</h2>' : ''}
+    ${!f.binder && !colFilterActive() ? collectionSectionStart('Unsorted', 'Unsorted') : ''}
     ${f.binder ? `<button type="button" class="deck-fab" id="binderFab" aria-haspopup="dialog" title="${trS('Add cards to collection…')}">${ICONS.plus}</button>` : ''}
     ${
       items.length
@@ -417,6 +417,7 @@ function collectionPageHtml() {
           )
         : `<div class="empty-note" style="margin-top:20px;">${playingMode ? (colFilterActive() ? 'Nothing matches these filters.' : 'Owned cards used in your decks appear here. Proxies appear in Wants.') : wantsMode ? 'Nothing on the Wants list — every card in your decks is in your collection.' : !f.binder && !colFilterActive() ? 'Cards without a binder appear here.' : collectionTrackedItems().length ? 'Nothing matches these filters.' : 'Your collection is empty. Search above, or use "Add to collection" on any card in the app.'}</div>`
     }
+    ${!f.binder && !colFilterActive() ? '</div></section>' : ''}
     ${
       state.colSel && state.colSel.size
         ? `<button class="deck-fab col-sel-fab" id="colSelFab" title="Selected cards">${selFabLabel(
@@ -699,6 +700,7 @@ function wireCollectionPage() {
     fab.innerHTML = selFabLabel(colSelQty(), true);
   };
   const colToggleSel = (ci, tile) => {
+    state.colRangeAnchor = ci;
     if (!state.colSel) state.colSel = new Set();
     const on = !state.colSel.has(ci);
     if (on) state.colSel.add(ci);
@@ -751,6 +753,18 @@ function wireCollectionPage() {
     if (selectedByHold === tile) {
       selectedByHold = null;
       event.preventDefault();
+      return;
+    }
+    if (tile.dataset.ci != null && isDesk() && event.shiftKey) {
+      const target = Number(tile.dataset.ci);
+      const indices = collectionGridIndices({ visible: true });
+      const selected = (state.colSel ||= new Set());
+      const anchor = selected.has(state.colRangeAnchor)
+        ? state.colRangeAnchor
+        : selected.values().next().value;
+      for (const i of inclusiveRange(indices, anchor, target)) selected.add(i);
+      state.colRangeAnchor = target;
+      render();
       return;
     }
     if (tile.dataset.ci != null && state.colSel?.size) {

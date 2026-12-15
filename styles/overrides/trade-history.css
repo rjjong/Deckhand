@@ -299,6 +299,31 @@ html #tradeHistoryOverlay.leaving {
   animation: trade-history-leave 240ms ease-in both;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html.desk #tradeHistoryOverlay {
+    animation: trade-dialog-enter 240ms ease-out both;
+  }
+  html.desk #tradeHistoryOverlay.leaving {
+    animation: trade-dialog-leave 240ms ease-in both;
+  }
+}
+@keyframes trade-dialog-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes trade-dialog-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes trade-history-enter {
   from {
     opacity: 0;

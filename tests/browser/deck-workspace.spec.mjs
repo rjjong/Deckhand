@@ -75,7 +75,7 @@ async function expectDeckSummary(page, format, count) {
   await expect(page.locator('#deckTitleSubtitle')).toHaveCount(0);
   if (await page.locator('#deckFormatValue').count())
     await expect(page.locator('#deckFormatValue')).toHaveText(format);
-  else await expect(page.locator('#deckBracket')).toHaveCount(1);
+  else await expect(page.locator('.bracket-details')).toHaveCount(1);
   await expect(page.locator('#deckCardCountValue')).toHaveText(new RegExp('^' + count + ' /'));
 }
 
@@ -1171,7 +1171,7 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   const controls = page.locator('.deck-controls');
   await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(await controls.evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
-  await expect(page.locator('#deckBracketLabel')).toContainText('Est. bracket');
+  await expect(page.locator('.bracket-details')).toContainText('Est. bracket');
   const body = page.locator('.deck-workspace > .page-content');
   const header = page.locator('.app-header');
   await expect(header).toHaveCSS('border-bottom-width', '0px');
@@ -1188,12 +1188,17 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   expect((await controls.boundingBox()).y).toBeCloseTo(64, 0);
   await page.screenshot({path:'var/mobile-bracket-scroll.png'});
   await body.evaluate(el => el.scrollTop = 0);
+  await page.locator('.bracket-details').click();
+  await expect(page.locator('.bracket-dialog')).toContainText('Game Changers');
   await page.locator('#deckBracket').selectOption('5');
-  await expect(page.locator('#deckBracketLabel')).toHaveText('Bracket 5');
+  await expect(page.locator('.bracket-details')).toHaveText('Bracket 5');
+  await page.locator('.bracket-dialog button').click();
+  await expect(page.locator('.bracket-dialog')).toHaveCount(0);
   await page.evaluate(()=>render());
+  await page.locator('.bracket-details').click();
   await expect(page.locator('#deckBracket')).toHaveValue('5');
   await page.locator('#deckBracket').selectOption('');
-  await expect(page.locator('#deckBracketLabel')).toContainText('Est. bracket');
+  await expect(page.locator('.bracket-details')).toContainText('Est. bracket');
   expect(await page.evaluate(()=>workspaceDeck.bracket)).toBeUndefined();
 });
 
@@ -1733,6 +1738,8 @@ test('deck Inspiration is a tab, Deck Log remains in the menu, and replacing an 
   await expect(page.locator('#inspireResults .meta-tile')).toContainText('Archive control');
   await expect(page.locator('#inspireResults .mt-extra')).toHaveText('1/2 cards in common');
   expect(await page.evaluate(()=>state.screen)).toBe('decklist');
+  await expect(page.locator('#menuBtn')).toBeHidden();
+  await openDeckSection(page,'Decklist');
   await page.locator('#menuBtn').click();
   await expect(page.locator('#menuPop #dockInspire,#menuPop #mImport')).toHaveCount(0);
   await page.locator('#deckLog').click();
@@ -1740,7 +1747,7 @@ test('deck Inspiration is a tab, Deck Log remains in the menu, and replacing an 
   await expect(page.locator('#logGameBtn')).toBeVisible();
   await page.locator('#deckLogClose').click();
   await expect(page.locator('#deckLogOverlay')).toHaveCount(0);
-  await expect(page.locator('.deck-inspiration')).toBeVisible();
+  await expect(page.locator('.deck-list-tools')).toBeVisible();
   await page.evaluate(()=>switchPage('decks'));
   await page.locator('#deckFab').click();
   await expect(page.locator('#fabImportDeck')).toBeVisible();
@@ -1768,7 +1775,8 @@ test('Commander Inspiration keeps recommendations and theme changes inside the d
   await page.locator('#inspColor [data-cs]').click();
   await page.locator('#inspColor [data-val="U"]').click();
   await expect(page.locator('#inspColor .cselect-panel')).toHaveCount(0);
-  await page.locator('#inspTheme').selectOption('draw');
+  await page.locator('#inspTheme [data-cs]').click();
+  await page.locator('#inspTheme [data-val=draw]').click();
   await page.locator('#advGo').click();
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect(page.locator('#inspireResults img[alt="Theme recommendation"]')).toBeVisible();
@@ -1821,9 +1829,11 @@ test('deck Inspiration filters a single list and keeps scroll position on a late
   await expect(page.locator('#inspJump, #goDecklistBtn, #inspireResults .add-btn, #inspireResults .edh-more')).toHaveCount(0);
   await expect(page.locator('#dockAddCards')).toBeHidden();
   await page.locator('#bsChev').click();
-  await page.locator('#inspGroup').selectOption({label:'Utility Lands'});
+  await page.locator('#inspGroup [data-cs]').click();
+  await page.locator('#inspGroup [data-val="Utility Lands"]').click();
   await expect(tiles).toHaveCount(1);
-  await page.locator('#inspGroup').selectOption('');
+  await page.locator('#inspGroup [data-cs]').click();
+  await page.locator('#inspGroup [data-val=""]').click();
   await page.locator('#advancedSearchClose').click();
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect(tiles).toHaveCount(13);
@@ -2162,13 +2172,13 @@ test('land calculator splits costs and accounts for land sources in editable dec
   expect(plan.basics.U).toBe(2);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await expect(dialog).toContainText('21 lands');
   await expect(dialog).toContainText('Island');
   await expect(dialog.locator('table')).toBeInViewport();
   await dialog.evaluate(el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished)));
   await page.screenshot({path:'var/previews/land-plan-'+info.project.name+'.png'});
-  await dialog.locator('.transfer-close').click();
+  if(await page.locator('#landPage').count())await page.goBack(); else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
   if (info.project.name === 'desktop') await page.locator('[data-rail-page="lands"]').click();
   else {
@@ -2248,7 +2258,7 @@ test('land calculator credits visible Ramp tags per nonland copy', async ({ page
   expect(results).toEqual([3, 20, 20, 20, 3]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await expect(dialog.locator('.land-total')).toContainText('20 lands');
   await expect(dialog.locator('.land-equation')).toHaveText('24 − 1.05 − 3 = 19.95 (rounded up)');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
@@ -2278,7 +2288,7 @@ test('land calculator remembers per-deck adjustments', async ({page}) => {
   });
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
   await dialog.locator('summary').filter({hasText:'Mana curve'}).click();
   const total = dialog.locator('.land-total');
@@ -2291,7 +2301,7 @@ test('land calculator remembers per-deck adjustments', async ({page}) => {
   await dialog.locator('[name=ramp]').uncheck();
   await expect(factor).toBeDisabled();
   await expect(total).toContainText('24 lands');
-  await dialog.locator('.transfer-close').click();
+  if(await page.locator('#landPage').count())await page.goBack(); else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
@@ -2332,7 +2342,7 @@ test('land calculator detects only commander land strategies and respects overri
   expect(values).toEqual([2,2,0,0,0]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await expect(dialog.locator('#landResults + .land-settings')).toBeVisible();
   await expect(dialog.locator('.land-settings > .land-default:first-child')).toContainText('Modern default');
   await expect(dialog.locator('.land-default strong')).toHaveText('24 lands');
@@ -2348,7 +2358,7 @@ test('land calculator detects only commander land strategies and respects overri
   await expect(dialog.locator('.land-total')).toContainText('27 lands');
   await expect(dialog.locator('.land-equation')).toHaveText('24 − 3 + 6 = 27');
   await page.screenshot({path:'var/previews/land-strategy-'+info.project.name+'.png'});
-  await dialog.locator('.transfer-close').click();
+  if(await page.locator('#landPage').count())await page.goBack(); else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
@@ -2376,7 +2386,7 @@ test('land calculator counts only playable spell/land MDFCs for half a land', as
   });
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await expect(dialog.locator('.land-current')).toContainText('Current lands · 2');
   await expect(dialog.locator('.land-current')).toContainText('3.5 effective');
   await expect(dialog.locator('.land-equation')).toHaveText('24 − 1.5 = 22.5 (rounded up)');
@@ -2417,7 +2427,7 @@ test('land calculator suspends ramp for detected and manual land strategies', as
   expect(result).toEqual([true,0,42]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
   await dialog.locator('summary').filter({hasText:'Land strategy'}).click();
   const strategy = dialog.locator('[name=strategy]');
@@ -2461,7 +2471,7 @@ test('land calculator shows colored changes and reserves searchable basics in a 
   });
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay');
+  const dialog = page.locator('#landCalculatorOverlay, #landPage');
   await expect(dialog.locator('tbody strong')).toHaveText(['1','1']);
   await expect(dialog.locator('td.land-add')).toHaveText('+1');
   await expect(dialog.locator('td.land-cut')).toHaveText('-1');
@@ -2489,7 +2499,11 @@ test('land calculator discounts spells, detects cost ignoring, and checks distri
   expect(plan.slice(0,4)).toEqual([3,-2,38,'']);
   expect(plan[4]).toContain('color balance');
   await page.evaluate(()=>openLandCalculator());
-  if(info.project.name==='mobile')expect(await page.locator('#landCalculatorOverlay .deck-dialog').boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+  if(info.project.name==='mobile'){
+    await expect(page.locator('.app-header')).toContainText('Land Calculator');
+    await expect(page.locator('.app-navigation')).toBeVisible();
+    await expect(page.locator('#landPage')).toBeVisible();
+  }
 });
 
 test('Inspiration keeps existing copies and never mutates the shared recommendation',async ({page})=>{
@@ -2506,4 +2520,59 @@ test('Inspiration keeps existing copies and never mutates the shared recommendat
     return {copies:d.cards.map(c=>[c.name,c.proxy]),original:pick.proxy,shared:d.cards.includes(pick)};
   });
   expect(result).toEqual({copies:[['Existing',true],['New pick',true]],original:false,shared:false});
+});
+
+test('Search selection floats above navigation and can add to the pinned maybeboard',async({page},info)=>{
+  await page.evaluate(()=>{
+    openAddCardsFor(workspaceDeck);
+    state.searchRan=true;
+    state.searchResults=workspaceDeck.cards.slice(0,6).map((card,i)=>({...card,name:'Choice '+i}));
+    renderSearchResultsBox();
+  });
+  const tiles=page.locator('#searchResultsBox [data-range-tile]');
+  await expect(tiles).toHaveCount(6);
+  const desktop=info.project.name==='desktop';
+  if(desktop){
+    await tiles.first().click({modifiers:['Shift']});
+    await tiles.nth(3).click({modifiers:['Shift']});
+  }else{
+    await tiles.first().click({delay:560});
+  }
+  await expect(page.locator('#searchResultsBox .selected')).toHaveCount(desktop?4:1);
+  const fab=page.locator('#srSelFab');
+  await expect(fab).toBeInViewport();
+  const bounds=await fab.boundingBox();
+  expect(bounds.y).toBeGreaterThan(page.viewportSize().height-165);
+  expect(bounds.x).toBeGreaterThan(page.viewportSize().width/2);
+  await fab.click();
+  await page.locator('#fabMenu .fab-action').filter({hasText:'Add to maybeboard'}).click();
+  await expect(fab).toBeHidden();
+  expect(await page.evaluate(()=>workspaceDeck.maybeboard.map(c=>c.name))).toEqual(desktop?['Choice 0','Choice 1','Choice 2','Choice 3']:['Choice 0']);
+});
+
+test('Commander bracket explains the cards counted and ignores the maybeboard',async({page})=>{
+  await page.evaluate(()=>{
+    workspaceDeck.format='commander';
+    workspaceDeck.admiral={...workspaceDeck.cards.shift(),game_changer:true};
+    workspaceDeck.cards[0].game_changer=true;
+    workspaceDeck.maybeboard=[{...workspaceDeck.cards[2],game_changer:true}];
+    render();
+  });
+  const button=page.locator('#deckCommandZone .bracket-details');
+  await expect(button).toContainText('Est. bracket 3');
+  await button.click();
+  await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
+  await page.locator('.bracket-dialog button').click();
+  await openDeckSection(page,'Inspiration');
+  await expect(page.locator('#menuBtn')).toBeHidden();
+  await expect(page.locator('#bsChev')).toBeVisible();
+});
+
+test('Desktop Shift extends a held deck selection in display order',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  const tiles=page.locator('#decklistBox .vg-card[data-range-tile]');
+  await tiles.first().click({delay:560});
+  await tiles.nth(3).click({modifiers:['Shift']});
+  await expect(page.locator('#decklistBox .dl-msel')).toHaveCount(4);
+  await expect(page.locator('#dockAddCards')).toHaveText('4');
 });

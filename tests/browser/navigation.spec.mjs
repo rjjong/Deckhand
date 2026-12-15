@@ -940,10 +940,13 @@ test('Ask AI Judge keeps its question above navigation and reads answers from th
   const icon=header.getByRole('button',{name:'Read the Comprehensive Rules'});
   await expect(header).toHaveCSS('border-bottom-width','1px');
   await expect(header).toHaveCSS('box-shadow','none');
-  await expect(icon).toBeVisible();
-  await expect(icon.locator('svg')).toHaveCount(1);
-  expect(await icon.textContent()).toBe('');
-  await expect(icon).toHaveCSS('border-top-width','0px');
+  if(info.project.name==='desktop')await expect(icon).toBeHidden();
+  else{
+    await expect(icon).toBeVisible();
+    await expect(icon.locator('svg')).toHaveCount(1);
+    expect(await icon.textContent()).toBe('');
+    await expect(icon).toHaveCSS('border-top-width','0px');
+  }
   await expect(body.locator('#crOpenRules')).toHaveCount(0);
   await expect(body.locator('.hub-intro h1')).toHaveText('Ask the AI judge.');
   await expect(body.locator('.cj-ex.hub-card')).toHaveCount(3);
@@ -968,7 +971,8 @@ test('Ask AI Judge keeps its question above navigation and reads answers from th
     expect(q.y+q.height).toBeLessThanOrEqual(bottom);
     expect(action.y+action.height).toBeLessThanOrEqual(bottom);
     const panel = await overlay.boundingBox();
-    expect((await icon.boundingBox()).x).toBeGreaterThan(panel.x + panel.width / 2);
+    if(docked)await expect(icon).toBeHidden();
+    else expect((await icon.boundingBox()).x).toBeGreaterThan(panel.x + panel.width / 2);
     const hero=await body.locator('.cj-hero').boundingBox();
     const label=await body.locator('.cj-lab').boundingBox();
     const examples=await body.locator('.cj-ex').all();
@@ -1022,7 +1026,7 @@ test('Judge header logo opens Menu from questions, answers and rules, while its 
     state._cr=[{n:'704.5f',t:'A creature with toughness 0 or less is put into its graveyard.'}];
   });
 
-  for(const mode of ['question','answer','rules']){
+  for(const mode of info.project.name==='desktop'?['question','answer']:['question','answer','rules']){
     await openTool(page, 'judge');
     const overlay=page.locator('#crOverlay');
     if(mode==='answer'){
@@ -1053,7 +1057,11 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
   });
   await openTool(page, 'judge');
   const overlay=page.locator('#crOverlay'), body=overlay.locator('#crBody');
+  const initialSize=page.viewportSize();
+  if(info.project.name==='desktop')await page.setViewportSize({width:800,height:700});
   await overlay.getByRole('button',{name:'Read the Comprehensive Rules'}).click();
+  await page.setViewportSize(initialSize);
+  if(info.project.name==='desktop')await expect(overlay).toHaveClass(/desktop-tool-panel/);
   await expect(overlay.locator('.ov-title')).toHaveText('Comprehensive Rules');
   const header=overlay.locator('.app-overlay-header');
   await expect(header).toHaveCSS('border-bottom-width','1px');
@@ -1061,6 +1069,8 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:480}]){
     await page.setViewportSize(size);
+    if(info.project.name==='desktop' && size.width>=1000)await expect(overlay).toHaveClass(/desktop-tool-panel/);
+    else await expect(overlay).not.toHaveClass(/desktop-tool-panel/);
     const bounds=await header.boundingBox();
     const mainHeight = await page.locator('.app > .app-header').evaluate(el => el.getBoundingClientRect().height);
     expect(bounds.height).toBeCloseTo(mainHeight,0);
@@ -1095,7 +1105,7 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
   await expect(body.locator('.cr-toc-row')).toHaveCount(40);
   await page.goBack();
   await expect(overlay.locator('.ov-title')).toHaveText('Ask AI judge');
-  await expect(overlay.getByRole('button',{name:'Read the Comprehensive Rules'})).toBeVisible();
+  await expect(overlay.locator('#crOpenRules')).toBeVisible({visible:info.project.name==='mobile'});
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/judge-home-${info.project.name}.png`});
 });
@@ -2738,28 +2748,20 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   await (info.project.name==='desktop' ? railLink(page,'spoilers') : page.locator('#spoilersBtn')).click();
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
   await expect(page.locator('#spMainPage [data-spjump]')).toHaveCount(0);
-  const bar = page.locator('.page-searchbar:has(#spFq)');
-  const filters = bar.getByRole('button',{name:'Advanced spoiler filters'});
-  const name = bar.locator('#spFq');
-  if (info.project.name === 'desktop') {
-    await expect(page.locator('.app-header #spFq')).toBeVisible();
-    await page.keyboard.press('Control+f');
-    await expect(name).toBeFocused();
-  } else {
-    const header = await page.locator('.app-header').boundingBox();
-    expect((await bar.boundingBox()).y).toBeCloseTo(header.y + header.height, 0);
-  }
-  await name.fill('artifact');
-  await expect(page.locator('#spBody .sc-tile')).toHaveCount(1);
-  await expect(page.locator('#spBody .sc-tile')).toHaveAttribute('data-spn','Preview Artifact');
-  await name.fill('Preview');
-  await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
+  await expect(page.locator('#spFq, #spMainPage .searchbar')).toHaveCount(0);
+  const filters=page.getByRole('button',{name:'Advanced spoiler filters'});
+  await page.locator('#spSort').click();
+  await page.locator('#tileMenuPop button').filter({hasText:'Name ↑'}).click();
+  await expect(page.locator('#spBody .sc-tile').first()).toHaveAttribute('data-spn','Preview Artifact');
+  await page.locator('#spGroup').click();
+  await page.locator('#tileMenuPop button').filter({hasText:'Color'}).click();
+  await expect(page.locator('#spBody .sp-group')).toHaveCount(2);
+  await page.locator('#spGroup').click();
+  await page.locator('#tileMenuPop button').filter({hasText:'Default grouping'}).click();
   await expect(filters).toBeVisible();
   expect(await filters.locator('svg').evaluate(el=>el.outerHTML)).toBe(searchIcon);
   await expect(filters).toHaveCSS('border-top-width','0px');
   await expect(page.locator('#spMainPage > #spAdvToggle, #spMainPage > #spAdvBox')).toHaveCount(0);
-  const input = await name.boundingBox();
-  expect((await filters.boundingBox()).x).toBeGreaterThanOrEqual(input.x + input.width - 1);
   await filters.click();
   const dialog = page.getByRole('dialog',{name:'Spoiler filters',exact:true});
   await expect(dialog).toBeVisible();
@@ -2772,6 +2774,7 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   }
   expect(await page.evaluate(()=>getComputedStyle(document.querySelector('#advancedSearchScreen')).position)).toBe('fixed');
   await expect(dialog.locator('#spFq, input[placeholder="Card name…"]')).toHaveCount(0);
+  if(info.project.name==='desktop')await expect(dialog.locator('#spAdvBox .adv-row').first()).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await page.locator('#spTypeText').fill('Dragon');
   await page.locator('label.ccheck').filter({has:page.locator('[data-spcolor="R"]')}).click();
   await page.locator('label.rcheck').filter({has:page.locator('[data-sprarity="rare"]')}).click();
@@ -2795,14 +2798,14 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(1);
   await expect(page.locator('#spBody .chip-label')).toContainText('Preview fixture');
   await filters.click();
-  await expect(page.locator('#spFq')).toHaveValue('Preview');
+  await expect(page.locator('#spFq')).toHaveCount(0);
   await page.getByRole('button',{name:'Search cards',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('SPOILERS');
   await filters.click();
   await page.locator('#advancedSearchReset').click();
   await expect(dialog).toBeVisible();
-  await expect(page.locator('#spFq')).toHaveValue('');
+  await expect(page.locator('#spFq')).toHaveCount(0);
   await expect(page.locator('#spTypeText')).toHaveValue('');
   await expect(page.locator('[data-spcolor="R"]')).not.toBeChecked();
   await expect(set).toHaveAttribute('aria-pressed','false');
@@ -3276,7 +3279,7 @@ test('Inspiration appends EDHREC pages on scroll and keeps rising cards separate
     expect(requests.filter(path=>path.includes(kind+'/week-pastweek'))).toHaveLength(1);
   }
   await tiles.last().click();
-  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+  await expect(page.locator('#cardRecoOverlay')).toBeVisible();
 });
 
 test('Inspiration stops automatic pagination after consecutive empty trend pages',async ({page})=>{
@@ -3304,6 +3307,7 @@ test('Inspiration uses one result group and filters rising cards by identity',as
     _inspFeed.data['commander|week']={cards:[blue]};
   });
   const cards=await page.evaluate(()=>window.rising);
+  await page.route('https://json.edhrec.com/pages/top/mono-blue/upgraded/week.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:[{name:'Blue pick',trend_zscore:-2}]}}));
   await page.route('https://json.edhrec.com/pages/top/*.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:cards.map(c=>({name:c.name,trend_zscore:1}))}}));
   await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data:cards}}));
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
@@ -3332,4 +3336,35 @@ test('Inspiration uses one result group and filters rising cards by identity',as
   await expect(page.locator('#browseResults .sr-tile img').first()).toHaveAttribute('alt','Red pick');
   await expect(page.locator('#browseResults .edh-more')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('Dimir trending requests the scoped month list and merges its sections',async({page},info)=>{
+  const paths=[];
+  await page.route('https://json.edhrec.com/pages/top/**',route=>{
+    paths.push(new URL(route.request().url()).pathname);
+    const cardlists=[{cardviews:[{name:'Talisman of Dominance',trend_zscore:-1}]},{cardviews:[{name:'Talisman of Dominance'},{name:'Baleful Strix'},{name:'Forbidden Alchemy'},{name:'403 Forbidden'}]}];
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{container:{json_dict:{cardlists}}}});
+  });
+  await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data:route.request().postDataJSON().identifiers.map(({name})=>({name,color_identity:['U','B'],legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png'}}))}}));
+  await page.evaluate(()=>{
+    _inspFeedWin='month';
+    state.browseSel={count:'2',combo:'ub',theme:'',tribe:''};
+    _inspTab='trending';
+    switchPage('browse');
+  });
+  await expect(page.locator('#inspFeed .if-tile')).toHaveCount(3);
+  await expect(page.locator('#inspFeed .if-tile').last()).toHaveAttribute('title','Forbidden Alchemy');
+  expect(paths).toEqual(['/pages/top/dimir/upgraded/month.json']);
+  if(info.project.name==='mobile'){
+    const swipe=async(x,y)=>page.locator('.inspiration-page .tab-viewport').evaluate((node,[start,end])=>{
+      for(const [type,clientX] of [['touchstart',start],['touchmove',end],['touchend',end]]){
+        const touch=new Touch({identifier:1,target:node,clientX,clientY:280});
+        node.dispatchEvent(new TouchEvent(type,{touches:type==='touchend'?[]:[touch],changedTouches:[touch],bubbles:true}));
+      }
+    },[x,y]);
+    await swipe(80,270);
+    await expect(page.locator('#insp-commander')).toHaveAttribute('aria-selected','true');
+    await swipe(270,80);
+    await expect(page.locator('#insp-trending')).toHaveAttribute('aria-selected','true');
+  }
 });

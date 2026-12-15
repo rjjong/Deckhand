@@ -375,6 +375,7 @@ function openSharedDeck(payload) {
       renderCard: (card) => renderCard(card),
     });
     commandZone.innerHTML = leaders;
+    wireBracketDetails(commandZone, deck, true);
     commandZone.hidden = !leaders;
     cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
     wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), (value) => {

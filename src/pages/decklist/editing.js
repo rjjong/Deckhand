@@ -229,6 +229,7 @@ function openPartnerSearch(d, onDone, opts) {
 }
 
 function wireDecklistInteractions(d, root = document) {
+  wireBracketDetails(root, d);
   root
     .querySelector('#dlEmptyAdd')
     ?.addEventListener('click', (event) => openDeckAddMenu(d, event));
@@ -288,6 +289,7 @@ function wireDecklistInteractions(d, root = document) {
       lpFired = false;
     const selectable = !!deckSelectionCard(d, loc, idx);
     if (selectable) {
+      registerRangeTile(parent, () => dlSelToggle(keys));
       const arm = (event) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return;
         lpFired = false;
@@ -444,12 +446,8 @@ function refreshCapDeckCount(d) {
       fitBrandTitle();
     }
   }
-  const bracket = document.getElementById('deckBracket');
-  if (bracket) {
-    document.getElementById('deckBracketLabel').textContent = deckBracketLabel(deck);
-    bracket.options[0].textContent =
-      'Automatic · Estimated bracket ' + estimatedCommanderBracket(deck) + ' from Game Changers';
-  }
+  const bracket = document.querySelector('#deckCommandZone .bracket-details');
+  if (bracket) bracket.textContent = deckBracketLabel(deck);
   const format = document.getElementById('deckFormatValue');
   if (format)
     format.textContent = fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');

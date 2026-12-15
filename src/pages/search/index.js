@@ -5,6 +5,15 @@
 function searchPageHtml() {
   const pinned = state.searchPinnedDeckId ? getDeck(state.searchPinnedDeckId) : null;
   return /* HTML */ ` <main class="search-page">
+    <button
+      id="srSelFab"
+      class="deck-fab"
+      aria-haspopup="dialog"
+      title="${trS('Add to deck…')}"
+      ${state.searchSel && state.searchSel.size ? '' : ' hidden'}
+    >
+      ${selFabLabel(state.searchSel ? state.searchSel.size : 0)}
+    </button>
     <div id="advSlot">${state.advOpen ? advancedSearchScreenHtml() : ''}</div>
     <div class="search-content tab-viewport" data-screen="search">
       <div class="searchbar page-searchbar sticky-searchbar">
@@ -29,14 +38,7 @@ function searchPageHtml() {
           title="${trS('Sort')}"
           style="padding:0 11px;flex:none;"
         >
-          ${SORT_ICON}</button
-        ><button
-          id="srSelFab"
-          class="sel-fab"
-          title="${trS('Add to deck…')}"
-          ${state.searchSel && state.searchSel.size ? '' : ' hidden'}
-        >
-          ${selFabLabel(state.searchSel ? state.searchSel.size : 0)}
+          ${SORT_ICON}
         </button>
       </div>
       ${
@@ -1602,6 +1604,7 @@ function wireSearchSelect(box, pool) {
       }, 480);
     };
     const disarm = () => clearTimeout(lpT);
+    registerRangeTile(tile, toggle);
     tile.addEventListener('pointerdown', arm);
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
       tile.addEventListener(ev, disarm),
@@ -1632,7 +1635,8 @@ function updateSearchSelFab() {
   const fab = document.getElementById('srSelFab');
   if (fab) {
     fab.hidden = !n;
-    fab.innerHTML = selFabLabel(n);
+    fab.innerHTML = n === 1 ? ICONS.plus : selFabLabel(n);
+    fab.setAttribute('aria-label', n + ' selected · Add cards');
   }
 }
 
@@ -1646,12 +1650,25 @@ function openSearchSelMenu(anchor) {
       renderSearchResultsBox();
     } catch (e) {}
   };
-  // Drop-up: the first choice sits nearest the thumb (last here).
   const items = [
-    { label: '\u2715 ' + trS('Deselect all'), fn: () => searchSelClear() },
+    { label: ICONS.close + trS('Deselect all'), fn: () => searchSelClear() },
     {
       label: mIco('binder') + trS('Add to collection…'),
       fn: () => openAddManyToCollection(cards, () => searchSelClear()),
+    },
+    {
+      label: ICONS.maybe + 'Add to maybeboard',
+      fn: () => {
+        if (!pinned) return openMultiDeckChooser(cards, done, true);
+        if (
+          addCardsToDeckQuiet(
+            pinned,
+            cards.map((c) => playingDeckCopy(c, state.searchProxy)),
+            true,
+          )
+        )
+          done();
+      },
     },
     pinned
       ? {
@@ -1668,5 +1685,5 @@ function openSearchSelMenu(anchor) {
         }
       : { label: '\uFF0B ' + trS('Add to deck…'), fn: () => openMultiDeckChooser(cards, done) },
   ];
-  openTileMenu(anchor, items);
+  openFabMenu(items, anchor, { label: 'Selected card actions' });
 }

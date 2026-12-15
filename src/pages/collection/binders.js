@@ -781,17 +781,24 @@ function binderTileHtml(binder) {
   return collectionFolderTileHtml(binder.id, ICONS.collection, binder);
 }
 
+function collectionSectionStart(key, label) {
+  const id = 'collection' + key;
+  const collapsed = !!state.colGroupCollapsed[id];
+  return `<section class="collection-folder-section deck-format-group" aria-labelledby="${id}Title">
+  <h2 class="section-label" id="${id}Title"><button type="button" class="col-group-toggle deck-group-toggle" data-colgroup-toggle="${id}" aria-expanded="${!collapsed}" aria-controls="${id}Body">
+  <span class="col-group-name">${label}</span>
+  <svg class="col-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button></h2><div id="${id}Body" ${collapsed ? 'hidden' : ''}>`;
+}
 function collectionBindersGridHtml() {
   const binders = state.collection.binders;
   const gridClass = folderView('col') === 'list' ? 'deck-grid as-list' : 'deck-grid';
-  return `<section class="collection-folder-section" aria-labelledby="collectionBindersTitle">
-    <h2 class="section-label" id="collectionBindersTitle">Binders</h2>
+  return `${collectionSectionStart('Binders', 'Binders')}
     ${binders.length ? `<div class="${gridClass}">${binders.map(binderTileHtml).join('')}</div>` : '<p class="empty-note">Use + to create your first binder.</p>'}
-  </section>
-  <section class="collection-folder-section" aria-labelledby="collectionAutomaticTitle">
-    <h2 class="section-label" id="collectionAutomaticTitle">Automatic folders</h2>
+  </div></section>
+  ${collectionSectionStart('Automatic', 'Automatic folders')}
     <div class="${gridClass}">${collectionFolderTileHtml('__all__', ICONS.collection)}${collectionFolderTileHtml('__playing__', ICONS.decks)}${collectionFolderTileHtml('__wants__', ICONS.bookmark || ICONS.collection)}</div>
-  </section>
+  </div></section>
   <button class="deck-fab" id="colFab" title="Add cards or binder">${ICONS.plus}</button>`;
 }
 

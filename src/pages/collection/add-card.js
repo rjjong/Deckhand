@@ -155,39 +155,46 @@ function openAddManyToCollection(cards, onDone) {
 }
 
 /* Several cards into one deck, the same checks as a single add, one summary. */
-function addCardsToDeckQuiet(d, cards) {
+function addCardsToDeckQuiet(d, cards, maybe = false) {
   let added = 0,
     skipped = 0;
   const copies = [];
-  if (!d.admiral && !deckIsConstructed(d)) {
+  if (!maybe && !d.admiral && !deckIsConstructed(d)) {
     toast(`Appoint a ${fmtName(d)} for ${d.name} first.`);
     return 0;
   }
   cards.forEach((c) => {
     const blocked =
       deckBlockReason(c, d) ||
-      (deckLeaders(d).some((L) => L.name === c.name) && !allowsDuplicates(c)) ||
-      !colorIdentityOkDeck(c, d) ||
-      atCopyLimit(d, c);
+      (!maybe &&
+        ((deckLeaders(d).some((L) => L.name === c.name) && !allowsDuplicates(c)) ||
+          !colorIdentityOkDeck(c, d) ||
+          atCopyLimit(d, c)));
     if (blocked) {
       skipped++;
       return;
     }
     const copy = playingDeckCopy(c);
-    d.cards.push(copy);
+    if (maybe) ensureMaybeboard(d).push(copy);
+    else d.cards.push(copy);
     copies.push(copy);
-    logDeckChange(d, { type: 'add', name: copy.name, card: copy });
+    logDeckChange(d, { type: maybe ? 'addMaybe' : 'add', name: copy.name, card: copy });
     added++;
   });
   if (added) {
     ensurePlayingOwnership(d, copies);
+    if (maybe) for (const card of copies) useOwnedPrinting(d, d.maybeboard, card);
     scheduleSave(d);
   }
-  toast(`${added} added to ${d.name}` + (skipped ? ` \u00B7 ${skipped} can't join it` : '') + '.');
+  toast(
+    `${added} added to ${d.name}${maybe ? "'s maybeboard" : ''}` +
+      (skipped ? ` \u00B7 ${skipped} can't join it` : '') +
+      '.',
+  );
   return added;
 }
 
-function openMultiDeckChooser(cards, onDone) {
+function openMultiDeckChooser(cards, onDone, maybe = false) {
   let el = document.getElementById('deckPickPopup');
   if (!el) {
     el = document.createElement('div');
@@ -225,7 +232,7 @@ function openMultiDeckChooser(cards, onDone) {
       const copies = cards.map((card) =>
         playingDeckCopy(card, el.querySelector('#multiDeckProxy').checked),
       );
-      if (d && addCardsToDeckQuiet(d, copies) && onDone) onDone();
+      if (d && addCardsToDeckQuiet(d, copies, maybe) && onDone) onDone();
     }),
   );
 }
@@ -315,6 +322,7 @@ function wireOverlayPick(el, box, pool, onOpen) {
       tile.classList.toggle('selected', sel.has(nm));
       paint();
     };
+    registerRangeTile(tile, toggle);
     tile.addEventListener('pointerdown', (e) => {
       if (e.target.closest && e.target.closest('button')) return;
       fired = false;

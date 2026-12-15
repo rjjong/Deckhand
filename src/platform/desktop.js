@@ -279,98 +279,53 @@ function deskAddCross(n) {
   } catch (e) {}
 }
 
-/* Shift-click: start a selection, or select everything from the last
-   picked card to this one -- the same selection a long-press makes. */
+// Use the same callbacks as hold selection. A selection can span multiple
+// groups, but must stay inside the current page or overlay.
+function registerRangeTile(tile, toggle) {
+  tile.dataset.rangeTile = '';
+  tile._rangeToggle = toggle;
+}
+
+function inclusiveRange(items, anchor, target) {
+  const a = items.indexOf(anchor),
+    b = items.indexOf(target);
+  return a < 0 || b < 0 ? [target] : items.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
 (function shiftSelect() {
-  const SEL =
-    '.sr-tile[data-name], .sc-tile, .col-tile[data-ci], .deck-workspace .vg-card[data-select-cards]';
-  const isSel = (t) =>
-    t.classList.contains('selected') ||
-    t.classList.contains('dl-msel') ||
-    t.classList.contains('csel');
-  const hitEl = (t) => t.querySelector('img, .vg-hit') || t;
-  const tap = (t) => {
-    try {
-      hitEl(t).dispatchEvent(
-        new MouseEvent('click', { bubbles: true, cancelable: true, view: window }),
-      );
-    } catch (e) {}
-  };
-  let anchor = null;
-  const scopeOf = (t) =>
-    t.closest('.overlay') || document.querySelector('.app > main') || document.body;
+  const anchors = new WeakMap();
+  const selected = (t) => t.matches('.selected,.dl-msel,.csel,[aria-pressed="true"]');
+  function hit(event) {
+    if (!isDesk() || event.button !== 0) return;
+    const tile = event.target.closest?.('[data-range-tile]');
+    const button = event.target.closest?.('button:not(.vg-hit)');
+    if (tile && (!button || button === tile)) return tile;
+  }
   document.addEventListener(
     'mousedown',
     (e) => {
-      if (
-        e.shiftKey &&
-        e.button === 0 &&
-        e.target.closest &&
-        e.target.closest(SEL) &&
-        !e.target.closest('button:not(.vg-hit)')
-      )
+      if (e.shiftKey && (hit(e) || (isDesk() && e.target.closest?.('.col-tile[data-ci]'))))
         e.preventDefault();
     },
     true,
   );
   document.addEventListener(
     'click',
-    (e) => {
-      const t = e.target.closest && e.target.closest(SEL);
-      if (!t) return;
-      if (!e.isTrusted) return;
-      if (e.target.closest('button:not(.vg-hit), .sel-check, .pair-pop-wrap')) return;
-      if (!e.shiftKey) {
-        anchor = t;
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-      const scope = scopeOf(t);
-      const tiles = Array.from(scope.querySelectorAll(SEL));
-      const active = tiles.some(isSel);
-      if (!active) {
-        // Start the selection the way a long-press does.
-        const h = hitEl(t);
-        try {
-          h.dispatchEvent(
-            new PointerEvent('pointerdown', {
-              bubbles: true,
-              pointerType: 'mouse',
-              button: 0,
-              isPrimary: true,
-            }),
-          );
-        } catch (err) {}
-        setTimeout(() => {
-          try {
-            h.dispatchEvent(
-              new PointerEvent('pointerup', {
-                bubbles: true,
-                pointerType: 'mouse',
-                button: 0,
-                isPrimary: true,
-              }),
-            );
-          } catch (err) {}
-          if (isSel(t)) tap(t); // spends the long-press flag, so the next tap is a normal one
-          // tap() toggled it off again on some pages -- make sure it stays on
-          if (!isSel(t)) tap(t);
-        }, 520);
-        anchor = t;
-        return;
-      }
-      if (anchor && anchor.isConnected && tiles.includes(anchor)) {
-        const a = tiles.indexOf(anchor),
-          b = tiles.indexOf(t);
-        const lo = Math.min(a, b),
-          hi = Math.max(a, b);
-        for (let i = lo; i <= hi; i++) {
-          const x = tiles[i];
-          if (x.isConnected && !isSel(x)) tap(x);
-        }
-      } else tap(t);
-      anchor = t;
+    (event) => {
+      const tile = hit(event);
+      if (!tile) return;
+      const scope =
+        tile.closest('.overlay,main,dialog,[role=dialog],.scanner-log') || document.body;
+      const previous = anchors.get(scope);
+      anchors.set(scope, tile);
+      if (!event.shiftKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const tiles = Array.from(scope.querySelectorAll('[data-range-tile]')).filter(
+        (t) => t.getClientRects().length,
+      );
+      const anchor = previous && selected(previous) ? previous : tiles.find(selected);
+      for (const t of inclusiveRange(tiles, anchor, tile)) if (!selected(t)) t._rangeToggle();
     },
     true,
   );

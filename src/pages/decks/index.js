@@ -282,8 +282,11 @@ function deckLibraryFolders(nav) {
 }
 
 // A rough default for unassigned decks. Only the player can judge intent and power.
+function bracketGameChangers(deck) {
+  return [...deckLeaders(deck), ...(deck.cards || [])].filter(isGameChanger);
+}
 function estimatedCommanderBracket(deck) {
-  const count = [...deckLeaders(deck), ...(deck.cards || [])].filter(isGameChanger).length;
+  const count = bracketGameChangers(deck).length;
   return count > 3 ? 4 : count ? 3 : 2;
 }
 

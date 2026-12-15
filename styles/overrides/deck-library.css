@@ -6,7 +6,10 @@
   margin: 0 0 8px;
 }
 
-html .app .decks-page :is(.section-label, .deck-group-toggle, .col-group-name) {
+html
+  .app
+  :is(.decks-page, .collection-folder-section)
+  :is(.section-label, .deck-group-toggle, .col-group-name) {
   background: none;
   color: var(--main-text);
   -webkit-text-fill-color: currentColor;

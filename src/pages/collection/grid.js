@@ -142,7 +142,7 @@ function updateCollectionGrids(view = collectionGridView) {
 function collectionGridIndices({ visible = false } = {}) {
   const view = collectionGridView;
   return view.grids.flatMap(({ items, element }) =>
-    visible && element.hidden ? [] : items.map(view.itemIndex),
+    visible && element.closest('[hidden]') ? [] : items.map(view.itemIndex),
   );
 }
 

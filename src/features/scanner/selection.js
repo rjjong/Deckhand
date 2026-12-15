@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A hold starts selection; scrolling must never select a card by accident.
 function scannerWireSelection(button, { signal, onToggle, onOpen, selecting }) {
+  registerRangeTile(button, onToggle);
   let timer,
     start,
     held = false;

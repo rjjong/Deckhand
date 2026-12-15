@@ -143,6 +143,7 @@ function deckCommandZoneHtml(d, options) {
   const colors = d.admiral ? deckColorIdentity(d) : [];
   return `<header class="cat-head deck-command-header">
     <h2 class="t">${escapeHtml(heading)}</h2>
+    ${deckFormat(d) === 'commander' ? `<button type="button" class="ghost-btn bracket-details" aria-haspopup="dialog">${deckBracketLabel(d)}</button>` : ''}
     ${options?.readOnly && d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
   </header><div class="deck-overview-leaders">${cards}</div>`;
 }
@@ -262,14 +263,41 @@ function deckBracketLabel(deck) {
     : 'Est. bracket ' + estimatedCommanderBracket(deck);
 }
 
-function mobileDeckSummary(deck, readOnly) {
-  if (deckFormat(deck) !== 'commander')
-    return `<span id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(deck)))}${deck.virtual ? ' · Virtual' : ''}</span>`;
-  if (readOnly) return `<span>${deckBracketLabel(deck)}</span>`;
-  return `<label class="deck-bracket-picker">
-    <span id="deckBracketLabel">${deckBracketLabel(deck)}</span><span aria-hidden="true">▾</span>
-    <select id="deckBracket" data-nsel="native" aria-label="Commander bracket">${deckBracketOptions(deck)}</select>
-  </label>`;
+function wireBracketDetails(root, deck, readOnly = false) {
+  const button = root.querySelector('.bracket-details');
+  if (!button) return;
+  button.onclick = () => {
+    const cards = bracketGameChangers(deck);
+    const el = document.createElement('div');
+    el.className = 'deckpick-scrim dialog-fade';
+    el.innerHTML = `<div class="deckpick app-dialog bracket-dialog" role="dialog" aria-modal="true" aria-labelledby="bracketTitle">
+    <h2 id="bracketTitle">Estimated bracket ${estimatedCommanderBracket(deck)}</h2>
+    <p>Deckhand counts Game Changers in the command zone and main deck. None gives bracket 2, one to three gives bracket 3, and four or more gives bracket 4.</p>
+    <strong>Game Changers (${cards.length})</strong>
+    ${cards.length ? `<ul>${cards.map((c) => `<li>${escapeHtml(c.name)}</li>`).join('')}</ul>` : '<p>None found.</p>'}
+    <p>This estimate does not evaluate combos, deck speed or competitive intent.</p>
+    ${readOnly ? '' : `<label>Deck bracket<select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select></label>`}
+    <button class="primary-btn">Done</button></div>`;
+    document.body.append(el);
+    pushOverlay('bracket', () => {
+      fadeDialog(el);
+      button.focus({ preventScroll: true });
+    });
+    const close = () => closeTopOverlay();
+    el.querySelector('button').onclick = close;
+    el.onclick = (e) => {
+      if (e.target === el) close();
+    };
+    wireAppDialogKeys(el, close);
+    if (!readOnly)
+      el.querySelector('select').onchange = (e) => {
+        if (e.target.value) deck.bracket = Number(e.target.value);
+        else delete deck.bracket;
+        button.textContent = deckBracketLabel(deck);
+        scheduleSave(deck);
+      };
+    el.querySelector('button').focus();
+  };
 }
 
 function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
@@ -281,7 +309,7 @@ function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
     class="deck-list-tools${mobile ? ' compact-summary' : ''}"
     aria-label="Deck summary"
   >
-    ${mobile ? mobileDeckSummary(d, readOnly) : '<h2 id="deckCardsHeading">Cards</h2>'}
+    ${mobile && deckFormat(d) !== 'commander' ? `<span id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(d)))}${d.virtual ? ' · Virtual' : ''}</span>` : '<h2 id="deckCardsHeading">Cards</h2>'}
     <div class="deck-toolbar-metrics">
       <span
         class="deck-toolbar-metric"
@@ -362,14 +390,6 @@ function syncDeckEditorModal() {
 
 function wireDeckListTools(d) {
   wireDeckViewPicker(d);
-  const bracket = document.getElementById('deckBracket');
-  if (bracket)
-    bracket.onchange = () => {
-      if (bracket.value) d.bracket = Number(bracket.value);
-      else delete d.bracket;
-      document.getElementById('deckBracketLabel').textContent = deckBracketLabel(d);
-      scheduleSave(d);
-    };
 }
 
 function openDeckCardSortMenu(anchor, d) {

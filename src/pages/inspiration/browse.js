@@ -85,7 +85,7 @@ function inspirationPeriodHtml() {
   return /* HTML */ `<section class="bs-row inspiration-period">
     <h2 id="inspirationPeriodLabel">Time period</h2>
     <div class="if-winrow" role="group" aria-labelledby="inspirationPeriodLabel">
-      ${['week', 'month', 'year'].map((win) => `<button type="button" class="ghost-btn if-win${win === _inspFeedWin ? ' active' : ''}" data-ifwin="${win}" aria-pressed="${win === _inspFeedWin}">${win === 'week' ? 'Week' : win === 'month' ? 'Month' : 'Year'}</button>`).join('')}
+      ${['week', 'month', 'year'].map((win) => `<button type="button" class="ghost-btn if-win${win === _inspFeedWin ? ' active' : ''}" data-ifwin="${win}" aria-pressed="${win === _inspFeedWin}">${win === 'week' ? 'Week' : win === 'month' ? 'Month' : _inspTab === 'trending' ? '2 Years' : 'Year'}</button>`).join('')}
     </div>
   </section>`;
 }
@@ -192,7 +192,8 @@ async function inspirationBatch(feed, trending) {
   if (!feed.names.length && feed.next) {
     const path = feed.next;
     const page = await edhrecFetchJson('/pages/' + path);
-    const list = page?.container?.json_dict?.cardlists?.[0] || page;
+    const lists = page?.container?.json_dict?.cardlists || [page];
+    const list = lists[0];
     if (!Array.isArray(list?.cardviews)) throw new Error('Ranking unavailable');
     feed.pages.add(path);
     feed.next =
@@ -202,25 +203,31 @@ async function inspirationBatch(feed, trending) {
       !feed.pages.has(list.more)
         ? list.more
         : null;
-    for (const row of list.cardviews) {
+    for (const row of feed.scoped ? lists.flatMap((l) => l.cardviews || []) : list.cardviews) {
       if (!_edhNameOk(row?.name) || feed.seen.has(row.name)) continue;
-      if (trending && !(row.trend_zscore > 0)) continue;
+      if (trending && !feed.scoped && !(row.trend_zscore > 0)) continue;
       feed.seen.add(row.name);
       feed.names.push(row.name);
     }
   }
-  const names = feed.names.slice(0, 36);
+  const names = feed.names.slice(0, feed.scoped ? 75 : 36);
   if (!names.length) return [];
-  const response = await postWithTimeout(
-    SF_BASE + '/cards/collection',
-    { identifiers: names.map((name) => ({ name })) },
-    8000,
-  );
-  if (!response.ok) throw new Error('Card lookup failed');
-  const { data } = await response.json();
+  const { cards: data, ask } = edhNamesLocalFirst(names);
+  if (ask.length) {
+    const response = await postWithTimeout(
+      SF_BASE + '/cards/collection',
+      { identifiers: ask.map((name) => ({ name })) },
+      8000,
+    );
+    if (!response.ok) throw new Error('Card lookup failed');
+    data.push(...(await response.json()).data);
+  }
   const byName = new Map();
   for (const card of data) {
-    if (card.legalities?.commander !== 'legal' || !colorSelectionAllows(card, feed.colors))
+    if (
+      card.legalities?.commander !== 'legal' ||
+      (!feed.scoped && !colorSelectionAllows(card, feed.colors))
+    )
       continue;
     byName.set(card.name, card);
     byName.set(card.name.split(' // ')[0], card);
@@ -245,17 +252,23 @@ function loadInspFeed() {
   const trending = _inspTab === 'trending';
   const { count, combo } = state.browseSel;
   const key = _inspTab + '|' + win + (count ? '|' + count + combo : '');
+  const slug = trending && EDHREC_COMBO_SLUGS[combo?.toLowerCase()]?.[0];
+  // Color rankings use the unsuffixed URL for the full two-year window.
+  const scoped = !!slug;
   const feed = (_inspFeed.data[key] ||= {
+    scoped,
     colors: { count, combo },
     cards: [],
     names: [],
     seen: new Set(),
     shown: new Set(),
     pages: new Set(),
-    next: (trending ? 'top/' : 'commanders/') + win + '.json',
+    next: scoped
+      ? `top/${slug}/upgraded${win === 'year' ? '' : '/' + win}.json`
+      : (trending ? 'top/' : 'commanders/') + win + '.json',
   });
   box.innerHTML = `<div class="edh-sec if-sec">
-    <div class="section-label"><span data-iflab>${INSP_WIN_LABELS[win]} · EDHREC</span></div>
+    <div class="section-label"><span data-iflab>${trending && win === 'year' ? 'Past two years' : INSP_WIN_LABELS[win]} · EDHREC</span></div>
     <div class="sr-grid" data-ifgrid></div>
     <div data-more></div>
   </div>`;
@@ -336,7 +349,7 @@ function loadInspFeed() {
     const tile = event.target.closest('.if-tile');
     if (!tile) return;
     const card = feed.cards[Number(tile.dataset.ifi)];
-    if (trending) openCardInfo(card, { pool: feed.cards });
+    if (trending) openCardReco(card, null, combo);
     else maybePairThenReco(card);
   };
   if (feed.cards.length) paint();
@@ -373,6 +386,13 @@ function wireBrowsePage() {
     render();
     document.getElementById('insp-' + key)?.focus({ preventScroll: true });
   };
+  if (!cardPanelEnabled())
+    wireTabSwipe(document.querySelector('.inspiration-page'), (direction) => {
+      const key = direction > 0 ? 'trending' : 'commander';
+      if (key === _inspTab) return;
+      selectTab(key);
+      animateTabContent(pageScroller(), direction);
+    });
   tabs.onclick = (event) => {
     const button = event.target.closest('[data-insp-tab]');
     if (button) selectTab(button.dataset.inspTab);
@@ -439,7 +459,7 @@ function wireBrowsePage() {
       .forEach((btn) =>
         btn.addEventListener('click', () =>
           cardsOnly
-            ? openCardInfo(results[+btn.dataset.i], { pool: results })
+            ? openCardReco(results[+btn.dataset.i], null, state.browseSel.combo)
             : maybePairThenReco(results[+btn.dataset.i]),
         ),
       );
@@ -908,7 +928,10 @@ function renderBrowseResults(key, keepScroll) {
   const pairs = pairsApply ? state.browseCache[pairsCacheKey(key)] : undefined;
   const pairsReady = Array.isArray(pairs);
   const pinned = null; // 1.7: the loose Inspiration page has no tie to any deck
-  const wireOpts = admiralMode ? { onCardTap: (c) => openCommanderReco(c) } : undefined;
+  const wireOpts = {
+    onCardTap: (c) =>
+      admiralMode ? openCommanderReco(c) : openCardReco(c, null, state.browseSel.combo),
+  };
   // Pairs status note — shown only while they can't be blended in yet.
   const pairNote = () => {
     if (!pairsApply) return;

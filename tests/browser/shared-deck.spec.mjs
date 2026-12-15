@@ -101,12 +101,9 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
-  if (page.viewportSize().width >= 1000)
-    await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
-  else {
-    await expect(view.locator('.deck-list-tools')).toContainText('Est. bracket');
-    await expect(view.locator('#deckBracket')).toHaveCount(0);
-  }
+  await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
+  await expect(view.locator('#sharedCommandZone .bracket-details')).toContainText('Est. bracket');
+  await expect(view.locator('#deckBracket')).toHaveCount(0);
   await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
   await expect(view).toContainText('Loading card images');
   await expect(view.locator('#sharedDeckGroups')).toContainText('Test Spell');

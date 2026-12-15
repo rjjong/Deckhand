@@ -33,7 +33,6 @@ function openCardReco(card, forDeck, comboKey) {
   // 1.8: recommendations for the CARD itself; 1.9: opened from a deck's card
   // sheet they stay inside that deck's colour identity -- only its colours,
   // nothing else of the deck. Adding goes through the pick button.
-  comboKey = null;
   if (forDeck && !deckLeaders(forDeck).length) forDeck = null;
   const combo = comboKey
     ? Object.values(COLOR_COMBOS)

@@ -96,15 +96,8 @@ function switchPage(p, topnav) {
     resetSearchFilters();
   }
   if (p === 'spoilers') {
-    state.spoilerSetFilter = null; // always land on the all-sets, newest-first feed
-    state.spAdvOpen = false; // and with a clean advanced filter
-    state.spFilter = {
-      q: '',
-      type: '',
-      colors: { W: false, U: false, B: false, R: false, G: false, C: false },
-      colorMode: 'all',
-      rarity: { common: false, uncommon: false, rare: false, mythic: false },
-    };
+    resetSpoilerFilters();
+    state.spAdvOpen = false;
   }
   // A deck pinned via "Search Cards" only lives for that one visit to the
   // Search page — any navigation elsewhere returns Search to popup mode.

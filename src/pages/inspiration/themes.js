@@ -1586,7 +1586,10 @@ function browseKindredOptions() {
    into a Scryfall search once) are dropped at the source. */
 function _edhNameOk(nm) {
   return (
-    !!nm && nm.length <= 60 && !/access denied|forbidden|not found|blocked|captcha|error/i.test(nm)
+    typeof nm === 'string' &&
+    nm.trim().length > 0 &&
+    nm.length <= 60 &&
+    !/^(?:\d{3}\s+)?(?:access denied|forbidden|not found|blocked|captcha|error)$/i.test(nm.trim())
   );
 }
 

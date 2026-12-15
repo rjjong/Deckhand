@@ -77,11 +77,16 @@ test('Collection headings lead their folders and Unsorted shows only unfiled car
   for (const [heading, group] of [
     ['#collectionBindersTitle', '[aria-labelledby="collectionBindersTitle"] .deck-grid'],
     ['#collectionAutomaticTitle', '[aria-labelledby="collectionAutomaticTitle"] .deck-grid'],
-    ['.collection-unsorted-title', '.collection-page .col-grid'],
+    ['#collectionUnsortedTitle', '.collection-page .col-grid'],
   ]) {
     const label = await page.locator(heading).boundingBox();
     const grid = await page.locator(group).boundingBox();
     expect(label.y + label.height).toBeLessThanOrEqual(grid.y);
+    const toggle=page.locator(heading).getByRole('button');
+    await toggle.click();
+    await expect(page.locator(group)).toBeHidden();
+    await toggle.click();
+    await expect(page.locator(group)).toBeVisible();
   }
   await expect(page.locator('.collection-page .col-tile .l1')).toHaveText(['Loose Adept']);
   await expect(page.locator('.collection-page .col-tile')).toHaveCSS('border-top-width', '1px');
@@ -1325,4 +1330,18 @@ test('card size slider reflows virtual rows and remembers the preference across 
   await page.reload();
   await page.evaluate(() => switchPage('collection'));
   await expect(slider).toHaveValue('70');
+});
+
+test('Desktop Shift selects a range in a binder across unmounted rows',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await page.evaluate(()=>{
+    state.collection.items=Array.from({length:200},(_,i)=>({...state.collection.items[0],name:'Item '+String(i).padStart(3,'0'),cn:String(i),binder:'blue'}));
+    openBinderIn('__all__');
+  });
+  const tiles=page.locator('.col-grid .col-tile[data-ci]');
+  await tiles.first().click({modifiers:['Shift']});
+  await page.locator('.collection-page .tab-viewport').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(tiles.last()).toContainText('Item 199');
+  await tiles.last().click({modifiers:['Shift']});
+  await expect(page.locator('#colSelFab')).toHaveText('200');
 });

@@ -161,6 +161,7 @@ test('the trader pencil renames directly and holding a trade selects it for remo
   });
   await page.locator('#tradeHistory').click();
   const overlay = page.locator('#tradeHistoryOverlay');
+  await expect(overlay).toHaveCSS('animation-name',info.project.name==='desktop'?'trade-dialog-enter':'trade-history-enter');
   const row = overlay.locator('[data-trade-id="first"]');
   const summary = row.locator('summary');
   const remove = overlay.locator('#tradeHistoryRemove');

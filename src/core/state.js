@@ -99,8 +99,10 @@ let state = {
   colAdvOpen: false,
   wantSel: null,
   colGroupCollapsed: {},
+  spGroup: 'default',
+  spSort: 'default',
+  spDirection: 'asc',
   spFilter: {
-    q: '',
     type: '',
     colors: { W: false, U: false, B: false, R: false, G: false, C: false },
     colorMode: 'all',

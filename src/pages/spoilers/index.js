@@ -187,13 +187,6 @@ async function fetchWholeSet(code, fresh) {
    have no market yet. */
 function spFilterMatch(c) {
   const f = state.spFilter || {};
-  if (
-    f.q &&
-    !String(c.name || '')
-      .toLowerCase()
-      .includes(f.q.toLowerCase())
-  )
-    return false;
   const face = frontFace(c);
   if (f.type) {
     // Same semantics as the Search page's Card Type box: every word must
@@ -229,7 +222,6 @@ function spFilterMatch(c) {
 function spFilterActive() {
   const f = state.spFilter || {};
   return !!(
-    f.q ||
     f.type ||
     Object.values(f.colors || {}).some(Boolean) ||
     Object.values(f.rarity || {}).some(Boolean)
@@ -239,7 +231,6 @@ function spFilterActive() {
 function resetSpoilerFilters() {
   state.spoilerSetFilter = null;
   state.spFilter = {
-    q: '',
     type: '',
     colors: { W: false, U: false, B: false, R: false, G: false, C: false },
     colorMode: 'all',
@@ -258,31 +249,30 @@ function spSetsPending() {
   );
 }
 
+const spoilerGroups = {
+  default: 'Default grouping',
+  none: 'None',
+  set: 'Set',
+  type: 'Type',
+  color: 'Color',
+  rarity: 'Rarity',
+};
+const spoilerSorts = {
+  default: 'Default order',
+  name: 'Name',
+  cmc: 'Mana value',
+  number: 'Collector number',
+  color: 'Color',
+};
+function spoilerToolsHtml() {
+  return `<button class="header-filter" id="spSort" aria-label="Sort spoilers" title="Sort spoilers">${SORT_ICON}</button>
+    <button class="header-filter" id="spGroup" aria-label="Group spoilers" title="Group spoilers">${headerGroupIcon}</button>
+    <button class="header-filter" id="spAdvToggle" aria-label="Advanced spoiler filters" title="Advanced filters" aria-haspopup="dialog" aria-expanded="${state.spAdvOpen}">${ICONS.filter}</button>`;
+}
+
 function spoilersPageHtml() {
   const sets = currentPreviewSets();
   return /* HTML */ `<main id="spMainPage">
-    <div class="searchbar page-searchbar sticky-searchbar">
-      <input
-        id="spFq"
-        type="search"
-        enterkeyhint="search"
-        autocomplete="off"
-        aria-label="Search spoilers by card name"
-        placeholder="Card name…"
-        value="${escapeHtml(state.spFilter.q)}"
-      />
-      <button
-        type="button"
-        class="ghost-btn search-tool"
-        id="spAdvToggle"
-        title="${trS('Advanced filters')}"
-        aria-label="Advanced spoiler filters"
-        aria-haspopup="dialog"
-        aria-expanded="${state.spAdvOpen}"
-      >
-        ${ICONS.filter}
-      </button>
-    </div>
     ${
       sets.length
         ? `<div id="spBody"><div class="status"><div class="spinner"></div></div></div>`
@@ -674,9 +664,38 @@ function _renderSpoilerBodyCore(loaded, failed) {
     const x = sets.find((s) => s.code === code);
     return x ? x.name : String(code || '').toUpperCase();
   };
+  const group = state.spGroup || 'default';
+  if (group === 'none') feedGroups = null;
+  else if (group === 'set') {
+    feedGroups = sets
+      .map(({ code, name }) => ({
+        label: escapeHtml(name),
+        cs: cards.filter((c) => c.set === code),
+      }))
+      .filter((g) => g.cs.length);
+  } else if (group !== 'default') {
+    feedGroups = cardGroups(cards, group).map(({ label, list }) => ({ label, cs: list }));
+  }
+  const compare = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    cmc: (a, b) => (a.cmc || 0) - (b.cmc || 0),
+    number: (a, b) =>
+      String(a.collector_number).localeCompare(String(b.collector_number), undefined, {
+        numeric: true,
+      }),
+    color: (a, b) => spoilerColorBucket(a) - spoilerColorBucket(b),
+  }[state.spSort];
+  if (compare)
+    for (const list of feedGroups ? feedGroups.map((g) => g.cs) : [cards])
+      list.sort((a, b) => (state.spDirection === 'desc' ? -1 : 1) * compare(a, b));
+  if (feedGroups) cards = feedGroups.flatMap((g) => g.cs);
+  const shelf = (g) =>
+    g.label
+      ? g.label
+      : `${g.set ? `<span class="sp-shelf-ico">${setIcoHtml(g.set, 'rare')}</span>${escapeHtml(setNameOf(g.set))} — ` : ''}${g.k ? fmtDayHead(g.k) : trS('Date to be announced')}`;
   const gridHtml = feedGroups
-    ? `<div class="sp-feed">${feedGroups.map((g) => `<div class="sp-group"><div class="chip-label sp-shelf" style="margin:6px 0 12px;">${g.set ? `<span class="sp-shelf-ico">${setIcoHtml(g.set, 'rare')}</span>${escapeHtml(setNameOf(g.set))} — ` : ''}${g.k ? fmtDayHead(g.k) : trS('Date to be announced')}</div><div class="sc-grid">${g.cs.map(tile).join('')}</div></div>`).join('')}${footHtml}</div>`
-    : `<div class="sc-grid">${cards.map(tile).join('')}</div>`;
+    ? `<div class="sp-feed">${feedGroups.map((g) => `<div class="sp-group"><div class="chip-label sp-shelf" style="margin:6px 0 12px;">${shelf(g)}</div><div class="sc-grid">${g.cs.map(tile).join('')}</div></div>`).join('')}${footHtml}</div>`
+    : `<div class="sc-grid">${cards.map(tile).join('')}</div>${footHtml}`;
   // Set view: the shelf (set name, release date, preview count) sits at the
   // FOOT, under the cards — release dates live at the bottom everywhere now.
   box.innerHTML = active ? gridHtml + headHtml : headHtml + gridHtml;
@@ -707,6 +726,7 @@ function _renderSpoilerBodyCore(loaded, failed) {
       });
       paintSpPickFab();
     };
+    registerRangeTile(b, toggle);
     b.addEventListener('pointerdown', () => {
       fired = false;
       clearTimeout(lpT);
@@ -883,11 +903,34 @@ async function wireSpoilersPage() {
       spRepaint();
     }),
   );
-  document.getElementById('spFq')?.addEventListener('input', (e) => {
-    state.spFilter.q = e.target.value;
-    document.querySelector('#spMainPage .tab-viewport')?.scrollTo(0, 0);
-    spRepaint();
-  });
+  for (const [key, labels] of [
+    ['spGroup', spoilerGroups],
+    ['spSort', spoilerSorts],
+  ]) {
+    const button = document.getElementById(key);
+    const sorting = key === 'spSort';
+    const choices = Object.entries(labels).flatMap(([k, label]) =>
+      sorting && k !== 'default'
+        ? [
+            [k, 'asc', label + ' ↑'],
+            [k, 'desc', label + ' ↓'],
+          ]
+        : [[k, 'asc', label]],
+    );
+    button.onclick = () =>
+      openCardSortMenu(
+        button,
+        choices,
+        state[key] || 'default',
+        sorting ? state.spDirection || 'asc' : 'asc',
+        (value, dir) => {
+          state[key] = value;
+          if (sorting) state.spDirection = dir;
+          spRepaint();
+          pageScroller().scrollTop = 0;
+        },
+      );
+  }
   document.getElementById('spTypeText')?.addEventListener('input', (e) => {
     state.spFilter.type = e.target.value;
     spRepaint();

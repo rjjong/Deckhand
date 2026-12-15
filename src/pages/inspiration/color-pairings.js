@@ -97,12 +97,10 @@ function renderBrowseGrid(box, key, cards, commanders = false) {
     cards,
     (c) => searchRowHtml(c, null, { showCommanderBtn: commanders }),
     (chunk, shown) => {
-      wireResultButtons(
-        shown,
-        null,
-        () => renderBrowseResults(key, true),
-        commanders ? { onCardTap: (c) => openCommanderReco(c) } : {},
-      );
+      wireResultButtons(shown, null, () => renderBrowseResults(key, true), {
+        onCardTap: (c) =>
+          commanders ? openCommanderReco(c) : openCardReco(c, null, state.browseSel.combo),
+      });
       loadTilePrices(chunk);
     },
     { initial },

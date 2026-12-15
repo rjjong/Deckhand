@@ -4,13 +4,11 @@
   margin: 10px 0 24px;
 }
 
-.collection-folder-section > .section-label,
-.collection-unsorted-title {
+.collection-folder-section > .section-label {
   margin: 0 0 12px;
-  font-size: 12px;
 }
 
-.collection-folder-section > .deck-grid {
+.collection-folder-section > div > .deck-grid {
   margin: 0;
 }
 

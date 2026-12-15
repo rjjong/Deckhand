@@ -23,6 +23,8 @@ function repaintDeckInspiration() {
 }
 
 function syncDeckInspirationHeader(d) {
+  const actions = document.getElementById('menuBtn');
+  if (actions) actions.hidden = state.builderTab === 'inspiration';
   document.getElementById('recommendationTools')?.remove();
   if (state.builderTab !== 'inspiration') return;
   const desktop = cardPanelEnabled();

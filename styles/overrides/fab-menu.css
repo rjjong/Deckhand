@@ -1,5 +1,5 @@
 /* Primary add controls and floating, separate speed-dial actions. */
-html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab),
+html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab),
 html #sharedDeck #sharedDeckActions {
   position: fixed;
   top: auto !important;

@@ -32,26 +32,58 @@ function inspirationPageHtml(d) {
 function deckRecommendationFiltersHtml() {
   return `<div class="browse-selects inspiration-filter-list deck-reco-filters">
     <section class="bs-row"><h2>Recommendation type</h2>
-      <select id="inspGroup" data-nsel="native" aria-label="Recommendation type"><option value="">All recommendations</option></select>
+      <div id="inspGroup"></div>
     </section>
     <section class="bs-row"><h2>Color</h2><div id="inspColor" class="deck-color-select"></div></section>
-    <section class="bs-row"><h2>Themes</h2><select id="inspTheme" data-nsel="native" aria-label="Deck themes"></select></section>
+    <section class="bs-row"><h2>Themes</h2><div id="inspTheme"></div></section>
   </div>`;
 }
 
+function recommendationDropdown(menu, id, choices, value, onPick) {
+  menu._dismiss?.();
+  const close = () => {
+    if (state._localCsClose === close) state._localCsClose = null;
+    menu._dismiss = null;
+    draw(false);
+  };
+  function draw(open) {
+    menu.innerHTML = cselectHtml(id, choices, value, choices[0].l, { open });
+    menu.querySelector('[data-cs]').onclick = (e) => {
+      e.stopPropagation();
+      if (open) return close();
+      state._localCsClose?.();
+      menu._dismiss = state._localCsClose = close;
+      draw(true);
+      csFitBrowsePanel();
+    };
+    menu.querySelectorAll('[data-csopt]').forEach((option) => {
+      option.onclick = (e) => {
+        e.stopPropagation();
+        value = option.dataset.val;
+        close();
+        onPick(value);
+      };
+    });
+  }
+  draw(false);
+}
 function fillInspThemes(d) {
   const menu = document.getElementById('inspTheme');
   if (!menu) return;
   const sel = state.inspireSel;
   const kinds = kindredNameSet();
-  menu.replaceChildren(new Option('All themes', ''));
-  for (const t of inspEdhThemes(d)) {
-    const kind = t.k || kinds.has(String(t.label || '').toLowerCase());
-    const option = new Option((kind ? 'Kindred · ' : '') + t.label, t.slug);
-    option.dataset.type = kind ? 'kindred' : 'theme';
-    menu.add(option);
-  }
-  menu.value = sel.theme || sel.kindred || '';
+  const choices = [
+    { v: '', l: 'All themes' },
+    ...inspEdhThemes(d).map((t) => {
+      const kind = t.k || kinds.has(String(t.label || '').toLowerCase());
+      return { v: t.slug, l: escapeHtml((kind ? 'Kindred · ' : '') + t.label), kind };
+    }),
+  ];
+  recommendationDropdown(menu, 'deckThemes', choices, sel.theme || sel.kindred || '', (value) => {
+    sel.kindred = sel.theme = sel.group = '';
+    if (value) sel[choices.find((c) => c.v === value)?.kind ? 'kindred' : 'theme'] = value;
+    loadInspiration(d);
+  });
 }
 
 function wireDeckInspiration(d) {
@@ -62,17 +94,6 @@ function wireDeckInspiration(d) {
   if (state.bsAdvOpen) {
     wireAdvancedPanel();
     fillInspThemes(d);
-    const sel = state.inspireSel;
-    document.getElementById('inspGroup').onchange = (event) => {
-      sel.group = event.target.value;
-      state._inspRepaint?.();
-    };
-    document.getElementById('inspTheme').onchange = (event) => {
-      sel.kindred = sel.theme = sel.group = '';
-      if (event.target.value)
-        sel[event.target.selectedOptions[0].dataset.type] = event.target.value;
-      loadInspiration(d);
-    };
   }
   loadInspiration(d);
 }
@@ -474,42 +495,18 @@ function paintRecommendationFilters(pool, groups, sel, partial) {
   }
   if (sel.color && !colors.has(sel.color)) colors.set(sel.color, sel.color);
   const choices = Array.from(colors, ([v, l]) => ({ v, l, icons: v ? manaRowSvg(v, 16) : '' }));
-  colorMenu._dismiss?.();
-  const closeColors = () => {
-    if (state._localCsClose === closeColors) state._localCsClose = null;
-    colorMenu._dismiss = null;
-    drawColors(false);
-  };
-  const drawColors = (open = false) => {
-    colorMenu.innerHTML = cselectHtml('deckIdentity', choices, sel.color || '', 'Any colors', {
-      open,
-    });
-    colorMenu.querySelector('[data-cs]').onclick = (e) => {
-      e.stopPropagation();
-      if (open) return closeColors();
-      colorMenu._dismiss = closeColors;
-      state._localCsClose = closeColors;
-      drawColors(true);
-      csFitBrowsePanel();
-    };
-    colorMenu.querySelectorAll('[data-csopt]').forEach((option) => {
-      option.onclick = (event) => {
-        event.stopPropagation();
-        state._localCsClose = null;
-        sel.color = option.dataset.val;
-        state._inspRepaint?.();
-      };
-    });
-  };
-  drawColors();
-  groupMenu.replaceChildren(
-    new Option('All recommendations', ''),
-    ...groups.map((g) => new Option(g.title, g.title)),
-  );
-  groupMenu.value = sel.group || '';
-  const group = groups.find((g) => g.title === sel.group);
-  if (!group && sel.group && !partial) {
-    groupMenu.add(new Option(sel.group, sel.group));
-    groupMenu.value = sel.group;
-  }
+  recommendationDropdown(colorMenu, 'deckIdentity', choices, sel.color || '', (value) => {
+    sel.color = value;
+    state._inspRepaint?.();
+  });
+  const types = [
+    { v: '', l: 'All recommendations' },
+    ...groups.map((g) => ({ v: g.title, l: escapeHtml(g.title) })),
+  ];
+  if (sel.group && !partial && !types.some((t) => t.v === sel.group))
+    types.push({ v: sel.group, l: escapeHtml(sel.group) });
+  recommendationDropdown(groupMenu, 'deckGroup', types, sel.group || '', (value) => {
+    sel.group = value;
+    state._inspRepaint?.();
+  });
 }

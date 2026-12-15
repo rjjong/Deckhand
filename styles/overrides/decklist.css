@@ -1472,24 +1472,42 @@ html
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.deck-bracket-picker {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--main-text) 7%, transparent);
+.deck-command-header .bracket-details {
+  margin-left: auto;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 4px 10px;
 }
-.deck-bracket-picker select {
-  position: absolute;
-  inset: 0;
+.bracket-dialog {
+  overflow: auto;
+  max-height: 85dvh;
+}
+.bracket-dialog ul {
+  text-align: left;
+}
+.bracket-dialog select {
+  display: block;
   width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+  margin: 8px 0 16px;
+  padding: 10px;
+  background: var(--ink);
+  color: var(--main-text);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
 }
-.deck-bracket-picker:focus-within {
-  outline: 2px solid var(--scheme-accent);
+@media (prefers-reduced-motion: no-preference) {
+  #srSelFab:not([hidden]),
+  #dockAddCards .fab-count {
+    animation: selection-appear 180ms ease-out;
+  }
+  @keyframes selection-appear {
+    from {
+      opacity: 0;
+      scale: 0.7;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
 }

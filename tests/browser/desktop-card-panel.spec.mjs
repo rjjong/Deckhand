@@ -911,11 +911,10 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   await docked(judge, 'left');
   await expect(judge.locator('#crQ')).toBeInViewport();
   await expect(judge.locator('#crJudge')).toBeInViewport();
-  await judge.getByRole('button', { name: 'Read the Comprehensive Rules' }).click();
-  await expect(judge.locator('.ov-title')).toHaveText('Comprehensive Rules');
-  await judge.locator('#crBack').click();
+  await expect(judge.locator('#crOpenRules')).toBeHidden();
   await expect(judge.locator('.ov-title')).toHaveText('Ask AI judge');
   await page.setViewportSize({ width: 800, height: 700 });
+  await expect(judge.locator('#crOpenRules')).toBeVisible();
   await expect(judge).not.toHaveClass(/desktop-tool-panel/);
   expect((await judge.boundingBox()).width).toBe(800);
   await page.setViewportSize({ width: 1280, height: 900 });

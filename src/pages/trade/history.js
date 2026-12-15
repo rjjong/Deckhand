@@ -150,6 +150,8 @@ function wireTradeHistoryActions(overlay) {
     paintSelection();
   };
 
+  for (const row of body.querySelectorAll('.trade-history-entry'))
+    registerRangeTile(row, () => toggleSelection(row));
   wireAppDialogKeys(overlay, () => {
     if (!selected.size) {
       closeTopOverlay();

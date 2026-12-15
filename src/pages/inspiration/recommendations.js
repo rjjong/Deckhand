@@ -228,7 +228,7 @@ function renderRecoOverlay() {
     <main>
       <div class="reco-admiral">
         <div class="ra-hint" style="position:static;border-top:none;margin:0 0 6px;padding:0;">
-          tap cards to select
+          Hold cards to select
         </div>
         ${
           R.partner
@@ -1518,6 +1518,7 @@ function renderRecoBody() {
         }, 480);
       };
       const disarm = () => clearTimeout(lpT);
+      registerRangeTile(tile, toggle);
       tile.addEventListener('pointerdown', arm);
       ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
         tile.addEventListener(ev, disarm),

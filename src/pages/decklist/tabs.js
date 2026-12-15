@@ -8,9 +8,8 @@ function stopDeckTabMotion() {
   deckTabMotion = null;
 }
 
-function animateDeckTab(direction) {
+function animateTabContent(body, direction) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const body = document.getElementById('builderBody');
   const width = pageScroller().clientWidth;
   const animation = body.animate(
     [
@@ -42,7 +41,7 @@ function selectDeckTab(d, tab, focus = false, swipe = false) {
   updateDeckMeter(d);
   syncTabsUI();
   pageScroller().scrollTop = 0;
-  if (swipe) animateDeckTab(direction);
+  if (swipe) animateTabContent(document.getElementById('builderBody'), direction);
   if (focus) document.getElementById('deckTab-' + tab)?.focus({ preventScroll: true });
 }
 
@@ -69,6 +68,13 @@ function wireDeckTabs(d) {
     });
   });
 
+  wireTabSwipe(page, (direction) => {
+    const next = DECK_TABS.indexOf(state.builderTab) + direction;
+    if (DECK_TABS[next]) selectDeckTab(d, DECK_TABS[next], false, true);
+  });
+}
+
+function wireTabSwipe(page, onSwipe) {
   let gesture = null,
     suppressClickUntil = 0;
   page.addEventListener(
@@ -81,7 +87,7 @@ function wireDeckTabs(d) {
         state._dlSel?.size ||
         state.overlayStack.length ||
         event.target.closest(
-          'button, input, textarea, select, a, summary, [contenteditable], canvas',
+          'button:not(.if-tile), input, textarea, select, a, summary, [contenteditable], canvas',
         )
       )
         return;
@@ -145,8 +151,7 @@ function wireDeckTabs(d) {
         return;
       if (event.cancelable) event.preventDefault();
       suppressClickUntil = performance.now() + 400;
-      const next = DECK_TABS.indexOf(state.builderTab) + (dx < 0 ? 1 : -1);
-      if (DECK_TABS[next]) selectDeckTab(d, DECK_TABS[next], false, true);
+      onSwipe(dx < 0 ? 1 : -1);
     },
     { passive: false },
   );
@@ -158,7 +163,7 @@ function wireDeckTabs(d) {
     (event) => {
       if (
         performance.now() < suppressClickUntil &&
-        !event.target.closest('button, input, textarea, select, a, summary')
+        !event.target.closest('button:not(.if-tile), input, textarea, select, a, summary')
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
