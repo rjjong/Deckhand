@@ -2542,6 +2542,9 @@ test('Inspiration shares its background fade and opens recommendations and card 
   expect(await recoMain.evaluate(el=>el.scrollTop)).toBe(0);
   const hero=await reco.locator('.reco-admiral').boundingBox(), body=await reco.locator('#recoBody').boundingBox();
   await expect(reco.locator('.st-body, .st-price, .add-btn')).toHaveCount(0);
+  const firstRow=reco.locator('.sr-tile');
+  const left=await firstRow.first().boundingBox(), right=await firstRow.nth(1).boundingBox();
+  expect(right.x-left.x-left.width).toBeCloseTo(6,0);
   if(info.project.name==='desktop'){
     expect(hero.x+hero.width).toBeLessThanOrEqual(body.x);
     await expect(reco.locator('.ov-nav')).toBeHidden();
@@ -2773,14 +2776,21 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   await expect(page.locator('#spMainPage [data-spjump]')).toHaveCount(0);
   await expect(page.locator('#spFq, #spMainPage .searchbar')).toHaveCount(0);
   const filters=page.getByRole('button',{name:'Advanced spoiler filters'});
-  await page.locator('#spSort').click();
-  await page.locator('#tileMenuPop button').filter({hasText:'Name ↑'}).click();
-  await expect(page.locator('#spBody .sc-tile').first()).toHaveAttribute('data-spn','Preview Artifact');
-  await page.locator('#spGroup').click();
-  await page.locator('#tileMenuPop button').filter({hasText:'Color'}).click();
-  await expect(page.locator('#spBody .sp-group')).toHaveCount(2);
-  await page.locator('#spGroup').click();
-  await page.locator('#tileMenuPop button').filter({hasText:'Default grouping'}).click();
+  if(info.project.name==='desktop'){
+    await expect(page.locator('.app-header .page-order .deck-order')).toHaveCount(2);
+    await page.locator('#spSort').click();
+    await page.locator('#tileMenuPop button').filter({hasText:'Name ↑'}).click();
+    await expect(page.locator('#spBody .sc-tile').first()).toHaveAttribute('data-spn','Preview Artifact');
+    await page.locator('#spGroup').click();
+    await page.locator('#tileMenuPop button').filter({hasText:'Color'}).click();
+    await expect(page.locator('#spSort')).toHaveAccessibleName('Sort spoilers: Name · Asc');
+    await expect(page.locator('#spGroup')).toHaveAccessibleName('Group spoilers: Group · Color');
+    await expect(page.locator('#spBody .sp-group')).toHaveCount(2);
+    await page.locator('#spGroup').click();
+    await page.locator('#tileMenuPop button').filter({hasText:'Default grouping'}).click();
+  } else {
+    await expect(page.locator('#spSort, #spGroup')).toHaveCount(0);
+  }
   await expect(filters).toBeVisible();
   expect(await filters.locator('svg').evaluate(el=>el.outerHTML)).toBe(searchIcon);
   await expect(filters).toHaveCSS('border-top-width','0px');

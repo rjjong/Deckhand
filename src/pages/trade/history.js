@@ -303,7 +303,7 @@ function openTradeHistory() {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Trade history');
   el.innerHTML = `<div class="overlay-inner">
-    ${overlayCapHtml('Trade history', `<button type="button" class="header-filter" id="tradeHistoryBack" aria-label="Back to trade">${ICONS.back}</button>`)}
+    ${overlayCapHtml('Trade history', `<button type="button" class="header-filter" id="tradeHistoryBack" aria-label="Close trade history">${ICONS.close}</button>`)}
     <div class="trade-history-content">
       <main class="hub-page trade-history-body">${tradeHistoryHtml()}<p class="hub-footnote">Your most recent ${TRADE_HISTORY_LIMIT} confirmed trades. Prices are saved at confirmation.</p></main>
       <button type="button" class="deck-fab" id="tradeHistoryRemove" aria-label="Remove selected trades" hidden>${ICONS.trash}</button>

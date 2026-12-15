@@ -501,7 +501,7 @@ async function openSaltiestOverlay() {
     aria-modal="true"
     aria-label="Saltiest Cards"
   >
-    ${overlayCapHtml('Saltiest Cards', `<button type="button" class="header-filter" id="saltClose" aria-label="Close saltiest cards">${ICONS.back}</button>`)}
+    ${overlayCapHtml('Saltiest Cards', `<button type="button" class="header-filter" id="saltClose" aria-label="Close saltiest cards">${ICONS.close}</button>`)}
     <main class="salt-content">
       <div class="status" role="status">
         <div class="spinner"></div>

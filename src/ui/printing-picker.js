@@ -100,7 +100,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
         ? `<div class="app-titlebar card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
         : overlayCapHtml(
             trS('Change printing'),
-            `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.back}</button>`,
+            `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.close}</button>`,
             card.name,
           )
     }

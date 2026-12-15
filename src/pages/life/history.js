@@ -117,13 +117,8 @@ function openLifeHistoryDetail(entry, button) {
     <span class="hub-icon dialog-icon" aria-hidden="true">${entry.icon}</span>
     <h2 id="lifeHistoryDetailTitle">${escapeHtml(entry.label)}</h2>
     ${details.length ? `<div id="lifeHistoryDetailDescription">${details.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>` : ''}
-    <div class="dialog-actions">
-      <button type="button" class="dp-cancel dialog-secondary">Close</button>
-    </div>
   </section>`;
   const close = () => brSheetClose(id);
-  const closeButton = dialog.querySelector('button');
-  closeButton.addEventListener('click', close);
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) close();
   });
@@ -133,7 +128,7 @@ function openLifeHistoryDetail(entry, button) {
     if (button.isConnected) button.focus({ preventScroll: true });
   });
   historyPanel.inert = true;
-  closeButton.focus({ preventScroll: true });
+  dialog.querySelector('.dialog-close').focus({ preventScroll: true });
 }
 
 function renderHistoryPanel() {
@@ -171,8 +166,8 @@ function renderHistoryPanel() {
     aria-label="History"
   >
     <header class="life-history-heading">
-      <button type="button" class="life-popup-close" data-life-close aria-label="Back to game">
-        ${ICONS.back}
+      <button type="button" class="life-popup-close" data-life-close aria-label="Close history">
+        ${ICONS.close}
       </button>
       <h2>History</h2>
     </header>

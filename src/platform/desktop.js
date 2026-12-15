@@ -234,20 +234,22 @@ try {
             pop.remove();
           });
         }
-        if (isDesk()) deskAddCross(n);
+        addPickerClose(n);
       }),
     );
   }).observe(document.body, { childList: true });
 } catch (e) {}
 
-function deskAddCross(n) {
+function addPickerClose(n) {
   try {
     if (
       !n.matches ||
       !n.matches('.deckpick-scrim, .modal-backdrop, #appointOverlay')
     )
       return;
-    if (n.querySelector('.app-dialog')) return; // These dialogs have their own cancel action.
+    if (n.querySelector('.app-dialog, .dialog-close, .library-cover-close')) return;
+    const cancel = n.querySelector('#cancelBtn, .dp-cancel');
+    if (!cancel && !isDesk()) return;
     const sheet = n.querySelector('.deckpick, .modal-sheet, .appoint-sheet');
     if (
       !sheet ||
@@ -256,26 +258,10 @@ function deskAddCross(n) {
       )
     )
       return;
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 'desk-x';
-    x.textContent = '✕';
-    x.title = 'Close';
-    x.addEventListener('click', (e) => {
-      e.stopPropagation();
-      // the dialog's own outside-tap close, as if its backdrop was clicked
-      try {
-        n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-      } catch (err) {}
-      setTimeout(() => {
-        if (n.isConnected) {
-          const c = n.querySelector('#iacCancel, #iapCancel, #cancelBtn, .dp-cancel');
-          if (c) c.click();
-        }
-      }, 60);
+    addDialogClose(sheet, () => {
+      if (cancel) cancel.click();
+      else n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
-    sheet.style.position = sheet.style.position || 'relative';
-    sheet.appendChild(x);
   } catch (e) {}
 }
 

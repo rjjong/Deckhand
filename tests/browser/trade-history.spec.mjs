@@ -95,6 +95,12 @@ test('confirm saves a read-only trade with agreed prices, and history survives d
   await page.locator('#tradeHistory').click();
   const history = page.locator('#tradeHistoryOverlay');
   await expect(history).toHaveAttribute('role', 'dialog');
+  const close = history.getByRole('button', { name: 'Close trade history' });
+  await expect(close.locator('svg path')).toHaveAttribute('d', 'm6 6 12 12M18 6 6 18');
+  if (info.project.name === 'desktop') {
+    const title = await history.locator('.ov-title').boundingBox();
+    expect((await close.boundingBox()).x).toBeGreaterThanOrEqual(title.x + title.width);
+  }
   await expect(history.locator('.trade-history-entry')).toHaveCount(1);
   await history.locator('summary').click();
   await expect(history.locator('.trade-history-details')).toContainText('Received €7.00');

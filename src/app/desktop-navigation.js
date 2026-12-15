@@ -65,7 +65,7 @@ function showDesktopJump() {
   const dialog = document.createElement('dialog');
   dialog.className = 'desktop-jump';
   dialog.setAttribute('aria-label', 'Quick navigation');
-  dialog.innerHTML = `<form method="dialog">${ICONS.search}<input autofocus type="text" placeholder="Find a page, deck or binder…" aria-label="Find a page, deck or binder" autocomplete="off"><button type="button" title="Close">Esc</button></form><div class="jump-list"></div>`;
+  dialog.innerHTML = `<form method="dialog">${ICONS.search}<input autofocus type="text" placeholder="Find a page, deck or binder…" aria-label="Find a page, deck or binder" autocomplete="off"><button type="button" title="Close" aria-label="Close quick navigation">${ICONS.close}</button></form><div class="jump-list"></div>`;
   const input = dialog.querySelector('input');
   const list = dialog.querySelector('.jump-list');
   const entries = [

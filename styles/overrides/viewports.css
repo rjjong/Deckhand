@@ -442,6 +442,16 @@ html .app > main.inspiration-page #inspFeed .section-label {
   border: 0;
 }
 
+/* Let the cards fill the space saved between columns. */
+html :is(.search-page, .inspiration-page, .deck-inspiration, #recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid {
+  gap: 6px;
+}
+@media (max-width: 559px) {
+  html :is(.search-page, .inspiration-page, .deck-inspiration, #recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid > :is(.sr-tile, .pair-cell, .meta-tile) {
+    flex-basis: calc(50% - 3px);
+  }
+}
+
 html .inspiration-page :is(#bsNameResults, #browseResults) > .sr-grid {
   margin-top: 0;
 }

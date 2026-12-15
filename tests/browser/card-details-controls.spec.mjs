@@ -350,7 +350,7 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(464);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/card-tags-${info.project.name}.png` });
-  await popup.getByRole('button', { name: 'Done', exact: true }).click();
+  await popup.getByRole('button', { name: 'Close tags', exact: true }).click();
   await expect(popup).toHaveCount(0);
   await page.setViewportSize(originalViewport);
   expect(await sheet.evaluate((el) => el.inert)).toBe(false);

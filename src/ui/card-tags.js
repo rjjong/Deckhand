@@ -7,7 +7,7 @@ function openCardTagPopup(deck, card, trigger, onClose) {
   el.id = 'cardTagsDialog';
   el.className = 'deckpick-scrim card-tags-dialog';
   el.innerHTML = `<section class="deckpick app-dialog card-tags-sheet" role="dialog" aria-modal="true" aria-labelledby="cardTagsTitle">
-    <header><span class="hub-icon" aria-hidden="true">${ICONS.tag}</span><div><h2 id="cardTagsTitle">Tags</h2><p>${escapeHtml(card.name)}</p></div><button type="button" id="cardTagsDone">Done</button></header>
+    <header><span class="hub-icon" aria-hidden="true">${ICONS.tag}</span><div><h2 id="cardTagsTitle">Tags</h2><p>${escapeHtml(card.name)}</p></div><button type="button" id="cardTagsDone" aria-label="Close tags">${ICONS.close}</button></header>
     <div class="card-tags-body"></div>
   </section>`;
   el.style.zIndex = String(

@@ -192,3 +192,30 @@ test('commander and partner suggestions stay above an overlay keyboard and can b
   await page.evaluate(() => setKeyboardViewport(320, 20));
   expect(errors).toEqual([]);
 });
+
+test('Dialog X dismisses new decks, text prompts and confirmations without saving', async ({page}) => {
+  await page.evaluate(() => openModal('newdeck'));
+  const close = page.getByRole('button', {name:'Close dialog', exact:true});
+  await close.click();
+  await expect(page.locator('.nd-sheet')).toHaveCount(0);
+  await page.evaluate(() => openInAppPrompt('Rename', 'Name', 'Original', v => { window.promptResult = v; }));
+  await close.click();
+  await expect(page.locator('#inAppPrompt')).toHaveCount(0);
+  expect(await page.evaluate(() => window.promptResult)).toBeNull();
+  await page.evaluate(() => openInAppConfirm('Delete this deck?', v => { window.confirmResult = v; }, {danger:true}));
+  await close.click();
+  await expect(page.locator('#inAppConfirm')).toHaveCount(0);
+  expect(await page.evaluate(() => window.confirmResult)).toBe(false);
+});
+
+test('Closing the backup choice does not import decks or tags', async ({page}) => {
+  await page.evaluate(() => {
+    state.decksIndex = [{id:'keep', name:'Original', cards:[]}];
+    const json = JSON.stringify({decks:[{name:'Imported', cards:[]}], globalTags:{Fixture:['imported']}});
+    window.restoreComplete = restoreFromFile(new File([json], 'backup.json'));
+  });
+  await page.getByRole('button', {name:'Close dialog'}).click();
+  await page.evaluate(() => window.restoreComplete);
+  expect(await page.evaluate(() => state.decksIndex.map(deck=>deck.name))).toEqual(['Original']);
+  expect(await page.evaluate(() => ensureGlobalTags().Fixture || [])).toEqual([]);
+});

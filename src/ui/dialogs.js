@@ -38,8 +38,24 @@ function reusableDialog(id) {
   return null;
 }
 
-/* Small reusable in-app text prompt (replaces native prompt). */
-function wireAppDialogKeys(el, close) {
+function addDialogClose(sheet, close) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'dialog-close';
+  button.setAttribute('aria-label', trS('Close dialog'));
+  button.innerHTML = ICONS.close;
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    close();
+  });
+  sheet.appendChild(button);
+}
+
+function wireAppDialogKeys(el, close, dismiss = close) {
+  const sheet = el.querySelector(
+    '.app-dialog:not(.transfer-dialog, .card-tags-sheet), .nd-sheet, .collection-move-picker',
+  );
+  if (sheet && !sheet.querySelector('.dialog-close')) addDialogClose(sheet, dismiss);
   const onKey = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -185,9 +201,13 @@ function openInAppConfirm(msg, onResult, o) {
     el.addEventListener('click', (ev) => {
       if (ev.target === el) finish(false);
     });
-  wireAppDialogKeys(el, () => {
-    if (!o.must) finish(false);
-  });
+  wireAppDialogKeys(
+    el,
+    () => {
+      if (!o.must) finish(false);
+    },
+    () => finish(o.must ? null : false),
+  );
   el.querySelector('#iacCancel').focus({ preventScroll: true });
 }
 

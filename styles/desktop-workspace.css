@@ -938,13 +938,17 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
   html.desk body:has(> .card-details-panel, > .card-printing-panel) #recoOverlay {
     right: var(--card-panel-width);
   }
-  html.desk #recoOverlay .sr-grid {
-    --tile-width: calc(166px * var(--card-scale));
+  /* Keep the same column count as the 14px grid at each slider setting. */
+  html.desk #root .app :is(.search-page, .inspiration-page, .deck-inspiration) .sr-grid,
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid {
+    --tile-width: calc(166px * var(--card-scale) + 8px);
+    gap: 6px;
+  }
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
-    gap: 14px;
   }
-  html.desk #recoOverlay .sr-grid > * {
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid > * {
     width: 100%;
     max-width: none;
     min-width: 0;

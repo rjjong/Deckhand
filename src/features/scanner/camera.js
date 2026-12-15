@@ -26,7 +26,7 @@ function openScannerCamera({
   el.innerHTML = `${appTitlebarHtml(
     'scanner-camera-header',
     `
-    <button type="button" class="header-filter" id="scannerCameraBack" aria-label="Close scanner">${ICONS.back}</button>
+    <button type="button" class="header-filter" id="scannerCameraBack" aria-label="Close scanner">${ICONS.close}</button>
     <span class="brand-txt" id="scannerCameraTitle">${deckMode ? 'Scan deck' : 'Scan cards'}</span><button type="button" id="scannerCameraSettings" class="scanner-badge" aria-label="Card scanner settings" title="Card scanner settings">Experimental</button>`,
   )}
     <div class="scanner-camera-scroll">

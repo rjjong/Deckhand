@@ -1192,7 +1192,7 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   await expect(page.locator('.bracket-dialog')).toContainText('Game Changers');
   await page.locator('#deckBracket').selectOption('5');
   await expect(page.locator('.bracket-details')).toHaveText('Bracket 5');
-  await page.locator('.bracket-dialog button').click();
+  await page.locator('.bracket-dialog .dialog-close').click();
   await expect(page.locator('.bracket-dialog')).toHaveCount(0);
   await page.evaluate(()=>render());
   await page.locator('.bracket-details').click();
@@ -2531,6 +2531,8 @@ test('Search selection floats above navigation and can add to the pinned maybebo
   });
   const tiles=page.locator('#searchResultsBox [data-range-tile]');
   await expect(tiles).toHaveCount(6);
+  const a=await tiles.first().boundingBox(), b=await tiles.nth(1).boundingBox();
+  expect(b.x-a.x-a.width).toBeCloseTo(6,0);
   const desktop=info.project.name==='desktop';
   if(desktop){
     await tiles.first().click({modifiers:['Shift']});
@@ -2562,7 +2564,7 @@ test('Commander bracket explains the cards counted and ignores the maybeboard',a
   await expect(button).toContainText('Est. bracket 3');
   await button.click();
   await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
-  await page.locator('.bracket-dialog button').click();
+  await page.locator('.bracket-dialog .dialog-close').click();
   await openDeckSection(page,'Inspiration');
   await expect(page.locator('#menuBtn')).toBeHidden();
   await expect(page.locator('#bsChev')).toBeVisible();

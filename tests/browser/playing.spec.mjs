@@ -307,8 +307,8 @@ test('search deck picker and Card Details switch proxies without duplicating or 
     switchPage('collection');
     openBinderIn('__wants__');
   });
-  // Shift-click opens details on desktop instead of the image-only preview.
-  await page.locator('.want-tile').click({ modifiers: ['Shift'] });
+  // Shift-click selects a range. Enter opens the focused card on both layouts.
+  await page.locator('.want-tile').press('Enter');
   await sheet.locator('[data-collection-increase]').click();
   expect(await page.evaluate(() => getDeck('b').cards[0].proxy)).toBe(false);
   expect(await page.evaluate(() => computeWants().length)).toBe(0);

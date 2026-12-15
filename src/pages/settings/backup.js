@@ -220,16 +220,6 @@ async function restoreFromFile(file, beforeRestore) {
   }
   const importedFolders =
     !Array.isArray(payload) && Array.isArray(payload.folders) ? payload.folders : [];
-  if (!Array.isArray(payload) && payload.globalTags && typeof payload.globalTags === 'object') {
-    const g = ensureGlobalTags();
-    Object.entries(payload.globalTags).forEach(([name, list]) => {
-      const cur = g[name] || (g[name] = []);
-      (Array.isArray(list) ? list : []).forEach((t) => {
-        if (t && !cur.some((x) => x.toLowerCase() === String(t).toLowerCase())) cur.push(String(t));
-      });
-    });
-    saveGlobalTags();
-  }
   const valid = decks.filter((d) => d && typeof d.name === 'string' && Array.isArray(d.cards));
   if (!valid.length) {
     toast("That file doesn't look like a Deckhand backup.");
@@ -244,7 +234,19 @@ async function restoreFromFile(file, beforeRestore) {
         ),
       )
     : true;
+  // Both labeled actions import data. Closing with X must leave the library intact.
+  if (replace === null) return;
   await beforeRestore?.();
+  if (!Array.isArray(payload) && payload.globalTags && typeof payload.globalTags === 'object') {
+    const g = ensureGlobalTags();
+    Object.entries(payload.globalTags).forEach(([name, list]) => {
+      const cur = g[name] || (g[name] = []);
+      (Array.isArray(list) ? list : []).forEach((t) => {
+        if (t && !cur.some((x) => x.toLowerCase() === String(t).toLowerCase())) cur.push(String(t));
+      });
+    });
+    saveGlobalTags();
+  }
   if (replace) {
     await Promise.all(state.decksIndex.map((x) => deleteDeckStorage(x.id)));
     state.decksIndex = [];

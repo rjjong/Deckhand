@@ -267,7 +267,7 @@ function openSharedDeck(payload) {
   };
   const subtitle = [fmtLabelOf(deckFormat(deck)), deck.author].filter(Boolean).join(' · ');
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
-    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck">${ICONS.back}</button>`, subtitle, { inlineSubtitle: true })}
+    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck">${ICONS.close}</button>`, subtitle, { inlineSubtitle: true })}
     <div class="deck-controls">
       <div class="deck-dock">
         <div class="app-search-field deck-search-field">

@@ -113,7 +113,7 @@ function compactCardHtml(
             class="deck-card-backdrop-target"
             type="button"
             aria-label="Close card details"
-          ></button>`
+          >${ICONS.close}</button>`
           }
           <div class="deck-card-stage">
             <div class="deck-card-track">

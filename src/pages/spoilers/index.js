@@ -265,8 +265,13 @@ const spoilerSorts = {
   color: 'Color',
 };
 function spoilerToolsHtml() {
-  return `<button class="header-filter" id="spSort" aria-label="Sort spoilers" title="Sort spoilers">${SORT_ICON}</button>
-    <button class="header-filter" id="spGroup" aria-label="Group spoilers" title="Group spoilers">${headerGroupIcon}</button>
+  const order = cardPanelEnabled()
+    ? `<div class="page-order">
+        ${headerOrderHtml('spSort', SORT_ICON, 'Sort', 'Default', 'Sort spoilers')}
+        ${headerOrderHtml('spGroup', headerGroupIcon, 'Group', 'Default', 'Group spoilers')}
+      </div>`
+    : '';
+  return `${order}
     <button class="header-filter" id="spAdvToggle" aria-label="Advanced spoiler filters" title="Advanced filters" aria-haspopup="dialog" aria-expanded="${state.spAdvOpen}">${ICONS.filter}</button>`;
 }
 
@@ -908,7 +913,17 @@ async function wireSpoilersPage() {
     ['spSort', spoilerSorts],
   ]) {
     const button = document.getElementById(key);
+    if (!button) continue;
     const sorting = key === 'spSort';
+    const syncLabel = () => {
+      const value = state[key] || 'default';
+      const text = sorting && value !== 'default'
+        ? labels[value] + ' · ' + (state.spDirection === 'desc' ? 'Desc' : 'Asc')
+        : (sorting ? 'Sort' : 'Group') + ' · ' + (value === 'default' ? 'Default' : labels[value]);
+      button.querySelector('span').textContent = text;
+      button.setAttribute('aria-label', button.title + ': ' + text);
+    };
+    syncLabel();
     const choices = Object.entries(labels).flatMap(([k, label]) =>
       sorting && k !== 'default'
         ? [
@@ -926,7 +941,9 @@ async function wireSpoilersPage() {
         (value, dir) => {
           state[key] = value;
           if (sorting) state.spDirection = dir;
+          syncLabel();
           spRepaint();
+          button.focus({ preventScroll: true });
           pageScroller().scrollTop = 0;
         },
       );

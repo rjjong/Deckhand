@@ -356,3 +356,36 @@ html :is(.app-dialog button, .deckpick .dp-row, .menu-pop button):focus-visible 
     backdrop-filter: none;
   }
 }
+
+/* Reserve a close target beside the title even on compact sheets. */
+:is(.deckpick, .modal-sheet, .appoint-sheet):has(> .dialog-close) {
+  position: relative;
+}
+html :is(.deckpick, .modal-sheet, .appoint-sheet) > .dialog-close {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-text);
+  cursor: pointer;
+}
+html .dialog-close svg,
+#cardTagsDialog #cardTagsDone svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+html :is(.deckpick, .modal-sheet, .appoint-sheet) > .dialog-close:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+:is(.deckpick, .modal-sheet):has(> .dialog-close) > :is(.nd-heading, h2:first-child, h4:first-child) {
+  padding-inline-end: 40px;
+}

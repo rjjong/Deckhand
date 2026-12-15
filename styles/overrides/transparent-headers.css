@@ -386,7 +386,7 @@ html.desk.dual-panels {
     pointer-events: none;
   }
   html.desk #tradeHistoryOverlay #tradeHistoryBack {
-    grid-area: 1 / 1;
+    grid-area: 1 / 3;
   }
   html.desk #tradeHistoryOverlay .trade-history-content {
     margin-top: 0;
