@@ -332,12 +332,6 @@ html.desk .app > main > #spAdvToggle {
   margin: 0 0 10px;
 }
 
-html.desk .adv-go-row {
-  position: sticky;
-  bottom: 0;
-  order: 99 !important;
-}
-
 /* filter panels: a side panel to the right of the results */
 
 html.desk .app > main > .adv-panel,

@@ -775,30 +775,15 @@ function paintSpPickFab() {
     f = document.createElement('button');
     f.type = 'button';
     f.id = 'spPickFab';
-    f.className = 'reco-fab ov-pick-fab';
+    f.className = 'deck-fab reco-fab ov-pick-fab';
     f.hidden = true;
-    f.setAttribute('aria-label', trS('Add to\u2026'));
     host.appendChild(f);
     f.addEventListener('click', (e) => {
       e.stopPropagation();
-      const picked = Array.from((state.spSel || new Map()).values());
-      if (!picked.length) return;
-      openTileMenu(f, [
-        { label: '\u2715 ' + trS('Deselect all'), fn: () => spSelClear() },
-        {
-          label: mIco('binder') + trS('Add to collection\u2026'),
-          fn: () => openAddManyToCollection(picked, () => spSelClear()),
-        },
-        {
-          label: '\uFF0B ' + trS('Add to deck\u2026'),
-          fn: () => openMultiDeckChooser(picked, () => spSelClear()),
-        },
-      ]);
+      openCardPickMenu(f, Array.from(state.spSel.values()), spSelClear);
     });
   }
-  const n = state.spSel ? state.spSel.size : 0;
-  f.hidden = !n;
-  f.innerHTML = selFabLabel(n);
+  paintCardPickButton(f, state.spSel?.size || 0);
 }
 
 function spSelClear() {

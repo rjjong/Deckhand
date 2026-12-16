@@ -56,25 +56,6 @@ function searchPageHtml() {
   </main>`;
 }
 
-/* The gold loupe in every advanced-filter drop-up: picking from a list (a
-   set, a format) brings up no keyboard, so there was no search key to press.
-   First child of the column-reverse panel = the panel's FOOT, bottom-left
-   under the Name row; position:sticky keeps it at the bottom edge while the
-   panel scrolls. It lives inside the panel, so a folded panel has none. */
-function advGoHtml(id, extra) {
-  return /* HTML */ `<div class="adv-go-row">
-    <button
-      type="button"
-      class="adv-go"
-      id="${id}"
-      title="${trS('Search')}"
-      aria-label="${trS('Search')}"
-    >
-      ${ICONS.search}</button
-    >${extra || ''}
-  </div>`;
-}
-
 function opSelectHtml(id, val) {
   const ops = [
     { v: '', l: 'Any' },
@@ -120,53 +101,35 @@ function advancedSearchScreenHtml() {
   return advancedFilterPanelHtml({ title, back, body, browse });
 }
 
+function filterActionsHtml(resetId, resetLabel, actionId, actionLabel, icon) {
+  return `<button type="button" class="filter-action filter-reset" id="${resetId}" aria-label="${resetLabel}" title="${resetLabel}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" />
+    </svg>
+  </button>
+  <button type="button" class="filter-action" id="${actionId}" aria-label="${actionLabel}" title="${actionLabel}">${icon}</button>`;
+}
+
 // Detail pages can be stacked above another page's filters. Keep their IDs separate.
-function advancedFilterPanelHtml({ title, back, body, browse, detail = false }) {
-  const prefix = detail ? 'detailFilter' : 'advancedSearch';
+function advancedFilterPanelHtml({ title, back, body, browse, detail = false, deck = false }) {
+  const prefix = deck ? 'deckFilter' : detail ? 'detailFilter' : 'advancedSearch';
   const action = detail ? 'Apply filters' : 'Search cards';
+  const go = deck ? 'dfGo' : detail ? 'detailFilterGo' : 'advGo';
   return /* HTML */ `<section
     id="${prefix}Screen"
-    class="${browse ? 'inspiration-filter-screen' : ''}${detail ? ' detail-filter-panel' : ''}"
+    class="filter-screen ${browse ? 'inspiration-filter-screen' : ''}${detail ? ' detail-filter-panel' : ''}${deck ? ' deck-editor-screen' : ''}"
     role="dialog"
     aria-modal="true"
     aria-labelledby="${prefix}Title"
   >
     ${appTitlebarHtml(
       'advanced-search-header',
-      /* HTML */ `
-        <button type="button" id="${prefix}Close" aria-label="${back}" title="${trS('Back')}">
-          ${ICONS.back}
-        </button>
-        <h1 id="${prefix}Title">${title}</h1>
-        <button
-          type="button"
-          id="${prefix}Reset"
-          aria-label="${'Reset search filters'}"
-          title="${'Reset'}"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" />
-          </svg>
-        </button>
-      `,
+      `<button type="button" class="header-filter${deck ? ' dl-panel-x' : ''}" id="${prefix}Close" aria-label="${back}" title="${trS('Back')}">${ICONS.back}</button>
+      <h1 class="brand-txt" id="${prefix}Title">${title}</h1>
+      ${pageMenuButtonHtml()}`,
     )}
-    <div id="${prefix}Body" class="${detail ? 'detail-fields' : ''}">${body}</div>
-    <button
-      type="button"
-      id="${detail ? 'detailFilterGo' : 'advGo'}"
-      aria-label="${action}"
-      title="${action}"
-    >
-      ${ICONS.search}
-    </button>
+    <div id="${prefix}Body" class="${deck ? 'deck-editor-body' : detail ? 'detail-fields' : ''}">${body}</div>
+    ${filterActionsHtml(prefix + 'Reset', 'Reset search filters', go, action, ICONS.search)}
   </section>`;
 }
 
@@ -1655,11 +1618,7 @@ function wireSearchSelect(box, pool) {
 function updateSearchSelFab() {
   const n = state.searchSel ? state.searchSel.size : 0;
   const fab = document.getElementById('srSelFab');
-  if (fab) {
-    fab.hidden = !n;
-    fab.innerHTML = n === 1 ? ICONS.plus : selFabLabel(n);
-    fab.setAttribute('aria-label', n + ' selected · Add cards');
-  }
+  if (fab) paintCardPickButton(fab, n);
 }
 
 function openSearchSelMenu(anchor) {

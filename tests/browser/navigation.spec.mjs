@@ -2186,15 +2186,15 @@ test('advanced search fills the screen, retains filters through back, and applie
   expect(Math.abs(heading.x + heading.width / 2 - bounds.width / 2)).toBeLessThan(1);
   expect(await page.locator('#advancedSearchTitle').evaluate(el=>getComputedStyle(el).fontFamily))
     .toBe(await page.locator('#brandTitle').evaluate(el=>getComputedStyle(el).fontFamily));
-  for(const id of ['advancedSearchClose', 'advancedSearchReset']){
-    await expect(page.locator(`#${id}`)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(page.locator(`#${id}`)).toHaveCSS('background-image', 'none');
-    await expect(page.locator(`#${id}`)).toHaveCSS('border-top-width', '0px');
-    expect((await page.locator(`#${id} svg`).boundingBox()).width).toBe(id === 'advancedSearchReset' ? 24 : 32);
-  }
-  await expect(dialog.locator('.info-i, .advanced-search-footer')).toHaveCount(0);
+  const reset = await dialog.locator('#advancedSearchReset').boundingBox();
+  const back = await dialog.locator('#advancedSearchClose').boundingBox();
+  const menu = await dialog.locator('[data-app-menu]').boundingBox();
+  expect(back.x).toBeLessThan(heading.x);
+  expect(menu.x).toBeGreaterThanOrEqual(heading.x + heading.width);
   const searchButton = page.getByRole('button', {name:'Search cards', exact:true});
   const searchPosition = await searchButton.boundingBox();
+  expect(reset.y).toBe(searchPosition.y);
+  expect(reset.x + reset.width).toBeLessThan(searchPosition.x);
   expect(searchPosition.width).toBe(54);
   expect(searchPosition.height).toBe(54);
   expect(bounds.width - searchPosition.x - searchPosition.width).toBe(16);
@@ -2363,7 +2363,7 @@ test('compact card details keep controls in view and rules scroll on small scree
   await expect(sheet).toBeVisible();
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/card-details-redesign-${info.project.name}.png`});
-  await sheet.getByRole('button',{name:'Close card details'}).click();
+  await sheet.locator('.deck-card-backdrop-target').click();
   await expect(sheet).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -2387,7 +2387,7 @@ test('Compact deck card details retain editing, updated metrics and tab navigati
   });
   const sheet=page.locator('#cardSheetOverlay');
   await expect(sheet.getByRole('dialog', { name: 'Archive Adept' })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Close card details' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Close card details' })).toHaveCount(0);
   await expect(sheet.locator('#csSaltRow')).toContainText('0.00');
   await expect(sheet.locator('#csSaltRow')).toBeEnabled();
   await sheet.locator('#csAddOne').click();
@@ -2411,7 +2411,7 @@ test('Compact deck card details retain editing, updated metrics and tab navigati
   await expect(sheet.locator('.sheet-title')).toHaveText('Updated Printing');
   await expect(sheet.locator('#csSaltRow')).toContainText('—');
   await expect(sheet.locator('#csSaltRow')).toBeDisabled();
-  await sheet.getByRole('button',{name:'Close card details'}).click();
+  await sheet.locator('.deck-card-backdrop-target').click();
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('COLLECTION');
   if(info.project.name==='desktop'){
@@ -2638,6 +2638,30 @@ test('Inspiration shares its background fade and opens recommendations and card 
   }
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-recommendations-top-${info.project.name}.png`});
+  await expect(reco.getByRole('tab')).toHaveText(['Recommending','Similar','Decks']);
+  const pick=firstRow.first();
+  await pick.click({delay:560});
+  await expect(pick).toHaveCSS('outline-style','solid');
+  await expect(pick.locator('img').first()).toHaveCSS('filter','brightness(0.72)');
+  const add=reco.locator('#recoCreate');
+  await expect(add).toHaveText('1');
+  await expect(add).toBeInViewport();
+  await add.click();
+  const actions=page.locator('#fabMenu');
+  await expect(actions.locator('.fab-action-label')).toHaveText(['Add to deck…','Add to collection…','Deselect all']);
+  await actions.getByRole('button',{name:'Add to deck…'}).click();
+  await expect(page.locator('#deckPickPopup [data-newdeck]')).toContainText('Fade Commander');
+  await page.locator('#dpCancel').click();
+  await firstRow.nth(1).click();
+  await expect(add).toHaveText('2');
+  await page.screenshot({path:'var/previews/selected-'+info.project.name+'.png',scale:'css'});
+  await add.click();
+  await actions.getByRole('button',{name:'Add to collection…'}).click();
+  await expect(page.locator('#acAdd')).toHaveText('Add to collection (2)');
+  await page.locator('#acCancel').click();
+  await add.click();
+  await actions.getByRole('button',{name:'Deselect all'}).click();
+  await expect(add).toBeHidden();
   const toggle=reco.locator('.deck-group-toggle').first();
   await toggle.click();
   await expect(reco.locator('.sr-grid').first()).toBeHidden();
@@ -2670,7 +2694,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await shared.locator('#sharedDeckBack').click();
   await expect(shared).toHaveCount(0);
   await expect(reco.getByRole('tab',{name:'Decks'})).toHaveAttribute('aria-selected','true');
-  await reco.getByRole('tab',{name:'Recommendations'}).click();
+  await reco.getByRole('tab',{name:'Recommending'}).click();
   const filter=reco.locator('.detail-filter');
   if(info.project.name==='desktop')await expect(filter).toHaveCSS('color','rgb(255, 255, 255)');
   await filter.click();
@@ -2679,7 +2703,11 @@ test('Inspiration shares its background fade and opens recommendations and card 
   const bounds=await drawer.boundingBox();
   expect(bounds.x+bounds.width).toBeCloseTo(page.viewportSize().width,0);
   await page.screenshot({path:'var/previews/drawer-'+info.project.name+'.png'});
+  const row=drawer.locator('.bs-row').filter({has:page.locator('[data-cs=detail-bracket]')}).last();
+  const rowHeight=(await row.boundingBox()).height;
   await drawer.locator('[data-cs=detail-bracket]').click();
+  await expect(drawer.locator('.cselect-panel')).toHaveCSS('position','absolute');
+  expect((await row.boundingBox()).height).toBe(rowHeight);
   await drawer.locator('[data-csopt=detail-bracket][data-val="3"]').click();
   await expect(drawer.locator('[data-cs=detail-bracket]')).toContainText('Upgraded');
   await drawer.locator('[data-mode=out]').click();

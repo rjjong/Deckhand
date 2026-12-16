@@ -637,7 +637,13 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   } else expect(rect).toEqual({ x: 0, y: 0, ...page.viewportSize() });
   expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(info.project.name!=='desktop');
   const head = editor.locator('.app-titlebar'),
-    footer = editor.locator('footer');
+    footer = editor.locator('#brSave');
+  await expect(footer).toHaveCSS('border-radius','50%');
+  await expect(editor.locator('#brNone')).toHaveCSS('border-radius','50%');
+  if (info.project.name !== 'desktop') {
+    const menu = await head.locator('[data-app-menu]').boundingBox();
+    expect((await head.locator('#brBack').boundingBox()).x).toBeGreaterThan(menu.x);
+  }
   const fixed = { head: await head.boundingBox(), footer: await footer.boundingBox() };
   await expect(page.locator('#brSave')).toBeInViewport();
   await page.locator('#brGroup .br-dd-btn').click();

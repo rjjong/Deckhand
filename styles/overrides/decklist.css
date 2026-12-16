@@ -570,23 +570,6 @@ html.desk .deck-stats-layout .ms-grid {
   object-fit: cover;
 }
 
-.deck-editor-body .adv-go-row {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 3;
-  margin: 0;
-}
-
-.deck-editor-body .adv-go {
-  width: 56px;
-  height: 56px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--gold);
-  color: #111;
-}
-
 .deck-workspace .deck-note,
 .deck-workspace .deck-game-summary {
   display: flex;

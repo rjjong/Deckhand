@@ -106,15 +106,7 @@ function compactCardHtml(
       }
       <main class="card-detail deck-card-content">
         <div class="deck-card-overview">
-          ${
-            panel
-              ? ''
-              : `<button
-            class="deck-card-backdrop-target"
-            type="button"
-            aria-label="Close card details"
-          >${ICONS.close}</button>`
-          }
+          ${panel ? '' : '<div class="deck-card-backdrop-target" aria-hidden="true"></div>'}
           <div class="deck-card-stage">
             <div class="deck-card-track">
               ${peek(neighbors.previousBeyond, 'previous')}
@@ -433,7 +425,7 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
       }
       if (
         event.target.closest('button, input, label') &&
-        !event.target.closest('.deck-card-stage, .deck-card-backdrop-target')
+        !event.target.closest('.deck-card-stage')
       )
         return;
       const touch = event.touches[0];

@@ -341,7 +341,7 @@ function paintDeckSelection() {
   const label = count
     ? `${count} selected card${count === 1 ? '' : 's'}`
     : 'Add cards to this deck';
-  button.innerHTML = count ? selFabLabel(count, true) : ICONS.plus;
+  button.innerHTML = count ? selFabLabel(count) : ICONS.plus;
   button.setAttribute('aria-label', label);
   button.title = count ? label : 'Add cards';
 }

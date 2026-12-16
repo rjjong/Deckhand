@@ -103,19 +103,16 @@ function renderRecoOverlay() {
   const R = state.reco;
   if (!el || !R) return;
   mountInspirationDetail(el, {card:R.admiral,partner:R.partner,commander:R});
-  if (!document.getElementById('recoCreate')) {
-    const fb = document.createElement('button');
-    fb.id = 'recoCreate';
-    fb.className = 'reco-fab';
-    el.appendChild(fb);
-  }
-  {
-    const fb = document.getElementById('recoCreate');
-    const n0 = R.selected ? R.selected.size : 0;
-    fb.hidden = !n0;
-    fb.innerHTML = selFabLabel(n0);
-    fb.onclick = openRecoDeckChooser;
-  }
+  const fab = document.createElement('button');
+  fab.type = 'button';
+  fab.id = 'recoCreate';
+  fab.className = 'deck-fab reco-fab';
+  el.appendChild(fab);
+  paintCardPickButton(fab, R.selected.size);
+  fab.onclick = () => {
+    const cards = (R.visibleCards || R.pool).filter((card) => R.selected.has(card.name));
+    openCardPickMenu(fab, cards, recoSelClear, openRecoDeckChooser);
+  };
   if (!R.loading) renderRecoBody();
 }
 

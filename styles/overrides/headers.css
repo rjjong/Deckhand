@@ -28,8 +28,7 @@ html .app-titlebar {
   color: var(--main-text);
 }
 
-html .app-titlebar > .brand-txt,
-html :is(#advancedSearchScreen, #detailFilterScreen) .app-titlebar > h1 {
+html .app-titlebar > .brand-txt {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -113,8 +112,9 @@ html .overlay > .overlay-inner:has(> .app-titlebar) {
   padding-inline: 0;
 }
 
-html :is(#advancedSearchScreen, #detailFilterScreen) > .app-titlebar {
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
+html .filter-screen .app-titlebar > .header-menu {
+  grid-area: 1 / 3;
+  justify-self: end;
 }
 
 .app-page-subtitle {

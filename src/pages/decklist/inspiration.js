@@ -98,7 +98,7 @@ function paintRecommendationSelection() {
   if (!button || state.builderTab !== 'inspiration') return;
   const count = box?.selection?.size || 0;
   button.hidden = !count;
-  button.innerHTML = count ? selFabLabel(count, true) : ICONS.plus;
+  button.innerHTML = count ? selFabLabel(count) : ICONS.plus;
   button.title = count + ' selected · Add cards';
   button.setAttribute('aria-label', button.title);
   box?.querySelectorAll('.sr-tile[data-name]').forEach((tile) => {

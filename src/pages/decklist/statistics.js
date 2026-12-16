@@ -963,8 +963,16 @@ function wireDlPanel(d) {
   });
   if (state.dlPanel === 'dsearch') {
     const f = state.dlFilter || (state.dlFilter = { ci: [] });
-    // No live filtering anymore — fields only collect values; the Search
-    // button below applies them, exactly like the Search page.
+    document.getElementById('deckFilterReset').addEventListener('click', () => {
+      clearTimeout(state._dfT);
+      state.openCSelect = null;
+      state.dlFilter = { ci: [] };
+      state.dlFilterOn = false;
+      refreshDecklistBox(d);
+      document.getElementById('dlPanelBox').innerHTML = dlPanelHtml(d);
+      wireDlPanel(d);
+      document.getElementById('deckFilterReset').focus({ preventScroll: true });
+    });
     const bind = (id, key) => {
       const el2 = document.getElementById(id);
       if (!el2) return;

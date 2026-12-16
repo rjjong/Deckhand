@@ -420,10 +420,7 @@ function collectionPageHtml() {
     ${!f.binder && !colFilterActive() ? '</div></section>' : ''}
     ${
       state.colSel && state.colSel.size
-        ? `<button class="deck-fab col-sel-fab" id="colSelFab" title="Selected cards">${selFabLabel(
-            collectionSelectedQuantity(),
-            true,
-          )}</button>`
+        ? `<button class="deck-fab col-sel-fab" id="colSelFab" title="Selected cards">${selFabLabel(collectionSelectedQuantity())}</button>`
         : ''
     }
   </main>`;
@@ -697,7 +694,7 @@ function wireCollectionPage() {
       (document.querySelector('main') || document.body).appendChild(fab);
       wireColSelFab(fab);
     }
-    fab.innerHTML = selFabLabel(colSelQty(), true);
+    fab.innerHTML = selFabLabel(colSelQty());
   };
   const colToggleSel = (ci, tile) => {
     state.colRangeAnchor = ci;

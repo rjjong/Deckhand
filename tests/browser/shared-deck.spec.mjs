@@ -160,7 +160,11 @@ test('a shared link downloads the default decklist before loading and shows alig
       expect(searchBar.x).toBeGreaterThan(width / 2);
       await page.keyboard.press('Control+f');
       await expect(view.locator('input[type=search]')).toBeFocused();
-    } else expect(searchBar.y).toBeGreaterThanOrEqual(title.y + title.height);
+    } else {
+      expect(searchBar.y).toBeCloseTo(title.y + title.height, 0);
+      await expect(view.locator('.deck-search-field')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(view.locator('.deck-controls')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    }
     expect(decklist.y).toBeCloseTo(title.y, 0);
     await expect
       .poll(async () => (await view.locator('#sharedDeckCards').boundingBox()).y)
@@ -246,7 +250,8 @@ test('a shared link downloads the default decklist before loading and shows alig
     await page.mouse.click(image.x / 2, image.y + image.height / 2);
   } else {
     await expect(preview.locator('[data-collection-increase], #ciAdd, #ciPrint')).toHaveCount(0);
-    await preview.getByRole('button', { name: 'Close card details' }).click();
+    await expect(preview.getByRole('button', { name: 'Close card details' })).toHaveCount(0);
+    await preview.locator('.deck-card-backdrop-target').click();
   }
   await expect(preview).toHaveCount(0);
   await expect(view).toBeVisible();

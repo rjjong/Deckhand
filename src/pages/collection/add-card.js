@@ -253,6 +253,32 @@ function searchSelClear() {
   updateSearchSelFab();
 }
 
+function paintCardPickButton(button, count) {
+  button.hidden = !count;
+  button.innerHTML = selFabLabel(count);
+  button.setAttribute('aria-label', count + ' selected · Add cards');
+  button.setAttribute('aria-haspopup', 'dialog');
+}
+
+function openCardPickMenu(button, cards, clear, addToDeck) {
+  if (!cards.length) return;
+  openFabMenu(
+    [
+      { label: ICONS.close + trS('Deselect all'), fn: clear },
+      {
+        label: mIco('binder') + trS('Add to collection…'),
+        fn: () => openAddManyToCollection(cards, clear),
+      },
+      {
+        label: ICONS.plus + trS('Add to deck…'),
+        fn: addToDeck || (() => openMultiDeckChooser(cards, clear)),
+      },
+    ],
+    button,
+    { label: 'Selected card actions' },
+  );
+}
+
 /* 1.8: multi-select on a card list inside an overlay (Similar cards, a
    card's recommendations) -- the house gestures: long-press picks a card
    (gold tick), then every tap picks one more; the gold count button at the
@@ -265,9 +291,7 @@ function wireOverlayPick(el, box, pool, onOpen) {
   const paint = () => {
     const f = el.querySelector('.ov-pick-fab');
     if (!f) return;
-    const n = sel.size;
-    f.hidden = !n;
-    f.innerHTML = selFabLabel(n);
+    paintCardPickButton(f, sel.size);
   };
   const clear = () => {
     sel.clear();
@@ -278,26 +302,12 @@ function wireOverlayPick(el, box, pool, onOpen) {
   if (!fab) {
     fab = document.createElement('button');
     fab.type = 'button';
-    fab.className = 'reco-fab ov-pick-fab';
+    fab.className = 'deck-fab reco-fab ov-pick-fab';
     fab.hidden = true;
-    fab.setAttribute('aria-label', trS('Add to\u2026'));
     el.appendChild(fab);
     fab.addEventListener('click', (e) => {
       e.stopPropagation();
-      const cards = Array.from(sel.values());
-      if (!cards.length) return;
-      // drop-up: the first choice sits nearest the thumb (last here)
-      openTileMenu(fab, [
-        { label: '\u2715 ' + trS('Deselect all'), fn: () => el._pickClear() },
-        {
-          label: mIco('binder') + trS('Add to collection\u2026'),
-          fn: () => openAddManyToCollection(cards, () => el._pickClear()),
-        },
-        {
-          label: '\uFF0B ' + trS('Add to deck\u2026'),
-          fn: () => openMultiDeckChooser(cards, () => el._pickClear()),
-        },
-      ]);
+      openCardPickMenu(fab, Array.from(sel.values()), clear);
     });
   }
   box.querySelectorAll('.sr-tile[data-name]').forEach((tile) => {
@@ -377,10 +387,7 @@ function recoSelClear() {
     .querySelectorAll('#recoOverlay .sr-tile.selected')
     .forEach((t) => t.classList.remove('selected'));
   const fb = document.getElementById('recoCreate');
-  if (fb) {
-    fb.hidden = true;
-    fb.innerHTML = selFabLabel(0);
-  }
+  if (fb) paintCardPickButton(fb, 0);
 }
 
 /* One back press drops the multi-select on screen, before anything else

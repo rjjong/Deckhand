@@ -40,7 +40,9 @@ function openBinderRules(b, isNew) {
     aria-modal="true"
     aria-labelledby="binderSettingsTitle"
   >
-    ${appTitlebarHtml('binder-settings-header', `<button type="button" class="header-filter" id="brBack" aria-label="Back to binder">${ICONS.back}</button><h1 class="brand-txt" id="binderSettingsTitle">Binder settings</h1><span aria-hidden="true"></span>`)}
+    ${appTitlebarHtml('binder-settings-header', `${pageMenuButtonHtml()}
+      <h1 class="brand-txt" id="binderSettingsTitle">Binder settings</h1>
+      <button type="button" class="header-filter" id="brBack" aria-label="Back to binder">${ICONS.back}</button>`)}
     <main class="binder-settings-body">
       ${toolPanelHeadingHtml(ICONS.binder, escapeHtml(b.name), 'Choose the binder layout, tile icons and optional auto-fill rules.')}
       <section class="binder-settings-card" aria-labelledby="brIconsTitle">
@@ -102,12 +104,7 @@ function openBinderRules(b, isNew) {
         <div class="br-err" id="brErr" role="alert" hidden></div>
       </section>
     </main>
-    <footer class="br-actions">
-      <button type="button" class="ghost-btn" id="brNone">
-        ${isNew ? 'Skip for now' : 'Clear rules'}
-      </button>
-      <button type="button" class="primary-btn" id="brSave">Save</button>
-    </footer>
+    ${filterActionsHtml('brNone', isNew ? 'Skip for now' : 'Clear rules', 'brSave', 'Save', ICONS.saveChanges)}
   </section>`;
   let afterClose = null;
   document.body.appendChild(el);

@@ -985,7 +985,7 @@ html .inspiration-detail .detail-tabs {
   order: -1;
   z-index: 4;
   display: grid;
-  grid-template-columns: 1.25fr 0.7fr 1.2fr;
+  grid-template-columns: 1.45fr 1fr 0.85fr;
   padding: 0;
   gap: 0;
   border: none;

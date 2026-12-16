@@ -133,7 +133,8 @@ function csFitBrowsePanel() {
   const bounds = body.getBoundingClientRect();
   const trigger = panel.previousElementSibling.getBoundingClientRect();
   const viewport = window.visualViewport;
-  const top = Math.max(bounds.top, viewport?.offsetTop || 0);
+  const header = body.previousElementSibling?.getBoundingClientRect();
+  const top = Math.max(bounds.top, header?.bottom || 0, viewport?.offsetTop || 0);
   const bottom = Math.min(bounds.bottom, viewport ? viewport.offsetTop + viewport.height : innerHeight);
   const above = trigger.top - top - 12;
   const below = bottom - trigger.bottom - 12;

@@ -243,6 +243,17 @@ html :is(#tradeAddOverlay, #sharedDeck) .app-search-field {
   }
 }
 
+html #sharedDeck .deck-controls {
+  background: transparent;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+html #sharedDeck .deck-workspace .deck-controls > .deck-dock {
+  padding-top: 0;
+}
+html #sharedDeck .deck-controls .app-search-field {
+  --search-field-fill: transparent;
+}
 #sharedDeck .page-order {
   display: none;
 }
@@ -418,6 +429,11 @@ html #desktopBackToDeck[hidden],
 html #root .deck-workspace #dockAddCards[hidden] {
   display: none !important;
 }
+html .inspiration-filter-list .bs-row:has(.cselect-panel) {
+  position: relative;
+  z-index: 5;
+  overflow: visible;
+}
 html :is(#advancedSearchBody, #detailFilterBody) .inspiration-filter-list .cselect > .cselect-panel {
   position: absolute;
   inset: calc(100% + 5px) 0 auto !important;
@@ -494,11 +510,6 @@ html .deck-reco-filters .cselect-btn {
   user-select: none;
   -webkit-touch-callout: none;
 }
-#inspireResults .sr-tile[aria-pressed="true"] {
-  outline: 3px solid var(--scheme-accent);
-  outline-offset: -3px;
-}
-
 html #menuBtn[hidden],
 html #srSelFab[hidden] {
   display: none !important;

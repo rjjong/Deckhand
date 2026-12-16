@@ -19,7 +19,7 @@ function mountInspirationDetail(el, model) {
     ? [card.name, partner?.name].filter(Boolean).join(' & ')
     : 'Played with ' + card.name;
   const tabs = commander
-    ? ['Recommendations', 'Decks', 'Similar Commanders']
+    ? ['Recommending', 'Similar', 'Decks']
     : ['Recommendations', 'Similar Cards'];
   const colors = new Set([...(card.color_identity || []), ...(partner?.color_identity || [])]);
   const art = (c, id) =>
@@ -155,9 +155,7 @@ function detailGroups(view, cards, sections) {
           .forEach((t) =>
             t.classList.toggle('selected', R.selected.has(decodeURIComponent(t.dataset.name))),
           );
-        const fab = view.el.querySelector('#recoCreate');
-        fab.hidden = !R.selected.size;
-        fab.innerHTML = selFabLabel(R.selected.size);
+        paintCardPickButton(view.el.querySelector('#recoCreate'), R.selected.size);
       };
       tile.classList.add('selectable');
       tile.classList.toggle('selected', R.selected.has(name));
@@ -389,7 +387,7 @@ async function loadDetailTab(view, index) {
   panel.dataset.loaded = '1';
   panel.innerHTML = '<div class="status"><div class="spinner"></div></div>';
   try {
-    if (view.commander && index === 1) {
+    if (view.commander && index === 2) {
       const { decks } = await detailQuery(view, 'decks');
       if (f !== view.filters) return;
       const rows = decks.filter((d) => /^[\w-]+$/.test(d.urlhash));
@@ -471,7 +469,7 @@ function openDetailFilters(view) {
         [{ v: '', l: placeholder }, ...values],
         (key === 'kindred' ? draft.theme : draft[key]) || '',
         placeholder,
-        { search, open: open === key, inline: true },
+        { search, open: open === key },
       );
     const options = (list) => list.map(([v, l]) => ({ v, l: escapeHtml(l) }));
     const combos = COLOR_COMBOS[draft.count];
@@ -524,6 +522,12 @@ function openDetailFilters(view) {
     wireCsSearchRows(fields);
     if (open) csFitBrowsePanel();
   };
+  root.addEventListener('click', (event) => {
+    if (open && !event.target.closest('.cselect')) {
+      open = '';
+      draw();
+    }
+  });
   fields.onclick = (e) => {
     const b = e.target.closest('[data-cs],[data-csopt]');
     if (!b) return;

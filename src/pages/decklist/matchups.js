@@ -583,10 +583,11 @@ function dlPanelHtml(d) {
     };
     // 1.35: no Name field -- "Find in deck" in the dock already searches names
     if (f.name) f.name = '';
-    return deckEditorPanelHtml(
-      'Deck filters',
-      /* HTML */ `<div class="panel-card df-compact">
-        ${advGoHtml('dfGo')}
+    return advancedFilterPanelHtml({
+      deck: true,
+      title: 'Deck filters',
+      back: 'Back to deck',
+      body: /* HTML */ `<div class="panel-card df-compact">
         ${DECK_COPY_FILTERS.map(
           ([key, label, options]) => `
           <div class="adv-row">
@@ -676,7 +677,7 @@ function dlPanelHtml(d) {
           </div>
         </div>
       </div>`,
-    );
+    });
   }
   if (state.dlPanel === 'import' || state.dlPanel === 'import-cards') {
     const append = state.dlPanel === 'import-cards';

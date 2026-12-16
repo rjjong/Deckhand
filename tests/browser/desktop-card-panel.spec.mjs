@@ -149,7 +149,7 @@ test('collection printing changes keep the card tracked and all navigation usabl
           .getByRole('button', { name: 'Deckhand home', exact: true })
           .click();
       } else {
-        await page.getByRole('button', { name: 'Close card details' }).click();
+        await page.locator('.deck-card-backdrop-target').click();
         await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
         await page
           .locator('.app > .app-titlebar')

@@ -898,6 +898,9 @@ test('deck filters use a full-screen tool and card type links return to the card
   expect(await filters.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 480 });
   await expectDeckEditorToCoverControls(page);
   const title = await filters.locator('.app-titlebar').boundingBox();
+  await filters.locator('#dfType').fill('Test');
+  await filters.locator('#deckFilterReset').click();
+  await expect(filters.locator('#dfType')).toHaveValue('');
   await filters.locator('#dfType').fill('Instant');
   await filters.locator('.deck-editor-body').evaluate((el) => (el.scrollTop = el.scrollHeight));
   expect(await filters.locator('.app-titlebar').boundingBox()).toEqual(title);
@@ -2178,7 +2181,10 @@ test('land calculator splits costs and accounts for land sources in editable dec
   await expect(dialog.locator('table')).toBeInViewport();
   await dialog.evaluate(el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished)));
   await page.screenshot({path:'var/previews/land-plan-'+info.project.name+'.png'});
-  if(await page.locator('#landPage').count())await page.goBack(); else await dialog.locator('.transfer-close').click();
+  if(await page.locator('#landPage').count()){
+    await page.locator('#landDeckBack').click();
+    await expect(page.locator('#decklistBox')).toBeVisible();
+  } else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
   if (info.project.name === 'desktop') await page.locator('[data-rail-page="lands"]').click();
   else {
@@ -2301,7 +2307,10 @@ test('land calculator remembers per-deck adjustments', async ({page}) => {
   await dialog.locator('[name=ramp]').uncheck();
   await expect(factor).toBeDisabled();
   await expect(total).toContainText('24 lands');
-  if(await page.locator('#landPage').count())await page.goBack(); else await dialog.locator('.transfer-close').click();
+  if(await page.locator('#landPage').count()){
+    await page.locator('#landDeckBack').click();
+    await expect(page.locator('#decklistBox')).toBeVisible();
+  } else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
@@ -2358,7 +2367,10 @@ test('land calculator detects only commander land strategies and respects overri
   await expect(dialog.locator('.land-total')).toContainText('27 lands');
   await expect(dialog.locator('.land-equation')).toHaveText('24 − 3 + 6 = 27');
   await page.screenshot({path:'var/previews/land-strategy-'+info.project.name+'.png'});
-  if(await page.locator('#landPage').count())await page.goBack(); else await dialog.locator('.transfer-close').click();
+  if(await page.locator('#landPage').count()){
+    await page.locator('#landDeckBack').click();
+    await expect(page.locator('#decklistBox')).toBeVisible();
+  } else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
@@ -2585,7 +2597,9 @@ test('Search selection floats above navigation and can add to the pinned maybebo
     await tiles.first().click({delay:560});
   }
   await expect(page.locator('#searchResultsBox .selected')).toHaveCount(desktop?4:1);
+  await expect(tiles.first().locator('img').first()).toHaveCSS('filter','brightness(0.72)');
   const fab=page.locator('#srSelFab');
+  await expect(fab).toHaveText(desktop?'4':'1');
   await expect(fab).toBeInViewport();
   const bounds=await fab.boundingBox();
   expect(bounds.y).toBeGreaterThan(page.viewportSize().height-165);

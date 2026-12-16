@@ -519,7 +519,7 @@ test('mobile deck card overlay previews neighbors and distinguishes all three sw
   await expect(overlay).toHaveCount(0);
   await expect(page.locator('.deck-workspace')).toBeVisible();
   await page.locator('#decklistBox img[alt="Beta Mage"]').tap();
-  await overlay.getByRole('button', { name: 'Close card details' }).tap();
+  await overlay.locator('.deck-card-backdrop-target').tap();
   await expect(overlay).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -532,7 +532,7 @@ test('Search and Spoilers open the same compact card details and browse their ow
     render();
   });
   const overlay = page.locator('#cardSheetOverlay');
-  const close = overlay.getByRole('button', { name: 'Close card details' });
+  const close = overlay.locator('.deck-card-backdrop-target');
   const next = overlay.getByRole('button', { name: 'Next card', exact: true });
   await page.locator('#searchResultsBox img[alt="Beta Mage"]').tap();
   await expect(overlay).toHaveClass(/deck-card-overlay/);
@@ -570,7 +570,7 @@ test('Wants and Trade use compact card details with their own actions', async ({
     openBinderIn('__wants__');
   });
   const overlay = page.locator('#cardSheetOverlay');
-  const close = overlay.getByRole('button', { name: 'Close card details' });
+  const close = overlay.locator('.deck-card-backdrop-target');
   const next = overlay.getByRole('button', { name: 'Next card', exact: true });
   await page.locator('.want-tile[data-wn="Beta Mage"] img').tap();
   await expect(overlay.locator('.sheet-title')).toHaveText('Beta Mage');

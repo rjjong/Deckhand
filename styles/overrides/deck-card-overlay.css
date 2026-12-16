@@ -39,20 +39,8 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   box-sizing: border-box;
 }
 
-.deck-card-backdrop-target svg {
-  display: block;
-  width: 22px;
-  height: 22px;
-  margin: env(safe-area-inset-top) 14px 0 auto;
-  color: white;
-}
-
 .deck-card-backdrop-target {
   min-height: calc(32px + env(safe-area-inset-top));
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
   cursor: pointer;
 }
 

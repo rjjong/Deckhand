@@ -621,6 +621,7 @@ function renderInner() {
       const body = document.getElementById('landPage');
       const deck = state.landDeckId && getDeck(state.landDeckId);
       if (body && deck) {
+        document.getElementById('landDeckBack')?.addEventListener('click', () => appBackStep(false));
         body._refreshLandTags = mountLandAdjustments(body, deck);
         if (!_bulkIdx) bulkIndexReady().catch(() => null);
       } else if (body) mountManualLandCalculator(body);
@@ -672,13 +673,17 @@ function appTitlebarHtml(className, contents) {
   return /* HTML */ `<header class="app-titlebar ${className}">${contents}</header>`;
 }
 
+function pageMenuButtonHtml() {
+  return `<button type="button" class="header-menu" data-app-menu aria-label="Open menu">
+    <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}</button>`;
+}
+
 function overlayCapHtml(title, extra, subtitle, { inlineSubtitle = false } = {}) {
   return /* HTML */ `${appTitlebarHtml(
     'topbar ov-cap app-overlay-header',
     /* HTML */ `
-      <button type="button" class="header-menu" data-app-menu aria-label="Open menu">
-        <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}</button
-      ><button
+      ${pageMenuButtonHtml()}
+      <button
         type="button"
         class="brand-txt two-line ov-title${inlineSubtitle && subtitle ? ' has-deck-subtitle' : ''}"
         data-app-home
@@ -873,6 +878,7 @@ function navHtml() {
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
           ${workspaceHeaderActions(state.screen)}
+          ${!desktop && state.screen === 'lands' && state.landDeckId ? `<button type="button" class="header-filter" id="landDeckBack" aria-label="Back to deck">${ICONS.back}</button>` : ''}
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !cardPanelEnabled() ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}

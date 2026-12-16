@@ -973,10 +973,6 @@
   cursor: pointer;
 }
 
-.sr-tile.selected {
-  border-color: var(--scheme-accent);
-  box-shadow: 0 0 0 2px var(--scheme-accent);
-}
 /* Selection follows the scheme; the tick keeps its gold action color. */
 
 /* 1.8: the pick button and the section jump share the corner -- the jump steps up */
@@ -1136,10 +1132,6 @@
 
 .sc-tile.selected .sel-check {
   display: flex;
-}
-
-.sc-tile.selected img {
-  box-shadow: 0 0 0 3px var(--scheme-accent);
 }
 
 #spPickFab {

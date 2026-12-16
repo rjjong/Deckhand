@@ -521,63 +521,6 @@ main {
   flex-direction: column-reverse;
 }
 
-/* The floating loupe: a real foot row (so at rest it covers nothing), sticky
-   to the bottom edge of the scrolling sheet. The row itself lets taps fall
-   through; only the button catches them. Explicit margins -- no inherited
-   adv-row spacing. */
-
-.adv-go-row {
-  position: sticky;
-  bottom: 0;
-  z-index: 8;
-  flex: 0 0 auto;
-  height: 48px;
-  margin: 0 !important;
-  padding: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  pointer-events: none;
-}
-
-.adv-go {
-  pointer-events: auto;
-  flex: none;
-  width: 46px;
-  height: 46px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-image: linear-gradient(var(--gold), var(--gold));
-  color: #111;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
-  cursor: pointer;
-}
-
-.adv-go svg {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2.6;
-}
-
-/* The deck filter scrolls with the PAGE, whose foot is under the dock stack. */
-
-.df-compact > .adv-go-row {
-  bottom: calc(var(--nav-h) + 122px + env(safe-area-inset-bottom));
-}
-
-/* 1.35: while typing in a field the gold button stays in its own spot at
-   the foot instead of floating over the labels above the keyboard */
-
-/* 1.37 (phone): the gold button floats at the foot again (Stef: floating
-   over text is fine), and the "Show everything" row stays put beside it --
-   the filters scroll behind both. */
-
 /* 1.35: "Show everything" starts where the fields start, so the gold
    button rises into the free space beside it (phone, bottom-up) */
 

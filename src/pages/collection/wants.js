@@ -33,7 +33,7 @@ function paintWantsSelection() {
       : 'Add cards to collection';
   const button = root.querySelector('#binderFab');
   button.disabled = wantsBulkBusy;
-  button.innerHTML = selected ? selFabLabel(count, true) : ICONS.plus;
+  button.innerHTML = selected ? selFabLabel(count) : ICONS.plus;
   button.setAttribute('aria-label', label);
   button.title = label;
   root.querySelector('#wantSelectionCount').textContent = selected ? label : '';
