@@ -131,8 +131,8 @@ function browseFiltersHtml() {
         : `${groups.length > 1 ? `<section class="bs-row"><h2>Show</h2>${cselectHtml('bsGroup', groups, sel.group || '')}</section>` : ''}
     <section class="bs-row">
       <h2>Deck themes</h2>
-      ${sel.tribe ? '' : cselectHtml('bsTheme', [{ v: '', l: 'Theme — none' }, ...browseThemeOptions().map(({ v, l }) => ({ v, l }))], sel.theme, 'Theme — none', { search: true })}
-      ${sel.theme ? '' : cselectHtml('bsTribe', [{ v: '', l: 'Kindred — none' }, ...browseKindredOptions().map((t) => ({ v: t.slug, l: t.label }))], sel.tribe || '', 'Kindred — none', { search: true })}
+      ${sel.tribe ? '' : cselectHtml('bsTheme', [{ v: '', l: 'Theme — none' }, ...browseThemeOptions().map(({ v, l }) => ({ v, l }))], sel.theme, 'Theme — none', { search: 'trigger' })}
+      ${sel.theme ? '' : cselectHtml('bsTribe', [{ v: '', l: 'Kindred — none' }, ...browseKindredOptions().map((t) => ({ v: t.slug, l: t.label }))], sel.tribe || '', 'Kindred — none', { search: 'trigger' })}
     </section>`
     }
   </div>`;

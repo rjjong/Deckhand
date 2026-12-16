@@ -37,16 +37,24 @@ function cselectHtml(id, options, value, placeholder, o) {
   // bl: an option may carry a separate compact button label (the card pickers
   // show image-only tiles in the panel but the plain name on the closed button).
   const label = cur ? (cur.bl != null ? cur.bl : cur.l) : placeholder || 'Select…';
-  return /* HTML */ `<div class="cselect ${o.cls || ''}">
-    <button class="cselect-btn" data-cs="${id}" aria-expanded="${open}" ${o.disabled ? 'disabled' : ''} type="button">
+  const typeahead = o.search === 'trigger';
+  const trigger = typeahead && open
+    ? `<div class="cselect-btn cs-typeahead">
+        <input type="search" placeholder="${String(label).replaceAll('"', '&quot;')}"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <button type="button" data-cs="${id}" aria-expanded="true" aria-label="Close dropdown"><span class="cs-car" aria-hidden="true">▴</span></button>
+      </div>`
+    : `<button class="cselect-btn" data-cs="${id}" aria-expanded="${open}" ${typeahead ? 'data-typeahead' : ''} ${o.disabled ? 'disabled' : ''} type="button">
       ${cur && cur.icons ? `<span class="co-icons">${cur.icons}</span>` : ''}
       <span class="cs-label">${label}</span>
       <span class="cs-car" aria-hidden="true">${open ? '▴' : '▾'}</span>
-    </button>
+    </button>`;
+  return /* HTML */ `<div class="cselect ${o.cls || ''}">
+    ${trigger}
     ${
       open
         ? (() => {
-            const searchRow = o.search
+            const searchRow = o.search && !typeahead
               ? `<div class="cselect-search"><span class="cs-mag">${ICONS.search}</span><input type="text" placeholder="Type to filter…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>`
               : '';
             const noRes = o.search
@@ -195,8 +203,7 @@ function wireCSelects() {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const csId = b.dataset.cs;
-      // Inspiration stacks MOVE the opened select to the bottom slot, so there
-      // the tapped button must not be held in place -- it has somewhere to go.
+      // Inspiration lists float over the surrounding fields.
       if (b.closest('.browse-selects, .reco-themes')) {
         state.openCSelect = state.openCSelect === csId ? null : csId;
         csRerender();
@@ -244,11 +251,31 @@ function wireCSelects() {
    — no re-render, so the keyboard stays up and the panel stays open. Scoped
    by root so overlays can wire their own dropdowns. */
 function wireCsSearchRows(root) {
-  (root || document).querySelectorAll('.cselect-search').forEach((row) => {
-    row.addEventListener('click', (e) => e.stopPropagation());
+  const scope = root || document;
+  // A keyboard user can begin filtering directly from the focused, closed button.
+  scope.querySelectorAll('button[data-typeahead]').forEach((button) => {
+    button.onkeydown = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1 || event.key === ' ')
+        return;
+      event.preventDefault();
+      button.click();
+      const input = document.activeElement;
+      if (input?.matches('.cs-typeahead input')) {
+        input.value = event.key;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+  });
+  scope.querySelectorAll('.cselect-search, .cs-typeahead').forEach((row) => {
+    const inline = row.classList.contains('cs-typeahead');
     const inp = row.querySelector('input');
-    const panel = row.closest('.cselect-panel');
-    if (!inp || !panel) return;
+    const panel = inline ? row.nextElementSibling : row.closest('.cselect-panel');
+    if (!inp || !panel || inp.dataset.searchWired) return;
+    inp.dataset.searchWired = '1';
+    if (inline) {
+      inp.setAttribute('aria-label', 'Filter ' + inp.placeholder);
+      inp.focus({ preventScroll: true });
+    } else row.addEventListener('click', (e) => e.stopPropagation());
     const visibleOpts = () =>
       Array.from(panel.querySelectorAll('.cselect-opt')).filter((b) => b.style.display !== 'none');
     inp.addEventListener('input', () => {
@@ -264,6 +291,14 @@ function wireCsSearchRows(root) {
       }
     });
     inp.addEventListener('keydown', (e) => {
+      if (inline && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        const button = row.querySelector('[data-cs]');
+        button.click();
+        document.querySelector(`[data-cs="${CSS.escape(button.dataset.cs)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       if (e.key !== 'Enter') return;
       e.preventDefault();
       const vis = visibleOpts().filter((b) => !b.classList.contains('opt-disabled'));

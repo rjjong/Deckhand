@@ -177,6 +177,7 @@ test('deck filters combine proxies, collection ownership and finish', async ({ p
     state.collection.items = [{ ...slimForCollection(owned), qty: 1 }];
     render();
   });
+  await expect(page.locator('#dockFilterChev svg')).toHaveCSS('width', '24px');
   await page.getByRole('button', { name: 'Filter deck cards' }).click();
   async function choose(key, value) {
     await page.locator(`[data-cs="df-${key}"]`).click();
@@ -1832,6 +1833,10 @@ test('deck Inspiration filters a single list and keeps scroll position on a late
   await expect(page.locator('#inspJump, #goDecklistBtn, #inspireResults .add-btn, #inspireResults .edh-more')).toHaveCount(0);
   await expect(page.locator('#dockAddCards')).toBeHidden();
   await page.locator('#bsChev').click();
+  await page.locator('#inspTheme [data-cs]').click();
+  await expect(page.locator('#inspTheme .cs-typeahead input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#inspTheme .cs-typeahead')).toHaveCount(0);
   await page.locator('#inspGroup [data-cs]').click();
   await page.locator('#inspGroup [data-val="Utility Lands"]').click();
   await expect(tiles).toHaveCount(1);

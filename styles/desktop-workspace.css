@@ -888,12 +888,8 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
 }
 
 /* Commander recommendations share the workspace rail on desktop. */
-:is(#recoOverlay, #cardRecoOverlay) :is(.reco-back, .reco-heading, .reco-select span) {
+:is(#recoOverlay, #cardRecoOverlay) :is(.reco-back, .reco-heading) {
   display: none;
-}
-:is(#recoOverlay, #cardRecoOverlay) .reco-select {
-  margin: 8px 0;
-  text-align: center;
 }
 :is(#recoOverlay, #cardRecoOverlay) .reco-admiral > img {
   width: min(45%, 190px);
@@ -931,7 +927,8 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
   html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-admiral {
     position: sticky;
     top: 8px;
-    margin: 0;
+    margin: 0 var(--page-gutter) 0 0;
+    min-width: 0;
     z-index: 8;
   }
   @media (max-height: 580px) {
@@ -952,9 +949,6 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
     font-weight: 700;
     color: var(--main-text);
     margin: 8px 0 14px;
-  }
-  html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-select span {
-    display: inline;
   }
   html.desk :is(#recoOverlay, #cardRecoOverlay) main {
     display: grid !important;
@@ -1020,7 +1014,7 @@ html .inspiration-detail .detail-body {
   min-width: 0;
 }
 html .inspiration-detail :is([role='tabpanel'], .edh-sec > div, .edh-more)[hidden],
-html .inspiration-detail.detail-secondary :is(.reco-fab, .reco-select) {
+html .inspiration-detail.detail-secondary .reco-fab {
   display: none !important;
 }
 html :is(#recoOverlay, #cardRecoOverlay) .deck-format-group > .section-label {
@@ -1094,8 +1088,8 @@ html .detail-fields .cselect-btn {
     .app-titlebar
     :is(#qChev, #colChev, #bsChev, #dockFilterChev, #spAdvToggle, .detail-filter) {
     color: white !important;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: 50% !important;
     background: color-mix(in srgb, var(--main-text) 8%, transparent) !important;
   }
@@ -1113,7 +1107,7 @@ html .detail-fields .cselect-btn {
     filter: drop-shadow(0 1px 2px #0007);
   }
   html.desk .inspiration-detail .app-titlebar {
-    grid-template-columns: 44px minmax(0, 1fr) auto auto 40px;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto 44px;
     container: detail-header / inline-size;
   }
   html.desk .inspiration-detail .detail-tabs {

@@ -170,11 +170,13 @@ function* allocatePlayingCopies(owned, physical) {
   }
   // Match known printings first so a legacy slot that needs a fallback
   // cannot claim a copy reserved by a later exact match.
+  // A new binder scan is prepended to inventory. Prefer unfiled copies of
+  // the same printing so it cannot displace a deck copy into Unsorted.
+  const unfiled = owned.filter((item) => !item.binder);
   for (const slot of slots) {
     if (assigned.has(slot)) continue;
-    const item = owned.find(
-      (candidate) => remaining.get(candidate) > 0 && playingStackMatches(candidate, slot.card),
-    );
+    const matches = (item) => remaining.get(item) > 0 && playingStackMatches(item, slot.card);
+    const item = unfiled.find(matches) || owned.find(matches);
     if (!item) continue;
     assigned.set(slot, item);
     reserve(item);

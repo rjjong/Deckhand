@@ -941,6 +941,22 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   await expect(page.locator('.menu-page')).toHaveCount(0);
 });
 
+async function expectTransparentFilterGroups(panel) {
+  const groups = panel.locator('.adv-panel, .adv-row, .df-compact, #colAdvPanel, .color-check-row');
+  expect(await groups.count()).toBeGreaterThan(0);
+  const painted = await groups.evaluateAll((elements) =>
+    elements.filter((element) => {
+      const css = getComputedStyle(element);
+      return css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.backgroundImage !== 'none' ||
+        css.boxShadow !== 'none';
+    }).map((element) => element.className || element.id),
+  );
+  expect(painted).toEqual([]);
+  const fields = panel.locator('.cselect-btn, .col-filter-input, .mana-check, .adv-row input[type=text]');
+  for (const field of await fields.all())
+    await expect(field).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+}
+
 for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
   test(`${screen} advanced filters use a desktop side panel and retain narrow-screen behavior`, async ({
     page,
@@ -951,8 +967,15 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
       switchPage(screen);
       openAdvancedSearch(screen);
     }, screen);
+    const trigger = page.locator('#bsChev,#qChev,#colChev,#spAdvToggle');
+    await expect(trigger).toHaveCSS('width', '44px');
+    await expect(trigger.locator('svg')).toHaveCSS('width', '24px');
     const filters = page.locator('#advancedSearchScreen');
     await expectDesktopTool(page, filters, info);
+    if (info.project.name === 'desktop' && screen !== 'browse') {
+      await page.screenshot({path: `var/previews/filters-${screen}.png`, animations: 'disabled'});
+      await expectTransparentFilterGroups(filters);
+    }
     if (info.project.name === 'desktop')
       await expect(page.locator('.app > .app-navigation')).not.toHaveAttribute('inert', '');
     await page.locator('#advancedSearchClose').click();
@@ -992,6 +1015,10 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
   }
   await page.locator('#dockFilterChev').click();
   await expectDesktopTool(page, page.locator('#dlPanelBox'), info);
+  if (info.project.name === 'desktop') {
+    await expect(page.locator('#dlPanelBox .df-compact')).toHaveCSS('border-top-width', '0px');
+    await expectTransparentFilterGroups(page.locator('#dlPanelBox'));
+  }
   await page.locator('.dl-panel-x').click();
   await expect(page.locator('#dlPanelBox')).not.toHaveClass(/dl-cover/);
   await page.locator('#menuBtn').click();
@@ -1031,7 +1058,7 @@ test('Binder Settings and Collection Value use desktop side panels over the coll
     render();
   });
   await page.locator('#collectionStatsBtn').click();
-  await expectDesktopTool(page, page.locator('#phOverlay'), info, 'left');
+  await expectDesktopTool(page, page.locator('#phOverlay'), info, 'right');
   if (info.project.name === 'desktop')
     await expect(page.locator('#root')).toHaveCSS('content-visibility', 'visible');
   await page.locator('#phBack').click();
@@ -1042,7 +1069,7 @@ test('Binder Settings and Collection Value use desktop side panels over the coll
       owned: true,
     }),
   );
-  await expectDesktopTool(page, page.locator('#phOverlay'), info, 'left');
+  await expectDesktopTool(page, page.locator('#phOverlay'), info, 'right');
   await page.locator('#phBack').click();
   await expect(page.locator('#phOverlay')).toHaveCount(0);
   await expect(page.locator('#root')).not.toHaveAttribute('data-render-suspended');
@@ -1503,6 +1530,8 @@ test('deck library groups by colors and estimated or chosen Commander brackets',
   await group('Color');
   await expect(page.locator('#deckFormat-color-UB .deck-tile')).toHaveCount(2);
   await group('Bracket');
+  await expect(page.locator('[data-id="test-cmd"] .library-tile-format')).toContainText('Commander · Bracket 3');
+  await expect(page.locator('[data-id="other-cmd"] .library-tile-format')).toContainText('Commander · Bracket 5');
   await expect(page.locator('#deckFormat-bracket-3')).toContainText('Partners');
   await expect(page.locator('#deckFormat-bracket-5')).toContainText('Chosen');
   await expect(page.locator('#deckFormat-modern')).toContainText('Selected deck');

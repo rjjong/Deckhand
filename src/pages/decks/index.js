@@ -224,7 +224,7 @@ function deckTileHtml(d) {
       <div class="library-tile-heading">
         <div class="nm">${escapeHtml(d.name || 'Untitled deck')}</div>
         <div class="library-tile-format">
-          ${escapeHtml(fmtLabelOf(format))}
+          ${escapeHtml(fmtLabelOf(format))}${format === 'commander' ? ' · ' + escapeHtml(deckBracketLabel(d)) : ''}
           <span
             class="library-deck-warning${onlyLandAdvice(issues) ? ' land-advice' : ''}"
             role="img"

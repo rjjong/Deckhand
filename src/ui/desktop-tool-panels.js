@@ -16,12 +16,12 @@ const workspacePanelPages = {
 const leftPanelEntries = new Set([
   ...Object.keys(workspacePanelPages).map((page) => page + '-panel'),
   'trade-panel',
-  'pricehist',
   'cr',
   'crrules',
   'crq',
 ]);
 const rightPanelEntries = new Set([
+  'pricehist',
   'cardSheet',
   'cardInfo',
   'printing',
@@ -161,7 +161,7 @@ function syncDesktopToolPanels() {
   const lastOverlay = overlays.at(-1);
   const left = tools
     .filter((el) =>
-      el.matches('.workspace-tool-overlay, #crOverlay, #desktopTradePanel, #phOverlay'),
+      el.matches('.workspace-tool-overlay, #crOverlay, #desktopTradePanel'),
     )
     .at(-1);
   if (wide) syncDesktopLinks(left);
@@ -174,7 +174,7 @@ function syncDesktopToolPanels() {
   });
   for (const el of tools) {
     el.dataset.panelSide = el.matches(
-      '#detailFilterScreen, #advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet',
+      '#detailFilterScreen, #advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet, #phOverlay.collection-value-page',
     )
       ? 'right'
       : 'left';

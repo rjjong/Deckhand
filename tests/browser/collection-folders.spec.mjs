@@ -237,16 +237,10 @@ test('Scan cards from a binder adds selected scans and reviewed cards to that bi
   await page.route('**/api/scryfall/cards/' + card.id, (route) => route.fulfill({ json: card }));
   await page.evaluate((card) => {
     state.scannerIgnoreSession = false;
+    // One of the two unfiled copies is in a deck. A new binder stack must
+    // not displace it and make the Unsorted count increase.
+    state.decksIndex = [{ id: 'existing', name: 'Existing', cards: [{ ...card, proxy: false }] }];
     state.collection.items = [
-      {
-        name: card.name,
-        set: 'tst',
-        cn: '1',
-        cond: 'NM',
-        qty: 1,
-        binder: 'blue',
-        img: '/icon-192.png',
-      },
       {
         name: card.name,
         set: 'tst',
@@ -284,12 +278,16 @@ test('Scan cards from a binder adds selected scans and reviewed cards to that bi
     binderScanLog.append({ ...binderScanDetection });
   });
   await expect(page.locator('.scanner-detection[data-state="ready"]')).toHaveCount(2);
+  await page.locator('.scanner-detection-button').first().click({ delay: 560 });
+  await page.locator('#scannerAddAll').click();
+  await expect(page.locator('.scanner-detection')).toHaveCount(1);
+  expect(await page.evaluate(() => collectionUnsortedItems().map((item) => item.qty))).toEqual([1]);
   await page.locator('#scannerSelectAll').click();
   await page.locator('#scannerAddAll').click();
   await expect(page.locator('.scanner-detection')).toHaveCount(0);
   expect(
     await page.evaluate(() => state.collection.items.find((item) => item.binder === 'blue').qty),
-  ).toBe(3);
+  ).toBe(2);
   expect(await page.evaluate(() => state.collection.items.find((item) => !item.binder).qty)).toBe(
     2,
   );
@@ -303,7 +301,7 @@ test('Scan cards from a binder adds selected scans and reviewed cards to that bi
   await expect(page.locator('.scanner-detection')).toHaveCount(0);
   expect(
     await page.evaluate(() => state.collection.items.find((item) => item.binder === 'blue').qty),
-  ).toBe(4);
+  ).toBe(3);
   expect(await page.evaluate(() => state.collection.items.find((item) => !item.binder).qty)).toBe(
     2,
   );

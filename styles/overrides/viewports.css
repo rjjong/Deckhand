@@ -176,6 +176,12 @@ html .searchbar > .search-tool svg {
   height: 21px;
 }
 
+html :is(#qChev, #colChev, #bsChev, #dockFilterChev, #spAdvToggle, .detail-filter) > svg {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
 html.desk .searchbar > .search-tool::after {
   content: none !important;
 }

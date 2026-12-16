@@ -30,7 +30,7 @@ function scannerAddToCollection(cards, binder = null, { cond = 'NM', foil = fals
         !!item.foil === foil &&
         (item.binder || null) === binder,
     );
-    if (same) same.qty = (Number(same.qty) || 0) + 1;
+    if (same) same.qty = (Number(same.qty ?? 1) || 0) + 1;
     else
       state.collection.items.unshift({
         ...slim,

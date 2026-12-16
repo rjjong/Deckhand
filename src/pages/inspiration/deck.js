@@ -47,7 +47,11 @@ function recommendationDropdown(menu, id, choices, value, onPick) {
     draw(false);
   };
   function draw(open) {
-    menu.innerHTML = cselectHtml(id, choices, value, choices[0].l, { open });
+    menu.innerHTML = cselectHtml(id, choices, value, choices[0].l, {
+      open,
+      search: id === 'deckThemes' && 'trigger',
+    });
+    wireCsSearchRows(menu);
     menu.querySelector('[data-cs]').onclick = (e) => {
       e.stopPropagation();
       if (open) return close();

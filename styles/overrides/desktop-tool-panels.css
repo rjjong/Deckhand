@@ -30,7 +30,6 @@ html.desk
 html.desk
   body
   > :is(
-    #phOverlay,
     #desktopTradePanel,
     .workspace-tool-overlay,
     #crOverlay

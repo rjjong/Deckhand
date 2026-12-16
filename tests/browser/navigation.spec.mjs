@@ -2095,9 +2095,15 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   await expect(dialog.locator('.cselect-panel img,[data-art]')).toHaveCount(0);
   await dialog.locator('[data-csopt="bsCombo"][data-val="gu"]').click();
   expect(await page.evaluate(()=>state.browseSel.combo)).toBe('gu');
-  await dialog.locator('[data-cs="bsTheme"]').click();
-  await dialog.locator('.cselect-search input').fill('not a theme');
+  await dialog.locator('[data-cs="bsTheme"]').focus();
+  await page.keyboard.type('not a theme');
+  const query=dialog.locator('.cs-typeahead input');
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('not a theme');
+  await expect(dialog.locator('.cselect-panel input')).toHaveCount(0);
   await expect(dialog.locator('.cs-noresults')).toBeVisible();
+  await query.fill('aristocr');
+  await expect(dialog.locator('.cselect-opt:visible').first()).toContainText('Aristocrats');
   await page.keyboard.press('Escape');
   await expect(dialog.locator('.cselect-panel')).toHaveCount(0);
   await expect(dialog).toBeVisible();
@@ -2189,8 +2195,8 @@ test('advanced search fills the screen, retains filters through back, and applie
   const reset = await dialog.locator('#advancedSearchReset').boundingBox();
   const back = await dialog.locator('#advancedSearchClose').boundingBox();
   const menu = await dialog.locator('[data-app-menu]').boundingBox();
-  expect(back.x).toBeLessThan(heading.x);
-  expect(menu.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(heading.x);
+  expect(back.x).toBeGreaterThanOrEqual(heading.x + heading.width);
   const searchButton = page.getByRole('button', {name:'Search cards', exact:true});
   const searchPosition = await searchButton.boundingBox();
   expect(reset.y).toBe(searchPosition.y);
@@ -2533,9 +2539,9 @@ test('Played with has two tabs and scopes recommendations to the selected comman
   const overlay=page.locator('#cardRecoOverlay');
   await expect(overlay.locator('#playedWithBody .sr-tile')).toHaveCount(1);
   expect((await overlay.locator('#playedWithBody .sr-tile').boundingBox()).width).toBeCloseTo(feedWidth,0);
-  await expect(overlay.getByRole('tab')).toHaveText(['Recommendations','Similar Cards']);
+  await expect(overlay.getByRole('tab')).toHaveText(['Recommended','Similar']);
   await expect(overlay.locator('.app-titlebar [role=tab]')).toHaveCount(info.project.name==='desktop'?2:0);
-  await overlay.getByRole('tab',{name:'Recommendations'}).press('End');
+  await overlay.getByRole('tab',{name:'Recommended'}).press('End');
   await expect(overlay.locator('[role=tabpanel]:visible .sr-tile')).toHaveCount(1);
   await overlay.locator('.detail-filter').click();
   const panel=page.locator('.detail-filter-panel');
@@ -2555,13 +2561,13 @@ test('Played with has two tabs and scopes recommendations to the selected comman
     expect(back.x-bounds.x).toBeLessThan(30);
     await expect(panel.locator('.app-titlebar')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
     expect(await panel.evaluate(el=>getComputedStyle(el).backdropFilter)).toContain('blur');
-    await expect(overlay.getByRole('tab',{name:'Recommendations'})).toBeInViewport();
+    await expect(overlay.getByRole('tab',{name:'Recommended'})).toBeInViewport();
   }
   await panel.locator('[data-mode=out]').click();
   await panel.locator('input[aria-label="Card name"]').fill('Mana Vault');
   await panel.getByRole('button',{name:'Apply filters'}).click();
   await expect(panel).toHaveCount(0);
-  await overlay.getByRole('tab',{name:'Similar Cards'}).press('ArrowRight');
+  await overlay.getByRole('tab',{name:'Similar'}).press('ArrowRight');
   await expect(overlay.locator('#playedWithBody')).toContainText('In decks led by');
   expect(queries).toHaveLength(1);
   expect(queries[0].get('leader')).toBe('atraxa-praetors-voice');
@@ -2618,7 +2624,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   expect(right.x-left.x-left.width).toBeCloseTo(6,0);
   expect(left.width).toBeCloseTo(feedWidth,0);
   if(info.project.name==='desktop'){
-    expect(hero.x+hero.width).toBeLessThanOrEqual(body.x);
+    expect(body.x-hero.x-hero.width).toBeGreaterThan(16);
     await expect(reco.locator('.ov-nav')).toBeHidden();
     await expect(reco.locator('.reco-back')).toBeVisible();
     const rail=await page.locator('.app > .app-navigation').boundingBox();
@@ -2638,7 +2644,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   }
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-recommendations-top-${info.project.name}.png`});
-  await expect(reco.getByRole('tab')).toHaveText(['Recommending','Similar','Decks']);
+  await expect(reco.getByRole('tab')).toHaveText(['Recommended','Similar','Decks']);
   const pick=firstRow.first();
   await pick.click({delay:560});
   await expect(pick).toHaveCSS('outline-style','solid');
@@ -2694,7 +2700,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await shared.locator('#sharedDeckBack').click();
   await expect(shared).toHaveCount(0);
   await expect(reco.getByRole('tab',{name:'Decks'})).toHaveAttribute('aria-selected','true');
-  await reco.getByRole('tab',{name:'Recommending'}).click();
+  await reco.getByRole('tab',{name:'Recommended'}).click();
   const filter=reco.locator('.detail-filter');
   if(info.project.name==='desktop')await expect(filter).toHaveCSS('color','rgb(255, 255, 255)');
   await filter.click();
@@ -2703,6 +2709,12 @@ test('Inspiration shares its background fade and opens recommendations and card 
   const bounds=await drawer.boundingBox();
   expect(bounds.x+bounds.width).toBeCloseTo(page.viewportSize().width,0);
   await page.screenshot({path:'var/previews/drawer-'+info.project.name+'.png'});
+  await drawer.locator('[data-cs=detail-theme]').click();
+  await expect(drawer.locator('.cs-typeahead input')).toBeFocused();
+  await page.keyboard.type('no such theme');
+  await expect(drawer.locator('.cs-noresults')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer.locator('.cs-typeahead')).toHaveCount(0);
   const row=drawer.locator('.bs-row').filter({has:page.locator('[data-cs=detail-bracket]')}).last();
   const rowHeight=(await row.boundingBox()).height;
   await drawer.locator('[data-cs=detail-bracket]').click();

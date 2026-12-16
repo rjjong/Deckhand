@@ -18,9 +18,8 @@ function mountInspirationDetail(el, model) {
   const title = commander
     ? [card.name, partner?.name].filter(Boolean).join(' & ')
     : 'Played with ' + card.name;
-  const tabs = commander
-    ? ['Recommending', 'Similar', 'Decks']
-    : ['Recommendations', 'Similar Cards'];
+  const tabs = ['Recommended', 'Similar'];
+  if (commander) tabs.push('Decks');
   const colors = new Set([...(card.color_identity || []), ...(partner?.color_identity || [])]);
   const art = (c, id) =>
     `<img id="${id}" class="${wbClass(c)}" src="${cardImageLarge(c)}" alt="${escapeHtml(c.name)}">`;
@@ -38,7 +37,6 @@ function mountInspirationDetail(el, model) {
         <div class="reco-heading">${partner ? 'Commanders' : commander ? 'Commander' : 'Card'}<span>${pipsHtml([...colors], 'sm')}</span></div>
         ${partner ? `<div class="reco-pair-grid">${art(card, 'recoAdmImg')}${art(partner, 'recoAdmImg2')}</div>` : art(card, commander ? 'recoAdmImg' : 'crImg')}
         ${model.deck ? deckColorNoteHtml(model.deck) : ''}
-        <p class="hint reco-select">Hold a card to select it.<span> Drag to select more, or start on a selected card to deselect. Shift-click selects a range.</span></p>
       </aside>
       <div class="detail-body">
         ${tabs
@@ -469,7 +467,7 @@ function openDetailFilters(view) {
         [{ v: '', l: placeholder }, ...values],
         (key === 'kindred' ? draft.theme : draft[key]) || '',
         placeholder,
-        { search, open: open === key },
+        { search: search && 'trigger', open: open === key },
       );
     const options = (list) => list.map(([v, l]) => ({ v, l: escapeHtml(l) }));
     const combos = COLOR_COMBOS[draft.count];

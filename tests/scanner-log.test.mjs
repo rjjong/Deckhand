@@ -95,7 +95,8 @@ test('binder scanning merges only matching stacks in its destination binder', as
   const card = { name: 'Scrying Glass', set: 'uds', collector_number: '137' };
   const items = [
     { name: card.name, set: 'uds', cn: '137', qty: 2, cond: 'NM', binder: null },
-    { name: card.name, set: 'uds', cn: '137', qty: 1, cond: 'NM', binder: 'binder-a' },
+    // A legacy stack without a quantity still represents one owned copy.
+    { name: card.name, set: 'uds', cn: '137', cond: 'NM', binder: 'binder-a' },
     { name: card.name, set: 'uds', cn: '137', qty: 3, cond: 'NM', binder: 'binder-b' },
     { name: card.name, set: 'uds', cn: '137', qty: 1, cond: 'NM', foil: true, binder: 'binder-a' },
   ];

@@ -309,9 +309,9 @@ html.desk.dual-panels {
       #lifeSetupScreen
     )
     :is(
-      .panel-card,
+      .panel-card:not(.df-compact),
       .hub-card,
-      .adv-row,
+      .adv-row:not(.filter-screen .adv-row),
       .inspiration-filter-list > .bs-row,
       .land-setting,
       .land-default,
@@ -350,6 +350,25 @@ html.desk.dual-panels {
     background-color: var(--panel-field) !important;
     border-color: var(--panel-line);
     color: var(--main-text);
+  }
+  /* Filter fields sit directly on the glass. Only the controls get a solid fill. */
+  html.desk #dlPanelBox.desktop-tool-panel .df-compact {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none;
+  }
+  html.desk .filter-screen .col-filter-input {
+    background-color: var(--panel-field) !important;
+    color: var(--main-text);
+  }
+  html.desk .filter-screen .mana-check {
+    background: var(--panel-field);
+    opacity: 1;
+  }
+  html.desk .filter-screen .ccheck input:not(:checked) + .mana-check svg {
+    opacity: 0.55;
   }
   /* New game groups only frame a heading and a grid of individual controls. */
   html.desk body:has(#life-panel) #lifeSetupScreen .panel-card:has(> .tool-panel-heading) {
@@ -457,6 +476,32 @@ html :is(#advancedSearchBody, .detail-fields) .inspiration-filter-list .cs-car {
   font-size: 0;
   color: var(--main-text);
 }
+html .inspiration-filter-list .cs-typeahead {
+  padding-block: 0;
+  cursor: text;
+}
+html .inspiration-filter-list .cs-typeahead input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.inspiration-filter-list .cs-typeahead button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
 .inspiration-filter-list .cs-car::after {
   content: '';
   width: 10px;
@@ -513,7 +558,4 @@ html .deck-reco-filters .cselect-btn {
 html #menuBtn[hidden],
 html #srSelFab[hidden] {
   display: none !important;
-}
-html.desk #advancedSearchScreen #spAdvBox > .adv-row {
-  background: transparent !important;
 }
