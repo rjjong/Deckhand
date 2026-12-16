@@ -1036,6 +1036,15 @@ test('Binder Settings and Collection Value use desktop side panels over the coll
     await expect(page.locator('#root')).toHaveCSS('content-visibility', 'visible');
   await page.locator('#phBack').click();
   await expect(page.locator('#phOverlay')).toHaveCount(0);
+  await page.evaluate(() =>
+    openPriceHistory('Collection Value', '__col_filtered:demo', {
+      recordItems: () => [],
+      owned: true,
+    }),
+  );
+  await expectDesktopTool(page, page.locator('#phOverlay'), info, 'left');
+  await page.locator('#phBack').click();
+  await expect(page.locator('#phOverlay')).toHaveCount(0);
   await expect(page.locator('#root')).not.toHaveAttribute('data-render-suspended');
 });
 

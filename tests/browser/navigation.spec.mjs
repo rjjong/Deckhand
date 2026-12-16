@@ -2524,23 +2524,45 @@ test('Played with has two tabs and scopes recommendations to the selected comman
       {header:'Top Cards',cardviews:[card('Arcane Signet')]}
     ]}}});
     namesToLegalCards=async names=>names.map(card);
-    openCardReco(card('Sol Ring'));
+    _inspFeed.data['commander|week']={win:'week',cards:[card('Sample leader')]};
+    switchPage('browse');
+    window.testRing=card('Sol Ring');
   });
+  const feedWidth=(await page.locator('#inspFeed .if-tile').boundingBox()).width;
+  await page.evaluate(()=>openCardReco(window.testRing));
   const overlay=page.locator('#cardRecoOverlay');
-  await expect(overlay.locator('#crBody .sr-tile')).toHaveCount(1);
+  await expect(overlay.locator('#playedWithBody .sr-tile')).toHaveCount(1);
+  expect((await overlay.locator('#playedWithBody .sr-tile').boundingBox()).width).toBeCloseTo(feedWidth,0);
   await expect(overlay.getByRole('tab')).toHaveText(['Recommendations','Similar Cards']);
   await expect(overlay.locator('.app-titlebar [role=tab]')).toHaveCount(info.project.name==='desktop'?2:0);
   await overlay.getByRole('tab',{name:'Recommendations'}).press('End');
   await expect(overlay.locator('[role=tabpanel]:visible .sr-tile')).toHaveCount(1);
   await overlay.locator('.detail-filter').click();
   const panel=page.locator('.detail-filter-panel');
-  const bounds=await panel.boundingBox();
-  expect(bounds.x+bounds.width).toBeCloseTo(page.viewportSize().width,0);
+  await expect.poll(async()=>{
+    const bounds=await panel.boundingBox();
+    return Math.round(bounds.x+bounds.width);
+  }).toBe(page.viewportSize().width);
+  if(info.project.name==='desktop'){
+    await expect(panel).toHaveClass(/desktop-tool-panel/);
+    await expect(panel).not.toHaveAttribute('aria-modal','true');
+    const header=await overlay.locator('.app-titlebar').boundingBox();
+    const bounds=await panel.boundingBox();
+    expect(bounds.y).toBeCloseTo(header.y+header.height,0);
+    expect(bounds.width).toBeCloseTo(460,0);
+    expect(bounds.y+bounds.height).toBeCloseTo(page.viewportSize().height,0);
+    const back=await panel.getByRole('button',{name:'Back to inspiration'}).boundingBox();
+    expect(back.x-bounds.x).toBeLessThan(30);
+    await expect(panel.locator('.app-titlebar')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    expect(await panel.evaluate(el=>getComputedStyle(el).backdropFilter)).toContain('blur');
+    await expect(overlay.getByRole('tab',{name:'Recommendations'})).toBeInViewport();
+  }
   await panel.locator('[data-mode=out]').click();
   await panel.locator('input[aria-label="Card name"]').fill('Mana Vault');
-  await panel.locator('[data-apply]').click();
+  await panel.getByRole('button',{name:'Apply filters'}).click();
+  await expect(panel).toHaveCount(0);
   await overlay.getByRole('tab',{name:'Similar Cards'}).press('ArrowRight');
-  await expect(overlay.locator('#crBody')).toContainText('In decks led by');
+  await expect(overlay.locator('#playedWithBody')).toContainText('In decks led by');
   expect(queries).toHaveLength(1);
   expect(queries[0].get('leader')).toBe('atraxa-praetors-voice');
   expect(queries[0].get('in')).toBe('Sol Ring');
@@ -2581,6 +2603,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   }
   await expect(page.locator('#inspFeed .section-label')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await expect(page.locator('#inspFeed .section-label')).toHaveCSS('background-image','none');
+  const feedWidth=(await page.locator('#inspFeed .if-tile').boundingBox()).width;
   await page.locator('#inspFeed .if-tile').click();
   const reco=page.locator('#recoOverlay'), recoMain=reco.locator('main');
   await expect(reco).toBeVisible();
@@ -2593,6 +2616,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   const firstRow=reco.locator('.sr-tile');
   const left=await firstRow.first().boundingBox(), right=await firstRow.nth(1).boundingBox();
   expect(right.x-left.x-left.width).toBeCloseTo(6,0);
+  expect(left.width).toBeCloseTo(feedWidth,0);
   if(info.project.name==='desktop'){
     expect(hero.x+hero.width).toBeLessThanOrEqual(body.x);
     await expect(reco.locator('.ov-nav')).toBeHidden();
@@ -2659,13 +2683,20 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await drawer.locator('[data-csopt=detail-bracket][data-val="3"]').click();
   await expect(drawer.locator('[data-cs=detail-bracket]')).toContainText('Upgraded');
   await drawer.locator('[data-mode=out]').click();
-  await drawer.getByRole('button',{name:'Close filters'}).click();
-  const original=await reco.boundingBox();
+  await drawer.getByRole('button',{name:'Reset search filters'}).click();
+  await expect(drawer.locator('[data-cs=detail-bracket]')).toContainText('Any bracket');
+  await drawer.getByRole('button',{name:'Back to inspiration'}).click();
+  await expect(drawer).toHaveCount(0);
+  const original=await reco.boundingBox(), beforeTile=await firstRow.first().boundingBox();
   // An untrusted click bypasses the desktop mouse-preview shortcut and opens the full sheet.
   await reco.locator('.sr-tile.selectable').first().dispatchEvent('click');
   const sheet=page.locator('#cardSheetOverlay'), details=sheet.locator('main.card-detail');
   await expect(sheet).toBeVisible();
   await expect.poll(()=>reco.boundingBox()).toEqual(original);
+  if(info.project.name==='desktop'){
+    await expect.poll(()=>firstRow.first().boundingBox()).toEqual(beforeTile);
+    await expect(sheet).toHaveCSS('backdrop-filter',/blur/);
+  }
   await expect(page.locator('#ciImg')).toBeVisible();
   await expect.poll(()=>details.evaluate(el=>el.scrollTop)).toBe(0);
   const image=await page.locator('#ciImg').boundingBox();

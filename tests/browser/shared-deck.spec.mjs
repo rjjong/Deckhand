@@ -102,11 +102,9 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
   await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
-  await expect(view.locator('#sharedCommandZone .bracket-details')).toContainText('Est. bracket');
-  await expect(view.locator('#deckBracket')).toHaveCount(0);
-  await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
   await expect(view).toContainText('Loading card images');
-  await expect(view.locator('#sharedDeckGroups')).toContainText('Test Spell');
+  await expect(view.locator('#sharedCommandZone')).toBeHidden();
+  await expect(view.locator('.shared-deck-card, .shared-deck-placeholder')).toHaveCount(0);
   const save = await sharedAction(page, 'Save a copy');
   await expect(save).toBeEnabled();
   const downloadEvent = page.waitForEvent('download');
@@ -130,7 +128,12 @@ test('a shared link downloads the default decklist before loading and shows alig
   );
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
   allowLookup();
-  await expect(view.getByRole('group', { name: 'Companion' })).toContainText('Test Companion');
+  await expect(view.locator('#sharedCommandZone .bracket-details')).toHaveText(/^Bracket [234]$/);
+  await expect(view.locator('#deckBracket')).toHaveCount(0);
+  await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
+  await expect(
+    view.getByRole('group', { name: 'Companion' }).getByRole('button', { name: 'Test Companion' }),
+  ).toBeVisible();
   await expect(view.locator('#sharedDeckGroups .cat-head')).toHaveText([
     'Creatures2▾',
     'Instants2▾',
@@ -266,6 +269,20 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view.locator('#sharedDeckActions')).toBeEnabled();
   await expect(view.getByRole('status')).toBeEmpty();
   await page.screenshot({ path: `var/shared-deck-${info.project.name}.png` });
+  if (desktop) {
+    const rail = page.locator('.app > .app-navigation');
+    const bounds = await rail.boundingBox();
+    expect((await view.boundingBox()).x).toBeCloseTo(bounds.x + bounds.width, 0);
+    await expect(view.locator('.ov-nav')).toBeHidden();
+    await expect(page.locator('#homeBtn')).toBeVisible();
+    const zone = await view.locator('#sharedCommandZone').boundingBox();
+    expect((await view.locator('#sharedDeckGroups').boundingBox()).x).toBeGreaterThan(
+      zone.x + zone.width,
+    );
+    await rail.getByRole('button', { name: 'Decks', exact: true }).click();
+    await expect(view).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.has('deck')).toBe(false);
+  }
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
   expect(errors).toEqual([]);
 });

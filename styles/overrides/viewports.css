@@ -180,12 +180,12 @@ html.desk .searchbar > .search-tool::after {
   content: none !important;
 }
 
-html:has(#advancedSearchScreen),
-body:has(#advancedSearchScreen) {
+html:has(:is(#advancedSearchScreen, #detailFilterScreen)),
+body:has(:is(#advancedSearchScreen, #detailFilterScreen)) {
   overflow: hidden;
 }
 
-html #advancedSearchScreen {
+html :is(#advancedSearchScreen, #detailFilterScreen) {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -200,7 +200,7 @@ html #advancedSearchScreen {
   isolation: isolate;
 }
 
-#advancedSearchScreen.entering {
+:is(#advancedSearchScreen, #detailFilterScreen).entering {
   animation: advanced-search-enter 0.24s ease-out;
 }
 
@@ -215,7 +215,7 @@ html #advancedSearchScreen {
   }
 }
 
-#advancedSearchScreen .advanced-search-header {
+:is(#advancedSearchScreen, #detailFilterScreen) .advanced-search-header {
   flex: none;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) 48px;
@@ -227,7 +227,7 @@ html #advancedSearchScreen {
   background: var(--ink);
 }
 
-#advancedSearchScreen h1 {
+:is(#advancedSearchScreen, #detailFilterScreen) h1 {
   min-width: 0;
   margin: 0;
   text-align: center;
@@ -239,7 +239,7 @@ html #advancedSearchScreen {
   color: var(--ink-text);
 }
 
-#advancedSearchScreen .advanced-search-header button {
+:is(#advancedSearchScreen, #detailFilterScreen) .advanced-search-header button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -256,27 +256,27 @@ html #advancedSearchScreen {
   cursor: pointer;
 }
 
-#advancedSearchScreen .advanced-search-header button svg {
+:is(#advancedSearchScreen, #detailFilterScreen) .advanced-search-header button svg {
   width: 32px;
   height: 32px;
   color: inherit;
 }
 
-#advancedSearchScreen #advancedSearchReset svg {
+:is(#advancedSearchScreen, #detailFilterScreen) :is(#advancedSearchReset, #detailFilterReset) svg {
   width: 24px;
   height: 24px;
 }
 
-#advancedSearchScreen .advanced-search-header button:hover {
+:is(#advancedSearchScreen, #detailFilterScreen) .advanced-search-header button:hover {
   color: var(--ink-text);
 }
 
-#advancedSearchScreen button:focus-visible {
+:is(#advancedSearchScreen, #detailFilterScreen) button:focus-visible {
   outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;
 }
 
-#advancedSearchBody {
+:is(#advancedSearchBody, #detailFilterBody) {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -285,12 +285,12 @@ html #advancedSearchScreen {
     max(16px, env(safe-area-inset-left));
 }
 
-#advancedSearchBody .browse-selects {
+:is(#advancedSearchBody, #detailFilterBody) .browse-selects {
   width: 100%;
   margin: 0;
 }
 
-html #advancedSearchScreen .adv-panel {
+html :is(#advancedSearchScreen, #detailFilterScreen) .adv-panel {
   position: static !important;
   display: flex;
   flex-direction: column !important;
@@ -307,11 +307,11 @@ html #advancedSearchScreen .adv-panel {
   background: transparent;
 }
 
-#advancedSearchScreen .adv-row {
+:is(#advancedSearchScreen, #detailFilterScreen) .adv-row {
   width: 100%;
 }
 
-#advancedSearchScreen #advGo {
+:is(#advancedSearchScreen, #detailFilterScreen) :is(#advGo, #detailFilterGo) {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
@@ -332,14 +332,14 @@ html #advancedSearchScreen .adv-panel {
   cursor: pointer;
 }
 
-#advancedSearchScreen #advGo svg {
+:is(#advancedSearchScreen, #detailFilterScreen) :is(#advGo, #detailFilterGo) svg {
   width: 26px;
   height: 26px;
   color: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #advancedSearchScreen.entering {
+  :is(#advancedSearchScreen, #detailFilterScreen).entering {
     animation: none;
   }
 }
@@ -442,6 +442,10 @@ html .app > main.inspiration-page #inspFeed .section-label {
   border: 0;
 }
 
+html .inspiration-detail main {
+  padding-inline: var(--page-gutter, 8px);
+}
+
 /* Let the cards fill the space saved between columns. */
 html :is(.search-page, .inspiration-page, .deck-inspiration, #recoOverlay, #cardRecoOverlay, #metaDeckOverlay) .sr-grid {
   gap: 6px;
@@ -456,7 +460,7 @@ html .inspiration-page :is(#bsNameResults, #browseResults) > .sr-grid {
   margin-top: 0;
 }
 
-html #advancedSearchScreen.inspiration-filter-screen {
+html :is(#advancedSearchScreen, #detailFilterScreen).inspiration-filter-screen {
   background: var(--page-backdrop);
 }
 

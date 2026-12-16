@@ -32,6 +32,7 @@ const rightPanelEntries = new Set([
   'collectionFilters',
   'spoilerFilters',
   'inspirationFilters',
+  'detailFilters',
 ]);
 function isLeftPanelEntry(entry) {
   return leftPanelEntries.has(entry.id);
@@ -120,7 +121,7 @@ function renderWorkspacePanel(el, page) {
 function desktopToolElements() {
   return [
     ...document.querySelectorAll(
-      '#advancedSearchScreen, #menuPop.deck-actions-page, #binderRulesSheet, #phOverlay.collection-value-page, #desktopTradePanel, .workspace-tool-overlay, #crOverlay:not(.cr-from-life)',
+      '#detailFilterScreen, #advancedSearchScreen, #menuPop.deck-actions-page, #binderRulesSheet, #phOverlay.collection-value-page, #desktopTradePanel, .workspace-tool-overlay, #crOverlay:not(.cr-from-life)',
     ),
   ].concat(
     state.dlPanel === 'dsearch' ? [...document.querySelectorAll('#dlPanelBox.dl-cover')] : [],
@@ -173,7 +174,7 @@ function syncDesktopToolPanels() {
   });
   for (const el of tools) {
     el.dataset.panelSide = el.matches(
-      '#advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet',
+      '#detailFilterScreen, #advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet',
     )
       ? 'right'
       : 'left';
@@ -184,7 +185,12 @@ function syncDesktopToolPanels() {
     if (!el.matches('.overlay'))
       el.inert =
         wide &&
-        overlays.some((panel) => panel.matches('.card-details-panel, .card-printing-panel'));
+        overlays.some(
+          (panel) =>
+            panel.matches('.card-details-panel, .card-printing-panel') &&
+            (el.id !== 'detailFilterScreen' ||
+              el.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING),
+        );
     if (wide && !el.matches('.overlay')) {
       const host = el.closest('.app > main');
       if (host) {
@@ -293,6 +299,7 @@ document.addEventListener('keydown', (event) => {
       'collectionFilters',
       'spoilerFilters',
       'inspirationFilters',
+      'detailFilters',
       'life-panel',
       'draft-panel',
       'settings-panel',

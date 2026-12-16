@@ -279,6 +279,7 @@ function paintPendingArt(root) {
   let n = 0;
   scope.querySelectorAll('img').forEach((im) => {
     if (n > 80) return; // never a long job
+    if (im.closest('.shared-deck-card')) return; // use offline art only after a failed load
     if (im.classList.contains('art-missing') || im.classList.contains('art-pending')) return;
     const src = String(im.currentSrc || im.src || '');
     if (!/scryfall\.io/.test(src)) return;

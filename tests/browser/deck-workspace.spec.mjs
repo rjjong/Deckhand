@@ -1171,7 +1171,7 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   const controls = page.locator('.deck-controls');
   await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(await controls.evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
-  await expect(page.locator('.bracket-details')).toContainText('Est. bracket');
+  await expect(page.locator('.bracket-details')).toContainText('Bracket');
   const body = page.locator('.deck-workspace > .page-content');
   const header = page.locator('.app-header');
   await expect(header).toHaveCSS('border-bottom-width', '0px');
@@ -1198,7 +1198,7 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   await page.locator('.bracket-details').click();
   await expect(page.locator('#deckBracket')).toHaveValue('5');
   await page.locator('#deckBracket').selectOption('');
-  await expect(page.locator('.bracket-details')).toContainText('Est. bracket');
+  await expect(page.locator('.bracket-details')).toContainText('Bracket');
   expect(await page.evaluate(()=>workspaceDeck.bracket)).toBeUndefined();
 });
 
@@ -2605,9 +2605,15 @@ test('Commander bracket explains the cards counted and ignores the maybeboard',a
     render();
   });
   const button=page.locator('#deckCommandZone .bracket-details');
-  await expect(button).toContainText('Est. bracket 3');
+  await expect(button).toHaveText('Bracket 3');
+  await expect(button).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  const header=await page.locator('#deckCommandZone .deck-command-header').boundingBox();
+  const bounds=await button.boundingBox();
+  expect(bounds.x+bounds.width).toBeCloseTo(header.x+header.width,0);
   await button.click();
   await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
+  await expect(page.locator('.bracket-dialog tr[aria-current] td')).toHaveText(['1–3','3']);
+  await page.screenshot({animations:'disabled',scale:'css',path:'var/previews/bracket-'+page.viewportSize().width+'.png'});
   await page.locator('.bracket-dialog .dialog-close').click();
   await openDeckSection(page,'Inspiration');
   await expect(page.locator('#menuBtn')).toBeHidden();

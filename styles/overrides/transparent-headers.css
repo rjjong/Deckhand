@@ -164,6 +164,7 @@ html
     .overlay:not(.desktop-tool-panel, .card-printing-panel),
     #lifeSetupScreen,
     #advancedSearchScreen:not(.desktop-tool-panel),
+    #detailFilterScreen:not(.desktop-tool-panel),
     .deck-editor-screen
   )
   :is(.app-titlebar, .app-page-subtitle, .deck-controls)
@@ -171,6 +172,7 @@ html
     main,
     #crBody,
     #advancedSearchBody,
+    #detailFilterBody,
     .deck-actions-body,
     .deck-editor-body,
     .binder-settings-body,
@@ -182,7 +184,7 @@ html
   padding-top: calc(var(--tool-inset) + var(--tool-gap, 0px)) !important;
   scroll-padding-top: var(--tool-inset);
 }
-:is(#advancedSearchBody, .deck-editor-body, .printing-content, .salt-content, #phOverlay main) {
+:is(#advancedSearchBody, #detailFilterBody, .deck-editor-body, .printing-content, .salt-content, #phOverlay main) {
   --tool-gap: 16px;
 }
 :is(.binder-settings-body, .scanner-body) {
@@ -246,7 +248,7 @@ html :is(#tradeAddOverlay, #sharedDeck) .app-search-field {
 }
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
   html.desk #sharedDeck .app-titlebar {
-    grid-template-columns: 44px minmax(0, 1fr) auto clamp(230px, 24vw, 430px) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto clamp(200px, 21vw, 390px);
   }
   html.desk #sharedDeck .app-titlebar .page-order {
     display: flex;
@@ -256,7 +258,7 @@ html :is(#tradeAddOverlay, #sharedDeck) .app-search-field {
     grid-area: 1 / 4;
   }
   html.desk #sharedDeck #sharedDeckBack {
-    grid-area: 1 / 5;
+    grid-area: 1 / 1;
   }
   html.desk #sharedDeck #sharedDeckSort {
     display: none;
@@ -350,7 +352,7 @@ html.desk.dual-panels {
     background: var(--scheme-glow) !important;
     border-color: var(--scheme-accent);
   }
-  html.desk #advancedSearchBody .inspiration-filter-list {
+  html.desk :is(#advancedSearchBody, #detailFilterBody) .inspiration-filter-list {
     --inspiration-filter-border: var(--panel-line);
   }
   html.desk #lands-panel .land-total {
@@ -416,7 +418,7 @@ html #desktopBackToDeck[hidden],
 html #root .deck-workspace #dockAddCards[hidden] {
   display: none !important;
 }
-html #advancedSearchBody .inspiration-filter-list .cselect > .cselect-panel {
+html :is(#advancedSearchBody, #detailFilterBody) .inspiration-filter-list .cselect > .cselect-panel {
   position: absolute;
   inset: calc(100% + 5px) 0 auto !important;
   overflow: auto;
@@ -425,7 +427,7 @@ html #advancedSearchBody .inspiration-filter-list .cselect > .cselect-panel {
   background: var(--ink);
   border-radius: 12px;
 }
-html #advancedSearchBody .inspiration-filter-list .cselect > .cselect-panel.open-above {
+html :is(#advancedSearchBody, #detailFilterBody) .inspiration-filter-list .cselect > .cselect-panel.open-above {
   inset: auto 0 calc(100% + 5px) !important;
 }
 .inspiration-filter-list .cselect-opt {

@@ -252,7 +252,6 @@ function openSharedDeck(payload, trigger = null) {
   let loading = true;
   const app = document.getElementById('root');
   const wasInert = app.inert;
-  app.inert = true;
   const close = () => {
     el._releaseSearch?.();
     watcher?.destroy();
@@ -274,7 +273,7 @@ function openSharedDeck(payload, trigger = null) {
   };
   const subtitle = [fmtLabelOf(deckFormat(deck)), deck.author].filter(Boolean).join(' · ');
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
-    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck">${ICONS.close}</button>`, subtitle, { inlineSubtitle: true })}
+    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>`, subtitle, { inlineSubtitle: true })}
     <div class="deck-controls">
       <div class="deck-dock">
         <div class="app-search-field deck-search-field">
@@ -293,9 +292,11 @@ function openSharedDeck(payload, trigger = null) {
     </div>
     <main class="tab-viewport">
       <div id="sharedDeckCards"></div>
-      <section id="sharedCommandZone" class="cat-group deck-command-zone" hidden></section>
       <div class="shared-deck-status" role="status"></div>
-      <div id="sharedDeckGroups"></div>
+      <div class="shared-layout">
+        <section id="sharedCommandZone" class="cat-group deck-command-zone" hidden></section>
+        <div id="sharedDeckGroups"></div>
+      </div>
     </main>
     <button
       type="button"
@@ -309,7 +310,10 @@ function openSharedDeck(payload, trigger = null) {
     ${overlayNavHtml()}
   </div>`;
   document.body.appendChild(el);
-  dockOverlaySearch(el);
+  dockOverlaySearch(el, (desktop) => {
+    app.inert = wasInert || !desktop;
+    el.querySelector('#sharedDeckBack').innerHTML = desktop ? ICONS.back : ICONS.close;
+  });
   pushOverlay('shared-deck', close, !source);
   try {
     if (typeof CloseWatcher !== 'undefined') {
@@ -352,6 +356,7 @@ function openSharedDeck(payload, trigger = null) {
     return `<button type="button" class="${classes}" data-shared-card="${key}"><img loading="lazy" src="${src}" alt="${alt}">${count}</button>`;
   };
   const renderGroups = () => {
+    if (loading) return;
     stopLayout?.();
     for (const button of groups.querySelectorAll('[data-shared-card]'))
       targets.delete(button.dataset.sharedCard);
@@ -373,6 +378,14 @@ function openSharedDeck(payload, trigger = null) {
     } else stopLayout = null;
   };
   const renderDeck = () => {
+    cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
+    wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), (value) => {
+      mode = value;
+      renderGroups();
+    });
+    // Name-only snapshots have no types or artwork. Wait for the lookup
+    // before laying out categories, stacks and the command zone.
+    if (loading) return;
     targets.clear();
     // Clear old tile IDs before replacing both sets of tiles.
     groups.replaceChildren();
@@ -384,17 +397,12 @@ function openSharedDeck(payload, trigger = null) {
     commandZone.innerHTML = leaders;
     wireBracketDetails(commandZone, deck, true);
     commandZone.hidden = !leaders;
-    cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
-    wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), (value) => {
-      mode = value;
-      renderGroups();
-    });
     renderGroups();
   };
 
   const load = async () => {
     loading = true;
-    status.textContent = 'Loading card images…';
+    status.innerHTML = '<span class="spinner" aria-hidden="true"></span>Loading card images…';
     try {
       await resolveSharedCards(names, resolved);
     } catch (error) {

@@ -127,7 +127,7 @@ function csFitSheetFoot() {
 
 // Keep the dropdown anchored to its trigger without making the section taller.
 function csFitBrowsePanel() {
-  const body = document.getElementById('advancedSearchBody');
+  const body = document.getElementById('detailFilterBody') || document.getElementById('advancedSearchBody');
   const panel = body?.querySelector('.inspiration-filter-list .cselect-panel');
   if (!panel) return;
   const bounds = body.getBoundingClientRect();

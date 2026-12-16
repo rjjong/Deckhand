@@ -47,7 +47,7 @@ function mountInspirationDetail(el, model) {
               name,
               i,
             ) => `<section id="${el.id}-tab-${i}" role="tabpanel" aria-label="${name}" ${i ? 'hidden' : ''}>
-          <div ${i ? '' : `id="${commander ? 'recoBody' : 'crBody'}"`}><div class="status"><div class="spinner"></div></div></div>
+          <div ${i ? '' : `id="${commander ? 'recoBody' : 'playedWithBody'}"`}><div class="status"><div class="spinner"></div></div></div>
         </section>`,
           )
           .join('')}
@@ -351,6 +351,10 @@ async function applyDetailFilters(view, filters) {
 }
 
 async function openInspirationDeck(view, button) {
+  if (state.overlayStack.at(-1)?.id === 'detailFilters')
+    return closeOverlayThen(() => {
+      if (button.isConnected) openInspirationDeck(view, button);
+    });
   if (button.hasAttribute('aria-busy')) return;
   view.deckRequest?.abort();
   const request = (view.deckRequest = new AbortController());
@@ -425,22 +429,31 @@ async function loadDetailTab(view, index) {
 
 function openDetailFilters(view) {
   const button = view.el.querySelector('.detail-filter');
-  const root = document.createElement('div');
-  root.className = 'detail-filter-layer';
-  root.innerHTML = `<section class="detail-filter-panel" role="dialog" aria-modal="true" aria-label="Advanced filters">
-    <header><h2>Advanced filters</h2><button class="header-filter" aria-label="Close filters">${ICONS.close}</button></header>
-    <div class="detail-fields"><div class="inspiration-filter-list">
+  const top = state.overlayStack.at(-1)?.id;
+  if (top === 'detailFilters') return closeTopOverlay();
+  if (cardPanelEnabled() && ['cardInfo', 'cardSheet'].includes(top)) {
+    closeOverlayThen(() => {
+      if (view.el.isConnected && !activeDialog('detailFilterScreen')) openDetailFilters(view);
+    });
+    return;
+  }
+  if (reusableDialog('detailFilterScreen')) return;
+  const body = `<div class="inspiration-filter-list">
     <div class="browse-selects inspiration-filter-list"></div>
     <section class="bs-row detail-contents"><h2>Deck contents</h2>
       <div class="if-winrow"><button type="button" class="ghost-btn if-win" data-mode="in">With card</button>
       <button type="button" class="ghost-btn if-win" data-mode="out">Without card</button></div>
       <div class="searchbar"><input type="text" placeholder="Card name…" aria-label="Card name" autocomplete="off"></div>
     </section></div>
-    <p class="hint">Colors narrow card results. Deck filters apply to recommendations${view.commander ? ' and decks' : ''}.</p>
-    </div>
-    <footer><button class="ghost-btn" data-reset>Reset</button><button class="primary-btn" data-apply>Apply filters</button></footer>
-    </section>`;
-  document.body.appendChild(root);
+    <p class="hint">Colors narrow card results. Deck filters apply to recommendations${view.commander ? ' and decks' : ''}.</p>`;
+  document.body.insertAdjacentHTML('beforeend', advancedFilterPanelHtml({
+    title: 'Inspiration filters',
+    back: 'Back to inspiration',
+    browse: true,
+    detail: true,
+    body,
+  }));
+  const root = document.getElementById('detailFilterScreen');
   button.setAttribute('aria-expanded', 'true');
   const fields = root.querySelector('.browse-selects'),
     input = root.querySelector('input');
@@ -509,7 +522,7 @@ function openDetailFilters(view) {
       );
     enhanceSearchFields(root);
     wireCsSearchRows(fields);
-    if (open) fields.querySelector('.cselect-panel')?.scrollIntoView({ block: 'nearest' });
+    if (open) csFitBrowsePanel();
   };
   fields.onclick = (e) => {
     const b = e.target.closest('[data-cs],[data-csopt]');
@@ -554,29 +567,28 @@ function openDetailFilters(view) {
   const close = () => closeTopOverlay();
   pushOverlay('detailFilters', () => {
     closeNameSuggest();
-    root.remove();
     button.setAttribute('aria-expanded', 'false');
-    button.focus({ preventScroll: true });
+    fadeDialog(root, () => {
+      root.remove();
+      if (button.isConnected) button.focus({ preventScroll: true });
+    });
   });
   root.querySelector('header button').onclick = close;
-  root.querySelector('[data-reset]').onclick = () => {
+  root.querySelector('#detailFilterReset').onclick = () => {
     draft = {};
     open = '';
     input.value = '';
     draw();
     if (!view.commander) loadThemes();
   };
-  root.querySelector('[data-apply]').onclick = () => {
+  root.querySelector('#detailFilterGo').onclick = () => {
     draft.name = input.value.trim();
     close();
     applyDetailFilters(view, draft);
   };
-  root.onclick = (e) => {
-    if (e.target === root) close();
-  };
   wireAppDialogKeys(root, close);
   draw();
-  root.querySelector('header button').focus();
+  enterAdvancedFilterPanel(root);
   if (!view.commander) {
     detailSource(view).then(loadThemes);
     detectOtagsForCards([view.card]).then((tags) => {

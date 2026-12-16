@@ -29,7 +29,7 @@ html .app-titlebar {
 }
 
 html .app-titlebar > .brand-txt,
-html #advancedSearchScreen .app-titlebar > h1 {
+html :is(#advancedSearchScreen, #detailFilterScreen) .app-titlebar > h1 {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -113,7 +113,7 @@ html .overlay > .overlay-inner:has(> .app-titlebar) {
   padding-inline: 0;
 }
 
-html #advancedSearchScreen > .app-titlebar {
+html :is(#advancedSearchScreen, #detailFilterScreen) > .app-titlebar {
   grid-template-columns: 48px minmax(0, 1fr) 48px;
 }
 

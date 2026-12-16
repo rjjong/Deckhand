@@ -58,7 +58,7 @@ function showDesktopJump() {
   if (
     !cardPanelEnabled() ||
     document.querySelector(
-      'dialog[open], body > .overlay:not(#recoOverlay, #cardRecoOverlay, .desktop-tool-panel, .card-details-panel, .dialog-leaving)',
+      'dialog[open], body > .overlay:not(#recoOverlay, #cardRecoOverlay, #sharedDeck, .desktop-tool-panel, .card-details-panel, .dialog-leaving)',
     )
   )
     return;
@@ -184,7 +184,7 @@ window.addEventListener(
 );
 
 // Keep the same input and listeners when a full-screen overlay crosses the desktop breakpoint.
-function dockOverlaySearch(overlay) {
+function dockOverlaySearch(overlay, onLayout) {
   const field = overlay.querySelector('.trade-add-search, .deck-search-field');
   const header = overlay.querySelector('.app-titlebar');
   if (!header || !field) return;
@@ -194,6 +194,7 @@ function dockOverlaySearch(overlay) {
   const dock = () => {
     if (media.matches) header.insertBefore(field, header.querySelector('#sharedDeckBack'));
     else slot.prepend(field);
+    onLayout?.(media.matches);
   };
   dock();
   media.addEventListener('change', dock);

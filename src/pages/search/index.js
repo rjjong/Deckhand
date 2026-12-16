@@ -108,23 +108,39 @@ function advancedSearchScreenHtml() {
       : spoilers
         ? 'Back to spoilers'
         : 'Back to search';
+  const body = deckInspiration
+    ? deckRecommendationFiltersHtml()
+    : browse
+      ? browseFiltersHtml()
+      : collection
+        ? collectionAdvancedPanelHtml()
+        : spoilers
+          ? spoilerAdvancedPanelHtml()
+          : `<div class="adv-row"><label for="advName">${trS('Name')}</label><input id="advName" type="text" value="${escapeHtml(state.searchName)}" placeholder="Card name…"></div>${advancedPanelHtml()}`;
+  return advancedFilterPanelHtml({ title, back, body, browse });
+}
+
+// Detail pages can be stacked above another page's filters. Keep their IDs separate.
+function advancedFilterPanelHtml({ title, back, body, browse, detail = false }) {
+  const prefix = detail ? 'detailFilter' : 'advancedSearch';
+  const action = detail ? 'Apply filters' : 'Search cards';
   return /* HTML */ `<section
-    id="advancedSearchScreen"
-    ${browse ? 'class="inspiration-filter-screen"' : ''}
+    id="${prefix}Screen"
+    class="${browse ? 'inspiration-filter-screen' : ''}${detail ? ' detail-filter-panel' : ''}"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="advancedSearchTitle"
+    aria-labelledby="${prefix}Title"
   >
     ${appTitlebarHtml(
       'advanced-search-header',
       /* HTML */ `
-        <button type="button" id="advancedSearchClose" aria-label="${back}" title="${trS('Back')}">
+        <button type="button" id="${prefix}Close" aria-label="${back}" title="${trS('Back')}">
           ${ICONS.back}
         </button>
-        <h1 id="advancedSearchTitle">${title}</h1>
+        <h1 id="${prefix}Title">${title}</h1>
         <button
           type="button"
-          id="advancedSearchReset"
+          id="${prefix}Reset"
           aria-label="${'Reset search filters'}"
           title="${'Reset'}"
         >
@@ -142,10 +158,13 @@ function advancedSearchScreenHtml() {
         </button>
       `,
     )}
-    <div id="advancedSearchBody">
-      ${deckInspiration ? deckRecommendationFiltersHtml() : browse ? browseFiltersHtml() : collection ? collectionAdvancedPanelHtml() : spoilers ? spoilerAdvancedPanelHtml() : `<div class="adv-row"><label for="advName">${trS('Name')}</label><input id="advName" type="text" value="${escapeHtml(state.searchName)}" placeholder="Card name…"></div>${advancedPanelHtml()}`}
-    </div>
-    <button type="button" id="advGo" aria-label="${'Search cards'}" title="${'Search cards'}">
+    <div id="${prefix}Body" class="${detail ? 'detail-fields' : ''}">${body}</div>
+    <button
+      type="button"
+      id="${detail ? 'detailFilterGo' : 'advGo'}"
+      aria-label="${action}"
+      title="${action}"
+    >
       ${ICONS.search}
     </button>
   </section>`;
@@ -194,13 +213,17 @@ function openAdvancedSearch(mode) {
     },
   );
   render();
-  if (cardPanelEnabled()) syncCardPanelLayout();
-  const screen = document.getElementById('advancedSearchScreen');
-  screen?.classList.add('entering');
-  screen?.addEventListener('animationend', () => screen.classList.remove('entering'), {
+  enterAdvancedFilterPanel(document.getElementById('advancedSearchScreen'));
+}
+
+function enterAdvancedFilterPanel(screen) {
+  if (!screen) return;
+  syncCardPanelLayout();
+  screen.classList.add('entering');
+  screen.addEventListener('animationend', () => screen.classList.remove('entering'), {
     once: true,
   });
-  document.getElementById('advancedSearchClose')?.focus({ preventScroll: true });
+  screen.querySelector('.advanced-search-header button')?.focus({ preventScroll: true });
 }
 
 function applyAdvancedSearch() {

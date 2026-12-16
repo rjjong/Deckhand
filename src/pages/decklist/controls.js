@@ -143,8 +143,8 @@ function deckCommandZoneHtml(d, options) {
   const colors = d.admiral ? deckColorIdentity(d) : [];
   return `<header class="cat-head deck-command-header">
     <h2 class="t">${escapeHtml(heading)}</h2>
-    ${deckFormat(d) === 'commander' ? `<button type="button" class="ghost-btn bracket-details" aria-haspopup="dialog">${deckBracketLabel(d)}</button>` : ''}
     ${options?.readOnly && d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
+    ${deckFormat(d) === 'commander' ? `<button type="button" class="bracket-details" aria-haspopup="dialog">${deckBracketLabel(d)}</button>` : ''}
   </header><div class="deck-overview-leaders">${cards}</div>`;
 }
 
@@ -253,14 +253,12 @@ function deckViewPickerHtml(mode = dlView()) {
 
 function deckBracketOptions(deck) {
   const estimate = estimatedCommanderBracket(deck);
-  return `<option value="">Automatic · Estimated bracket ${estimate} from Game Changers</option>
+  return `<option value="">Automatic · Bracket ${estimate}</option>
     ${[1, 2, 3, 4, 5].map((level) => `<option value="${level}" ${deck.bracket === level ? 'selected' : ''}>Bracket ${level}</option>`).join('')}`;
 }
 
 function deckBracketLabel(deck) {
-  return deck.bracket
-    ? 'Bracket ' + deck.bracket
-    : 'Est. bracket ' + estimatedCommanderBracket(deck);
+  return 'Bracket ' + (deck.bracket || estimatedCommanderBracket(deck));
 }
 
 function wireBracketDetails(root, deck, readOnly = false) {
@@ -268,16 +266,26 @@ function wireBracketDetails(root, deck, readOnly = false) {
   if (!button) return;
   button.onclick = () => {
     const cards = bracketGameChangers(deck);
+    const estimate = estimatedCommanderBracket(deck);
+    const ranges = [[2, 'None'], [3, '1–3'], [4, '4 or more']];
     const el = document.createElement('div');
     el.className = 'deckpick-scrim dialog-fade';
     el.innerHTML = `<div class="deckpick app-dialog bracket-dialog" role="dialog" aria-modal="true" aria-labelledby="bracketTitle">
-    <h2 id="bracketTitle">Estimated bracket ${estimatedCommanderBracket(deck)}</h2>
-    <p>Deckhand counts Game Changers in the command zone and main deck. None gives bracket 2, one to three gives bracket 3, and four or more gives bracket 4.</p>
-    <strong>Game Changers (${cards.length})</strong>
-    ${cards.length ? `<ul>${cards.map((c) => `<li>${escapeHtml(c.name)}</li>`).join('')}</ul>` : '<p>None found.</p>'}
-    <p>This estimate does not evaluate combos, deck speed or competitive intent.</p>
-    ${readOnly ? '' : `<label>Deck bracket<select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select></label>`}
-    <button class="primary-btn">Done</button></div>`;
+      <h2 id="bracketTitle">Estimated bracket ${estimate}</h2>
+      <section>
+        <h3>${cards.length} Game Changer${cards.length === 1 ? '' : 's'}</h3>
+        <p>Counted in the command zone and main deck.</p>
+        ${cards.length ? `<ul>${cards.map(c => `<li>${escapeHtml(c.name)}</li>`).join('')}</ul>` : ''}
+      </section>
+      <table aria-label="How Deckhand estimates the bracket">
+        <thead><tr><th scope="col">Game Changers</th><th scope="col">Bracket</th></tr></thead>
+        <tbody>${ranges.map(([level, range]) => `<tr${level === estimate ? ' aria-current="true"' : ''}>
+          <td>${range}</td><td>${level}</td></tr>`).join('')}</tbody>
+      </table>
+      <p>The estimate uses only Game Changers. Combos, deck speed and competitive intent can affect the actual bracket.</p>
+      ${readOnly ? '' : `<label>Deck bracket<select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select></label>`}
+      <button type="button" class="primary-btn">Done</button>
+    </div>`;
     document.body.append(el);
     pushOverlay('bracket', () => {
       fadeDialog(el);

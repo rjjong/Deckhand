@@ -38,7 +38,7 @@ html[data-theme='light'] {
 }
 
 /* Toolbar and menu icons remain gold independently of their labels. */
-html :is(.header-filter, .life-popup-close, #advancedSearchClose, #advancedSearchReset),
+html :is(.header-filter, .life-popup-close, #advancedSearchClose, #advancedSearchReset, #detailFilterClose, #detailFilterReset),
 html .hub-icon {
   color: var(--accent-ink);
 }

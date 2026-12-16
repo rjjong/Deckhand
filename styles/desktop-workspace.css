@@ -325,10 +325,11 @@ html .app .desktop-only {
     font: 12px system-ui;
     margin-top: 5px;
   }
-  html.desk .app .tab-viewport {
+  html.desk :is(.app, #sharedDeck) .tab-viewport {
     container-type: inline-size;
   }
   @container (min-width:760px) {
+    html.desk #sharedDeck .shared-layout:has(> #sharedCommandZone:not([hidden])),
     /* Reserve room for the scaled leader art and the category padding. */
     html.desk
       .app
@@ -380,20 +381,20 @@ html .app .desktop-only {
     .app .account-warning button.ghost-btn:hover {
       border-color: var(--scheme-accent);
     }
-    html.desk .app .deck-list-tools {
+    html.desk :is(.app, #sharedDeck) .deck-list-tools {
       display: grid;
       grid-template-columns: minmax(320px, 0.85fr) 1fr;
       gap: 22px;
       padding: 12px 16px;
     }
-    .app .deck-list-tools h2 {
+    :is(.app, #sharedDeck) .deck-list-tools h2 {
       position: absolute;
       clip-path: inset(50%);
       width: 1px;
       height: 1px;
       overflow: hidden;
     }
-    html.desk .app .deck-cards-breakdown {
+    html.desk :is(.app, #sharedDeck) .deck-cards-breakdown {
       padding: 0 0 0 20px;
       border: 0;
       border-left: 1px solid var(--hairline);
@@ -614,8 +615,25 @@ dialog.desktop-jump {
     width: 100%;
     margin: 0;
   }
-  html.desk #sharedDeckBack {
-    grid-area: 1 / 4;
+  html.desk #sharedDeckGroups {
+    min-width: 0;
+  }
+  html.desk #sharedDeck .deck-workspace {
+    --deck-section-gap: 14px;
+  }
+  html.desk #sharedDeck #sharedDeckCards {
+    padding-top: var(--deck-section-gap);
+  }
+  html.desk #sharedDeck .deck-command-header {
+    flex-wrap: wrap;
+  }
+  html.desk #sharedDeck .deck-command-header .pips-mini {
+    order: 1;
+    flex-basis: 100%;
+  }
+  html.desk body:has(> #sharedDeck) #root .app > main,
+  html.desk body:has(> #sharedDeck) #root .app-header > :not(#homeBtn) {
+    visibility: hidden;
   }
   html.desk #sharedDeck .deck-controls {
     display: none;
@@ -881,24 +899,31 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
   width: min(45%, 190px);
 }
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
-  html.desk :is(#recoOverlay, #cardRecoOverlay) {
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #sharedDeck) {
     --nav-h: 0px;
     --page-gutter: clamp(16px, 1.65vw, 32px);
     left: var(--rail);
     width: auto;
   }
-  html.desk :is(#recoOverlay, #cardRecoOverlay) :is(.ov-nav, .header-menu) {
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #sharedDeck) :is(.ov-nav, .header-menu) {
     display: none !important;
   }
   html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-back {
     display: inline-flex;
     grid-area: 1 / 1;
   }
-  html.desk :is(#recoOverlay, #cardRecoOverlay) main {
-    display: grid !important;
-    grid-template-columns: clamp(190px, 20vw, 270px) minmax(0, 1fr);
-    gap: var(--page-gutter);
-    align-items: start;
+  html.desk #sharedDeck .app-titlebar .deck-title-subtitle,
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #metaDeckOverlay, #sharedDeck) .app-titlebar .ov-title {
+    justify-content: flex-start !important;
+    text-align: left !important;
+  }
+  html.desk :is(#recoOverlay, #cardRecoOverlay) .detail-body {
+    grid-column: 2 / -1;
+  }
+  html.desk :is(#recoOverlay, #cardRecoOverlay, #sharedDeck) main {
+    width: 100%;
+    box-sizing: border-box;
+    margin-inline: auto;
     max-width: 1740px;
     padding-inline: var(--page-gutter);
     padding-bottom: 90px;
@@ -931,16 +956,18 @@ html.desk :is(#decklistBox, #sharedDeckGroups).deck-stack-columns:has(.vg-text) 
   html.desk :is(#recoOverlay, #cardRecoOverlay) .reco-select span {
     display: inline;
   }
-  html.desk body:has(> .card-details-panel, > .card-printing-panel) :is(#recoOverlay, #cardRecoOverlay) {
-    padding-right: var(--card-panel-width);
-    box-sizing: border-box;
+  html.desk :is(#recoOverlay, #cardRecoOverlay) main {
+    display: grid !important;
+    align-items: start;
   }
   /* Keep the same column count as the 14px grid at each slider setting. */
   html.desk #root .app :is(.search-page, .inspiration-page, .deck-inspiration) .sr-grid,
+  html.desk :is(#recoOverlay, #cardRecoOverlay) main,
   html.desk :is(#metaDeckOverlay, .inspiration-detail) .sr-grid {
     --tile-width: calc(166px * var(--card-scale) + 8px);
     gap: 6px;
   }
+  html.desk :is(#recoOverlay, #cardRecoOverlay) main,
   html.desk :is(#metaDeckOverlay, .inspiration-detail) .sr-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
@@ -1023,59 +1050,6 @@ html .inspiration-detail .edh-more {
   height: 18px;
   margin: 0;
 }
-.detail-filter-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 340;
-  display: flex;
-  background: #0005;
-}
-.detail-filter-panel {
-  display: flex;
-  flex-direction: column;
-  background: var(--page-backdrop);
-  color: var(--main-text);
-  width: 100%;
-  min-height: 0;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-}
-.detail-filter-panel :is(header, footer) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  gap: 12px;
-}
-.detail-filter-panel header h2 {
-  margin: 0;
-  font:
-    700 18px Cinzel,
-    serif;
-}
-.detail-filter-panel header button {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: none;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.detail-filter-panel header svg {
-  width: 24px;
-  height: 24px;
-}
-.detail-filter-panel footer button {
-  flex: 1;
-  min-height: 44px;
-}
-.detail-fields {
-  flex: 1;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0 16px 18px;
-}
 html .detail-fields .detail-contents {
   display: block !important;
 }
@@ -1093,13 +1067,6 @@ html .detail-fields .inspiration-filter-list .detail-contents .if-win[aria-press
 }
 .detail-fields .searchbar {
   margin: 0;
-}
-html .detail-fields .cselect > .cselect-panel.inline {
-  position: static;
-  max-height: 240px;
-  overflow: auto;
-  display: flex;
-  flex-direction: column !important;
 }
 html .detail-fields .cselect-opt {
   flex: none;
@@ -1178,10 +1145,5 @@ html .detail-fields .cselect-btn {
     html.desk .inspiration-detail .detail-tabs {
       grid-column: 3 / 5;
     }
-  }
-  .detail-filter-panel {
-    width: min(420px, 40vw);
-    margin-left: auto;
-    box-shadow: -10px 0 28px #0003;
   }
 }

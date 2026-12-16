@@ -1,4 +1,5 @@
 /* The same panel shell can dock to either edge of the current page. */
+html.desk body > #detailFilterScreen.desktop-tool-panel,
 html.desk #root #advancedSearchScreen.desktop-tool-panel,
 html.desk #root #dlPanelBox.desktop-tool-panel,
 html.desk
@@ -42,6 +43,7 @@ html.desk
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html.desk body > #detailFilterScreen.desktop-tool-panel.entering,
   html.desk #root #advancedSearchScreen.desktop-tool-panel.entering,
   html.desk #root #dlPanelBox.desktop-tool-panel,
   html.desk body:has(#root :is(#advancedSearchScreen, #dlPanelBox).desktop-tool-panel)
@@ -188,6 +190,7 @@ html.desk
   > :is(.deck-controls, #dockAddCards) {
   visibility: visible;
 }
+html.desk #detailFilterScreen.desktop-tool-panel #detailFilterGo,
 html.desk #advancedSearchScreen.desktop-tool-panel #advGo {
   position: absolute;
   bottom: 18px;

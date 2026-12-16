@@ -40,9 +40,10 @@ function openPriceHistory(card, key, options = {}) {
   const el = document.createElement('div');
   el.className = 'overlay dialog-fade';
   el.id = 'phOverlay';
-  if (card._k.startsWith('__col:')) el.classList.add('collection-value-page');
+  const collectionValue = card._k.startsWith('__col:') || card._k.startsWith('__col_filtered:');
+  if (collectionValue) el.classList.add('collection-value-page');
   el.innerHTML = `<div class="overlay-inner">
-    ${overlayCapHtml(title, card._k.startsWith('__col:') ? `<button type="button" class="header-filter" id="phBack" aria-label="Back to collection">${ICONS.back}</button>` : null, subtitle)}
+    ${overlayCapHtml(title, collectionValue ? `<button type="button" class="header-filter" id="phBack" aria-label="Back to collection">${ICONS.back}</button>` : null, subtitle)}
     <main style="flex:1;overflow-y:auto;padding:16px 14px;" aria-busy="true">${priceHistoryLoadingHtml()}</main>
     ${overlayNavHtml()}
   </div>`;

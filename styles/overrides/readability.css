@@ -21,8 +21,8 @@ html .app-header #brandTitleInner {
   -webkit-text-fill-color: currentColor;
 }
 
-html :is(.header-filter, .life-popup-close, #advancedSearchClose, #advancedSearchReset),
-html #advancedSearchScreen .advanced-search-header button,
+html :is(.header-filter, .life-popup-close, #advancedSearchClose, #advancedSearchReset, #detailFilterClose, #detailFilterReset),
+html :is(#advancedSearchScreen, #detailFilterScreen) .advanced-search-header button,
 html #crOverlay #crOpenRules,
 html .trade-page .trade-total,
 html .trade-page .trade-verdict .tr-eur {
