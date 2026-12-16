@@ -761,7 +761,9 @@ html .collection-page .collection-value {
   border-top: 0;
 }
 
-.reference-page .settings-row button.sub-fold {
+html .reference-page .settings-row button.sub-fold {
+  color: var(--main-text);
+  -webkit-text-fill-color: currentColor;
   width: 100%;
   border: 0;
   padding: 0;

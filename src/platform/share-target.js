@@ -177,6 +177,11 @@ setTimeout(async () => {
     await dailyPricesReady();
   } catch (e) {}
   try {
-    pwStartupCheck();
+    if (!checkWantsNotice()) pwStartupCheck();
   } catch (e) {}
 }, 9000);
+
+setInterval(() => checkWantsNotice(), 60000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkWantsNotice();
+});

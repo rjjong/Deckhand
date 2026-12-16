@@ -102,15 +102,15 @@ function advancedSearchScreenHtml() {
 }
 
 function rarityFiltersHtml(attribute, selected) {
-  const icon = `<svg viewBox="0 0 32 32" width="21" height="21" aria-hidden="true">
-    <path d="M16 1 Q18 6 18 18 Q21 16 22 4 Q25 10 23 19 Q27 17 30 9 Q30 22 20 25 L16 31 L12 25 Q2 22 2 9 Q5 17 9 19 Q7 10 10 4 Q11 16 14 18 Q14 6 16 1Z"/>
+  const icon = `<svg width="30" height="34" viewBox="-2 -2 58 104" preserveAspectRatio="none" aria-hidden="true">
+    <use href="/assets/images/oracle-symbols.svg#pip-PW" width="54" height="100"/>
   </svg>`;
   return `<div class="rarity-row">${['Common', 'Uncommon', 'Rare', 'Mythic']
     .map((label) => {
       const key = label.toLowerCase();
-      return `<label class="rcheck">
-        <input type="checkbox" data-${attribute}="${key}" ${selected[key] ? 'checked' : ''}>
-        <span class="rpill r-${key}">${icon}${trS(label)}</span>
+      return `<label class="rcheck" title="${trS(label)}">
+        <input type="checkbox" aria-label="${trS(label)}" data-${attribute}="${key}" ${selected[key] ? 'checked' : ''}>
+        <span class="rpill r-${key}">${icon}</span>
       </label>`;
     })
     .join('')}</div>`;

@@ -382,7 +382,7 @@ function collectionPageHtml() {
                 return wantsMode
                   ? `
       <div class="sr-tile col-tile want-tile${state.wantSel?.has(playingNameKey(it.name)) ? ' csel' : ''}" data-wn="${escapeHtml(it.name)}" tabindex="0" role="group" aria-label="${escapeHtml(it.name)}${state.wantSel?.has(playingNameKey(it.name)) ? ', selected' : ''}">
-        <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${pwPillHtml(it.name)}<button type="button" class="want-have" data-wanthave="${escapeHtml(it.name)}" title="${'I got it'}" aria-label="${'I got it'}">\uFF0B</button></div>
+        <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${pwPillHtml(it.name)}</div>
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           <div class="l2 want-in">${it.eur != null ? `<span class="wi-eur">€${it.eur.toFixed(2)}</span>` : ''}${wantInLabel(it)}</div>
@@ -609,14 +609,6 @@ function wireCollectionPage() {
       e.stopPropagation();
       e.preventDefault();
       openPriceWatchSheet(btn.dataset.wantbell);
-    });
-  });
-  document.querySelectorAll('[data-wanthave]').forEach((btn) => {
-    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      wantGotIt(btn.dataset.wanthave);
     });
   });
   wireWantsSelection();

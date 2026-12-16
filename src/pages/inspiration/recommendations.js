@@ -1168,26 +1168,14 @@ function openRecoDeckChooser() {
   const n = R.selected.size;
   el.innerHTML = /* HTML */ `<div class="deckpick">
     <h4>Add ${n} card${n > 1 ? 's' : ''} to…</h4>
-    <p class="dp-sub">
-      ${escapeHtml(R.admiral.name)}${R.partner ? ` & ${escapeHtml(R.partner.name)}` : ''}
-      recommendations
-    </p>
     <div class="deckpick-list">
       <button class="dp-row" data-newdeck="1">
         <div class="dp-txt">
           ${fmtFolderGlyph(R.format || 'commander', 13)} New deck led by
           ${escapeHtml(R.admiral.name)}${R.partner ? ` & ${escapeHtml(R.partner.name.split(',')[0])}` : ''}
-          <div class="dp-meta">Creates the deck with your ${n} picks aboard</div>
         </div>
       </button>
-      ${state.decksIndex
-        .map(
-          (d) => `<button class="dp-row" data-deck="${d.id}">
-        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.cards.length} cards${d.admiral ? ` · ${escapeHtml(d.admiral.name)}` : ` · no ${fmtName(d)} yet`}</div></div>
-        ${dpPipsHtml(d)}
-      </button>`,
-        )
-        .join('')}
+      ${deckPickRowsHtml()}
     </div>
     <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;

@@ -399,7 +399,11 @@ test('Wants plus lists the deck first and its large image edits the pending prin
     switchPage('collection');
     openBinderIn('__wants__');
   });
-  await page.locator('.want-have').click();
+  await expect(page.locator('.want-have')).toHaveCount(0);
+  if (!(await page.locator('.want-tile.csel').count()))
+    await page.locator('.want-tile').first().click({delay:560});
+  await page.locator('#binderFab').click();
+  await page.locator('#fabMenu').getByText('Add one copy…').click();
   const dialog = page.getByRole('dialog', { name: 'Choose destination', exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.binder-choice-list button').first()).toHaveAttribute('data-bc-deck', '0');
@@ -411,7 +415,11 @@ test('Wants plus lists the deck first and its large image edits the pending prin
   await dialog.locator('#bcCancel').click();
   await expect(dialog).toHaveCount(0);
   expect(await totalOwned(page)).toBe(0);
-  await page.locator('.want-have').click();
+  await expect(page.locator('.want-have')).toHaveCount(0);
+  if (!(await page.locator('.want-tile.csel').count()))
+    await page.locator('.want-tile').first().click({delay:560});
+  await page.locator('#binderFab').click();
+  await page.locator('#fabMenu').getByText('Add one copy…').click();
   await dialog.locator('.binder-printing-preview').click();
   await page.locator('#ppClose').click();
   await expect(page.locator('#printOverlay')).toHaveCount(0);
@@ -452,7 +460,11 @@ test('Wants destination dialog works with no binders and stays readable in every
     saveCollection();
     openBinderIn('__wants__');
   });
-  await page.locator('.want-have').click();
+  await expect(page.locator('.want-have')).toHaveCount(0);
+  if (!(await page.locator('.want-tile.csel').count()))
+    await page.locator('.want-tile').first().click({delay:560});
+  await page.locator('#binderFab').click();
+  await page.locator('#fabMenu').getByText('Add one copy…').click();
   const dialog = page.getByRole('dialog', { name: 'Choose destination', exact: true });
   await expect(dialog).toBeVisible();
   for (const theme of ['dark', 'light'])

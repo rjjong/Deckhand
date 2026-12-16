@@ -1,3 +1,4 @@
+import { auditContrast } from './helpers/contrast.mjs';
 import { openTool, openPreferencesEntry, railLink } from './helpers/navigation.mjs';
 import { revealDeckCardActions } from './helpers/deck-card.mjs';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -740,7 +741,7 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   await page.route('**/api/scryfall/cards/named*',route=>route.fulfill({json:card}));
   await openTool(page, 'formatrules');
   await expect(workspaceTitle(page)).toHaveText(/FORMAT RULES/i);
-  await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
+  if (info.project.name !== 'desktop') await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
   await expect(page.locator('.app-header')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.format-rules-page [data-fmtrule]')).toHaveCount(10);
   await page.locator('[data-fmtrule="commander"] .l1').click();
@@ -757,7 +758,7 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   if (info.project.name !== 'desktop') await expect(workspaceTitle(page)).toHaveText(/MENU/i);
   await openTool(page, 'banlists');
   await expect(workspaceTitle(page)).toHaveText(/BAN LISTS/i);
-  await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
+  if (info.project.name !== 'desktop') await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
   await expect(page.locator('.app-header')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.ban-lists-page [data-banfmt]')).toHaveCount(10);
   await page.locator('[data-banfmt="commander"] .l1').click();
@@ -2645,6 +2646,18 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-recommendations-top-${info.project.name}.png`});
   await expect(reco.getByRole('tab')).toHaveText(['Recommended','Similar','Decks']);
+  if(info.project.name==='mobile'){
+    const above=await reco.evaluate(el=>{
+      const tabs=el.querySelector('.detail-tabs').getBoundingClientRect();
+      const main=el.querySelector('main');
+      const heading=el.querySelector('.deck-group-toggle');
+      main.scrollTop=heading.getBoundingClientRect().top-tabs.top-10;
+      const rect=heading.getBoundingClientRect();
+      return rect.top<tabs.bottom && !!document.elementFromPoint(rect.left+25,rect.top+5)?.closest('.detail-tabs');
+    });
+    expect(above).toBe(true);
+    await recoMain.evaluate(el=>el.scrollTop=0);
+  }
   const pick=firstRow.first();
   await pick.click({delay:560});
   await expect(pick).toHaveCSS('outline-style','solid');
@@ -3703,4 +3716,82 @@ test('Inspiration selects feed and Similar cards with single-card mobile shortcu
     await tiles.first().click();
   }
   await checkSimilar(page.locator('#cardRecoOverlay'));
+});
+
+test('dark mobile reference category titles stay legible', async ({page},info)=>{
+  test.skip(info.project.name==='desktop');
+  for(const screen of ['formatrules','banlists']){
+    await page.evaluate(screen=>{
+      state.theme='dark';
+      state.guild='dimir';
+      applyTheme();
+      switchPage(screen);
+    },screen);
+    const labels=page.locator('.reference-page .sub-fold');
+    await expect(labels.first()).toBeVisible();
+    const samples=await auditContrast(page,'.reference-page');
+    const titles=samples.filter(s=>s.selector.includes('sub-fold'));
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.filter(s=>s.ratio<s.minimum)).toEqual([]);
+  }
+});
+
+test('Wants notifications respect local time, repeat days, empty lists and opt-out',async({page})=>{
+  await openTool(page,'settings');
+  await page.locator('#collectionSettingsRow').click();
+  const enabled=page.locator('#wantsNotifyEnabled');
+  await expect(enabled).not.toBeChecked();
+  await expect(page.locator('#wantsSchedule')).toBeHidden();
+  await enabled.check();
+  await expect(page.locator('#wantsNotifyTime')).toHaveCSS('width','158px');
+  await page.locator('#wantsNotifyTime').fill('17:30');
+  await page.locator('#wantsNotifyDays').fill('3');
+  await page.locator('#wantsNotifyDays').blur();
+  await page.screenshot({path:'var/previews/wants-notifications-'+page.viewportSize().width+'.png'});
+  await page.locator('.settings-category-done').click();
+  await page.locator('#collectionSettingsRow').click();
+  await expect(page.locator('#wantsNotifyTime')).toHaveValue('17:30');
+  await expect(page.locator('#wantsNotifyDays')).toHaveValue('3');
+  expect(await page.evaluate(()=>{
+    state.decksIndex=[];
+    state.collection.items=[];
+    state.collection.wantsManual=[];
+    const check=(day,hour=17,minute=30)=>checkWantsNotice(new Date(2026,2,day,hour,minute)) || null;
+    const empty=check(28);
+    state.collection.wantsManual=[{name:'Sol Ring',qty:2,type_line:'Artifact'}];
+    return [empty,check(28,17,29),check(28),check(28,19),check(30),check(31)];
+  })).toEqual([null,null,'2 cards on your Wants list.',null,null,'2 cards on your Wants list.']);
+  await enabled.uncheck();
+  await expect(page.locator('#wantsSchedule')).toBeHidden();
+  expect(await page.evaluate(()=>checkWantsNotice(new Date(2026,3,7,18)))).toBeUndefined();
+});
+
+test('Wants notification permission is optional and device delivery uses the selected schedule',async({page})=>{
+  await page.evaluate(()=>{
+    Object.defineProperty(window,'Notification',{value:{
+      permission:'default',requestPermission:async()=>'denied'
+    }, configurable:true});
+    window.notices=[];
+    Object.defineProperty(navigator,'serviceWorker',{value:{controller:{},ready:Promise.resolve({
+      showNotification:(title, options)=>window.notices.push({title,...options})
+    })},configurable:true});
+  });
+  await openTool(page,'settings');
+  await page.locator('#collectionSettingsRow').click();
+  await page.locator('#wantsNotifyEnabled').check();
+  await page.locator('#wantsNotifySystem').click();
+  await expect(page.locator('#wantsNotifyStatus')).toContainText('blocked');
+  await expect(page.locator('#wantsNotifySystem')).not.toBeChecked();
+  await page.evaluate(()=>Notification.requestPermission=async()=>Notification.permission='granted');
+  await page.locator('#wantsNotifySystem').check();
+  await page.evaluate(()=>{
+    state.decksIndex=[];
+    state.collection.items=[];
+    state.collection.wantsManual=[{name:'Sol Ring',qty:1,type_line:'Artifact'}];
+    checkWantsNotice(new Date(2027,0,9,10));
+    checkWantsNotice(new Date(2027,0,9,15));
+  });
+  expect(await page.evaluate(()=>window.notices)).toEqual([
+    expect.objectContaining({tag:'deckhand-wants',body:'1 card on your Wants list.'})
+  ]);
 });

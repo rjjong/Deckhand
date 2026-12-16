@@ -208,14 +208,7 @@ function openMultiDeckChooser(cards, onDone, maybe = false) {
     ${playingProxyOptionHtml('multiDeckProxy')}
     <div class="deckpick-list">
       ${
-        state.decksIndex
-          .map(
-            (d) => `<button class="dp-row" data-deck="${d.id}">
-        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.cards.length} cards${d.admiral ? ` \u00B7 ${escapeHtml(d.admiral.name)}` : ''}${d.virtual ? ' · Proxies only' : ''}</div></div>
-        ${dpPipsHtml(d)}
-      </button>`,
-          )
-          .join('') || `<div class="empty-note">No decks yet.</div>`
+        deckPickRowsHtml() || `<div class="empty-note">No decks yet.</div>`
       }
     </div>
     <button class="dp-cancel" id="dpCancel">Cancel</button>

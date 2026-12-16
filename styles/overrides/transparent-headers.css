@@ -106,6 +106,9 @@ html:not(.desk) .inspiration-detail .detail-tabs {
   margin: 0;
   background: transparent;
 }
+html:not(.desk) :is(.inspiration-detail > .overlay-inner > main, .inspiration-page .tab-viewport) {
+  isolation: isolate;
+}
 html:not(.desk) .inspiration-detail .detail-tabs + main {
   --tool-bar-height: 46px;
   --tool-gap: 8px;

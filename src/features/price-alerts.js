@@ -1,10 +1,58 @@
 // features / price-alerts
 
-/* ================= PRICE ALERTS (Wants) — Deckhand 1.2 =================
-   A limit per wanted card: "tell me when it drops under EUR 15". The price
-   is the cheapest paper printing -- the daily price file. The Android app
-   (APK 4.2) checks once a day and notifies; in the browser the app tells
-   you when it opens. A card you own drops out by itself. */
+// Price targets and reminder schedules belong to the current workspace.
+const WANTS_NOTICE_KEY = LS_PREFIX + 'wantsNotifications';
+
+function wantsNoticeSettings() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(WANTS_NOTICE_KEY));
+  } catch {}
+  return {
+    enabled: saved?.enabled === true,
+    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(saved?.time) ? saved.time : '09:00',
+    days: Number.isInteger(saved?.days) && saved.days >= 1 && saved.days <= 365 ? saved.days : 1,
+    last: Number.isInteger(saved?.last) ? saved.last : null,
+    system: saved?.system === true,
+  };
+}
+
+// Count local calendar days so a change of daylight saving time never moves a reminder.
+function wantsNoticeDay(now) {
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000;
+}
+
+function checkWantsNotice(now = new Date()) {
+  if (!accountWorkspaceCurrent() || !state.homeLoaded) return;
+  const settings = wantsNoticeSettings();
+  if (!settings.enabled || (document.hidden && !settings.system)) return;
+  const day = wantsNoticeDay(now);
+  if (settings.last !== null && day - settings.last < settings.days) return;
+  const missed = settings.last !== null && day - settings.last > settings.days;
+  if (!missed && now.toTimeString().slice(0, 5) < settings.time) return;
+  const rows = computeWants();
+  const count = rows.reduce((sum, item) => sum + item.qty, 0);
+  if (!count) return;
+  const deals = rows.filter(row => pwHit(row.name));
+  const body = `${count} ${count === 1 ? 'card' : 'cards'} on your Wants list.` +
+    (deals.length ? ' At or below target: ' + deals.slice(0, 3).map(row => row.name).join(', ') +
+      (deals.length > 3 ? ` and ${deals.length - 3} more` : '') : '');
+  const system = settings.system && window.Notification?.permission === 'granted' &&
+    navigator.serviceWorker?.controller;
+  if (document.hidden && !system) return;
+  localStorage.setItem(WANTS_NOTICE_KEY, JSON.stringify({ ...settings, last: day }));
+  if (system) {
+    navigator.serviceWorker.ready.then(reg => reg.showNotification('Deckhand · Wants', {
+      body, tag: 'deckhand-wants', icon: './icon-192.png',
+    })).catch(() => {
+      if (!document.hidden) toast(body);
+      else if (wantsNoticeSettings().last === day)
+        localStorage.setItem(WANTS_NOTICE_KEY, JSON.stringify({ ...wantsNoticeSettings(), last: settings.last }));
+    });
+  } else toast(body);
+  return body;
+}
+
 const PW_KEY = LS_PREFIX + 'priceWatch';
 
 function pwAll() {
@@ -103,7 +151,7 @@ function openPriceWatchSheet(name) {
       ${w ? `<button type="button" class="ghost-btn" id="pwOff">${'Alert off'}</button>` : ''}
     </div>
     <div class="pw-hint">
-      ${'The Android app notifies you as soon as the cheapest paper printing drops under it (checked once a day). In the browser you see it when you open the app.'}
+      Deckhand checks the cheapest paper printing when you open the app. Scheduled Wants reminders also highlight cards at or below your target.
     </div>
     ${now != null ? `<div class="br-chips pw-chips">${[10, 20, 30].map((p) => `<button type="button" class="chip br-chip" data-pwpct="${p}">−${p}%</button>`).join('')}</div>` : ''}
     <label class="pw-row"

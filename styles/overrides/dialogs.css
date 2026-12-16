@@ -389,3 +389,47 @@ html :is(.deckpick, .modal-sheet, .appoint-sheet) > .dialog-close:hover {
 :is(.deckpick, .modal-sheet):has(> .dialog-close) > :is(.nd-heading, h2:first-child, h4:first-child) {
   padding-inline-end: 40px;
 }
+
+/* Destination lists share one scroll area and keep the footer within reach. */
+html :is(#deckPickScrim, #deckPickPopup) .deckpick {
+  max-height: min(80dvh, 680px);
+}
+html :is(#deckPickScrim, #deckPickPopup) .dp-sub {
+  margin: 0 34px 6px 0;
+  overflow-wrap: anywhere;
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+html :is(#deckPickScrim, #deckPickPopup) .playing-proxy-option {
+  margin: 0;
+  padding: 8px 0 12px;
+  background: none;
+  border: none;
+}
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list {
+  gap: 0;
+  border-block: 1px solid var(--line);
+}
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list .dp-row {
+  flex: none;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .dp-row + .dp-row {
+  border-top: 1px solid var(--line);
+}
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list .dp-row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--main-text) 8%, transparent);
+}
+html #deckPickScrim .dp-collection {
+  background: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
+  justify-content: center;
+}
+html #deckPickScrim .dp-collection .dp-txt {
+  flex: initial;
+}

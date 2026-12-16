@@ -197,13 +197,49 @@ async function openWantedCard(name) {
   else openWantSheet(name);
 }
 
+function chooseWantedDeck(rows, choices) {
+  const root = document.createElement('div');
+  root.id = 'wantedDeckDialog';
+  root.className = 'deckpick-scrim card-transfer-backdrop';
+  const options = choices.map(({ deck, cards }, index) => {
+    const count = [...cards.values()].reduce((sum, slots) => sum + slots.length, 0);
+    return `<button type="button" class="dp-row" data-choice="${index}">
+      <span class="dp-txt">${escapeHtml(deck.name || 'Untitled deck')}</span>
+      <span class="dp-meta">${count} ${count === 1 ? 'copy' : 'copies'}</span>
+    </button>`;
+  });
+  root.innerHTML = cardTransferDialogHtml(
+    'Add to deck',
+    'Only cards needed by the chosen deck will be added.',
+    `<div class="deckpick-list">${options.join('')}</div>`,
+    '<button type="button" class="ghost-btn card-transfer-cancel">Cancel</button>',
+  );
+  brSheetOpen(root, root.id);
+  wireCardTransferDialog(root);
+  root.querySelector('.card-transfer-cancel').onclick = closeTopOverlay;
+  root.querySelectorAll('[data-choice]').forEach((button) => {
+    button.onclick = () => {
+      const id = choices[Number(button.dataset.choice)].deck.id;
+      closeOverlayThen(() => addWantedCardsToDeck(rows, id));
+    };
+  });
+}
+
 function openWantsSelectionMenu(anchor) {
   if (wantsBulkBusy || !state.wantSel?.size) return;
   const root = anchor.closest('.wants-page');
-  const deckActions = Array.from(wantedDeckChoices(selectedWantedRows()).values(), ({ deck }) => ({
-    label: ICONS.decks + 'Add to ' + escapeHtml(deck.name || 'Untitled deck'),
-    fn: () => addWantedCardsToDeck(selectedWantedRows(), deck.id),
-  }));
+  const rows = selectedWantedRows();
+  const choices = [...wantedDeckChoices(rows).values()];
+  const deckActions = [];
+  if (choices.length === 1) {
+    const { deck } = choices[0];
+    deckActions.push({
+      label: ICONS.decks + 'Add to ' + escapeHtml(deck.name || 'Untitled deck'),
+      fn: () => addWantedCardsToDeck(rows, deck.id),
+    });
+  } else if (choices.length) {
+    deckActions.push({ label: ICONS.decks + 'Add to deck…', fn: () => chooseWantedDeck(rows, choices) });
+  }
   const selectAll = () => {
     state.wantSel = new Set(
       Array.from(root.querySelectorAll('.want-tile')).map((tile) =>
@@ -228,8 +264,11 @@ function openWantsSelectionMenu(anchor) {
   };
   openFabMenu(
     [
-      { label: ICONS.selectAll + 'Select all', fn: selectAll },
-      { label: ICONS.binder + 'Add to binder…', fn: addSelectedWantsToBinder },
+      { label: ICONS.trash + 'Remove from Wants', fn: remove, danger: true },
+      { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
+      ...(root.querySelector('.want-tile:not(.csel)')
+        ? [{ label: ICONS.selectAll + 'Select all', fn: selectAll }]
+        : []),
       {
         label: ICONS.trade + 'Add to trade',
         fn: () => {
@@ -237,15 +276,17 @@ function openWantsSelectionMenu(anchor) {
           if (addInventoryToTrade('a', rows)) clearWantsSelection();
         },
       },
-      { label: ICONS.trash + 'Remove from Wants', fn: remove, danger: true },
-      { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
-      ...deckActions.reverse(),
+      { label: ICONS.binder + 'Add to binder…', fn: addSelectedWantsToBinder },
+      ...(rows.length === 1
+        ? [{ label: ICONS.plus + 'Add one copy…', fn: () => wantGotIt(rows[0].name) }]
+        : []),
+      ...deckActions,
     ],
     anchor,
     {
       label: 'Selected Wants actions',
       closeLabel: 'Close selection menu',
-      startAtTop: deckActions.length > 0,
+      startAtTop: true,
     },
   );
 }

@@ -196,7 +196,9 @@ test('Wants plus and selected actions acquire copies for the chosen deck without
     );
     render();
   });
-  await page.locator('[data-wn="Alpha Adept"] .want-have').click();
+  await expect(page.locator('.want-have')).toHaveCount(0);
+  await page.locator('[data-wn="Alpha Adept"]').click({delay:560});
+  await chooseWantsAction(page, 'Add one copy…');
   const destination = page.getByRole('dialog', { name: 'Choose destination' });
   await expect(destination.locator('.binder-choice-list button').first()).toHaveAccessibleName(
     'Add to Wanted deck',
@@ -216,6 +218,7 @@ test('Wants plus and selected actions acquire copies for the chosen deck without
     ),
   ).toBe(1);
 
+  if (await page.locator('.want-tile.csel').count()) await chooseWantsAction(page, 'Deselect all');
   await selectAllWants(page);
   await page.locator('#binderFab').click();
   const actions = page.getByRole('dialog', { name: 'Selected Wants actions' });
@@ -397,4 +400,23 @@ test('failed bulk lookups remain selected and the selection menu fits small scre
   await expect(page.locator('[data-wn="Gamma Sage"]')).toHaveClass(/csel/);
   await chooseWantsAction(page, 'Deselect all');
   await expect(page.locator('#binderFab')).toHaveAccessibleName('Add cards to collection');
+});
+
+test('Wants combines several deck destinations and only fills slots in the chosen deck', async ({page})=>{
+  await page.evaluate(()=>{
+    state.decksIndex.push({id:'other',name:'Second deck',format:'modern',
+      cards:[{...wantedFixtures[1],proxy:true}],maybeboard:[]});
+    render();
+  });
+  await selectAllWants(page);
+  await page.locator('#binderFab').click();
+  const actions = page.locator('#fabMenu .fab-action-label');
+  await expect(actions).toHaveText(['Add to deck…','Add to binder…','Add to trade','Deselect all','Remove from Wants']);
+  await actions.first().click();
+  const dialog=page.locator('#wantedDeckDialog');
+  await expect(dialog.locator('.dp-row')).toHaveCount(2);
+  await dialog.getByText('Second deck').click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>getDeck('other').cards[0].proxy)).toBe(false);
+  expect(await page.evaluate(()=>getDeck('wanted-deck').cards.every(c=>c.proxy))).toBe(true);
 });

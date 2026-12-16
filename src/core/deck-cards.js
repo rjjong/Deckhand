@@ -197,7 +197,7 @@ function deckPickRowsHtml() {
   // Each row carries the mana symbols of its leader's color identity, the
   // same pips the deck tiles wear; a deck without a leader shows none.
   const row = (d) => `<button class="dp-row" data-deck="${d.id}">
-        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.admiral ? escapeHtml(d.admiral.name) : deckIsConstructed(d) ? fmtLabelOf(deckFormat(d)) : 'No ' + fmtName(d) + ' yet'} · ${d.cards.length + deckLeaders(d).length} cards${d.virtual ? ' · Proxies only' : ''}</div></div>
+        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.admiral ? escapeHtml(d.admiral.name) : fmtLabelOf(deckFormat(d))}${d.virtual ? ' · Proxies only' : ''}</div></div>
         ${dpPipsHtml(d)}
       </button>`;
   // Most recently edited first, freshly sorted at open time — the load-time
@@ -282,7 +282,7 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
         ? 'Set as ' + fmtName() + (pairWith ? 's' : '') + ' of…'
         : mode === 'reco'
           ? 'Recommendations in which colors?'
-          : 'Add to…';
+          : 'Add to';
   const sub =
     mode === 'reco'
       ? `${escapeHtml(nm)} — ${'recommendations will stay within the chosen colors'}`
@@ -297,10 +297,10 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
     <div class="deckpick-list">
       ${mode === 'reco' && isLegendary(card) && hasPowerToughness(card) && isNonlandFront(card) && !isBanned(card) ? `<button class="dp-row" data-asadmiral="1"><div class="dp-txt">${modeGlyph()} As ${fmtName()}<div class="dp-meta">Build around ${escapeHtml(card.name)} — recommendations in its own colors, pick cards, launch a deck</div></div></button>` : ''}
       ${mode === 'reco' ? `<button class="dp-row" data-anycolors="1"><div class="dp-txt">Any colors<div class="dp-meta">No color restriction</div></div></button><div id="recoColorPick"></div>` : ''}
-      ${mode !== 'reco' ? `<button class="dp-row" data-newdeck="1"><div class="dp-txt">＋ New deck<div class="dp-meta">Create a fresh deck and add ${escapeHtml(nm)} to it</div></div></button>` : ''}
+      ${mode !== 'reco' ? `<button class="dp-row" data-newdeck="1"><div class="dp-txt">＋ New deck</div></button>` : ''}
       ${mode !== 'reco' ? deckPickRowsHtml() : ''}
     </div>
-    ${withCollection && !isCollectionBasicLand(card) ? `<button type="button" class="dp-row dp-collection" data-tocollection="1"><span class="ib" aria-hidden="true">${ICONS.collection}</span><div class="dp-txt">${trS('Add to collection')}<div class="dp-meta">Choose printing, quantity, and binder</div></div></button>` : ''}
+    ${withCollection && !isCollectionBasicLand(card) ? `<button type="button" class="dp-row dp-collection" data-tocollection="1"><span class="ib" aria-hidden="true">${ICONS.collection}</span><div class="dp-txt">${trS('Add to collection')}</div></button>` : ''}
     <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;
   document.body.appendChild(el);

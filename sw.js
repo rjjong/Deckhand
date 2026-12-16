@@ -137,3 +137,9 @@ self.addEventListener('fetch', (e) => {
     );
   }
 });
+
+self.addEventListener('notificationclick', (event) => {
+  if (event.notification.tag !== 'deckhand-wants') return;
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('./?go=wants'));
+});

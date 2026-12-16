@@ -67,3 +67,60 @@ function wireCollectionSettings(dialog) {
     persistSettings();
   });
 }
+
+function wantsNoticeFieldsHtml() {
+  const settings = wantsNoticeSettings();
+  return `<div class="scanner-settings" id="wantsNotifications">
+    <label class="scanner-setting-toggle">
+      <span><strong>Remind me about Wants</strong>
+      <small>When your list has cards, get a reminder on this device at the chosen local time or when you next open Deckhand.</small></span>
+      <input type="checkbox" id="wantsNotifyEnabled" ${settings.enabled ? 'checked' : ''}>
+    </label>
+    <div id="wantsSchedule" ${settings.enabled ? '' : 'hidden'}>
+      <label class="scanner-setting-field"><span>Local time</span>
+        <span class="scanner-setting-number"><input type="time" required id="wantsNotifyTime" value="${settings.time}"></span>
+      </label>
+      <label class="scanner-setting-field"><span>Repeat every (days)</span>
+        <span class="scanner-setting-number"><input type="number" inputmode="numeric" id="wantsNotifyDays" required min="1" max="365" value="${settings.days}"></span>
+      </label>
+      ${'Notification' in window && 'serviceWorker' in navigator ? `
+        <label class="scanner-setting-toggle">
+          <span><strong>Use device notifications</strong><small>Requires permission and Deckhand running in the browser. Otherwise reminders appear in the app.</small></span>
+          <input type="checkbox" id="wantsNotifySystem" ${settings.system && Notification.permission === 'granted' ? 'checked' : ''}>
+        </label>
+        <small id="wantsNotifyStatus" role="status"></small>` : ''}
+    </div>
+  </div>`;
+}
+
+function wireWantsNoticeSettings(dialog) {
+  const enabled = dialog.querySelector('#wantsNotifyEnabled');
+  const time = dialog.querySelector('#wantsNotifyTime');
+  const days = dialog.querySelector('#wantsNotifyDays');
+  const system = dialog.querySelector('#wantsNotifySystem');
+  const save = () => {
+    const current = wantsNoticeSettings();
+    if (!time.checkValidity()) time.value = current.time;
+    if (!days.checkValidity()) days.value = current.days;
+    const updated = {
+      ...current, enabled: enabled.checked, time: time.value,
+      days: days.valueAsNumber, system: !!system?.checked,
+    };
+    localStorage.setItem(WANTS_NOTICE_KEY, JSON.stringify(updated));
+    dialog.querySelector('#wantsSchedule').hidden = !enabled.checked;
+  };
+  for (const input of [enabled, time, days]) input.addEventListener('change', save);
+  system?.addEventListener('change', async () => {
+    const status = dialog.querySelector('#wantsNotifyStatus');
+    status.textContent = '';
+    if (system.checked) {
+      try {
+        system.checked = (await Notification.requestPermission()) === 'granted';
+      } catch {
+        system.checked = false;
+      }
+      if (!system.checked) status.textContent = 'Notifications are blocked. Reminders will appear in Deckhand.';
+    }
+    save();
+  });
+}

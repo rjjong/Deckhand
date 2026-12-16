@@ -55,9 +55,11 @@ function wireSettingsPage() {
     'Collection',
     () =>
       settingsGroupHtml('Display', collectionSettingsFieldsHtml()) +
+      settingsGroupHtml('Wants notifications', wantsNoticeFieldsHtml()) +
       settingsGroupHtml('Trade history', tradeHistorySettingsHtml()),
     (dialog) => {
       wireCollectionSettings(dialog);
+      wireWantsNoticeSettings(dialog);
       wireTradeHistorySettings(dialog);
     },
   );
