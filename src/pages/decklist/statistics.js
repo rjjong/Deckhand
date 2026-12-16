@@ -145,186 +145,274 @@ function castabilitySummaryHtml(d) {
   </div>`;
 }
 
-function deckTypeCountsHtml(d) {
-  const kinds = [
-    'Creature',
-    'Instant',
-    'Sorcery',
-    'Artifact',
-    'Enchantment',
-    'Planeswalker',
-    'Battle',
-    'Land',
-  ];
-  const all = deckLeaders(d).concat(d.cards);
-  return kinds
-    .map((k) => {
-      const n = all.filter((c) => (c.type_line || '').split('//')[0].includes(k)).length;
-      return n
-        ? `<button type="button" class="deck-type-link" data-deck-filter-type="${k}" data-deck-type="${k === 'Sorcery' ? 'Sorceries' : k + 's'}">${DOCK_TYPE_ICONS[k]}<span>${k === 'Sorcery' ? 'Sorceries' : k + 's'}</span><strong>${n}</strong></button>`
-        : '';
-    })
-    .filter(Boolean)
-    .join('');
+const statsMana = {
+  W: ['White', '#f4e3b2'],
+  U: ['Blue', '#54a9ed'],
+  B: ['Black', '#8e79b1'],
+  R: ['Red', '#ec7766'],
+  G: ['Green', '#55bb91'],
+  M: ['Multicolor', '#e7ad42'],
+  C: ['Colorless', '#628998'],
+  GEN: ['Generic', '#b6bec7'],
+};
+const statsTypes = {
+  Creatures: ['Creature', '#53b897'],
+  Instants: ['Instant', '#62acf1'],
+  Sorceries: ['Sorcery', '#ec7a68'],
+  Artifacts: ['Artifact', '#96a8c1'],
+  Enchantments: ['Enchantment', '#b589ed'],
+  Planeswalkers: ['Planeswalker', '#efb958'],
+  Battles: ['Battle', '#db73a5'],
+  Lands: ['Land', '#ae926d'],
+  Other: ['Other', '#85918c'],
+};
+
+function statKey(label, color) {
+  return `<i style="background:${color}" aria-hidden="true"></i>${label}`;
+}
+
+function statsCurveHtml(cards, deck) {
+  const bins = Array.from({ length: 7 }, () => ({ Color: {}, Type: {}, count: 0 }));
+  let sum = 0,
+    count = 0;
+  for (const card of cards) {
+    if (!countsForCurve(card)) continue;
+    const mv = Number(card.cmc) || 0;
+    const bin = bins[Math.min(6, Math.max(0, Math.round(mv)))];
+    const colors =
+      frontFace(card).colors ||
+      card.colors ||
+      manaCostGroups(card).filter((k) => _PM_ALL.includes(k));
+    const key = colors.length > 1 ? 'M' : colors[0] || 'C';
+    const type = categoryOf(card, deck);
+    bin.Color[key] = (bin.Color[key] || 0) + 1;
+    bin.Type[type] = (bin.Type[type] || 0) + 1;
+    bin.count++;
+    count++;
+    sum += mv;
+  }
+  const max = Math.max(1, ...bins.map((bin) => bin.count));
+  const modes = { Color: statsMana, Type: statsTypes };
+  const views = Object.entries(modes).map(([mode, palette]) => {
+    const keys = Object.keys(palette).filter((key) => bins.some((bin) => bin[mode][key]));
+    const columns = bins.map((bin, i) => {
+      const label = i === 6 ? '6+' : i;
+      const used = keys.filter((key) => bin[mode][key]);
+      const description = used.map((key) => `${palette[key][0]} ${bin[mode][key]}`).join(', ');
+      const stack = used
+        .map((key) => `<i style="flex:${bin[mode][key]};background:${palette[key][1]}"></i>`)
+        .join('');
+      return `<button type="button" class="curve-col" data-cmc="${i}" title="${description}"
+        aria-label="Filter by mana value ${label}, ${bin.count} cards. ${description}" ${bin.count ? '' : 'disabled'}>
+        <b>${bin.count || ''}</b><span class="curve-bar" style="height:${(bin.count / max) * 74}%">${stack}</span>
+        <span class="curve-lbl">${label}</span></button>`;
+    });
+    return `<div data-curve-view="${mode}" ${mode === 'Color' ? '' : 'hidden'}>
+      <div class="curve-panel">${columns.join('')}</div>
+      <div class="stats-key">${keys.map((key) => `<span>${statKey(...palette[key])}</span>`).join('')}</div>
+    </div>`;
+  });
+  return `<section class="panel-card stats-wide" aria-label="Mana curve">
+    <div class="stats-head"><div><div class="panel-h">Mana curve</div>
+      <small>Average mana value ${count ? (sum / count).toFixed(2) : '—'}</small></div>
+      <div class="stats-toggle" role="group" aria-label="Group mana curve by">
+        ${Object.keys(modes)
+          .map(
+            (mode) =>
+              `<button type="button" data-curve-mode="${mode}" aria-pressed="${mode === 'Color'}">${mode}</button>`,
+          )
+          .join('')}
+      </div>
+    </div>${views.join('')}</section>`;
+}
+
+function statsPieHtml(title, counts, mode) {
+  const isType = mode === 'type';
+  const palette = isType ? statsTypes : statsMana;
+  const keys = Object.keys(palette).filter((key) => counts[key]);
+  const total = keys.reduce((n, key) => n + counts[key], 0);
+  let offset = 0;
+  const stops = keys.map((key) => {
+    const start = offset;
+    offset += (counts[key] / total) * 100;
+    return `${palette[key][1]} ${start}% ${offset}%`;
+  });
+  const rows = keys.map((key) => {
+    const [label, color] = palette[key];
+    const attrs = isType
+      ? `data-deck-type="${key}" data-deck-filter-type="${label}"`
+      : `data-${mode}="${mode === 'mprod' && key === 'C' ? 'GEN' : key}"`;
+    return `<button type="button" ${attrs}>${statKey(isType ? key : label, color)}
+      <strong>${counts[key]}</strong><small>${Math.round((counts[key] / total) * 100)}%</small></button>`;
+  });
+  return `<section class="panel-card ${isType ? 'deck-card-types' : 'stats-mana'}" aria-label="${title}">
+    <div class="panel-h">${title}</div>
+    ${
+      total
+        ? `<div class="stats-pie">
+      <div class="stats-disc" aria-hidden="true" style="background:conic-gradient(${stops.join(',')})"></div>
+      <div class="stats-legend">${rows.join('')}</div></div>`
+        : '<div class="empty-note">No data yet</div>'
+    }
+    </section>`;
+}
+
+function statsSubtypeHtml(byType, type) {
+  const top = [...byType[type]].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, 5);
+  return (
+    top
+      .map(
+        ([name, count]) => `<div class="stats-subtype">
+    <span>${escapeHtml(name)}</span><strong>${count}</strong>
+    <div><i style="background:${statsTypes[type][1]};width:${(100 * count) / top[0][1]}%"></i></div>
+    </div>`,
+      )
+      .join('') || '<div class="empty-note">No subtypes for this type</div>'
+  );
+}
+
+function statsTypesHtml(cards) {
+  const counts = {};
+  const subtypes = {};
+  for (const [key, [type]] of Object.entries(statsTypes)) {
+    if (key === 'Other') continue;
+    const map = new Map();
+    subtypes[key] = map;
+    for (const card of cards) {
+      const [types, sub = ''] = (frontFace(card).type_line || '').split('//')[0].split('—');
+      if (!types.split(/\s+/).includes(type)) continue;
+      counts[key] = (counts[key] || 0) + 1;
+      for (const name of sub.match(/Time Lord|\S+/g) || []) {
+        map.set(name, (map.get(name) || 0) + 1);
+      }
+    }
+  }
+  const options = Object.keys(subtypes).map(
+    (key) => `<option value="${key}">${statsTypes[key][0]}</option>`,
+  );
+  return (
+    statsPieHtml('Card types', counts, 'type') +
+    `<section class="panel-card stats-subtypes" aria-label="Subtypes">
+      <div class="stats-head"><div class="panel-h">Top subtypes</div>
+      <select aria-label="Subtype card type" id="statsSubtypeType">${options.join('')}</select></div>
+      ${Object.keys(subtypes)
+        .map(
+          (key) =>
+            `<div data-subtypes="${key}" ${key === 'Creatures' ? '' : 'hidden'}>${statsSubtypeHtml(subtypes, key)}</div>`,
+        )
+        .join('')}
+    </section>`
+  );
+}
+
+// Compact and imported cards can lack Scryfall's related parts. Share in-flight
+// lookups across desktop redraws and allow a later retry after a network error.
+const statsParts = new Map();
+async function loadStatsTokens(cards, root) {
+  const sources = [...new Map(cards.map((c) => [c.name, c])).values()];
+  const missing = sources.filter(
+    (c) =>
+      !c.all_parts &&
+      !statsParts.has(c.name) &&
+      [c, ...(c.card_faces || [])].some((f) =>
+        /\b(tokens?|investigate|amass|incubate|fabricate|mobilize|myriad|living weapon|for mirrodin|offspring|embalm|eternalize|populate|venture|tempted|monarch|initiative)\b/i.test(
+          f.oracle_text || '',
+        ),
+      ),
+  );
+  for (const batch of chunkArr(missing, 70)) {
+    const pending = sfPost(
+      SF_BASE + '/cards/collection',
+      {
+        identifiers: batch.map((c) => ({ name: sharedLookupName(c.name) })),
+      },
+      7000,
+    )
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Unavailable token data');
+        const { data } = await response.json();
+        for (const c of batch) {
+          const match = data.find((item) =>
+            sharedCardNames(item).includes(norm(sharedLookupName(c.name))),
+          );
+          statsParts.set(c.name, match?.all_parts || []);
+        }
+      })
+      .catch(() => batch.forEach((c) => statsParts.delete(c.name)));
+    batch.forEach((c) => statsParts.set(c.name, pending));
+  }
+  await Promise.all(sources.map((c) => statsParts.get(c.name)));
+  if (!root.isConnected) return;
+  const tokens = new Map();
+  for (const source of sources) {
+    const parts = source.all_parts || statsParts.get(source.name) || [];
+    let related = parts.filter((p) => p.component === 'token');
+    if (!related.length) related = ptTokensOf(source).map((name) => ({ name }));
+    for (const token of related) {
+      const key = token.id || token.name;
+      if (!tokens.has(key)) tokens.set(key, { token, names: new Set() });
+      tokens.get(key).names.add(source.name);
+    }
+  }
+  if (!tokens.size) {
+    root.innerHTML = '<div class="empty-note">No tokens found</div>';
+    return;
+  }
+  const rows = [...tokens.values()]
+    .sort((a, b) => a.token.name.localeCompare(b.token.name))
+    .map(({ token, names }) => {
+      const { id } = token;
+      const card = { ...token };
+      if (!card.image_uris && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) {
+        const path = `front/${id[0]}/${id[1]}/${id}.jpg`;
+        card.image_uris = {
+          normal: 'https://cards.scryfall.io/normal/' + path,
+          small: 'https://cards.scryfall.io/small/' + path,
+        };
+      }
+      const { thumbnail } = histImageHtml({ card });
+      return `<tr class="hist-row"><td>${thumbnail}</td>
+      <td><span class="ht-n">${escapeHtml(card.name)}</span><span class="ht-s">${escapeHtml(card.type_line || '')}</span></td>
+      <td>${escapeHtml([...names].sort().join(', '))}</td></tr>`;
+    });
+  root.innerHTML = `<table><thead><tr><th colspan="2">Token</th><th>Created by</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  wireHistImages(root);
 }
 
 function statsTabHtml(d) {
-  const typeLinks = deckTypeCountsHtml(d);
-  const recentChanges = ensureChangelog(d).slice(0, 5);
-  const curve = [0, 0, 0, 0, 0, 0, 0];
-  const typeCounts = {};
-  const rarityCounts = {};
-  let cmcSum = 0,
-    curveCount = 0;
-  d.cards.forEach((c) => {
-    if (countsForCurve(c)) {
-      const b = Math.min(Math.round(c.cmc || 0), 6);
-      curve[b]++;
-      cmcSum += c.cmc || 0;
-      curveCount++;
-    }
-    const cat = categoryOf(c, d);
-    typeCounts[cat] = (typeCounts[cat] || 0) + 1;
-    const rar = c.rarity ? c.rarity[0].toUpperCase() + c.rarity.slice(1) : 'Unknown';
-    rarityCounts[rar] = (rarityCounts[rar] || 0) + 1;
-  });
-  const avgCmc = curveCount ? (cmcSum / curveCount).toFixed(2) : '0.00';
-  const { counts: symCounts, total: symTotal } = manaSymbolCounts(d.cards);
-  const maxB = Math.max(1, ...curve),
-    maxT = Math.max(1, ...Object.values(typeCounts)),
-    maxR = Math.max(1, ...Object.values(rarityCounts));
-  const colorFill = { W: '#F1E6C8', U: '#7CB8DB', B: '#8B7EA8', R: '#D98A6B', G: '#8FBD8F' };
-  const rarityFill = {
-    Common: '#9FB0BC',
-    Uncommon: '#8FBD8F',
-    Rare: '#D9B24C',
-    Mythic: '#D9702E',
-    Special: '#B48CD6',
-    Bonus: '#B48CD6',
-    Unknown: '#6C8394',
-  };
-
-  return /* HTML */ `
-    <div class="deck-stats-layout">
-      <section class="panel-card" aria-labelledby="deckRecentChangesHeading">
-        <div class="panel-h" id="deckRecentChangesHeading">Recent Changes</div>
+  const all = deckLeaders(d).concat(d.cards);
+  const recent = ensureChangelog(d).slice(0, 5);
+  const production = {};
+  for (const c of all) {
+    for (const k of new Set(producedManaOf(c))) production[k] = (production[k] || 0) + 1;
+  }
+  return `<div class="deck-stats-layout">
+      ${statsCurveHtml(d.cards, d)}
+      ${statsPieHtml('Mana costs', manaSymbolCounts(d.cards).counts, 'msym')}
+      ${statsPieHtml('Mana production', production, 'mprod')}
+      ${statsTypesHtml(all)}
+      <section class="panel-card stats-table" aria-label="Deck history">
+        <div class="panel-h">Deck history</div>
         ${
-          recentChanges.length
-            ? recentChanges.map(histRowHtml).join('') +
-              `<button class="hist-more" id="histMoreBtn">View full history →</button>`
-            : `<div class="empty-note" style="padding:8px 0;">No changes logged yet — new edits will appear here.</div>`
+          recent.length
+            ? `<table aria-label="Latest changes"><tbody>${recent.map((e) => histRowHtml(e, true)).join('')}</tbody></table>
+          <button class="hist-more" id="histMoreBtn">View full history →</button>`
+            : '<div class="empty-note">No changes logged yet</div>'
         }
       </section>
-      ${typeLinks ? `<section class="panel-card deck-card-types" aria-label="Card types"><div class="panel-h">Card types</div><div class="deck-type-links">${typeLinks}</div></section>` : ''}
-      <div class="panel-card">
-        <div
-          class="panel-h"
-          style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;"
-        >
-          <span
-            >Mana Curve
-            <span style="text-transform:none;color:var(--sub-text);font-weight:400;"
-              >— tap a bar to filter the deck list</span
-            ></span
-          ><span
-            id="avgMvBadge"
-            style="text-transform:none;color:var(--ink-text);font-weight:700;white-space:nowrap;"
-          ></span>
-        </div>
-        <div class="curve-panel">
-          ${curve.map((n, i) => `<button type="button" class="curve-col" data-cmc="${i}" aria-label="Filter deck by mana value ${i === 6 ? '6 or more' : i}: ${n} card${n === 1 ? '' : 's'}" ${n ? '' : 'disabled'}><span class="curve-bar" style="height:${n ? 14 + (n / maxB) * 54 : 2}px"></span><span class="curve-n">${n || ''}</span><span class="curve-lbl">${i === 6 ? '6+' : i}</span></button>`).join('')}
-        </div>
-      </div>
+      <section class="panel-card stats-table" aria-label="Tokens">
+        <div class="panel-h">Tokens</div><div id="statsTokens"><div class="empty-note">Finding tokens…</div></div>
+      </section>
       ${
         d.cards.length
-          ? `<div class="panel-card"><div class="panel-h">Cast-ability</div>
+          ? `<div class="panel-card stats-wide"><div class="panel-h">Cast-ability</div>
       ${castabilitySummaryHtml(d)}
       <div id="castResult" class="hint" style="margin:0 0 8px;">Pick a card from this deck to see its odds.</div>
       <div class="otag-wrap"><input id="castPick" class="col-filter-input" placeholder="Card in this deck…" autocomplete="off"><div id="castPop" class="otag-pop" hidden></div></div>
     </div>`
           : ''
       }
-      ${(() => {
-        // Moxfield-proper: each colour gets its BIG mana pip with the symbol
-        // percentage inside it, and (Commander mode) a bar in that colour below
-        // showing production — "White production", percentage inside the bar.
-        // Two columns, fixed W|U / B|R / G|C order; vertical room well spent.
-        const prod = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
-        let prodAny = false,
-          prodTotal = 1; // prodTotal = sum of colour hits, for share-of-production bars
-        {
-          const all = deckLeaders(d).concat(d.cards);
-          all.forEach((c) => {
-            const pm = producedManaOf(c);
-            const seen = new Set(pm);
-            Object.keys(prod).forEach((k) => {
-              if (seen.has(k)) prod[k]++;
-            });
-          });
-          prodAny = Object.keys(prod).some((k) => prod[k] > 0);
-        }
-        if (!symTotal && !prodAny) {
-          return /* HTML */ `<div class="panel-card">
-            <div class="panel-h">Color Distribution</div>
-            <div class="empty-note" style="padding:10px 0;">No colored mana symbols yet.</div>
-          </div>`;
-        }
-        const CNAME = {
-          W: 'White',
-          U: 'Blue',
-          B: 'Black',
-          R: 'Red',
-          G: 'Green',
-          GEN: 'Generic',
-          C: 'Colorless',
-        };
-        // Identity colours plus GENERIC, always. The Eldrazi diamond {C} appears
-        // only when the maindeck truly demands it in a mana cost — and it shows
-        // symbols only, since colourless production already backs Generic.
-        const idSet = new Set();
-        deckLeaders(d).forEach((l) => (l.color_identity || []).forEach((c) => idSet.add(c)));
-        const order = ['W', 'U', 'B', 'R', 'G']
-          .filter((k) => (idSet.size ? idSet.has(k) : true))
-          .concat(['GEN']);
-        if ((symCounts.C || 0) > 0) order.push('C');
-        // Bars are shares of production across the SHOWN bars (identity colours
-        // + Generic, fed by colourless producers) — together one full 100% bar.
-        const prodKeyOf = (k) => (k === 'GEN' ? 'C' : k);
-        prodTotal = order.filter((k) => k !== 'C').reduce((t, k) => t + prod[prodKeyOf(k)], 0) || 1;
-        const cell = (k) => {
-          const symPct = symTotal ? Math.round(((symCounts[k] || 0) / symTotal) * 100) : 0;
-          const pk = prodKeyOf(k);
-          const prodPct = Math.round((prod[pk] / prodTotal) * 100);
-          const showBar = prodAny && k !== 'C';
-          return /* HTML */ `<div class="ms-cell">
-            <button
-              type="button"
-              class="ms-big"
-              data-msym="${k}"
-              aria-label="Filter deck by ${CNAME[k].toLowerCase()} mana symbols"
-            >
-              ${manaIconSvg(k, 92)}<span class="ms-pct"><i>${symPct}%</i></span>
-            </button>
-            ${
-              showBar
-                ? `<div class="ms-prod-lbl">${CNAME[k]} production</div>
-          <button type="button" class="ms-prod" data-mprod="${k}" aria-label="Filter deck by ${CNAME[pk].toLowerCase()} mana production"><span class="ms-prod-fill" style="width:${(prod[pk] / prodTotal) * 100}%;background:${colorFill[pk] || '#8a8f98'}"></span><span class="ms-prod-n"><b>${prodPct}%</b></span></button>`
-                : ''
-            }
-          </div>`;
-        };
-        return /* HTML */ `<div class="panel-card">
-          <div class="panel-h">
-            Color Distribution
-            <span style="text-transform:none;color:var(--sub-text);font-weight:400;"
-              >— tap a symbol or bar to filter the deck list</span
-            >
-          </div>
-          <div class="ms-grid">${order.map(cell).join('')}</div>
-        </div>`;
-      })()}
-    </div>
-  `;
+    </div>`;
 }
 
 function refreshDesktopDeckStats(d) {
@@ -349,6 +437,24 @@ function applyDeckStatsFilter(d, filter) {
 }
 
 function wireStatsTab(d) {
+  const root = document.querySelector('.deck-stats-layout');
+  if (!root) return;
+  loadStatsTokens(deckLeaders(d).concat(d.cards), root.querySelector('#statsTokens'));
+  root.querySelectorAll('[data-curve-mode]').forEach((button) => {
+    button.addEventListener('click', () => {
+      root
+        .querySelectorAll('[data-curve-mode]')
+        .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      root.querySelectorAll('[data-curve-view]').forEach((view) => {
+        view.hidden = view.dataset.curveView !== button.dataset.curveMode;
+      });
+    });
+  });
+  root.querySelector('#statsSubtypeType').addEventListener('change', (event) => {
+    root.querySelectorAll('[data-subtypes]').forEach((view) => {
+      view.hidden = view.dataset.subtypes !== event.target.value;
+    });
+  });
   document.querySelectorAll('.deck-card-types [data-deck-filter-type]').forEach((button) => {
     button.addEventListener('click', () =>
       applyDeckStatsFilter(d, { type: button.dataset.deckFilterType }),
@@ -451,14 +557,6 @@ function wireStatsTab(d) {
           openCardInfo(pool[i], { pool, poolIdx: i });
         }),
       );
-  }
-  {
-    const pool = deckLeaders(d)
-      .concat(d.cards || [])
-      .filter((c) => !/\bLand\b/.test(frontFace(c).type_line || ''));
-    const avg = pool.length ? pool.reduce((a, c) => a + (c.cmc || 0), 0) / pool.length : 0;
-    const b = document.getElementById('avgMvBadge');
-    if (b) b.textContent = pool.length ? 'Avg MV ' + avg.toFixed(2) : '';
   }
   document.getElementById('histMoreBtn')?.addEventListener('click', () => openHistoryOverlay(d));
   wireHistImages(document.getElementById('builderBody'));
@@ -950,7 +1048,11 @@ function wireDlPanel(d) {
   }
   document.querySelector('.dl-panel-x')?.addEventListener('click', () => {
     // The deck filter has its own history entry outside the overlay stack.
-    if (cardPanelEnabled() && state.dlPanel === 'dsearch' && state.overlayStack.some(isLeftPanelEntry)) {
+    if (
+      cardPanelEnabled() &&
+      state.dlPanel === 'dsearch' &&
+      state.overlayStack.some(isLeftPanelEntry)
+    ) {
       closeDeckListPanel();
       return;
     }

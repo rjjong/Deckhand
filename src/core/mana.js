@@ -112,21 +112,18 @@ function manaCostGroups(card) {
   const symbols = (rawManaCost(card).match(/\{([^}]+)\}/g) || []).map((symbol) =>
     symbol.slice(1, -1),
   );
-  if (!symbols.length) return [];
-  if (symbols.every((symbol) => /^\d+$|^X$/i.test(symbol))) return ['GEN'];
-  return [
-    ...new Set(
-      symbols.flatMap((symbol) => symbol.split('/')).filter((part) => /^[WUBRGC]$/.test(part)),
-    ),
-  ];
+  const groups = new Set(
+    symbols.flatMap((s) => s.split('/')).filter((part) => /^[WUBRGC]$/.test(part)),
+  );
+  if (
+    symbols.some((s) => Number(s) > 0) ||
+    (symbols.length && symbols.every((s) => /^\d+$|^X$/i.test(s)))
+  )
+    groups.add('GEN');
+  return [...groups];
 }
 
 function manaSymbolCounts(cards) {
-  // GEN counts generic pips ONLY from truly colourless cards — costs made of
-  // nothing but numerals (and X): Sol Ring's {1} counts, but the {3} in
-  // {3}{R}{R} does not; that card contributes its two R symbols alone.
-  // C = the true Eldrazi diamond {C}, only on cards that literally demand it.
-  // Hybrid symbols like {2/W} keep counting their colour half only.
   const counts = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, GEN: 0 };
   let total = 0;
   cards.forEach((c) => {
@@ -141,16 +138,12 @@ function manaSymbolCounts(cards) {
     if (/\bLand\b/i.test(tl)) return;
     const symbols = rawManaCost(c).match(/\{([^}]+)\}/g) || [];
     if (!symbols.length) return;
-    const pureGeneric = symbols.every((sym) => /^\d+$|^X$/i.test(sym.slice(1, -1)));
     symbols.forEach((sym) => {
       const inner = sym.slice(1, -1);
       if (/^\d+$/.test(inner)) {
-        if (pureGeneric) {
-          const n = parseInt(inner, 10);
-          counts.GEN += n;
-          total += n;
-        }
-        return; // generic pips on coloured cards count for nothing
+        counts.GEN += Number(inner);
+        total += Number(inner);
+        return;
       }
       inner.split('/').forEach((part) => {
         if (counts[part] !== undefined && part !== 'GEN') {

@@ -192,6 +192,95 @@ test('deck filters combine proxies, collection ownership and finish', async ({ p
   expect(await visibleMainCardNames(page)).toHaveLength(11);
 });
 
+test('statistics compares costs and sources, swaps stacks and ranks subtypes with token previews', async ({
+  page,
+}, info) => {
+  await seedStatisticsDeck(page);
+  await page.route('**/cards/collection', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            name: 'Blue device',
+            all_parts: [
+              {
+                component: 'token',
+                name: 'Treasure',
+                id: 'treasure',
+                image_uris: { normal: '/icon-192.png' },
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.evaluate(() => {
+    const cards = workspaceDeck.cards;
+    cards[6] = { ...cards[6], oracle_text: 'Create a Treasure token.' };
+    cards[7].all_parts = [
+      {
+        component: 'token',
+        name: 'Treasure',
+        id: 'treasure',
+        image_uris: { normal: '/icon-192.png' },
+      },
+    ];
+    cards[8].type_line = 'Artifact Creature — Construct Wizard';
+    cards[9].type_line = 'Creature — Giant Wizard';
+    for (const type of ['Human', 'Vampire', 'Elf', 'Zombie']) {
+      cards.push({
+        ...cards[8],
+        name: type,
+        id: type,
+        type_line: 'Creature — ' + type,
+        mana_cost: '{G}',
+        cmc: 1,
+        colors: ['G'],
+      });
+    }
+    cards.push({
+      ...cards[8],
+      name: 'Tale',
+      id: 'tale',
+      type_line: 'Enchantment — Saga',
+      mana_cost: '{R}',
+      cmc: 1,
+      colors: ['R'],
+    });
+    render();
+  });
+  await openDeckSection(page, 'Stats');
+  const stats = page.locator('.deck-stats-layout');
+  await expect(stats.locator('.stats-disc')).toHaveCount(3);
+  await expect(stats.locator('[data-msym="GEN"] strong')).toHaveText('16');
+  await expect(stats.locator('[data-mprod="U"] strong')).toHaveText('4');
+  const panels = await stats
+    .locator('.stats-mana')
+    .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect()));
+  expect(panels[0].y).toBe(panels[1].y);
+  expect(panels[0].right).toBeLessThan(panels[1].left);
+  const stack = stats.locator('[data-cmc="2"]:visible i');
+  await expect(stack).toHaveCount(3);
+  await stats.locator('[data-curve-mode="Type"]').click();
+  await expect(stack).toHaveCount(2);
+  await expect(stats.locator('.stats-key:visible')).toContainText('Artifact');
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({ path: 'var/previews/stats-curve-' + info.project.name + '.png' });
+  const top = stats.locator('.stats-subtype:visible');
+  await expect(top).toHaveCount(5);
+  await expect(top.first()).toHaveText(/Wizard\s*2/);
+  await stats.locator('.stats-subtypes .nsel-btn').click();
+  await page.locator('#nselPop').getByText('Enchantment', { exact: true }).click();
+  await expect(top).toHaveCount(1);
+  await expect(top.first()).toContainText('Saga');
+  const token = stats.locator('#statsTokens tbody tr');
+  await expect(token).toHaveCount(1);
+  await expect(token).toContainText('Blue device, Mana prism');
+  await token.getByRole('button', { name: 'Preview Treasure' }).click();
+  await expect.poll(() => page.evaluate(() => state.preview?.src)).toBe('/icon-192.png');
+});
+
 test('statistics mana-curve bars open the deck list with editable advanced filters', async ({
   page,
 }) => {
@@ -199,7 +288,7 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
   await page.locator('#dockSearchInput').fill('An unrelated previous search');
   await openDeckSection(page, 'Stats');
   await expect(page.locator('#deckCombosPanel, #curveDetail, #msDetail')).toHaveCount(0);
-  await page.locator('[data-cmc="6"]').focus();
+  await page.locator('[data-cmc="6"]:visible').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.deck-list-tools')).toBeInViewport();
   await expect(page.locator('#dockSearchInput')).toHaveValue('');
@@ -219,7 +308,7 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
     'Mana prism',
   ]);
   await openDeckSection(page, 'Stats');
-  await page.locator('[data-cmc="0"]').click();
+  await page.locator('[data-cmc="0"]:visible').click();
   expect(await visibleMainCardNames(page)).toEqual(['Free relic', 'Silent maze']);
   await page.getByRole('button', { name: 'Filter deck cards' }).click();
   await expect(page.locator('#dfMvVal')).toHaveValue('0');
@@ -243,7 +332,7 @@ test('statistics color symbols and production bars apply the matching advanced c
   await seedStatisticsDeck(page);
   const selections = [
     ['msym', 'U', 'Mana symbols', 'Blue', ['Blue insight', 'Deep sea giant', 'Hybrid insight']],
-    ['msym', 'GEN', 'Mana symbols', 'Generic', ['Blue device', 'Free relic', 'Mana prism']],
+    ['msym', 'GEN', 'Mana symbols', 'Generic', ['Blue device', 'Blue insight', 'Deep sea giant', 'Diamond sentinel', 'Free relic', 'Mana prism']],
     ['msym', 'C', 'Mana symbols', 'Colorless', ['Diamond sentinel']],
     ['mprod', 'U', 'Mana production', 'Blue', ['Island', 'Mana prism', 'Searching shore']],
     ['mprod', 'GEN', 'Mana production', 'Colorless', ['Wastes']],
@@ -2055,7 +2144,7 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/deck-summary-columns-${info.project.name}.png` });
   await openDeckSection(page, 'Stats');
-  const recent = page.getByRole('region', { name: 'Recent Changes', exact: true });
+  const recent = page.getByRole('region', { name: 'Deck history', exact: true });
   const history = await recent.boundingBox(),
     curve = await page.locator('.panel-card:has(.curve-panel)').boundingBox();
   if (info.project.name === 'desktop') {
@@ -2069,7 +2158,8 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
     expect(
       await page.locator('.deck-stats-layout').evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
-  } else expect(curve.y).toBeGreaterThan(history.y + history.height);
+  }
+  expect(history.y).toBeGreaterThan(curve.y + curve.height);
   const thumb = recent.getByRole('button', { name: 'Preview Removed archive card', exact: true });
   await expect(thumb.locator('img')).toHaveJSProperty('naturalWidth', 192);
   await expect(recent.locator('.hist-row')).toHaveCount(2);

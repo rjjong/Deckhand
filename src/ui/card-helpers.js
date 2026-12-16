@@ -483,8 +483,7 @@ function undoDeckChange(d, entryId) {
   return ok;
 }
 
-function histRowHtml(e) {
-  const l = histLabel(e);
+function histImageHtml(e) {
   const img = e.card ? cardImageMedRaw(e.card) || cardImageLarge(e.card) || cardImage(e.card) : '';
   const imageAttr = img ? escapeHtml(img).replace(/"/g, '&quot;') : '';
   const small = e.card?.image_uris?.small || e.card?.card_faces?.[0]?.image_uris?.small;
@@ -492,9 +491,14 @@ function histRowHtml(e) {
   const thumbnail = img
     ? `<button type="button" class="hist-thumbnail" data-himg="${imageAttr}" aria-label="Preview ${escapeHtml(e.card.name || e.name).replace(/"/g, '&quot;')}"><img src="${thumbnailAttr}" alt="" width="42" height="59" loading="lazy" decoding="async"></button>`
     : '';
-  return /* HTML */ `<div class="hist-row ${e.undone ? 'undone' : ''}">
-    ${thumbnail}
-    <span class="hist-ico">${l.ico}</span>
+  return { img, imageAttr, thumbnail };
+}
+
+function histRowHtml(e, table = false) {
+  const { img, imageAttr, thumbnail } = histImageHtml(e);
+  const l = histLabel(e);
+  const classes = `hist-row ${e.undone ? 'undone' : ''}`;
+  const description = `    <span class="hist-ico">${l.ico}</span>
     <span class="hist-txt"
       ><span class="ht-n ${img ? 'card-link' : ''}" ${img ? `data-himg="${imageAttr}"` : ''}
         >${l.html}</span
@@ -502,11 +506,14 @@ function histRowHtml(e) {
         >${histWhen(e.ts)}${e.undone ? ' · undone' : ''}${e.viaUndo ? ' · undo' : ''}</span
       ></span
     >
-    ${(() => {
-      const a = histActionFor(e);
-      return a ? `<button class="undo-btn" data-undo="${e.id}">${a.label}</button>` : '';
-    })()}
-  </div>`;
+`;
+  const action = histActionFor(e);
+  const undo = action
+    ? `<button class="undo-btn" data-undo="${e.id}">${action.label}</button>`
+    : '';
+  if (table)
+    return `<tr class="${classes}"><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
+  return `<div class="${classes}">${thumbnail}${description}${undo}</div>`;
 }
 
 function wireHistImages(root) {
@@ -524,7 +531,7 @@ function openHistoryOverlay(d) {
     el.innerHTML = /* HTML */ `<div class="overlay-inner">
       ${overlayCapHtml('History', `<button type="button" class="header-filter" id="histBack" aria-label="Back">${ICONS.back}</button>`, d.name)}
       <main style="max-width:560px;margin:0 auto;width:100%;">
-        ${log.length ? log.map(histRowHtml).join('') : `<div class="empty-note">No changes logged yet — history starts recording from now on.</div>`}
+        ${log.length ? log.map((e) => histRowHtml(e)).join('') : `<div class="empty-note">No changes logged yet — history starts recording from now on.</div>`}
       </main>
     </div>`;
     observeToolInset(el);
