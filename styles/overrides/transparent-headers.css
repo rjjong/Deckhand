@@ -22,6 +22,7 @@ html {
 }
 html .app-titlebar::before,
 html .app > main .sticky-searchbar::before,
+html:not(.desk) .inspiration-detail .detail-tabs::before,
 html .deck-controls:has(> .builder-tabs)::before {
   content: '';
   position: absolute;
@@ -92,6 +93,24 @@ html
   > .app-header::before {
   content: none;
 }
+html:not(.desk) .inspiration-detail .app-titlebar {
+  border-bottom: 0 !important;
+}
+html:not(.desk) .inspiration-detail .app-titlebar::before {
+  content: none;
+}
+html:not(.desk) .inspiration-detail .detail-tabs {
+  position: relative;
+  isolation: isolate;
+  height: 46px;
+  margin: 0;
+  background: transparent;
+}
+html:not(.desk) .inspiration-detail .detail-tabs + main {
+  --tool-bar-height: 46px;
+  --tool-gap: 8px;
+}
+html:not(.desk) .inspiration-detail .detail-tabs::before,
 html .deck-controls:has(> .builder-tabs)::before {
   top: calc(-1 * var(--app-header-h));
 }
@@ -167,7 +186,7 @@ html
     #detailFilterScreen:not(.desktop-tool-panel),
     .deck-editor-screen
   )
-  :is(.app-titlebar, .app-page-subtitle, .deck-controls)
+  :is(.app-titlebar, .app-page-subtitle, .deck-controls, .detail-tabs)
   + :is(
     main,
     #crBody,

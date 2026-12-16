@@ -2654,7 +2654,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(add).toBeInViewport();
   await add.click();
   const actions=page.locator('#fabMenu');
-  await expect(actions.locator('.fab-action-label')).toHaveText(['Add to deck…','Add to collection…','Deselect all']);
+  await expect(actions.locator('.fab-action-label')).toHaveText([...(info.project.name==='mobile'?['Played with']:[]),'Add to deck…','Add to collection…','Deselect all']);
   await actions.getByRole('button',{name:'Add to deck…'}).click();
   await expect(page.locator('#deckPickPopup [data-newdeck]')).toContainText('Fade Commander');
   await page.locator('#dpCancel').click();
@@ -3611,7 +3611,7 @@ test('desktop Inspiration right-click offers actions for the clicked card', asyn
   const menu=page.locator('#tileMenuPop');
   const right={button:'right'};
   await tile.click(right);
-  await expect(menu.locator('button')).toHaveText(['Commander inspiration','Played with','Add to deck…','Add to collection…']);
+  await expect(menu.locator('button')).toHaveText(['As commander','Played with','Add to deck…','Add to collection…']);
   await expect(page.locator('#recoOverlay')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -3626,9 +3626,81 @@ test('desktop Inspiration right-click offers actions for the clicked card', asyn
   await expect(page.locator('#addCollOverlay')).toContainText('Sol Ring');
   await page.locator('#acCancel').click();
   await page.locator('#inspFeed .if-tile').nth(1).click(right);
-  await menu.getByText('Commander inspiration').click();
+  await menu.getByText('As commander').click();
   await expect(page.locator('#recoOverlay')).toContainText('Menu Commander');
   await page.locator('#recoBody .sr-tile').first().click(right);
   await menu.getByText('Played with').click();
   await expect(page.locator('#cardRecoOverlay .app-titlebar')).toContainText('Sol Ring');
+});
+
+test('Inspiration selects feed and Similar cards with single-card mobile shortcuts', async ({page},info)=>{
+  const mobile=info.project.name==='mobile';
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>{
+    const base={layout:'normal',colors:[],color_identity:[],legalities:{commander:'legal'},
+      image_uris:{normal:'/icon-192.png',large:'/icon-192.png',small:'/icon-192.png'}};
+    const leader={...base,id:'chief',name:'Captain',type_line:'Legendary Creature — Wizard'};
+    const ring={...base,id:'ring',name:'Sol Ring',type_line:'Artifact'};
+    _inspFeed.data['commander|week']={cards:[leader]};
+    _inspFeed.data['trending|week']={cards:[ring,leader]};
+    state._recoCache[recoCacheKey(leader,null)]={pool:[ring],themes:[],edhrecSourced:true,
+      sections:[{header:'Top Cards',names:[ring.name]}]};
+    edhrecFetchJson=async()=>({similar:['Sol Ring'],container:{json_dict:{cardlists:[]}}});
+    namesToLegalCards=async()=>[ring];
+    switchPage('browse');
+  });
+  const tiles=page.locator('#inspFeed .if-tile');
+  const fab=page.locator('.inspiration-page .ov-pick-fab');
+  const actions=page.locator('#fabMenu');
+  const hold=async tile=>{
+    await tile.click({delay:560});
+    await expect(tile).toHaveClass(/selected/);
+    await expect(tile.locator('img')).toHaveCSS('filter','brightness(0.72)');
+  };
+  await hold(tiles.first());
+  await expect(fab).toHaveText('1');
+  await fab.click();
+  if (mobile) {
+    await expect(actions.getByText('Played with')).toBeVisible();
+    await actions.getByText('As commander').click();
+  } else {
+    await expect(actions.getByText('As commander')).toHaveCount(0);
+    await actions.getByText('Deselect all').click();
+    await tiles.first().click();
+  }
+  const checkSimilar=async overlay=>{
+    await overlay.getByRole('tab',{name:'Similar'}).click();
+    if(mobile){
+      const glass=await overlay.locator('.detail-tabs').evaluate(el=>getComputedStyle(el,'::before').backdropFilter);
+      expect(glass).toContain('blur');
+      const inset=await overlay.locator('main').evaluate(el=>parseFloat(getComputedStyle(el).marginTop));
+      expect(inset).toBeLessThan(-100);
+    }
+    await hold(overlay.locator('[role=tabpanel]:visible .sr-tile').first());
+    const plus=overlay.locator('.ov-pick-fab');
+    await expect(plus).toHaveText('1');
+    await plus.click();
+    await expect(actions.getByText('As commander')).toHaveCount(0);
+    await expect(actions.getByText('Played with')).toHaveCount(mobile?1:0);
+    await actions.getByText('Deselect all').click();
+    await expect(plus).toBeHidden();
+  };
+  await checkSimilar(page.locator('#recoOverlay'));
+  await page.goBack();
+  await page.locator('[data-insp-tab="trending"]:visible').click();
+  await hold(tiles.first());
+  await tiles.nth(1).click();
+  await expect(fab).toHaveText('2');
+  await fab.click();
+  await expect(actions.locator('.fab-action')).toHaveCount(3);
+  await actions.locator('.fab-menu-close').click();
+  await tiles.nth(1).click();
+  await fab.click();
+  await expect(actions.getByText('As commander')).toHaveCount(0);
+  if(mobile) await actions.getByText('Played with').click();
+  else {
+    await actions.getByText('Deselect all').click();
+    await tiles.first().click();
+  }
+  await checkSimilar(page.locator('#cardRecoOverlay'));
 });

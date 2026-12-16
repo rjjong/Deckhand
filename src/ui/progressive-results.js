@@ -123,6 +123,10 @@ function wireResultButtons(list, d, refreshFn, opts = {}) {
       else openCardInfo(card, { pool: list, refreshFn, deckId: d?.id });
     });
   });
+  if (opts.onCardTap) {
+    const page = document.querySelector('.inspiration-page');
+    wireOverlayPick(page, page?.querySelector('#browseResults'));
+  }
 }
 
 function wireSelectableTile(tile, selecting, toggle, open) {

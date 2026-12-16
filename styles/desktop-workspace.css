@@ -1013,8 +1013,7 @@ html .inspiration-detail .detail-tabs .b-tab.active {
 html .inspiration-detail .detail-body {
   min-width: 0;
 }
-html .inspiration-detail :is([role='tabpanel'], .edh-sec > div, .edh-more)[hidden],
-html .inspiration-detail.detail-secondary .reco-fab {
+html .inspiration-detail :is([role='tabpanel'], .edh-sec > div, .edh-more)[hidden] {
   display: none !important;
 }
 html :is(#recoOverlay, #cardRecoOverlay) .deck-format-group > .section-label {

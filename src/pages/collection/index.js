@@ -288,19 +288,7 @@ function collectionAdvancedPanelHtml() {
       </div>
       <div class="adv-row">
         <label>Rarity</label>
-        <div class="rarity-row">
-          ${[
-            ['common', 'Common'],
-            ['uncommon', 'Uncommon'],
-            ['rare', 'Rare'],
-            ['mythic', 'Mythic'],
-          ]
-            .map(
-              ([v, l]) =>
-                `<label class="rcheck"><input type="checkbox" data-colrarity="${v}" ${f.rarity[v] ? 'checked' : ''}><span class="rpill r-${v}">${l}</span></label>`,
-            )
-            .join('')}
-        </div>
+        ${rarityFiltersHtml('colrarity', f.rarity)}
       </div>
       <div class="adv-row">
         <label>${trS('Format')}</label

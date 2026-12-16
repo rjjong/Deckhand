@@ -101,6 +101,21 @@ function advancedSearchScreenHtml() {
   return advancedFilterPanelHtml({ title, back, body, browse });
 }
 
+function rarityFiltersHtml(attribute, selected) {
+  const icon = `<svg viewBox="0 0 32 32" width="21" height="21" aria-hidden="true">
+    <path d="M16 1 Q18 6 18 18 Q21 16 22 4 Q25 10 23 19 Q27 17 30 9 Q30 22 20 25 L16 31 L12 25 Q2 22 2 9 Q5 17 9 19 Q7 10 10 4 Q11 16 14 18 Q14 6 16 1Z"/>
+  </svg>`;
+  return `<div class="rarity-row">${['Common', 'Uncommon', 'Rare', 'Mythic']
+    .map((label) => {
+      const key = label.toLowerCase();
+      return `<label class="rcheck">
+        <input type="checkbox" data-${attribute}="${key}" ${selected[key] ? 'checked' : ''}>
+        <span class="rpill r-${key}">${icon}${trS(label)}</span>
+      </label>`;
+    })
+    .join('')}</div>`;
+}
+
 function filterActionsHtml(resetId, resetLabel, actionId, actionLabel, icon) {
   return `<button type="button" class="filter-action filter-reset" id="${resetId}" aria-label="${resetLabel}" title="${resetLabel}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -336,19 +351,7 @@ function advancedPanelHtml() {
     </div>
     <div class="adv-row">
       <label>Rarity</label>
-      <div class="rarity-row">
-        ${[
-          ['common', 'Common'],
-          ['uncommon', 'Uncommon'],
-          ['rare', 'Rare'],
-          ['mythic', 'Mythic'],
-        ]
-          .map(
-            ([v, l]) =>
-              `<label class="rcheck"><input type="checkbox" data-rarity="${v}" ${s.searchRarity[v] ? 'checked' : ''}><span class="rpill r-${v}">${l}</span></label>`,
-          )
-          .join('')}
-      </div>
+      ${rarityFiltersHtml('rarity', s.searchRarity)}
     </div>
     <div class="adv-row">
       <label>Price</label>${priceSliderHtml('srchPr', s.searchEurMin, s.searchEurMax)}

@@ -187,6 +187,7 @@ function openRecommendationMenu(d, anchor) {
       { label: ICONS.maybe + 'Add to maybeboard', fn: () => add('maybe') },
       { label: ICONS.decks + 'Add to deck', fn: () => add('main') },
       { label: ICONS.close + 'Deselect all', fn: clear },
+      ...mobileInspirationActions([...selected.values()], clear),
     ],
     anchor,
     { label: 'Selected recommendation actions', closeLabel: 'Close selection menu' },

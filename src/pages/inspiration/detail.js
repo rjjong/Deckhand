@@ -14,6 +14,7 @@ matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').addEven
 // Both recommendation pages keep their tab and filter state on the overlay.
 // Card details can sit above either page without replacing its scroll container.
 function mountInspirationDetail(el, model) {
+  el._pickClear?.();
   const { card, partner, commander } = model;
   const title = commander
     ? [card.name, partner?.name].filter(Boolean).join(' & ')
@@ -68,6 +69,8 @@ function mountInspirationDetail(el, model) {
   });
   const select = (index, focus) => {
     if (!buttons[index] || index === view.tab) return;
+    el._pickClear?.();
+    if (view.commander) recoSelClear();
     view.scroll[view.tab] = main.scrollTop;
     view.deckRequest?.abort();
     view.tab = index;
@@ -78,7 +81,6 @@ function mountInspirationDetail(el, model) {
       panels[i].hidden = i !== index;
     });
     el.querySelector('.detail-tabs').style.setProperty('--deck-tab-index', index);
-    el.classList.toggle('detail-secondary', index !== 0);
     if (focus) buttons[index].focus({ preventScroll: true });
     if (index) loadDetailTab(view, index);
     main.scrollTop = view.scroll[index] || 0;
@@ -269,7 +271,8 @@ async function applyDetailFilters(view, filters) {
   if (R) {
     recoSelClear();
     R._seedTheme = null;
-  } else el._pickClear?.();
+  }
+  el._pickClear?.();
   const box = view.panels[0].firstElementChild;
   view.shown.clear();
   view.scroll = [];
@@ -417,6 +420,7 @@ async function loadDetailTab(view, index) {
         tile.inspirationCard = cards[i];
         tile.onclick = () => openCardInfo(cards[i], { pool: cards });
       });
+      wireOverlayPick(view.el, panel);
     }
   } catch {
     if (f !== view.filters) return;

@@ -324,19 +324,7 @@ function spoilerAdvancedPanelHtml() {
     </div>
     <div class="adv-row">
       <label>Rarity</label>
-      <div class="rarity-row">
-        ${[
-          ['common', 'Common'],
-          ['uncommon', 'Uncommon'],
-          ['rare', 'Rare'],
-          ['mythic', 'Mythic'],
-        ]
-          .map(
-            ([v, l]) =>
-              `<label class="rcheck"><input type="checkbox" data-sprarity="${v}" ${sf.rarity[v] ? 'checked' : ''}><span class="rpill r-${v}">${l}</span></label>`,
-          )
-          .join('')}
-      </div>
+      ${rarityFiltersHtml('sprarity', sf.rarity)}
     </div>
     ${
       sets.length

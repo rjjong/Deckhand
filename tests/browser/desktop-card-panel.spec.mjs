@@ -972,6 +972,15 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
     await expect(trigger.locator('svg')).toHaveCSS('width', '24px');
     const filters = page.locator('#advancedSearchScreen');
     await expectDesktopTool(page, filters, info);
+    if (screen !== 'browse') {
+      const symbols = filters.locator('.rarity-row .rpill svg');
+      await expect(symbols).toHaveCount(4);
+      const fills = await symbols.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fill));
+      expect(new Set(fills).size).toBe(4);
+      await symbols.nth(2).click();
+      await expect(filters.getByRole('checkbox', {name:'Rare', exact:true})).toBeChecked();
+      await symbols.nth(2).click();
+    }
     if (info.project.name === 'desktop' && screen !== 'browse') {
       await page.screenshot({path: `var/previews/filters-${screen}.png`, animations: 'disabled'});
       await expectTransparentFilterGroups(filters);

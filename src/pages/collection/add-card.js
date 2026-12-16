@@ -262,6 +262,10 @@ function paintCardPickButton(button, count) {
 
 function openCardPickMenu(button, cards, clear, addToDeck) {
   if (!cards.length) return;
+  const inspiration = button.closest('.inspiration-page, .inspiration-detail');
+  const views = inspiration
+    ? mobileInspirationActions(cards, clear, inspiration.querySelector('.sr-tile.selected')?.commanderResult)
+    : [];
   openFabMenu(
     [
       { label: ICONS.close + trS('Deselect all'), fn: clear },
@@ -273,17 +277,14 @@ function openCardPickMenu(button, cards, clear, addToDeck) {
         label: ICONS.plus + trS('Add to deck…'),
         fn: addToDeck || (() => openMultiDeckChooser(cards, clear)),
       },
+      ...views,
     ],
     button,
     { label: 'Selected card actions' },
   );
 }
 
-/* 1.8: multi-select on a card list inside an overlay (Similar cards, a
-   card's recommendations) -- the house gestures: long-press picks a card
-   (gold tick), then every tap picks one more; the gold count button at the
-   bottom right holds Add to deck / collection. A tap with nothing picked
-   opens the card (onOpen, or the tile's own handler). */
+// A page or overlay shares one selection across its progressively loaded grids.
 function wireOverlayPick(el, box, pool, onOpen) {
   if (!el || !box) return;
   const sel = el._pick || (el._pick = new Map());
@@ -310,8 +311,10 @@ function wireOverlayPick(el, box, pool, onOpen) {
       openCardPickMenu(fab, Array.from(sel.values()), clear);
     });
   }
-  box.querySelectorAll('.sr-tile[data-name]').forEach((tile) => {
-    if (tile.dataset.pk) return;
+  box.querySelectorAll('.sr-tile:not([data-pk])').forEach((tile) => {
+    const name = tile.inspirationCard?.name || decodeURIComponent(tile.dataset.name);
+    const card = tile.inspirationCard || pool?.find((x) => x.name === name);
+    if (!card) return;
     tile.dataset.pk = '1';
     tile.classList.add('selectable');
     if (!tile.querySelector('.sel-check')) {
@@ -320,21 +323,19 @@ function wireOverlayPick(el, box, pool, onOpen) {
       m.textContent = '\u2713';
       tile.appendChild(m);
     }
-    const nm = decodeURIComponent(tile.dataset.name);
-    tile.classList.toggle('selected', sel.has(nm));
+    tile.classList.toggle('selected', sel.has(name));
     let lpT = null,
       fired = false;
     const toggle = () => {
-      const c = pool.find((x) => x.name === nm);
-      if (!c) return;
-      if (sel.has(nm)) sel.delete(nm);
-      else sel.set(nm, c);
-      tile.classList.toggle('selected', sel.has(nm));
+      if (sel.has(name)) sel.delete(name);
+      else sel.set(name, card);
+      tile.classList.toggle('selected', sel.has(name));
       paint();
     };
     registerRangeTile(tile, toggle);
     tile.addEventListener('pointerdown', (e) => {
-      if (e.target.closest && e.target.closest('button')) return;
+      const button = e.target.closest('button');
+      if ((button && button !== tile) || (e.pointerType === 'mouse' && e.button !== 0)) return;
       fired = false;
       clearTimeout(lpT);
       lpT = setTimeout(() => {
@@ -370,7 +371,7 @@ function wireOverlayPick(el, box, pool, onOpen) {
         }
         if (onOpen) {
           e.stopPropagation();
-          onOpen(nm);
+          onOpen(name);
         }
       },
       true,
@@ -399,17 +400,19 @@ function clearSelectionOnBack() {
       recoSelClear();
       return true;
     }
-    if (top.id === 'similar' || top.id === 'cardReco') {
-      // 1.8
-      const ov = document.getElementById(
-        top.id === 'similar' ? 'similarOverlay' : 'cardRecoOverlay',
-      );
+    if (top.id === 'similar' || top.id === 'cardReco' || top.id === 'reco') {
+      const ov = document.getElementById(top.id + 'Overlay');
       if (ov && ov._pick && ov._pick.size) {
         ov._pickClear();
         return true;
       }
     }
     return false;
+  }
+  const browse = document.querySelector('.inspiration-page');
+  if (browse?._pick?.size) {
+    browse._pickClear();
+    return true;
   }
   if (state.screen === 'decklist' && state._dlSel && state._dlSel.size) {
     dlSelClear();

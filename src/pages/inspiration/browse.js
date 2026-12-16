@@ -298,6 +298,7 @@ function loadInspFeed() {
       grid.children[i].inspirationCard = feed.cards[i];
       grid.children[i].commanderResult = !trending;
     }
+    wireOverlayPick(box.closest('.inspiration-page'), grid);
     if (!feed.next && !feed.names?.length) {
       more.textContent = feed.cards.length ? '' : 'No cards found for this period.';
       return;
@@ -361,14 +362,36 @@ function loadInspFeed() {
   else load();
 }
 
+function inspirationViewActions(card, commanderResult, mobile = false) {
+  const items = [];
+  if (commanderResult || leaderFitsFormat(card, 'commander')) {
+    items.push({
+      label: (mobile ? ICONS.inspire : '') + trS('As commander'),
+      fn: () => maybePairThenReco(card),
+    });
+  }
+  items.push({
+    label: (mobile ? ICONS.similar : '') + trS('Played with'),
+    fn: () => openCardReco(card, null, state.browseSel?.combo),
+  });
+  return items;
+}
+
+function mobileInspirationActions(cards, clear, commanderResult = false) {
+  if (cardPanelEnabled() || cards.length !== 1) return [];
+  return inspirationViewActions(cards[0], commanderResult, true).map(({ label, fn }) => ({
+    label,
+    fn: () => {
+      clear();
+      fn();
+    },
+  }));
+}
+
 function openInspirationCardMenu(tile, event) {
   const card = tile.inspirationCard;
-  const items = [];
-  if (tile.commanderResult || leaderFitsFormat(card, 'commander')) {
-    items.push({ label: 'Commander inspiration', fn: () => maybePairThenReco(card) });
-  }
+  const items = inspirationViewActions(card, tile.commanderResult);
   items.push(
-    { label: 'Played with', fn: () => openCardReco(card, null, state.browseSel?.combo) },
     { label: 'Add to deck…', fn: () => openMultiDeckChooser([card]) },
     { label: 'Add to collection…', fn: () => openAddToCollection(card) },
   );
@@ -428,6 +451,7 @@ function wireBrowsePage() {
   state._crossLanded = false; // landing classes were baked into this render
   let _bsSeq = 0;
   const runInspirationSearch = async () => {
+    document.querySelector('.inspiration-page')?._pickClear?.();
     const q = (document.getElementById('bsName')?.value || '').trim();
     state.browseNameQ = q;
     const mySeq = ++_bsSeq;
@@ -482,6 +506,7 @@ function wireBrowsePage() {
           cardsOnly ? openCardReco(card, null, state.browseSel.combo) : maybePairThenReco(card),
         );
       });
+    wireOverlayPick(box().closest('.inspiration-page'), box());
   };
   document.getElementById('bsName')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

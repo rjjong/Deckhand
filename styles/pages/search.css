@@ -585,17 +585,20 @@
 }
 
 .rarity-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  flex-wrap: wrap;
 }
 
 .rcheck {
   position: relative;
+  cursor: pointer;
 }
 
 .rcheck input {
   position: absolute;
+  width: 1px;
+  height: 1px;
   opacity: 0;
   inset: 0;
   cursor: pointer;
@@ -603,54 +606,37 @@
 }
 
 .rpill {
-  display: inline-block;
-  padding: 6px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
   border-radius: 20px;
   font-size: 12px;
   font-weight: 700;
   border: 2px solid var(--line);
   background: var(--ink-3);
-  opacity: 0.45;
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
 }
 
-.rcheck input:checked + .rpill {
-  opacity: 1;
-  transform: scale(1.04);
+.rpill.r-common { --rarity-color: #18181b; }
+.rpill.r-uncommon { --rarity-color: #b7c8d2; }
+.rpill.r-rare { --rarity-color: #d9b24c; }
+.rpill.r-mythic { --rarity-color: #ed6b24; }
+
+.rpill svg {
+  fill: var(--rarity-color);
+  stroke: #231b18;
+  stroke-width: 1.15;
+  stroke-linejoin: round;
 }
 
-.rpill.r-common {
-  color: #c7c2ba;
+.rpill.r-common svg {
+  stroke: #ddd;
 }
 
-.rpill.r-uncommon {
-  color: #8fbd8f;
-}
-
-.rpill.r-rare {
-  color: #d9b24c;
-}
-
-.rpill.r-mythic {
-  color: #d9702e;
-}
-
-.rcheck input:checked + .rpill.r-common {
-  box-shadow: 0 0 0 1px #c7c2ba;
-}
-
-.rcheck input:checked + .rpill.r-uncommon {
-  box-shadow: 0 0 0 1px #8fbd8f;
-}
-
-.rcheck input:checked + .rpill.r-rare {
-  box-shadow: 0 0 0 1px #d9b24c;
-}
-
-.rcheck input:checked + .rpill.r-mythic {
-  box-shadow: 0 0 0 1px #d9702e;
+.rcheck input:focus-visible + .rpill {
+  outline: 2px solid var(--ink-text);
+  outline-offset: 1px;
 }
 
 .ccheck {
