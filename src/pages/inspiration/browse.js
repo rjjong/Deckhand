@@ -294,6 +294,10 @@ function loadInspFeed() {
         )
         .join(''),
     );
+    for (let i = start; i < grid.children.length; i++) {
+      grid.children[i].inspirationCard = feed.cards[i];
+      grid.children[i].commanderResult = !trending;
+    }
     if (!feed.next && !feed.names?.length) {
       more.textContent = feed.cards.length ? '' : 'No cards found for this period.';
       return;
@@ -355,6 +359,20 @@ function loadInspFeed() {
   };
   if (feed.cards.length) paint();
   else load();
+}
+
+function openInspirationCardMenu(tile, event) {
+  const card = tile.inspirationCard;
+  const items = [];
+  if (tile.commanderResult || leaderFitsFormat(card, 'commander')) {
+    items.push({ label: 'Commander inspiration', fn: () => maybePairThenReco(card) });
+  }
+  items.push(
+    { label: 'Played with', fn: () => openCardReco(card, null, state.browseSel?.combo) },
+    { label: 'Add to deck…', fn: () => openMultiDeckChooser([card]) },
+    { label: 'Add to collection…', fn: () => openAddToCollection(card) },
+  );
+  openTileMenu(tile, items, event);
 }
 
 function maybePairThenReco(c) {
@@ -456,13 +474,14 @@ function wireBrowsePage() {
     </div>`;
     box()
       .querySelectorAll('.ta-tile')
-      .forEach((btn) =>
+      .forEach((btn) => {
+        const card = results[+btn.dataset.i];
+        btn.inspirationCard = card;
+        btn.commanderResult = !cardsOnly;
         btn.addEventListener('click', () =>
-          cardsOnly
-            ? openCardReco(results[+btn.dataset.i], null, state.browseSel.combo)
-            : maybePairThenReco(results[+btn.dataset.i]),
-        ),
-      );
+          cardsOnly ? openCardReco(card, null, state.browseSel.combo) : maybePairThenReco(card),
+        );
+      });
   };
   document.getElementById('bsName')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

@@ -3592,3 +3592,43 @@ test('Dimir trending requests the scoped month list and merges its sections',asy
     await expect(page.locator('#insp-trending')).toHaveAttribute('aria-selected','true');
   }
 });
+
+test('desktop Inspiration right-click offers actions for the clicked card', async ({page},info)=>{
+  test.skip(info.project.name !== 'desktop');
+  await page.evaluate(()=>{
+    const base={layout:'normal',colors:[],color_identity:[],legalities:{commander:'legal'},
+      image_uris:{normal:'/icon-192.png',large:'/icon-192.png',small:'/icon-192.png'}};
+    const leader={...base,id:'menu-leader',name:'Menu Commander',type_line:'Legendary Creature — Wizard'};
+    const ring={...base,id:'menu-ring',name:'Sol Ring',type_line:'Artifact'};
+    _inspFeed.data['commander|week']={cards:[leader]};
+    _inspFeed.data['trending|week']={cards:[ring,leader]};
+    state._recoCache[recoCacheKey(leader,null)]={pool:[ring],themes:[],edhrecSourced:true,
+      sections:[{header:'Top Cards',names:[ring.name]}]};
+    edhrecFetchJson=async()=>({container:{json_dict:{cardlists:[]}}});
+    switchPage('browse');
+  });
+  const tile=page.locator('#inspFeed .if-tile').first();
+  const menu=page.locator('#tileMenuPop');
+  const right={button:'right'};
+  await tile.click(right);
+  await expect(menu.locator('button')).toHaveText(['Commander inspiration','Played with','Add to deck…','Add to collection…']);
+  await expect(page.locator('#recoOverlay')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await tile.click(right);
+  await menu.getByText('Add to deck…').click();
+  await expect(page.locator('#deckPickPopup')).toContainText('Add 1 card');
+  await page.locator('#dpCancel').click();
+  await page.locator('[data-insp-tab="trending"]:visible').click();
+  await tile.locator('img').click(right);
+  await expect(menu.locator('button')).toHaveText(['Played with','Add to deck…','Add to collection…']);
+  await menu.getByText('Add to collection…').click();
+  await expect(page.locator('#addCollOverlay')).toContainText('Sol Ring');
+  await page.locator('#acCancel').click();
+  await page.locator('#inspFeed .if-tile').nth(1).click(right);
+  await menu.getByText('Commander inspiration').click();
+  await expect(page.locator('#recoOverlay')).toContainText('Menu Commander');
+  await page.locator('#recoBody .sr-tile').first().click(right);
+  await menu.getByText('Played with').click();
+  await expect(page.locator('#cardRecoOverlay .app-titlebar')).toContainText('Sol Ring');
+});

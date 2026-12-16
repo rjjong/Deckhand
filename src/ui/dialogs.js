@@ -211,7 +211,7 @@ function openInAppConfirm(msg, onResult, o) {
   el.querySelector('#iacCancel').focus({ preventScroll: true });
 }
 
-function openTileMenu(anchorEl, items) {
+function openTileMenu(anchorEl, items, pointer) {
   document.getElementById('tileMenuPop')?.remove();
   const pop = document.createElement('div');
   pop.className = 'menu-pop';
@@ -223,7 +223,9 @@ function openTileMenu(anchorEl, items) {
     )
     .join('');
   document.body.appendChild(pop);
-  const r = anchorEl.getBoundingClientRect();
+  const r = pointer && (pointer.clientX || pointer.clientY)
+    ? { left: pointer.clientX, top: pointer.clientY, bottom: pointer.clientY }
+    : anchorEl.getBoundingClientRect();
   const viewport = window.visualViewport;
   const left = (viewport?.offsetLeft || 0) + 8;
   const right = left + (viewport?.width || window.innerWidth) - 16;
@@ -275,6 +277,16 @@ function openTileMenu(anchorEl, items) {
   pop.style.left =
     Math.max(left, Math.min(r.left, right - pop.getBoundingClientRect().width)) + 'px';
   pop.style.zIndex = 200;
+  if (pointer) {
+    pop.querySelector('button').focus({ preventScroll: true });
+    pop.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      pop.remove();
+      anchorEl.focus({ preventScroll: true });
+    });
+  }
   items.forEach((it, i) =>
     pop.querySelector(`[data-i="${i}"]`).addEventListener('click', () => {
       pop.remove();

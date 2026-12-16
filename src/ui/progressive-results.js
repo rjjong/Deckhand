@@ -116,6 +116,7 @@ function wireResultButtons(list, d, refreshFn, opts = {}) {
   document.querySelectorAll('.sr-tile[data-name] > img[data-preview]:not([data-w])').forEach((img) => {
     const card = byName.get(decodeURIComponent(img.parentElement.dataset.name));
     if (!card) return;
+    if (opts.onCardTap) img.parentElement.inspirationCard = card;
     img.dataset.w = '1';
     img.addEventListener('click', () => {
       if (opts.onCardTap) opts.onCardTap(card);

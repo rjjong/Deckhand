@@ -324,9 +324,10 @@ function wireMergedPairTiles(merged) {
   document.querySelectorAll('img[data-mpcard]').forEach((img) => {
     if (img.dataset.w) return;
     img.dataset.w = '1';
+    const pr = merged[Number(img.dataset.mpcard)]?._pair;
+    img.inspirationCard = pr?.[img.previousElementSibling ? 1 : 0];
+    img.commanderResult = true;
     img.addEventListener('click', () => {
-      const i = Number(img.dataset.mpcard);
-      const pr = merged[i] && merged[i]._pair;
       if (pr) openCommanderReco(pr[0], pr[1]);
     });
   });

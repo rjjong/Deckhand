@@ -115,6 +115,7 @@ function wireRecommendationSelection(box, cards, d, refresh) {
     const name = decodeURIComponent(tile.dataset.name);
     const card = cards.find((c) => c.name === name);
     if (!card) return;
+    tile.inspirationCard = card;
     tile.setAttribute('role', 'button');
     tile.setAttribute('aria-label', name);
     tile.tabIndex = 0;

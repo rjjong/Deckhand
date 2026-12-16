@@ -103,10 +103,11 @@ function mountInspirationDetail(el, model) {
     if (!cardPanelEnabled()) select(view.tab + direction, false);
   });
   el.querySelector('.detail-filter').onclick = () => openDetailFilters(view);
-  el.querySelectorAll('.reco-admiral img').forEach(
-    (img, i) =>
-      (img.onclick = () => openCardInfo(i ? partner : card, { pool: view.cards || [card] })),
-  );
+  el.querySelectorAll('.reco-admiral img').forEach((img, i) => {
+    img.inspirationCard = i ? partner : card;
+    img.commanderResult = !!view.commander;
+    img.onclick = () => openCardInfo(img.inspirationCard, { pool: view.cards || [card] });
+  });
   return view;
 }
 
@@ -182,10 +183,10 @@ function detailGroups(view, cards, sections) {
       else view.closed.delete(group.title);
     };
     const append = (end) => {
-      grid.insertAdjacentHTML(
-        'beforeend',
-        group.cards.slice(grid.children.length, end).map(searchRowHtml).join(''),
-      );
+      const start = grid.children.length;
+      grid.insertAdjacentHTML('beforeend', group.cards.slice(start, end).map(searchRowHtml).join(''));
+      for (let j = start; j < grid.children.length; j++)
+        grid.children[j].inspirationCard = group.cards[j];
       more.hidden = grid.children.length >= group.cards.length;
       wire(grid);
     };
@@ -413,6 +414,7 @@ async function loadDetailTab(view, index) {
         ? `<div class="sr-grid">${cards.map(searchRowHtml).join('')}</div>`
         : '<p class="empty-note">No similar cards match this color identity.</p>';
       panel.querySelectorAll('.sr-tile').forEach((tile, i) => {
+        tile.inspirationCard = cards[i];
         tile.onclick = () => openCardInfo(cards[i], { pool: cards });
       });
     }

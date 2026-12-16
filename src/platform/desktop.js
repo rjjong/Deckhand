@@ -149,6 +149,14 @@ document.addEventListener(
       return;
     } // 1.45
     if (!pcFinePointer()) return;
+    const tile = e.target.closest?.('.sr-tile, .reco-admiral img, img[data-mpcard]');
+    if (tile?.inspirationCard && cardPanelEnabled()) {
+      e.preventDefault();
+      e.stopPropagation();
+      csPopCloseNow();
+      openInspirationCardMenu(tile, e);
+      return;
+    }
     const deckCard = state.screen === 'decklist' && e.target.closest?.('.app .vg-card[data-loc]');
     const tg = deckCard ? deckCard.querySelector('img, .vg-hit') : ctxCardTarget(e.target);
     if (!tg) {
