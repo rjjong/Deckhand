@@ -360,7 +360,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   document
     .getElementById('csChangePrinting')
     ?.addEventListener('click', () => openPrintingPicker(d, card, loc, idx));
-  document.getElementById('csSimilar')?.addEventListener('click', () => openSimilarCards(card, d)); // 1.9: the deck's colours
+  document.getElementById('csSimilar')?.addEventListener('click', () => openCardReco(card, d, null, 'similar')); // 1.9: the deck's colours
   document.getElementById('csReco')?.addEventListener('click', () => openCardReco(card, d));
   el.querySelector('#csShare').addEventListener('click', () => {
     openTileMenu(el.querySelector('#deckCardOptions'), [

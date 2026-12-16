@@ -273,8 +273,8 @@ html #sharedDeck .deck-controls {
 html #sharedDeck .deck-workspace .deck-controls > .deck-dock {
   padding-top: 0;
 }
-html #sharedDeck .deck-controls .app-search-field {
-  --search-field-fill: transparent;
+html:not(.desk) #sharedDeck .app-titlebar {
+  border-bottom: 0 !important;
 }
 #sharedDeck .page-order {
   display: none;

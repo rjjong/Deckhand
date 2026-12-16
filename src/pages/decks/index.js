@@ -215,31 +215,38 @@ function deckTileHtml(d) {
   const format = deckFormat(d);
   const issues = _bulkIdx || deckWarningIndexChecked ? deckDisplayIssues(d) : [];
   const identity = deckDisplayColors(d);
-  return /* HTML */ `<div
-    class="deck-tile library-tile${isActive ? ' active-marker' : ''}${d.fav ? ' deck-favorite' : ''}"
-    data-id="${d.id}"
-  >
-    ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
-    <div class="body library-tile-body">
-      <div class="library-tile-heading">
-        <div class="nm">${escapeHtml(d.name || 'Untitled deck')}</div>
-        <div class="library-tile-format">
-          ${escapeHtml(fmtLabelOf(format))}${format === 'commander' ? ' · ' + escapeHtml(deckBracketLabel(d)) : ''}
-          <span
+  const warning = `<span
             class="library-deck-warning${onlyLandAdvice(issues) ? ' land-advice' : ''}"
             role="img"
             aria-label="Deck needs attention"
             ${issues.length ? `title="${escapeHtml(deckIssueMessage(issues)).replaceAll('"', '&quot;')}"` : 'hidden'}
             >${ICONS.warn}</span
-          >
+          >`;
+  return /* HTML */ `<div
+    class="deck-tile library-tile${isActive ? ' active-marker' : ''}${d.fav ? ' deck-favorite' : ''}"
+    data-id="${d.id}"
+  >
+    ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
+    ${deckTileBodyHtml(d.name || 'Untitled deck',
+      fmtLabelOf(format) + (format === 'commander' ? ' · ' + deckBracketLabel(d) : ''),
+      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span>`, warning)}
+  </div>`;
+}
+
+function deckTileBodyHtml(name, format, identity, meta, warning = '') {
+  return `<div class="body library-tile-body">
+      <div class="library-tile-heading">
+        <div class="nm">${escapeHtml(name)}</div>
+        <div class="library-tile-format">
+          ${escapeHtml(format)}
+          ${warning}
         </div>
       </div>
       <div class="library-tile-details">
-        <div class="edited"><span data-deckprice="${d.id}">${deckPriceLabel(d)}</span></div>
+        <div class="edited">${meta}</div>
         <div class="meta"><span class="pips-mini">${pipsHtml(identity, 'sm')}</span></div>
       </div>
-    </div>
-  </div>`;
+    </div>`;
 }
 
 function refreshDeckTileWarnings() {
@@ -624,7 +631,7 @@ function wireHome() {
       );
     });
   }
-  document.querySelectorAll('.deck-tile').forEach((t) =>
+  document.querySelectorAll('.deck-tile[data-id]').forEach((t) =>
     wireLibraryTile(
       t,
       () => openDeckTileMenu(t.dataset.id, t),

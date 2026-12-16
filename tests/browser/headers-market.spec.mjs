@@ -168,9 +168,9 @@ test('pages and full-screen tools share the themed header at desktop and narrow 
       ],
       ['#cardSheetOverlay .app-titlebar', () => openCardInfo(headerCard)],
       [
-        '#similarOverlay .app-titlebar',
+        '#cardRecoOverlay .app-titlebar',
         () => {
-          openSimilarCards(headerCard);
+          openCardReco(headerCard, null, null, 'similar');
         },
       ],
       ['#crOverlay .app-titlebar', () => openCROverlay('judge')],

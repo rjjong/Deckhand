@@ -323,7 +323,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   document
     .getElementById('ciPrint')
     ?.addEventListener('click', () => openPrintingBrowse(card, opts));
-  document.getElementById('ciSimilar')?.addEventListener('click', () => openSimilarCards(card));
+  document.getElementById('ciSimilar')?.addEventListener('click', () => openCardReco(card, null, null, 'similar'));
   el.querySelector('#ciShare').addEventListener('click', () => {
     openTileMenu(el.querySelector('#deckCardOptions'), [
       { label: trS('Share image'), fn: () => shareCardImage(card) },

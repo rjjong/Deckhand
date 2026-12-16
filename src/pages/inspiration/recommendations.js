@@ -58,7 +58,8 @@ function openCommanderReco(admiral, partner) {
   }
   document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
   pushOverlay('reco', () => {
-    document.getElementById('recoOverlay')?.remove();
+    el.detail?.coverObserver?.disconnect();
+    el.remove();
     state.reco = null;
   });
   renderRecoOverlay();

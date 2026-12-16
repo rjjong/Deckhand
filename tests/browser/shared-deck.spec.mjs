@@ -162,7 +162,8 @@ test('a shared link downloads the default decklist before loading and shows alig
       await expect(view.locator('input[type=search]')).toBeFocused();
     } else {
       expect(searchBar.y).toBeCloseTo(title.y + title.height, 0);
-      await expect(view.locator('.deck-search-field')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(view.locator('.app-titlebar')).toHaveCSS('border-bottom-width', '0px');
+      await expect(view.locator('.deck-search-field')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await expect(view.locator('.deck-controls')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     }
     expect(decklist.y).toBeCloseTo(title.y, 0);

@@ -1,26 +1,6 @@
 // core / card-similarity
 
-/* ---- Similar cards ----
-   EDHREC publishes no per-card similarity list (its card pages carry top
-   commanders, inclusion, synergy, salt) — so "similar" is built from what
-   the app already trusts: Scryfall Tagger's curated function tags say what
-   the card does, and EDHREC play-rank orders the results. Colored cards stay inside their
-   own identity; colorless cards compete across all identities. */
-/* Weighted PHRASE features: the specific rules-text patterns that define a
-   card's JOB (Stef's priority one). Weight = specificity; q = a Scryfall
-   search finding other cards that share the feature, used to build text
-   candidate pools so even cards without curated tags find true cousins. */
-/* ================= THE MAGIC-WORD ENGINE =================
-   Stef's curated index of single rules-language words, and his ranking:
-     Step 1  magic-word overlap — all > a good amount (≥60%) > some,
-             rarer shared words weighing more within a tier
-     Step 2  curated Scryfall-tag overlap — all > good > some
-     Step 3  color similarity
-     Step 4  EDHREC popularity
-   Matching is word-boundary with light stemming (destroy/destroys/
-   destroyed, copy/copies, sacrifice/sacrificing); "player" never fires
-   "play". Glue words (at, a, the, of…) are deliberately absent — they
-   would make everything kin to everything. */
+// Offline commander recommendation candidates use rules-word overlap.
 function _mwRegex(word) {
   if (word.includes(' ')) return new RegExp('\\b' + word + '\\b');
   if (word.endsWith('y') && !/[aeiou]y$/.test(word))
@@ -323,4 +303,78 @@ async function edhrecCardThemes(card) {
   } catch (e) {
     return [];
   }
+}
+
+/* A slim local-database card dressed as a Scryfall card, so tiles, prices,
+   and card sheets treat it like any search result. */
+function bulkToCardish(c) {
+  if (!c || !c.id) return null;
+  const img = (size) =>
+    'https://cards.scryfall.io/' + size + '/front/' + c.id[0] + '/' + c.id[1] + '/' + c.id + '.jpg';
+  return {
+    name: c.n,
+    id: c.id,
+    oracle_id: c.o,
+    mana_cost: c.mc || '',
+    cmc: c.mv || 0,
+    type_line: c.tl || '',
+    oracle_text: c.ot || '',
+    colors: (c.c || '').split('').filter(Boolean),
+    color_identity: (c.ci || '').split('').filter(Boolean),
+    keywords: c.kw || [],
+    layout: c.ly,
+    set: c.st,
+    set_name: c.sn,
+    collector_number: c.cn,
+    rarity: c.r,
+    edhrec_rank: c.rk,
+    power: c.pw,
+    toughness: c.tg,
+    prices: {
+      eur: c.eur != null ? String(c.eur) : null,
+      eur_foil: c.eurf != null ? String(c.eurf) : null,
+    },
+    legalities: Object.assign(
+      { commander: c.lg || 'legal' },
+      c.lx
+        ? LX_FORMATS.reduce((o, f, i) => {
+            o[f] = LX_WORD[c.lx[i]] || 'not_legal';
+            return o;
+          }, {})
+        : {},
+    ),
+    image_uris: { small: img('small'), normal: img('normal'), large: img('large') },
+    card_faces:
+      c.f && c.f.length
+        ? c.f.map((fc) => ({
+            name: fc.name,
+            mana_cost: fc.mc || '',
+            type_line: fc.tl || '',
+            oracle_text: fc.ot || '',
+            colors: (fc.c || '').split('').filter(Boolean),
+            power: fc.pw,
+            toughness: fc.tg,
+          }))
+        : undefined,
+  };
+}
+
+/* Every commander-legal, identity-fitting card in the local corpus that
+   shares at least one magic word — the complete offline candidate sweep. */
+function _bulkSweep(ix, src, srcWords, ciSet, maxEur, skipName) {
+  const out = [];
+  if (!ix || !ix.cards || !srcWords.size) return out;
+  for (const bc of ix.cards) {
+    if (bc.lg !== 'legal' || bc.n === skipName) continue;
+    if (maxEur != null && (bc.eur == null || bc.eur > maxEur)) continue;
+    if (ciSet && ![...(bc.ci || '')].every((ch) => ciSet.has(ch))) continue;
+    if (/\bLand\b/.test(String(bc.tl || '').split('//')[0])) continue;
+    const cw = magicWordSet(bc);
+    let sh = 0;
+    srcWords.forEach((k) => {
+      if (cw.has(k)) sh++;
+    });
+    if (sh) out.push(bc);
+  }
+  return out;
 }

@@ -964,7 +964,7 @@ html[data-theme='dark'] .rcheck .rpill svg {
 
 /* 1.8: the pick button and the section jump share the corner -- the jump steps up */
 
-:is(#cardRecoOverlay, #similarOverlay):has(.ov-pick-fab:not([hidden])) .edh-jump-row.insp-jump {
+#cardRecoOverlay:has(.ov-pick-fab:not([hidden])) .edh-jump-row.insp-jump {
   bottom: calc(86px + var(--nav-h) + env(safe-area-inset-bottom));
 }
 

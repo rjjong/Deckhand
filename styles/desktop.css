@@ -218,7 +218,6 @@ html.desk
     .browse-selects,
     .acc-up [data-banbox] > div:has(> .banlist-grid),
     #recoOverlay main,
-    #similarOverlay main,
     #colAddSheet main,
     #addCollOverlay main,
     #cardRecoOverlay main,

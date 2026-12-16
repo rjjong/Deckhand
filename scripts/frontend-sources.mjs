@@ -79,7 +79,6 @@ export const scripts = [
   'src/services/price-history.js',
   'src/features/price-history.js',
   'src/features/prices-and-rules.js',
-  'src/features/similar-cards.js',
   'src/features/scanner/engine.js',
   'src/features/scanner/capture.js',
   'src/features/scanner/session.js',

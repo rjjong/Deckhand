@@ -393,7 +393,7 @@ function clearSelectionOnBack() {
       recoSelClear();
       return true;
     }
-    if (top.id === 'similar' || top.id === 'cardReco' || top.id === 'reco') {
+    if (top.id === 'cardReco' || top.id === 'reco') {
       const ov = document.getElementById(top.id + 'Overlay');
       if (ov && ov._pick && ov._pick.size) {
         ov._pickClear();

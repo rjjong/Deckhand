@@ -2442,54 +2442,37 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
     image_uris:{normal:'/icon-192.png',large:'/icon-192.png',small:'/icon-192.png'}};
   const source={...base,id:'similar-source',name:'Similar source'};
   const pool=Array.from({length:18},(_,i)=>({...base,id:`similar-result-${i}`,name:`Similar result ${i+1}`}));
-  let releaseResults;
-  const ready=new Promise(resolve=>releaseResults=resolve);
-  await page.route('https://json.edhrec.com/**',route=>route.fulfill({json:{container:{json_dict:{}}}}));
-  await page.route('**/api/scryfall/cards/search*',async route=>{
-    await ready;
-    await route.fulfill({json:{object:'list',data:pool,has_more:false,total_cards:pool.length}});
-  });
   await page.locator('#homeBtn').click();
-  await page.evaluate(source=>{
-    state._otagCache={[source.name]:[]};
-    _bulkIdx={cards:[],byName:new Map(),tagByOid:new Map(),rulByOid:new Map()};
-    _mwFreq={total:0,freq:new Map()};
+  await page.evaluate(({source,pool})=>{
+    window.detailRequests=[];
+    edhrecFetchJson=async path=>{
+      window.detailRequests.push(path);
+      return {similar:pool.map(c=>c.name),container:{json_dict:{cardlists:[{header:'Top Cards',cardviews:pool}]}}};
+    };
+    namesToLegalCards=async names=>names.map(name=>pool.find(c=>c.name===name)).filter(Boolean);
     openCardInfo(source);
-  },source);
+  },{source,pool});
   await revealDeckCardActions(page);
   await page.locator('#ciSimilar').click();
-  const similar=page.locator('#similarOverlay'), main=similar.locator('main');
-  await expect(main).toHaveCSS('flex-direction','column');
-  await expect(similar.locator('#simBody .spinner')).toBeVisible();
-  expect(await main.evaluate(el=>el.scrollTop)).toBe(0);
-  releaseResults();
-  const tiles=similar.locator('#simBody .sr-tile');
+  const similar=page.locator('#cardRecoOverlay'), main=similar.locator('main');
+  await expect(similar.getByRole('tab',{name:'Similar'})).toHaveAttribute('aria-selected','true');
+  const tiles=similar.locator('[aria-label="Similar"] .sr-tile');
   await expect(tiles).toHaveCount(pool.length);
-  await expect(tiles.first()).toHaveCSS('border-top-width','1px');
-  await expect(tiles.first()).toHaveCSS('background-clip','padding-box');
+  expect(await page.evaluate(()=>window.detailRequests)).toContain('/pages/cards/similar-source.json');
   expect(await tiles.evaluateAll(nodes=>nodes.map(n=>decodeURIComponent(n.dataset.name)))).toEqual(pool.map(c=>c.name));
   expect(await main.evaluate(el=>el.scrollTop)).toBe(0);
-  const hero=await similar.locator('.reco-admiral').boundingBox();
-  const hint=await main.locator(':scope > .hint').boundingBox(), results=await similar.locator('#simBody').boundingBox();
-  expect(hero.y).toBeGreaterThanOrEqual((await main.boundingBox()).y);
-  expect(hero.y+hero.height).toBeLessThanOrEqual(hint.y);
-  expect(hint.y+hint.height).toBeLessThanOrEqual(results.y);
-  const positions=await tiles.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().y));
-  for(let i=1;i<positions.length;i++) expect(positions[i]).toBeGreaterThanOrEqual(positions[i-1]);
-  expect(positions.at(-1)).toBeGreaterThan(positions[0]);
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/similar-cards-top-${info.project.name}.png`});
-  const header=await similar.locator('.app-overlay-header').boundingBox(), nav=await similar.locator('.app-navigation').boundingBox();
-  const bounds=await main.boundingBox();
-  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
-  await page.mouse.wheel(0,500);
-  await expect.poll(()=>main.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  expect(await similar.locator('.app-overlay-header').boundingBox()).toEqual(header);
-  expect(await similar.locator('.app-navigation').boundingBox()).toEqual(nav);
   await tiles.last().scrollIntoViewIfNeeded();
   const keep=await main.evaluate(el=>el.scrollTop);
   await tiles.last().dispatchEvent('click');
   await expect(page.locator('#ciImg')).toHaveAttribute('alt',pool.at(-1).name);
+  await revealDeckCardActions(page);
+  await page.locator('#ciSimilar').click();
+  await expect(similar.locator('#crImg')).toHaveAttribute('alt',pool.at(-1).name);
+  await expect(tiles).toHaveCount(pool.length);
+  await page.goBack();
+  await expect(similar.locator('#crImg')).toHaveAttribute('alt',source.name);
   await page.goBack();
   await expect(similar).toBeVisible();
   expect(await main.evaluate(el=>el.scrollTop)).toBeCloseTo(keep,0);
@@ -2503,7 +2486,7 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
     await page.locator('#ppClose').click();
     await expect(page.locator('#printOverlay')).toHaveCount(0);
     await page.locator('#cardPanelBack').click();
-    await expect(page.locator('#cardSheetOverlay, #printOverlay, #similarOverlay')).toHaveCount(0);
+    await expect(page.locator('#cardSheetOverlay, #printOverlay, #cardRecoOverlay')).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });
@@ -2687,19 +2670,32 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await toggle.click();
   await expect(reco.locator('.sr-grid').first()).toBeVisible();
   await page.route('**/api/inspiration?*',route=>route.fulfill({json:{decks:[{tags:['Tokens'],urlhash:'sample'}]}}));
+  let previews = 0;
+  await page.route('**/api/inspiration?deck=sample',route=>{
+    previews++;
+    return route.fulfill({json:{
+    n:'Fade Commander',by:'EDHREC',a:'Fade Commander',f:'commander',c:['Detail fixture 0','Detail fixture 0']
+    }});
+  });
+  const data=await reco.evaluate(el=>{
+    el.detail.cards[0].image_uris = {normal:'/icon-192.png', art_crop:'/icon-192.png?cover=fixture0'};
+    return [el.detail.card,el.detail.cards[0]];
+  });
+  await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data}}));
   await reco.getByRole('tab',{name:'Decks'}).click();
   await expect(reco.locator('.detail-decks button')).toContainText('Tokens');
-  await page.route('**/api/inspiration?deck=sample',route=>route.fulfill({json:{
-    n:'Fade Commander',by:'EDHREC',a:'Fade Commander',f:'commander',c:['Detail fixture 0','Detail fixture 0']
-  }}));
-  const data=await reco.evaluate(el=>[el.detail.card,el.detail.cards[0]]);
-  await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data}}));
+  const tile = reco.locator('.detail-decks .deck-tile.library-tile');
+  await expect(tile.locator('.library-tile-art')).toBeVisible();
+  await expect(tile.locator('.library-tile-art')).toHaveAttribute('src','/icon-192.png?cover=fixture0');
+  await expect(tile.locator('.library-tile-format')).toContainText('Commander');
+  await page.screenshot({path:'var/previews/inspiration-box-'+info.project.name+'.png'});
   await reco.locator('.detail-decks button').click();
   const shared=page.locator('#sharedDeck');
   await expect(shared).toBeVisible();
   await expect(shared.locator('.shared-deck-status')).toBeEmpty();
   await expect(shared.locator('#sharedCommandZone')).toBeVisible();
   await expect(shared.locator('#sharedDeckGroups')).toContainText('×2');
+  expect(previews).toBe(1);
   expect(await page.evaluate(()=>state.decksIndex.length)).toBe(0);
   await shared.getByRole('button',{name:'Save options'}).click();
   await page.getByRole('dialog',{name:'Shared deck actions'}).getByRole('button',{name:'Add to collection'}).click();

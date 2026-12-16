@@ -14,6 +14,7 @@ matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').addEven
 // Both recommendation pages keep their tab and filter state on the overlay.
 // Card details can sit above either page without replacing its scroll container.
 function mountInspirationDetail(el, model) {
+  el.detail?.coverObserver?.disconnect();
   el._pickClear?.();
   const { card, partner, commander } = model;
   const title = commander
@@ -83,6 +84,10 @@ function mountInspirationDetail(el, model) {
     el.querySelector('.detail-tabs').style.setProperty('--deck-tab-index', index);
     if (focus) buttons[index].focus({ preventScroll: true });
     if (index) loadDetailTab(view, index);
+    else if (view.loadRecommended) {
+      view.loadRecommended();
+      delete view.loadRecommended;
+    }
     main.scrollTop = view.scroll[index] || 0;
   };
   buttons.forEach((b, i) => {
@@ -110,6 +115,7 @@ function mountInspirationDetail(el, model) {
     img.commanderResult = !!view.commander;
     img.onclick = () => openCardInfo(img.inspirationCard, { pool: view.cards || [card] });
   });
+  view.selectTab = select;
   return view;
 }
 
@@ -350,6 +356,88 @@ async function applyDetailFilters(view, filters) {
   }
 }
 
+function inspirationDeckTile(view, deck, index) {
+  const title = deck.tags?.join(' · ') || view.card.name + ' #' + (index + 1);
+  const bracket = view.filters.bracket || deck.bracket;
+  const format = 'Commander' + (bracket ? ' · Bracket ' + bracket : '');
+  const meta = [deck.savedate, deck.price != null && '$' + deck.price].filter(Boolean).join(' · ');
+  const identity = [...new Set([...(view.card.color_identity || []), ...(view.partner?.color_identity || [])])];
+  return `<button type="button" class="deck-tile library-tile" data-deck-preview="${deck.urlhash}">
+    ${libraryTileArtHtml(null, null, fmtFolderGlyph('commander', 42))}
+    ${deckTileBodyHtml(title, format, identity, escapeHtml(meta))}
+    <span class="spinner" hidden></span></button>`;
+}
+
+function inspirationDeckSnapshot(button) {
+  if (!button.snapshot) {
+    button.snapshot = fetch('/api/inspiration?' + new URLSearchParams({ deck: button.dataset.deckPreview }))
+      .then(async response => {
+        if (!response.ok) throw new Error('Deck unavailable');
+        const payload = await response.json();
+        if (!payload.a || !Array.isArray(payload.c) || !payload.c.length) throw new Error('Missing cards');
+        return payload;
+      }).catch(error => {
+        delete button.snapshot;
+        throw error;
+      });
+  }
+  return button.snapshot;
+}
+
+async function paintInspirationCover(view, button) {
+  const { c } = await inspirationDeckSnapshot(button);
+  if (!button.isConnected) return;
+  const name = c[Math.floor(Math.random() * c.length)];
+  let card = view.cards?.find(item => item.name === name) || namesFromLocalDb([name]).get(name);
+  if (!libraryCardArt(card)) {
+    const resolved = new Map();
+    await resolveSharedCards([name], resolved);
+    card = resolved.get(norm(name));
+  }
+  if (!button.isConnected || !libraryCardArt(card)) return;
+  const img = new Image();
+  img.className = 'library-tile-art';
+  img.alt = '';
+  img.onerror = () => img.remove();
+  img.src = libraryCardArt(card);
+  button.querySelector('.library-tile-placeholder').after(img);
+}
+
+// The list endpoint omits card names. Only request decks that are in view,
+// with a small concurrency limit, and share each request with the Open action.
+function wireInspirationDeckTiles(view, panel) {
+  view.coverObserver?.disconnect();
+  const queue = new Set();
+  let active = 0;
+  const drain = () => {
+    while (active < 3 && queue.size && panel.isConnected && !panel.hidden) {
+      const [button] = queue;
+      queue.delete(button);
+      observer.unobserve(button);
+      if (!button.isConnected) continue;
+      active++;
+      paintInspirationCover(view, button).catch(() => {
+        // Keep the Decks placeholder when artwork is unavailable.
+      }).finally(() => {
+        active--;
+        drain();
+      });
+    }
+  };
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) queue.add(entry.target);
+      else queue.delete(entry.target);
+    }
+    drain();
+  });
+  view.coverObserver = observer;
+  for (const button of panel.querySelectorAll('[data-deck-preview]')) {
+    button.onclick = () => openInspirationDeck(view, button);
+    observer.observe(button);
+  }
+}
+
 async function openInspirationDeck(view, button) {
   if (state.overlayStack.at(-1)?.id === 'detailFilters')
     return closeOverlayThen(() => {
@@ -358,18 +446,11 @@ async function openInspirationDeck(view, button) {
   if (button.hasAttribute('aria-busy')) return;
   view.deckRequest?.abort();
   const request = (view.deckRequest = new AbortController());
-  const icon = button.querySelector('.hub-arrow');
+  const icon = button.querySelector('.spinner');
   button.setAttribute('aria-busy', 'true');
-  icon.innerHTML = '<span class="spinner"></span>';
+  icon.hidden = false;
   try {
-    const response = await fetch(
-      '/api/inspiration?' + new URLSearchParams({ deck: button.dataset.deckPreview }),
-      { signal: request.signal },
-    );
-    if (!response.ok) throw new Error('Deck unavailable');
-    const payload = await response.json();
-    if (!payload.a || !Array.isArray(payload.c) || !payload.c.length)
-      throw new Error('Missing cards');
+    const payload = await inspirationDeckSnapshot(button);
     if (!request.signal.aborted && button.isConnected && state.overlayStack.at(-1)?.id === 'reco')
       openSharedDeck(payload, button);
   } catch {
@@ -377,7 +458,7 @@ async function openInspirationDeck(view, button) {
       toast('Could not load this EDHREC deck. Select it to try again.');
   } finally {
     button.removeAttribute('aria-busy');
-    icon.textContent = '›';
+    icon.hidden = true;
     if (view.deckRequest === request) view.deckRequest = null;
   }
 }
@@ -394,28 +475,25 @@ async function loadDetailTab(view, index) {
       if (f !== view.filters) return;
       const rows = decks.filter((d) => /^[\w-]+$/.test(d.urlhash));
       panel.innerHTML = `<h2 class="section-label">Recent decks · EDHREC</h2>
-      <div class="detail-decks">${
-        rows
-          .map(
-            (d, i) => `<button type="button" class="hub-card" data-deck-preview="${d.urlhash}">
-        <span class="hub-icon">${ICONS.decks}</span>
-        <span class="hub-copy"><strong>${escapeHtml(d.tags?.join(' · ') || view.card.name + ' #' + (i + 1))}</strong>
-        <small>${escapeHtml([d.savedate, (f.bracket || d.bracket) && 'Bracket ' + (f.bracket || d.bracket), d.price != null && '$' + d.price].filter(Boolean).join(' · '))}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`,
-          )
-          .join('') || '<p class="empty-note">No decks match these filters.</p>'
+      <div class="detail-decks deck-grid deck-format-grid">${
+        rows.map((d,i) => inspirationDeckTile(view,d,i)).join('') ||
+          '<p class="empty-note">No decks match these filters.</p>'
       }</div>`;
-      for (const button of panel.querySelectorAll('[data-deck-preview]'))
-        button.onclick = () => openInspirationDeck(view, button);
+      wireInspirationDeckTiles(view, panel);
     } else {
       const source = await detailSource(view);
       if (!source) throw new Error('Unavailable');
-      const cards = (await namesToLegalCards(source.similar || [])).filter((c) =>
-        colorSelectionAllows(c, f),
+      const identity = view.deck && deckColorIdentity(view.deck);
+      const cards = (await namesToLegalCards(source.similar || [])).filter(
+        (c) => colorSelectionAllows(c, f) &&
+          (!identity || (c.color_identity || []).every(k => identity.includes(k))),
       );
       if (f !== view.filters) return;
       panel.innerHTML = cards.length
         ? `<div class="sr-grid">${cards.map(searchRowHtml).join('')}</div>`
-        : '<p class="empty-note">No similar cards match this color identity.</p>';
+        : source.similar?.length
+          ? '<p class="empty-note">No similar cards match this color identity.</p>'
+          : '<p class="empty-note">EDHREC has no similar cards for this card.</p>';
       panel.querySelectorAll('.sr-tile').forEach((tile, i) => {
         tile.inspirationCard = cards[i];
         tile.onclick = () => openCardInfo(cards[i], { pool: cards });

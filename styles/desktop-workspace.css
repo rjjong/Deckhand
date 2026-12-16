@@ -1033,11 +1033,37 @@ html .inspiration-detail .edh-more {
   width: 100%;
   margin-top: 10px;
 }
-.detail-decks {
+.detail-decks.deck-grid {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
-.detail-decks .spinner {
+.detail-decks .deck-tile {
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  width: 100%;
+}
+.detail-decks .empty-note {
+  grid-column: 1 / -1;
+}
+html.desk .detail-decks.deck-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr));
+  gap: 16px;
+}
+html.desk .detail-decks.deck-grid:not(.as-list) .library-tile {
+  aspect-ratio: 1.42;
+  border-radius: 13px;
+}
+html.desk .detail-decks.deck-grid .library-tile:hover {
+  border-color: var(--scheme-accent);
+  box-shadow: 0 5px 16px #0003;
+}
+.detail-decks .spinner:not([hidden]) {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
   display: block;
   width: 18px;
   height: 18px;

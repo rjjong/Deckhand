@@ -25,20 +25,31 @@ function detectCardThemes(card) {
   return BROWSE_THEMES.filter((t) => themeMatchesCard(t, card)).slice(0, 4);
 }
 
-function openCardReco(card, forDeck, comboKey) {
+function openCardReco(card, forDeck, comboKey, initialTab = 'recommended') {
   // 1.8: recommendations for the CARD itself; 1.9: opened from a deck's card
   // sheet they stay inside that deck's colour identity -- only its colours,
   // nothing else of the deck. Adding goes through the pick button.
   if (forDeck && !deckLeaders(forDeck).length) forDeck = null;
-  let el = document.getElementById('cardRecoOverlay');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'overlay';
-    el.id = 'cardRecoOverlay';
+  // A result's card details can start another lookup. Keep the prior page
+  // mounted so Back restores its filters, selection and scroll position.
+  const current = document.getElementById('cardRecoOverlay');
+  const reuse = current && state.overlayStack.at(-1)?.id === 'cardReco';
+  const el = reuse ? current : document.createElement('div');
+  const previousScroll = current?.querySelector('main')?.scrollTop;
+  if (current && !reuse) {
+    current.id = 'cardRecoBackground' + state.overlayStack.length;
+    current.inert = true;
   }
-  document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
-  pushOverlay('cardReco', () => {
-    document.getElementById('cardRecoOverlay')?.remove();
+  el.className = 'overlay';
+  el.id = 'cardRecoOverlay';
+  document.body.appendChild(el);
+  if (!reuse) pushOverlay('cardReco', () => {
+    el.remove();
+    if (current) {
+      current.id = 'cardRecoOverlay';
+      current.inert = false;
+      current.querySelector('main').scrollTop = previousScroll;
+    }
   });
   const view = mountInspirationDetail(el, { card, deck: forDeck, comboKey });
   const load = () =>
@@ -46,7 +57,10 @@ function openCardReco(card, forDeck, comboKey) {
       if (el.detail === view && !view.filtered && !view.pending)
         detailFailure(view.panels[0].firstElementChild, load);
     });
-  load();
+  if (initialTab === 'similar') {
+    view.loadRecommended = load;
+    view.selectTab(1);
+  } else load();
 }
 
 async function loadPlayedWith(view) {

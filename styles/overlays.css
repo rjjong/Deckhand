@@ -35,18 +35,6 @@
   justify-content: flex-start;
 }
 
-/* Similar cards read from the source card down through the ranked results. */
-[id^='similarOverlay'] main {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  overflow-anchor: none;
-}
-
-[id^='similarOverlay'] main > * {
-  flex: 0 0 auto;
-}
-
 /* Meta-deck tiles: the key card's art, the deck's name, its colours, its
    share of the metagame and its style. */
 
