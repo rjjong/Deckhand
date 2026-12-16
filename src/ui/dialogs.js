@@ -211,6 +211,42 @@ function openInAppConfirm(msg, onResult, o) {
   el.querySelector('#iacCancel').focus({ preventScroll: true });
 }
 
+function wireLibraryTile(t, onOpen, onTap) {
+  let lpT = null,
+    lpFired = false;
+  const arm = (event) => {
+    if (event.pointerType === 'mouse' && pcFinePointer()) return;
+    lpFired = false;
+    clearTimeout(lpT);
+    lpT = setTimeout(() => {
+      lpFired = true;
+      try {
+        navigator.vibrate && navigator.vibrate(8);
+      } catch (err) {}
+      onOpen();
+    }, 480);
+  };
+  const disarm = () => clearTimeout(lpT);
+  t.addEventListener('pointerdown', arm);
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => t.addEventListener(ev, disarm));
+  t.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (pcFinePointer() && e.pointerType !== 'touch') {
+      disarm();
+      e.stopPropagation();
+      onOpen();
+    }
+  });
+  t.addEventListener('click', (e) => {
+    if (lpFired) {
+      lpFired = false;
+      e.preventDefault();
+      return;
+    }
+    onTap(e);
+  });
+}
+
 function openTileMenu(anchorEl, items, pointer) {
   document.getElementById('tileMenuPop')?.remove();
   const pop = document.createElement('div');

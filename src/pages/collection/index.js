@@ -302,6 +302,7 @@ function collectionAdvancedPanelHtml() {
 function collectionPageHtml() {
   const f = state.colFilter;
   const wantsMode = f.binder === '__wants__';
+  const showAlerts = wantsMode && wantsNoticeSettings().enabled;
   const playingMode = f.binder === '__playing__';
   const _colLegalCodes = new Set();
   const items = wantsMode
@@ -382,7 +383,7 @@ function collectionPageHtml() {
                 return wantsMode
                   ? `
       <div class="sr-tile col-tile want-tile${state.wantSel?.has(playingNameKey(it.name)) ? ' csel' : ''}" data-wn="${escapeHtml(it.name)}" tabindex="0" role="group" aria-label="${escapeHtml(it.name)}${state.wantSel?.has(playingNameKey(it.name)) ? ', selected' : ''}">
-        <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${pwPillHtml(it.name)}</div>
+        <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${showAlerts ? pwPillHtml(it.name) : ''}</div>
         <div class="col-tile-info">
           <div class="l1">${escapeHtml(it.name)}</div>
           <div class="l2 want-in">${it.eur != null ? `<span class="wi-eur">€${it.eur.toFixed(2)}</span>` : ''}${wantInLabel(it)}</div>
@@ -442,39 +443,8 @@ function wireCollectionPage() {
     });
   });
   document.querySelectorAll('[data-binderopen]').forEach((t) => {
-    // Long-press manages the binder; a plain tap opens it.
-    let lpT = null,
-      lpFired = false;
     const id = t.dataset.binderopen;
-    const binder = state.collection.binders.find((x) => x.id === id) || {
-      id,
-      name: collectionFolderTitle(id),
-    };
-    const arm = (e) => {
-      lpFired = false;
-      clearTimeout(lpT);
-      const px = e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX;
-      const py = e.touches && e.touches[0] ? e.touches[0].clientY : e.clientY;
-      lpT = setTimeout(() => {
-        lpFired = true;
-        try {
-          navigator.vibrate && navigator.vibrate(8);
-        } catch (err) {}
-        openBinderLongMenu(binder, px, py);
-      }, 480);
-    };
-    const disarm = () => clearTimeout(lpT);
-    t.addEventListener('pointerdown', arm);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => t.addEventListener(ev, disarm));
-    t.addEventListener('contextmenu', (e) => e.preventDefault());
-    t.addEventListener('click', (e) => {
-      if (lpFired) {
-        lpFired = false;
-        e.preventDefault();
-        return;
-      }
-      openBinderIn(t.dataset.binderopen);
-    });
+    wireLibraryTile(t, () => openBinderMenu(t, id), () => openBinderIn(id));
   });
   document.getElementById('colBackBtn')?.addEventListener('click', () => history.back());
   document.getElementById('tradeBtn')?.addEventListener('click', () => switchPage('trade'));
@@ -603,14 +573,6 @@ function wireCollectionPage() {
     state.colFilter.type = e.target.value;
   });
   if (state.colAdvOpen) wireAdvancedPanel();
-  document.querySelectorAll('[data-wantbell]').forEach((btn) => {
-    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      openPriceWatchSheet(btn.dataset.wantbell);
-    });
-  });
   wireWantsSelection();
   // The top box searches WHAT YOU OWN — the whole collection, or just the
   // open binder (the filter chain already scopes by binder). Instant while

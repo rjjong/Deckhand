@@ -102,11 +102,35 @@ function storeAcquiredWant(card, qty, binder) {
 }
 
 function addWantedCardsToDeck(rows, deckId, printing) {
-  const choice = wantedDeckChoices(rows).get(deckId);
-  if (!choice) {
-    toast('This deck no longer needs those cards.');
+  return acquireWantedDecks(rows, [deckId], printing);
+}
+
+function acquireWantedDecks(rows, ids, printing) {
+  const choices = wantedDeckChoices(rows);
+  const updated = [];
+  let total = 0;
+  for (const id of ids) {
+    const choice = choices.get(id);
+    if (!choice) continue;
+    const added = acquireWantedSlots(choice, printing);
+    if (!added) continue;
+    total += added;
+    updated.push(choice.deck);
+  }
+  if (!total) {
+    toast('These cards are no longer needed.');
     return false;
   }
+  // Reconcile ownership only after every selected slot has its physical copy.
+  saveCollection();
+  for (const deck of updated) scheduleSave(deck);
+  const destination = updated.length > 1 ? updated.length + ' decks' : updated[0].name || 'Untitled deck';
+  toast(`${total} ${total === 1 ? 'card' : 'cards'} added to ${destination}.`);
+  if (state.screen === 'collection') render();
+  return true;
+}
+
+function acquireWantedSlots(choice, printing) {
   const { deck, cards } = choice;
   let added = 0;
   for (const slots of cards.values()) {
@@ -122,12 +146,7 @@ function addWantedCardsToDeck(rows, deckId, printing) {
       added++;
     }
   }
-  if (!added) return false;
-  saveCollection();
-  scheduleSave(deck);
-  toast(`${added} ${added === 1 ? 'card' : 'cards'} added to ${deck.name || 'Untitled deck'}.`);
-  if (state.screen === 'collection') render();
-  return true;
+  return added;
 }
 
 // A selected Wants row acquires its displayed quantity, preserving deck copies.
@@ -210,13 +229,18 @@ function chooseWantedDeck(rows, choices) {
   });
   root.innerHTML = cardTransferDialogHtml(
     'Add to deck',
-    'Only cards needed by the chosen deck will be added.',
+    'Add the selected cards to one deck or fill all listed decks.',
     `<div class="deckpick-list">${options.join('')}</div>`,
-    '<button type="button" class="ghost-btn card-transfer-cancel">Cancel</button>',
+    `<button type="button" class="ghost-btn card-transfer-cancel">Cancel</button>
+     <button type="button" class="primary-btn" id="wantedAddAll">Add all</button>`,
   );
   brSheetOpen(root, root.id);
   wireCardTransferDialog(root);
   root.querySelector('.card-transfer-cancel').onclick = closeTopOverlay;
+  root.querySelector('#wantedAddAll').onclick = () => {
+    const ids = choices.map(({ deck }) => deck.id);
+    closeOverlayThen(() => acquireWantedDecks(rows, ids));
+  };
   root.querySelectorAll('[data-choice]').forEach((button) => {
     button.onclick = () => {
       const id = choices[Number(button.dataset.choice)].deck.id;
@@ -294,6 +318,10 @@ function openWantsSelectionMenu(anchor) {
 function wireWantsSelection() {
   const root = document.querySelector('.wants-page');
   if (!root) return;
+  root.addEventListener('click', (event) => {
+    const bell = event.target.closest('[data-wantbell]');
+    if (bell) openPriceWatchSheet(bell.dataset.wantbell);
+  });
   const toggle = (name) => {
     if (wantsBulkBusy || !root.isConnected) return;
     const key = playingNameKey(name);

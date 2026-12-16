@@ -102,7 +102,7 @@ function advancedSearchScreenHtml() {
 }
 
 function rarityFiltersHtml(attribute, selected) {
-  const icon = `<svg width="30" height="34" viewBox="-2 -2 58 104" preserveAspectRatio="none" aria-hidden="true">
+  const icon = `<svg width="26" height="34" viewBox="-2 -2 58 104" preserveAspectRatio="none" aria-hidden="true">
     <use href="/assets/images/oracle-symbols.svg#pip-PW" width="54" height="100"/>
   </svg>`;
   return `<div class="rarity-row">${['Common', 'Uncommon', 'Rare', 'Mythic']

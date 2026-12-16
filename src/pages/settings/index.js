@@ -75,7 +75,7 @@ function settingsGroupHtml(title, fields) {
   return `<section class="settings-category-group"><h3>${escapeHtml(title)}</h3>${fields}</section>`;
 }
 
-function confirmSettingsHistoryClear(dialog, row, title, description, clear) {
+function confirmSettingsClear(dialog, row, title, description, clear, ok = 'Clear history') {
   dialog.inert = true;
   openInAppConfirm(
     description,
@@ -85,7 +85,7 @@ function confirmSettingsHistoryClear(dialog, row, title, description, clear) {
       const focus = row.disabled ? dialog.querySelector('.settings-category-done') : row;
       focus.focus({ preventScroll: true });
     },
-    { title, ok: 'Clear history', danger: true },
+    { title, ok, danger: true },
   );
 }
 
@@ -99,7 +99,7 @@ function wireLifeHistorySettings(dialog) {
   };
   paint();
   row.addEventListener('click', () => {
-    confirmSettingsHistoryClear(
+    confirmSettingsClear(
       dialog,
       row,
       'Clear Life Tracker history',

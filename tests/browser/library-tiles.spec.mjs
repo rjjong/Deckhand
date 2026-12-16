@@ -269,7 +269,7 @@ test('binder and automatic folder cover choices persist without changing their c
   await page.evaluate(() => switchPage('collection'));
   const owned = await page.evaluate(() => JSON.stringify(state.collection.items));
   for (const id of ['blue', '__all__']) {
-    await hold(page, `[data-binderopen="${id}"]`, '#binderLongPop');
+    await hold(page, `[data-binderopen="${id}"]`, '#tileMenuPop');
     await page.getByRole('button', { name: 'Stormbound Mage · TWO', exact: true }).click();
     await expect(page.locator(`[data-binderopen="${id}"] .library-tile-art`)).toHaveAttribute(
       'src',
@@ -284,7 +284,7 @@ test('binder and automatic folder cover choices persist without changing their c
       'src',
       '/tile-art/second.svg',
     );
-  await hold(page, '[data-binderopen="__all__"]', '#binderLongPop');
+  await hold(page, '[data-binderopen="__all__"]', '#tileMenuPop');
   await page.getByRole('button', { name: 'Automatic', exact: true }).click();
   expect(await page.evaluate(() => libraryFolderCovers()['collection:__all__'])).toBeUndefined();
 });

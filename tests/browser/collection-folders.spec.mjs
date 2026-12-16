@@ -99,10 +99,10 @@ test('Collection headings lead their folders and Unsorted shows only unfiled car
   await expect(binder.locator('.binder-glyph-row')).toBeVisible();
   await expect(binder).toContainText('2 cards');
   await binder.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 120, clientY: 250 });
-  await expect(page.locator('#binderLongPop')).toBeVisible();
+  await expect(page.locator('#tileMenuPop')).toBeVisible();
   await binder.dispatchEvent('pointerup');
-  await expect(page.locator('#binderLongPop button')).toHaveCount(3);
-  await expect(page.locator('#binderLongPop')).toContainText('Cover art');
+  await expect(page.locator('#tileMenuPop button')).toHaveCount(3);
+  await expect(page.locator('#tileMenuPop')).toContainText('Cover art');
 });
 
 test('Unsorted shows spare copies and removing them leaves Playing copies intact', async ({
@@ -1368,4 +1368,17 @@ test('Desktop Shift selects a range in a binder across unmounted rows',async({pa
   await expect(tiles.last()).toContainText('Item 199');
   await tiles.last().click({modifiers:['Shift']});
   await expect(page.locator('#colSelFab')).toHaveText('200');
+});
+
+test('desktop binder and automatic folder right-click use the deck tile menu',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  const menu=page.locator('#tileMenuPop.menu-pop');
+  await page.locator('[data-binderopen="blue"]').click({button:'right'});
+  await expect(menu.locator('button')).toHaveText(['Cover art…','Rename','Delete binder']);
+  await expect(menu.locator('button.danger')).toHaveText('Delete binder');
+  await menu.getByText('Rename').click();
+  await expect(page.locator('#inAppPrompt')).toBeVisible();
+  await page.locator('#iapCancel').click();
+  await page.locator('[data-binderopen="__all__"]').click({button:'right'});
+  await expect(menu.locator('button')).toHaveText(['Cover art…']);
 });

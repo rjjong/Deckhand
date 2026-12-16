@@ -624,45 +624,8 @@ function wireHome() {
       );
     });
   }
-  // Open a deck (but not when a tile button was tapped)
-  // Long-press = the tile's menu, exactly like binders; a plain tap opens.
-  const wireLp = (t, onOpen, onTap) => {
-    let lpT = null,
-      lpFired = false;
-    const arm = (event) => {
-      if (event.pointerType === 'mouse' && pcFinePointer()) return;
-      lpFired = false;
-      clearTimeout(lpT);
-      lpT = setTimeout(() => {
-        lpFired = true;
-        try {
-          navigator.vibrate && navigator.vibrate(8);
-        } catch (err) {}
-        onOpen();
-      }, 480);
-    };
-    const disarm = () => clearTimeout(lpT);
-    t.addEventListener('pointerdown', arm);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => t.addEventListener(ev, disarm));
-    t.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (pcFinePointer() && e.pointerType !== 'touch') {
-        disarm();
-        e.stopPropagation();
-        onOpen();
-      }
-    });
-    t.addEventListener('click', (e) => {
-      if (lpFired) {
-        lpFired = false;
-        e.preventDefault();
-        return;
-      }
-      onTap(e);
-    });
-  };
   document.querySelectorAll('.deck-tile').forEach((t) =>
-    wireLp(
+    wireLibraryTile(
       t,
       () => openDeckTileMenu(t.dataset.id, t),
       () => openDeck(t.dataset.id),
@@ -670,7 +633,7 @@ function wireHome() {
   );
   document.querySelectorAll('.folder-tile').forEach((t) => {
     if (!t.dataset.folder) return; // only true deck folders — binder tiles keep their own wiring
-    wireLp(
+    wireLibraryTile(
       t,
       () => openFolderMenu(t.dataset.folder, t),
       () => navToFolder(t.dataset.folder),

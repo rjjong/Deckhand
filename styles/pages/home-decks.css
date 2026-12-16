@@ -1170,13 +1170,14 @@
 
 .want-bell {
   position: absolute;
-  bottom: 12px;
-  left: 54px;
+  bottom: 8px;
+  right: 8px;
   z-index: 3;
-  min-width: 34px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 15px;
+  min-width: 36px;
+  height: 36px;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: 18px;
   border: 1.5px solid rgba(255, 255, 255, 0.35);
   background: rgba(10, 10, 12, 0.78);
   color: #fff;
@@ -1191,7 +1192,7 @@
 
 .want-bell.on {
   border-color: var(--scheme-accent);
-  color: var(--ink-text);
+  color: #fff;
 }
 
 .want-bell.hit {

@@ -407,11 +407,15 @@ html :is(#deckPickScrim, #deckPickPopup) .playing-proxy-option {
   background: none;
   border: none;
 }
-html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list {
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog, #binderConflict) .deckpick-list {
   gap: 0;
   border-block: 1px solid var(--line);
 }
-html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list .dp-row {
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog, #binderConflict) :is(.deckpick-list .dp-row, .dp-collection) {
+  --ink-text: var(--main-text);
+  --sub-text: var(--main-sub);
+  --line: var(--main-field-line);
+  color: var(--main-text);
   flex: none;
   padding: 10px 4px;
   border: 0;
@@ -420,16 +424,13 @@ html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list .dp-r
   background: transparent;
   overflow-wrap: anywhere;
 }
-html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .dp-row + .dp-row {
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog, #binderConflict) .dp-row + .dp-row {
   border-top: 1px solid var(--line);
 }
-html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog) .deckpick-list .dp-row:is(:hover, :focus-visible) {
+html :is(#deckPickScrim, #deckPickPopup, #wantedDeckDialog, #binderConflict) :is(.deckpick-list .dp-row, .dp-collection):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--main-text) 8%, transparent);
 }
 html #deckPickScrim .dp-collection {
-  background: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
-  justify-content: center;
-}
-html #deckPickScrim .dp-collection .dp-txt {
-  flex: initial;
+  margin-top: 0;
+  border-bottom: 1px solid var(--line);
 }

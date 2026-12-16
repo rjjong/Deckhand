@@ -163,13 +163,6 @@ function appBackStep(viaHistory) {
     rearm({ screen: state.screen }, '#' + (state.screen || 'home'));
     return true;
   }
-  // A binder's long-press menu goes like any other tile menu.
-  const binderLong = document.getElementById('binderLongPop');
-  if (binderLong) {
-    binderLong.remove();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
-    return true;
-  }
   const tileMenu = document.getElementById('tileMenuPop');
   const deckPick = activeDialog('deckPickScrim');
   const bindersPopEl = document.getElementById('bindersPop');

@@ -564,7 +564,7 @@ test('review applies printing and binder choices directly and merges matching co
     route.fulfill({ json: { object: 'list', data: [alternate], has_more: false } }),
   );
   // Enter review after a real gesture, as a tap on the scan log does.
-  await page.locator('.menu-page .hub-intro h1').click();
+  await page.locator('.app-navigation').getByRole('button', { name: 'Collection', exact: true }).click();
   await page.evaluate((card) => {
     state.collection.binders = [
       { id: 'scanner-binder-a', name: 'First foil binder', rules: { finish: ['foil'] } },

@@ -13,7 +13,7 @@ function wireTradeHistorySettings(dialog) {
   };
   paint();
   row.addEventListener('click', () => {
-    confirmSettingsHistoryClear(
+    confirmSettingsClear(
       dialog,
       row,
       'Clear trade history',

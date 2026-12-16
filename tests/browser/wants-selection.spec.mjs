@@ -420,3 +420,80 @@ test('Wants combines several deck destinations and only fills slots in the chose
   await expect.poll(()=>page.evaluate(()=>getDeck('other').cards[0].proxy)).toBe(false);
   expect(await page.evaluate(()=>getDeck('wanted-deck').cards.every(c=>c.proxy))).toBe(true);
 });
+
+test('Wants Add all fills every listed deck once and leaves unrelated Wants intact', async ({page})=>{
+  await page.evaluate(()=>{
+    const [alpha,beta]=wantedFixtures;
+    state.decksIndex.push(
+      {id:'other',name:'Other deck',format:'modern',cards:[{...alpha,proxy:true},{...beta,proxy:true}],maybeboard:[]},
+      {id:'plan',name:'Virtual',virtual:true,format:'modern',cards:[{...alpha,proxy:true}],maybeboard:[]}
+    );
+    render();
+  });
+  await selectAllWants(page);
+  await chooseWantsAction(page,'Add to deck…');
+  const dialog=page.locator('#wantedDeckDialog');
+  await expect(dialog.locator('.dp-row')).toHaveCount(2);
+  await dialog.getByRole('button',{name:'Add all',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>state.decksIndex.map(deck=>deck.cards.map(c=>c.proxy))))
+    .toEqual([[false,false],[false,false],[true]]);
+  expect(await page.evaluate(()=>state.collection.items.filter(c=>c.name!=='Kept owned card')
+    .map(c=>[c.name,c.qty]).sort())).toEqual([['Alpha Adept',3],['Beta Mage',1]]);
+  await expect(page.locator('[data-wn="Gamma Sage"]')).toHaveClass(/csel/);
+});
+
+test('Wants bells request permission on the first saved target and settings clear only alerts',async({page},info)=>{
+  await page.evaluate(()=>{
+    window.promptCount=0;
+    Object.defineProperty(window,'Notification',{value:{
+      permission:'default',requestPermission:async()=>{window.promptCount++;return Notification.permission='granted'}
+    },configurable:true});
+  });
+  const bells=page.locator('[data-wantbell]');
+  await expect(bells).toHaveCount(3);
+  const position=await bells.first().evaluate(b=>{
+    const a=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();
+    return [Math.round(a.right-r.right),Math.round(a.bottom-r.bottom)];
+  });
+  expect(position).toEqual([8,8]);
+  for(const name of ['Alpha Adept','Beta Mage']){
+    await page.locator('[data-wantbell="'+name+'"]').click();
+    await expect(page.locator('#pwSheet')).toBeVisible();
+    expect(await page.evaluate(()=>window.promptCount)).toBe(name==='Alpha Adept'?0:1);
+    await page.locator('#pwMax').fill('4.5');
+    await page.locator('#pwSave').click();
+    await expect(page.locator('#pwSheet')).toHaveCount(0);
+    await expect(page.locator('[data-wantbell="'+name+'"]')).toHaveClass(/on/);
+  }
+  expect(await page.evaluate(()=>[window.promptCount,wantsNoticeSettings().system])).toEqual([1,true]);
+  await page.screenshot({path:'var/previews/wants-bells-'+info.project.name+'.png'});
+  const settings=async()=>{
+    await page.evaluate(()=>switchPage('settings'));
+    await page.locator('#collectionSettingsRow').click();
+  };
+  const wants=async()=>{
+    await page.locator('.settings-category-done').click();
+    await expect(page.locator('#settingsCategoryDialog')).toHaveCount(0);
+    await page.evaluate(()=>{switchPage('collection');openBinderIn('__wants__')});
+  };
+  await settings();
+  await page.locator('#wantsNotifyEnabled').uncheck();
+  await wants();
+  await expect(bells).toHaveCount(0);
+  await settings();
+  await expect(page.locator('#wantsNotifyEnabled')).not.toBeChecked();
+  const clear=page.locator('#clearWantsAlerts');
+  await expect(clear).toContainText('2 watched cards');
+  await clear.click();
+  await page.locator('#iacCancel').click();
+  await expect(clear).toContainText('2 watched cards');
+  await clear.click();
+  await page.locator('#iacOk').click();
+  await expect(clear).toBeDisabled();
+  await page.locator('#wantsNotifyEnabled').check();
+  await wants();
+  await expect(bells).toHaveCount(3);
+  await expect(page.locator('.want-bell.on')).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(PW_KEY)))).toEqual({});
+});

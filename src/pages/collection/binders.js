@@ -532,9 +532,9 @@ function openBinderConflict(it, cands, o) {
         decks.length ? 'Choose destination' : 'Choose binder',
         it.name,
         `${printing ? `<button type="button" class="binder-printing-preview" aria-label="Choose printing for ${escapeHtml(it.name)}"><img class="${wbClass(printing)}" src="${cardImageMed(printing)}" alt="${escapeHtml(it.name)}"><span>${escapeHtml(printing.set_name || String(printing.set || '').toUpperCase())}${printing.collector_number ? ' · #' + escapeHtml(printing.collector_number) : ''}${printing._foilPick ? ' · Foil' : ''}</span><small>Change printing</small></button>` : ''}
-      <div class="binder-choice-list">
-        ${decks.map((deck, index) => `<button type="button" class="hub-card" data-bc-deck="${index}"><span class="hub-icon" aria-hidden="true">${ICONS.decks}</span><span class="hub-copy"><strong>Add to ${escapeHtml(deck.name || 'Untitled deck')}</strong></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('')}
-        ${cands.map((b) => `<button type="button" class="hub-card" data-bc="${escapeHtml(b.id)}"><span class="hub-icon" aria-hidden="true">${ICONS.binder}</span><span class="hub-copy"><strong>${escapeHtml(b.name)}</strong><small>${escapeHtml(binderRulesSummary(b))}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('')}
+      <div class="deckpick-list binder-choice-list">
+        ${decks.map((deck, index) => `<button type="button" class="dp-row" data-bc-deck="${index}"><span class="dp-txt">Add to ${escapeHtml(deck.name || 'Untitled deck')}</span>${dpPipsHtml(deck)}</button>`).join('')}
+        ${cands.map((b) => `<button type="button" class="dp-row" data-bc="${escapeHtml(b.id)}"><span class="dp-txt">${escapeHtml(b.name)}<span class="dp-meta">${escapeHtml(binderRulesSummary(b))}</span></span></button>`).join('')}
       </div>
       ${o.noneFit ? '' : '<label class="binder-choice-remember"><input type="checkbox" id="bcRemember"><span>Same choice for the rest of these cards</span></label>'}`,
         `${cancelable ? '<button type="button" class="ghost-btn card-transfer-cancel" id="bcCancel">Cancel</button>' : ''}<button type="button" class="ghost-btn" data-bc="">No binder</button>`,
@@ -813,75 +813,42 @@ function openBinderIn(id) {
   scrollToPageFoot();
 }
 
-function openBinderLongMenu(binder, x, y) {
-  document.getElementById('binderLongPop')?.remove();
-  const pop = document.createElement('div');
-  pop.id = 'binderLongPop';
-  pop.style.cssText =
-    'position:fixed;z-index:120;background:var(--pop-bg);border:1.5px solid var(--pop-line);border-radius:12px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,0.5);display:flex;flex-direction:column;min-width:200px;';
-  const automatic = ['__all__', '__playing__', '__wants__'].includes(binder.id);
-  pop.innerHTML = automatic
-    ? ''
-    : /* HTML */ `<button data-a="ren">${mIco('edit')}${trS('Rename')}</button
-        ><button data-a="del" style="color:var(--danger);">
-          ${mIco('trash')}${trS('Delete binder')}
-        </button>`;
-  pop.insertAdjacentHTML(
-    'afterbegin',
-    `<button data-a="cover">${mIco('image')}Cover art…</button>`,
-  );
-  pop
-    .querySelectorAll('button')
-    .forEach(
-      (b) =>
-        (b.style.cssText +=
-          ';background:none;border:none;color:inherit;padding:12px 16px;font-size:15px;text-align:left;cursor:pointer;border-bottom:2px solid var(--line);'),
-    );
-  document.body.appendChild(pop);
-  pop.style.left =
-    Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px';
-  pop.style.top = Math.max(8, Math.min(window.innerHeight - pop.offsetHeight - 8, y)) + 'px';
-  pop.querySelector('[data-a="cover"]').addEventListener('click', () => {
-    pop.remove();
-    openCollectionCoverPicker(binder.id);
-  });
-  pop.querySelector('[data-a="ren"]')?.addEventListener('click', () => {
-    pop.remove();
-    openInAppPrompt('Rename binder', 'New binder name', binder.name, (name) => {
-      if (name && name.trim()) {
-        binder.name = name.trim();
-        saveCollection();
-        render();
-      }
-    });
-  });
-  pop.querySelector('[data-a="del"]')?.addEventListener('click', () => {
-    pop.remove();
-    const q = `Delete the binder "${binder.name}"? Its cards stay in your collection, just unfiled.`;
-    openInAppConfirm(
-      q,
-      (ok) => {
-        if (!ok) return;
-        state.collection.items.forEach((it) => {
-          if (it.binder === binder.id) it.binder = null;
-        });
-        state.collection.binders = state.collection.binders.filter((b) => b.id !== binder.id);
-        saveCollection();
-        render();
+function openBinderMenu(tile, id) {
+  const items = [
+    { label: mIco('image') + trS('Cover art…'), fn: () => openCollectionCoverPicker(id) },
+  ];
+  const binder = state.collection.binders.find(item => item.id === id);
+  if (binder) {
+    items.push(
+      {
+        label: mIco('edit') + trS('Rename'),
+        fn: () => openInAppPrompt('Rename binder', 'New binder name', binder.name, (name) => {
+          if (!name?.trim()) return;
+          binder.name = name.trim();
+          saveCollection();
+          render();
+        }),
       },
-      { danger: true, ok: trS('Delete') },
+      {
+        label: mIco('trash') + trS('Delete binder'),
+        danger: true,
+        fn: () => openInAppConfirm(
+          `Delete the binder "${binder.name}"? Its cards stay in your collection, just unfiled.`,
+          (ok) => {
+            if (!ok) return;
+            for (const item of state.collection.items) {
+              if (item.binder === id) item.binder = null;
+            }
+            state.collection.binders = state.collection.binders.filter(b => b.id !== id);
+            saveCollection();
+            render();
+          },
+          { danger: true, ok: trS('Delete') },
+        ),
+      },
     );
-  });
-  setTimeout(
-    () =>
-      document.addEventListener('click', function once(ev) {
-        if (!pop.contains(ev.target)) {
-          pop.remove();
-          document.removeEventListener('click', once);
-        }
-      }),
-    0,
-  );
+  }
+  openTileMenu(tile, items);
 }
 
 /* Long collection lists skip drawing the tiles that are off screen, holding

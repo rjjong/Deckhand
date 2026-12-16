@@ -3740,9 +3740,8 @@ test('Wants notifications respect local time, repeat days, empty lists and opt-o
   await openTool(page,'settings');
   await page.locator('#collectionSettingsRow').click();
   const enabled=page.locator('#wantsNotifyEnabled');
-  await expect(enabled).not.toBeChecked();
-  await expect(page.locator('#wantsSchedule')).toBeHidden();
-  await enabled.check();
+  await expect(enabled).toBeChecked();
+  await expect(page.locator('#wantsSchedule')).toBeVisible();
   await expect(page.locator('#wantsNotifyTime')).toHaveCSS('width','158px');
   await page.locator('#wantsNotifyTime').fill('17:30');
   await page.locator('#wantsNotifyDays').fill('3');
@@ -3759,8 +3758,10 @@ test('Wants notifications respect local time, repeat days, empty lists and opt-o
     const check=(day,hour=17,minute=30)=>checkWantsNotice(new Date(2026,2,day,hour,minute)) || null;
     const empty=check(28);
     state.collection.wantsManual=[{name:'Sol Ring',qty:2,type_line:'Artifact'}];
-    return [empty,check(28,17,29),check(28),check(28,19),check(30),check(31)];
-  })).toEqual([null,null,'2 cards on your Wants list.',null,null,'2 cards on your Wants list.']);
+    const unwatched=check(28);
+    pwAll()['Sol Ring']={max:0.01};
+    return [empty,unwatched,check(28,17,29),check(28),check(28,19),check(30),check(31)];
+  })).toEqual([null,null,null,'2 cards on your Wants list.',null,null,'2 cards on your Wants list.']);
   await enabled.uncheck();
   await expect(page.locator('#wantsSchedule')).toBeHidden();
   expect(await page.evaluate(()=>checkWantsNotice(new Date(2026,3,7,18)))).toBeUndefined();
@@ -3788,6 +3789,7 @@ test('Wants notification permission is optional and device delivery uses the sel
     state.decksIndex=[];
     state.collection.items=[];
     state.collection.wantsManual=[{name:'Sol Ring',qty:1,type_line:'Artifact'}];
+    pwAll()['Sol Ring']={max:0.01};
     checkWantsNotice(new Date(2027,0,9,10));
     checkWantsNotice(new Date(2027,0,9,15));
   });

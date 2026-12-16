@@ -630,6 +630,11 @@
   stroke: #ddd;
 }
 
+html[data-theme='dark'] .rcheck .rpill svg {
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+
 .rcheck input:focus-visible + .rpill {
   outline: 2px solid var(--ink-text);
   outline-offset: 1px;

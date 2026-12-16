@@ -9,7 +9,7 @@ function wantsNoticeSettings() {
     saved = JSON.parse(localStorage.getItem(WANTS_NOTICE_KEY));
   } catch {}
   return {
-    enabled: saved?.enabled === true,
+    enabled: saved?.enabled !== false,
     time: /^([01]\d|2[0-3]):[0-5]\d$/.test(saved?.time) ? saved.time : '09:00',
     days: Number.isInteger(saved?.days) && saved.days >= 1 && saved.days <= 365 ? saved.days : 1,
     last: Number.isInteger(saved?.last) ? saved.last : null,
@@ -30,7 +30,9 @@ function checkWantsNotice(now = new Date()) {
   if (settings.last !== null && day - settings.last < settings.days) return;
   const missed = settings.last !== null && day - settings.last > settings.days;
   if (!missed && now.toTimeString().slice(0, 5) < settings.time) return;
-  const rows = computeWants();
+  const watches = pwAll();
+  if (!Object.keys(watches).length) return;
+  const rows = computeWants().filter(row => Object.hasOwn(watches, row.name));
   const count = rows.reduce((sum, item) => sum + item.qty, 0);
   if (!count) return;
   const deals = rows.filter(row => pwHit(row.name));
@@ -67,6 +69,27 @@ function pwAll() {
   return state._pw;
 }
 
+async function requestWantsPermission() {
+  try {
+    if (!window.Notification) return false;
+    const permission = Notification.permission === 'default'
+      ? await Notification.requestPermission()
+      : Notification.permission;
+    return permission === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+function refreshWantsBells() {
+  const enabled = wantsNoticeSettings().enabled;
+  document.querySelectorAll('.want-tile[data-wn]').forEach(tile => {
+    const image = tile.querySelector('.want-img');
+    image.querySelector('[data-wantbell]')?.remove();
+    if (enabled) image.insertAdjacentHTML('beforeend', pwPillHtml(tile.dataset.wn));
+  });
+}
+
 function pwSave() {
   try {
     localStorage.setItem(PW_KEY, JSON.stringify(pwAll()));
@@ -74,11 +97,11 @@ function pwSave() {
   pwTellNative();
 }
 
-// The live list: watched cards you do not own yet.
+// A deck can still want another copy of a card already in the collection.
 function pwActive() {
-  const w = pwAll(),
-    owned = ownedNames();
-  return Object.keys(w).filter((n) => !owned.has(n) && w[n] && typeof w[n].max === 'number');
+  const w = pwAll();
+  if (!wantsNoticeSettings().enabled || !Object.keys(w).length) return [];
+  return computeWants().map(row => row.name).filter(name => typeof w[name]?.max === 'number');
 }
 
 function pwTellNative() {
@@ -127,7 +150,7 @@ function pwPillHtml(name) {
     </button>`;
   if (pwHit(name))
     return /* HTML */ `<button type="button" class="want-bell on hit" data-wantbell="${nm}">
-      ✓ ${pwEur(pwNow(name))}
+      ${ICONS.bell}${pwEur(pwNow(name))}
     </button>`;
   return /* HTML */ `<button type="button" class="want-bell on" data-wantbell="${nm}">
     ${ICONS.bell}${pwEur(w.max)}
@@ -196,6 +219,16 @@ function openPriceWatchSheet(name) {
     try {
       document.activeElement && document.activeElement.blur();
     } catch (e) {}
+    const first = !Object.keys(pwAll()).length;
+    if (first && wantsNoticeSettings().enabled && window.Notification?.permission === 'default') {
+      // Keep the permission request in the Save gesture, before dismissing the sheet.
+      requestWantsPermission().then(granted => {
+        if (!granted || !accountWorkspaceCurrent()) return;
+        const settings = wantsNoticeSettings();
+        if (settings.enabled && Object.keys(pwAll()).length)
+          localStorage.setItem(WANTS_NOTICE_KEY, JSON.stringify({ ...settings, system: true }));
+      });
+    }
     pwAll()[name] = { max: Math.round(v * 100) / 100, t: Date.now() };
     pwSave();
     after = () => {
