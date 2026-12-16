@@ -213,30 +213,35 @@ html .app .desktop-only {
   html.desk #root .app > main.deck-workspace {
     --deck-section-gap: 14px;
   }
-  html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid, .home-news.news-grid) {
+  html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid, .home-news.news-grid),
+  html.desk .inspiration-detail .detail-decks.deck-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
     gap: 14px;
     justify-content: start;
   }
-  html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid) > * {
+  html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid) > *,
+  html.desk .inspiration-detail .detail-decks.deck-grid > * {
     width: 100%;
     max-width: none;
     min-width: 0;
     margin: 0;
   }
-  html.desk #root .app .deck-grid:not(.as-list) {
+  html.desk #root .app .deck-grid:not(.as-list),
+  html.desk .inspiration-detail .detail-decks.deck-grid {
     --tile-width: 228px;
     gap: 16px;
   }
-  html.desk #root .app .deck-grid:not(.as-list) .library-tile {
+  html.desk #root .app .deck-grid:not(.as-list) .library-tile,
+  html.desk .inspiration-detail .detail-decks.deck-grid .library-tile {
     aspect-ratio: 1.42;
     border-radius: 13px;
     transition:
       border-color 0.16s,
       box-shadow 0.16s;
   }
-  html.desk #root .app .library-tile:hover {
+  html.desk #root .app .library-tile:hover,
+  html.desk .inspiration-detail .detail-decks.deck-grid .library-tile:hover {
     border-color: var(--scheme-accent);
     box-shadow: 0 5px 16px #0003;
   }
@@ -842,7 +847,8 @@ dialog.desktop-jump {
   html.desk #root .app :is(.sr-grid, .col-grid) {
     --tile-width: calc(166px * var(--card-scale));
   }
-  html.desk #root .app .deck-grid:not(.as-list) {
+  html.desk #root .app .deck-grid:not(.as-list),
+  html.desk .inspiration-detail .detail-decks.deck-grid {
     --tile-width: calc(228px * var(--card-scale));
   }
   html.desk .overlay:has(.card-size-slider) .sr-grid > *,
@@ -1046,18 +1052,6 @@ html .inspiration-detail .edh-more {
 }
 .detail-decks .empty-note {
   grid-column: 1 / -1;
-}
-html.desk .detail-decks.deck-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 228px), 1fr));
-  gap: 16px;
-}
-html.desk .detail-decks.deck-grid:not(.as-list) .library-tile {
-  aspect-ratio: 1.42;
-  border-radius: 13px;
-}
-html.desk .detail-decks.deck-grid .library-tile:hover {
-  border-color: var(--scheme-accent);
-  box-shadow: 0 5px 16px #0003;
 }
 .detail-decks .spinner:not([hidden]) {
   position: absolute;

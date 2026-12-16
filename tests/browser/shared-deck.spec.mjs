@@ -163,7 +163,28 @@ test('a shared link downloads the default decklist before loading and shows alig
     } else {
       expect(searchBar.y).toBeCloseTo(title.y + title.height, 0);
       await expect(view.locator('.app-titlebar')).toHaveCSS('border-bottom-width', '0px');
-      await expect(view.locator('.deck-search-field')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await page.evaluate(width => {
+        state.guild = 'golgari';
+        state.theme = width === 320 ? 'light' : 'dark';
+        applyTheme();
+      }, width);
+      const backdrop = await view.locator('.deck-controls').evaluate(el => {
+        const glass = getComputedStyle(el, '::before');
+        const alpha = node => {
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.fillStyle = node.backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+        };
+        return {top: parseFloat(glass.top), glass: alpha(glass),
+          field: alpha(getComputedStyle(el.querySelector('.deck-search-field')))};
+      });
+      expect(backdrop.top).toBeCloseTo(-title.height, 0);
+      expect(backdrop.glass).toBeGreaterThanOrEqual(0.59);
+      expect(backdrop.field).toBeGreaterThan(0.7);
+      await view.locator('main').evaluate(el => el.scrollTop = 500);
+      await page.screenshot({path: 'var/previews/shared-scroll-' + width + '.png'});
+      await view.locator('main').evaluate(el => el.scrollTop = 0);
       await expect(view.locator('.deck-controls')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     }
     expect(decklist.y).toBeCloseTo(title.y, 0);

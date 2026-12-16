@@ -2669,7 +2669,13 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(reco.locator('.sr-grid').first()).toBeHidden();
   await toggle.click();
   await expect(reco.locator('.sr-grid').first()).toBeVisible();
-  await page.route('**/api/inspiration?*',route=>route.fulfill({json:{decks:[{tags:['Tokens'],urlhash:'sample'}]}}));
+  const decks = Array.from({length: 6}, (_, i) => ({
+    tags: [i ? 'Deck ' + i : 'Tokens'], urlhash: i ? 'box' + i : 'sample', price: 180, savedate: '2026-12-16',
+  }));
+  await page.route('**/api/inspiration?*',route=>route.fulfill({json:{decks}}));
+  await page.route('**/api/inspiration?deck=box*',route=>route.fulfill({json:{
+    a:'Fade Commander',c:['Detail fixture 0']
+  }}));
   let previews = 0;
   await page.route('**/api/inspiration?deck=sample',route=>{
     previews++;
@@ -2683,13 +2689,27 @@ test('Inspiration shares its background fade and opens recommendations and card 
   });
   await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data}}));
   await reco.getByRole('tab',{name:'Decks'}).click();
-  await expect(reco.locator('.detail-decks button')).toContainText('Tokens');
-  const tile = reco.locator('.detail-decks .deck-tile.library-tile');
+  const tiles = reco.locator('.detail-decks .deck-tile.library-tile');
+  const tile = tiles.first();
+  await expect(tile).toContainText('Tokens');
+  await expect(tiles.locator('.pips-mini')).toHaveCount(0);
+  if (info.project.name === 'desktop') {
+    const slider = reco.locator('.card-size-slider input');
+    const measure = async value => {
+      await slider.fill(value);
+      const a = await tile.boundingBox(), b = await tiles.nth(1).boundingBox();
+      expect(b.x - a.x - a.width).toBeCloseTo(16, 0);
+      return a.width;
+    };
+    const small = await measure('70');
+    expect(await measure('120')).toBeGreaterThan(small);
+    await slider.fill('100');
+  }
   await expect(tile.locator('.library-tile-art')).toBeVisible();
   await expect(tile.locator('.library-tile-art')).toHaveAttribute('src','/icon-192.png?cover=fixture0');
   await expect(tile.locator('.library-tile-format')).toContainText('Commander');
   await page.screenshot({path:'var/previews/inspiration-box-'+info.project.name+'.png'});
-  await reco.locator('.detail-decks button').click();
+  await tile.click();
   const shared=page.locator('#sharedDeck');
   await expect(shared).toBeVisible();
   await expect(shared.locator('.shared-deck-status')).toBeEmpty();

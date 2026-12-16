@@ -361,10 +361,9 @@ function inspirationDeckTile(view, deck, index) {
   const bracket = view.filters.bracket || deck.bracket;
   const format = 'Commander' + (bracket ? ' · Bracket ' + bracket : '');
   const meta = [deck.savedate, deck.price != null && '$' + deck.price].filter(Boolean).join(' · ');
-  const identity = [...new Set([...(view.card.color_identity || []), ...(view.partner?.color_identity || [])])];
   return `<button type="button" class="deck-tile library-tile" data-deck-preview="${deck.urlhash}">
     ${libraryTileArtHtml(null, null, fmtFolderGlyph('commander', 42))}
-    ${deckTileBodyHtml(title, format, identity, escapeHtml(meta))}
+    ${deckTileBodyHtml(title, format, null, escapeHtml(meta))}
     <span class="spinner" hidden></span></button>`;
 }
 

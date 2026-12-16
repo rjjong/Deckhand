@@ -244,7 +244,7 @@ function deckTileBodyHtml(name, format, identity, meta, warning = '') {
       </div>
       <div class="library-tile-details">
         <div class="edited">${meta}</div>
-        <div class="meta"><span class="pips-mini">${pipsHtml(identity, 'sm')}</span></div>
+        ${identity ? `<div class="meta"><span class="pips-mini">${pipsHtml(identity, 'sm')}</span></div>` : ''}
       </div>
     </div>`;
 }

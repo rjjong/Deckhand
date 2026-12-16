@@ -22,6 +22,7 @@ html {
 }
 html .app-titlebar::before,
 html .app > main .sticky-searchbar::before,
+html:not(.desk) #sharedDeck .deck-controls::before,
 html:not(.desk) .inspiration-detail .detail-tabs::before,
 html .deck-controls:has(> .builder-tabs)::before {
   content: '';
@@ -265,10 +266,18 @@ html :is(#tradeAddOverlay, #sharedDeck) .app-search-field {
   }
 }
 
+/* Let one continuous glass layer cover the title and search field. */
 html #sharedDeck .deck-controls {
   background: transparent;
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+}
+html:not(.desk) #sharedDeck .app-titlebar::before {
+  content: none;
+}
+html:not(.desk) #sharedDeck .deck-controls::before {
+  top: calc(-1 * var(--app-titlebar-h));
+}
+html:not(.desk) #sharedDeck .deck-controls .app-search-field {
+  --search-field-fill: color-mix(in srgb, var(--main-text) 7%, var(--ink) 70%);
 }
 html #sharedDeck .deck-workspace .deck-controls > .deck-dock {
   padding-top: 0;
