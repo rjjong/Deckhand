@@ -350,7 +350,10 @@ Collection, Color scheme, Clear trade history, Clear Life Tracker
 history, and Version & changelog.
 Deck Actions contains each deck's house rules and Commander sideboard preference.
 These settings are stored and synced with the deck.
-The Account & Sync popup contains backup and restore controls.
+The Account & Sync popup downloads gzip-compressed portable JSON with a
+`.bak` extension. Restore detects gzip by its header and also accepts existing
+plain JSON files. Browsers without native gzip streams and backups larger than
+256 MiB uncompressed use plain `.json` downloads. Compression provides no encryption.
 Scan cards is a startup choice for collection scanning; closing its camera returns
 to Collection. Launcher shortcuts, shared cards/decks, incoming shares and account
 verification/recovery links take precedence and do not request camera access.

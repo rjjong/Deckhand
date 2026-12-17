@@ -1,7 +1,8 @@
 import { SignJWT } from 'jose';
 import { openPreferencesEntry } from './helpers/navigation.mjs';
 import { test, expect, PASSWORD, prepare, seed, link, syncNow } from './helpers/accounts.mjs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import { idOf } from '../../server/services/sync.mjs';
 
 test('guest use is optional and clearly warns about local-only data', async ({ page }) => {
@@ -505,4 +506,28 @@ test('signed-in feedback sits above changelog and submits from settings', async 
   await page.getByRole('button', {name:'Send',exact:true}).click();
   expect((await response).status()).toBe(201);
   await expect(page.locator('#feedbackForm')).toHaveCount(0);
+});
+
+test('compressed .bak downloads restore directly and reject damaged data', async ({ page }) => {
+  await prepare(page);
+  await seed(page, 'Café');
+  await page.evaluate(() => openAccountSheet());
+  const pending = page.waitForEvent('download');
+  await page.locator('#bkSave').click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/\.bak$/);
+  const buffer = await readFile(await download.path());
+  const json = gunzipSync(buffer);
+  expect(buffer.length).toBeLessThan(json.length);
+  expect(JSON.parse(json).decks[0].name).toBe('Café deck');
+  const file = { name: download.suggestedFilename(), mimeType: 'application/octet-stream', buffer };
+  await page.locator('#restoreFile').setInputFiles({ ...file, buffer: buffer.subarray(0, -8) });
+  await expect(page.getByText(/Could not read the backup/)).toBeVisible();
+  await expect(page.locator('#inAppConfirm')).toHaveCount(0);
+  await seed(page, 'Changed');
+  await page.locator('#restoreFile').setInputFiles(file);
+  await expect(page.locator('#inAppConfirm')).toContainText('1 deck');
+  await page.locator('#iacOk').click();
+  await expect.poll(() => page.evaluate(() => state.decksIndex[0]?.name).catch(() => null)).toBe('Café deck');
+  expect(await page.evaluate(() => state.collection.items[0].name)).toBe('Café card');
 });

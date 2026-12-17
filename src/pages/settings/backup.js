@@ -54,8 +54,10 @@ function bkN(n, one, many) {
   return n + ' ' + (n === 1 ? one : many);
 }
 
-function backupFileName() {
-  return 'deckhand-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+function backupFileName(compressed) {
+  return (
+    'deckhand-backup-' + new Date().toISOString().slice(0, 10) + (compressed ? '.bak' : '.json')
+  );
 }
 
 function backupStats() {
@@ -93,30 +95,73 @@ function backupAgeLabel() {
   return 'Last backup: ' + when + (days >= 1 ? ` (${days} d ago)` : '');
 }
 
-function backupDownload() {
-  const json = JSON.stringify(backupPayload());
-  const blob = new Blob([json], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = backupFileName();
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-  backupMarkDone();
-  const st = backupStats();
-  toast(
-    `Backup saved — ${bkN(st.nDecks, 'deck', 'decks')} and ${bkN(st.nCards, 'card', 'cards')} in one file.`,
-  );
+// Keep the portable JSON payload intact inside gzip. Never emit a compressed
+// backup larger than the restore limit, even on a device with more memory.
+const MAX_BACKUP_EXPANDED = 256 * 1024 * 1024;
+
+async function backupFileBlob(json) {
+  const plain = new Blob([json], { type: 'application/json' });
+  if (plain.size > MAX_BACKUP_EXPANDED || !window.CompressionStream || !window.DecompressionStream)
+    return plain;
+  const stream = plain.stream().pipeThrough(new CompressionStream('gzip'));
+  const compressed = await new Response(stream).blob();
+  return compressed.slice(0, compressed.size, 'application/octet-stream');
+}
+
+async function backupDownload(event) {
+  const button = event?.currentTarget;
+  if (button) button.disabled = true;
+  try {
+    const st = backupStats();
+    const blob = await backupFileBlob(JSON.stringify(backupPayload()));
+    const compressed = blob.type !== 'application/json';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = backupFileName(compressed);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    backupMarkDone();
+    toast(
+      `${compressed ? 'Compressed' : 'JSON'} backup saved — ${bkN(st.nDecks, 'deck', 'decks')} and ${bkN(st.nCards, 'card', 'cards')} in one file.`,
+    );
+  } catch {
+    toast('Could not create the backup. Please try again.');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function readBackupFile(file) {
+  const header = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (header[0] !== 0x1f || header[1] !== 0x8b) return JSON.parse(await file.text());
+  if (!window.DecompressionStream) throw new Error('unsupported_compression');
+  let size = 0;
+  const limit = new TransformStream({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > MAX_BACKUP_EXPANDED) throw new Error('backup_size');
+      controller.enqueue(chunk);
+    },
+  });
+  const stream = file.stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(limit);
+  return new Response(stream).json();
 }
 
 async function restoreFromFile(file, beforeRestore) {
   let payload;
   try {
-    payload = JSON.parse(await file.text());
+    payload = await readBackupFile(file);
   } catch (e) {
-    toast("That file isn't valid JSON.");
+    toast(
+      e.message === 'unsupported_compression'
+        ? 'Open this compressed backup in a newer browser.'
+        : e.message === 'backup_size'
+          ? 'This backup expands beyond 256 MB. Extract it as gzip and restore the JSON file.'
+          : 'Could not read the backup. Choose a valid Deckhand .bak or .json file.',
+    );
     return;
   }
   if (payload && payload.ls && typeof payload.ls === 'object' && !Array.isArray(payload.ls)) {
@@ -233,7 +278,7 @@ async function restoreFromFile(file, beforeRestore) {
     location.reload();
     return;
   }
-  const decks = Array.isArray(payload) ? payload : payload.decks;
+  const decks = Array.isArray(payload) ? payload : payload?.decks;
   if (!Array.isArray(decks) || !decks.length) {
     toast('No decks found in that file.');
     return;
@@ -313,7 +358,7 @@ function accountBackupHtml() {
     <input
       type="file"
       id="restoreFile"
-      accept="application/json,.json,application/octet-stream,text/plain"
+      accept=".bak,.json,application/json,application/octet-stream,application/gzip,text/plain"
       hidden
     />
   </section>`;

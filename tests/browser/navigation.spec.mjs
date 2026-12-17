@@ -1301,7 +1301,7 @@ test('backup reminder lives in Menu and the logo badge clears after snoozing or 
   await expect(page.getByRole('button', { name: 'Download backup' })).toBeFocused();
   const download=page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^deckhand-backup-.+\.json$/);
+  expect((await download).suggestedFilename()).toMatch(/^deckhand-backup-.+\.bak$/);
   await expect(page.locator('#lastBackupLine')).toContainText('Last backup:');
   await expect(badge).toHaveCount(0);
   await expect(page.locator('#backupNote')).toHaveCount(0);
