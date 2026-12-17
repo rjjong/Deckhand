@@ -134,26 +134,27 @@ function csFitSheetFoot() {
 }
 
 // Keep the dropdown anchored to its trigger without making the section taller.
-function csFitBrowsePanel() {
-  const body = document.getElementById('detailFilterBody') || document.getElementById('advancedSearchBody');
-  const panel = body?.querySelector('.inspiration-filter-list .cselect-panel');
-  if (!panel) return;
-  const bounds = body.getBoundingClientRect();
-  const trigger = panel.previousElementSibling.getBoundingClientRect();
-  const viewport = window.visualViewport;
-  const header = body.previousElementSibling?.getBoundingClientRect();
-  const top = Math.max(bounds.top, header?.bottom || 0, viewport?.offsetTop || 0);
-  const bottom = Math.min(bounds.bottom, viewport ? viewport.offsetTop + viewport.height : innerHeight);
-  const above = trigger.top - top - 12;
-  const below = bottom - trigger.bottom - 12;
-  const up = below < Math.min(panel.scrollHeight, 300) && above > below;
-  panel.classList.toggle('open-above', up);
-  panel.style.maxHeight = Math.max(96, Math.min(310, up ? above : below)) + 'px';
+function csFitFilterPanels() {
+  document.querySelectorAll('.filter-screen .cselect > .cselect-panel').forEach(panel => {
+    const body = panel.closest('#advancedSearchBody, #detailFilterBody, #deckFilterBody');
+    if (!body) return;
+    const bounds = body.getBoundingClientRect();
+    const trigger = panel.previousElementSibling.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const header = body.previousElementSibling?.getBoundingClientRect();
+    const top = Math.max(bounds.top, header?.bottom || 0, viewport?.offsetTop || 0);
+    const bottom = Math.min(bounds.bottom, viewport ? viewport.offsetTop + viewport.height : innerHeight);
+    const above = trigger.top - top - 12;
+    const below = bottom - trigger.bottom - 12;
+    const up = below < Math.min(panel.scrollHeight, 300) && above > below;
+    panel.classList.toggle('open-above', up);
+    panel.style.maxHeight = Math.max(96, Math.min(310, up ? above : below)) + 'px';
+  });
 }
 
-window.visualViewport?.addEventListener('resize', csFitBrowsePanel);
+window.visualViewport?.addEventListener('resize', csFitFilterPanels);
 
-const CS_SHEETS = '.adv-panel, #colAdvBox';
+const CS_SHEETS = '#advancedSearchBody, #deckFilterBody, #detailFilterBody';
 
 function csRerender() {
   // Opening or closing a dropdown re-renders the whole page — without this,
@@ -190,7 +191,7 @@ function csRerender() {
       dpPick._paint();
     } catch (e) {}
   }
-  csFitBrowsePanel();
+  csFitFilterPanels();
   csFitSheetFoot();
   try {
     const m = document.querySelector('.app > main');
@@ -203,8 +204,8 @@ function wireCSelects() {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const csId = b.dataset.cs;
-      // Inspiration lists float over the surrounding fields.
-      if (b.closest('.browse-selects, .reco-themes')) {
+      // Filter menus float over the surrounding fields.
+      if (b.closest('.filter-screen, .browse-selects, .reco-themes')) {
         state.openCSelect = state.openCSelect === csId ? null : csId;
         csRerender();
         return;

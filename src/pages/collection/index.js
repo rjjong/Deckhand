@@ -239,14 +239,11 @@ function collectionAdvancedPanelHtml() {
     new Map(collectionTrackedItems().map((it) => [it.set, it.set_name || it.set])).entries(),
   ).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
   const setOpts = [{ v: '', l: 'All sets' }].concat(
-    sets.map(([code, name]) => ({ v: code, l: name, icons: setIconHtml(code) })),
+    sets.map(([code, name]) => ({ v: code, l: escapeHtml(name || code || ''), icons: setIconHtml(code) })),
   );
   const colorOrder = ['W', 'U', 'B', 'R', 'G', 'C'];
   return /* HTML */ `<div class="adv-panel" id="colAdvBox">
     <div id="colAdvPanel" style="display:flex;flex-direction:column;">
-      <div class="adv-row collection-view-setting">
-        <label>Binder view</label>${folderViewToggleHtml('col')}
-      </div>
       <div class="adv-row">
         <label>Name</label
         ><input
@@ -257,7 +254,7 @@ function collectionAdvancedPanelHtml() {
         />
       </div>
       <div class="adv-row">
-        <label>Set</label>${cselectHtml('colSet', setOpts, f.set, 'All sets', { search: true })}
+        <label>Set</label>${cselectHtml('colSet', setOpts, f.set, 'All sets', { search: 'trigger' })}
       </div>
       <div class="adv-row">
         <label>Type</label
@@ -429,7 +426,6 @@ function wireCollectionPage() {
     event.stopPropagation();
     openCollectionSortMenu(event.currentTarget);
   });
-  wireFolderViewToggle('col');
   wireBinderGroups();
   requestAnimationFrame(() => requestAnimationFrame(fitColTileHeight));
   document.querySelectorAll('[data-brinfo]').forEach((btn) => {

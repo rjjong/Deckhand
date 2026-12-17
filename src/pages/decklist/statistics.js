@@ -1,7 +1,7 @@
 // pages / decklist / statistics
 
 /* ---- Cast-ability of the whole deck ----
-   Same model as the single-card picker: by a card's own turn you have seen
+   By a card's own turn you have seen
    7 + MV cards; each colour's pips are met when enough of that colour's
    sources are among them (hypergeometric). A card's chance is the product
    over its colours. Pure: tested in Node. */
@@ -52,7 +52,7 @@ function castabilityReport(d) {
     const mv = Math.max(1, Math.round(c.cmc || 0) || 1);
     spells.push({ c, needs, mv, draw: Math.min(N, 7 + mv) });
   });
-  if (!spells.length) return { avg: null, n: 0, hardest: [], tip: null, tapped: 0, src };
+  if (!spells.length) return null;
   const odds = (S) =>
     spells.map((sp) =>
       Object.keys(sp.needs).reduce((acc, k) => acc * pAt(S[k], sp.needs[k], sp.draw), 1),
@@ -62,55 +62,13 @@ function castabilityReport(d) {
   const avg = mean(base);
   const hardest = spells
     .map((sp, i) => ({ c: sp.c, needs: sp.needs, mv: sp.mv, p: base[i] }))
-    .sort((a, b) => a.p - b.p || a.mv - b.mv || String(a.c.name).localeCompare(String(b.c.name)))
-    .slice(0, 5);
-  // Lands that always enter tapped (not the "unless…"/"you may pay" kind).
-  const tapped = cards.filter((c) => {
-    const f = c.card_faces && c.card_faces.length ? c.card_faces[0] : c;
-    if (!/\bLand\b/.test(String(f.type_line || c.type_line || ''))) return false;
-    const t = String(f.oracle_text || c.oracle_text || '');
-    return (
-      /enters (the battlefield )?tapped/i.test(t) &&
-      !/unless|you may pay|if you control|if it's not your/i.test(t)
-    );
-  }).length;
-  // The one change that helps most: two more sources of one colour.
-  let best = null;
-  COLS.forEach((k) => {
-    if (!spells.some((sp) => sp.needs[k])) return;
-    const S2 = Object.assign({}, src);
-    S2[k] += 2;
-    const gain = mean(odds(S2)) - avg;
-    if (!best || gain > best.gain) best = { k, gain };
-  });
-  // Or one card that is a real problem on its own (RRR on turn 4 in a
-  // three-colour deck): the colour that rescues it most.
-  let worst = null;
-  const h0 = hardest[0];
-  if (h0 && h0.p < 0.5) {
-    const sp = spells.find((x) => x.c === h0.c);
-    Object.keys(sp.needs).forEach((k) => {
-      const S2 = Object.assign({}, src);
-      S2[k] += 2;
-      const p2 = Object.keys(sp.needs).reduce(
-        (acc, kk) => acc * pAt(S2[kk], sp.needs[kk], sp.draw),
-        1,
-      );
-      if (!worst || p2 > worst.p2)
-        worst = { name: h0.c.name, k, p: h0.p, p2, S: src[k], mv: sp.mv };
-    });
-  }
-  let tip = null;
-  if (best && best.gain >= 0.03) tip = { kind: 'color', k: best.k, gain: best.gain };
-  else if (worst) tip = Object.assign({ kind: 'card' }, worst);
-  else if (tapped >= 6) tip = { kind: 'tapped', n: tapped };
-  else tip = { kind: 'ok' };
-  return { avg, n: spells.length, hardest, tip, tapped, src };
+    .sort((a, b) => a.p - b.p || a.mv - b.mv || String(a.c.name).localeCompare(String(b.c.name)));
+  return { avg, n: spells.length, hardest };
 }
 
 function castabilitySummaryHtml(d) {
   const r = castabilityReport(d);
-  if (!r || r.avg == null) return '';
+  if (!r) return '<div class="empty-note">No spells with colored mana requirements</div>';
 
   const pct = (v) => Math.round(v * 100) + '%';
   const col = (v) =>
@@ -119,17 +77,6 @@ function castabilitySummaryHtml(d) {
       : v >= 0.75
         ? 'var(--ink-text)'
         : 'color-mix(in srgb, var(--danger) 55%, #fff)';
-  const CN = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
-  let tip = '';
-  if (r.tip.kind === 'color')
-    tip = `2 more ${CN[r.tip.k]} sources ${manaIconSvg(r.tip.k, 15)} make your coloured spells <b>${Math.round(r.tip.gain * 100)}%</b> more castable on curve, on average.`;
-  else if (r.tip.kind === 'card') {
-    const t = r.tip,
-      more = t.p2 - t.p >= 0.05;
-    tip = `<b>${escapeHtml(t.name)}</b> is castable on turn ${t.mv} only ${pct(t.p)} of the time (${t.S} ${CN[t.k]} sources ${manaIconSvg(t.k, 15)}). ${more ? `2 more sources raise that to <b>${pct(t.p2)}</b>.` : 'More sources barely help here: consider a card with fewer of those pips.'}`;
-  } else if (r.tip.kind === 'tapped')
-    tip = `${r.tip.n} lands always enter tapped — consider swapping 2 of them for lands that enter untapped.`;
-  else tip = 'Your mana base fits this deck well.';
   const pips = (needs) =>
     Object.keys(needs)
       .map((k) => Array.from({ length: needs[k] }, () => manaIconSvg(k, 14)).join(''))
@@ -139,9 +86,10 @@ function castabilitySummaryHtml(d) {
       <b style="color:${col(r.avg)};">${pct(r.avg)}</b
       ><span>${`castable on curve · average of ${r.n} coloured spells`}</span>
     </div>
-    <div class="cast-tip"><span class="cast-tip-k">Tip</span><span>${tip}</span></div>
-    <div class="chip-label" style="margin:10px 0 4px;">${'Hardest on curve'}</div>
+    <div class="chip-label" style="margin:10px 0 4px;">Hardest on curve</div>
+    <div class="stats-scroll">
     ${r.hardest.map((h, i) => `<button type="button" class="cast-row" data-casthard="${i}"><span class="cast-mv">${h.mv}</span><span class="cast-nm">${escapeHtml(h.c.name)}</span><span class="cast-pips">${pips(h.needs)}</span><span class="cast-p${h.p < 0.75 ? ' low' : ''}" style="color:${col(h.p)};">${pct(h.p)}</span></button>`).join('')}
+    </div>
   </div>`;
 }
 
@@ -444,8 +392,6 @@ function statsTabHtml(d, shared = false) {
         d.cards.length
           ? `<div class="panel-card stats-wide"><div class="panel-h">Cast-ability</div>
       ${castabilitySummaryHtml(d)}
-      <div id="${prefix}castResult" class="hint" style="margin:0 0 8px;">Pick a card from this deck to see its odds.</div>
-      <div class="otag-wrap"><input id="${prefix}castPick" class="col-filter-input" placeholder="Card in this deck…" autocomplete="off"><div id="${prefix}castPop" class="otag-pop" hidden></div></div>
     </div>`
           : ''
       }
@@ -500,93 +446,6 @@ function wireStatsTab(
   root.querySelectorAll('.deck-card-types [data-deck-filter-type]').forEach((button) => {
     button.addEventListener('click', () => filter({ type: button.dataset.deckFilterType }));
   });
-  // Castability picker: choose any deck card, see its colour odds by its
-  // own turn — hypergeometric P(pips-needed sources among cards seen).
-  {
-    const inp = root.querySelector('#' + prefix + 'castPick');
-    const pop = root.querySelector('#' + prefix + 'castPop');
-    const res = root.querySelector('#' + prefix + 'castResult');
-    if (inp && pop && res) {
-      const N = d.cards.length;
-      const srcOf = (k) => {
-        let n = 0;
-        d.cards.forEach((c) => {
-          const pm = producedManaOf(c);
-          if (pm.includes(k)) n++;
-        });
-        return n;
-      };
-      const lnF = (a2) => {
-        let t = 0;
-        for (let i = 2; i <= a2; i++) t += Math.log(i);
-        return t;
-      };
-      const logC = (n, k) => (k < 0 || k > n ? -Infinity : lnF(n) - lnF(k) - lnF(n - k));
-      const pAtLeast = (S, k, draw) => {
-        if (S < k) return 0;
-        let miss = 0;
-        for (let x = 0; x < k; x++) {
-          const l = logC(S, x) + logC(N - S, draw - x) - logC(N, draw);
-          if (isFinite(l)) miss += Math.exp(l);
-        }
-        return Math.max(0, Math.min(1, 1 - miss));
-      };
-      const show = (c) => {
-        const cost = String(
-          c.mana_cost || (c.card_faces && c.card_faces[0] && c.card_faces[0].mana_cost) || '',
-        );
-        const needs = {};
-        cost.replace(/\{([WUBRG])\}/g, (m, p) => {
-          needs[p] = (needs[p] || 0) + 1;
-          return m;
-        });
-        const mv = Math.max(1, Math.round(c.cmc || 0) || 1);
-        const draw = Math.min(N, 7 + mv);
-        const ks = Object.keys(needs);
-        res.innerHTML =
-          `<div style="font-size:14px;margin-bottom:6px;"><b>${escapeHtml(c.name)}</b> · by its turn (${mv}) you've seen ~${draw} cards</div>` +
-          (ks.length
-            ? ks
-                .map((k) => {
-                  const S = srcOf(k),
-                    p = Math.round(pAtLeast(S, needs[k], draw) * 100);
-                  return `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;">${manaIconSvg(k, 18)}<span style="flex:1;font-size:13.5px;">${needs[k]} needed · ${S} source${S === 1 ? '' : 's'} in the deck</span><span style="font-family:'JetBrains Mono',monospace;color:${p >= 75 ? 'var(--ink-text)' : 'var(--danger)'};">${p}%</span></div>`;
-                })
-                .join('')
-            : `<div class="hint">No coloured pips — castable on generic mana alone.</div>`);
-      };
-      const fill = () => {
-        const q = inp.value.trim().toLowerCase();
-        const hits = d.cards
-          .map((c, i) => ({ c, i }))
-          .filter((h) => !q || String(h.c.name).toLowerCase().includes(q))
-          .sort((x, y) => String(x.c.name).localeCompare(String(y.c.name)))
-          .slice(0, 200);
-        pop.innerHTML = hits
-          .map(
-            (h) => `<button type="button" data-castpick="${h.i}">${escapeHtml(h.c.name)}</button>`,
-          )
-          .join('');
-        pop.hidden = !hits.length;
-        pop.querySelectorAll('[data-castpick]').forEach((o) =>
-          o.addEventListener('mousedown', (ev) => {
-            ev.preventDefault();
-            const c = d.cards[parseInt(o.dataset.castpick, 10)];
-            inp.value = c.name;
-            pop.hidden = true;
-            show(c);
-          }),
-        );
-      };
-      inp.addEventListener('focus', fill);
-      inp.addEventListener('input', fill);
-      inp.addEventListener('blur', () =>
-        setTimeout(() => {
-          pop.hidden = true;
-        }, 250),
-      );
-    }
-  }
   {
     const rep0 = root.querySelector('.cast-sum') ? castabilityReport(d) : null;
     if (rep0)

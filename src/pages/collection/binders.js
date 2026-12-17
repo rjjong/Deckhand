@@ -804,12 +804,11 @@ function collectionSectionStart(key, label) {
 }
 function collectionBindersGridHtml() {
   const binders = state.collection.binders;
-  const gridClass = folderView('col') === 'list' ? 'deck-grid as-list' : 'deck-grid';
   return `${collectionSectionStart('Binders', 'Binders')}
-    ${binders.length ? `<div class="${gridClass}">${binders.map(binderTileHtml).join('')}</div>` : '<p class="empty-note">Use + to create your first binder.</p>'}
+    ${binders.length ? `<div class="deck-grid">${binders.map(binderTileHtml).join('')}</div>` : '<p class="empty-note">Use + to create your first binder.</p>'}
   </div></section>
   ${collectionSectionStart('Automatic', 'Automatic folders')}
-    <div class="${gridClass}">${collectionFolderTileHtml('__all__', ICONS.collection)}${collectionFolderTileHtml('__playing__', ICONS.decks)}${collectionFolderTileHtml('__wants__', ICONS.bookmark || ICONS.collection)}</div>
+    <div class="deck-grid">${collectionFolderTileHtml('__all__', ICONS.collection)}${collectionFolderTileHtml('__playing__', ICONS.decks)}${collectionFolderTileHtml('__wants__', ICONS.bookmark || ICONS.collection)}</div>
   </div></section>
   <button class="deck-fab" id="colFab" title="Add cards or binder">${ICONS.plus}</button>`;
 }

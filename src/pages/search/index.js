@@ -309,7 +309,7 @@ function advancedPanelHtml() {
     </div>
     <div class="adv-row">
       <label>Set / Expansion</label>
-      ${cselectHtml('setSel', [{ v: '', l: 'Any Set' }].concat(sets.map(([code, name]) => ({ v: code, l: escapeHtml(name), icons: setIconHtml(code) }))), s.searchSetCode, 'Any Set', { search: true, cls: 'cs-up cs-foot' })}
+      ${cselectHtml('setSel', [{ v: '', l: 'Any Set' }].concat(sets.map(([code, name]) => ({ v: code, l: escapeHtml(name), icons: setIconHtml(code) }))), s.searchSetCode, 'Any Set', { search: 'trigger', cls: 'cs-up cs-foot' })}
       ${sets.length ? '' : `<p class="adv-hint">Set list still loading…</p>`}
     </div>
     <div class="adv-row">

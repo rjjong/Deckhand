@@ -1156,6 +1156,40 @@ test('every page scrolls only inside its content viewport', async ({page},info)=
   await page.screenshot({path:`var/previews/menu-scroll-${info.project.name}.png`});
 });
 
+for (const [screen, id] of [['collection','colSet'], ['search','setSel']]) {
+  test(screen+' advanced set dropdown floats and filters in its trigger', async ({page},info)=>{
+    await page.evaluate(screen=>{
+      const sets=Array.from({length:20},(_,i)=>({code:'t'+i,name:'Fixture '+i,set_type:'expansion'}));
+      state.allSetsRaw=sets;
+      state.collection.items=sets.map(s=>({name:s.name,set:s.code,set_name:s.name,qty:1,cond:'NM',img:'/icon-192.png'}));
+      switchPage(screen);
+    },screen);
+    if(screen==='collection') await page.locator('#colChev').click();
+    else await page.getByRole('button',{name:'Advanced search',exact:true}).click();
+    const body=page.locator('#advancedSearchBody');
+    const trigger=body.locator('[data-cs="'+id+'"]');
+    await trigger.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await expect(trigger).toBeInViewport();
+    const height=await trigger.evaluate(el=>el.closest('.adv-row').offsetHeight);
+    await trigger.focus();
+    await page.keyboard.press('f');
+    const input=body.locator('.cs-typeahead input');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('f');
+    const panel=body.locator('.cselect-panel');
+    await expect(panel).toHaveCSS('position','absolute');
+    await expect(panel).toBeInViewport({ratio:0.98});
+    await expect(panel.locator('input')).toHaveCount(0);
+    expect(await input.evaluate(el=>el.closest('.adv-row').offsetHeight)).toBe(height);
+    await input.fill('Fixture 17');
+    await expect(panel.locator('.cselect-opt:visible')).toHaveCount(1);
+    await page.screenshot({path:'var/previews/filter-'+screen+'-'+info.project.name+'.png'});
+    await input.press('Enter');
+    await expect(trigger).toContainText('Fixture 17');
+    await expect(panel).toHaveCount(0);
+  });
+}
+
 test('Collection filters slide full screen and preserve, apply and reset owned-card filters', async ({page},info)=>{
   if (info.project.name === 'desktop') await page.setViewportSize({width:820,height:844});
   await expect.poll(()=>page.evaluate(()=>state.homeLoaded)).toBe(true);
@@ -1215,12 +1249,10 @@ test('Decks and Collection search bars fill the page width and scroll with conte
       await expect(page.locator('#folderViewToggle')).toHaveCount(0);
       await page.locator('#colChev').click();
       const filters=page.locator('#advancedSearchScreen');
-      await expect(filters.locator('#folderViewToggle')).toHaveText('List view');
-      await filters.locator('#folderViewToggle').click();
-      await expect(filters).toBeVisible();
-      await expect(filters.locator('#folderViewToggle')).toHaveText('Tile view');
-      expect(await page.evaluate(()=>localStorage.getItem(LS_PREFIX+'colView'))).toBe('list');
+      await expect(filters.locator('#folderViewToggle')).toHaveCount(0);
+      await expect(filters).not.toContainText('Binder view');
       await filters.locator('#advancedSearchClose').click();
+      await expect(filters).toHaveCount(0);
       await expect(page.locator('#folderViewToggle')).toHaveCount(0);
     }
     expect(await input.evaluate(el=>{
@@ -3004,6 +3036,12 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   expect(await page.evaluate(()=>getComputedStyle(document.querySelector('#advancedSearchScreen')).position)).toBe('fixed');
   await expect(dialog.locator('#spFq, input[placeholder="Card name…"]')).toHaveCount(0);
   if(info.project.name==='desktop')await expect(dialog.locator('#spAdvBox .adv-row').first()).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  const row = dialog.locator('.adv-row:has([data-cs="spCM"])');
+  const rowHeight = await row.evaluate(el=>el.offsetHeight);
+  await dialog.locator('[data-cs="spCM"]').click();
+  await expect(dialog.locator('.cselect-panel')).toHaveCSS('position','absolute');
+  expect(await row.evaluate(el=>el.offsetHeight)).toBe(rowHeight);
+  await dialog.locator('[data-csopt="spCM"][data-val="all"]').click();
   await page.locator('#spTypeText').fill('Dragon');
   await page.locator('label.ccheck').filter({has:page.locator('[data-spcolor="R"]')}).click();
   await page.locator('label.rcheck').filter({has:page.locator('[data-sprarity="rare"]')}).click();

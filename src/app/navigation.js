@@ -659,7 +659,7 @@ function renderInner() {
   if (state.advOpen || state.spAdvOpen || state.colAdvOpen || state.bsAdvOpen) {
     const scroller = document.getElementById('advancedSearchBody');
     if (scroller) scroller.scrollTop = advancedScroll;
-    if (state.bsAdvOpen && state.openCSelect) csFitBrowsePanel();
+    if (state.openCSelect) csFitFilterPanels();
     if (advancedFocus) document.getElementById(advancedFocus)?.focus({ preventScroll: true });
   }
 }

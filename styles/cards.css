@@ -160,12 +160,6 @@
 
 /* Cast-ability summary */
 
-.cast-sum {
-  margin: 0 0 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
 .cast-score {
   display: flex;
   align-items: center;
@@ -181,33 +175,6 @@
 .cast-score span {
   font-size: 12.5px;
   color: var(--sub-text);
-}
-
-.cast-tip {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin-top: 10px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-text);
-}
-
-.cast-tip svg {
-  vertical-align: -3px;
-}
-
-.cast-tip-k {
-  flex: none;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--on-acc);
-  background: var(--acc-fill);
-  border-radius: 4px;
-  padding: 2px 6px;
-  margin-top: 1px;
 }
 
 .cast-row {

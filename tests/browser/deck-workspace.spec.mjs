@@ -322,7 +322,11 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
   await expect(page.locator('[data-cs="dfMvOp"]')).toContainText('≥');
   await expect(page.locator('#dfCurveOnly')).toBeChecked();
   await page.locator('#dfMvVal').fill('2');
+  const mvRow = page.locator('.adv-row:has(#dfMvVal)');
+  const height = await mvRow.evaluate(el => el.offsetHeight);
   await page.locator('[data-cs="dfMvOp"]').click();
+  await expect(mvRow.locator('.cselect-panel')).toHaveCSS('position', 'absolute');
+  expect(await mvRow.evaluate(el => el.offsetHeight)).toBe(height);
   await page.locator('[data-csopt="dfMvOp"][data-val="="]').click();
   await page.locator('#dfGo').click();
   expect(await visibleMainCardNames(page)).toEqual([
@@ -2198,10 +2202,14 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await expect(recent.locator('#histMoreBtn')).toHaveCount(0);
   await recent.locator('.hist-row').last().scrollIntoViewIfNeeded();
   await expect(recent.locator('.hist-row').last()).toContainText('Change 0');
-  await page.locator('#castPick').fill('Archive 04');
-  await page.locator('#castPop').getByRole('button', { name: 'Archive 04', exact: true }).click();
-  await expect(page.locator('#castResult')).toContainText('Archive 04');
-
+  const cast = page.locator('.cast-sum .stats-scroll');
+  await expect(page.locator('#castPick, .cast-tip')).toHaveCount(0);
+  await expect(cast.locator('.cast-row')).toHaveCount(23);
+  expect(await cast.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await cast.locator('.cast-row').last().scrollIntoViewIfNeeded();
+  expect(await cast.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  await cast.locator('.cast-row').last().click();
+  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
 });
 
 test('desktop deck stacks stay compact when there are only a few cards or categories', async ({

@@ -601,7 +601,7 @@ function openDetailFilters(view) {
       );
     enhanceSearchFields(root);
     wireCsSearchRows(fields);
-    if (open) csFitBrowsePanel();
+    if (open) csFitFilterPanels();
   };
   root.addEventListener('click', (event) => {
     if (open && !event.target.closest('.cselect')) {

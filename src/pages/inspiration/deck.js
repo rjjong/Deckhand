@@ -58,7 +58,7 @@ function recommendationDropdown(menu, id, choices, value, onPick) {
       state._localCsClose?.();
       menu._dismiss = state._localCsClose = close;
       draw(true);
-      csFitBrowsePanel();
+      csFitFilterPanels();
     };
     menu.querySelectorAll('[data-csopt]').forEach((option) => {
       option.onclick = (e) => {
