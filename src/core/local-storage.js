@@ -43,3 +43,21 @@ const LS_PREFIX = ACCOUNT_OWNER ? 'deckhand_user:' + ACCOUNT_OWNER + ':' : 'admi
 function accountWorkspaceCurrent() {
   return (localStorage.getItem(ACCOUNT_OWNER_KEY) || null) === ACCOUNT_OWNER;
 }
+
+// Browser localStorage quota is shared by guests and all signed-in accounts.
+// Keep large JSON records compact on disk, with ordinary JSON in backups and sync.
+const workspaceJSON =
+  /^(?:admiral_app:|deckhand_user:[a-f0-9-]{36}:)(?:collection|priceHist|syncMeta|syncState)$/;
+const packedJSON = 'dh:deflate:1:';
+function unpackWorkspaceJSON(value) {
+  if (!value?.startsWith(packedJSON)) return value;
+  const bytes = fflate.strToU8(atob(value.slice(packedJSON.length)), true);
+  return fflate.strFromU8(fflate.inflateSync(bytes));
+}
+
+function packWorkspaceJSON(key, value) {
+  if (typeof value !== 'string' || value.length < 32768 || !workspaceJSON.test(key)) return value;
+  const bytes = fflate.deflateSync(fflate.strToU8(value), { level: 1 });
+  const packed = packedJSON + btoa(fflate.strFromU8(bytes, true));
+  return packed.length < value.length ? packed : value;
+}

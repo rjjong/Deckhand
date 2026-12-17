@@ -14,6 +14,7 @@ export const scripts = [
   'src/core/tags.js',
   'src/services/scryfall.js',
   'src/services/query-cache.js',
+  'node_modules/fflate/umd/index.js',
   'src/core/local-storage.js',
   'src/features/releases.js',
   'src/core/deck-storage.js',

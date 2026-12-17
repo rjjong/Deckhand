@@ -3,7 +3,15 @@
 // folder and saved game is a separate last-change-wins record.
 const SYNC_KEYS = new Set(SYNC_SOURCES);
 const SYNC_URL = '/api/sync';
-const _lsSetRaw = Storage.prototype.setItem;
+const nativeStorageGet = Storage.prototype.getItem;
+const nativeStorageSet = Storage.prototype.setItem;
+function _lsSetRaw(key, value) {
+  nativeStorageSet.call(
+    this,
+    key,
+    this === window.localStorage ? packWorkspaceJSON(key, value) : value,
+  );
+}
 const _lsDelRaw = Storage.prototype.removeItem;
 let _syncQuiet = 0,
   _syncTimer = null,
@@ -110,6 +118,12 @@ function syncTrackStorage(source, before, after) {
 }
 
 try {
+  Storage.prototype.getItem = function (key) {
+    const value = nativeStorageGet.call(this, key);
+    return this === window.localStorage && workspaceJSON.test(key)
+      ? unpackWorkspaceJSON(value)
+      : value;
+  };
   Storage.prototype.setItem = function (key, value) {
     const tracked =
       this === window.localStorage &&
@@ -557,7 +571,7 @@ window.addEventListener('storage', (event) => {
   if (event.key === LS_PREFIX + 'syncMeta') {
     let incoming = {};
     try {
-      incoming = JSON.parse(event.newValue || '{}');
+      incoming = JSON.parse(unpackWorkspaceJSON(event.newValue) || '{}');
     } catch {}
     const meta = syncMeta();
     for (const [key, entry] of Object.entries(incoming || {}))
@@ -567,7 +581,7 @@ window.addEventListener('storage', (event) => {
   if (event.key === LS_PREFIX + 'syncState') {
     let linked = null;
     try {
-      linked = JSON.parse(event.newValue || 'null');
+      linked = JSON.parse(unpackWorkspaceJSON(event.newValue) || 'null');
     } catch {}
     if ((linked?.accountId || null) !== (syncState()?.accountId || null)) {
       _syncGeneration++;

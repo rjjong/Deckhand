@@ -30,6 +30,7 @@
   "dependencies": {
     "cannon-es": "0.20.0",
     "esbuild": "0.28.2",
+    "fflate": "^0.8.4",
     "jose": "^6.3.1",
     "open-dice-dnd": "1.14.0",
     "pdf-lib": "1.17.1",

@@ -301,17 +301,18 @@ async function deckDbAll() {
   });
 }
 
-async function deckDbClear() {
-  const db = await deckDbOpen();
-  if (!db) return false;
-  return await new Promise((res) => {
+function replaceDeckStore(db, entries) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('decks', 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error('deck_restore'));
     try {
-      const tx = db.transaction('decks', 'readwrite');
-      tx.objectStore('decks').clear();
-      tx.oncomplete = () => res(true);
-      tx.onerror = () => res(false);
-    } catch (e) {
-      res(false);
+      const store = tx.objectStore('decks');
+      store.clear();
+      for (const [key, value] of entries) store.put(value, key);
+    } catch (error) {
+      tx.abort();
+      reject(error);
     }
   });
 }
@@ -358,7 +359,9 @@ async function loadDecksIndex() {
       .filter(Boolean)
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     if (idb && lsDecks.size) {
-      const moved = [...lsDecks.keys()].filter((k) => byKey[k]).map((k) => [k, JSON.stringify(byKey[k])]);
+      const moved = [...lsDecks.keys()]
+        .filter((k) => byKey[k])
+        .map((k) => [k, JSON.stringify(byKey[k])]);
       if (await deckDbPutMany(moved))
         lsDecks.forEach((raw, k) => {
           try {

@@ -438,3 +438,49 @@ test('Google signup preserves guest cards and uses an isolated popup', async ({p
   expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Google deck');
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(2);
 });
+
+test('large portable backups fit beside a previous account and export as plain JSON', async ({page}) => {
+  await prepare(page);
+  await link(page);
+  const backup = await page.evaluate(() => {
+    localStorage.setItem('deckhand_user:previous:collection', 'x'.repeat(3900000));
+    const backup = backupPayload();
+    backup.ls['admiral_app:collection'] = JSON.stringify({
+      items: Array.from({length: 2400}, (_, i) => ({
+        name: 'Test card ' + i, set: 'tst', cn: String(i), qty: 1, cond: 'NM',
+      })),
+      binders: [],
+    });
+    backup.ls['admiral_app:priceHist'] = JSON.stringify({ history: 'x'.repeat(1400000) });
+    return backup;
+  });
+  await page.evaluate(() => openAccountSheet());
+  await page.locator('#restoreFile').setInputFiles({
+    name: 'portable.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await page.locator('#iacOk').click();
+  await expect.poll(() => page.evaluate(() =>
+    state.collection.items.length === 2400 && syncState()?.last > 0 && !syncState().err
+  ).catch(() => false), {timeout: 15000}).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(backupPayload().ls['admiral_app:collection']).items.length)).toBe(2400);
+  expect(await page.evaluate(() => localStorage.getItem('deckhand_user:previous:collection').length)).toBe(3900000);
+});
+
+test('quota failure rolls back the collection, deck store and account sync', async ({page}) => {
+  await prepare(page);
+  await seed(page, 'Before');
+  await link(page);
+  await page.evaluate(() => {
+    const backup = backupPayload();
+    delete backup.ls['admiral_app:deck:sync-Before'];
+    backup.ls['admiral_app:collection'] = '{"items":[],"binders":[]}';
+    backup.ls['admiral_app:oversized'] = 'x'.repeat(6000000);
+    restoreFromFile(new Blob([JSON.stringify(backup)]));
+  });
+  await page.locator('#iacOk').click();
+  await expect(page.getByText(/Not enough browser storage/)).toBeVisible();
+  expect(await page.evaluate(() => syncState()?.accountId === ACCOUNT_OWNER)).toBe(true);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.decksIndex[0]?.name)).toBe('Before deck');
+  expect(await page.evaluate(() => state.collection.items[0]?.name)).toBe('Before card');
+});

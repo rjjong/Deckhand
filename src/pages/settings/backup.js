@@ -156,61 +156,81 @@ async function restoreFromFile(file, beforeRestore) {
     );
     if (!okFull) return;
     await beforeRestore?.();
-    syncUnlink();
+    const deckKeys = keys.filter((key) => key.startsWith(LS_PREFIX + 'deck:'));
+    const previousLink = syncState();
+    _syncGeneration++;
+    clearTimeout(_syncTimer);
+    _syncController?.abort();
+    state._syncSt = null;
     _syncQuiet++;
     try {
-      const drop = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.indexOf(LS_PREFIX) === 0) drop.push(k);
+      await syncFlushDecks();
+      const db = await deckDbOpen();
+      if (!accountWorkspaceCurrent()) throw new Error('workspace');
+      const restored = Object.fromEntries(
+        keys
+          .filter((key) => !db || !key.startsWith(LS_PREFIX + 'deck:'))
+          .map((key) => [key, portable[key]]),
+      );
+      const values = {};
+      for (const key of deckKeys) {
+        const deck = JSON.parse(portable[key]);
+        if (!deck || !Array.isArray(deck.cards)) throw new Error('invalid_backup');
+        values[key.slice(LS_PREFIX.length)] = portable[key];
       }
-      drop.forEach((k) => localStorage.removeItem(k));
-      // Decks go to the deck store (any number fits); everything else back
-      // into localStorage. Without IndexedDB, decks fall back to localStorage.
-      const deckKeys = keys.filter((k) => k.indexOf(LS_PREFIX + 'deck:') === 0);
-      const otherKeys = keys.filter((k) => k.indexOf(LS_PREFIX + 'deck:') !== 0);
-      const inDb =
-        (await deckDbClear()) && (await deckDbPutMany(deckKeys.map((k) => [k, payload.ls[k]])));
-      (inDb ? otherKeys : keys).forEach((k) => localStorage.setItem(k, payload.ls[k]));
       if (ACCOUNT_OWNER) {
-        const values = {};
-        for (const key of deckKeys) values[key.slice(LS_PREFIX.length)] = payload.ls[key];
         for (const source of SYNC_SOURCES)
-          Object.assign(
-            values,
-            syncProjectStorage(source, localStorage.getItem(LS_PREFIX + source)),
-          );
+          Object.assign(values, syncProjectStorage(source, portable[LS_PREFIX + source]));
         const restoredAt = Object.values(syncMeta()).reduce(
           (latest, entry) => Math.max(latest, (entry.t || 0) + 1),
           Math.max(Date.now(), _syncClock + 1),
         );
         const meta = Object.fromEntries(Object.keys(values).map((key) => [key, { t: restoredAt }]));
-        _lsSetRaw.call(localStorage, LS_PREFIX + 'syncMeta', JSON.stringify(meta));
-        _lsSetRaw.call(
-          localStorage,
-          LS_PREFIX + 'syncState',
-          JSON.stringify({
-            protocol: 2,
-            accountId: ACCOUNT_OWNER,
-            email: accountSession?.user?.email || '',
-            rev: 0,
-            sent: {},
-            last: 0,
-          }),
-        );
+        restored[LS_PREFIX + 'workspaceReady'] = '1';
+        restored[LS_PREFIX + 'syncMeta'] = JSON.stringify(meta);
+        restored[LS_PREFIX + 'syncState'] = JSON.stringify({
+          protocol: 2,
+          accountId: ACCOUNT_OWNER,
+          email: accountSession?.user?.email || '',
+          rev: 0,
+          sent: {},
+          last: 0,
+        });
+      }
+      // Snapshot the original bytes so rollback needs no extra quota. Replace
+      // IndexedDB last, keeping its clear and all inserts in one transaction.
+      const prior = new Map();
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(LS_PREFIX)) prior.set(key, nativeStorageGet.call(localStorage, key));
+      }
+      try {
+        for (const key of prior.keys()) _lsDelRaw.call(localStorage, key);
+        for (const [key, value] of Object.entries(restored))
+          _lsSetRaw.call(localStorage, key, value);
+        if (db)
+          await replaceDeckStore(
+            db,
+            deckKeys.map((key) => [key, portable[key]]),
+          );
+      } catch (error) {
+        for (const key of Object.keys(restored)) _lsDelRaw.call(localStorage, key);
+        for (const [key, value] of prior) nativeStorageSet.call(localStorage, key, value);
+        throw error;
       }
     } catch (e) {
-      toast('Restore hit a storage error — free some space and try again.');
+      state._syncSt = previousLink;
+      if (previousLink) syncSoon();
+      toast(
+        e.name === 'QuotaExceededError'
+          ? 'Not enough browser storage. Keep your backup and try restoring in a fresh browser profile.'
+          : 'Restore failed. Check the backup and try again.',
+      );
       return;
     } finally {
       _syncQuiet--;
     }
-    toast('Everything restored — reloading…');
-    setTimeout(() => {
-      try {
-        location.reload();
-      } catch (e) {}
-    }, 700);
+    location.reload();
     return;
   }
   const decks = Array.isArray(payload) ? payload : payload.decks;
@@ -283,8 +303,12 @@ function accountBackupHtml() {
     <h3 id="accountBackupTitle">Backups</h3>
     <p id="lastBackupLine" role="status">${escapeHtml(backupAgeLabel())}</p>
     <div class="account-backup-actions">
-      <button type="button" class="ghost-btn" id="bkSave" aria-label="Download backup">${inlIco('save')}Download</button>
-      <button type="button" class="ghost-btn" id="restoreBtn" aria-label="Restore backup">${inlIco('restore')}Restore</button>
+      <button type="button" class="ghost-btn" id="bkSave" aria-label="Download backup">
+        ${inlIco('save')}Download
+      </button>
+      <button type="button" class="ghost-btn" id="restoreBtn" aria-label="Restore backup">
+        ${inlIco('restore')}Restore
+      </button>
     </div>
     <input
       type="file"
