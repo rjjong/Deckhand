@@ -281,28 +281,17 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
         openPrintingGrid(
           card,
           (chosen) => {
-            const it = collectionItem;
+            const it = changeCollectionPrinting(collectionItem, chosen);
             if (!it) return;
-            const iu =
-              chosen.image_uris ||
-              (chosen.card_faces && chosen.card_faces[0] && chosen.card_faces[0].image_uris) ||
-              {};
-            it.set = chosen.set || it.set;
-            it.set_name = chosen.set_name || it.set_name;
-            it.cn = chosen.collector_number || it.cn;
-            if (iu.normal || iu.small) it.img = iu.normal || iu.small;
-            it.eur = printEur(chosen);
-            it.foil = chosen._foilPick ? true : undefined; // picking the foil version makes this copy a foil
-            // 1.39: this copy is its own printing -- no app-wide pick from here
-            saveCollection();
-            state._colDirty = true;
+            const colItems = opts.colItems?.map((item) => item === collectionItem ? it : item);
             toast(
               `Now showing the ${chosen.set_name}${chosen._foilPick ? ' ✨ foil' : ''} printing.`,
             );
             openCardInfo(chosen, {
               ...opts,
-              colIdx,
-              collectionItem,
+              colIdx: state.collection.items.indexOf(it),
+              collectionItem: it,
+              colItems,
               _replace: true,
               _ppApplied: true,
             });
@@ -310,7 +299,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
           {
             onCustom: (custom) => {
               // 1.18: your own image dresses THIS copy only
-              const it = collectionItem;
+              const it = currentCollectionStack(collectionItem);
               if (!it) return;
               it.img = custom.image_uris.normal;
               saveCollection();

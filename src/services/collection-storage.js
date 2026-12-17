@@ -43,6 +43,37 @@ function loadCollection() {
   return { binders: [], items: [], wantsExclude: [], wantsManual: [] };
 }
 
+// A sync refresh can replace every object while the printing picker is open.
+// Reconnect by the complete inventory key, never by position or name alone.
+function currentCollectionStack(item) {
+  const items = state.collection.items;
+  if (!item || items.includes(item)) return item;
+  const key = syncItemKey(item);
+  return items.find((entry) => syncItemKey(entry) === key);
+}
+
+function changeCollectionPrinting(original, printing) {
+  const item = currentCollectionStack(original);
+  if (!item) {
+    toast('This copy has changed or was removed. Reopen it from your collection.');
+    return null;
+  }
+  const items = state.collection.items;
+  Object.assign(item, slimForCollection(printing, true));
+  // Matching stacks share a sync key. Combine quantities before saving so
+  // projecting the collection into sync records cannot overwrite a stack.
+  const key = syncItemKey(item);
+  const duplicate = items.find((other) => other !== item && other.name === item.name && syncItemKey(other) === key);
+  if (duplicate) {
+    item.qty = Number(item.qty ?? 1) + Number(duplicate.qty ?? 1);
+    items.splice(items.indexOf(duplicate), 1);
+  }
+  saveCollection();
+  state._colDirty = true;
+  if (state.screen === 'collection') render();
+  return item;
+}
+
 function refreshCollectionPrintingImage(item, printing) {
   if (
     !item.set ||
@@ -208,13 +239,13 @@ function colFoilSlim(slim, card, foil) {
   return slim;
 }
 
-function slimForCollection(card) {
+function slimForCollection(card, exactPrinting = false) {
   return {
     name: card.name,
     set: card.set,
     set_name: card.set_name || '',
     cn: card.collector_number || '',
-    img: cardImageMed(card),
+    img: exactPrinting ? cardImageMedRaw(card) : cardImageMed(card),
     eur: printEur(card, card._foilPick === true),
     type_line: card.type_line || '',
     colors: card.color_identity || card.colors || [],

@@ -86,7 +86,7 @@ html #dvSheet {
   display: grid;
   gap: 10px;
 }
-#feedbackForm :is(select, textarea) {
+#feedbackForm :is(input, select, textarea) {
   width: 100%;
   min-width: 0;
   padding: 12px;
@@ -99,6 +99,7 @@ html #dvSheet {
   resize: vertical;
 }
 #feedbackForm small {
+  overflow-wrap: anywhere;
   color: var(--main-sub);
   line-height: 1.5;
 }

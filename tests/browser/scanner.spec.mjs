@@ -555,14 +555,22 @@ test('review applies printing and binder choices directly and merges matching co
   const alternate = {
     ...card,
     id: 'scanner-alternate-printing',
+    image_uris: { normal: '/icon-512.png' },
+    promo: true,
     set: 'tst',
     set_name: 'Test printing',
     collector_number: '42',
     prices: { eur: '1.00', eur_foil: '3.00' },
   };
-  await page.route('**/api/scryfall/cards/search*', (route) =>
-    route.fulfill({ json: { object: 'list', data: [alternate], has_more: false } }),
-  );
+  await page.route('**/api/scryfall/cards/search*', (route) => {
+    const url = new URL(route.request().url());
+    const next = url.searchParams.get('page') === '2';
+    url.searchParams.set('page', '2');
+    return route.fulfill({ json: { object: 'list',
+      data: next ? [alternate] : [{ ...card, image_uris: { normal: '/icon-192.png' } }],
+      has_more: !next, next_page: next ? null : url.href,
+    } });
+  });
   // Enter review after a real gesture, as a tap on the scan log does.
   await page.locator('.app-navigation').getByRole('button', { name: 'Collection', exact: true }).click();
   await page.evaluate((card) => {
@@ -581,11 +589,21 @@ test('review applies printing and binder choices directly and merges matching co
     await review.locator(`#${id} + .nsel-btn`).click();
     await page.locator('#nselPop').getByRole('button', { name: label, exact: true }).click();
   };
-  // The original printing remains the default even if the alternatives omit it.
-  await expect(review.locator('#acPd .pd-opt')).toHaveCount(2);
-  await expect(review.locator('#acPd .pd-btn')).toContainText('UDS');
-  await review.locator('#acPd .pd-btn').click();
-  await review.locator('#acPd .pd-opt').last().click();
+  await page.evaluate(() => {
+    state.scannerExcludedSets = ['tst'];
+    state.scannerExcludePromoSets = true;
+  });
+  const button = review.locator('.scanner-printing');
+  await expect(button).toContainText('UDS');
+  await expect(review.locator('.collection-add-fields > .adv-row').first()).toContainText('Amount');
+  await review.locator('#acQty').fill('3');
+  await button.click();
+  const picker = page.getByRole('dialog', { name: 'Change printing' });
+  await picker.getByRole('button', { name: 'Next printings' }).click();
+  await expect(picker.locator('.ta-tile .pp-imghold img')).toHaveAttribute('src', '/icon-512.png');
+  await picker.locator('.ta-tile').click();
+  await expect(review.locator('#acQty')).toHaveValue('3');
+  await expect(button).toContainText('TST');
   await expect(review.locator('.scanner-result p')).toHaveText('Test printing · #42');
   await selectOption('acCond', 'Good');
   await review.locator('#acFoil').check();

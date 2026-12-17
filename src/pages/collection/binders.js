@@ -1444,7 +1444,8 @@ function openColItemSheet(idx) {
       state._colDirty = false;
       render();
     }
-    if (dirty) refreshColCardSheet(idx); // Save and back-press alike
+    const index = state.collection.items.indexOf(it);
+    if (dirty && index >= 0) refreshColCardSheet(index); // Save and back-press alike
   });
   renderColItemSheet(idx);
 }
@@ -1528,17 +1529,8 @@ function renderColItemSheet(idx) {
     box.innerHTML = printsDropdownHtml('ciPd', list, sel, !have);
     wirePrintsDropdown(box, 'ciPd', (i) => {
       const p = list[i];
-      it.set = p.set;
-      it.set_name = p.set_name || '';
-      it.cn = p.collector_number || '';
-      // Raw art, always: cardImageMed applies the remembered-printing override,
-      // which once stored another printing's art under this copy's set line.
-      it.img = cardImageMedRaw(p);
-      it.eur = printEur(p);
-      it.border_color = p.border_color || '';
-      saveCollection();
-      state._colDirty = true;
-      renderColItemSheet(idx);
+      const updated = changeCollectionPrinting(it, { ...p, _foilPick: !!it.foil });
+      if (updated) renderColItemSheet(state.collection.items.indexOf(updated));
     });
   };
   paintPd();
@@ -1559,17 +1551,10 @@ function renderColItemSheet(idx) {
     })();
   }
   el.querySelector('#ciSheetImg').addEventListener('click', async () => {
-    try {
-      const r = await sfFetch(`${SF_BASE}/cards/${it.set}/${encodeURIComponent(it.cn)}`);
-      if (r.ok) {
-        openCardInfo(await r.json());
-        return;
-      }
-    } catch (e) {}
-    try {
-      const r2 = await sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(it.name)}`);
-      if (r2.ok) openCardInfo(await r2.json());
-    } catch (e) {}
+    const card = await fetchCollectionCard(it).catch(() => null);
+    const index = state.collection.items.indexOf(it);
+    if (card && el.isConnected && index >= 0)
+      openCardInfo(card, { colIdx: index, collectionItem: it });
   });
   el.querySelector('#ciQplus').addEventListener('click', () => {
     it.qty++;

@@ -48,6 +48,8 @@ export function createAccountsStorage(db) {
   transaction(() => {
     if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'google_sub'))
       db.exec('ALTER TABLE accounts ADD COLUMN google_sub TEXT');
+    if (!db.prepare('PRAGMA table_info(feedback)').all().some(column => column.name === 'title'))
+      db.exec("ALTER TABLE feedback ADD COLUMN title TEXT NOT NULL DEFAULT ''");
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS account_google ON accounts(google_sub)');
   });
   const byGoogle = db.prepare('SELECT * FROM accounts WHERE google_sub = ?');
@@ -154,9 +156,9 @@ export function createAccountsStorage(db) {
         return true;
       });
     },
-    addFeedback(accountId, kind, message, version) {
-      db.prepare('INSERT INTO feedback (account_id, kind, message, version, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(accountId, kind, message, version, Date.now());
+    addFeedback(accountId, {kind, title, message, version}) {
+      db.prepare('INSERT INTO feedback (account_id, kind, title, message, version, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(accountId, kind, title, message, version, Date.now());
     },
     limit(key, maximum, windowMs, now) {
       clean.run(now);

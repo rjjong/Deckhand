@@ -45,6 +45,8 @@ async function openPrintingGrid(card, onPick, gOpts) {
     el.className = 'overlay';
     el.id = 'printOverlay';
   }
+  const scanner = gOpts?.scannerCurrent;
+  el.classList.toggle('scanner-printing-dialog', !!scanner);
   el.classList.add('printing-page');
   el._cardPanelPrinting =
     cardPanelEnabled() &&
@@ -90,19 +92,21 @@ async function openPrintingGrid(card, onPick, gOpts) {
     closePicker();
   };
   el.innerHTML = /* HTML */ `<div
-    class="overlay-inner"
+    class="overlay-inner${scanner ? ' transfer-dialog' : ''}"
     role="dialog"
     aria-modal="true"
     aria-label="Change printing"
   >
     ${
-      el._cardPanelPrinting
-        ? `<div class="app-titlebar card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
-        : overlayCapHtml(
-            trS('Change printing'),
-            `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.close}</button>`,
-            card.name,
-          )
+      scanner
+        ? transferHeaderHtml('Change printing', card.name, 'ppClose', '', 'Close printing picker')
+        : el._cardPanelPrinting
+          ? `<div class="app-titlebar card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
+          : overlayCapHtml(
+              trS('Change printing'),
+              `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.close}</button>`,
+              card.name,
+            )
     }
     <main class="printing-content">
       ${gOpts && gOpts.noCustom ? '' : `<button type="button" class="printing-action" id="ppCustom" aria-label="Use your own image">${inlIco('camera')}${trS('Use your own image…')}</button>`}
@@ -112,10 +116,10 @@ async function openPrintingGrid(card, onPick, gOpts) {
         Loading printings…
       </div>
     </main>
-    ${overlayNavHtml()}
+    ${scanner ? '' : overlayNavHtml()}
   </div>`;
   applyPrintingPanel(el);
-  wireOverlayNav(el);
+  if (!scanner) wireOverlayNav(el);
   const closeButton = el.querySelector('#ppClose');
   closeButton.addEventListener('click', closePicker);
   closeButton.focus({ preventScroll: true });
@@ -184,13 +188,25 @@ async function openPrintingGrid(card, onPick, gOpts) {
     '/cards/search?order=released&unique=prints&q=' +
     encodeURIComponent('!"' + String(n).replace(/"/g, '') + '"');
   const candidates = [];
-  if (card.prints_search_uri) candidates.push(card.prints_search_uri);
+  // Recognition exclusions apply to automatic matches only. Query every paper
+  // printing explicitly, including promotional and supplemental releases.
+  if (scanner) {
+    const query = card.oracle_id
+      ? 'oracleid:' + card.oracle_id
+      : '!"' + card.name.replace(/"/g, '') + '"';
+    candidates.push(
+      SF_BASE +
+        '/cards/search?order=released&unique=prints&include_extras=true&q=' +
+        encodeURIComponent(query + ' game:paper'),
+    );
+  } else if (card.prints_search_uri) candidates.push(card.prints_search_uri);
   if (card.name) {
     candidates.push(nameQ(card.name));
     const front = String(card.name).split('//')[0].trim();
     if (front && front !== card.name) candidates.push(nameQ(front));
   }
-  const attempt = async () => {
+  const previousPages = [];
+  const attempt = async (pageUrl) => {
     const current = () => el.isConnected && el._printingSession === session;
     if (!current()) return;
     let box = el.querySelector('#ppList');
@@ -201,15 +217,26 @@ async function openPrintingGrid(card, onPick, gOpts) {
     }
     let prints = [];
     let hardFail = candidates.length === 0;
-    for (const uri of candidates) {
+    let nextPage;
+    for (const uri of pageUrl ? [pageUrl] : candidates) {
       try {
         const res = await sfFetch(uri, 0, false, false, true);
         if (!current()) return;
         const data = await res.json();
+        if (scanner && data.has_more) nextPage = data.next_page;
         prints = (data.data || []).filter(
           (p) => p.image_uris || (p.card_faces && p.card_faces[0] && p.card_faces[0].image_uris),
         );
-        if (prints.length) break;
+        if (prints.length) {
+          if (
+            scanner &&
+            !pageUrl &&
+            cardImageMedRaw(card) &&
+            !prints.some((p) => p.set === card.set && p.collector_number === card.collector_number)
+          )
+            prints.unshift(card);
+          break;
+        }
       } catch (e) {
         console.error(e);
         hardFail = true;
@@ -227,7 +254,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
         </p>
         <button type="button" class="printing-action" id="ppRetry">↻ Try again</button>
       </div>`;
-      document.getElementById('ppRetry')?.addEventListener('click', attempt);
+      document.getElementById('ppRetry')?.addEventListener('click', () => attempt(pageUrl));
       return;
     }
     box.className = '';
@@ -299,17 +326,39 @@ async function openPrintingGrid(card, onPick, gOpts) {
         })
         .join('')}
     </div>`;
+    if (scanner) {
+      const currentIndex = prints.findIndex(
+        (p) => p.set === scanner.set && p.collector_number === scanner.collector_number,
+      );
+      box.querySelector(`[data-i="${currentIndex}"]`)?.setAttribute('aria-current', 'true');
+      const pageButton = (text, url, forward) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'printing-action';
+        button.textContent = text;
+        button.onclick = () => {
+          el.querySelector('.printing-content').scrollTop = 0;
+          if (forward) previousPages.push(pageUrl);
+          else previousPages.pop();
+          attempt(url);
+        };
+        box.appendChild(button);
+      };
+      if (nextPage) pageButton('Next printings', nextPage, true);
+      if (previousPages.length) pageButton('Previous printings', previousPages.at(-1), false);
+    }
     box.querySelectorAll('button.pp-foil').forEach((fb) => {
       fb.addEventListener('click', (e) => {
         e.stopPropagation();
-        const chosen = asFoil(prints[+fb.dataset.fi]);
+        const print = prints[+fb.dataset.fi];
+        const chosen = scanner ? { ...print, _foilPick: true } : asFoil(print);
         finish(() => onPick(chosen));
       });
     });
     box.querySelectorAll('.ta-tile').forEach((btn) => {
       btn.addEventListener('click', () => {
         const p = prints[+btn.dataset.i];
-        const chosen = btn.dataset.foilonly === '1' ? asFoil(p) : p;
+        const chosen = !scanner && btn.dataset.foilonly === '1' ? asFoil(p) : p;
         finish(() => onPick(chosen));
       });
     });

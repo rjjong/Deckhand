@@ -2,13 +2,15 @@
 // Shared by the collection sheet and the scanner's integrated review page.
 function collectionAddFieldsHtml(
   card,
-  { binder = state.colFilter?.binder, deck = false, virtual = false } = {},
+  { binder = state.colFilter?.binder, deck = false, virtual = false, scanner = false } = {},
 ) {
   const selectedBinder = state.collection.binders.find((b) => b.id === binder)?.id;
   return /* HTML */ `<div class="collection-add-fields">
     <div class="adv-row">
       <label id="acPrintingLabel">Printing</label>
-      <div id="acPdBox">${printsDropdownHtml('acPd', [card], 0, !!card.prints_search_uri)}</div>
+      <div id="acPdBox">
+        ${scanner ? '' : printsDropdownHtml('acPd', [card], 0, !!card.prints_search_uri)}
+      </div>
     </div>
     <div class="adv-row">
       <label for="acCond">Condition</label>
@@ -74,7 +76,7 @@ function collectionAddFieldsHtml(
 async function wireCollectionAddForm(
   root,
   card,
-  { onAdded, onPrintingChange, onSubmit, deck = false, submitId = 'acAdd' } = {},
+  { onAdded, setupPrinting, onSubmit, deck = false, submitId = 'acAdd' } = {},
 ) {
   const find = (id) => root.querySelector('#' + id);
   let prints = [card],
@@ -89,10 +91,14 @@ async function wireCollectionAddForm(
     wirePrintsDropdown(box, 'acPd', (index) => {
       selected = index;
       paintPrinting();
-      onPrintingChange?.(prints[selected] || card);
     });
   };
-  paintPrinting();
+  if (setupPrinting) {
+    setupPrinting((printing) => {
+      prints = [printing];
+      selected = 0;
+    });
+  } else paintPrinting();
   const quantity = () => Math.max(1, Math.floor(Number(find('acQty').value) || 1));
   find('acQplus').addEventListener('click', () => {
     find('acQty').value = quantity() + 1;
@@ -135,7 +141,11 @@ async function wireCollectionAddForm(
     try {
       const cond = find('acCond').value;
       const qty = quantity();
-      const slim = colFoilSlim(slimForCollection(printing), printing, find('acFoil').checked);
+      const slim = colFoilSlim(
+        slimForCollection(printing, !!setupPrinting),
+        printing,
+        find('acFoil').checked,
+      );
       if (binder === '__auto__')
         binder = await routeBinder(
           { ...slim, cond, qty },
@@ -180,7 +190,7 @@ async function wireCollectionAddForm(
     }
   }
   // The detected printing is usable immediately while alternatives load.
-  if (card.prints_search_uri) {
+  if (!setupPrinting && card.prints_search_uri) {
     try {
       const response = await sfFetch(card.prints_search_uri);
       if (response.ok) {

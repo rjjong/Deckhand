@@ -640,8 +640,9 @@ The log is local to this open scanning session. Logging does not add collection
 items. Tap an entry to review it, adjust printing, condition, foil, amount and
 binder directly, then use the pinned **Add to collection** button. Review shares
 the collection add form and save/merge logic with the regular collection sheet.
-Alternate printings load in the background while the detected printing remains
-usable. Automatic binder choices and new-binder prompts open above review.
+Amount comes first. Tap the printing or its reference image to open Change
+printing. Manual selection includes paper releases excluded from automatic
+recognition and supports additional pages of results. Automatic binder choices and new-binder prompts open above review.
 Adding or closing with the top-right X returns to the retained live log; no
 second collection-add sheet is opened. The Experimental badge sits beside
 the review credits. Inference pauses while review covers the camera and resumes

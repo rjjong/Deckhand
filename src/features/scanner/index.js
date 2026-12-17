@@ -92,8 +92,7 @@ function openScannerReview(result, card, trigger, options = {}) {
   const deckMode = options.mode === 'deck';
   const virtual = deckMode && !!getDeck(options.deckId)?.virtual;
   const debugging = options.debugging ?? state.scannerShowFramerate;
-  const referenceUrl =
-    card.image_uris?.normal || card.image_uris?.small || cardImageMed(card) || cardImage(card);
+  const referenceUrl = cardImageMedRaw(card);
   el.innerHTML = `<div class="overlay-inner scanner-screen">
     ${overlayCapHtml('Review card', `<button type="button" class="header-filter" id="scannerClose" aria-label="Close scanner">${ICONS.close}</button>`)}
     <main class="scanner-body">
@@ -101,12 +100,12 @@ function openScannerReview(result, card, trigger, options = {}) {
         <p>${deckMode ? 'Review this scanned card before adding it to a deck.' : 'Review the printing and collection details before adding your card.'}</p>
       </section>
       <section class="scanner-result">
-        <div class="scanner-review-images">${result.thumb ? `<figure><img class="scanner-review-capture" src="${escapeHtml(result.thumb)}" alt="Scanned card"><figcaption>Scanned</figcaption></figure>` : ''}<figure><img class="scanner-review-reference" src="${escapeHtml(referenceUrl || '')}" alt="Scryfall card"><figcaption>Scryfall</figcaption></figure></div>
+        <div class="scanner-review-images">${result.thumb ? `<figure><img class="scanner-review-capture" src="${escapeHtml(result.thumb)}" alt="Scanned card"><figcaption>Scanned</figcaption></figure>` : ''}<figure><button type="button" class="scanner-reference-button" aria-label="Change printing from reference image" aria-haspopup="dialog"><img class="scanner-review-reference" src="${escapeHtml(referenceUrl || '')}" alt="Scryfall card"></button><figcaption>Change printing</figcaption></figure></div>
         <div><span class="scanner-eyebrow">Match to review</span><h2>${escapeHtml(card.name)}</h2>
           <p>${escapeHtml(card.set_name || card.set?.toUpperCase() || '')}${card.collector_number ? ' · #' + escapeHtml(card.collector_number) : ''}</p>${debugging && Number.isFinite(result.score) ? `<small class="scanner-review-score">${scannerMatchScoreText(result.score)}</small>` : ''}
         </div>
       </section>
-      <section class="scanner-collection" aria-label="${deckMode ? 'Deck card details' : 'Collection details'}">${collectionAddFieldsHtml(card, { binder: options.binder, deck: deckMode, virtual })}</section>
+      <section class="scanner-collection" aria-label="${deckMode ? 'Deck card details' : 'Collection details'}">${collectionAddFieldsHtml(card, { binder: options.binder, deck: deckMode, virtual, scanner: true })}</section>
       <div class="scanner-credits"><span class="scanner-badge">Experimental</span>
         <p>Photos stay on your device. Recognition needs a connection. Powered by <a href="https://github.com/HanClinto/CollectorVision" target="_blank" rel="noopener">CollectorVision</a> · <a href="${SCANNER_ASSET_BASE}/NOTICE.txt" target="_blank" rel="noopener">Licenses &amp; source</a></p>
       </div>
@@ -173,21 +172,58 @@ function openScannerReview(result, card, trigger, options = {}) {
       closeTopOverlay();
       if (state.screen === 'collection') render();
     },
-    onPrintingChange(printing) {
-      el.querySelector('.scanner-result h2').textContent = printing.name;
-      const reference = el.querySelector('.scanner-review-reference');
-      const url =
-        printing.image_uris?.normal ||
-        printing.image_uris?.small ||
-        cardImageMed(printing) ||
-        cardImage(printing);
-      reference.hidden = !url;
-      if (url) reference.src = url;
-      else reference.removeAttribute('src');
-      el.querySelector('.scanner-result p').textContent =
-        (printing.set_name || printing.set?.toUpperCase() || '') +
-        (printing.collector_number ? ' · #' + printing.collector_number : '');
+    setupPrinting(select) {
+      wireScannerPrinting(el, card, select);
     },
   });
   el.querySelector('#scannerClose').focus({ preventScroll: true });
+}
+
+function wireScannerPrinting(root, detected, select) {
+  const fields = root.querySelector('.collection-add-fields');
+  fields.prepend(fields.querySelector('#acQty').closest('.adv-row'));
+  const box = fields.querySelector('#acPdBox');
+  box.innerHTML = `<button type="button" class="scanner-printing ghost-btn" aria-haspopup="dialog">
+    <span></span>${inlIco('edit', 18)}
+  </button>`;
+  const trigger = box.querySelector('button');
+  const reference = root.querySelector('.scanner-review-reference');
+  const foil = fields.querySelector('#acFoil');
+  let current = detected;
+  function paint(printing) {
+    current = printing;
+    select(printing);
+    const set = printing.set?.toUpperCase() || '';
+    const number = printing.collector_number ? ' · #' + printing.collector_number : '';
+    const label = (printing.set_name || set) + number;
+    trigger.querySelector('span').textContent =
+      (set || printing.set_name || 'Change printing') + number;
+    trigger.setAttribute('aria-label', 'Change printing, ' + label);
+    root.querySelector('.scanner-result h2').textContent = printing.name;
+    root.querySelector('.scanner-result p').textContent = label;
+    const url = cardImageMedRaw(printing);
+    reference.hidden = !url;
+    if (url) reference.src = url;
+    else reference.removeAttribute('src');
+    const finishes = printing.finishes || [];
+    const onlyFoil = finishes.includes('foil') && !finishes.includes('nonfoil');
+    foil.disabled = onlyFoil || (finishes.includes('nonfoil') && !finishes.includes('foil'));
+    foil.checked = onlyFoil || (!foil.disabled && (printing._foilPick ?? foil.checked));
+  }
+  paint(detected);
+  const open = (event) => {
+    const source = event.currentTarget;
+    root.inert = true;
+    openPrintingGrid(detected, paint, {
+      scannerCurrent: current,
+      noCustom: true,
+      zIndex: Number(getComputedStyle(root).zIndex) + 1,
+      onClose() {
+        root.inert = false;
+        source.focus({ preventScroll: true });
+      },
+    });
+  };
+  trigger.onclick = open;
+  root.querySelector('.scanner-reference-button').onclick = open;
 }

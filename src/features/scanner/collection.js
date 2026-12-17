@@ -20,7 +20,7 @@ function scannerAddToCollection(cards, binder = null, { cond = 'NM', foil = fals
   cards = collectionTrackedItems(cards);
   if (!cards.length) return 0;
   for (const card of cards) {
-    const slim = colFoilSlim(slimForCollection(card), card, foil);
+    const slim = colFoilSlim(slimForCollection(card, true), card, foil);
     const same = state.collection.items.find(
       (item) =>
         item.name === slim.name &&

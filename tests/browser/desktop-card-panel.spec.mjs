@@ -134,7 +134,11 @@ test('collection printing changes keep the card tracked and all navigation usabl
     await expect(page.locator('#cardSheetOverlay')).toBeVisible();
     await revealDeckCardActions(page);
     await page.locator('#ciPrint2').click();
+    // Simulate a sync refresh while the picker is open.
+    if (set === 'alt') await page.evaluate(() => { state.collection = loadCollection(); });
     await pick(page, edition, number);
+    await expect(page.locator('[data-ci="0"] img')).toHaveAttribute('src',
+      set === 'alt' ? alternate.image_uris.normal : base.image_uris.normal);
     await expect.poll(() => page.evaluate(() => state.collection.items[0].set)).toBe(set);
     await expect(page.locator('#cardSheetOverlay')).toBeVisible();
     expect(await page.evaluate(() => state.overlayStack.map((entry) => entry.id))).toEqual([
@@ -1695,4 +1699,19 @@ test('desktop side panels keep Land Calculator totals and Inspiration controls o
   await page.locator('#bsChev').click();
   for (const selector of ['.bs-row','.if-win.active','.cselect-btn'])
     await opaque(page.locator('#advancedSearchBody '+selector).first());
+});
+
+test('collection printing change merges matching stacks without losing other binders', async ({page}) => {
+  const result = await page.evaluate((printing) => {
+    const source = state.collection.items[0];
+    const target = { ...slimForCollection(printing), qty: 3, cond: 'NM' };
+    state.collection.items.push(target, { ...target, binder: 'other', qty: 5 });
+    changeCollectionPrinting(source, printing);
+    return loadCollection().items.filter(item => item.name === source.name)
+      .map(item => [item.set, item.cn, item.qty, item.binder || null, item.img]);
+  }, alternate);
+  expect(result).toEqual([
+    ['alt', '2', 4, null, alternate.image_uris.normal],
+    ['alt', '2', 5, 'other', alternate.image_uris.normal],
+  ]);
 });

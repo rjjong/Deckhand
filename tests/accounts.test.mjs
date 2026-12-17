@@ -409,6 +409,12 @@ test('mail delivery uses the configured sender and never exposes provider respon
   assert.deepEqual(body.to, ['person@example.test']);
   assert.match(body.text, /30 minutes/);
   assert.match(body.html, /#account-reset=test-token/);
+  await mailer.send({kind:'feedback', report:{kind:'bug',title:'Review issue',message:'Example',email:'reporter@example.test',version:'2.4.26'}});
+  const report = JSON.parse(requests[1].options.body);
+  assert.deepEqual(report.to,['support@mtgdeckhand.com']);
+  assert.equal(report.reply_to,'reporter@example.test');
+  assert.match(report.subject,/Review issue/);
+  assert.match(report.text,/Example/);
   const failed = createMailer(env, async () =>
     Response.json({ message: 'Private provider error' }, { status: 403 }),
   );
@@ -458,11 +464,11 @@ test('Google verifies signed one-time credentials and requires explicit linking'
 
 test('feedback requires a verified session and stays bound to its sender', async (t) => {
   const f = await fixture(t);
-  const body = { op: 'feedback', kind: 'bug', message: '  Test report  ', version: '2.4.23' };
+  const body = { op: 'feedback', kind: 'bug', title: ' Test title ', message: '  Test report  ', version: '2.4.23' };
   assert.equal((await f.call(body)).status, 401);
   const session = await f.register('reporter@example.test');
   assert.equal((await f.call(body, { ...session, csrf: 'invalid' })).status, 403);
-  for (const invalid of [{ kind: 'other' }, { message: ' ' }, { message: 'a'.repeat(2001) }])
+  for (const invalid of [{ title: undefined }, {title:' '}, {title:'bad\r\ntitle'}, { kind: 'other' }, { message: ' ' }, { message: 'a'.repeat(2001) }])
     assert.equal((await f.call({ ...body, ...invalid }, session)).status, 400);
   assert.equal((await f.call({ ...body, accountId: 'other' }, session)).status, 201);
   const db = new DatabaseSync(join(f.directory, 'app.sqlite'), { readOnly: true });
@@ -471,4 +477,6 @@ test('feedback requires a verified session and stays bound to its sender', async
   assert.equal(rows.length, 1);
   assert.equal(rows[0].account_id, session.user.id);
   assert.equal(rows[0].message, 'Test report');
+  assert.equal(rows[0].title, 'Test title');
+  assert.equal(f.messages.at(-1).report.email, 'reporter@example.test');
 });

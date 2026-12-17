@@ -30,7 +30,8 @@ test('scan ownership totals all printings and finishes, excluding wants and zero
 test('collection scans skip basics and do not count older basic records as owned', async () => {
   const context = vm.createContext({
     state: { collection: { items: [{ name: 'Forest', qty: 100 }], wantsManual: [] } },
-    cardImageMed: () => '/reference-card.jpg',
+    cardImageMed: () => '/remembered.jpg',
+    cardImageMedRaw: () => '/reference-card.jpg',
   });
   vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);
@@ -47,6 +48,7 @@ test('collection scans skip basics and do not count older basic records as owned
     },
   ]);
   assert.equal(added, 1);
+  assert.equal(context.state.collection.items[0].img, '/reference-card.jpg');
   assert.equal(context.scannerCollectionCounts().has('forest'), false);
   assert.equal(context.scannerCollectionCounts().get('hallowed fountain'), 1);
   assert.equal(context.state.collection.items.length, 2);
@@ -63,7 +65,8 @@ test('quick add counts every scan copy, merges only matching regular stacks and 
     state: {
       collection: { items, wantsManual: [{ name: 'Scrying Glass' }, { name: 'Other Card' }] },
     },
-    cardImageMed: () => '/reference-card.jpg',
+    cardImageMed: () => '/remembered.jpg',
+    cardImageMedRaw: () => '/reference-card.jpg',
   });
   vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);
@@ -103,7 +106,8 @@ test('binder scanning merges only matching stacks in its destination binder', as
   let saves = 0;
   const context = vm.createContext({
     state: { collection: { items, wantsManual: [] } },
-    cardImageMed: () => '/reference-card.jpg',
+    cardImageMed: () => '/remembered.jpg',
+    cardImageMedRaw: () => '/reference-card.jpg',
   });
   vm.runInContext(await source('src/services/price-history.js'), context);
   vm.runInContext(await source('src/services/collection-storage.js'), context);

@@ -499,8 +499,12 @@ test('signed-in feedback sits above changelog and submits from settings', async 
   await settings();
   await expect(page.locator('#settingsFeedback + .settings-changelog')).toBeVisible();
   await page.locator('#settingsFeedbackRow').click();
-  await page.locator('#feedbackKind').selectOption('feedback');
+  await page.locator('#feedbackKind + .nsel-btn').click();
+  await page.locator('#nselPop').getByRole('button', { name: 'Feedback', exact: true }).click();
   await page.locator('#feedbackMessage').fill('Test feedback');
+  await page.getByRole('button', {name:'Send',exact:true}).click();
+  await expect(page.locator('#feedbackTitle')).toBeFocused();
+  await page.locator('#feedbackTitle').fill('Test title');
   await page.locator('#settingsCategoryDialog').screenshot({path:'var/previews/feedback-' + test.info().project.name + '.png'});
   const response = page.waitForResponse(r => r.url().endsWith('/api/account') && r.request().postDataJSON()?.op === 'feedback');
   await page.getByRole('button', {name:'Send',exact:true}).click();

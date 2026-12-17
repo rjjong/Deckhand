@@ -89,7 +89,10 @@
 html :is(#scannerSettingsDialog, #settingsCategoryDialog) .scanner-setting-number input {
   width: 100px;
 }
-html :is(#scannerSettingsDialog, #settingsCategoryDialog, #deckSettingsOverlay) .scanner-setting-toggle input {
+html
+  :is(#scannerSettingsDialog, #settingsCategoryDialog, #deckSettingsOverlay)
+  .scanner-setting-toggle
+  input {
   width: 24px;
   height: 24px;
   padding: 0;
@@ -282,7 +285,7 @@ html .scanner-screen .primary-btn {
 html
   #cardScannerOverlay
   .scanner-collection
-  :is(.col-select, .cselect-btn, .pd-btn, #acQty, .ghost-btn) {
+  :is(.col-select, .cselect-btn, #acQty, .ghost-btn) {
   box-sizing: border-box;
   min-width: 0;
   min-height: 44px;
@@ -309,17 +312,6 @@ html
   height: 22px;
   margin: 0;
   accent-color: var(--gold);
-}
-.scanner-collection .pd-panel {
-  top: calc(100% + 4px);
-  bottom: auto;
-  max-height: min(230px, 40dvh);
-  border: 1px solid var(--scanner-line);
-  background: var(--ink);
-  color: var(--main-text);
-}
-.scanner-collection .pd-opt {
-  min-height: 44px;
 }
 html:has(#cardScannerOverlay) #nselPop {
   --ink-text: var(--main-text);
@@ -1048,4 +1040,53 @@ html #cardScannerCamera.scanner-wide #scannerHistoryButton {
   max-height: 240px;
   overflow-y: auto;
   color: var(--main-sub);
+}
+
+.scanner-reference-button {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+.scanner-printing {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.scanner-printing span {
+  overflow-wrap: anywhere;
+}
+html #printOverlay.scanner-printing-dialog {
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 55%);
+}
+html #printOverlay.scanner-printing-dialog > .overlay-inner {
+  width: min(94vw, 840px);
+  height: 90dvh;
+  max-width: 840px;
+  background: var(--page-backdrop);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.scanner-printing-dialog .transfer-heading {
+  padding: 14px 16px;
+}
+html #printOverlay.scanner-printing-dialog .printing-content {
+  padding: 12px;
+  scrollbar-gutter: auto;
+}
+html #printOverlay.scanner-printing-dialog .pp-grid {
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html #printOverlay.scanner-printing-dialog .ta-tile[aria-current] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
 }

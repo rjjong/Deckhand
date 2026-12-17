@@ -225,9 +225,13 @@ export function createAccountService({
         const auth = this.authorize(req);
         if (auth.failure) return auth.failure;
         if (op === 'feedback') {
-          const { kind, message, version } = body;
+          const { kind, title, message, version } = body;
           if (
             !['bug', 'feedback'].includes(kind) ||
+            typeof title !== 'string' ||
+            !title.trim() ||
+            title.length > 120 ||
+            /[\p{Cc}\u2028\u2029]/u.test(title) ||
             typeof message !== 'string' ||
             !message.trim() ||
             message.length > 2000 ||
@@ -236,8 +240,21 @@ export function createAccountService({
           )
             return error(400, 'invalid_feedback');
           if (limited('feedback:' + auth.user.id, 10, hour)) return error(429, 'rate_limited');
-          db.addFeedback(auth.user.id, kind, message.trim(), version);
-          return result(201, { ok: true });
+          const report = {
+            kind,
+            title: title.trim(),
+            message: message.trim(),
+            version,
+            email: auth.user.email,
+          };
+          db.addFeedback(auth.user.id, report);
+          try {
+            await mailer.send({ kind: 'feedback', report });
+            return result(201, { ok: true, emailed: true });
+          } catch {
+            console.warn('Feedback saved but email delivery failed.');
+            return result(201, { ok: true, emailed: false });
+          }
         }
         if (op === 'logout') {
           const raw = readCookie(req);

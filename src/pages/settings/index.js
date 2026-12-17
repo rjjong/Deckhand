@@ -81,9 +81,11 @@ function feedbackHtml() {
       <option value="bug">Bug report</option>
       <option value="feedback">Feedback</option>
     </select>
+    <label for="feedbackTitle">Title</label>
+    <input id="feedbackTitle" name="title" type="text" required maxlength="120" placeholder="Brief summary" />
     <label for="feedbackMessage">Message</label>
     <textarea id="feedbackMessage" name="message" rows="6" required maxlength="2000"></textarea>
-    <small>Sent to Deckhand with your account and app version ${escapeHtml(APP_VERSION)}. Leave out passwords and private information.</small>
+    <small>Emailed to support@mtgdeckhand.com with your account email and app version ${escapeHtml(APP_VERSION)}. Leave out passwords and private information.</small>
     <div role="status"></div>
   </form>`;
 }
@@ -91,7 +93,9 @@ function feedbackHtml() {
 function wireFeedback(dialog) {
   const form = dialog.querySelector('#feedbackForm');
   const status = form.querySelector('[role="status"]');
-  const { kind, message } = form.elements;
+  const { kind, title, message } = form.elements;
+  enhanceSelects(form);
+  const kindButton = form.querySelector('.nsel-btn');
   const cancel = dialog.querySelector('.settings-category-done');
   cancel.textContent = 'Cancel';
   const send = document.createElement('button');
@@ -110,25 +114,33 @@ function wireFeedback(dialog) {
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (send.disabled) return;
+    if (!title.value.trim()) {
+      status.textContent = 'Enter a title first.';
+      title.focus();
+      return;
+    }
     if (!message.value.trim()) {
       status.textContent = 'Enter a message first.';
       message.focus();
       return;
     }
-    send.disabled = kind.disabled = message.disabled = true;
+    send.disabled = kindButton.disabled = kind.disabled = title.disabled = message.disabled = true;
     status.textContent = 'Sending…';
     try {
       if (!canSendFeedback()) throw new Error('signin_required');
-      await accountCall({
+      const result = await accountCall({
         op: 'feedback',
+        title: title.value.trim(),
         kind: kind.value,
         message: message.value.trim(),
         version: APP_VERSION,
       });
       if (dialog.isConnected && !dialog.classList.contains('closing')) cancel.click();
+      if (!result.emailed)
+        return toast('Report saved on Deckhand, but the support email could not be sent.');
       toast(kind.value === 'bug' ? 'Bug report sent. Thank you!' : 'Feedback sent. Thank you!');
     } catch (error) {
-      send.disabled = kind.disabled = message.disabled = false;
+      send.disabled = kindButton.disabled = kind.disabled = title.disabled = message.disabled = false;
       status.textContent = ['signin_required', 'csrf', 'rate_limited'].includes(error.message)
         ? accountErrorMessage(error)
         : 'Could not send your message. Please try again.';
