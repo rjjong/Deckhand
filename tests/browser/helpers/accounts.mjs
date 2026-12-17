@@ -1,3 +1,4 @@
+import { generateKeyPair } from 'jose';
 import { test as base, expect } from '@playwright/test';
 import { createApp } from '../../../server/app.mjs';
 import { createHash } from 'node:crypto';
@@ -9,10 +10,12 @@ export const test = base.extend({
   accountServer: [
     async ({}, use) => {
       const messages = [];
+      const { publicKey, privateKey } = await generateKeyPair('RS256');
       const app = createApp({
         databasePath: ':memory:',
         dataDirectory: './var/data-sample',
-        env: { PUBLIC_URL: 'http://127.0.0.1:3183' },
+        env: { PUBLIC_URL: 'http://127.0.0.1:3183', GOOGLE_CLIENT_ID: 'test-client' },
+        googleKeys: publicKey,
         fetchImpl: async () => Response.json({ object: 'list', data: [], has_more: false }),
         mailer: {
           ready: true,
@@ -22,7 +25,7 @@ export const test = base.extend({
         },
       });
       await new Promise((done) => app.server.listen(3183, '127.0.0.1', done));
-      accountServer = { ...app, messages, base: 'http://127.0.0.1:3183' };
+      accountServer = { ...app, messages, privateKey, base: 'http://127.0.0.1:3183' };
       try {
         await use(accountServer);
       } finally {

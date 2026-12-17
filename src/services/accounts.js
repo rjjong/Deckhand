@@ -1,6 +1,7 @@
 // Credentials stay in HttpOnly cookies; only account identity and sync
 // bookkeeping are saved in the browser's account-specific workspace.
 let accountSession = null;
+let accountGoogleReady = false;
 let accountEmailReady = false;
 let accountRefreshing = null;
 let accountChanging = false;
@@ -77,6 +78,7 @@ async function accountRefresh() {
       const result = await accountCall();
       if (generation !== accountSessionGeneration) return accountSession;
       accountSession = result.user ? result : null;
+      accountGoogleReady = result.googleReady;
       accountEmailReady = result.emailReady;
       if (!result.user && syncState()?.accountId) {
         syncState().err = 'signin_required';

@@ -1,3 +1,4 @@
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { hashPassword, validPassword, verifyPassword } from '../passwords.mjs';
@@ -35,9 +36,18 @@ const publicUser = (user) => ({
   email: user.email,
   verified: !!user.verified_at,
   username: user.username,
+  ...(user.google_sub && { googleLinked: true }),
 });
 
-export function createAccountService({ storage, env = {}, mailer = createMailer(env) }) {
+const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+const productionClient = '444236078665-8iuhi8fa9qdbpb0tha67ktddrph6oqh0.apps.googleusercontent.com';
+
+export function createAccountService({
+  storage,
+  env = {},
+  mailer = createMailer(env),
+  keys = googleKeys,
+}) {
   const db = storage.accounts;
   let base;
   try {
@@ -58,17 +68,20 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
   const secure = base?.protocol === 'https:';
   const cookieName = secure ? '__Host-deckhand_session' : 'deckhand_session';
   const ready = !!(mailer.ready && base);
+  const clientId =
+    env.GOOGLE_CLIENT_ID ?? (base?.origin === 'https://mtgdeckhand.com' ? productionClient : '');
+  const challenges = new Map();
   const pendingMail = new Set();
   const result = (status, json, headers) => ({ status, json, headers });
   const error = (status, code) => result(status, { ok: false, error: code });
   const cookie = (token, age = (30 * day) / 1000) =>
     `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? '; Secure' : ''}`;
-  const readCookie = (req) => {
+  const readCookie = (req, name = cookieName) => {
     const matches = String(req.headers.cookie || '')
       .split(';')
       .map((part) => part.trim())
-      .filter((part) => part.startsWith(cookieName + '='));
-    const value = matches.length === 1 ? matches[0].slice(cookieName.length + 1) : '';
+      .filter((part) => part.startsWith(name + '='));
+    const value = matches.length === 1 ? matches[0].slice(name.length + 1) : '';
     return tokenValid(value) ? value : null;
   };
   const session = (req) => {
@@ -93,6 +106,14 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
       ? cf
       : peer;
   };
+  function signIn(req, user) {
+    const raw = readCookie(req);
+    if (raw) db.removeSession(tokenHash(raw));
+    const token = randomBytes(32).toString('hex'),
+      csrf = randomBytes(16).toString('hex');
+    db.addSession(tokenHash(token), user.id, csrf, Date.now() + 30 * day);
+    return result(200, { ok: true, user: publicUser(user), csrf }, { 'set-cookie': cookie(token) });
+  }
   function sendLink(user, kind) {
     const token = randomBytes(32).toString('hex'),
       hash = tokenHash(token);
@@ -128,12 +149,78 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
           user: user ? publicUser(user) : null,
           csrf: user?.csrf || null,
           emailReady: ready,
+          googleReady: !!clientId && req.headers.host === base?.host,
           minPassword: 15,
         });
       }
       const op = body?.op,
         ip = tokenHash(clientIp(req));
       if (limited('request:' + ip, 100, 15 * 60000)) return error(429, 'rate_limited');
+      if (['google-start', 'google-login', 'google-link'].includes(op)) {
+        if (!clientId || !base || req.headers.origin !== base.origin) return error(403, 'origin');
+        const name = cookieName + '_google';
+        const now = Date.now();
+        if (op === 'google-start') {
+          if (limited('google:' + ip, 30, 15 * 60000)) return error(429, 'rate_limited');
+          for (const [key, expires] of challenges) if (expires <= now) challenges.delete(key);
+          if (challenges.size >= 10000) return error(503, 'busy');
+          const raw = randomBytes(32).toString('hex');
+          const nonce = tokenHash(raw);
+          challenges.set(nonce, now + 300000);
+          return result(
+            200,
+            { ok: true, clientId, nonce },
+            {
+              'set-cookie': cookie(raw, 300).replace(cookieName, name),
+            },
+          );
+        }
+        const raw = readCookie(req, name);
+        const nonce = raw && tokenHash(raw);
+        if (!(challenges.get(nonce) > now) || typeof body.credential !== 'string')
+          return error(401, 'google_invalid');
+        challenges.delete(nonce);
+        let claims;
+        try {
+          ({ payload: claims } = await jwtVerify(body.credential, keys, {
+            algorithms: ['RS256'],
+            issuer: ['https://accounts.google.com', 'accounts.google.com'],
+            audience: clientId,
+            requiredClaims: ['sub', 'iat', 'exp', 'nonce'],
+          }));
+        } catch {
+          return error(401, 'google_invalid');
+        }
+        const { sub, hd } = claims;
+        const email = normalizeEmail(claims.email);
+        if (
+          claims.nonce !== nonce ||
+          typeof sub !== 'string' ||
+          !sub ||
+          sub.length > 255 ||
+          !email ||
+          claims.email_verified !== true ||
+          (claims.azp && claims.azp !== clientId)
+        )
+          return error(401, 'google_invalid');
+        if (op === 'google-link') {
+          const auth = this.authorize(req);
+          if (auth.failure) return auth.failure;
+          if (auth.user.email !== email) return error(409, 'google_email');
+          if (!db.linkGoogle(auth.user.id, sub)) return error(409, 'google_linked');
+          return result(200, { ok: true, user: publicUser(db.byId(auth.user.id)) });
+        }
+        const existing = db.byGoogle(sub);
+        if (existing) return signIn(req, existing);
+        if (db.byEmail(email)) return error(409, 'google_existing');
+        // Third-party addresses need independent proof of current mailbox ownership.
+        if (!email.endsWith('@gmail.com') && !hd) return error(403, 'google_verify');
+        const username = normalizeUsername(body.username);
+        if (username === undefined) return error(400, 'username');
+        if (limited('google-register:global', 40, day)) return error(429, 'rate_limited');
+        const user = db.create(email, '', now, username, sub);
+        return user ? signIn(req, user) : error(409, 'google_existing');
+      }
       if (['logout', 'migrate', 'username'].includes(op)) {
         const auth = this.authorize(req);
         if (auth.failure) return auth.failure;
@@ -146,7 +233,10 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
           const username = normalizeUsername(body.username);
           if (username === undefined || !Object.hasOwn(body, 'username'))
             return error(400, 'username');
-          return result(200, { ok: true, user: publicUser(db.setUsername(auth.user.id, username)) });
+          return result(200, {
+            ok: true,
+            user: publicUser(db.setUsername(auth.user.id, username)),
+          });
         }
         const hash = idOf(body.code);
         if (!hash) return error(400, 'code');
@@ -185,19 +275,10 @@ export function createAccountService({ storage, env = {}, mailer = createMailer(
         if (typeof body.password !== 'string' || Buffer.byteLength(body.password) > 512)
           return error(400, 'password');
         const user = db.byEmail(email);
-        if (!(await verifyPassword(body.password, user?.password_hash)) || !user)
+        if (!(await verifyPassword(body.password, user?.password_hash || undefined)) || !user)
           return error(401, 'credentials');
         if (!user.verified_at) return error(403, 'email_unverified');
-        const raw = readCookie(req);
-        if (raw) db.removeSession(tokenHash(raw));
-        const token = randomBytes(32).toString('hex'),
-          csrf = randomBytes(16).toString('hex');
-        db.addSession(tokenHash(token), user.id, csrf, Date.now() + 30 * day);
-        return result(
-          200,
-          { ok: true, user: publicUser(user), csrf },
-          { 'set-cookie': cookie(token) },
-        );
+        return signIn(req, user);
       }
       if (!ready) return error(503, 'email_not_configured');
       if (limited('mail:' + ip, 12, hour) || limited('mail:global', 80, day))

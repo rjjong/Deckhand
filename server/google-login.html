@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Deckhand · Google sign-in</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: #131210;
+      color: #faf6ef;
+      font: 16px/1.5 system-ui;
+      text-align: center;
+    }
+    main {
+      padding: 18px;
+      max-width: 22rem;
+    }
+    h1 {
+      font: small-caps 1.8rem Georgia;
+      letter-spacing: 0.06em;
+      color: #e7c16e;
+    }
+    #google {
+      display: flex;
+      justify-content: center;
+    }
+    button {
+      background: transparent;
+      color: inherit;
+      border: 0;
+      font: inherit;
+      cursor: pointer;
+      margin-top: 20px;
+      padding: 10px;
+    }
+  </style>
+  <main>
+    <h1>Deckhand</h1>
+    <p id="status" role="status">Connecting to Google…</p>
+    <div id="google"></div>
+    <button onclick="window.close()">Cancel</button>
+  </main>
+  <script>
+    const id = location.hash.slice(1);
+    history.replaceState(null, '', location.pathname);
+    const label = document.querySelector('#status');
+    async function start() {
+      if (!/^[\da-f-]{36}$/.test(id)) throw Error();
+      const channel = new BroadcastChannel(id);
+      const response = await fetch('/api/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'google-start' }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await response.json();
+      if (!data.ok) {
+        channel.postMessage({ error: data.error });
+        return window.close();
+      }
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = 'https://accounts.google.com/gsi/client';
+        document.head.append(script);
+        setTimeout(reject, 15000);
+      });
+      google.accounts.id.initialize({
+        client_id: data.clientId,
+        nonce: data.nonce,
+        callback({ credential }) {
+          channel.postMessage({ credential });
+          label.textContent = 'Return to Deckhand to finish signing in.';
+          window.close();
+        },
+      });
+      label.textContent = 'Choose a Google account to continue.';
+      google.accounts.id.renderButton(document.querySelector('#google'), {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+      });
+    }
+    start().catch(() => {
+      label.textContent = 'Google sign-in is unavailable. Close this window and try again.';
+    });
+  </script>
+</html>

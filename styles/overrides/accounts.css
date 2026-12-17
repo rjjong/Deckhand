@@ -142,6 +142,9 @@ html .account-backup-actions button {
 }
 
 @media (max-height: 550px) {
+  #accountSheet .account-profile-actions {
+    margin-top: 0;
+  }
   #accountSheet:is([data-account-view='login'], [data-account-view='profile']) .transfer-heading {
     padding-block: 10px;
   }
@@ -159,4 +162,18 @@ html .account-backup-actions button {
   #accountSheet[data-account-view='profile'] .account-backup-actions {
     margin-top: 6px;
   }
+}
+
+.account-email-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.account-email-row #accountGoogle {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 4px 10px;
+}
+#accountGoogle[hidden] {
+  display: none;
 }

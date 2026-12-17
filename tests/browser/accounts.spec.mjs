@@ -1,3 +1,4 @@
+import { SignJWT } from 'jose';
 import { openPreferencesEntry } from './helpers/navigation.mjs';
 import { test, expect, PASSWORD, prepare, seed, link, syncNow } from './helpers/accounts.mjs';
 import { mkdir } from 'node:fs/promises';
@@ -405,4 +406,35 @@ test('a changed session token refreshes automatically and resumes pending sync',
       JSON.parse((await syncCall({ op: 'sync', since: 0 })).changes['deck:sync-Session'].v).name,
   );
   expect(saved).toBe('Saved after session refresh');
+});
+
+test('Google signup preserves guest cards and uses an isolated popup', async ({page,context,accountServer}) => {
+  await prepare(page);
+  await seed(page, 'Google');
+  await context.exposeFunction('testCredential', (nonce) =>
+    new SignJWT({ nonce, email: 'tester@gmail.com', email_verified: true })
+      .setProtectedHeader({ alg: 'RS256' }).setSubject('test-id').setIssuedAt()
+      .setIssuer('https://accounts.google.com').setAudience('test-client')
+      .setExpirationTime('5m').sign(accountServer.privateKey));
+  await context.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `window.google = { accounts: { id: {
+      initialize(options) { this.options = options },
+      renderButton(el) {
+        el.innerHTML = '<button>Choose test account</button>';
+        el.onclick = async () => this.options.callback({credential: await testCredential(this.options.nonce)});
+      }
+    } } }`,
+  }));
+  await page.locator('[data-account-open]').click();
+  await expect(page.locator('#accountGoogle')).toBeVisible();
+  await page.locator('[data-account-mode="register"]').click();
+  const windowOpened = context.waitForEvent('page');
+  await page.locator('#accountGoogle').click();
+  const popup = await windowOpened;
+  await popup.getByText('Choose test account').click();
+  await expect.poll(() => page.evaluate(() => accountSession?.user?.googleLinked && syncState()?.last > 0).catch(() => false)).toBe(true);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Google deck');
+  expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(2);
 });

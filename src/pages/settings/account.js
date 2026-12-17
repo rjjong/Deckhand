@@ -3,6 +3,13 @@
 function accountErrorMessage(error) {
   return (
     {
+      google_invalid: 'Google sign-in expired or could not be verified. Please try again.',
+      google_email: 'Choose the Google account with the same email as your Deckhand account.',
+      google_linked: 'This Google or Deckhand account is already linked.',
+      google_existing:
+        'Sign in with your Deckhand password first, then choose Link Google account in Account & Sync.',
+      google_verify:
+        'Create a Deckhand account by email and verify it first, then link Google in Account & Sync.',
       credentials: 'The email or password is incorrect.',
       email: 'Enter a valid email address.',
       password: 'Use a password with 15–128 characters.',
@@ -53,6 +60,7 @@ function openAccountSheet(mode, token, startup = false) {
     <div class="transfer-body" id="accountBody"></div>
     <footer class="account-sync-status" role="status" hidden></footer>
   </section>`;
+  let pendingGoogle;
   let originalUsername;
   let usernameDraft = '';
   const rememberUsername = () => {
@@ -71,6 +79,7 @@ function openAccountSheet(mode, token, startup = false) {
     root,
     'accountSheet',
     () => {
+      pendingGoogle?.();
       saveUsername();
       if (trigger?.isConnected && !trigger.closest('[inert]'))
         trigger.focus({ preventScroll: true });
@@ -85,6 +94,7 @@ function openAccountSheet(mode, token, startup = false) {
   wireAppDialogKeys(root, close);
   const draw = (next) => {
     rememberUsername();
+    pendingGoogle?.();
     mode = next;
     root.dataset.accountView = mode;
     const profile = mode === 'profile',
@@ -114,20 +124,22 @@ function openAccountSheet(mode, token, startup = false) {
         ${
           profile
             ? `<div id="accountProfile" class="account-form">
-          <label for="accountEmail">Email</label>
+          <div class="account-email-row"><label for="accountEmail">Email</label>
+          ${accountSession.user.googleLinked ? '<small>Google linked</small>' : '<button type="button" class="ghost-btn" id="accountGoogle" hidden>Link Google account</button>'}</div>
           <input id="accountEmail" type="email" value="${escapeHtml(accountSession.user.email).replaceAll('"', '&quot;')}" readonly />
           ${accountUsernameHtml(usernameDraft, false)}
         </div>`
-            : `${mode === 'login' ? '' : `<p>${mode === 'register' ? 'Verify your email, then sign in on each device. A cloud account is optional.' : mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
+            : `${mode === 'login' ? '' : `<p>${mode === 'register' ? 'Choose Google or register with a password and verify your email.' : mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
       <form id="accountForm" class="account-form">
         ${email ? `<label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required value="${escapeHtml(syncState()?.email || '')}" />` : ''}
         ${mode === 'register' ? accountUsernameHtml() : ''}
         ${password ? `<label for="accountPassword">${mode === 'login' ? 'Password' : 'New password'}</label><input id="accountPassword" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode !== 'login' ? 'minlength="15"' : ''} maxlength="128" required />` : ''}
         ${['register', 'reset'].includes(mode) ? `<label for="accountConfirm">Confirm password</label><input id="accountConfirm" name="confirm" type="password" autocomplete="new-password" minlength="15" maxlength="128" required /><small>Use 15–128 characters. Spaces and password managers are welcome.</small>` : ''}
-        ${mode === 'login' && !ACCOUNT_OWNER ? `<label class="account-include"><input type="checkbox" id="accountInclude" checked /><span>Include local decks and collection on first sign-in.</span></label>` : ''}
+        ${['login', 'register'].includes(mode) && !ACCOUNT_OWNER ? `<label class="account-include"><input type="checkbox" id="accountInclude" checked /><span>Include local decks and collection on first sign-in.</span></label>` : ''}
         <button type="submit" class="primary-btn" id="accountSubmit">${action}</button>
       </form>`
         }
+        ${['login', 'register'].includes(mode) ? '<button type="button" class="ghost-btn" id="accountGoogle" hidden>Continue with Google</button>' : ''}
         <p class="account-status" id="accountStatus" role="status" aria-live="polite"></p>
         <div class="account-links${profile ? ' account-profile-actions' : ''}">
           ${profile ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Reset password</button><button type="button" class="ghost-btn" id="accountLogout">Sign out</button>' : `<button type="button" class="ghost-btn" data-account-mode="${mode === 'login' ? 'register' : 'login'}">${mode === 'login' ? 'Create an account' : 'Back to sign in'}</button>${mode === 'login' ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Forgot password?</button><button type="button" class="ghost-btn" data-account-mode="resend">Resend verification email</button>' : ''}`}
@@ -143,6 +155,11 @@ function openAccountSheet(mode, token, startup = false) {
     root.querySelectorAll('[data-account-mode]').forEach((button) => {
       button.onclick = () => draw(button.dataset.accountMode);
     });
+    const googleButton = root.querySelector('#accountGoogle');
+    if (googleButton)
+      accountRefresh().then(() => {
+        if (accountGoogleReady) googleButton.hidden = false;
+      });
     const status = root.querySelector('#accountStatus');
     const run = async (task) => {
       if (accountChanging) return;
@@ -164,6 +181,48 @@ function openAccountSheet(mode, token, startup = false) {
         });
       }
     };
+    const finishLogin = async (result, includeLocal) => {
+      accountSessionGeneration++;
+      accountSession = result;
+      if (!(await accountPrepareWorkspace(result.user, includeLocal))) draw('profile');
+    };
+    googleButton?.addEventListener('click', () => {
+      pendingGoogle?.();
+      const id = crypto.randomUUID();
+      const channel = new BroadcastChannel(id);
+      const timeout = setTimeout(() => {
+        pendingGoogle?.();
+        status.textContent = accountErrorMessage(new Error('google_invalid'));
+      }, 300000);
+      pendingGoogle = () => {
+        clearTimeout(timeout);
+        channel.close();
+        pendingGoogle = null;
+      };
+      channel.onmessage = ({ data }) => {
+        pendingGoogle();
+        if (!googleButton.isConnected) return;
+        const includeLocal = !!root.querySelector('#accountInclude')?.checked;
+        run(async () => {
+          if (data.error) throw new Error(data.error);
+          if (profile) await saveUsername();
+          const result = await accountCall({
+            op: profile ? 'google-link' : 'google-login',
+            credential: data.credential,
+            username:
+              mode === 'register' ? root.querySelector('#accountUsername')?.value : undefined,
+          });
+          if (profile) {
+            accountSessionGeneration++;
+            accountSession = { ...accountSession, user: result.user };
+            draw('profile');
+          } else await finishLogin(result, includeLocal);
+        });
+      };
+      status.textContent =
+        'Continue in the Google sign-in window. Allow pop-ups if it did not open.';
+      window.open('/api/google-login#' + id, '_blank', 'noopener,popup,width=480,height=560');
+    });
     root.querySelector('#accountForm')?.addEventListener('submit', (event) => {
       event.preventDefault();
       const emailValue = root.querySelector('#accountEmail')?.value.trim();
@@ -187,9 +246,7 @@ function openAccountSheet(mode, token, startup = false) {
           input.value = '';
         });
         if (mode === 'login') {
-          accountSessionGeneration++;
-          accountSession = result;
-          if (!(await accountPrepareWorkspace(result.user, includeLocal))) draw('profile');
+          await finishLogin(result, includeLocal);
         } else if (mode === 'verify' || mode === 'reset') {
           const completed = mode;
           if (completed === 'reset') {

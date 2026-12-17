@@ -1,3 +1,4 @@
+import { generateKeyPair, SignJWT } from 'jose';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -7,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.mjs';
 import { idOf } from '../server/services/sync.mjs';
-import { normalizeEmail } from '../server/services/accounts.mjs';
+import { createAccountService, normalizeEmail } from '../server/services/accounts.mjs';
 import { openStorage } from '../server/storage.mjs';
 import { createMailer } from '../server/mail.mjs';
 import syncRecords from '../shared/sync-records.cjs';
@@ -416,4 +417,41 @@ test('mail delivery uses the configured sender and never exposes provider respon
       failed.send({ to: 'person@example.test', kind: 'verify', url: 'https://mtgdeckhand.com/' }),
     { message: 'email_delivery' },
   );
+});
+
+test('Google verifies signed one-time credentials and requires explicit linking', async (t) => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const f = await fixture(t, { googleKeys: publicKey });
+  const origin = 'https://mtgdeckhand.com';
+  const service = createAccountService({storage:f.app.storage, env:{PUBLIC_URL:origin}, keys:publicKey});
+  const email = 'tester@gmail.com';
+  async function attempt(extra = {}, session, key = privateKey) {
+    const req = {method:'POST', headers:{origin}, socket:{remoteAddress:'127.0.0.1'}};
+    const start = await service.handle(req, {op:'google-start'});
+    assert.equal(start.status, 200);
+    const cookie = start.headers['set-cookie'].split(';')[0];
+    const credential = await new SignJWT({
+      nonce: start.json.nonce, email, email_verified: true, sub: 'subject',
+      iss: 'https://accounts.google.com', aud: start.json.clientId,
+      exp: Math.floor(Date.now()/1000) + 60, ...extra,
+    }).setProtectedHeader({ alg: 'RS256' }).setIssuedAt().sign(key);
+    req.headers.cookie = session ? cookie + '; ' + session.cookie : cookie;
+    req.headers['x-csrf-token'] = session?.csrf || '';
+    const submit = () => service.handle(req, {op:session ? 'google-link' : 'google-login', credential});
+    const res = await submit();
+    assert.equal((await submit()).json.error, 'google_invalid');
+    return res.json;
+  }
+  for (const bad of [{aud:'other'}, {iss:'other'}, {exp:1}, {nonce:'wrong'}, {email_verified:false}])
+    assert.equal((await attempt(bad)).error, 'google_invalid');
+  assert.equal((await attempt({}, null, (await generateKeyPair('RS256')).privateKey)).error, 'google_invalid');
+  assert.equal((await attempt({email:'tester@example.com'})).error, 'google_verify');
+  const session = await f.register(email);
+  assert.equal((await attempt()).error, 'google_existing');
+  assert.equal((await attempt({}, {...session, csrf:'bad'})).error, 'csrf');
+  assert.equal((await attempt({email:'other@gmail.com'}, session)).error, 'google_email');
+  assert.equal((await attempt({}, session)).user.googleLinked, true);
+  assert.equal((await attempt({sub:'new'}, session)).error, 'google_linked');
+  assert.equal((await attempt()).user.id, session.user.id);
+  assert.equal((await attempt({sub:'new'})).error, 'google_existing');
 });

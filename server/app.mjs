@@ -105,9 +105,9 @@ async function streamResult(res, run) {
 }
 
 export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
-  dataDirectory = resolve('./var/data-sample'), env = process.env, fetchImpl = fetch, mailer, scanner = null } = {}) {
+  dataDirectory = resolve('./var/data-sample'), env = process.env, fetchImpl = fetch, mailer, googleKeys, scanner = null } = {}) {
   const storage = openStorage(databasePath);
-  const accounts = createAccountService({ storage, env, mailer: mailer || createMailer(env, fetchImpl) });
+  const accounts = createAccountService({ storage, env, keys: googleKeys, mailer: mailer || createMailer(env, fetchImpl) });
   const cache = createDataCache({ directory: dataDirectory });
   const inspiration = createInspiration(fetchImpl);
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
@@ -154,6 +154,15 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             return json(res, error.status, { ok: false, error: error.message },
               error.status === 429 || error.status === 503 ? { 'retry-after': '2' } : {});
           }
+        }
+        // Only this window needs Google popups. Keep the scanner's main page isolated.
+        if (api === 'google-login' && req.method === 'GET') {
+          res.writeHead(200, {
+            'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+            'cross-origin-opener-policy': 'same-origin-allow-popups',
+            'content-security-policy': "frame-ancestors 'none'",
+          });
+          return await pipeline(createReadStream(new URL('./google-login.html', import.meta.url)), res);
         }
         if (api === 'account') {
           if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { ok: false, error: 'method' });

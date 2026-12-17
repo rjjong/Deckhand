@@ -39,6 +39,12 @@ export function createAccountsStorage(db) {
   if (!hasUsername()) transaction(() => {
     if (!hasUsername()) db.exec('ALTER TABLE accounts ADD COLUMN username TEXT');
   });
+  transaction(() => {
+    if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'google_sub'))
+      db.exec('ALTER TABLE accounts ADD COLUMN google_sub TEXT');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS account_google ON accounts(google_sub)');
+  });
+  const byGoogle = db.prepare('SELECT * FROM accounts WHERE google_sub = ?');
   const byEmail = db.prepare('SELECT * FROM accounts WHERE email = ?');
   const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
   const setUsername = db.prepare('UPDATE accounts SET username = ? WHERE id = ?');
@@ -47,14 +53,18 @@ export function createAccountsStorage(db) {
   return {
     byEmail: (email) => byEmail.get(email) || null,
     byId: (id) => byId.get(id) || null,
-    create(email, passwordHash, now, username = null) {
+    byGoogle: (sub) => byGoogle.get(sub) || null,
+    linkGoogle(id, sub) {
+      return db.prepare('UPDATE OR IGNORE accounts SET google_sub = ? WHERE id = ? AND google_sub IS NULL').run(sub, id).changes === 1;
+    },
+    create(email, passwordHash, now, username = null, sub = null) {
       return transaction(() => {
-        if (byEmail.get(email)) return null;
+        if (byEmail.get(email) || (sub && byGoogle.get(sub))) return null;
         const id = randomUUID(),
           space = randomBytes(32).toString('hex');
         db.prepare('INSERT INTO sync_links VALUES (?, 0, ?)').run(space, now);
         db.prepare(
-          'INSERT INTO accounts (id, email, password_hash, sync_space, created_at, username) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO accounts (id, email, password_hash, sync_space, created_at, username, google_sub, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
           id,
           email,
@@ -62,6 +72,8 @@ export function createAccountsStorage(db) {
           space,
           now,
           username,
+          sub,
+          sub ? now : null,
         );
         return byId.get(id);
       });
