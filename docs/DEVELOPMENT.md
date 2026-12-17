@@ -492,8 +492,13 @@ reloads, and stops queued GETs and POSTs. Price refreshes keep cached prices
 after refusals without scheduling automatic retries. Collection repricing runs
 at most once every 24 hours.
 
-Deckhand does not scrape Cardmarket: prices come from Scryfall or the local card
-library. Cardmarket links open only after an explicit click, with ten seconds
+Collection prices come from Scryfall or the local card library. Movers compare
+the two most recent observations for the same set, collector number and finish.
+Name-only price caches are unsuitable for owned cards. The card history screen
+also requests Cardmarket's public Magic price guide by product ID and finish.
+The server caches one guide for 24 hours and retains the dated snapshot if
+refresh fails. The 1-, 7- and 30-day averages cover overlapping windows.
+Cardmarket links open only after an explicit click, with ten seconds
 between opens to limit bursts of new pages. These are application safeguards,
 not a published Cardmarket allowance or a guarantee against blocks. Other apps,
 open Cardmarket pages and devices sharing your internet address can still

@@ -135,3 +135,34 @@ test('foil and nonfoil copies of the same printing keep separate quotes when det
   }, both);
   await expect(page.locator('#csPrice [data-card-price]')).toHaveText('€620.00');
 });
+
+test('Metalworker movers compare only the last two dates per owned printing and open the correct copy', async ({page}) => {
+  const worker = { ...tomb, name: 'Metalworker', set: 'wc00', collector_number: 'jf135',
+    cardmarket_id: 249580, prices: {eur:'23.76'}, finishes:['nonfoil'] };
+  const owned = { name:worker.name, qty:1, cond:'NM', img:'/icon-192.png' };
+  await setup(page, [worker], [
+    {...owned,set:'uds',cn:'135',eur:116.06},
+    {...owned,set:'wc00',cn:'jf135',eur:23.76,qty:3},
+    {...owned,set:'wc00',cn:'jf135',eur:23.76,cond:'LP'},
+  ]);
+  await page.route('**/api/cardmarket/249580/nonfoil', route=>route.fulfill({
+    json:{date:'2026-12-17',trend:23.76,avg1:18,avg7:24.73,avg30:22.24}
+  }));
+  await page.evaluate(()=>{
+    _phist = {
+      metalworker:[['2026-11-24',24.31],['2026-11-25',101.56]],
+      '__print:wc00:jf135:nonfoil':[['2026-11-24',24.31],['2026-12-10',24.10],['2026-12-16',23.76]],
+      '__print:uds:135:foil':[['2026-12-10',500],['2026-12-16',700]],
+    };
+  });
+  await page.locator('#collectionStatsBtn').click();
+  await expect(page.locator('.ph-mover')).toHaveCount(1);
+  await expect(page.locator('.ph-mover')).toContainText('−€0.34');
+  await expect(page.locator('.ph-mover')).toContainText('WC00 #jf135');
+  await expect(page.locator('#phMovers')).not.toContainText('Biggest risers');
+  await page.locator('.ph-mover').click();
+  await expect(page.locator('#csPrice')).toContainText('€23.76');
+  await page.locator('#csPrice').click();
+  await expect(page.locator('.ph-average strong')).toHaveText(['€18.00','€24.73','€22.24']);
+  await expect(page.locator('#phMarket a')).toHaveAttribute('href',/idProduct=249580$/);
+});

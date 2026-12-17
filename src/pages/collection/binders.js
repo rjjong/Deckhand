@@ -1367,6 +1367,14 @@ function fetchCollectionCard(item) {
       !state.collection.items.includes(item)
     )
       return null;
+    // A name lookup can return another edition with a very different price.
+    if (
+      set &&
+      cn &&
+      (card.set?.toLowerCase() !== set.toLowerCase() ||
+        String(card.collector_number).toLowerCase() !== String(cn).toLowerCase())
+    )
+      return null;
     if (exact?.ok && refreshCollectionPrintingImage(item, card)) {
       saveCollectionMetadataRefresh();
       paintCollectionPrintingImage(item);

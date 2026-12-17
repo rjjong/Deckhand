@@ -325,3 +325,67 @@ html #root[data-render-suspended='price-history'] {
 .col-grid[data-col-window] > .col-tile {
   content-visibility: visible;
 }
+
+.ph-mover {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  gap: 8px;
+  color: var(--ink-text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.ph-mover span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-mover small {
+  display: block;
+  white-space: normal;
+  color: var(--sub-text);
+  margin-top: 3px;
+}
+.ph-mover span:last-child,
+.ph-average strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.ph-market {
+  max-width: 520px;
+  margin: 20px auto;
+  font-size: 14px;
+}
+.ph-market a {
+  display: inline-block;
+  color: var(--accent-ink);
+  padding-block: 14px;
+}
+.ph-average {
+  display: grid;
+  grid-template-columns: 58px 1fr minmax(75px, auto);
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+}
+.ph-average strong {
+  text-align: right;
+}
+.ph-average div,
+.ph-average i {
+  display: block;
+  height: 10px;
+  border-radius: 6px;
+  background: var(--line);
+}
+.ph-average i {
+  background: var(--accent-ink);
+}

@@ -1,3 +1,4 @@
+import { createCardmarketGuide } from './services/cardmarket.mjs';
 import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -109,6 +110,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   const storage = openStorage(databasePath);
   const accounts = createAccountService({ storage, env, keys: googleKeys, mailer: mailer || createMailer(env, fetchImpl) });
   const cache = createDataCache({ directory: dataDirectory });
+  const marketGuide = createCardmarketGuide(fetchImpl, storage.store('cardmarket-guide'));
   const inspiration = createInspiration(fetchImpl);
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
   let newsCache, newsPending;
@@ -127,6 +129,12 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         if (api === 'login' && req.method === 'GET') {
           res.writeHead(302, { location: '/', 'cache-control': 'no-store' });
           return res.end();
+        }
+        const product = /^cardmarket\/([1-9]\d{0,8})\/(foil|nonfoil)$/.exec(api);
+        if (product) {
+          if (req.method !== 'GET') return json(res, 405, { error: 'method' });
+          const result = await marketGuide(product[1], product[2] === 'foil');
+          return json(res, result.status, result.json);
         }
         if (api.startsWith('scryfall/')) {
           if (req.method !== 'GET' && req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });

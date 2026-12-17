@@ -215,11 +215,15 @@ async function renderPriceHistory(el, card, options, active) {
   const hasMovers = _key.startsWith('__col:') && _key !== '__col:__wants__';
   el.querySelector('main').innerHTML =
     summary +
+    (options.priceCard ? '<div class="panel-h">Recorded trend per copy</div>' : '') +
     body +
+    (options.priceCard ? '<section id="phMarket" class="ph-market"></section>' : '') +
     (hasMovers
       ? '<section id="phMovers" aria-busy="true"><div class="ph-movers-loading" role="status"><div class="spinner" aria-hidden="true"></div>Loading price changes…</div></section>'
       : '');
   el.querySelector('main').setAttribute('aria-busy', 'false');
+  if (options.priceCard)
+    void showMarketGuide(el.querySelector('#phMarket'), options.priceCard, _key.endsWith(':foil'));
   // Tap or slide along the line: the nearest day lights up with its date
   // and price, Cardmarket-style. The last pick stays up after you let go.
   const box = chart && el.querySelector('#phChart');
@@ -286,76 +290,109 @@ async function renderPriceHistory(el, card, options, active) {
   }
 }
 
-async function priceHistoryMoversHtml(_key, active) {
-  let movers = '';
-  if (_key.startsWith('__col:')) {
-    const b = _key.slice(6);
-    if (b !== '__wants__') {
-      const scope = state.collection.items;
-      const seen = new Set();
-      const deltas = [];
-      await priceHistoryEach(
-        scope,
-        (it) => {
-          if (isCollectionBasicLand(it) || (b !== 'all' && it.binder !== b)) return;
-          const nm = String(it.name),
-            kk = nm.toLowerCase();
-          if (seen.has(kk)) return;
-          seen.add(kk);
-          const h = priceHistOf(nm);
-          if (h.length >= 2) {
-            const dlt = h[h.length - 1][1] - h[0][1];
-            if (Math.abs(dlt) >= 0.01) deltas.push([nm, dlt]);
-          }
-        },
-        active,
+async function showMarketGuide(section, card, foil) {
+  let id = card.cardmarket_id;
+  try {
+    // Compact deck cards may only carry the set and collector number.
+    if (!id && card.set && card.collector_number) {
+      const response = await sfFetch(
+        `${SF_BASE}/cards/${encodeURIComponent(card.set)}/${encodeURIComponent(card.collector_number)}`,
       );
-      if (!active()) return;
-      deltas.sort((a2, z2) => z2[1] - a2[1]);
-      const up = deltas.filter((x) => x[1] > 0).slice(0, 20);
-      const down = deltas
-        .filter((x) => x[1] < 0)
-        .slice(-20)
-        .reverse();
-      const row = (nm, dv) =>
-        `<div data-phcard="${encodeURIComponent(nm)}" role="button" style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13.5px;cursor:pointer;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(nm)}</span><span style="font-family:'JetBrains Mono',monospace;color:${dv > 0 ? 'var(--success-ink)' : 'var(--danger)'};">${dv > 0 ? '+' : ''}€${dv.toFixed(2)}</span></div>`;
-      movers =
-        up.length || down.length
-          ? `<div style="max-width:520px;margin:14px auto 0;">
-            ${up.length ? `<div class="panel-h" style="margin:0 0 4px;">Biggest risers</div><div class="ph-movers">${up.map((x) => row(x[0], x[1])).join('')}</div>` : ''}
-            ${down.length ? `<div class="panel-h" style="margin:10px 0 4px;">Biggest fallers</div><div class="ph-movers">${down.map((x) => row(x[0], x[1])).join('')}</div>` : ''}
-          </div>`
-          : `<p class="hint" style="text-align:center;margin-top:12px;">No card has two recorded days yet — movers appear as histories grow.</p>`;
+      if (!response.ok) return;
+      const full = await response.json();
+      if (
+        cardPriceHistoryKey({ ...full, _foilPick: foil }) !==
+        cardPriceHistoryKey({ ...card, _foilPick: foil })
+      )
+        return;
+      id = full.cardmarket_id;
     }
+    if (!Number.isSafeInteger(id) || id < 1 || !section.isConnected) return;
+    section.innerHTML = `<a class="tr-market" href="https://www.cardmarket.com/en/Magic/Products?idProduct=${id}" target="_blank" rel="noopener noreferrer">View price chart on Cardmarket ↗</a>`;
+    const response = await fetch(`/api/cardmarket/${id}/${foil ? 'foil' : 'nonfoil'}`);
+    if (!response.ok || !section.isConnected) return;
+    const guide = await response.json();
+    const rows = [1, 7, 30]
+      .map((days) => [days, guide['avg' + days]])
+      .filter(([, price]) => Number.isFinite(price) && price > 0);
+    if (!rows.length && !guide.trend) return;
+    const max = Math.max(...rows.map(([, price]) => price));
+    section.insertAdjacentHTML(
+      'afterbegin',
+      `<div class="panel-h">Cardmarket · ${escapeHtml(guide.date)}</div>
+      ${guide.trend ? `<p>Trend per copy <strong>${fmtEur(guide.trend)}</strong></p>` : ''}
+      ${rows.length ? '<p class="hint">Average sale price per copy</p>' : ''}
+      ${rows.map(([days, price]) => `<div class="ph-average"><span>${days} ${days === 1 ? 'day' : 'days'}</span><div><i style="width:${(100 * price) / max}%"></i></div><strong>${fmtEur(price)}</strong></div>`).join('')}`,
+    );
+  } catch {
+    // The recorded chart and direct product link work without a guide response.
   }
-  return movers;
+}
+
+function collectionPrintingKey(item) {
+  if (!item.set || !item.cn) return null;
+  return cardPriceHistoryKey({ set: item.set, collector_number: item.cn, _foilPick: !!item.foil });
+}
+
+async function priceHistoryMoversHtml(key, active) {
+  const binder = key.slice(6);
+  const seen = new Set();
+  const deltas = [];
+  await priceHistoryEach(
+    state.collection.items,
+    (item) => {
+      if (isCollectionBasicLand(item) || (binder !== 'all' && item.binder !== binder)) return;
+      const printing = collectionPrintingKey(item);
+      if (!printing || seen.has(printing)) return;
+      seen.add(printing);
+      // Name-only history can switch between different editions or finishes.
+      const history = priceHistOf(printing);
+      if (history.length < 2) return;
+      const [previous, latest] = history.slice(-2);
+      const cents = Math.round(latest[1] * 100) - Math.round(previous[1] * 100);
+      if (Number.isFinite(cents) && cents) deltas.push({ item, printing, cents, previous, latest });
+    },
+    active,
+  );
+  if (!active()) return '';
+  deltas.sort((a, b) => b.cents - a.cents);
+  const row = ({ item, printing, cents, previous, latest }) => {
+    const label = `${item.set.toUpperCase()} #${item.cn} · ${item.foil ? 'Foil' : 'Nonfoil'}`;
+    const amounts = `${fmtEur(previous[1])} → ${fmtEur(latest[1])}`;
+    return `<button type="button" class="ph-mover" data-phcard="${encodeURIComponent(printing)}" data-binder="${encodeURIComponent(item.binder || '')}">
+      <span>${escapeHtml(item.name)}<small>${escapeHtml(label)} · ${amounts}</small><small>${escapeHtml(previous[0])} → ${escapeHtml(latest[0])}</small></span>
+      <span style="color:${cents > 0 ? 'var(--success-ink)' : 'var(--danger)'}">${cents > 0 ? '+' : '−'}${fmtEur(Math.abs(cents) / 100)}</span>
+    </button>`;
+  };
+  const group = (title, items) =>
+    items.length
+      ? `<div class="panel-h">${title}</div><div class="ph-movers">${items.slice(0, 20).map(row).join('')}</div>`
+      : '';
+  return deltas.length
+    ? `<div style="max-width:520px;margin:14px auto 0;">
+    <p class="hint">Change per copy between the last two recorded dates for each printing and finish.</p>
+    ${group(
+      'Biggest risers',
+      deltas.filter((x) => x.cents > 0),
+    )}
+    ${group('Biggest fallers', deltas.filter((x) => x.cents < 0).reverse())}
+    </div>`
+    : '<p class="hint" style="text-align:center;margin-top:12px;">No changes recorded yet. Each printing needs prices from two dates.</p>';
 }
 
 function wirePriceHistoryMovers(el) {
-  // Five rows in view, like before; the rest (up to 20) scroll inside.
   el.querySelectorAll('.ph-movers').forEach((box) => {
-    const r0 = box.firstElementChild;
-    const h = r0 ? r0.getBoundingClientRect().height : 0;
-    box.style.maxHeight = (h > 0 ? Math.round(h * 5) : 160) + 'px';
+    const height = box.firstElementChild?.getBoundingClientRect().height;
+    box.style.maxHeight = (height ? Math.round(height * 5) : 320) + 'px';
   });
-  // A riser or faller opens its card, the owned copy first (its printing).
-  el.querySelectorAll('[data-phcard]').forEach((r) =>
-    r.addEventListener('click', () => {
-      let nm = '';
-      try {
-        nm = decodeURIComponent(r.dataset.phcard);
-      } catch (e) {
-        nm = r.dataset.phcard;
-      }
-      const idx = state.collection.items.findIndex((it) => it && it.name === nm);
+  el.querySelectorAll('[data-phcard]').forEach((row) =>
+    row.addEventListener('click', () => {
+      const printing = decodeURIComponent(row.dataset.phcard);
+      const binder = decodeURIComponent(row.dataset.binder);
+      const idx = state.collection.items.findIndex(
+        (item) => (item.binder || '') === binder && collectionPrintingKey(item) === printing,
+      );
       if (idx >= 0) openCollectionCard(idx);
-      else
-        sfFetch(`${SF_BASE}/cards/named?exact=${encodeURIComponent(nm)}`)
-          .then((x) => (x.ok ? x.json() : null))
-          .then((c) => {
-            if (c) openCardInfo(c);
-          })
-          .catch(() => {});
     }),
   );
 }

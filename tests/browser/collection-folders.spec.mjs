@@ -322,7 +322,7 @@ test('All cards stats keep total value and old history when search filters hide 
     _phist = {
       '__col:all': [[iso(2), 10]],
       '__col:__all__': [[iso(1), 12]],
-      'loose adept': [
+      '__print:tst:1:nonfoil': [
         [iso(1), 1],
         [iso(0), 2],
       ],

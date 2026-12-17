@@ -124,3 +124,33 @@ test('daily collection repricing requests exact collector numbers and records se
   await c.repriceCollectionDaily();
   assert.equal(requests.length, 1, 'opening the collection again does not poll prices');
 });
+
+test('Cardmarket shares its daily guide across requests and restarts, including foil averages', async () => {
+  const {createCardmarketGuide} = await import('../server/services/cardmarket.mjs');
+  const {openStorage} = await import('../server/storage.mjs');
+  const storage = openStorage(':memory:');
+  const store = storage.store('market');
+  let calls = 0, time = Date.now();
+  const fetchGuide = async () => {
+    if (++calls > 1) throw Error('offline');
+    return Response.json({ createdAt:'2026-12-17T02:44:41+0100', priceGuides:[
+      {idProduct:249580,idCategory:1,trend:23.76,avg1:18,avg7:24.73,avg30:22.24,'trend-foil':0},
+      {idProduct:10835,idCategory:1,trend:116.06,'trend-foil':700.39,'avg7-foil':624.21},
+    ]});
+  };
+  try {
+    const guide = createCardmarketGuide(fetchGuide,store,()=>time);
+    const [regular, foil] = await Promise.all([guide(249580,false),guide(10835,true)]);
+    assert.equal(calls,1);
+    assert.deepEqual(regular.json,{date:'2026-12-17',trend:23.76,avg1:18,avg7:24.73,avg30:22.24});
+    assert.equal(foil.json.trend,700.39);
+    assert.equal(foil.json.avg7,624.21);
+    const reload = createCardmarketGuide(fetchGuide,store,()=>time);
+    assert.equal((await reload(249580,true)).json.trend,null);
+    assert.equal((await reload(1,false)).status,404);
+    assert.equal(calls,1);
+    time+=86400001;
+    assert.deepEqual(await reload(249580,false),regular);
+    assert.equal(calls,2);
+  } finally { storage.close(); }
+});
