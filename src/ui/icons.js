@@ -55,17 +55,19 @@ function formatSealSvg(naval) {
   </svg>`;
 }
 
+const relativeTime = new Intl.RelativeTimeFormat('en');
+
 function relTime(ts) {
-  if (!ts) return '';
-  const diff = Date.now() - ts;
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return m + 'm ago';
-  const h = Math.floor(m / 60);
-  if (h < 24) return h + 'h ago';
-  const days = Math.floor(h / 24);
-  if (days < 30) return days + 'd ago';
-  return Math.floor(days / 30) + 'mo ago';
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const minutes = Math.floor((Date.now() - ts) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return relativeTime.format(-minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return relativeTime.format(-hours, 'hour');
+  const days = Math.floor(hours / 24);
+  if (days < 30) return relativeTime.format(-days, 'day');
+  if (days < 365) return relativeTime.format(-Math.min(11, Math.floor(days / 30)), 'month');
+  return relativeTime.format(-Math.floor(days / 365), 'year');
 }
 
 function identityStripCss(colors) {

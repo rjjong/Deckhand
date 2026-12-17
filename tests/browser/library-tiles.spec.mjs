@@ -423,3 +423,53 @@ test('narrow desktop keeps partially visible deck art and both bars inside one s
       .toBe(false);
   }
 });
+
+test('deck footers show relative edits to the right of prices and keep color symbols visible', async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    // Keep the fixture's initial inventory reconciliation from overwriting the test dates.
+    for (const deck of state.decksIndex) clearTimeout(saveTimers[deck.id]);
+    const day = 86400000;
+    const deck = getDeck('display');
+    deck.createdAt = Date.now() - 70 * day;
+    deck.updatedAt = Date.now() - 4 * day;
+    const other = getDeck('automatic');
+    other.createdAt = Date.now() - 65 * day;
+    delete other.updatedAt;
+    render();
+  });
+  const tile = page.locator('.deck-tile[data-id="display"]');
+  const label = tile.locator('.deck-modified');
+  await expect(label).toHaveText('4 days ago');
+  await expect(page.locator('[data-id="automatic"] .deck-modified')).toHaveText('2 months ago');
+  const price = await tile.locator('[data-deckprice]').boundingBox();
+  const time = await label.boundingBox();
+  const colors = await tile.locator('.pips-mini').boundingBox();
+  expect(time.x).toBeGreaterThan(price.x + price.width);
+  expect(time.x + time.width).toBeLessThan(colors.x);
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({ path: 'var/previews/deck-times-' + info.project.name + '.png' });
+  await page.evaluate(() => {
+    getDeck('display').updatedAt = Date.now() - 3600000;
+    setFolderView('decks', 'list');
+    render();
+  });
+  await expect(label).toHaveText('1 hour ago');
+  await page.evaluate(() => {
+    scheduleSave(getDeck('display'));
+    render();
+  });
+  await expect(label).toHaveText('just now');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.evaluate(() => {
+    const deck = getDeck('display');
+    deck.admiral.color_identity = ['W', 'U', 'B', 'R', 'G'];
+    deck.updatedAt = Date.now() - 65 * 86400000;
+    setFolderView('decks', 'tiles');
+    render();
+  });
+  await expect(label).toHaveText('2 months ago');
+  const footer = tile.locator('.library-tile-details');
+  expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

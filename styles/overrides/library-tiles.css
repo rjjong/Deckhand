@@ -114,6 +114,28 @@ html .library-tile .edited:has(> span:only-child:empty) {
   gap: 6px;
 }
 
+.deck-tile[data-id] .library-tile-details {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+html .deck-tile[data-id] .edited {
+  flex: 1;
+  min-width: min-content;
+  flex-flow: row wrap;
+  row-gap: 1px;
+  white-space: nowrap;
+}
+
+.deck-modified {
+  margin-inline-start: auto;
+}
+
+.deck-modified:empty,
+.edited > [data-deckprice]:empty {
+  display: none;
+}
+
 .deck-tile .library-tile-details .meta {
   margin-inline-start: auto;
 }

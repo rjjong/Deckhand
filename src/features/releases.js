@@ -8,6 +8,11 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.30',
+    d: '2026-12-17',
+    en: ['My Decks shows how long ago each deck was updated beside its price.'],
+  },
+  {
     v: '2.4.29',
     d: '2026-12-17',
     en: [

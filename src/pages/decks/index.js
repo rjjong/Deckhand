@@ -210,6 +210,24 @@ function prepareDeckWarnings() {
   });
 }
 
+function deckModifiedLabel(deck) {
+  return relTime(Number(deck.updatedAt || deck.createdAt));
+}
+
+let deckTimeTimer;
+function refreshDeckTimes() {
+  if (state.screen !== 'decks') return;
+  const decks = new Map(state.decksIndex.map((deck) => [deck.id, deck]));
+  for (const tile of document.querySelectorAll('.deck-tile[data-id]')) {
+    const deck = decks.get(tile.dataset.id);
+    const time = tile.querySelector('.deck-modified');
+    if (!deck || !time) continue;
+    const label = deckModifiedLabel(deck);
+    if (time.textContent !== label) time.textContent = label;
+  }
+  deckTimeTimer = setTimeout(refreshDeckTimes, 60000);
+}
+
 function deckTileHtml(d) {
   const isActive = state.activeDeckId === d.id;
   const format = deckFormat(d);
@@ -229,7 +247,7 @@ function deckTileHtml(d) {
     ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
     ${deckTileBodyHtml(d.name || 'Untitled deck',
       fmtLabelOf(format) + (format === 'commander' ? ' · ' + deckBracketLabel(d) : ''),
-      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span>`, warning)}
+      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, warning)}
   </div>`;
 }
 
@@ -595,6 +613,10 @@ async function sweepDeckPrices() {
 }
 
 function wireHome() {
+  clearTimeout(deckTimeTimer);
+  // A pending edit may finish its debounced save just after leaving the deck.
+  const pending = state.decksIndex.some((deck) => deck._saveStatus === 'saving');
+  deckTimeTimer = setTimeout(refreshDeckTimes, pending ? 1000 : 60000);
   prepareDeckWarnings();
   wireLibraryTileImages();
   wireDeckGroups();
