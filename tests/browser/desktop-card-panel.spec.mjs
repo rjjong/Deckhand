@@ -400,7 +400,6 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
         if (source === 'deck-inspiration') {
           panelDeck.format = 'commander';
           panelDeck.cards = [];
-          state.searchProxy = true;
           state.decksIndex.push({
             id: 'other-deck',
             name: 'Other deck',
@@ -476,7 +475,8 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     await expect(page.locator('#printOverlay')).toHaveCount(0);
     await expect(panel.locator('.sheet-title')).toHaveText(base.name);
     if (source === 'deck-inspiration') {
-      const add = panel.getByRole('button', { name: '+ Add to Selected deck', exact: true });
+      await panel.locator('#ciAdd').click();
+      const add = panel.getByRole('button', { name: 'Add to Selected deck', exact: true });
       await expect(add).toBeVisible();
       await add.click();
       await expect
@@ -484,7 +484,9 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
         .toEqual([base.name]);
       expect(await page.evaluate(() => getDeck('other-deck').cards.length)).toBe(0);
       await expect(page.locator('.deckpick-scrim')).toHaveCount(0);
+      await panel.locator('#ciAdd').click();
       await expect(panel.getByRole('button',{name:'Already in deck'})).toBeDisabled();
+      await panel.locator('#ciAdd').click();
       expect(await page.evaluate(()=>panelDeck.cards[0].proxy)).toBeFalsy();
       await expect(image).toHaveCount(0);
     }

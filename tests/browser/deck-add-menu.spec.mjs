@@ -204,7 +204,7 @@ test('deck plus menu and empty-state plus offer the same choices and pin Search 
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/deck-add-menu-${info.project.name}.png` });
   await page.locator('#deckAddSearch').click();
-  await expect(page.locator('.pin-pill')).toContainText('Deck A');
+  await expect(page.locator('#brandTitle .search-deck-subtitle')).toHaveText('Adding for Deck A');
   expect(await page.evaluate(() => state.searchPinnedDeckId)).toBe('a');
   await page.evaluate(() => {
     getDeck('a').cards = [];

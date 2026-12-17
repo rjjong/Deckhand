@@ -8,6 +8,14 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.28',
+    d: '2026-12-17',
+    en: [
+      'Search shows the deck you are adding for under the title. Tap + beside a card name to add it to that deck, use a proxy or add it to your collection.',
+      'Choose proxies directly from the selection menu when adding multiple search results.',
+    ],
+  },
+  {
     v: '2.4.27',
     d: '2026-12-17',
     en: [

@@ -106,7 +106,6 @@ function switchPage(p, topnav) {
   // at Search clears the pin unless this visit was armed by an Add Cards
   // button a moment ago.
   if (p === 'search') {
-    state.searchProxy = false;
     if (!state._pinArm) state.searchPinnedDeckId = null;
     state._pinArm = false;
   }

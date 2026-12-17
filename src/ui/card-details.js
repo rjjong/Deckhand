@@ -166,9 +166,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     : state.searchPinnedDeckId && state.screen !== 'browse'
       ? getDeck(state.searchPinnedDeckId)
       : null;
-  // In-deck test for the sheet's main button: leaders and duplicate-allowed
-  // cards (basics etc.) stay on the Add side — only a removable main-deck
-  // copy flips the button to Remove.
+  // Offer removal only for a main-deck copy at the copy limit.
   const alreadyRecommended = () => pinned && isDeckInspirationActive(pinned.id) &&
     playingDeckCards(pinned).some(c => edhNameKey(c.name) === edhNameKey(card.name));
   const pinnedHasCard = () =>
@@ -198,10 +196,12 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     ? `<button type="button" class="ghost-btn" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
     : '';
   const block = colIdx != null || opts.readOnly ? '' : ciBlockWhy(card, pinned);
-  const add =
-    colIdx != null || opts.readOnly
-      ? ''
-      : `<button type="button" class="ghost-btn" id="ciAdd" ${block ? 'disabled' : ''}>${block ? escapeHtml(trS(block)) : pinned ? (pinnedHasCard() ? `− Remove from ${escapeHtml(pinned.name)}` : `+ Add to ${escapeHtml(pinned.name)}`) : `${modeGlyph()} ${trS('Add to…')}`}</button>`;
+  const addButton = colIdx != null || opts.readOnly ? '' :
+    `<button type="button" class="card-add-circle" id="ciAdd" aria-label="Add to…" title="Add to…"
+      ${pinned ? 'aria-expanded="false" aria-controls="ciAddMenu"' : block ? 'disabled' : ''}>${ICONS.plus}</button>`;
+  const addMenu = pinned && addButton
+    ? '<div class="deck-card-menu" id="ciAddMenu" role="group" aria-label="Add card" hidden></div>'
+    : '';
   const wants =
     opts.wantName && !playingWantsRequired(opts.wantName)
       ? '<button type="button" class="ghost-btn" id="ciWantRm">Remove from Wants</button>'
@@ -215,7 +215,9 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     collectionItem,
     art,
     quantity: '',
-    summary: quantity + (add ? `<div class="deck-card-primary-action">${add}</div>` : ''),
+    summary: quantity,
+    addButton,
+    addMenu,
     options: move + printing + trade + share + similar + reco + wants,
     rules,
     neighbors: carousel.neighbors,
@@ -332,45 +334,46 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     closeTopOverlay();
     if (state.screen === 'collection') render();
   });
-  const ciAddBtn = document.getElementById('ciAdd');
-  // The pinned button tells the truth and toggles: "− Remove from …" while
-  // the card sits in the deck, back to "+ Add to …" once it's out — and
-  // either action refreshes the results grid beneath the sheet, so IN DECK
-  // badges never go stale (they used to, when adding from this sheet).
-  const syncCiAdd = () => {
-    if (!ciAddBtn || ciBlockWhy(card, pinned) || !pinned) return;
-    if (alreadyRecommended()) {
-      ciAddBtn.textContent = 'Already in deck';
-      ciAddBtn.disabled = true;
-      return;
-    }
-    const has = pinnedHasCard();
-    ciAddBtn.textContent = has ? `− Remove from ${pinned.name}` : `+ Add to ${pinned.name}`;
-    ciAddBtn.style.color = has ? 'var(--danger)' : 'var(--ink-text)';
-    ciAddBtn.style.borderColor = has ? 'var(--danger)' : 'var(--scheme-accent)';
-  };
-  syncCiAdd();
-  ciAddBtn?.addEventListener('click', () => {
-    if (pinned) {
-      if (alreadyRecommended()) return syncCiAdd();
-      if (pinnedHasCard()) {
+  const menu = el.querySelector('#ciAddMenu');
+  if (menu) {
+    const action = (id, icon, label) =>
+      `<button type="button" class="ghost-btn" data-add="${id}">${mIco(icon)}${escapeHtml(label)}</button>`;
+    const syncActions = () => {
+      const reason = ciBlockWhy(card, pinned) || (alreadyRecommended() ? 'Already in deck' : '');
+      const choices = [];
+      if (reason) choices.push(`<button class="ghost-btn" disabled>${escapeHtml(reason)}</button>`);
+      else if (pinnedHasCard()) choices.push(action('remove', 'decks', 'Remove from ' + pinned.name));
+      else {
+        if (!pinned.virtual) choices.push(action('deck', 'decks', 'Add to ' + pinned.name));
+        choices.push(action('proxy', 'maybe', 'Proxy to ' + pinned.name));
+      }
+      if (!isCollectionBasicLand(card))
+        choices.push(action('collection', 'binder', 'Add to collection'));
+      menu.innerHTML = choices.join('');
+    };
+    el.querySelector('#ciAdd').addEventListener('click', syncActions, { capture: true });
+    menu.addEventListener('click', (event) => {
+      const choice = event.target.closest('[data-add]')?.dataset.add;
+      if (!choice) return;
+      if (choice === 'collection') return openAddToCollection(card);
+      if (choice === 'remove') {
         const i = pinned.cards.findIndex((x) => x.name === card.name);
+        if (i < 0) return;
         const rm = pinned.cards.splice(i, 1)[0];
         logDeckChange(pinned, { type: 'remove', name: rm.name, card: rm });
         toast(`${rm.name} removed from ${pinned.name}.`);
         scheduleSave(pinned);
-      } else if (!addCardToDeckValidated(pinned, playingDeckCopy(card, !!pinned.virtual || (state.screen === 'search' && state.searchPinnedDeckId === pinned.id && state.searchProxy)))) {
-        return; // rejected (off-color, in command, …) — nothing changed
+      } else if (!addCardToDeckValidated(pinned, playingDeckCopy(card, choice === 'proxy'))) {
+        return;
       }
-      syncCiAdd();
       if (isDeckInspirationActive(pinned.id) && state._inspRepaint) state._inspRepaint();
-      else if (typeof opts.refreshFn === 'function') {
-        try {
-          opts.refreshFn(card);
-        } catch (e) {}
-      }
-    } else openDeckPickPopup(card, 'main', opts.refreshFn, null, true); // Add to…: Collection rides along
-  });
+      else opts.refreshFn?.(card);
+    });
+  } else {
+    el.querySelector('#ciAdd')?.addEventListener('click', () =>
+      openDeckPickPopup(card, 'main', opts.refreshFn, null, true),
+    );
+  }
   wireCompactCardTags(el.querySelector('#ciTags'), null, card);
   loadRulings(card);
   loadCardPrice(card);

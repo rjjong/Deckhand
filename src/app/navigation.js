@@ -844,6 +844,7 @@ function navHtml() {
           ? trS('All cards')
           : binderName(state.colFilter.binder) || 'Binder';
   }
+  const target = state.screen === 'search' && state.searchPinnedDeckId && getDeck(state.searchPinnedDeckId);
   let capInner = escapeHtml(title);
   if (state.screen === 'browse') {
     const _cs = browseCapSelHtml();
@@ -872,12 +873,14 @@ function navHtml() {
         >
           ${desktop && deck ? `<button id="desktopBackToDeck" type="button" aria-label="Back to decklist" ${state.builderTab === 'inspiration' ? '' : 'hidden'}>${ICONS.back}</button>` : ''}
           <span id="brandTitleInner">${capInner}</span>
+          ${target ? `<span class="search-deck-subtitle">Adding for ${escapeHtml(target.name)}</span>` : ''}
           ${deck ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
         </${desktop ? 'div' : 'button'}>
         <div class="cap-tools">
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
           ${workspaceHeaderActions(state.screen)}
+          ${target ? `<button type="button" class="header-filter" id="unpinBtn" aria-label="Stop adding to this deck" title="Stop adding to this deck">${ICONS.close}</button>` : ''}
           ${!desktop && state.screen === 'lands' && state.landDeckId ? `<button type="button" class="header-filter" id="landDeckBack" aria-label="Back to deck">${ICONS.back}</button>` : ''}
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}

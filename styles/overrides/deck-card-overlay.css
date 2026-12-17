@@ -185,16 +185,6 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   grid-template-columns: 38px minmax(0, 1fr) 38px;
 }
 
-.deck-card-primary-action > .ghost-btn {
-  width: 100%;
-  min-height: 40px;
-  margin-top: 4px;
-  border: 1px solid var(--main-field-line);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--main-text) 5%, var(--ink));
-  color: var(--main-text);
-}
-
 .card-details-panel-heading .deck-card-options,
 .deck-card-heading button {
   display: grid;
@@ -474,4 +464,31 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   margin-top: 3px;
   color: var(--main-sub);
   font: 500 12px/1.3 'Inter', system-ui, sans-serif;
+}
+
+.card-details-panel > .overlay-inner > .card-details-panel-heading:has(.card-add-circle) {
+  grid-template-columns: 44px minmax(0, 1fr) 38px 44px;
+}
+
+.deck-card-overlay button.card-add-circle {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--scheme-accent);
+  cursor: pointer;
+}
+
+.deck-card-overlay .card-add-circle svg {
+  width: 22px;
+  height: 22px;
+}
+
+#ciAddMenu button {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

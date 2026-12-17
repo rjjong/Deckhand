@@ -51,7 +51,6 @@ let state = {
 
   // search page
   searchName: '',
-  searchProxy: false,
   advOpen: false,
   searchOtag: '',
   searchColors: { W: false, U: false, B: false, R: false, G: false, C: false },

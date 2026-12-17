@@ -161,3 +161,26 @@ html.desk .filter-screen .app-titlebar > .header-menu {
     padding-right: calc((var(--app-titlebar-h) - 40px) / 2) !important;
   }
 }
+
+html .app-header #brandTitle:has(.search-deck-subtitle) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+html.desk .app-header #brandTitle:has(.search-deck-subtitle) {
+  align-items: flex-start;
+}
+
+.search-deck-subtitle {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px/1.3 'Inter', system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--main-sub);
+}

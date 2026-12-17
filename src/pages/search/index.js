@@ -3,7 +3,6 @@
 /* ---------------- SEARCH PAGE ---------------- */
 
 function searchPageHtml() {
-  const pinned = state.searchPinnedDeckId ? getDeck(state.searchPinnedDeckId) : null;
   return /* HTML */ ` <main class="search-page">
     <button
       id="srSelFab"
@@ -41,11 +40,6 @@ function searchPageHtml() {
           ${SORT_ICON}
         </button>
       </div>
-      ${
-        pinned
-          ? `<div class="pin-pill"><span class="pp-txt">Adding straight to <strong>${escapeHtml(pinned.name)}</strong></span><button id="unpinBtn" title="Stop adding to this deck">✕</button></div>${playingProxyOptionHtml('pinnedDeckProxy', state.searchProxy, undefined, !!pinned.virtual)}`
-          : ''
-      }
       <div id="searchResultsBox"></div>
       <div
         class="cotd"
@@ -393,11 +387,7 @@ function wireSearchPage() {
   }
   document.getElementById('unpinBtn')?.addEventListener('click', () => {
     state.searchPinnedDeckId = null;
-    state.searchProxy = false;
     render();
-  });
-  document.getElementById('pinnedDeckProxy')?.addEventListener('change', (event) => {
-    state.searchProxy = event.target.checked;
   });
   // Enter (the keyboard's search key) does what the Search button did:
   // fold the filter menu away, then run the search.
@@ -1634,40 +1624,26 @@ function openSearchSelMenu(anchor) {
       renderSearchResultsBox();
     } catch (e) {}
   };
+  const add = (proxy, maybe = false) => {
+    if (!pinned) return openMultiDeckChooser(cards, done, maybe);
+    const copies = cards.map((card) => playingDeckCopy(card, proxy || !!pinned.virtual));
+    if (addCardsToDeckQuiet(pinned, copies, maybe)) done();
+  };
   const items = [
     { label: ICONS.close + trS('Deselect all'), fn: () => searchSelClear() },
     {
       label: mIco('binder') + trS('Add to collection…'),
       fn: () => openAddManyToCollection(cards, () => searchSelClear()),
     },
-    {
-      label: ICONS.maybe + 'Add to maybeboard',
-      fn: () => {
-        if (!pinned) return openMultiDeckChooser(cards, done, true);
-        if (
-          addCardsToDeckQuiet(
-            pinned,
-            cards.map((c) => playingDeckCopy(c, state.searchProxy)),
-            true,
-          )
-        )
-          done();
-      },
-    },
-    pinned
-      ? {
-          label: '\uFF0B ' + escapeHtml(pinned.name),
-          fn: () => {
-            if (
-              addCardsToDeckQuiet(
-                pinned,
-                cards.map((card) => playingDeckCopy(card, state.searchProxy)),
-              )
-            )
-              done();
-          },
-        }
-      : { label: '\uFF0B ' + trS('Add to deck…'), fn: () => openMultiDeckChooser(cards, done) },
+    { label: ICONS.maybe + 'Add to maybeboard', fn: () => add(false, true) },
   ];
+  if (pinned) {
+    const name = escapeHtml(pinned.name);
+    if (!pinned.virtual)
+      items.push({ label: ICONS.maybe + 'Proxy to maybeboard', fn: () => add(true, true) });
+    items.push({ label: ICONS.decks + 'Proxy to ' + name, fn: () => add(true) });
+    if (!pinned.virtual)
+      items.push({ label: ICONS.plus + 'Add to ' + name, fn: () => add(false) });
+  } else items.push({ label: ICONS.plus + trS('Add to deck…'), fn: () => add(false) });
   openFabMenu(items, anchor, { label: 'Selected card actions' });
 }

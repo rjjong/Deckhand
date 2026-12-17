@@ -206,12 +206,12 @@ test('Commander maybeboard cards appear in Playing, keep proxy controls and reta
   ).toBe(true);
 });
 
-async function addPinnedSearchResult(page) {
+async function addPinnedSearchResult(page, action = 'Add to Deck A') {
   const tile = page.locator('.search-page .sr-tile');
   await expect(tile.locator('.st-body, .st-price, .add-btn, .pair-pop-btn')).toHaveCount(0);
   await tile.locator('img').click({ delay: 560 });
   await page.locator('#srSelFab').click();
-  await page.locator('#fabMenu .fab-action').filter({ hasText: 'Deck A' }).click();
+  await page.locator('#fabMenu .fab-action').filter({ hasText: action }).click();
 }
 
 test('pinned search reuses inventory, adds missing copies and sends explicit proxies to Wants', async ({
@@ -227,13 +227,12 @@ test('pinned search reuses inventory, adds missing copies and sends explicit pro
     state.searchRan = true;
     render();
   });
-  await expect(page.locator('#pinnedDeckProxy')).not.toBeChecked();
+  await expect(page.locator('#pinnedDeckProxy, .pin-pill')).toHaveCount(0);
   await addPinnedSearchResult(page);
   expect(await totalOwned(page)).toBe(1);
   await addPinnedSearchResult(page);
   expect(await totalOwned(page)).toBe(2);
-  await page.locator('#pinnedDeckProxy').check();
-  await addPinnedSearchResult(page);
+  await addPinnedSearchResult(page, 'Proxy to Deck A');
   expect(await totalOwned(page)).toBe(2);
   expect(await page.evaluate(() => getDeck('a').cards.map((card) => !!card.proxy))).toEqual([
     false,
@@ -579,4 +578,41 @@ test('loading an older stored deck assigns available inventory and marks only th
   expect(await totalOwned(page)).toBe(1);
   expect(await page.evaluate(() => getDeck('legacy-owned').cards[1]._playingMissing)).toBe(true);
   expect(await page.evaluate(() => computeWants()[0].qty)).toBe(1);
+});
+
+test('deck search card heading offers physical, proxy and collection actions', async ({ page }, info) => {
+  await page.evaluate(() => {
+    state.searchPinnedDeckId = 'a';
+    state._pinArm = true;
+    switchPage('search');
+    state.searchResults = [playingCard];
+    state.searchRan = true;
+    render();
+  });
+  await expect(page.locator('#brandTitle .search-deck-subtitle')).toHaveText('Adding for Deck A');
+  await page.screenshot({path: 'var/previews/pinned-' + info.project.name + '.png'});
+  await page.locator('.search-page .sr-tile img').click();
+  const button = page.locator('#ciAdd');
+  const menu = page.locator('#ciAddMenu');
+  await button.click();
+  await expect(menu.locator('button')).toHaveText(['Add to Deck A', 'Proxy to Deck A', 'Add to collection']);
+  await page.screenshot({path: 'var/previews/pinned-menu-' + info.project.name + '.png'});
+  const name = await page.locator('#deckCardName').boundingBox();
+  const plus = await button.boundingBox();
+  expect(plus.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+  expect(plus.width).toBe(plus.height);
+  await menu.getByText('Add to Deck A').click();
+  await expect(menu).toBeHidden();
+  await button.click();
+  await menu.getByText('Proxy to Deck A').click();
+  expect(await page.evaluate(() => getDeck('a').cards.map((c) => c.proxy))).toEqual([false, true]);
+  expect(await totalOwned(page)).toBe(1);
+  await button.click();
+  await menu.getByText('Add to collection').click();
+  await page.locator('#acAdd').click();
+  await expect(page.locator('#addCollOverlay')).toHaveCount(0);
+  expect(await totalOwned(page)).toBe(2);
+  await page.evaluate(() => closeTopOverlay());
+  await page.locator('#unpinBtn').click();
+  await expect(page.locator('.search-deck-subtitle')).toHaveCount(0);
 });

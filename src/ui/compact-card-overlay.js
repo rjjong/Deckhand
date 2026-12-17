@@ -53,6 +53,8 @@ function compactCardHtml(
     quantity,
     options,
     summary = '',
+    addButton = '',
+    addMenu = '',
     rules,
     neighbors,
     collectionItem = null,
@@ -110,7 +112,7 @@ function compactCardHtml(
         panel
           ? `<header class="card-details-panel-heading">
         <button type="button" class="header-filter" id="cardPanelBack" aria-label="${backLabel}" title="${backLabel}">${ICONS.back}</button>
-        ${heading}${optionsButton}
+        ${heading}${addButton}${optionsButton}
       </header>`
           : ''
       }
@@ -128,7 +130,7 @@ function compactCardHtml(
           </div>
           <section class="deck-card-summary" aria-label="Card overview">
             <div class="deck-card-heading">
-              ${panel ? printing : optionsButton + heading} ${quantity}
+              ${panel ? printing : optionsButton + heading + addButton} ${quantity}
             </div>
             ${summary}
             <div class="deck-card-meta">
@@ -148,15 +150,15 @@ function compactCardHtml(
         <section class="deck-card-rules" aria-label="Card rules">${rules}</section>
       </main>
       ${panel ? '' : overlayNavHtml()}
+      ${addMenu}
       <div class="deck-card-menu" id="deckCardMenu" role="group" aria-label="Card actions" hidden>
         ${options}
       </div>
     </div>`;
 }
 
-function wireCompactCardMenu(inner, main, panel) {
-  const options = inner.querySelector('#deckCardOptions');
-  const menu = inner.querySelector('#deckCardMenu');
+function wireCompactCardMenu(inner, main, panel, menu) {
+  const options = inner.querySelector(`[aria-controls="${menu.id}"]`);
   const close = (restoreFocus = false) => {
     if (menu.hidden) return;
     menu.hidden = true;
@@ -186,7 +188,7 @@ function wireCompactCardMenu(inner, main, panel) {
     menu.hidden = false;
     position();
     options.setAttribute('aria-expanded', 'true');
-    menu.querySelector('button').focus({ preventScroll: true });
+    menu.querySelector('button:enabled')?.focus({ preventScroll: true });
   };
   inner.addEventListener('click', (event) => {
     if (options.contains(event.target)) return;
@@ -294,7 +296,10 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
   const summary = main.querySelector('.deck-card-summary');
   const shade = el.querySelector('.deck-card-shade');
   const panel = el.classList.contains('card-details-panel');
-  const closeMenu = wireCompactCardMenu(inner, main, panel);
+  const menus = Array.from(inner.querySelectorAll('.deck-card-menu'), (menu) =>
+    wireCompactCardMenu(inner, main, panel, menu),
+  );
+  const closeMenu = () => menus.some((close) => close());
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let settling = settleCompactCardHandoff(el, main, track, summary, reduced);
   settling?.then(() => {
@@ -583,7 +588,7 @@ document.addEventListener('keydown', (event) => {
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    event.target.closest?.('input, textarea, select, [contenteditable], #deckCardMenu')
+    event.target.closest?.('input, textarea, select, [contenteditable], .deck-card-menu')
   )
     return;
   if (
