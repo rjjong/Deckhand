@@ -3,20 +3,191 @@
 // Release metadata and update notices.
 const APP_VERSION = DECKHAND_VERSION;
 
-const CHANGELOG_NOTES = {
-  en: [
-    'Deck Inspiration has header filters, desktop sorting, grouping and card sizing.',
-    'Hold a recommended card to select several and add them to the deck, maybeboard or enabled sideboard.',
-  ],
-};
-
-/* The history. When publishing release notes, move the previous CHANGELOG_NOTES
-   to the top of CHANGELOG_HISTORY (with its date), then write the new notes
-   above. Version and date come from the build. The start-up note shows every release since the
-   player's last visit; Settings -> Version & changelog shows the current major version history. */
 const APP_DATE = DECKHAND_RELEASE_DATE;
 
+// Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
+  {
+    v: '2.4.27',
+    d: '2026-12-17',
+    en: [
+      'Version & changelog includes the missing releases. Update notices show the changes for each version.',
+      'Scanning another copy into a binder keeps older deck copies out of Unsorted when the deck uses a different printing.',
+    ],
+  },
+  {
+    v: '2.4.26',
+    d: '2026-12-17',
+    en: [
+      'Choose a printing visually in scanner review, including sets excluded from automatic recognition. Collection printing changes refresh immediately.',
+      'Bug reports and feedback require a title and go to Deckhand support.',
+    ],
+  },
+  {
+    v: '2.4.25',
+    d: '2026-12-17',
+    en: [
+      'Price movers compare the printings you own. Card details include Cardmarket price guide averages.',
+    ],
+  },
+  {
+    v: '2.4.24',
+    d: '2026-12-17',
+    en: ['Backups are compressed .bak files. Older JSON backups still work.'],
+  },
+  {
+    v: '2.4.23',
+    d: '2026-12-17',
+    en: [
+      'Google sign-in is easier to find. Signed-in players can report bugs and send feedback from Settings.',
+    ],
+  },
+  {
+    v: '2.4.22',
+    d: '2026-12-17',
+    en: ['Large account records use less storage. Failed backup restores roll back changes.'],
+  },
+  {
+    v: '2.4.21',
+    d: '2026-12-17',
+    en: ['Sign in with Google or link Google to an existing Deckhand account.'],
+  },
+  {
+    v: '2.4.20',
+    d: '2026-12-17',
+    en: [
+      'Cast-ability results scroll in place. Advanced filter dropdowns float above other controls and support inline search.',
+    ],
+  },
+  {
+    v: '2.4.19',
+    d: '2026-12-17',
+    en: [
+      'Shared decks now include statistics. Scroll through deck history and unique tokens, and sort your collection by date added.',
+    ],
+  },
+  {
+    v: '2.4.18',
+    d: '2026-12-16',
+    en: [
+      'The desktop size slider resizes commander deck tiles. Shared deck search is easier to read on mobile.',
+    ],
+  },
+  {
+    v: '2.4.17',
+    d: '2026-12-16',
+    en: [
+      'Open EDHREC Similar from card details and browse commander decks with artwork from their cards.',
+    ],
+  },
+  {
+    v: '2.4.16',
+    d: '2026-12-16',
+    en: [
+      'Deck statistics now include color and type mana curves, mana production, card types, subtypes, history and tokens.',
+    ],
+  },
+  {
+    v: '2.4.15',
+    d: '2026-12-16',
+    en: [
+      'Manage Wants alerts from card corners and clear all alerts in Settings. Add wanted cards to all listed decks at once.',
+    ],
+  },
+  {
+    v: '2.4.14',
+    d: '2026-12-16',
+    en: [
+      'Schedule Wants reminders, choose a destination for multiple wanted cards and filter rarity by symbol.',
+    ],
+  },
+  {
+    v: '2.4.13',
+    d: '2026-12-16',
+    en: [
+      'Select cards in Trending, Top Commanders and Similar. Open Played With or As commander from a single selection.',
+    ],
+  },
+  {
+    v: '2.4.12',
+    d: '2026-12-16',
+    en: [
+      'Right-click an Inspiration card on desktop to explore recommendations or add it to a deck or collection.',
+    ],
+  },
+  {
+    v: '2.4.11',
+    d: '2026-12-16',
+    en: [
+      'Commander decks show their bracket in My Decks. Inspiration dropdowns support inline search and Collection Value opens on the right.',
+    ],
+  },
+  {
+    v: '2.4.10',
+    d: '2026-12-16',
+    en: [
+      'Selected cards have a darkened image and highlighted border. Mobile filters share the same navigation and actions.',
+    ],
+  },
+  {
+    v: '2.4.9',
+    d: '2026-12-16',
+    en: [
+      'Shared decks wait for card images to load. Commander recommendations use consistent card sizes and an overlay for details.',
+    ],
+  },
+  {
+    v: '2.4.8',
+    d: '2026-12-15',
+    en: [
+      'Open EDHREC decks in Deckhand and import them as proxies. Desktop Inspiration filters open on the right.',
+    ],
+  },
+  {
+    v: '2.4.7',
+    d: '2026-12-15',
+    en: [
+      'Drag from a selected card to deselect a range. Deck warnings now wait for card data at startup.',
+    ],
+  },
+  {
+    v: '2.4.6',
+    d: '2026-12-15',
+    en: [
+      'Commander and Played With recommendations now have tabs, advanced filters and collapsible categories.',
+      'Hold and drag across cards to select them.',
+    ],
+  },
+  {
+    v: '2.4.5',
+    d: '2026-12-15',
+    en: [
+      'Card grids fit more cards, dialogs have close buttons and Spoilers uses the desktop Decks sorting controls.',
+    ],
+  },
+  {
+    v: '2.4.4',
+    d: '2026-12-15',
+    en: [
+      'Search and Inspiration show full cards without extra buttons or prices. Trending Cards now supports single-color filters.',
+    ],
+  },
+  {
+    v: '2.4.3',
+    d: '2026-12-15',
+    en: [
+      'Explore cards and commanders from Inspiration, filter Trending Cards and sort Spoilers on desktop.',
+      'Decks now explain estimated brackets. Collection sections collapse and printed proxies have smaller margins.',
+    ],
+  },
+  {
+    v: '2.4.2',
+    d: '2026-12-14',
+    en: [
+      'Deck Inspiration now has header filters, desktop sorting, grouping and adjustable card sizes.',
+      'Hold a recommendation to add multiple cards to your deck, maybeboard or sideboard.',
+    ],
+  },
   {
     v: '2.4.1',
     d: '2026-12-14',
@@ -1975,7 +2146,15 @@ const APK_NOTES = {
 };
 
 function changelogAll() {
-  return [{ v: APP_VERSION, d: APP_DATE, en: CHANGELOG_NOTES.en }].concat(CHANGELOG_HISTORY);
+  const entries = CHANGELOG_HISTORY.filter((entry) => apkVerCmp(entry.v, APP_VERSION) <= 0);
+  if (entries[0]?.v !== APP_VERSION) {
+    entries.unshift({
+      v: APP_VERSION,
+      d: APP_DATE,
+      en: ['No release notes were published for this build.'],
+    });
+  }
+  return entries;
 }
 
 // Every release newer than the one the player last saw (all we know, when

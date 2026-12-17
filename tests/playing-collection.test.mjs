@@ -712,3 +712,17 @@ test('acquiring a visible wanted proxy prioritizes it over previously dismissed 
   assert.equal(wanted.proxy, false);
   assert.equal(context.computeWants().length, 0);
 });
+
+test('binder additions do not displace exact or name-only deck copies into Unsorted', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const older = { name: card.name, set: 'tst', cn: '1', qty: 1, addedAt: 100 };
+  const scanned = { ...older, binder: 'blue', addedAt: 200 };
+  state.collection.items.push(scanned, older);
+  state.decksIndex.push({ id: 'a', name: 'Deck', cards: [card] });
+  for (const set of ['tst', 'other']) {
+    card.set = set;
+    assert.equal(context.computePlaying()[0]._collectionItem, older);
+    assert.equal(context.collectionUnsortedItems().length, 0);
+  }
+});

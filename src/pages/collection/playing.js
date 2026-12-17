@@ -181,11 +181,18 @@ function* allocatePlayingCopies(owned, physical) {
     assigned.set(slot, item);
     reserve(item);
   }
+  // Scans are prepended. For name-only matches use older inventory first
+  // so a new binder stack cannot displace an existing deck copy into Unsorted.
+  // Legacy stacks without an added date predate timestamped additions.
+  const fallback =
+    assigned.size < slots.length
+      ? owned.slice().sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0))
+      : [];
   for (const slot of slots) {
     const { card, deck } = slot;
     let item = assigned.get(slot);
     if (!item) {
-      item = owned.find((candidate) => remaining.get(candidate) > 0);
+      item = fallback.find((candidate) => remaining.get(candidate) > 0);
       if (!item) continue;
       reserve(item);
     }

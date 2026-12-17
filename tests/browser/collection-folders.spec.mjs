@@ -239,7 +239,8 @@ test('Scan cards from a binder adds selected scans and reviewed cards to that bi
     state.scannerIgnoreSession = false;
     // One of the two unfiled copies is in a deck. A new binder stack must
     // not displace it and make the Unsorted count increase.
-    state.decksIndex = [{ id: 'existing', name: 'Existing', cards: [{ ...card, proxy: false }] }];
+    // The deck refers to another edition, so Playing uses a name match.
+    state.decksIndex = [{ id: 'existing', name: 'Existing', cards: [{ ...card, set: 'old', proxy: false }] }];
     state.collection.items = [
       {
         name: card.name,
