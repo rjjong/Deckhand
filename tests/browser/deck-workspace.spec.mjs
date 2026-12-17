@@ -222,7 +222,7 @@ test('statistics compares costs and sources, swaps stacks and ranks subtypes wit
       {
         component: 'token',
         name: 'Treasure',
-        id: 'treasure',
+        id: 'treasure-other-printing',
         image_uris: { normal: '/icon-192.png' },
       },
     ];
@@ -279,6 +279,30 @@ test('statistics compares costs and sources, swaps stacks and ranks subtypes wit
   await expect(token).toContainText('Blue device, Mana prism');
   await token.getByRole('button', { name: 'Preview Treasure' }).click();
   await expect.poll(() => page.evaluate(() => state.preview?.src)).toBe('/icon-192.png');
+});
+
+test('statistics merges named tokens, abbreviates sources and excludes token doublers', async ({page})=>{
+  await page.evaluate(()=>{
+    workspaceDeck.cards=workspaceDeck.cards.slice(0,5).map((card,i)=>({
+      ...card,all_parts:[{component:'token',id:'variant'+i,name:'Clue',image_uris:{normal:'/icon-192.png'}}],
+      oracle_text:'Create a Clue token.',
+    }));
+    workspaceDeck.cards.push({...workspaceDeck.cards[0], name:'Anointed Procession',
+      oracle_text:'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.'});
+    workspaceDeck.cards.push({...workspaceDeck.cards[0], name:'Chatterfang',
+      all_parts:[{component:'token', name:'Squirrel'}],
+      oracle_text:'If one or more tokens would be created, those tokens plus that many Squirrel tokens are created instead.'});
+    render();
+  });
+  await openDeckSection(page,'Stats');
+  const tokens=page.locator('#statsTokens tbody tr');
+  await expect(tokens).toHaveCount(2);
+  await expect(tokens.last()).toContainText('Chatterfang');
+  const rows=tokens.first();
+  await expect(rows.locator('summary')).toContainText('+4 more');
+  await rows.locator('summary').click();
+  await expect(rows).toContainText('Archive 04');
+  await expect(rows).not.toContainText('Anointed Procession');
 });
 
 test('statistics mana-curve bars open the deck list with editable advanced filters', async ({
@@ -2121,6 +2145,7 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   page,
 }, info) => {
   await page.evaluate(() => {
+    for (let i=0; i<20; i++) logDeckChange(workspaceDeck, {type:'bulk',name:'Change ' + i});
     const removed = { ...workspaceDeck.cards[0], name: 'Removed archive card' };
     logDeckChange(workspaceDeck, { type: 'remove', name: removed.name, card: removed });
     logDeckChange(workspaceDeck, { type: 'bulk', name: 'Edited deck notes' });
@@ -2162,26 +2187,21 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   expect(history.y).toBeGreaterThan(curve.y + curve.height);
   const thumb = recent.getByRole('button', { name: 'Preview Removed archive card', exact: true });
   await expect(thumb.locator('img')).toHaveJSProperty('naturalWidth', 192);
-  await expect(recent.locator('.hist-row')).toHaveCount(2);
+  await expect(recent.locator('.hist-row')).toHaveCount(22);
+  expect(await recent.locator('.stats-scroll').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
   await expect(recent.locator('.hist-thumbnail')).toHaveCount(1);
   await page.screenshot({ path: `var/previews/deck-stats-columns-${info.project.name}.png` });
   await thumb.click();
   await expect.poll(() => page.evaluate(() => state.preview?.src)).toBe('/icon-192.png');
   await page.goBack();
   await expect.poll(() => page.evaluate(() => state.preview)).toBe(null);
-  await expect(
-    recent.getByRole('button', { name: 'View full history →', exact: true }),
-  ).toBeVisible();
+  await expect(recent.locator('#histMoreBtn')).toHaveCount(0);
+  await recent.locator('.hist-row').last().scrollIntoViewIfNeeded();
+  await expect(recent.locator('.hist-row').last()).toContainText('Change 0');
   await page.locator('#castPick').fill('Archive 04');
   await page.locator('#castPop').getByRole('button', { name: 'Archive 04', exact: true }).click();
   await expect(page.locator('#castResult')).toContainText('Archive 04');
-  await recent.getByRole('button', { name: 'View full history →', exact: true }).click();
-  const historyThumb = page
-    .locator('#historyOverlay')
-    .getByRole('button', { name: 'Preview Removed archive card', exact: true });
-  await expect(historyThumb.locator('img')).toHaveJSProperty('naturalWidth', 192);
-  await historyThumb.click();
-  await expect.poll(() => page.evaluate(() => state.preview?.src)).toBe('/icon-192.png');
+
 });
 
 test('desktop deck stacks stay compact when there are only a few cards or categories', async ({

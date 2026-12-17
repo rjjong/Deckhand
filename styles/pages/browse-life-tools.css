@@ -166,19 +166,6 @@
   color: var(--ink-text);
 }
 
-.hist-more {
-  width: 100%;
-  margin-top: 8px;
-  background: none;
-  border: 2px solid var(--line);
-  color: var(--head-ink);
-  border-radius: 8px;
-  padding: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  font-weight: 600;
-}
-
 .life-card-v2 {
   position: absolute;
   top: 50%;

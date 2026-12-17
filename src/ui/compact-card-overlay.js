@@ -55,6 +55,7 @@ function compactCardHtml(
     summary = '',
     rules,
     neighbors,
+    collectionItem = null,
     tagDeck = null,
     tagId = 'ciTags',
     panel = false,
@@ -76,6 +77,15 @@ function compactCardHtml(
       : '';
   const tags = compactCardTagLabel(tagDeck, card);
   const title = `<h1 id="deckCardName" class="sheet-title">${escapeHtml(card.name)}</h1>`;
+  const subtitle = collectionItem && [
+    (collectionItem.set || card.set || '').toUpperCase(),
+    (collectionItem.cn || card.collector_number) && '#' + (collectionItem.cn || card.collector_number),
+    collectionItem.cond,
+    collectionItem.foil && 'Foil',
+  ].filter(Boolean).join(' · ');
+  const heading = subtitle
+    ? `<div class="collection-card-heading">${title}<div>${escapeHtml(subtitle)}</div></div>`
+    : title;
   const optionsButton = `<button type="button" class="deck-card-options" id="deckCardOptions"
     aria-label="Card options" aria-expanded="false" aria-controls="deckCardMenu">${ICONS.dots}</button>`;
   const number = card.collector_number || card.cn;
@@ -88,7 +98,7 @@ function compactCardHtml(
     .join(' · ');
   const printing =
     panel && (edition || card.type_line)
-      ? `<div class="panel-printing"><strong>${escapeHtml(edition)}</strong>${escapeHtml(card.type_line || '')}</div>`
+      ? `<div class="panel-printing">${subtitle ? '' : `<strong>${escapeHtml(edition)}</strong>`}${escapeHtml(card.type_line || '')}</div>`
       : '';
   return /* HTML */ `${panel ? '' : '<div class="deck-card-shade" aria-hidden="true"></div>'}
     <div
@@ -100,7 +110,7 @@ function compactCardHtml(
         panel
           ? `<header class="card-details-panel-heading">
         <button type="button" class="header-filter" id="cardPanelBack" aria-label="${backLabel}" title="${backLabel}">${ICONS.back}</button>
-        ${title}${optionsButton}
+        ${heading}${optionsButton}
       </header>`
           : ''
       }
@@ -118,7 +128,7 @@ function compactCardHtml(
           </div>
           <section class="deck-card-summary" aria-label="Card overview">
             <div class="deck-card-heading">
-              ${panel ? printing : optionsButton + title} ${quantity}
+              ${panel ? printing : optionsButton + heading} ${quantity}
             </div>
             ${summary}
             <div class="deck-card-meta">

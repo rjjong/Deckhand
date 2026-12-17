@@ -85,9 +85,9 @@ function wireTabSwipe(page, onSwipe) {
         event.touches.length !== 1 ||
         state.dlPanel ||
         state._dlSel?.size ||
-        (state.overlayStack.length && !page.closest('.inspiration-detail')) ||
+        (state.overlayStack.length && !page.closest('.inspiration-detail, #sharedDeck')) ||
         event.target.closest(
-          'button:not(.if-tile), input, textarea, select, a, summary, [contenteditable], canvas',
+          'button:not(.if-tile, .shared-deck-card), input, textarea, select, a, summary, [contenteditable], canvas',
         )
       )
         return;
@@ -163,7 +163,7 @@ function wireTabSwipe(page, onSwipe) {
     (event) => {
       if (
         performance.now() < suppressClickUntil &&
-        !event.target.closest('button:not(.if-tile), input, textarea, select, a, summary')
+        !event.target.closest('button:not(.if-tile, .shared-deck-card), input, textarea, select, a, summary')
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();

@@ -212,6 +212,7 @@ function updateHeaderSort(button, sort, dir) {
   const label =
     {
       name: 'Name',
+      added: 'Date added',
       updated: 'Modified',
       created: 'Created',
       price: 'Price',

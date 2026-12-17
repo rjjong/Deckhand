@@ -883,8 +883,7 @@ html[data-main='W'] {
 .glog-frow .seg button.active,
 .glog-tag,
 .inspire-cta,
-.undo-btn:hover,
-.hist-more {
+.undo-btn:hover {
   text-shadow: none;
 }
 

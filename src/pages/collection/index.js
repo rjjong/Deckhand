@@ -397,7 +397,7 @@ function collectionPageHtml() {
           <div class="l1">${escapeHtml(it.name)}</div>
           ${playingMode ? `<div class="l2 playing-decks">In ${escapeHtml(it.decks.join(', '))}</div>` : ''}
           ${showBinder ? `<div class="l2 col-bnd">${binderIcon}${escapeHtml(it.binder ? binders.get(it.binder) || trS('Binder') : trS('No binder'))}</div>` : ''}
-          <div class="l2" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((it.set || '').toUpperCase())}${it.cn ? ' #' + escapeHtml(it.cn) : ''} · ${escapeHtml(it.cond)}</span>${it.eur != null ? `<span style="color:var(--ink-text);font-family:'JetBrains Mono',monospace;flex:none;">€${(it.eur * it.qty).toFixed(2)}</span>` : ''}</div>
+          <div class="l2" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${collectionAddedLabel(art)}</span>${it.eur != null ? `<span style="color:var(--ink-text);font-family:'JetBrains Mono',monospace;flex:none;">€${(it.eur * it.qty).toFixed(2)}</span>` : ''}</div>
         </div>
       </button>`;
               },

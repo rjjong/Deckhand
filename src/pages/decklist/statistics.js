@@ -271,7 +271,7 @@ function statsSubtypeHtml(byType, type) {
   );
 }
 
-function statsTypesHtml(cards) {
+function statsTypesHtml(cards, prefix) {
   const counts = {};
   const subtypes = {};
   for (const [key, [type]] of Object.entries(statsTypes)) {
@@ -294,7 +294,7 @@ function statsTypesHtml(cards) {
     statsPieHtml('Card types', counts, 'type') +
     `<section class="panel-card stats-subtypes" aria-label="Subtypes">
       <div class="stats-head"><div class="panel-h">Top subtypes</div>
-      <select aria-label="Subtype card type" id="statsSubtypeType">${options.join('')}</select></div>
+      <select aria-label="Subtype card type" id="${prefix}statsSubtypeType">${options.join('')}</select></div>
       ${Object.keys(subtypes)
         .map(
           (key) =>
@@ -345,13 +345,41 @@ async function loadStatsTokens(cards, root) {
   if (!root.isConnected) return;
   const tokens = new Map();
   for (const source of sources) {
+    // Replacement effects that only multiply existing tokens have no token of their own.
+    const text = [source, ...(source.card_faces || [])].map((f) => f.oracle_text || '').join('\n');
+    const rules = text
+      .split(/[.\n]/)
+      .filter((line) => !/\bwould (?:be )?creat/i.test(line))
+      .join('.');
+    const replacementOnly = /\bwould (?:be )?creat/i.test(text) && !/\bcreates?\b/i.test(rules);
     const parts = source.all_parts || statsParts.get(source.name) || [];
     let related = parts.filter((p) => p.component === 'token');
-    if (!related.length) related = ptTokensOf(source).map((name) => ({ name }));
+    if (!related.length) {
+      related = ptTokensOf({ oracle_text: rules }).map((raw) => ({
+        name: raw
+          .replace(
+            /^(?:tapped |legendary |\d+\/\d+ |white |blue |black |red |green |colorless |and )+/i,
+            '',
+          )
+          .trim(),
+      }));
+    }
     for (const token of related) {
-      const key = token.id || token.name;
+      const key = (token.name || '').trim().toLowerCase();
+      // A replacement may add a named token of its own (e.g. Chatterfang).
+      if (replacementOnly && !text.toLowerCase().includes(key)) continue;
+      if (
+        !key ||
+        /^(?:(?:of )?(?:those|these|that|such|copies|copy|more|twice|many|other|additional|artifact|creature|enchantment|tokens?)\s*)+$/i.test(
+          key,
+        )
+      )
+        continue;
       if (!tokens.has(key)) tokens.set(key, { token, names: new Set() });
-      tokens.get(key).names.add(source.name);
+      const entry = tokens.get(key);
+      if (!entry.token.image_uris && (token.image_uris || (!entry.token.id && token.id)))
+        entry.token = token;
+      entry.names.add(source.name);
     }
   }
   if (!tokens.size) {
@@ -371,17 +399,23 @@ async function loadStatsTokens(cards, root) {
         };
       }
       const { thumbnail } = histImageHtml({ card });
+      const creators = [...names].sort();
+      const by =
+        creators.length > 2
+          ? `<details><summary>${escapeHtml(creators[0])} +${creators.length - 1} more</summary>${escapeHtml(creators.slice(1).join(', '))}</details>`
+          : escapeHtml(creators.join(', '));
       return `<tr class="hist-row"><td>${thumbnail}</td>
       <td><span class="ht-n">${escapeHtml(card.name)}</span><span class="ht-s">${escapeHtml(card.type_line || '')}</span></td>
-      <td>${escapeHtml([...names].sort().join(', '))}</td></tr>`;
+      <td>${by}</td></tr>`;
     });
   root.innerHTML = `<table><thead><tr><th colspan="2">Token</th><th>Created by</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
   wireHistImages(root);
 }
 
-function statsTabHtml(d) {
+function statsTabHtml(d, shared = false) {
   const all = deckLeaders(d).concat(d.cards);
-  const recent = ensureChangelog(d).slice(0, 5);
+  const recent = shared ? [] : ensureChangelog(d);
+  const prefix = shared ? 'shared-' : '';
   const production = {};
   for (const c of all) {
     for (const k of new Set(producedManaOf(c))) production[k] = (production[k] || 0) + 1;
@@ -390,25 +424,28 @@ function statsTabHtml(d) {
       ${statsCurveHtml(d.cards, d)}
       ${statsPieHtml('Mana costs', manaSymbolCounts(d.cards).counts, 'msym')}
       ${statsPieHtml('Mana production', production, 'mprod')}
-      ${statsTypesHtml(all)}
-      <section class="panel-card stats-table" aria-label="Deck history">
+      ${statsTypesHtml(all, prefix)}
+      ${
+        shared
+          ? ''
+          : `<section class="panel-card stats-table stats-history" aria-label="Deck history">
         <div class="panel-h">Deck history</div>
-        ${
+        <div class="stats-scroll">${
           recent.length
-            ? `<table aria-label="Latest changes"><tbody>${recent.map((e) => histRowHtml(e, true)).join('')}</tbody></table>
-          <button class="hist-more" id="histMoreBtn">View full history →</button>`
+            ? `<table aria-label="Deck history"><tbody>${recent.map(histRowHtml).join('')}</tbody></table>`
             : '<div class="empty-note">No changes logged yet</div>'
-        }
-      </section>
-      <section class="panel-card stats-table" aria-label="Tokens">
-        <div class="panel-h">Tokens</div><div id="statsTokens"><div class="empty-note">Finding tokens…</div></div>
+        }</div>
+      </section>`
+      }
+      <section class="panel-card stats-table ${shared ? 'stats-wide' : ''}" aria-label="Tokens">
+        <div class="panel-h">Tokens</div><div class="stats-scroll stats-tokens" id="${prefix}statsTokens"><div class="empty-note">Finding tokens…</div></div>
       </section>
       ${
         d.cards.length
           ? `<div class="panel-card stats-wide"><div class="panel-h">Cast-ability</div>
       ${castabilitySummaryHtml(d)}
-      <div id="castResult" class="hint" style="margin:0 0 8px;">Pick a card from this deck to see its odds.</div>
-      <div class="otag-wrap"><input id="castPick" class="col-filter-input" placeholder="Card in this deck…" autocomplete="off"><div id="castPop" class="otag-pop" hidden></div></div>
+      <div id="${prefix}castResult" class="hint" style="margin:0 0 8px;">Pick a card from this deck to see its odds.</div>
+      <div class="otag-wrap"><input id="${prefix}castPick" class="col-filter-input" placeholder="Card in this deck…" autocomplete="off"><div id="${prefix}castPop" class="otag-pop" hidden></div></div>
     </div>`
           : ''
       }
@@ -419,7 +456,7 @@ function refreshDesktopDeckStats(d) {
   const section = document.getElementById('desktopDeckStats');
   if (!section) return;
   section.innerHTML = '<h2>Stats</h2>' + statsTabHtml(d);
-  wireStatsTab(d);
+  wireStatsTab(d, section.querySelector('.deck-stats-layout'));
 }
 
 function applyDeckStatsFilter(d, filter) {
@@ -436,10 +473,15 @@ function applyDeckStatsFilter(d, filter) {
   document.querySelector('.deck-list-tools')?.scrollIntoView({ block: 'start' });
 }
 
-function wireStatsTab(d) {
-  const root = document.querySelector('.deck-stats-layout');
+function wireStatsTab(
+  d,
+  root = document.querySelector('#builderBody .deck-stats-layout'),
+  sharedFilter = null,
+) {
+  const filter = sharedFilter || ((f) => applyDeckStatsFilter(d, f));
+  const prefix = sharedFilter ? 'shared-' : '';
   if (!root) return;
-  loadStatsTokens(deckLeaders(d).concat(d.cards), root.querySelector('#statsTokens'));
+  loadStatsTokens(deckLeaders(d).concat(d.cards), root.querySelector('#' + prefix + 'statsTokens'));
   root.querySelectorAll('[data-curve-mode]').forEach((button) => {
     button.addEventListener('click', () => {
       root
@@ -450,22 +492,20 @@ function wireStatsTab(d) {
       });
     });
   });
-  root.querySelector('#statsSubtypeType').addEventListener('change', (event) => {
+  root.querySelector('#' + prefix + 'statsSubtypeType').addEventListener('change', (event) => {
     root.querySelectorAll('[data-subtypes]').forEach((view) => {
       view.hidden = view.dataset.subtypes !== event.target.value;
     });
   });
-  document.querySelectorAll('.deck-card-types [data-deck-filter-type]').forEach((button) => {
-    button.addEventListener('click', () =>
-      applyDeckStatsFilter(d, { type: button.dataset.deckFilterType }),
-    );
+  root.querySelectorAll('.deck-card-types [data-deck-filter-type]').forEach((button) => {
+    button.addEventListener('click', () => filter({ type: button.dataset.deckFilterType }));
   });
   // Castability picker: choose any deck card, see its colour odds by its
   // own turn — hypergeometric P(pips-needed sources among cards seen).
   {
-    const inp = document.getElementById('castPick');
-    const pop = document.getElementById('castPop');
-    const res = document.getElementById('castResult');
+    const inp = root.querySelector('#' + prefix + 'castPick');
+    const pop = root.querySelector('#' + prefix + 'castPop');
+    const res = root.querySelector('#' + prefix + 'castResult');
     if (inp && pop && res) {
       const N = d.cards.length;
       const srcOf = (k) => {
@@ -548,42 +588,44 @@ function wireStatsTab(d) {
     }
   }
   {
-    const rep0 = document.querySelector('.cast-sum') ? castabilityReport(d) : null;
+    const rep0 = root.querySelector('.cast-sum') ? castabilityReport(d) : null;
     if (rep0)
-      document.querySelectorAll('[data-casthard]').forEach((b) =>
+      root.querySelectorAll('[data-casthard]').forEach((b) =>
         b.addEventListener('click', () => {
           const pool = rep0.hardest.map((h) => h.c);
           const i = +b.dataset.casthard;
-          openCardInfo(pool[i], { pool, poolIdx: i });
+          openCardInfo(pool[i], { pool, poolIdx: i, readOnly: !!sharedFilter });
         }),
       );
   }
-  document.getElementById('histMoreBtn')?.addEventListener('click', () => openHistoryOverlay(d));
-  wireHistImages(document.getElementById('builderBody'));
-  document.querySelectorAll('#builderBody [data-undo]').forEach((b) =>
+  wireHistImages(root);
+  root.querySelectorAll('[data-undo]').forEach((b) =>
     b.addEventListener('click', () => {
+      const offset = b.closest('.stats-scroll').scrollTop;
       applyHistAction(d, b.dataset.undo);
-      renderBuilderBody(d); // refresh the stats view (and its history card)
+      renderBuilderBody(d);
+      const history = document.querySelector('#builderBody .stats-history .stats-scroll');
+      if (history) history.scrollTop = offset;
     }),
   );
-  document.querySelectorAll('.curve-col[data-cmc]').forEach((bar) => {
+  root.querySelectorAll('.curve-col[data-cmc]').forEach((bar) => {
     bar.addEventListener('click', () => {
       const value = Number(bar.dataset.cmc);
-      applyDeckStatsFilter(d, {
+      filter({
         mvOp: value === 6 ? '>=' : '=',
         mvVal: String(value),
         curveOnly: true,
       });
     });
   });
-  document.querySelectorAll('[data-msym]').forEach((symbol) => {
+  root.querySelectorAll('[data-msym]').forEach((symbol) => {
     symbol.addEventListener('click', () =>
-      applyDeckStatsFilter(d, { colorMode: 'symbols', ci: [symbol.dataset.msym] }),
+      filter({ colorMode: 'symbols', ci: [symbol.dataset.msym] }),
     );
   });
-  document.querySelectorAll('[data-mprod]').forEach((bar) => {
+  root.querySelectorAll('[data-mprod]').forEach((bar) => {
     bar.addEventListener('click', () =>
-      applyDeckStatsFilter(d, {
+      filter({
         colorMode: 'production',
         ci: [bar.dataset.mprod === 'GEN' ? 'C' : bar.dataset.mprod],
       }),

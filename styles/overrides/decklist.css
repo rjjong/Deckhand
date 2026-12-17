@@ -69,6 +69,7 @@ html #sharedDeck .deck-controls {
   background: var(--ink);
 }
 
+html #sharedDeck .builder-tabs,
 html .app :is(.deck-workspace, .inspiration-page) .builder-tabs {
   position: relative;
   display: grid;
@@ -216,6 +217,24 @@ html .app .deck-workspace .deck-controls > .deck-dock[hidden] {
 
 #sharedDeck .deck-controls {
   flex: none;
+}
+#sharedDeck main {
+  --tool-gap: var(--deck-section-gap);
+}
+#sharedDeck :is(#sharedList, #sharedStats, #sharedClearFilter)[hidden],
+#sharedDeck .deck-inline-search:empty,
+html.desk #sharedDeck .deck-inline-search,
+html:not(.desk) #sharedStats > h2 {
+  display: none;
+}
+#sharedClearFilter {
+  margin-bottom: var(--deck-section-gap);
+}
+#sharedStats {
+  min-width: 0;
+}
+html.desk #sharedStats > h2 {
+  margin: 20px 0 12px;
 }
 
 #sharedDeck :is(.deck-list-tools, #sharedCommandZone, .shared-deck-group) {
@@ -493,8 +512,7 @@ html .deck-workspace .curve-col:disabled {
   cursor: default;
 }
 
-html .deck-workspace :is(.undo-btn, .hist-more),
-html #historyOverlay .undo-btn {
+html .deck-workspace .undo-btn {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--main-text) 32%, transparent);
@@ -508,8 +526,7 @@ html #historyOverlay .undo-btn {
   text-shadow: none;
 }
 
-html .deck-workspace :is(.undo-btn, .hist-more):is(:hover, :focus-visible),
-html #historyOverlay .undo-btn:is(:hover, :focus-visible) {
+html .deck-workspace .undo-btn:is(:hover, :focus-visible) {
   border-color: var(--scheme-accent);
   color: var(--ink-text);
 }
@@ -707,18 +724,15 @@ html .deck-workspace .curve-bar {
   margin-top: 4px;
   color: var(--main-sub);
 }
-.stats-table:has(#histMoreBtn) td:last-child {
+.stats-history td:last-child {
   width: 1%;
   white-space: nowrap;
 }
-.stats-table #histMoreBtn {
-  margin-top: 12px;
-}
-#statsTokens td:last-child {
+.stats-tokens td:last-child {
   width: 42%;
   font-size: 12px;
 }
-#statsTokens {
+.stats-scroll {
   max-height: 430px;
   overflow: auto;
 }
@@ -757,11 +771,11 @@ html .deck-workspace .curve-bar {
   }
 }
 
-:is(.deck-stats-layout, #historyOverlay) .hist-row {
+.deck-stats-layout .hist-row {
   border-bottom: 1px solid var(--main-field-line);
 }
 
-:is(.deck-stats-layout, #historyOverlay) .ht-n.card-link {
+.deck-stats-layout .ht-n.card-link {
   color: var(--main-text);
 }
 

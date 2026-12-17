@@ -494,7 +494,7 @@ function histImageHtml(e) {
   return { img, imageAttr, thumbnail };
 }
 
-function histRowHtml(e, table = false) {
+function histRowHtml(e) {
   const { img, imageAttr, thumbnail } = histImageHtml(e);
   const l = histLabel(e);
   const classes = `hist-row ${e.undone ? 'undone' : ''}`;
@@ -511,9 +511,7 @@ function histRowHtml(e, table = false) {
   const undo = action
     ? `<button class="undo-btn" data-undo="${e.id}">${action.label}</button>`
     : '';
-  if (table)
-    return `<tr class="${classes}"><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
-  return `<div class="${classes}">${thumbnail}${description}${undo}</div>`;
+  return `<tr class="${classes}"><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
 }
 
 function wireHistImages(root) {
@@ -522,45 +520,6 @@ function wireHistImages(root) {
     n.dataset.w = '1';
     n.addEventListener('click', () => showPreview(n.dataset.himg));
   });
-}
-
-function openHistoryOverlay(d) {
-  let el = document.getElementById('historyOverlay');
-  const renderIt = () => {
-    const log = ensureChangelog(d);
-    el.innerHTML = /* HTML */ `<div class="overlay-inner">
-      ${overlayCapHtml('History', `<button type="button" class="header-filter" id="histBack" aria-label="Back">${ICONS.back}</button>`, d.name)}
-      <main style="max-width:560px;margin:0 auto;width:100%;">
-        ${log.length ? log.map((e) => histRowHtml(e)).join('') : `<div class="empty-note">No changes logged yet — history starts recording from now on.</div>`}
-      </main>
-    </div>`;
-    observeToolInset(el);
-    document.getElementById('histBack').addEventListener('click', closeTopOverlay);
-    wireHistImages(el);
-    el.querySelectorAll('[data-undo]').forEach((b) =>
-      b.addEventListener('click', () => {
-        applyHistAction(d, b.dataset.undo);
-        renderIt();
-        const box = document.getElementById('decklistBox');
-        if (box) {
-          box.innerHTML = categorizedListHtml(d);
-          wireDecklistInteractions(d);
-          updateDeckMeter(d);
-        }
-      }),
-    );
-  };
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'overlay';
-    el.id = 'historyOverlay';
-  }
-  document.body.appendChild(el); // (re)append — a reused overlay must rise above ones opened after it
-  pushOverlay('history', () => {
-    document.getElementById('historyOverlay')?.remove();
-    if (state.screen === 'decklist') render();
-  });
-  renderIt();
 }
 
 function ensureMaybeboard(d) {

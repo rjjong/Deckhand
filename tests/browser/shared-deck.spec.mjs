@@ -149,7 +149,7 @@ test('a shared link downloads the default decklist before loading and shows alig
     await page.setViewportSize({ width, height: original.height });
     await expect(
       view.locator(
-        width >= 1000 ? '.app-titlebar .deck-search-field' : '.deck-controls .deck-search-field',
+        width >= 1000 ? '.app-titlebar .deck-search-field' : 'main .deck-search-field',
       ),
     ).toBeVisible();
     const title = await view.locator('.app-titlebar').boundingBox();
@@ -161,7 +161,8 @@ test('a shared link downloads the default decklist before loading and shows alig
       await page.keyboard.press('Control+f');
       await expect(view.locator('input[type=search]')).toBeFocused();
     } else {
-      expect(searchBar.y).toBeCloseTo(title.y + title.height, 0);
+      await expect(view.getByRole('tab')).toHaveText(['Decklist','Stats']);
+      expect(searchBar.y).toBeGreaterThan(title.y + title.height + 40);
       await expect(view.locator('.app-titlebar')).toHaveCSS('border-bottom-width', '0px');
       await page.evaluate(width => {
         state.guild = 'golgari';
@@ -177,16 +178,34 @@ test('a shared link downloads the default decklist before loading and shows alig
           return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
         };
         return {top: parseFloat(glass.top), glass: alpha(glass),
-          field: alpha(getComputedStyle(el.querySelector('.deck-search-field')))};
+          field: alpha(getComputedStyle(document.querySelector('#sharedDeck .deck-search-field')))};
       });
       expect(backdrop.top).toBeCloseTo(-title.height, 0);
       expect(backdrop.glass).toBeGreaterThanOrEqual(0.59);
       expect(backdrop.field).toBeGreaterThan(0.7);
       await view.locator('main').evaluate(el => el.scrollTop = 500);
+      await expect.poll(async()=> (await view.locator('.deck-search-field').boundingBox()).y).toBeLessThan(0);
       await page.screenshot({path: 'var/previews/shared-scroll-' + width + '.png'});
       await view.locator('main').evaluate(el => el.scrollTop = 0);
       await expect(view.locator('.deck-controls')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     }
+    const stats = view.locator('#sharedStats');
+    if (width < 1000) {
+      await view.getByRole('tab',{name:'Decklist'}).press('ArrowRight');
+      await expect(view.getByRole('tab',{name:'Stats'})).toHaveAttribute('aria-selected', 'true');
+      await expect(view.locator('.deck-search-field')).toBeHidden();
+    } else {
+      await expect(view.getByRole('tab')).toHaveCount(0);
+      expect((await stats.boundingBox()).y).toBeGreaterThan((await view.locator('#sharedDeckGroups').boundingBox()).y);
+    }
+    await expect(stats.locator('.deck-stats-layout')).toBeVisible();
+    await stats.locator('[data-curve-mode="Type"]').click();
+    await expect(stats.locator('[data-curve-view="Type"]')).toBeVisible();
+    await page.screenshot({path:'var/previews/shared-stats-'+width+'.png'});
+    await stats.locator('[data-cmc="2"]:visible').click();
+    await expect(view.locator('#sharedDeckGroups [data-shared-card]')).toHaveCount(1);
+    await view.locator('#sharedClearFilter').click();
+    await expect(view.locator('#sharedDeckGroups [data-shared-card]')).toHaveCount(4);
     expect(decklist.y).toBeCloseTo(title.y, 0);
     await expect
       .poll(async () => (await view.locator('#sharedDeckCards').boundingBox()).y)

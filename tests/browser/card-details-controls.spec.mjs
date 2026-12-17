@@ -65,6 +65,7 @@ test('Collection search sorts both directions with the Search-style control and 
       { name: 'Gamma Sage', qty: 1, mv: null, eur: null, colors: ['U'], img: '/icon-192.png' },
       {
         name: 'Beta Mage',
+        addedAt: 1600000000000,
         qty: 1,
         mv: 5,
         eur: 0,
@@ -74,6 +75,7 @@ test('Collection search sorts both directions with the Search-style control and 
       },
       {
         name: 'Alpha Adept',
+        addedAt: 1700000000000,
         qty: 1,
         mv: 1,
         eur: 3,
@@ -86,14 +88,23 @@ test('Collection search sorts both directions with the Search-style control and 
     state.colFilter.binder = '__all__';
     render();
   });
-  const sort = page.getByRole('button', { name: 'Sort collection', exact: true });
+  const sort = page.locator('#colSortBtn');
   const search = page.locator('#colSearchQ');
   await expect(sort).toBeVisible();
   await expect(names(page)).toHaveText(['Alpha Adept', 'Beta Mage', 'Gamma Sage']);
   const bounds = await sort.boundingBox(),
     filter = await page.locator('#colChev').boundingBox();
-  expect(bounds.y).toBeCloseTo(filter.y, 0);
-  expect(bounds.height).toBeCloseTo(filter.height, 0);
+  if (info.project.name === 'mobile') {
+    expect(bounds.y).toBeCloseTo(filter.y, 0);
+    expect(bounds.height).toBeCloseTo(filter.height, 0);
+  }
+  await sort.click();
+  await page.locator('#tileMenuPop').getByText('Date added: oldest first').click();
+  await expect(names(page)).toHaveText(['Beta Mage','Alpha Adept','Gamma Sage']);
+  await expect(page.locator('.col-tile-info').last()).toContainText('Date unknown');
+  await sort.click();
+  await page.locator('#tileMenuPop').getByText('Date added: newest first').click();
+  await expect(names(page)).toHaveText(['Alpha Adept','Beta Mage','Gamma Sage']);
   await sort.click();
   await expect(page.locator('#tileMenuPop')).toBeVisible();
   expect((await page.locator('#tileMenuPop').boundingBox()).y).toBeGreaterThanOrEqual(
@@ -166,6 +177,7 @@ test('opening a card upgrades its saved Collection thumbnail in place', async ({
   await expect.poll(() => typeof answer).toBe('function');
   await answer();
   await expect(page.locator('#ciImg')).toHaveAttribute('src', normal);
+  await expect(page.locator('.collection-card-heading')).toContainText('TST · #1 · NM');
   await expect(tile.locator('img')).toHaveAttribute('src', normal);
   expect(await page.evaluate(() => window.thumbnailTestTile.isConnected)).toBe(true);
   expect(await page.evaluate(() => loadCollection().items[0].img)).toBe(normal);

@@ -276,11 +276,8 @@ html:not(.desk) #sharedDeck .app-titlebar::before {
 html:not(.desk) #sharedDeck .deck-controls::before {
   top: calc(-1 * var(--app-titlebar-h));
 }
-html:not(.desk) #sharedDeck .deck-controls .app-search-field {
+html:not(.desk) #sharedDeck .deck-inline-search .app-search-field {
   --search-field-fill: color-mix(in srgb, var(--main-text) 7%, var(--ink) 70%);
-}
-html #sharedDeck .deck-workspace .deck-controls > .deck-dock {
-  padding-top: 0;
 }
 html:not(.desk) #sharedDeck .app-titlebar {
   border-bottom: 0 !important;

@@ -105,8 +105,8 @@ function sharedCardSnapshot(payload, resolved) {
   };
 }
 
-function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard, descending = false) {
-  const matches = (card) => norm(card.name).includes(query);
+function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard, descending = false, filter = null) {
+  const matches = (card) => norm(card.name).includes(query) && (!filter || filter(card));
   const grouped = sort.startsWith('type-');
   const categories = grouped ? catsFor(deck) : ['All Cards'];
   const groups = new Map(categories.map((category) => [category, []]));
@@ -275,28 +275,36 @@ function openSharedDeck(payload, trigger = null) {
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
     ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>`, subtitle, { inlineSubtitle: true })}
     <div class="deck-controls">
-      <div class="deck-dock">
-        <div class="app-search-field deck-search-field">
-          <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
-          <input
-            type="search"
-            enterkeyhint="search"
-            aria-label="Search shared deck"
-            placeholder="Search this deck…"
-          />
-          <button type="button" class="deck-sort" id="sharedDeckSort" aria-label="Sort shared deck">
-            ${SORT_ICON}
-          </button>
-        </div>
+      <div class="builder-tabs" role="tablist" aria-label="Deck pages" style="--tab-count:2">
+        <button class="b-tab active" role="tab" aria-selected="true" aria-controls="sharedList">Decklist</button>
+        <button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedStats">Stats</button>
       </div>
     </div>
     <main class="tab-viewport">
-      <div id="sharedDeckCards"></div>
       <div class="shared-deck-status" role="status"></div>
-      <div class="shared-layout">
-        <section id="sharedCommandZone" class="cat-group deck-command-zone" hidden></section>
-        <div id="sharedDeckGroups"></div>
+      <div id="sharedList">
+        <div class="deck-inline-search">
+          <div class="app-search-field deck-search-field">
+            <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
+            <input
+              type="search"
+              enterkeyhint="search"
+              aria-label="Search shared deck"
+              placeholder="Search this deck…"
+            />
+            <button type="button" class="deck-sort" id="sharedDeckSort" aria-label="Sort shared deck">
+              ${SORT_ICON}
+            </button>
+          </div>
+        </div>
+        <button type="button" class="ghost-btn" id="sharedClearFilter" hidden>Clear stats filter</button>
+        <div id="sharedDeckCards"></div>
+        <div class="shared-layout">
+          <section id="sharedCommandZone" class="cat-group deck-command-zone" hidden></section>
+          <div id="sharedDeckGroups"></div>
+        </div>
       </div>
+      <div id="sharedStats" hidden></div>
     </main>
     <button
       type="button"
@@ -310,7 +318,46 @@ function openSharedDeck(payload, trigger = null) {
     ${overlayNavHtml()}
   </div>`;
   document.body.appendChild(el);
+  const main = el.querySelector('main');
+  const tabs = el.querySelector('.builder-tabs');
+  const buttons = [...tabs.querySelectorAll('[role=tab]')];
+  const panels = buttons.map(button => el.querySelector('#' + button.getAttribute('aria-controls')));
+  const stats = panels[1];
+  const scroll = [0, 0];
+  let pageIndex = 0;
+  let wide = false;
+  const showPage = (index, focus = false) => {
+    if (!buttons[index]) return;
+    if (wide) index = 0;
+    scroll[pageIndex] = main.scrollTop;
+    pageIndex = index;
+    tabs.style.setProperty('--deck-tab-index', index);
+    buttons.forEach((button, i) => {
+      button.classList.toggle('active', index === i);
+      button.tabIndex = index === i ? 0 : -1;
+      button.setAttribute('aria-selected', String(index === i));
+      panels[i].hidden = !wide && i !== index;
+      if (wide) panels[i].removeAttribute('role');
+      else panels[i].setAttribute('role', 'tabpanel');
+    });
+    if (focus) buttons[index].focus({preventScroll:true});
+    main.scrollTop = scroll[index];
+  };
+  buttons.forEach((button, i) => {
+    button.onclick = () => showPage(i);
+    button.onkeydown = event => {
+      const index = { ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:1 }[event.key];
+      if (index == null) return;
+      event.preventDefault();
+      showPage(index, true);
+    };
+  });
+  wireTabSwipe(main, direction => {
+    if (!wide) showPage(pageIndex + direction);
+  });
   dockOverlaySearch(el, (desktop) => {
+    wide = desktop;
+    showPage(pageIndex);
     app.inert = wasInert || !desktop;
     el.querySelector('#sharedDeckBack').innerHTML = desktop ? ICONS.back : ICONS.close;
   });
@@ -332,6 +379,17 @@ function openSharedDeck(payload, trigger = null) {
   const search = el.querySelector('input');
   const saveOptions = el.querySelector('#sharedDeckActions');
   const status = el.querySelector('.shared-deck-status');
+  let statsFilter = null;
+  const clearFilter = el.querySelector('#sharedClearFilter');
+  const applyStats = filter => {
+    statsFilter = _deckFilterPredicate(deck, filter);
+    clearFilter.hidden = !statsFilter;
+    search.value = '';
+    showPage(0);
+    renderGroups();
+    main.scrollTop = 0;
+  };
+  clearFilter.onclick = () => applyStats(null);
   const targets = new Map();
   let tileId = 0;
   const renderCard = (card, qty = 1, mode = 'grid') => {
@@ -367,6 +425,7 @@ function openSharedDeck(payload, trigger = null) {
       sort,
       renderCard,
       direction === 'desc',
+      statsFilter,
     );
     if (mode === 'stack' || mode === 'text') {
       const stopColumns = wireDeckCategoryColumns(groups);
@@ -398,6 +457,9 @@ function openSharedDeck(payload, trigger = null) {
     wireBracketDetails(commandZone, deck, true);
     commandZone.hidden = !leaders;
     renderGroups();
+    stats.innerHTML = '<h2>Stats</h2>' + statsTabHtml(deck, true);
+    wireStatsTab(deck, stats.querySelector('.deck-stats-layout'), applyStats);
+    enhanceSelects(stats);
   };
 
   const load = async () => {
@@ -426,7 +488,11 @@ function openSharedDeck(payload, trigger = null) {
       status.querySelector('button').addEventListener('click', load);
     }
   };
-  search.addEventListener('input', renderGroups);
+  search.addEventListener('input', () => {
+    statsFilter = null;
+    clearFilter.hidden = true;
+    renderGroups();
+  });
   const order = document.createElement('div');
   order.className = 'page-order';
   el.querySelector('.app-titlebar').append(order);

@@ -212,6 +212,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
       : '';
   const rules = cardSheetRulesHtml(card);
   el.innerHTML = compactCardHtml(card, {
+    collectionItem,
     art,
     quantity: '',
     summary: quantity + (add ? `<div class="deck-card-primary-action">${add}</div>` : ''),

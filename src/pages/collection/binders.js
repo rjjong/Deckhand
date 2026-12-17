@@ -242,7 +242,7 @@ function binderRulesList(b) {
    bottom-up, so the first group and the first card sit at the foot. */
 const BR_GROUPS = ['none', 'color', 'rarity', 'finish', 'type'];
 
-const BR_SORTS = ['name', 'mv', 'price'];
+const BR_SORTS = ['name', 'mv', 'price', 'added'];
 
 function brViewLabels(view = {}) {
   return {
@@ -254,6 +254,7 @@ function brViewLabels(view = {}) {
       type: 'Card type',
     },
     sort: {
+      added: view.sort === 'added' && view.sortDir === 'desc' ? 'Date added (newest first)' : 'Date added (oldest first)',
       name:
         view.sort === 'name' && view.sortDir === 'desc'
           ? 'Alphabetical (Z–A)'
@@ -292,12 +293,23 @@ function brItemMv(it) {
   return null;
 }
 
+function collectionAddedTime(item) {
+  if (!item.addedAt) return null;
+  const time = new Date(item.addedAt).getTime();
+  return Number.isFinite(time) ? time : null;
+}
+
+function collectionAddedLabel(item) {
+  const time = collectionAddedTime(item);
+  return time == null ? 'Date unknown' : new Date(time).toLocaleDateString();
+}
+
 function binderSortItems(items, sort, sortDir = sort === 'price' ? 'desc' : 'asc') {
   const nm = (a, b2) => String(a.name || '').localeCompare(String(b2.name || ''));
   const direction = sortDir === 'desc' ? -1 : 1;
-  if (sort === 'mv' || sort === 'price')
+  const value = { mv: brItemMv, price: brItemEur, added: collectionAddedTime }[sort];
+  if (value)
     return items.sort((a, b2) => {
-      const value = sort === 'mv' ? brItemMv : brItemEur;
       const x = value(a),
         y = value(b2);
       if ((x == null) !== (y == null)) return x == null ? 1 : -1;

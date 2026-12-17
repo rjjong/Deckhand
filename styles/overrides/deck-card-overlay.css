@@ -465,3 +465,13 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
 .deck-card-stage.is-dragging .cd-hero img {
   cursor: grabbing !important;
 }
+
+.collection-card-heading {
+  min-width: 0;
+  text-align: center;
+}
+.collection-card-heading > div {
+  margin-top: 3px;
+  color: var(--main-sub);
+  font: 500 12px/1.3 'Inter', system-ui, sans-serif;
+}

@@ -158,7 +158,6 @@ test('pages and full-screen tools share the themed header at desktop and narrow 
           openPrintingGrid(headerCard, () => {}, { noCustom: true });
         },
       ],
-      ['#historyOverlay .app-titlebar', () => openHistoryOverlay(headerDeck)],
       ['#phOverlay .app-titlebar', () => openPriceHistory(headerCard)],
       [
         '#sharedDeck .app-titlebar',

@@ -29,6 +29,8 @@ function openCollectionSortMenu(anchor) {
       ['mv', 'desc', 'Mana value: high → low'],
       ['price', 'asc', 'Price: low → high'],
       ['price', 'desc', 'Price: high → low'],
+      ['added', 'asc', 'Date added: oldest first'],
+      ['added', 'desc', 'Date added: newest first'],
     ],
     choice.sort,
     choice.sortDir,
