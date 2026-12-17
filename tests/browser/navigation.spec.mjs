@@ -3851,3 +3851,20 @@ test('Wants notification permission is optional and device delivery uses the sel
     expect.objectContaining({tag:'deckhand-wants',body:'1 card on your Wants list.'})
   ]);
 });
+
+test('desktop Inspiration tabs stay rounded when hovered in either state', async ({page},info) => {
+  test.skip(info.project.name !== 'desktop');
+  await page.locator('.app-navigation').getByRole('button', {name:'Inspiration',exact:true}).click();
+  const tabs = page.locator('.app-header .inspiration-tabs');
+  for (const active of ['Top Commanders', 'Trending Cards']) {
+    await tabs.getByRole('tab', {name:active}).click();
+    await expect(tabs.getByRole('tab', {name:active})).toHaveAttribute('aria-selected', 'true');
+    for (const name of ['Top Commanders', 'Trending Cards']) {
+      const tab = tabs.getByRole('tab', {name});
+      await page.mouse.move(1,1);
+      await expect(tab).toHaveCSS('border-radius','24px');
+      await tab.hover();
+      await expect(tab).toHaveCSS('border-radius','24px');
+    }
+  }
+});

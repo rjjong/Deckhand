@@ -69,7 +69,7 @@ function pwAll() {
   return state._pw;
 }
 
-async function requestWantsPermission() {
+async function requestDeviceNotificationPermission() {
   try {
     if (!window.Notification) return false;
     const permission = Notification.permission === 'default'
@@ -222,7 +222,7 @@ function openPriceWatchSheet(name) {
     const first = !Object.keys(pwAll()).length;
     if (first && wantsNoticeSettings().enabled && window.Notification?.permission === 'default') {
       // Keep the permission request in the Save gesture, before dismissing the sheet.
-      requestWantsPermission().then(granted => {
+      requestDeviceNotificationPermission().then(granted => {
         if (!granted || !accountWorkspaceCurrent()) return;
         const settings = wantsNoticeSettings();
         if (settings.enabled && Object.keys(pwAll()).length)

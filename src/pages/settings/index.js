@@ -61,6 +61,7 @@ function wireSettingsPage() {
       wireTradeHistorySettings(dialog);
     },
   );
+  wireSettingsCategory('spoilerSettingsRow', 'Spoiler notifications', spoilerNoticeFieldsHtml, wireSpoilerNoticeSettings);
   wireSettingsCategory('settingsFeedbackRow', 'Bug report & feedback', feedbackHtml, wireFeedback);
   wireSettingsCategory(
     'settingsChangelogRow',
@@ -639,6 +640,9 @@ function menuToolsHtml(preferences = false) {
       </div>
       <div class="settings-section">
         ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display, trade history')}
+      </div>
+      <div class="settings-section">
+        ${menuCardHtml('spoilerSettingsRow', ICONS.bell, 'Spoiler notifications', 'Alerts for newly revealed cards')}
       </div>
       <div class="settings-section" id="settingsFeedback" ${canSendFeedback() ? '' : 'hidden'}>
         ${menuCardHtml('settingsFeedbackRow', ICONS.edit, 'Bug report &amp; feedback', 'Report a problem or suggest an improvement')}

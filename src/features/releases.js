@@ -8,6 +8,14 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.32',
+    d: '2026-12-17',
+    en: [
+      'Top Commanders and Trending Cards keep their rounded shape on hover.',
+      'Turn on Spoiler notifications in Settings to hear about newly revealed cards you haven’t seen. Deckhand checks while open and when you return.',
+    ],
+  },
+  {
     v: '2.4.31',
     d: '2026-12-17',
     en: [

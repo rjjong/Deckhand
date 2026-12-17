@@ -139,7 +139,8 @@ self.addEventListener('fetch', (e) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
-  if (event.notification.tag !== 'deckhand-wants') return;
+  const tag = event.notification.tag;
+  if (tag !== 'deckhand-wants' && tag !== 'deckhand-spoilers') return;
   event.notification.close();
-  event.waitUntil(self.clients.openWindow('./?go=wants'));
+  event.waitUntil(self.clients.openWindow(tag === 'deckhand-spoilers' ? './?go=spoilers' : './?go=wants'));
 });

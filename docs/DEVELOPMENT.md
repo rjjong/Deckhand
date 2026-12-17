@@ -347,7 +347,16 @@ The interface is English-only; previous Dutch preferences fall back to English.
 First startup opens the chosen page directly without a guided introduction.
 Settings contains Account & Sync, Startup page, Card scanner, Dice theme,
 Collection, Color scheme, Clear trade history, Clear Life Tracker
-history, and Version & changelog.
+history, Spoiler notifications, signed-in feedback and Version & changelog.
+
+Spoiler notifications are off by default. Opting in records a silent baseline
+from `/api/spoilers`, which uses the shared Scryfall cache and request budget.
+The browser checks for changes every 30 minutes while running and on return
+when a check is due. It records viewed and notified card identities in local
+workspace storage, using the Oracle ID when available to group alternate art.
+Device notifications open `?go=spoilers`. Without permission, Deckhand shows
+alerts in the app. Disabling alerts clears the baseline on this device.
+
 Deck Actions contains each deck's house rules and Commander sideboard preference.
 These settings are stored and synced with the deck.
 The Account & Sync popup downloads gzip-compressed portable JSON with a
@@ -365,8 +374,7 @@ and saves the cleared history through the existing trade sync record. Clearing
 Life Tracker history removes event logs from the current and saved games on the
 device. It preserves saved games, life totals, and counters. Settings
 shows changelog entries from the installed version's major release; older notes
-remain in the source for update notices. Notification options, feedback, What's new, About,
-app sharing buttons have been removed. Account & Sync opens from Settings.
+remain in the source for update notices. Account & Sync opens from Settings.
 Data sources and its manual refresh/download controls have been removed from the
 user interface. Library and catalogue updates continue automatically. Scan cards
 opens from Collection and binder + menus. Tapping any main

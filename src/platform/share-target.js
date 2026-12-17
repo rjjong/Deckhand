@@ -181,7 +181,14 @@ setTimeout(async () => {
   } catch (e) {}
 }, 9000);
 
-setInterval(() => checkWantsNotice(), 60000);
+setTimeout(checkSpoilerNotices, 12000);
+setInterval(() => {
+  checkWantsNotice();
+  checkSpoilerNotices();
+}, 60000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) checkWantsNotice();
+  if (!document.hidden) {
+    checkWantsNotice();
+    checkSpoilerNotices();
+  }
 });

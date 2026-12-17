@@ -87,8 +87,10 @@ html .app .desktop-only {
   }
   html.desk .app-header .cap-tools button:hover {
     background: var(--desk-hover);
-    border-radius: 8px;
     color: var(--main-text);
+  }
+  html.desk .app-header .cap-tools button:where(:not(.b-tab)):hover {
+    border-radius: 8px;
   }
   html.desk .app > nav.app-navigation {
     inset: var(--app-header-h) auto 0 0 !important;

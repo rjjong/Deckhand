@@ -365,3 +365,95 @@ test('new settings controls remain readable across themes on small screens', asy
       await page.getByRole('button', { name: 'Close personalization', exact: true }).click();
     }
 });
+
+test('spoiler alerts opt in silently and skip displayed cards, alternate art and repeats', async ({page}, info) => {
+  let calls = 0;
+  let cards = [{id:'old',name:'Existing preview'}];
+  await page.route('**/api/spoilers', route => {
+    calls++;
+    return route.fulfill({ json: { cards } });
+  });
+  await page.evaluate(() => {
+    window.notices = [];
+    window.requests = 0;
+    Object.defineProperty(window, 'Notification', { configurable:true, value:{
+      permission:'default', requestPermission:async () => {
+        window.requests++;
+        return Notification.permission='granted';
+      }
+    }});
+    Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{
+      getRegistration: async () => ({showNotification:(title,options) => notices.push({title,...options})})
+    }});
+  });
+  await settings(page);
+  await page.locator('#spoilerSettingsRow').click();
+  const toggle = page.locator('#spoilerNotifyEnabled');
+  await expect(toggle).not.toBeChecked();
+  await page.evaluate(() => checkSpoilerNotices());
+  expect(calls).toBe(0);
+  expect(await page.evaluate(() => window.requests)).toBe(0);
+  await toggle.check();
+  await expect.poll(() => page.evaluate(() => spoilerNoticeSettings()?.checked)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.requests)).toBe(1);
+  await mkdir('var/previews', {recursive:true});
+  await page.screenshot({path:'var/previews/spoiler-settings-'+info.project.name+'.png'});
+  const check = () => page.evaluate(() => {
+    const current = spoilerNoticeSettings();
+    current.checked -= SPOILER_CHECK_INTERVAL;
+    localStorage.setItem(SPOILER_NOTICE_KEY, JSON.stringify(current));
+    return checkSpoilerNotices();
+  });
+  await page.evaluate(() => {
+    reportSpoilersSeen([{id:'first',oracle_id:'seen'}]);
+    return checkSpoilerNotices();
+  });
+  expect(calls).toBe(1);
+  expect(await page.evaluate(() => notices)).toEqual([]);
+  cards = [{id:'art',oracle_id:'seen',name:'Viewed'}, {id:'tok',layout:'token',name:'Token'},
+    {id:'new',name:'New card',oracle_id:'unique'},{id:'alt',name:'New card',oracle_id:'unique'}];
+  await check();
+  cards.push({id:'old',name:'Existing preview'});
+  await check();
+  expect(await page.evaluate(() => notices)).toMatchObject([
+    {title:'Deckhand · Spoilers',tag:'deckhand-spoilers',body:'1 new spoiler — New card'}
+  ]);
+  await page.locator('.settings-category-done').click();
+  await page.locator('#spoilerSettingsRow').click();
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await page.evaluate(() => checkSpoilerNotices());
+  expect(calls).toBe(3);
+  expect(await page.evaluate(() => spoilerNoticeSettings())).toBeNull();
+});
+
+test('spoiler alerts fall back in app and disregard checks completed after opt-out', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(window,'Notification',{value:{permission:'denied'},configurable:true});
+  });
+  await page.route('**/api/spoilers',route => route.fulfill({json:{cards:[]}}));
+  await settings(page);
+  await page.locator('#spoilerSettingsRow').click();
+  const toggle = page.locator('#spoilerNotifyEnabled');
+  await toggle.check();
+  await expect(page.locator('#spoilerNotifyStatus')).toContainText('in Deckhand');
+  await expect.poll(() => page.evaluate(() => spoilerNoticeSettings()?.checked)).toBeGreaterThan(0);
+  const notices = await page.evaluate(async () => {
+    const messages = [];
+    toast = (text) => messages.push(text);
+    window.testCheck = (cards) => {
+      const current = spoilerNoticeSettings();
+      current.checked -= SPOILER_CHECK_INTERVAL;
+      localStorage.setItem(SPOILER_NOTICE_KEY, JSON.stringify(current));
+      window.fetch = async () => ({ok:true,json:async () => ({cards})});
+      return checkSpoilerNotices();
+    };
+    await testCheck([{id:'a',name:'One'},{id:'b',name:'Two'}]);
+    const pending = testCheck([{id:'c',name:'Three'}]);
+    document.querySelector('#spoilerNotifyEnabled').click();
+    await pending;
+    return messages;
+  });
+  expect(notices).toEqual(['2 new spoilers — One, Two']);
+  await expect(toggle).not.toBeChecked();
+});

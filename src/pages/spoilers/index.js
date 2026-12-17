@@ -364,6 +364,7 @@ function spoilerColorBucket(c) {
 const _spReported = new Set();
 
 function reportSpoilersSeen(cards) {
+  rememberDisplayedSpoilers(cards);
   try {
     if (!(window.DeckhandNotify && typeof DeckhandNotify.markSpoilersSeen === 'function')) return;
     const keys = [];

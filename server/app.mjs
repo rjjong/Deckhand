@@ -1,3 +1,4 @@
+import { spoilerSnapshot } from './services/spoilers.mjs';
 import { createCardmarketGuide } from './services/cardmarket.mjs';
 import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
@@ -135,6 +136,9 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if (req.method !== 'GET') return json(res, 405, { error: 'method' });
           const result = await marketGuide(product[1], product[2] === 'foil');
           return json(res, result.status, result.json);
+        }
+        if (api === 'spoilers' && req.method === 'GET') {
+          return json(res, 200, { cards: await spoilerSnapshot(scryfall) });
         }
         if (api.startsWith('scryfall/')) {
           if (req.method !== 'GET' && req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });

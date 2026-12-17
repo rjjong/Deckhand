@@ -141,7 +141,7 @@ function wireWantsNoticeSettings(dialog) {
     const status = dialog.querySelector('#wantsNotifyStatus');
     status.textContent = '';
     if (system.checked) {
-      system.checked = await requestWantsPermission();
+      system.checked = await requestDeviceNotificationPermission();
       if (!system.checked) status.textContent = 'Notifications are blocked. Reminders will appear in Deckhand.';
     }
     save();
