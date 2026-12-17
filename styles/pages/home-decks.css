@@ -942,6 +942,11 @@
   opacity: 0.45;
 }
 
+html .deck-tile[data-id]:is(:active, [aria-expanded="true"]) {
+  outline: 2.5px solid var(--scheme-accent);
+  outline-offset: -2px;
+}
+
 .deck-tile.active-marker {
   border-color: var(--scheme-accent);
 }

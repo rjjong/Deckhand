@@ -82,6 +82,8 @@ for (const view of ['list', 'tiles']) {
     for (const index of [0, 29]) {
       const tile = page.locator('.deck-tile').nth(index);
       await holdDeck(page, tile);
+      await expect(tile).toHaveCSS('outline-style', 'solid');
+      await expect(page.locator('.deck-tile[aria-expanded="true"]')).toHaveCount(1);
       const menu = page.locator('#tileMenuPop');
       await expectWithinBars(page);
       await expect(menu.locator('button')).toHaveCount(6);
@@ -101,6 +103,8 @@ for (const view of ['list', 'tiles']) {
       }
       await page.mouse.click(4, 4);
       await expect(menu).toHaveCount(0);
+      await expect(tile).not.toHaveAttribute('aria-expanded', 'true');
+      await expect(tile).not.toHaveCSS('outline-style', 'solid');
     }
   });
 }

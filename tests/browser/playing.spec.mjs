@@ -211,7 +211,9 @@ async function addPinnedSearchResult(page, action = 'Add to Deck A') {
   await expect(tile.locator('.st-body, .st-price, .add-btn, .pair-pop-btn')).toHaveCount(0);
   await tile.locator('img').click({ delay: 560 });
   await page.locator('#srSelFab').click();
-  await page.locator('#fabMenu .fab-action').filter({ hasText: action }).click();
+  const actions = page.locator('#fabMenu .fab-action');
+  await expect(actions.filter({ hasText: /maybeboard/i })).toHaveText(['Add to maybeboard']);
+  await actions.filter({ hasText: action }).click();
 }
 
 test('pinned search reuses inventory, adds missing copies and sends explicit proxies to Wants', async ({

@@ -241,6 +241,7 @@ function wireLibraryTile(t, onOpen, onTap) {
     if (lpFired) {
       lpFired = false;
       e.preventDefault();
+      e.stopPropagation();
       return;
     }
     onTap(e);
@@ -259,6 +260,18 @@ function openTileMenu(anchorEl, items, pointer) {
     )
     .join('');
   document.body.appendChild(pop);
+  if (anchorEl.matches('.deck-tile[data-id]')) {
+    anchorEl.setAttribute('aria-expanded', 'true');
+    // Back, navigation and outside clicks can all remove the popup directly.
+    const observer = new MutationObserver(() => {
+      if (pop.isConnected) return;
+      observer.disconnect();
+      if (document.getElementById('tileMenuPop')?.parentTile !== anchorEl)
+        anchorEl.removeAttribute('aria-expanded');
+    });
+    pop.parentTile = anchorEl;
+    observer.observe(document.body, { childList: true });
+  }
   const r = pointer && (pointer.clientX || pointer.clientY)
     ? { left: pointer.clientX, top: pointer.clientY, bottom: pointer.clientY }
     : anchorEl.getBoundingClientRect();

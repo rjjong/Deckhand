@@ -1639,8 +1639,6 @@ function openSearchSelMenu(anchor) {
   ];
   if (pinned) {
     const name = escapeHtml(pinned.name);
-    if (!pinned.virtual)
-      items.push({ label: ICONS.maybe + 'Proxy to maybeboard', fn: () => add(true, true) });
     items.push({ label: ICONS.decks + 'Proxy to ' + name, fn: () => add(true) });
     if (!pinned.virtual)
       items.push({ label: ICONS.plus + 'Add to ' + name, fn: () => add(false) });
