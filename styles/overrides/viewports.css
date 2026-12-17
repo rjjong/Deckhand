@@ -359,7 +359,6 @@ html
 html
   :where(
     .deck-grid,
-    .fp-grid,
     .visual-grid,
     .col-grid,
     .sr-grid,

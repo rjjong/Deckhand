@@ -978,10 +978,11 @@ function syncTabsUI() {
     ?.setAttribute('aria-labelledby', 'deckTab-' + state.builderTab);
 }
 
-async function duplicateDeck(d) {
+async function duplicateDeck(d, name = d.name + ' (copy)') {
   const copy = JSON.parse(JSON.stringify(d));
   copy.id = uid();
-  copy.name = d.name + ' (copy)';
+  copy.name = normalizeDeckName(name);
+  delete copy._saveStatus;
   copy.createdAt = Date.now();
   copy.updatedAt = Date.now();
   await persistDeck(copy);

@@ -784,69 +784,59 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
-  margin: 2px 0 10px;
-  font-size: 13.5px;
-}
-
-/* Move picker: the page's own folder tiles, two across, bottom-up. */
-
-.fp-scroll {
-  max-height: 52vh;
-  overflow-y: auto;
-  margin: 0 -2px 10px;
-  padding: 2px;
-}
-
-.fp-grid {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  gap: 10px;
-}
-
-.fp-grid > .fp-tile {
-  flex: 0 0 calc(50% - 5px);
-  min-width: 0;
-  min-height: 118px;
-  padding: 12px 8px 10px;
-}
-
-.fp-tile .folder-face {
-  margin-bottom: 6px;
-}
-
-.fp-tile .folder-face svg {
-  width: 40px;
-  height: 40px;
-}
-
-.fp-tile .folder-name {
+  gap: 6px;
+  color: var(--main-text);
   font-size: 14px;
-}
-
-.fp-tile .folder-sub {
-  font-size: 11.5px;
-}
-
-.fp-tile.fp-new {
-  border-style: dashed;
-  font: inherit;
-  color: inherit;
-}
-
-.fp-tile.fp-new .folder-face svg {
-  width: 34px;
-  height: 34px;
+  overflow-wrap: anywhere;
 }
 
 .fp-crumb {
+  min-height: 36px;
+  padding: 4px;
   background: none;
   border: none;
-  color: var(--ink-text);
+  color: var(--main-sub);
   cursor: pointer;
-  font-size: 13.5px;
-  padding: 2px;
-  font-family: 'Inter';
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+#folderPicker .card-transfer-body {
+  gap: 10px;
+}
+
+#folderPicker #fpHere:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#folderPicker #fpNewSub {
+  border-style: dashed;
+}
+
+#tileMenuPop.deck-options button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#tileMenuPop.deck-options .ib {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+#tileMenuPop button[aria-pressed] .ib svg {
+  width: 22px;
+  height: 22px;
+}
+
+#tileMenuPop button[aria-pressed="true"] .ib svg {
+  fill: var(--gold);
 }
 
 .deck-tile:hover {

@@ -106,7 +106,7 @@ async function hold(page, selector, menu) {
   await expect(page.locator(menu)).toBeVisible();
   await tile.dispatchEvent('pointerup');
   if (selector.startsWith('[data-id=')) {
-    await page.locator(menu).getByRole('button', { name: 'Edit deck…', exact: true }).click();
+    await page.locator(menu).getByRole('button', { name: 'Rename', exact: true }).click();
     await page.getByRole('button', { name: 'Cover art', exact: true }).click();
   } else {
     await page.locator(menu).getByRole('button', { name: 'Cover art…', exact: true }).click();
@@ -142,7 +142,8 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
   const price = await deck.locator('[data-deckprice]').boundingBox();
   expect(colors.x).toBeGreaterThan(price.x + price.width);
   expect(tile.x + tile.width - (colors.x + colors.width)).toBeLessThan(20);
-  expect(tile.y + tile.height - (colors.y + colors.height)).toBeLessThan(20);
+  const footer = await deck.locator('.library-tile-details').boundingBox();
+  expect(footer.y - (colors.y + colors.height)).toBeCloseTo(6, 0);
   await expect(page.locator('[data-folder="projects"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/first.svg',
@@ -232,12 +233,18 @@ test('deck and folder cover choices survive reload and can return to Automatic',
   await page.getByRole('button', { name: 'Stormbound Mage · TWO', exact: true }).click();
   await expect(page.locator('#tileCoverPicker')).toHaveCount(0);
   expect(await page.evaluate(() => getDeck('display').coverArt)).toBeUndefined();
-  const edit = page.getByRole('dialog', { name: 'Edit deck', exact: true });
+  const edit = page.getByRole('dialog', { name: 'Rename deck', exact: true });
   await edit.getByLabel('Deck name').fill('Stormbound projects');
-  await edit.getByLabel('Format').selectOption('modern');
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('[data-id="display"] .nm')).toHaveText('Stormbound projects');
-  await expect(page.locator('[data-id="display"] .library-tile-format')).toHaveText('Modern');
+  const tile = page.locator('[data-id="display"]');
+  await tile.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await page.locator('#tileMenuPop').getByText('Change format').click();
+  await tile.dispatchEvent('pointerup');
+  const format = page.getByRole('dialog', { name: 'Change format' });
+  await format.getByLabel('Format', { exact: true }).selectOption('modern');
+  await format.getByRole('button', { name: 'Save' }).click();
+  await expect(tile.locator('.library-tile-format')).toHaveText('Modern');
   await expect(page.locator('[data-id="display"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/second.svg',
@@ -447,7 +454,8 @@ test('deck footers show relative edits to the right of prices and keep color sym
   const time = await label.boundingBox();
   const colors = await tile.locator('.pips-mini').boundingBox();
   expect(time.x).toBeGreaterThan(price.x + price.width);
-  expect(time.x + time.width).toBeLessThan(colors.x);
+  expect(colors.y + colors.height).toBeLessThan(time.y);
+  expect(Math.abs(time.x + time.width - (colors.x + colors.width))).toBeLessThan(4);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: 'var/previews/deck-times-' + info.project.name + '.png' });
   await page.evaluate(() => {
@@ -472,4 +480,13 @@ test('deck footers show relative edits to the right of prices and keep color sym
   await expect(label).toHaveText('2 months ago');
   const footer = tile.locator('.library-tile-details');
   expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(tile.locator('.pips-mini svg')).toHaveCount(5);
+  const five = await tile.locator('.pips-mini').boundingBox();
+  expect(five.y + five.height).toBeLessThan((await footer.boundingBox()).y);
+  expect(five.y).toBeGreaterThan((await tile.boundingBox()).y);
+  await tile.locator('.library-tile-art').evaluate((art) => {
+    art.style.visibility = 'hidden';
+    art.parentElement.style.background = 'linear-gradient(90deg, #fff 70%, #151515 70%)';
+  });
+  await tile.screenshot({ path: 'var/previews/deck-five-colors-' + info.project.name + '.png' });
 });

@@ -256,11 +256,12 @@ function openTileMenu(anchorEl, items, pointer) {
   pop.innerHTML = items
     .map(
       (it, i) =>
-        `${it.danger && i > 0 ? '<hr>' : ''}<button data-i="${i}" ${it.danger ? 'class="danger"' : ''}>${menuLabel(it.label)}</button>`,
+        `${(it.separator || it.danger) && i > 0 ? '<hr>' : ''}<button data-i="${i}" ${it.pressed == null ? '' : `aria-pressed="${it.pressed}"`} ${it.danger ? 'class="danger"' : ''}>${menuLabel(it.label)}</button>`,
     )
     .join('');
   document.body.appendChild(pop);
   if (anchorEl.matches('.deck-tile[data-id]')) {
+    pop.classList.add('deck-options');
     anchorEl.setAttribute('aria-expanded', 'true');
     // Back, navigation and outside clicks can all remove the popup directly.
     const observer = new MutationObserver(() => {

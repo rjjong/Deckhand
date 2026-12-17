@@ -380,28 +380,6 @@ body:has(#colSelFab) #colFab {
   white-space: normal;
 }
 
-.fp-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  align-items: stretch;
-}
-
-.fp-actions > button {
-  margin: 0;
-  min-height: 50px;
-  white-space: normal;
-  line-height: 1.2;
-}
-
-.fp-actions #fpCancel {
-  flex: 1;
-}
-
-.fp-actions #fpHere {
-  flex: 2;
-}
-
 .fab-count {
   font-family: 'Inter', sans-serif;
   font-size: 21px;

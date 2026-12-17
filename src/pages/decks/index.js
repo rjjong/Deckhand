@@ -286,19 +286,23 @@ function refreshDeckTileWarnings() {
   }
 }
 
-function folderTileHtml(f) {
+function folderSummary(f) {
   const deckN = countFolderDecks(f.id);
   const subN = childFolders(f.id).length;
   const bits = [];
   if (deckN) bits.push(deckN + ' deck' + (deckN > 1 ? 's' : ''));
   if (subN) bits.push(subN + ' folder' + (subN > 1 ? 's' : ''));
+  return bits.join(' · ') || 'Empty';
+}
+
+function folderTileHtml(f) {
   const card = folderCoverDecks(f.id).map(deckCoverCard).find(Boolean);
   return /* HTML */ `<div class="folder-tile library-tile" data-folder="${f.id}">
     ${libraryTileArtHtml(card, f.coverArt, folderIconSvg(f.icon, 48, folderIsNaval(f)))}
     <div class="library-tile-body">
       <div class="library-tile-heading">
         <div class="folder-name">${escapeHtml(f.name)}</div>
-        <div class="folder-sub">${bits.join(' · ') || 'Empty'}</div>
+        <div class="folder-sub">${folderSummary(f)}</div>
       </div>
     </div>
   </div>`;
@@ -730,25 +734,22 @@ function openDeckTileMenu(id, anchorEl) {
   const d = getDeck(id);
   if (!d) return;
   openTileMenu(anchorEl, [
-    { label: mIco('folder') + trS('Move to…'), fn: () => openFolderPicker(d) },
-    { label: mIco('edit') + 'Edit deck…', fn: () => openDeckTileEdit(d) },
+    { label: mIco('edit') + 'Rename', fn: () => openDeckTileEdit(d, 'rename') },
+    { label: mIco('folder') + 'Move to…', fn: () => openFolderPicker(d) },
     {
-      label: d.fav ? '★ Remove from favorites' : '☆ Add to favorites',
+      label: mIco('favorite') + 'Favorite',
+      pressed: !!d.fav,
       fn: () => {
         d.fav = !d.fav;
         persistDeck(d);
         render();
       },
     },
+    { label: mIco('copy') + 'Duplicate', fn: () => openDeckTileEdit(d, 'duplicate') },
+    { label: mIco('share') + 'Share', separator: true, fn: () => shareDeck(d) },
+    { label: mIco('swap') + 'Change format', fn: () => openDeckTileEdit(d, 'format') },
     {
-      label: mIco('copy') + trS('Duplicate deck'),
-      fn: () => {
-        duplicateDeck(d);
-      },
-    },
-    { label: mIco('share') + trS('Share deck'), fn: () => shareDeck(d) },
-    {
-      label: mIco('trash') + trS('Delete deck'),
+      label: mIco('trash') + 'Delete',
       danger: true,
       fn: () => {
         state.activeDeckId = d.id;
@@ -758,93 +759,108 @@ function openDeckTileMenu(id, anchorEl) {
   ]);
 }
 
-function openDeckTileEdit(deck) {
-  if (document.getElementById('deckTileEdit')) return;
+function openDeckTileEdit(deck, mode = 'format') {
+  if (reusableDialog('deckTileEdit')) return;
   const trigger = document.activeElement;
   const dialog = document.createElement('div');
   dialog.id = 'deckTileEdit';
   dialog.className = 'deckpick-scrim card-transfer-backdrop';
   const format = deckFormat(deck);
-  let cover = deck.coverArt;
-  let coverChanged = false;
-  dialog.innerHTML = cardTransferDialogHtml(
-    'Edit deck',
-    '',
-    `<form id="deckTileEditForm" class="deck-tile-edit-fields">
-      <label for="deckTileName">Deck name</label>
-      <input class="col-filter-input" id="deckTileName" maxlength="${MAX_DECK_NAME_LENGTH}" required>
-      <label for="deckTileFormat">Format</label>
+  const duplicate = mode === 'duplicate';
+  const title = { rename: 'Rename deck', duplicate: 'Duplicate deck', format: 'Change format' }[mode];
+  const fields = mode === 'format'
+    ? `<label for="deckTileFormat">Format</label>
       <select class="col-filter-input" id="deckTileFormat" data-nsel="native">${FMT_ORDER.map((key) => `<option value="${key}"${key === format ? ' selected' : ''}>${escapeHtml(fmtLabelOf(key))}</option>`).join('')}</select>
       <label for="deckTileBracket">Commander bracket</label>
       <select class="col-filter-input" id="deckTileBracket" data-nsel="native">
         ${deckBracketOptions(deck)}
-      </select>
-      <label for="deckTileCover">Cover art</label>
-      <button class="ghost-btn" type="button" id="deckTileCover"></button>
-    </form>`,
-    '<button type="button" class="ghost-btn dialog-secondary" id="deckTileEditCancel">Cancel</button><button type="submit" form="deckTileEditForm" class="primary-btn">Save</button>',
+      </select>`
+    : `<label for="deckTileName">${duplicate ? 'New deck name' : 'Deck name'}</label>
+      <input class="col-filter-input" id="deckTileName" maxlength="${MAX_DECK_NAME_LENGTH}" required>
+      ${duplicate ? '' : '<label for="deckTileCover">Cover art</label><button class="ghost-btn" type="button" id="deckTileCover"></button>'}`;
+  dialog.innerHTML = cardTransferDialogHtml(
+    title,
+    mode === 'rename' ? '' : deck.name,
+    `<form id="deckTileEditForm" class="deck-tile-edit-fields">${fields}</form>`,
+    `<button type="button" class="ghost-btn dialog-secondary" id="deckTileEditCancel">Cancel</button>
+     <button type="submit" form="deckTileEditForm" class="primary-btn">${duplicate ? 'Duplicate' : 'Save'}</button>`,
   );
-  const name = dialog.querySelector('#deckTileName');
-  name.value = deck.name;
-  const formatField = dialog.querySelector('#deckTileFormat');
-  const bracket = dialog.querySelector('#deckTileBracket');
-  const showBracket = () => {
-    bracket.hidden = dialog.querySelector('label[for="deckTileBracket"]').hidden =
-      formatField.value !== 'commander';
-  };
-  formatField.onchange = showBracket;
-  showBracket();
-  const coverButton = dialog.querySelector('#deckTileCover');
-  const paintCover = () => {
-    const label = cover?.name || (!coverChanged && deck.cover) || 'Automatic';
-    coverButton.textContent = label;
-  };
-  paintCover();
   brSheetOpen(dialog, 'deck-tile-edit', () => {
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   });
   wireCardTransferDialog(dialog);
   dialog.querySelector('#deckTileEditCancel').onclick = closeTopOverlay;
-  coverButton.onclick = () => {
-    dialog.inert = true;
-    openLibraryCoverPicker({
-      title: normalizeDeckName(name.value),
-      cards: playingDeckCards(deck),
-      selected: cover,
-      refresh: false,
-      onClose() {
-        dialog.inert = false;
-        coverButton.focus({ preventScroll: true });
-      },
-      onSelect(value) {
-        cover = value;
-        coverChanged = true;
-        paintCover();
-      },
-    });
-  };
+  const save = dialog.querySelector('button[type="submit"]');
+  const name = dialog.querySelector('#deckTileName');
+  if (name) {
+    const suffix = ' (copy)';
+    name.value = duplicate
+      ? normalizeDeckName((deck.name || '').slice(0, MAX_DECK_NAME_LENGTH - suffix.length)) + suffix
+      : deck.name || 'Untitled deck';
+    name.oninput = () => {
+      save.disabled = !name.value.trim();
+    };
+    name.focus();
+    name.select();
+  }
+  const formatField = dialog.querySelector('#deckTileFormat');
+  const bracket = dialog.querySelector('#deckTileBracket');
+  if (formatField) {
+    formatField.onchange = () => {
+      bracket.hidden = dialog.querySelector('label[for="deckTileBracket"]').hidden =
+        formatField.value !== 'commander';
+    };
+    formatField.onchange();
+  }
+  let cover = deck.coverArt;
+  let coverChanged = false;
+  const coverButton = dialog.querySelector('#deckTileCover');
+  if (coverButton) {
+    const paintCover = () => {
+      const label = cover?.name || (!coverChanged && deck.cover) || 'Automatic';
+      coverButton.textContent = label;
+    };
+    paintCover();
+    coverButton.onclick = () => {
+      dialog.inert = true;
+      openLibraryCoverPicker({
+        title: normalizeDeckName(name.value),
+        cards: playingDeckCards(deck),
+        selected: cover,
+        refresh: false,
+        onClose() {
+          dialog.inert = false;
+          coverButton.focus({ preventScroll: true });
+        },
+        onSelect(value) {
+          cover = value;
+          coverChanged = true;
+          paintCover();
+        },
+      });
+    };
+  }
   dialog.querySelector('form').onsubmit = (event) => {
     event.preventDefault();
-    const save = dialog.querySelector('button[type="submit"]');
-    if (save.disabled) return;
+    if (save.disabled || (name && !name.value.trim())) return;
     save.disabled = true;
-    const nextName = normalizeDeckName(name.value);
-    const nextFormat = dialog.querySelector('#deckTileFormat').value;
+    const nextName = name && normalizeDeckName(name.value);
     closeOverlayThen(() => {
-      deck.name = nextName;
-      if (nextFormat === 'commander' && bracket.value) deck.bracket = Number(bracket.value);
-      else delete deck.bracket;
+      if (duplicate) return duplicateDeck(deck, nextName);
+      if (name) deck.name = nextName;
+      if (formatField) {
+        if (formatField.value === 'commander' && bracket.value) deck.bracket = Number(bracket.value);
+        else delete deck.bracket;
+        if (deckFormat(deck) !== formatField.value) return setDeckFormat(deck, formatField.value);
+      }
       if (coverChanged) {
         if (cover) deck.coverArt = cover;
         else delete deck.coverArt;
         delete deck.cover;
       }
-      if (deckFormat(deck) !== nextFormat) setDeckFormat(deck, nextFormat);
-      else {
-        deck.updatedAt = Date.now();
-        persistDeck(deck);
-        render();
-      }
+      deck.updatedAt = Date.now();
+      persistDeck(deck);
+      render();
     });
   };
 }
@@ -859,9 +875,6 @@ function openFolderMenu(id, anchorEl) {
   const f = (state.folders || []).find((x) => x.id === id);
   if (!f) return;
   openTileMenu(anchorEl, [
-    // One order for every long-press menu (deck, folder, binder): Move to…
-    // first, then the name / format, then the picture, then the extras, and
-    // Delete last behind its rule.
     { label: mIco('folder') + trS('Move to…'), fn: () => openFolderPicker(f, { folder: true }) },
     {
       label: mIco('edit') + trS('Rename'),
@@ -1006,71 +1019,60 @@ function folderDescendantIds(id) {
 }
 
 /* Moving uses custom folders. Format is edited separately from organisation. */
-function fpTileHtml(id) {
-  return folderTileHtml((state.folders || []).find((folder) => folder.id === id))
-    .replace('class="folder-tile', 'class="folder-tile fp-tile')
-    .replace(/ data-folder="([^"]+)"/, ' data-fpinto="$1"');
-}
-
 function renderFolderPicker() {
   const d = state._fpDeck;
   if (!d) return;
-
-  let el = document.getElementById('folderPicker');
+  let el = reusableDialog('folderPicker');
   if (!el) {
     el = document.createElement('div');
-    el.className = 'deckpick-scrim';
+    el.className = 'deckpick-scrim card-transfer-backdrop';
     el.id = 'folderPicker';
+    brSheetOpen(el, 'folderPicker', () => {
+      state._fpDeck = null;
+    });
   }
-  brSheetOpen(el, 'folderPicker', () => {
-    state._fpDeck = null;
-  }); // back closes the picker
-  el.style.alignItems = 'center';
   const nav = state._fpNav;
   const mvFolder = state._fpIsFolder;
-  const banned = mvFolder ? folderDescendantIds(d.id) : new Set(); // a folder can't move into itself
-  const here = deckLibraryFolders(nav).filter((f) => !banned.has(f.id));
-  const path = nav ? folderPath(nav) : [];
-  const crumb =
-    `<button class="fp-crumb" data-fp="root">${modeGlyph()} Top</button>` +
-    path
-      .map(
-        (folder) =>
-          `<span class="fc-sep">›</span><button class="fp-crumb" data-fp="${folder.id}">${escapeHtml(folder.name)}</button>`,
-      )
-      .join('');
-  const curName = nav ? folderPath(nav).slice(-1)[0].name : 'Decks';
-  const newTile = `<button type="button" class="folder-tile fp-tile fp-new" id="fpNewSub"><div class="folder-face">${ICONS.folderPlus || '＋'}</div><div class="folder-name">${'New folder'}</div><div class="folder-sub">${'here'}</div></button>`;
-  const tiles = newTile + here.map((folder) => fpTileHtml(folder.id)).join('');
-  el.innerHTML = /* HTML */ `<div
-    class="deckpick fp-sheet"
-    style="border-radius:16px;margin:auto;max-width:400px;"
-  >
-    <h4>Move “${escapeHtml(d.name)}”</h4>
-    <div class="fp-crumbs">${crumb}</div>
-    <div class="fp-scroll"><div class="fp-grid">${tiles}</div></div>
-    <div class="fp-actions">
-      <button class="dp-cancel" id="fpCancel">Cancel</button>
-      <button class="primary-btn" id="fpHere">Move to ${escapeHtml(curName)}</button>
-    </div>
-  </div>`;
-  // Bottom-up: the grid opens at its foot, where the first tiles are.
-  const sc = el.querySelector('.fp-scroll');
-  if (sc) sc.scrollTop = sc.scrollHeight;
+  const banned = mvFolder ? folderDescendantIds(d.id) : new Set();
+  const here = deckLibraryFolders(nav).filter((folder) => !banned.has(folder.id));
+  const path = [{ id: 'root', name: 'Decks' }, ...folderPath(nav)];
+  const curName = path.at(-1).name;
+  const crumb = path.map((folder, i) => {
+    const name = escapeHtml(folder.name);
+    if (i === path.length - 1) return `<strong aria-current="location">${name}</strong>`;
+    return `<button type="button" class="fp-crumb" data-fp="${encodeURIComponent(folder.id)}">${name}</button>`;
+  }).join('<span class="fc-sep" aria-hidden="true">›</span>');
+  const rows = here.map((folder) => `
+    <button type="button" class="hub-card" data-fpinto="${encodeURIComponent(folder.id)}">
+      <span class="hub-icon" aria-hidden="true">${ICONS.folder}</span>
+      <span class="hub-copy"><strong>${escapeHtml(folder.name)}</strong><small>${folderSummary(folder)}</small></span>
+      <span class="hub-arrow" aria-hidden="true">›</span>
+    </button>`).join('');
+  const current = (mvFolder ? d.parentId : d.folderId) || null;
+  el.innerHTML = cardTransferDialogHtml(
+    'Move to…',
+    d.name,
+    `<nav class="fp-crumbs" aria-label="Destination folder">${crumb}</nav>
+     ${rows}
+     <button type="button" class="hub-card" id="fpNewSub">
+       <span class="hub-icon" aria-hidden="true">${ICONS.folderPlus}</span>
+       <span class="hub-copy"><strong>New folder</strong></span>
+     </button>`,
+    `<button type="button" class="ghost-btn dialog-secondary" id="fpCancel">Cancel</button>
+     <button type="button" class="primary-btn" id="fpHere" ${nav === current ? 'disabled' : ''}>Move here</button>`,
+  );
   const close = () => brSheetClose('folderPicker');
-  document.getElementById('fpCancel').addEventListener('click', close);
-  el.addEventListener('click', (e) => {
-    if (e.target === el) close();
-  });
+  wireCardTransferDialog(el, close);
+  el.querySelector('#fpCancel').onclick = close;
   el.querySelectorAll('[data-fpinto]').forEach((b) =>
     b.addEventListener('click', () => {
-      state._fpNav = b.dataset.fpinto;
+      state._fpNav = decodeURIComponent(b.dataset.fpinto);
       renderFolderPicker();
     }),
   );
   el.querySelectorAll('[data-fp]').forEach((b) =>
     b.addEventListener('click', () => {
-      state._fpNav = b.dataset.fp === 'root' ? null : b.dataset.fp;
+      state._fpNav = b.dataset.fp === 'root' ? null : decodeURIComponent(b.dataset.fp);
       renderFolderPicker();
     }),
   );

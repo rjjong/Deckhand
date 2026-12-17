@@ -1,5 +1,5 @@
 /* One artwork tile for decks, their folders, binders and automatic folders. */
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile {
+html .deck-grid:not(.as-list) .library-tile {
   position: relative;
   display: block;
   aspect-ratio: 1.1;
@@ -45,7 +45,7 @@ html .library-tile-art[hidden] {
   height: 48px;
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-body {
+html .deck-grid:not(.as-list) .library-tile-body {
   position: absolute;
   /* Overlap the clip edge to cover fractional pixels during a stretch. */
   inset: -1px 0;
@@ -56,8 +56,8 @@ html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-body {
   pointer-events: none;
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-heading,
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-details {
+html .deck-grid:not(.as-list) .library-tile-heading,
+html .deck-grid:not(.as-list) .library-tile-details {
   padding: 9px 10px;
   background: rgb(9 13 18 / 0.62);
   -webkit-backdrop-filter: blur(7px);
@@ -114,9 +114,21 @@ html .library-tile .edited:has(> span:only-child:empty) {
   gap: 6px;
 }
 
-.deck-tile[data-id] .library-tile-details {
-  flex-wrap: wrap;
-  row-gap: 2px;
+/* Anchor to the footer so the symbols follow its top edge as the price changes. */
+.deck-grid:not(.as-list) .deck-tile[data-id] .library-tile-details {
+  position: relative;
+}
+
+.deck-grid:not(.as-list) .deck-tile[data-id] .library-tile-details .meta {
+  position: absolute;
+  right: 9px;
+  bottom: calc(100% + 6px);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.9));
+}
+
+.deck-grid:not(.as-list) .deck-tile[data-id] .pips-mini svg {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
 }
 
 html .deck-tile[data-id] .edited {
@@ -183,7 +195,7 @@ html .library-tile .br-info {
   background: rgb(9 13 18 / 0.6);
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile .library-binder-symbols {
+html .deck-grid:not(.as-list) .library-tile .library-binder-symbols {
   align-self: stretch;
   background: none;
   -webkit-backdrop-filter: none;
@@ -191,11 +203,11 @@ html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile .library-binder-symbo
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.85));
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile:has(.br-info) .library-tile-heading {
+html .deck-grid:not(.as-list) .library-tile:has(.br-info) .library-tile-heading {
   padding-right: 40px;
 }
 
-html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile.active-marker {
+html .deck-grid:not(.as-list) .library-tile.active-marker {
   border-color: var(--scheme-accent);
 }
 
@@ -419,7 +431,7 @@ html .library-cover-dialog footer > button {
 }
 
 @media (max-width: 359px) {
-  html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile {
+  html .deck-grid:not(.as-list) .library-tile {
     aspect-ratio: 1;
   }
 
@@ -427,8 +439,8 @@ html .library-cover-dialog footer > button {
     font-size: 13px;
   }
 
-  html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-heading,
-  html :is(.deck-grid:not(.as-list), .fp-grid) .library-tile-details {
+  html .deck-grid:not(.as-list) .library-tile-heading,
+  html .deck-grid:not(.as-list) .library-tile-details {
     padding: 7px 8px;
   }
 

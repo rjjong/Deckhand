@@ -61,10 +61,10 @@ test('desktop right-click opens deck options immediately without opening the dec
   await tile.click({ button: 'right' });
   const menu = page.locator('#tileMenuPop');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('button')).toHaveCount(6);
+  await expect(menu.locator('button')).toHaveCount(7);
   await expectWithinBars(page);
   expect(await page.evaluate(() => state.screen)).toBe('decks');
-  await menu.getByRole('button', { name: 'Edit deck…' }).click();
+  await menu.getByRole('button', { name: 'Rename' }).click();
   await expect(page.locator('#deckTileEditCancel')).toBeVisible();
   await page.locator('#deckTileEditCancel').click();
   await tile.click();
@@ -86,7 +86,7 @@ for (const view of ['list', 'tiles']) {
       await expect(page.locator('.deck-tile[aria-expanded="true"]')).toHaveCount(1);
       const menu = page.locator('#tileMenuPop');
       await expectWithinBars(page);
-      await expect(menu.locator('button')).toHaveCount(6);
+      await expect(menu.locator('button')).toHaveCount(7);
       expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
       const bounds = await menu.boundingBox();
       expect(bounds.height).toBeGreaterThan(240);
@@ -124,9 +124,9 @@ test('a short viewport gives the menu all available height and keeps its actions
   const header = await page.locator('.app > .app-titlebar').boundingBox();
   const nav = await page.locator('.app > .app-navigation').boundingBox();
   expect((await menu.boundingBox()).height).toBeCloseTo((nav.width < page.viewportSize().width ? page.viewportSize().height : nav.y) - header.y - header.height - 16, 0);
-  await menu.getByRole('button', { name: 'Delete deck' }).scrollIntoViewIfNeeded();
-  await expect(menu.getByRole('button', { name: 'Delete deck' })).toBeInViewport();
-  await menu.getByRole('button', { name: 'Edit deck…' }).click();
+  await menu.getByRole('button', { name: 'Delete' }).scrollIntoViewIfNeeded();
+  await expect(menu.getByRole('button', { name: 'Delete' })).toBeInViewport();
+  await menu.getByRole('button', { name: 'Rename' }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.locator('#deckTileEditCancel')).toBeVisible();
   await page.locator('#deckTileEditCancel').click();
@@ -151,4 +151,59 @@ test('long shared menus scroll internally and keep the last choice reachable', a
   await menu.getByRole('button', { name: 'Option 29', exact: true }).click();
   await expect(menu).toHaveCount(0);
   expect(await page.evaluate(() => chosenTileOption)).toBe(29);
+});
+
+test('deck options group actions and wait for a name before duplicating', async ({ page }, info) => {
+  const tile = page.locator('[data-id="menu-deck-0"]');
+  await holdDeck(page, tile);
+  const menu = page.locator('#tileMenuPop');
+  await expect(menu.locator('button')).toHaveText([
+    'Rename', 'Move to…', 'Favorite', 'Duplicate', 'Share', 'Change format', 'Delete',
+  ]);
+  await expect(menu.locator('hr + button')).toHaveText(['Share', 'Delete']);
+  await expect(menu.getByRole('button', { name: 'Favorite', pressed: false }).locator('svg')).toHaveCSS('width', '22px');
+  await menu.getByText('Duplicate').click();
+  const dialog = page.getByRole('dialog', { name: 'Duplicate deck' });
+  const input = dialog.getByLabel('New deck name');
+  await expect(input).toHaveValue('Menu fixture deck 00 (copy)');
+  await input.fill('   ');
+  await expect(dialog.getByRole('button', { name: 'Duplicate', exact: true })).toBeDisabled();
+  await dialog.getByText('Cancel').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(30);
+  await holdDeck(page, tile);
+  await menu.getByText('Duplicate').click();
+  await input.fill('  Menu fixture copy  ');
+  await input.press('Enter');
+  await expect(page.locator('.deck-tile .nm').filter({ hasText: /^Menu fixture copy$/ })).toHaveCount(1);
+  await expect(tile.locator('.nm')).toHaveText('Menu fixture deck 00');
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(31);
+});
+
+test('Move to navigates folder paths, creates subfolders and moves only on confirmation', async ({ page }, info) => {
+  await page.evaluate(() => {
+    state.folders = [
+      { id: 'one', name: 'Projects' },
+      { id: 'two', name: 'Modern' },
+      { id: 'three', name: 'Testing', parentId: 'one' },
+    ];
+  });
+  const tile = page.locator('[data-id="menu-deck-0"]');
+  await holdDeck(page, tile);
+  await page.locator('#tileMenuPop').getByText('Move to…').click();
+  const dialog = page.getByRole('dialog', { name: 'Move to…' });
+  await expect(dialog.getByText('Move here')).toBeDisabled();
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({path: 'var/previews/move-deck-' + info.project.name + '.png'});
+  await dialog.getByText('Projects').click();
+  await dialog.getByText('Testing').click();
+  await dialog.getByRole('button', {name:'Projects'}).click();
+  await dialog.getByText('New folder').click();
+  await page.locator('#iapInput').fill('Constructed');
+  await page.locator('#iapOk').click();
+  await expect(dialog.locator('[aria-current]')).toHaveText('Constructed');
+  expect(await page.evaluate(() => getDeck('menu-deck-0').folderId)).toBeFalsy();
+  await dialog.getByText('Move here').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => folderPath(getDeck('menu-deck-0').folderId).map((f) => f.name))).toEqual(['Projects','Constructed']);
 });

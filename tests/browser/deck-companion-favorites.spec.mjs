@@ -68,7 +68,7 @@ async function chooseCompanionAction(page, name) {
 test('Favorites are links to original decks and unfavoriting removes only the link', async ({
   page,
 }) => {
-  await chooseFavoriteAction(page, page.locator('[data-id="feature-deck"]'), 'Add to favorites');
+  await chooseFavoriteAction(page, page.locator('[data-id="feature-deck"]'), 'Favorite');
   const favorites = page.locator('[data-deckformat="favorites"]');
   await expect(favorites.locator('[data-id="feature-deck"]')).toHaveCSS('border-top-width', '3px');
   await expect(page.locator('[data-fav], .bkt-mini, [data-decksalt]')).toHaveCount(0);
@@ -92,7 +92,7 @@ test('Favorites are links to original decks and unfavoriting removes only the li
   await chooseFavoriteAction(
     page,
     favorites.locator('[data-id="feature-deck"]'),
-    'Remove from favorites',
+    'Favorite',
   );
   await expect(favorites).toHaveCount(0);
   await expect(page.locator('[data-id="feature-deck"]')).toHaveCount(1);
