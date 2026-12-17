@@ -484,3 +484,25 @@ test('quota failure rolls back the collection, deck store and account sync', asy
   await expect.poll(() => page.evaluate(() => state.decksIndex[0]?.name)).toBe('Before deck');
   expect(await page.evaluate(() => state.collection.items[0]?.name)).toBe('Before card');
 });
+
+test('signed-in feedback sits above changelog and submits from settings', async ({ page }) => {
+  await prepare(page);
+  const settings = async () => {
+    await openPreferencesEntry(page);
+    if (await page.locator('#menuSettings').isVisible()) await page.locator('#menuSettings').click();
+    await expect(page.locator('#settingsChangelogRow')).toBeVisible();
+  };
+  await settings();
+  await expect(page.locator('#settingsFeedbackRow')).toBeHidden();
+  await link(page);
+  await settings();
+  await expect(page.locator('#settingsFeedback + .settings-changelog')).toBeVisible();
+  await page.locator('#settingsFeedbackRow').click();
+  await page.locator('#feedbackKind').selectOption('feedback');
+  await page.locator('#feedbackMessage').fill('Test feedback');
+  await page.locator('#settingsCategoryDialog').screenshot({path:'var/previews/feedback-' + test.info().project.name + '.png'});
+  const response = page.waitForResponse(r => r.url().endsWith('/api/account') && r.request().postDataJSON()?.op === 'feedback');
+  await page.getByRole('button', {name:'Send',exact:true}).click();
+  expect((await response).status()).toBe(201);
+  await expect(page.locator('#feedbackForm')).toHaveCount(0);
+});

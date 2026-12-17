@@ -125,21 +125,27 @@ function openAccountSheet(mode, token, startup = false) {
           profile
             ? `<div id="accountProfile" class="account-form">
           <div class="account-email-row"><label for="accountEmail">Email</label>
-          ${accountSession.user.googleLinked ? '<small>Google linked</small>' : '<button type="button" class="ghost-btn" id="accountGoogle" hidden>Link Google account</button>'}</div>
+          ${accountSession.user.googleLinked ? '<small>Google linked</small>' : '<button type="button" class="account-google" id="accountGoogle" hidden><img src="./assets/images/google-g.svg" width="16" height="16" alt="" />Link Google account</button>'}</div>
           <input id="accountEmail" type="email" value="${escapeHtml(accountSession.user.email).replaceAll('"', '&quot;')}" readonly />
           ${accountUsernameHtml(usernameDraft, false)}
         </div>`
-            : `${mode === 'login' ? '' : `<p>${mode === 'register' ? 'Choose Google or register with a password and verify your email.' : mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
+            : `${['login', 'register'].includes(mode) ? '' : `<p>${mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
       <form id="accountForm" class="account-form">
+        ${
+          ['login', 'register'].includes(mode)
+            ? `<button type="button" class="account-google" id="accountGoogle" hidden><img src="./assets/images/google-g.svg" width="20" height="20" alt="" />${mode === 'register' ? 'Sign up with Google' : 'Sign in with Google'}</button>
+        `
+            : ''
+        }
+        ${['login', 'register'].includes(mode) && !ACCOUNT_OWNER ? `<label class="account-include"><input type="checkbox" id="accountInclude" checked /><span>Include local decks and collection on first sign-in.</span></label>` : ''}
+        ${['login', 'register'].includes(mode) ? '<div class="account-google-divider">or use email</div>' : ''}
         ${email ? `<label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required value="${escapeHtml(syncState()?.email || '')}" />` : ''}
         ${mode === 'register' ? accountUsernameHtml() : ''}
         ${password ? `<label for="accountPassword">${mode === 'login' ? 'Password' : 'New password'}</label><input id="accountPassword" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode !== 'login' ? 'minlength="15"' : ''} maxlength="128" required />` : ''}
         ${['register', 'reset'].includes(mode) ? `<label for="accountConfirm">Confirm password</label><input id="accountConfirm" name="confirm" type="password" autocomplete="new-password" minlength="15" maxlength="128" required /><small>Use 15–128 characters. Spaces and password managers are welcome.</small>` : ''}
-        ${['login', 'register'].includes(mode) && !ACCOUNT_OWNER ? `<label class="account-include"><input type="checkbox" id="accountInclude" checked /><span>Include local decks and collection on first sign-in.</span></label>` : ''}
         <button type="submit" class="primary-btn" id="accountSubmit">${action}</button>
       </form>`
         }
-        ${['login', 'register'].includes(mode) ? '<button type="button" class="ghost-btn" id="accountGoogle" hidden>Continue with Google</button>' : ''}
         <p class="account-status" id="accountStatus" role="status" aria-live="polite"></p>
         <div class="account-links${profile ? ' account-profile-actions' : ''}">
           ${profile ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Reset password</button><button type="button" class="ghost-btn" id="accountLogout">Sign out</button>' : `<button type="button" class="ghost-btn" data-account-mode="${mode === 'login' ? 'register' : 'login'}">${mode === 'login' ? 'Create an account' : 'Back to sign in'}</button>${mode === 'login' ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Forgot password?</button><button type="button" class="ghost-btn" data-account-mode="resend">Resend verification email</button>' : ''}`}

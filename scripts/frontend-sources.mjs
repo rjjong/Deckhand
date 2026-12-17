@@ -208,7 +208,7 @@ export const styles = [
   'styles/overrides/transparent-headers.css',
 ];
 
-export const media = ['assets/images/deckhand-badge.webp', 'assets/images/oracle-symbols.svg'];
+export const media = ['assets/images/deckhand-badge.webp', 'assets/images/google-g.svg', 'assets/images/oracle-symbols.svg'];
 
 export const staticFiles = [
   'index.html',

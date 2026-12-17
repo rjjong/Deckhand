@@ -221,9 +221,24 @@ export function createAccountService({
         const user = db.create(email, '', now, username, sub);
         return user ? signIn(req, user) : error(409, 'google_existing');
       }
-      if (['logout', 'migrate', 'username'].includes(op)) {
+      if (['logout', 'migrate', 'username', 'feedback'].includes(op)) {
         const auth = this.authorize(req);
         if (auth.failure) return auth.failure;
+        if (op === 'feedback') {
+          const { kind, message, version } = body;
+          if (
+            !['bug', 'feedback'].includes(kind) ||
+            typeof message !== 'string' ||
+            !message.trim() ||
+            message.length > 2000 ||
+            typeof version !== 'string' ||
+            !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version)
+          )
+            return error(400, 'invalid_feedback');
+          if (limited('feedback:' + auth.user.id, 10, hour)) return error(429, 'rate_limited');
+          db.addFeedback(auth.user.id, kind, message.trim(), version);
+          return result(201, { ok: true });
+        }
         if (op === 'logout') {
           const raw = readCookie(req);
           if (raw) db.removeSession(tokenHash(raw));

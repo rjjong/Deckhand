@@ -8,9 +8,7 @@ function settingsPageHtml() {
       <h1>Make it yours.</h1>
       <p>Manage your account, backups, and app preferences.</p>
     </section>
-    ${desktop ? menuNoticesHtml() : ''}
-    ${menuToolsHtml(true)}
-    ${desktop ? menuFooterHtml() : ''}
+    ${desktop ? menuNoticesHtml() : ''} ${menuToolsHtml(true)} ${desktop ? menuFooterHtml() : ''}
   </main>`;
 }
 
@@ -63,12 +61,79 @@ function wireSettingsPage() {
       wireTradeHistorySettings(dialog);
     },
   );
+  wireSettingsCategory('settingsFeedbackRow', 'Bug report & feedback', feedbackHtml, wireFeedback);
   wireSettingsCategory(
     'settingsChangelogRow',
     'Version & changelog',
     settingsChangelogFieldsHtml,
     wireSettingsChangelog,
   );
+}
+
+function canSendFeedback() {
+  return !!ACCOUNT_OWNER && accountSession?.user.id === ACCOUNT_OWNER && accountWorkspaceCurrent();
+}
+
+function feedbackHtml() {
+  return `<form id="feedbackForm">
+    <label for="feedbackKind">What would you like to send?</label>
+    <select id="feedbackKind" name="kind">
+      <option value="bug">Bug report</option>
+      <option value="feedback">Feedback</option>
+    </select>
+    <label for="feedbackMessage">Message</label>
+    <textarea id="feedbackMessage" name="message" rows="6" required maxlength="2000"></textarea>
+    <small>Sent to Deckhand with your account and app version ${escapeHtml(APP_VERSION)}. Leave out passwords and private information.</small>
+    <div role="status"></div>
+  </form>`;
+}
+
+function wireFeedback(dialog) {
+  const form = dialog.querySelector('#feedbackForm');
+  const status = form.querySelector('[role="status"]');
+  const { kind, message } = form.elements;
+  const cancel = dialog.querySelector('.settings-category-done');
+  cancel.textContent = 'Cancel';
+  const send = document.createElement('button');
+  send.type = 'submit';
+  send.setAttribute('form', form.id);
+  send.className = 'primary-btn dialog-primary';
+  send.textContent = 'Send';
+  cancel.after(send);
+  kind.onchange = () => {
+    message.placeholder =
+      kind.value === 'bug'
+        ? 'What did you do, what happened, and what did you expect?'
+        : 'What would you like to see improved?';
+  };
+  kind.onchange();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (send.disabled) return;
+    if (!message.value.trim()) {
+      status.textContent = 'Enter a message first.';
+      message.focus();
+      return;
+    }
+    send.disabled = kind.disabled = message.disabled = true;
+    status.textContent = 'Sending…';
+    try {
+      if (!canSendFeedback()) throw new Error('signin_required');
+      await accountCall({
+        op: 'feedback',
+        kind: kind.value,
+        message: message.value.trim(),
+        version: APP_VERSION,
+      });
+      if (dialog.isConnected && !dialog.classList.contains('closing')) cancel.click();
+      toast(kind.value === 'bug' ? 'Bug report sent. Thank you!' : 'Feedback sent. Thank you!');
+    } catch (error) {
+      send.disabled = kind.disabled = message.disabled = false;
+      status.textContent = ['signin_required', 'csrf', 'rate_limited'].includes(error.message)
+        ? accountErrorMessage(error)
+        : 'Could not send your message. Please try again.';
+    }
+  };
 }
 
 function settingsGroupHtml(title, fields) {
@@ -563,7 +628,8 @@ function menuToolsHtml(preferences = false) {
       <div class="settings-section">
         ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display, trade history')}
       </div>
-      <div class="settings-section">
+      <div class="settings-section" id="settingsFeedback" ${canSendFeedback() ? '' : 'hidden'}>
+        ${menuCardHtml('settingsFeedbackRow', ICONS.edit, 'Bug report &amp; feedback', 'Report a problem or suggest an improvement')}
       </div>
       ${settingsChangelogHtml()}
     </section>`;

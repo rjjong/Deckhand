@@ -21,7 +21,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
   ['/', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
-  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
+  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/google-g.svg', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
   ['/assets/pdf-lib.min.js', 'node_modules/pdf-lib/dist/pdf-lib.min.js'],
   ['/manifest.json', 'manifest.json'], ['/version.json', 'public/version.json'],
@@ -166,7 +166,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         }
         if (api === 'account') {
           if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { ok: false, error: 'method' });
-          const body = req.method === 'POST' ? await readBody(req, 4096) : null;
+          const body = req.method === 'POST' ? await readBody(req, 16384) : null;
           const result = await accounts.handle(req, body);
           return json(res, result.status, result.json, result.headers);
         }

@@ -455,3 +455,20 @@ test('Google verifies signed one-time credentials and requires explicit linking'
   assert.equal((await attempt()).user.id, session.user.id);
   assert.equal((await attempt({sub:'new'})).error, 'google_existing');
 });
+
+test('feedback requires a verified session and stays bound to its sender', async (t) => {
+  const f = await fixture(t);
+  const body = { op: 'feedback', kind: 'bug', message: '  Test report  ', version: '2.4.23' };
+  assert.equal((await f.call(body)).status, 401);
+  const session = await f.register('reporter@example.test');
+  assert.equal((await f.call(body, { ...session, csrf: 'invalid' })).status, 403);
+  for (const invalid of [{ kind: 'other' }, { message: ' ' }, { message: 'a'.repeat(2001) }])
+    assert.equal((await f.call({ ...body, ...invalid }, session)).status, 400);
+  assert.equal((await f.call({ ...body, accountId: 'other' }, session)).status, 201);
+  const db = new DatabaseSync(join(f.directory, 'app.sqlite'), { readOnly: true });
+  t.after(() => db.close());
+  const rows = db.prepare('SELECT * FROM feedback').all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].account_id, session.user.id);
+  assert.equal(rows[0].message, 'Test report');
+});

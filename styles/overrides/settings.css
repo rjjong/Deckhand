@@ -77,3 +77,28 @@ html #dvSheet {
 #wantsSchedule[hidden] {
   display: none;
 }
+
+#settingsFeedback[hidden],
+#feedbackForm [role='status']:empty {
+  display: none;
+}
+#feedbackForm {
+  display: grid;
+  gap: 10px;
+}
+#feedbackForm :is(select, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 12px;
+  color: var(--field-text, var(--ink-text));
+  background: var(--field);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+#feedbackForm small {
+  color: var(--main-sub);
+  line-height: 1.5;
+}

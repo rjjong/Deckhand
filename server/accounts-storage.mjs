@@ -7,6 +7,12 @@ export function createAccountsStorage(db) {
       verified_at INTEGER, sync_space TEXT NOT NULL UNIQUE REFERENCES sync_links(code_hash),
       created_at INTEGER NOT NULL, username TEXT
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('bug', 'feedback')),
+      message TEXT NOT NULL, version TEXT NOT NULL, created_at INTEGER NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS account_sessions (
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       csrf TEXT NOT NULL, expires_at INTEGER NOT NULL
@@ -147,6 +153,10 @@ export function createAccountsStorage(db) {
         }
         return true;
       });
+    },
+    addFeedback(accountId, kind, message, version) {
+      db.prepare('INSERT INTO feedback (account_id, kind, message, version, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(accountId, kind, message, version, Date.now());
     },
     limit(key, maximum, windowMs, now) {
       clean.run(now);

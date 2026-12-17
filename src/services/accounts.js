@@ -210,6 +210,8 @@ function accountWarningHtml() {
 }
 
 function paintAccountWarnings() {
+  const feedback = document.getElementById('settingsFeedback');
+  if (feedback) feedback.hidden = !canSendFeedback();
   document.querySelectorAll('.account-warning-slot').forEach((el) => {
     el.innerHTML = accountWarningHtml();
   });
