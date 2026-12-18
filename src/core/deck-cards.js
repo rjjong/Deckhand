@@ -259,11 +259,11 @@ function openFolderPickPopup(d, onPick) {
   );
 }
 
-function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
+function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixedProxy = null) {
   document.getElementById('deckPickScrim')?.remove();
   const nm = pairWith ? `${card.name} & ${pairWith.name}` : card.name;
   const act = (d) => {
-    const proxy = !!el.querySelector('#dpProxy')?.checked;
+    const proxy = fixedProxy ?? !!el.querySelector('#dpProxy')?.checked;
     const selected = playingDeckCopy(card, proxy);
     const pair = pairWith ? [selected, playingDeckCopy(pairWith, proxy)] : null;
     if (mode === 'maybe') addToMaybeValidated(d, selected, refreshFn);
@@ -282,7 +282,9 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
         ? 'Set as ' + fmtName() + (pairWith ? 's' : '') + ' of…'
         : mode === 'reco'
           ? 'Recommendations in which colors?'
-          : 'Add to';
+          : fixedProxy == null
+            ? 'Add to'
+            : fixedProxy ? 'Proxy to deck' : 'Add to deck';
   const sub =
     mode === 'reco'
       ? `${escapeHtml(nm)} — ${'recommendations will stay within the chosen colors'}`
@@ -293,7 +295,7 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection) {
   el.innerHTML = /* HTML */ `<div class="deckpick">
     <h4>${verb}</h4>
     <p class="dp-sub">${mode === 'reco' ? sub : escapeHtml(nm)}</p>
-    ${mode === 'reco' ? '' : playingProxyOptionHtml('dpProxy', !!card.proxy)}
+    ${mode === 'reco' || fixedProxy != null ? '' : playingProxyOptionHtml('dpProxy', !!card.proxy)}
     <div class="deckpick-list">
       ${mode === 'reco' && isLegendary(card) && hasPowerToughness(card) && isNonlandFront(card) && !isBanned(card) ? `<button class="dp-row" data-asadmiral="1"><div class="dp-txt">${modeGlyph()} As ${fmtName()}<div class="dp-meta">Build around ${escapeHtml(card.name)} — recommendations in its own colors, pick cards, launch a deck</div></div></button>` : ''}
       ${mode === 'reco' ? `<button class="dp-row" data-anycolors="1"><div class="dp-txt">Any colors<div class="dp-meta">No color restriction</div></div></button><div id="recoColorPick"></div>` : ''}

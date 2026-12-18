@@ -177,6 +177,15 @@ function binderName(id) {
   return b ? b.name : null;
 }
 
+function addManualWant(slim) {
+  const key = playingNameKey(slim.name);
+  const collection = state.collection;
+  collection.wantsExclude = collection.wantsExclude.filter((name) => playingNameKey(name) !== key);
+  const existing = collection.wantsManual.find((w) => playingNameKey(w.name) === key);
+  if (!existing) collection.wantsManual.push(slim);
+  else if (slim.extraCopy) existing.extraCopy = true;
+}
+
 /* Wants includes missing deck copies and explicit proxies, even when another
    physical copy of that card is already owned. Manual additions remain supported. */
 function computeWants() {
@@ -229,7 +238,8 @@ function computeWants() {
     take(sources[0]?.card || entry.card, decks, missing + proxies.length);
   }
   for (const card of state.collection.wantsManual || [])
-    if (!(owned.get(playingNameKey(card.name)) > 0)) take(card, [], card.qty || 1, true);
+    if (card.extraCopy || !(owned.get(playingNameKey(card.name)) > 0))
+      take(card, [], card.qty || 1, true);
   return Array.from(map.values());
 }
 

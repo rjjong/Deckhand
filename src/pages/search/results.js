@@ -247,12 +247,6 @@ function colorGroupOf(c) {
   return { W: 0, U: 1, B: 2, R: 3, G: 4 }[cols[0]] ?? 6;
 }
 
-/* Why the card sheet's Add button is off: the pinned deck's own rule, or,
-   with no deck pinned, a ban in the format the page is about. */
-function ciBlockWhy(card, deck) {
-  return deck ? deckBlockReason(card, deck) : isBanned(card) ? 'Banned' : '';
-}
-
 function searchRowHtml(c) {
   return /* HTML */ `<div class="sr-tile" data-name="${encodeURIComponent(c.name)}">
     <img

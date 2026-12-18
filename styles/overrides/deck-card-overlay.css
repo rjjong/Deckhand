@@ -466,20 +466,24 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   font: 500 12px/1.3 'Inter', system-ui, sans-serif;
 }
 
-.card-details-panel > .overlay-inner > .card-details-panel-heading:has(.card-add-circle) {
-  grid-template-columns: 44px minmax(0, 1fr) 38px 44px;
+.card-details-panel .deck-card-heading:has(.card-add-circle) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.card-details-panel .card-add-circle {
+  grid-column: 2;
 }
 
 .deck-card-overlay button.card-add-circle {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: var(--ink);
-  background: var(--scheme-accent);
+  color: #111;
+  background: var(--gold);
   cursor: pointer;
 }
 
@@ -488,7 +492,6 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   height: 22px;
 }
 
-#ciAddMenu button {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.deck-card-heading:has(.card-add-circle) {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
 }

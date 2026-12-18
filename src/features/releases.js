@@ -8,6 +8,13 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.33',
+    d: '2026-12-18',
+    en: [
+      'Use the gold + below a card in Search and Inspiration to add it to a deck, add a proxy, choose a collection binder or save it to Wants.',
+    ],
+  },
+  {
     v: '2.4.32',
     d: '2026-12-17',
     en: [

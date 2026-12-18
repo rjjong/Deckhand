@@ -118,6 +118,12 @@ html #fabMenu .fab-action {
   height: 22px;
 }
 
+html #fabMenu .fab-action:disabled {
+  opacity: 0.7;
+  cursor: default;
+  --fab-action-background: #ccc;
+}
+
 html #fabMenu .fab-action-danger {
   --fab-action-background: #b42332;
   --fab-action-ink: #fff;
@@ -163,7 +169,7 @@ html #fabMenu.leaving {
 @keyframes fab-action-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.85);
+    transform: translateY(var(--fab-offset, 18px)) scale(0.85);
   }
   to {
     opacity: 1;

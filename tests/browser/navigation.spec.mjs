@@ -1391,14 +1391,8 @@ test('Collection Add card opens Search and adds to the collection or selected bi
     await expect(tile.locator('.st-body, .st-price, .add-btn, .pair-pop-btn')).toHaveCount(0);
     await tile.locator('img').dispatchEvent('click');
     await page.locator('#cardSheetOverlay #ciAdd').click();
-    const picker=page.locator('#deckPickScrim');
-    const collection=picker.locator('[data-tocollection]');
-    await expect(collection).toBeVisible();
-    await expect(picker.locator('[data-deck]')).toHaveCount(2);
-    const list=await picker.locator('.deckpick-list').boundingBox();
-    const option=await collection.boundingBox(), cancel=await picker.locator('#dpCancel').boundingBox();
-    expect(option.y).toBeGreaterThanOrEqual(list.y+list.height);
-    expect(option.y+option.height).toBeLessThanOrEqual(cancel.y);
+    const collection=page.locator('#fabMenu').getByText('Add to collection…');
+    await expect(collection).toBeInViewport();
     await mkdir('var/previews',{recursive:true});
     await page.screenshot({path:`var/previews/collection-search-add-${binder?'binder':'all'}-${info.project.name}.png`});
     await collection.click();

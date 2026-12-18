@@ -115,7 +115,7 @@ test('add actions animate separately, close cleanly, and match the other floatin
   });
   await openAddMenu(page);
   await expectAlignedActionCircles(page, page.locator('#dockAddCards'));
-  await expect(page.locator('.fab-action-icon')).toHaveCount(3);
+  await expect(page.locator('.fab-action-icon')).toHaveCount(4);
   expect(
     await page
       .locator('.fab-action')
@@ -163,7 +163,13 @@ test('Collection multiselect shares the circular animated actions and preserves 
   await tile.dispatchEvent('pointerup');
   await page.locator('#colSelFab').click();
   await expect(page.getByRole('dialog', { name: 'Selected cards', exact: true })).toBeVisible();
-  await expect(page.locator('#fabMenu .fab-action')).toHaveCount(4);
+  await expect(page.locator('#fabMenu .fab-action')).toHaveText([
+    'Deselect all',
+    'Remove from collection',
+    'Add to trade',
+    'Move to binder…',
+    'Select all',
+  ]);
   expect(
     await page
       .locator('#fabMenu .fab-action')

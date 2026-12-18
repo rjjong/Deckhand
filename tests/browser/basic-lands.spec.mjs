@@ -153,6 +153,8 @@ test('basic lands remain addable to decks without collection controls, proxies o
     openCardInfo(basicFixture);
   });
   await page.locator('#ciAdd').click();
+  await expect(page.locator('#fabMenu .fab-action-label')).toHaveText(['Add to deck…']);
+  await page.locator('#fabMenu').getByText('Add to deck…').click();
   await expect(page.locator('#deckPickScrim [data-tocollection]')).toHaveCount(0);
   await page.locator('#deckPickScrim [data-deck="lands-deck"]').click();
   expect(await page.evaluate(() => getDeck('lands-deck').cards.length)).toBe(7);

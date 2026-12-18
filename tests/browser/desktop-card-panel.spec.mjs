@@ -476,7 +476,7 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     await expect(panel.locator('.sheet-title')).toHaveText(base.name);
     if (source === 'deck-inspiration') {
       await panel.locator('#ciAdd').click();
-      const add = panel.getByRole('button', { name: 'Add to Selected deck', exact: true });
+      const add = page.locator('#fabMenu').getByRole('button', { name: 'Add to Selected deck', exact: true });
       await expect(add).toBeVisible();
       await add.click();
       await expect
@@ -485,8 +485,8 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
       expect(await page.evaluate(() => getDeck('other-deck').cards.length)).toBe(0);
       await expect(page.locator('.deckpick-scrim')).toHaveCount(0);
       await panel.locator('#ciAdd').click();
-      await expect(panel.getByRole('button',{name:'Already in deck'})).toBeDisabled();
-      await panel.locator('#ciAdd').click();
+      await expect(page.locator('#fabMenu').getByRole('button',{name:'Already in deck'})).toBeDisabled();
+      await page.locator('#fabMenu .fab-menu-close').click();
       expect(await page.evaluate(()=>panelDeck.cards[0].proxy)).toBeFalsy();
       await expect(image).toHaveCount(0);
     }

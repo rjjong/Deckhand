@@ -117,11 +117,7 @@ function openAddManyToCollection(cards, onDone) {
     for (const card of cards) {
       const slim = colFoilSlim(slimForCollection(card), card, foil);
       if (binder0 === '__wants__') {
-        state.collection.wantsExclude = state.collection.wantsExclude.filter(
-          (x) => x !== slim.name,
-        );
-        if (!state.collection.wantsManual.some((w) => w.name === slim.name))
-          state.collection.wantsManual.push(slim);
+        addManualWant(slim);
         continue;
       }
       const binder =

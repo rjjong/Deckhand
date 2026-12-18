@@ -195,13 +195,14 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   const move = collectionItem
     ? `<button type="button" class="ghost-btn" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
     : '';
-  const block = colIdx != null || opts.readOnly ? '' : ciBlockWhy(card, pinned);
+  const discovery =
+    pinned ||
+    state.screen === 'search' ||
+    state.screen === 'browse' ||
+    state.overlayStack.some(({ id }) => ['reco', 'cardReco', 'metaDeck'].includes(id));
   const addButton = colIdx != null || opts.readOnly ? '' :
     `<button type="button" class="card-add-circle" id="ciAdd" aria-label="Add to…" title="Add to…"
-      ${pinned ? 'aria-expanded="false" aria-controls="ciAddMenu"' : block ? 'disabled' : ''}>${ICONS.plus}</button>`;
-  const addMenu = pinned && addButton
-    ? '<div class="deck-card-menu" id="ciAddMenu" role="group" aria-label="Add card" hidden></div>'
-    : '';
+      aria-haspopup="dialog" aria-expanded="false" ${!discovery && isBanned(card) ? 'disabled' : ''}>${ICONS.plus}</button>`;
   const wants =
     opts.wantName && !playingWantsRequired(opts.wantName)
       ? '<button type="button" class="ghost-btn" id="ciWantRm">Remove from Wants</button>'
@@ -211,13 +212,13 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
       ? `<button type="button" class="ghost-btn" id="ciTrade"><span class="ib">${ICONS.trade}</span>Add to trade</button>`
       : '';
   const rules = cardSheetRulesHtml(card);
+  if (activeFabMenu && el.contains(activeFabMenu.anchor)) closeFabMenu({ immediate: true });
   el.innerHTML = compactCardHtml(card, {
     collectionItem,
     art,
     quantity: '',
     summary: quantity,
     addButton,
-    addMenu,
     options: move + printing + trade + share + similar + reco + wants,
     rules,
     neighbors: carousel.neighbors,
@@ -334,46 +335,54 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     closeTopOverlay();
     if (state.screen === 'collection') render();
   });
-  const menu = el.querySelector('#ciAddMenu');
-  if (menu) {
-    const action = (id, icon, label) =>
-      `<button type="button" class="ghost-btn" data-add="${id}">${mIco(icon)}${escapeHtml(label)}</button>`;
-    const syncActions = () => {
-      const reason = ciBlockWhy(card, pinned) || (alreadyRecommended() ? 'Already in deck' : '');
-      const choices = [];
-      if (reason) choices.push(`<button class="ghost-btn" disabled>${escapeHtml(reason)}</button>`);
-      else if (pinnedHasCard()) choices.push(action('remove', 'decks', 'Remove from ' + pinned.name));
-      else {
-        if (!pinned.virtual) choices.push(action('deck', 'decks', 'Add to ' + pinned.name));
-        choices.push(action('proxy', 'maybe', 'Proxy to ' + pinned.name));
+  el.querySelector('#ciAdd')?.addEventListener('click', ({ currentTarget }) => {
+    if (!discovery) return openDeckPickPopup(card, 'main', opts.refreshFn, null, true);
+    const choices = [];
+    const add = (icon, label, fn) =>
+      choices.push({ label: mIco(icon) + escapeHtml(label), fn, disabled: !fn });
+    const basic = isCollectionBasicLand(card);
+    if (!pinned) {
+      const pick = (proxy) => openDeckPickPopup(card, 'main', opts.refreshFn, null, false, proxy);
+      add('decks', 'Add to deck…', () => pick(false));
+      if (!basic) add('maybe', 'Proxy to deck…', () => pick(true));
+    } else {
+      const refresh = () => {
+        if (isDeckInspirationActive(pinned.id) && state._inspRepaint) state._inspRepaint();
+        else opts.refreshFn?.(card);
+      };
+      const addCopy = (proxy) => {
+        if (addCardToDeckValidated(pinned, playingDeckCopy(card, proxy))) refresh();
+      };
+      const reason = deckBlockReason(card, pinned) || (alreadyRecommended() ? 'Already in deck' : '');
+      if (reason) add('decks', reason);
+      else if (pinnedHasCard()) {
+        add('decks', 'Remove from ' + pinned.name, () => {
+          const i = pinned.cards.findIndex((x) => x.name === card.name);
+          if (i < 0) return;
+          const [rm] = pinned.cards.splice(i, 1);
+          logDeckChange(pinned, { type: 'remove', name: rm.name, card: rm });
+          toast(`${rm.name} removed from ${pinned.name}.`);
+          scheduleSave(pinned);
+          refresh();
+        });
+      } else {
+        if (!pinned.virtual || basic) add('decks', 'Add to ' + pinned.name, () => addCopy(false));
+        if (!basic) add('maybe', 'Proxy to ' + pinned.name, () => addCopy(true));
       }
-      if (!isCollectionBasicLand(card))
-        choices.push(action('collection', 'binder', 'Add to collection'));
-      menu.innerHTML = choices.join('');
-    };
-    el.querySelector('#ciAdd').addEventListener('click', syncActions, { capture: true });
-    menu.addEventListener('click', (event) => {
-      const choice = event.target.closest('[data-add]')?.dataset.add;
-      if (!choice) return;
-      if (choice === 'collection') return openAddToCollection(card);
-      if (choice === 'remove') {
-        const i = pinned.cards.findIndex((x) => x.name === card.name);
-        if (i < 0) return;
-        const rm = pinned.cards.splice(i, 1)[0];
-        logDeckChange(pinned, { type: 'remove', name: rm.name, card: rm });
-        toast(`${rm.name} removed from ${pinned.name}.`);
-        scheduleSave(pinned);
-      } else if (!addCardToDeckValidated(pinned, playingDeckCopy(card, choice === 'proxy'))) {
-        return;
-      }
-      if (isDeckInspirationActive(pinned.id) && state._inspRepaint) state._inspRepaint();
-      else opts.refreshFn?.(card);
-    });
-  } else {
-    el.querySelector('#ciAdd')?.addEventListener('click', () =>
-      openDeckPickPopup(card, 'main', opts.refreshFn, null, true),
-    );
-  }
+    }
+    if (!basic) {
+      add('collection', 'Add to collection…', () => openAddToCollection(card));
+      add('heart', 'Add to Wants', () => {
+        const slim = slimForCollection(card, true);
+        const key = playingNameKey(card.name);
+        if (playingOwnedCounts().get(key)) slim.extraCopy = true;
+        addManualWant(slim);
+        saveCollection();
+        toast(card.name + ' added to Wants.');
+      });
+    }
+    openFabMenu(choices.reverse(), currentTarget, { startAtTop: true });
+  });
   wireCompactCardTags(el.querySelector('#ciTags'), null, card);
   loadRulings(card);
   loadCardPrice(card);

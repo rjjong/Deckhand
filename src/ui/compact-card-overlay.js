@@ -54,7 +54,6 @@ function compactCardHtml(
     options,
     summary = '',
     addButton = '',
-    addMenu = '',
     rules,
     neighbors,
     collectionItem = null,
@@ -112,7 +111,7 @@ function compactCardHtml(
         panel
           ? `<header class="card-details-panel-heading">
         <button type="button" class="header-filter" id="cardPanelBack" aria-label="${backLabel}" title="${backLabel}">${ICONS.back}</button>
-        ${heading}${addButton}${optionsButton}
+        ${heading}${optionsButton}
       </header>`
           : ''
       }
@@ -130,7 +129,7 @@ function compactCardHtml(
           </div>
           <section class="deck-card-summary" aria-label="Card overview">
             <div class="deck-card-heading">
-              ${panel ? printing : optionsButton + heading + addButton} ${quantity}
+              ${panel ? printing : optionsButton + heading}${addButton} ${quantity}
             </div>
             ${summary}
             <div class="deck-card-meta">
@@ -150,7 +149,6 @@ function compactCardHtml(
         <section class="deck-card-rules" aria-label="Card rules">${rules}</section>
       </main>
       ${panel ? '' : overlayNavHtml()}
-      ${addMenu}
       <div class="deck-card-menu" id="deckCardMenu" role="group" aria-label="Card actions" hidden>
         ${options}
       </div>
@@ -593,7 +591,8 @@ document.addEventListener('keydown', (event) => {
     return;
   if (
     !['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id) ||
-    document.getElementById('tileMenuPop')
+    document.getElementById('tileMenuPop') ||
+    document.getElementById('fabMenu')
   )
     return;
   const step = activeDialog('cardSheetOverlay')?.querySelector(`[data-card-step="${direction}"]`);
@@ -604,6 +603,7 @@ document.addEventListener('keydown', (event) => {
 
 function closeCardDetailsSurface() {
   const el = document.getElementById('cardSheetOverlay');
+  if (activeFabMenu && el?.contains(activeFabMenu.anchor)) closeFabMenu({ immediate: true });
   if (el?.hasAttribute('data-dismissed')) el.remove();
   else fadeDialog(el);
 }

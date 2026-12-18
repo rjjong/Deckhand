@@ -271,6 +271,43 @@ test('pinned search reuses inventory, adds missing copies and sends explicit pro
   expect(errors).toEqual([]);
 });
 
+test('Inspiration card add menu animates below the art and saves a single want', async ({ page }, info) => {
+  await page.evaluate(() => {
+    switchPage('browse');
+    state.collection.wantsExclude = [playingCard.name];
+    openCardInfo(playingCard);
+  });
+  const button = page.locator('#cardSheetOverlay .deck-card-heading #ciAdd');
+  await button.click({ trial: true });
+  const { art, plus } = await button.evaluate((el) => ({
+    art: document.querySelector('#ciImg').getBoundingClientRect().toJSON(),
+    plus: el.getBoundingClientRect().toJSON(),
+  }));
+  expect(plus.y).toBeGreaterThanOrEqual(art.y + art.height - 1);
+  expect(plus.x).toBeGreaterThan(art.x + art.width / 2);
+  expect(plus.width).toBe(plus.height);
+  const menu = page.locator('#fabMenu');
+  for (let i = 0; i < 2; i++) {
+    await button.click();
+    await expect(menu.locator('.fab-action-label')).toHaveText([
+      'Add to deck…', 'Proxy to deck…', 'Add to collection…', 'Add to Wants',
+    ]);
+    await expect(menu.locator('.fab-action').first()).toHaveCSS('animation-name', 'fab-action-in');
+    await expect(button).toHaveCSS('background-color', await menu.locator('.fab-menu-close').evaluate(
+      el => getComputedStyle(el).backgroundColor,
+    ));
+    if (!i) await page.screenshot({
+      path: 'var/previews/inspiration-add-' + info.project.name + '.png',
+      animations: 'disabled',
+    });
+    await menu.getByText('Add to Wants').click();
+    await expect(button).toBeVisible();
+  }
+  expect(await page.evaluate(() => computeWants().map((w) => [w.name, w.qty, w.cn]))).toEqual([[card.name, 1, '1']]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('admiral_app:collection')).wantsManual)).toHaveLength(1);
+  expect(await totalOwned(page)).toBe(1);
+});
+
 test('search deck picker and Card Details switch proxies without duplicating or deleting reused cards', async ({
   page,
 }) => {
@@ -282,10 +319,15 @@ test('search deck picker and Card Details switch proxies without duplicating or 
   });
   const sheet = page.locator('#cardSheetOverlay');
   await sheet.locator('#ciAdd').click();
+  await page.locator('#fabMenu').getByText('Add to deck…').click();
+  await expect(page.locator('#deckPickScrim h4')).toHaveText('Add to deck');
+  await expect(page.locator('#dpProxy')).toHaveCount(0);
   await page.locator('#deckPickScrim [data-deck="a"]').click();
   expect(await totalOwned(page)).toBe(1);
   await sheet.locator('#ciAdd').click();
-  await page.locator('#dpProxy').check();
+  await page.locator('#fabMenu').getByText('Proxy to deck…').click();
+  await expect(page.locator('#deckPickScrim h4')).toHaveText('Proxy to deck');
+  await expect(page.locator('#dpProxy')).toHaveCount(0);
   await page.locator('#deckPickScrim [data-deck="b"]').click();
   expect(await totalOwned(page)).toBe(1);
   expect(await page.evaluate(() => computeWants()[0].qty)).toBe(1);
@@ -595,13 +637,14 @@ test('deck search card heading offers physical, proxy and collection actions', a
   await page.screenshot({path: 'var/previews/pinned-' + info.project.name + '.png'});
   await page.locator('.search-page .sr-tile img').click();
   const button = page.locator('#ciAdd');
-  const menu = page.locator('#ciAddMenu');
+  const menu = page.locator('#fabMenu');
   await button.click();
-  await expect(menu.locator('button')).toHaveText(['Add to Deck A', 'Proxy to Deck A', 'Add to collection']);
+  await expect(menu.locator('.fab-action-label')).toHaveText(['Add to Deck A', 'Proxy to Deck A', 'Add to collection…', 'Add to Wants']);
   await page.screenshot({path: 'var/previews/pinned-menu-' + info.project.name + '.png'});
   const name = await page.locator('#deckCardName').boundingBox();
   const plus = await button.boundingBox();
-  expect(plus.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+  if (info.project.name === 'mobile') expect(plus.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+  else expect(plus.y).toBeGreaterThan(name.y + name.height);
   expect(plus.width).toBe(plus.height);
   await menu.getByText('Add to Deck A').click();
   await expect(menu).toBeHidden();

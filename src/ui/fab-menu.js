@@ -22,7 +22,7 @@ function openFabMenu(
   anchor = document.activeElement,
   { label = 'Add options', closeLabel = 'Close add menu', startAtTop = false } = {},
 ) {
-  if (!anchor?.getBoundingClientRect || !anchor.classList.contains('deck-fab'))
+  if (!anchor?.getBoundingClientRect || !anchor.matches('.deck-fab, .card-add-circle'))
     anchor = [...document.querySelectorAll('.deck-fab:not(.col-sel-fab)')].find(
       (button) => button.getClientRects().length,
     );
@@ -47,6 +47,7 @@ function openFabMenu(
           html: item.label,
           action: item.fn,
           danger: item.danger,
+          disabled: item.disabled,
         },
   );
   const icons = {
@@ -55,7 +56,7 @@ function openFabMenu(
     fabImportDeck: ICONS.imp,
   };
   const rows = actions
-    .map(({ id, html, danger }, index) => {
+    .map(({ id, html, danger, disabled }, index) => {
       const template = document.createElement('template');
       template.innerHTML = menuLabel(html);
       const graphic = template.content.querySelector('.ib, svg');
@@ -65,7 +66,7 @@ function openFabMenu(
         ICONS.plus;
       graphic?.remove();
       const label = template.content.textContent.trim();
-      return `<button type="button" class="fab-action${danger ? ' fab-action-danger' : ''}" id="${id}" style="--fab-order:${index}"><span class="fab-action-label">${escapeHtml(label)}</span><span class="fab-action-icon" aria-hidden="true">${icon}</span></button>`;
+      return `<button type="button" class="fab-action${danger ? ' fab-action-danger' : ''}" id="${id}" ${disabled ? 'disabled' : ''} style="--fab-order:${index}"><span class="fab-action-label">${escapeHtml(label)}</span><span class="fab-action-icon" aria-hidden="true">${icon}</span></button>`;
     })
     .reverse()
     .join('');
@@ -81,10 +82,17 @@ function openFabMenu(
     width: bounds.width + 'px',
     height: bounds.height + 'px',
   });
+  const above = bounds.top - top - 12;
+  const below = innerHeight - bounds.bottom - 20;
+  const openBelow = anchor.matches('.card-add-circle') && above < actions.length * 56 && below > above;
+  if (openBelow) {
+    options.style.setProperty('--fab-offset', '-18px');
+    [...options.children].forEach((row, i) => row.style.setProperty('--fab-order', i));
+  }
   Object.assign(options.style, {
     right: right + 'px',
-    bottom: innerHeight - bounds.top + 12 + 'px',
-    maxHeight: Math.max(54, bounds.top - top - 12) + 'px',
+    [openBelow ? 'top' : 'bottom']: (openBelow ? bounds.bottom : innerHeight - bounds.top) + 12 + 'px',
+    maxHeight: Math.max(54, openBelow ? below : above) + 'px',
   });
   document.body.appendChild(menu);
   activeFabMenu = { menu, anchor, visibility: anchor.style.visibility, controller };
@@ -115,7 +123,7 @@ function openFabMenu(
         event.stopImmediatePropagation();
         closeFabMenu();
       } else if (event.key === 'Tab') {
-        const buttons = [...menu.querySelectorAll('button')];
+        const buttons = [...menu.querySelectorAll('button:enabled')];
         const index = buttons.indexOf(document.activeElement);
         event.preventDefault();
         buttons[(index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
@@ -123,6 +131,6 @@ function openFabMenu(
     },
     { capture: true, signal: controller.signal },
   );
-  const firstAction = startAtTop ? actions.at(-1) : actions[0];
-  menu.querySelector('#' + firstAction.id).focus({ preventScroll: true });
+  const enabled = menu.querySelectorAll('.fab-action:enabled');
+  (enabled[startAtTop ? 0 : enabled.length - 1] || close).focus({ preventScroll: true });
 }

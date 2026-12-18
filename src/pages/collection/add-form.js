@@ -154,11 +154,7 @@ async function wireCollectionAddForm(
         );
       if (!root.isConnected) return;
       if (binder === '__wants__') {
-        state.collection.wantsExclude = state.collection.wantsExclude.filter(
-          (n) => n !== slim.name,
-        );
-        if (!state.collection.wantsManual.some((w) => w.name === slim.name))
-          state.collection.wantsManual.push(slim);
+        addManualWant(slim);
       } else {
         const same = state.collection.items.find(
           (item) =>
