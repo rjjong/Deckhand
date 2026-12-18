@@ -707,34 +707,55 @@ function dlPanelHtml(d) {
       </div>
     </div>`;
   }
-  if (state.dlPanel === 'export') {
-    const fmt = state.exportFmt;
-    const text = buildExport(d, fmt);
-    return /* HTML */ `<div
-      class="panel-card transfer-dialog"
-      role="dialog"
-      aria-label="Export deck"
-    >
-      ${transferHeaderHtml('Export deck', 'Choose a format, then copy or save your list.', '', 'dl-panel-x')}
-      <div class="transfer-body">
-        <label class="transfer-label" id="exportFormatLabel" for="exportFormat"
-          >Export format</label
-        >
-        <select class="deck-select" id="exportFormat">
-          ${EXPORT_FORMATS.map(({ key, label }) => `<option value="${key}"${fmt === key ? ' selected' : ''}>${label}</option>`).join('')}
-        </select>
-        <label class="transfer-label" for="exportText">Deck list</label>
-        <textarea class="bulk-textarea" id="exportText" readonly>${escapeHtml(text)}</textarea>
-        <div class="transfer-actions">
-          <button type="button" class="ghost-btn" id="copyExport">${inlIco('copy')}Copy</button>
-          <button type="button" class="primary-btn" id="downloadExport">
-            ${inlIco('save')}Download .txt
-          </button>
-        </div>
-      </div>
-    </div>`;
-  }
   return '';
+}
+
+function openDeckExport(d) {
+  if (reusableDialog('deckExportOverlay')) return;
+  const dialog = mountDeckDialog(d, {
+    id: 'deckExport',
+    title: 'Export deck',
+    closeId: 'deckExportClose',
+    closeLabel: 'Close import/export',
+  });
+  const fmt = state.exportFmt;
+  const text = buildExport(d, fmt);
+  dialog.querySelector('.transfer-body').innerHTML = `
+    <label class="transfer-label" id="exportFormatLabel" for="exportFormat"
+      >Export format</label
+    >
+    <select class="deck-select" id="exportFormat">
+      ${EXPORT_FORMATS.map(({ key, label }) => `<option value="${key}"${fmt === key ? ' selected' : ''}>${label}</option>`).join('')}
+    </select>
+    <label class="transfer-label" for="exportText">Deck list</label>
+    <textarea class="bulk-textarea" id="exportText" readonly>${escapeHtml(text)}</textarea>
+    <div class="transfer-actions deck-export-actions">
+      <button type="button" class="ghost-btn" id="copyExport">${inlIco('copy')}Copy</button>
+      <button type="button" class="primary-btn" id="downloadExport">
+        ${inlIco('save')}Download
+      </button>
+    </div>`;
+  const format = document.getElementById('exportFormat');
+  const preview = document.getElementById('exportText');
+  enhanceSelects(format.parentElement);
+  const picker = format.nextElementSibling;
+  picker.querySelector('.nsel-lbl').id = 'exportFormatValue';
+  picker.setAttribute('aria-labelledby', 'exportFormatLabel exportFormatValue');
+  format.addEventListener('change', () => {
+    state.exportFmt = format.value;
+    preview.value = buildExport(d, format.value);
+    picker.focus({ preventScroll: true });
+  });
+  document.getElementById('copyExport').addEventListener('click', () => {
+    navigator.clipboard
+      ?.writeText(preview.value)
+      .then(() => toast('Copied.'))
+      .catch(() => toast('Select and copy manually.'));
+  });
+  document.getElementById('downloadExport').addEventListener('click', () => {
+    downloadDeckExport(d, format.value);
+  });
+  dialog.querySelector('.transfer-close').focus({ preventScroll: true });
 }
 
 const EXPORT_FORMATS = [

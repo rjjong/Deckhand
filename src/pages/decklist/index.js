@@ -89,6 +89,7 @@ function refreshCapPrice() {
   if (!d) return;
   const el = document.getElementById('deckPriceValue');
   if (el) el.innerHTML = deckSummaryPriceHtml(d);
+  refreshDeckBannerArt(d);
 }
 
 function decklistPageHtml() {

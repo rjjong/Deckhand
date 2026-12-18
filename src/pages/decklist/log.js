@@ -76,6 +76,11 @@ function openDeckDescription(d, trigger) {
     actions.querySelector('#deckDescCancel').onclick = closeTopOverlay;
     actions.querySelector('#dpSaveEdit').onclick = () => {
       d.description = body.querySelector('#deckDescText').value;
+      const description = document.getElementById('deckBannerDescription');
+      if (description) {
+        description.textContent = d.description.trim() || 'Change description';
+        description.classList.toggle('empty', !d.description.trim());
+      }
       d.primer = body.querySelector('#primerText').value;
       scheduleSave(d);
       showPreview();

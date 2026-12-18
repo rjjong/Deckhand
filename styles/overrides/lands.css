@@ -207,7 +207,7 @@ html :is(#landCalculatorOverlay, #lands-panel, #landPage) :is(input[type='number
   display: block;
   width: 18px;
   height: 18px;
-  color: #ffce42;
+  color: currentColor;
 }
 html :is(#landCalculatorOverlay, #landPage) .land-balance-warning {
   color: var(--main-text);

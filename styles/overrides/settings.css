@@ -66,10 +66,6 @@
   cursor: default;
 }
 
-html #dvSheet {
-  z-index: 205;
-}
-
 #settingsCategoryDialog #wantsSchedule input[type='time'] {
   width: 158px;
   padding-inline: 5px;

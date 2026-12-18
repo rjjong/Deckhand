@@ -144,7 +144,7 @@ function deckCommandZoneHtml(d, options) {
   return `<header class="cat-head deck-command-header">
     <h2 class="t">${escapeHtml(heading)}</h2>
     ${options?.readOnly && d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
-    ${deckFormat(d) === 'commander' ? `<button type="button" class="bracket-details" aria-haspopup="dialog">${deckBracketLabel(d)}</button>` : ''}
+    ${deckFormat(d) === 'commander' && (!cardPanelEnabled() || options?.readOnly) ? `<button type="button" class="bracket-details" aria-haspopup="dialog">${deckBracketLabel(d)}</button>` : ''}
   </header><div class="deck-overview-leaders">${cards}</div>`;
 }
 
@@ -309,6 +309,7 @@ function wireBracketDetails(root, deck, readOnly = false) {
 }
 
 function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
+  if (!readOnly && cardPanelEnabled()) return desktopDeckOverviewHtml(d);
   const hint = deckIsConstructed(d)
     ? `${deckBoard(d, 'side').length} in sideboard`
     : 'Including commander';
@@ -333,11 +334,7 @@ function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
         <span class="deck-metric-label">Est. value</span
         ><strong id="deckPriceValue">${deckSummaryPriceHtml(d)}</strong>
       </span>
-      ${
-        !readOnly && cardPanelEnabled()
-          ? `<span class="deck-toolbar-metric"><span class="deck-metric-label">Format</span><strong id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(d)))}${d.virtual ? ' · Virtual' : ''}</strong></span>`
-          : deckViewPickerHtml(mode)
-      }
+      ${deckViewPickerHtml(mode)}
     </div>
     <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(d, { showProxies: !readOnly })}</dl>
   </section>`;
@@ -385,6 +382,7 @@ function syncDeckEditorModal() {
 }
 
 function wireDeckListTools(d) {
+  if (cardPanelEnabled()) return wireDesktopDeckOverview(d);
   wireDeckViewPicker(d);
 }
 
@@ -497,6 +495,21 @@ function openDeckActions(d) {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Deck actions');
+  populateDeckActions(root, d);
+  document.body.appendChild(root);
+  state.menuOpen = true;
+  document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'true');
+  pushOverlay('deckMenu', () => {
+    state.menuOpen = false;
+    fadeDialog(root);
+    document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'false');
+    document.getElementById('menuBtn')?.focus({ preventScroll: true });
+  });
+  wireAppDialogKeys(root, closeTopOverlay);
+  root.querySelector('#deckActionsClose').focus({ preventScroll: true });
+}
+
+function populateDeckActions(root, d) {
   const issues = deckDisplayIssues(d);
   const advice = issues.find(issue => issue.landAdvice);
   const landWarning = `<i id="landAdviceIcon" role="img" aria-label="Land count warning" ${advice ? `title="${advice.text}"` : 'hidden'}>${ICONS.warn}</i>`;
@@ -526,22 +539,17 @@ function openDeckActions(d) {
         </div>
         ${group('Deck building', [
           ['deckLands', LAND_ICON, 'Suggest basic lands' + landWarning, 'Calculate the mana base for this deck'],
-          ...(cardPanelEnabled() ? [['mInspiration', ICONS.spark, 'Inspiration', 'Explore card suggestions for this deck']] : []),
-        ])}
-        ${group('History & notes', [
-          ['deckLog', ICONS.history, 'Deck Log', 'Games and matchup plans'],
           [
             'deckDescription',
             ICONS.edit,
             'Deck description',
             'Add or edit the description included in shared decks',
           ],
-          ['mVersions', ICONS.history || ICONS.save, 'Versions', 'Browse saved deck versions'],
         ])}
         ${group('Share & export', [
           ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
           ['mExport', ICONS.exp, 'Export deck', 'Copy or download your deck list'],
-          ['printProxies', inlIco('printer'), 'Print proxies', 'Download a print-ready PDF of proxy cards'],
+          ['printProxies', ICONS.printer, 'Print proxies', 'Download a print-ready PDF of proxy cards'],
         ])}
         ${group('Deck settings', [
           ['mDeckSettings', ICONS.settings, 'Deck settings', 'House rules and sideboard'],
@@ -562,57 +570,35 @@ function openDeckActions(d) {
     </div>
     ${overlayNavHtml()}
   </div>`;
-  document.body.appendChild(root);
-  state.menuOpen = true;
-  document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'true');
-  pushOverlay('deckMenu', () => {
-    state.menuOpen = false;
-    fadeDialog(root);
-    document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'false');
-    document.getElementById('menuBtn')?.focus({ preventScroll: true });
-  });
   wireOverlayNav(root);
-  root.querySelector('#deckActionsClose').addEventListener('click', closeTopOverlay);
-  wireAppDialogKeys(root, closeTopOverlay);
-  root.querySelector('#deckActionsClose').focus({ preventScroll: true });
-  wireMenu(d);
-}
-
-function wireMenu(d) {
-  document
-    .getElementById('mInspiration')
-    ?.addEventListener('click', () => closeOverlayThen(() => selectDeckTab(d, 'inspiration')));
-  const action = (id, run) =>
-    document.getElementById(id)?.addEventListener('click', () => {
-      popDeckMenu();
-      run();
-    });
-  document
-    .getElementById('deckLog')
-    ?.addEventListener('click', (event) => openDeckLog(d, event.currentTarget));
-  document
-    .getElementById('deckDescription')
-    ?.addEventListener('click', (event) => openDeckDescription(d, event.currentTarget));
-  const settings = document.getElementById('mDeckSettings');
-  settings?.setAttribute('aria-haspopup', 'dialog');
-  settings?.addEventListener('click', () => openDeckSettings(d.id, settings));
+  const action = (id, run) => {
+    const button = root.querySelector('#' + id);
+    if (!['deckActionsClose', 'printProxies'].includes(id) && !(id === 'mVirtual' && d.virtual))
+      button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('click', run);
+  };
+  action('deckActionsClose', closeTopOverlay);
+  action('deckDescription', (event) => openDeckDescription(d, event.currentTarget));
+  action('mDeckSettings', (event) => openDeckSettings(d.id, event.currentTarget));
   action('renameDeckBtn', () => {
     openDeckNamePrompt('Rename this deck', d.name, (name) => {
       if (name === null) return;
       d.name = normalizeDeckName(name);
       scheduleSave(d);
       render();
+      refreshDeckActions(d, 'renameDeckBtn');
     });
     document.getElementById('inAppPrompt')?.classList.add('deck-rename');
   });
   action('deckLands', () => openLandCalculator(d));
   action('printProxies', () => printDeckProxies(d));
-  action('mExport', () => toggleDlPanel(d, 'export'));
+  action('mExport', () => openDeckExport(d));
   action('mFormat', () => openFormatPicker(d));
   action('mVirtual', () => {
     const convert = (virtual) => {
       setDeckVirtual(d, virtual);
       render();
+      refreshDeckActions(d, 'mVirtual');
       toast(virtual ? 'Converted to a virtual deck.' : 'Converted to a normal deck.');
     };
     if (d.virtual) {
@@ -627,9 +613,17 @@ function wireMenu(d) {
       { title: 'Convert to virtual deck?', ok: 'Convert to virtual', icon: 'decks' },
     );
   });
-  action('mVersions', () => openDeckVersions(d.id));
   action('mShare', () => shareDeck(d));
-  action('mDelete', () => openModal('delete'));
+  action('mDelete', (event) => openModal('delete', { returnFocus: event.currentTarget }));
+}
+
+function refreshDeckActions(deck, focusId) {
+  const root = activeDialog('menuPop');
+  if (!root || !state.menuOpen || state.activeDeckId !== deck.id) return;
+  const scroll = root.querySelector('.deck-actions-body').scrollTop;
+  populateDeckActions(root, deck);
+  root.querySelector('.deck-actions-body').scrollTop = scroll;
+  root.querySelector('#' + focusId)?.focus({ preventScroll: true });
 }
 
 function popDeckMenu() {

@@ -98,7 +98,7 @@ test('deck transfers use themed cards and retain formats, downloads and file loa
       card.image_uris = { normal: '/assets/images/deckhand-badge.webp' };
   });
   await openDeckTransfer(page, 'export');
-  const dialog = page.locator('#dlPanelBox .transfer-dialog');
+  const dialog = page.locator(':is(#deckExportOverlay, #dlPanelBox) .transfer-dialog');
   await expectFits(page, dialog);
   await mkdir('var/previews', { recursive: true });
   await expect(dialog).toHaveAttribute('aria-label', 'Export deck');
@@ -130,7 +130,8 @@ test('deck transfers use themed cards and retain formats, downloads and file loa
   await expect(page.locator('#downloadExport')).toBeInViewport();
   await page.screenshot({ path: `var/previews/transfers-export-small-${info.project.name}.png` });
   await dialog.getByRole('button', { name: 'Close import/export' }).click();
-  await expect(page.locator('#dlPanelBox .transfer-dialog')).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  await page.locator('#deckActionsClose').click();
   await openDeckTransfer(page, 'import');
   await page
     .locator('#importFile')
@@ -219,9 +220,16 @@ test('transfer dialogs remain readable in every guild and light or dark mode', a
       for (const mode of ['import', 'export']) {
         await page.evaluate((mode) => {
           state.dlPanel = null;
-          toggleDlPanel(getDeck(state.activeDeckId), mode);
+          if (mode === 'export') {
+            render();
+            openDeckExport(getDeck(state.activeDeckId));
+          } else toggleDlPanel(getDeck(state.activeDeckId), mode);
         }, mode);
-        const samples = await auditContrast(page, '#dlPanelBox .transfer-dialog');
+        const samples = await auditContrast(page, mode === 'export' ? '#deckExportOverlay .transfer-dialog' : '#dlPanelBox .transfer-dialog');
+        if (mode === 'export') {
+          await page.locator('#deckExportClose').click({timeout: 3000});
+          await expect(page.locator('#deckExportOverlay')).toHaveCount(0);
+        }
         expect(samples.length).toBeGreaterThan(2);
         expect(
           samples.filter((sample) => sample.ratio < sample.minimum),
@@ -239,6 +247,7 @@ test('transfer dialogs remain readable in every guild and light or dark mode', a
         `${guild} ${theme} collection`,
       ).toEqual([]);
       await page.evaluate(() => closeTopOverlay());
+      await expect(page.locator('#colImportOverlay')).toHaveCount(0);
     }
 });
 

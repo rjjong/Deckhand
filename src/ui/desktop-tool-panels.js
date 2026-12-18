@@ -26,7 +26,6 @@ const rightPanelEntries = new Set([
   'cardInfo',
   'printing',
   'deckMenu',
-  'deckSettings',
   'binderRulesSheet',
   'advancedSearch',
   'collectionFilters',
@@ -64,7 +63,7 @@ document.addEventListener(
   (event) => {
     if (!cardPanelEnabled()) return;
     const panel = event.target.closest(
-      '.desktop-tool-panel, .card-details-panel, .card-printing-panel, #deckSettingsOverlay',
+      '.desktop-tool-panel, .card-details-panel, .card-printing-panel',
     );
     if (panel) activatePanelSide(panel.dataset.panelSide || 'right');
     else if (event.target.closest('.app > main, .app > .app-header')) activatePanelSide('right');

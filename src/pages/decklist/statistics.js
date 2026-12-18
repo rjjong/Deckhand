@@ -854,11 +854,11 @@ ${escapeHtml(local.note)}</textarea>
   el.querySelector('#lgClose').focus({ preventScroll: true });
 }
 
-/* Import/export uses a centered popup. Filters use the page editor. */
+/* Import uses a centered popup. Filters use the page editor. */
 function dlBoxClass() {
   const p = state.dlPanel;
   if (!p) return '';
-  return p === 'import' || p === 'import-cards' || p === 'export'
+  return p === 'import' || p === 'import-cards'
     ? 'dl-popup deckpick-scrim'
     : 'dl-cover';
 }
@@ -1185,28 +1185,6 @@ function wireDlPanel(d) {
           { danger: true },
         );
       } else go();
-    });
-  }
-  if (state.dlPanel === 'export') {
-    const format = document.getElementById('exportFormat');
-    const preview = document.getElementById('exportText');
-    enhanceSelects(format.parentElement);
-    const picker = format.nextElementSibling;
-    picker.querySelector('.nsel-lbl').id = 'exportFormatValue';
-    picker.setAttribute('aria-labelledby', 'exportFormatLabel exportFormatValue');
-    format.addEventListener('change', () => {
-      state.exportFmt = format.value;
-      preview.value = buildExport(d, format.value);
-      picker.focus({ preventScroll: true });
-    });
-    document.getElementById('copyExport').addEventListener('click', () => {
-      navigator.clipboard
-        ?.writeText(preview.value)
-        .then(() => toast('Copied.'))
-        .catch(() => toast('Select and copy manually.'));
-    });
-    document.getElementById('downloadExport').addEventListener('click', () => {
-      downloadDeckExport(d, format.value);
     });
   }
 }

@@ -39,7 +39,6 @@ html.desk
     .desktop-tool-panel,
     .card-details-panel,
     .card-printing-panel,
-    #deckSettingsOverlay .deck-dialog,
     body:has(#life-panel) #lifeSetupScreen
   ) {
   background: var(--glass-bg) !important;
@@ -54,7 +53,6 @@ html.desk
       .desktop-tool-panel,
       .card-details-panel,
       .card-printing-panel,
-      #deckSettingsOverlay,
       body:has(#life-panel) #lifeSetupScreen
     )
     :is(
@@ -316,7 +314,6 @@ html.desk.dual-panels {
       .desktop-tool-panel,
       .card-details-panel,
       .card-printing-panel,
-      #deckSettingsOverlay .deck-dialog,
       #lifeSetupScreen
     ) {
     --panel-fill: color-mix(in srgb, var(--main-text) 5%, var(--ink));
@@ -333,7 +330,6 @@ html.desk.dual-panels {
       .desktop-tool-panel,
       .card-details-panel,
       .card-printing-panel,
-      #deckSettingsOverlay .deck-dialog,
       #lifeSetupScreen
     )
     :is(
@@ -363,7 +359,6 @@ html.desk.dual-panels {
       .desktop-tool-panel,
       .card-details-panel,
       .card-printing-panel,
-      #deckSettingsOverlay .deck-dialog,
       #lifeSetupScreen
     )
     :is(

@@ -541,50 +541,6 @@ main.card-detail {
   background: transparent;
 }
 
-/* 1.27 Deck versions: the newest version nearest the thumb. */
-
-.dv-list {
-  display: flex;
-  flex-direction: column-reverse;
-  max-height: 52vh;
-  overflow-y: auto;
-  gap: 6px;
-  margin: 0 0 8px;
-}
-
-.dv-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 4px;
-  border-bottom: 1.5px solid var(--line);
-}
-
-.dv-row .dv-txt {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dv-row .dv-txt b {
-  font-size: 14px;
-  color: var(--ink-text);
-}
-
-.dv-row .dv-txt span {
-  font-size: 12px;
-  color: var(--sub-text);
-}
-
-.dv-row .ghost-btn {
-  width: auto;
-  flex: none;
-  padding: 7px 10px;
-  font-size: 12.5px;
-}
-
 /* 1.26 Right-click popup (PC): the card page's buttons and text in a small
    window by the mouse -- no picture; Legality and Rulings folded. */
 

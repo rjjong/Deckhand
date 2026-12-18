@@ -1048,9 +1048,8 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
   await expect(dialog).toBeVisible();
   if (info.project.name === 'desktop') {
     const box = await dialog.boundingBox();
-    expect(box.x + box.width).toBeCloseTo(page.viewportSize().width, 0);
-    expect(box.y).toBeCloseTo(64, 0);
-    expect(box.height).toBeCloseTo(page.viewportSize().height - 64, 0);
+    expect(box.x + box.width / 2).toBeCloseTo(page.viewportSize().width / 2, 0);
+    expect(box.y + box.height / 2).toBeCloseTo(page.viewportSize().height / 2, 0);
   }
   await page.locator('#deckSettingsClose').click();
   await page.locator('#deckActionsClose').click();
@@ -1171,8 +1170,10 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
       '#deckGroupBtn',
       '.deck-view-segments',
       '.deck-search-field',
+      '#mInspiration',
       '#menuBtn',
     ]) {
+      await expect(page.locator(selector)).toBeVisible();
       const box = await page.locator(selector).boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(edge);
       edge = box.x + box.width;
@@ -1577,13 +1578,12 @@ test('deck colors stay beside long titles and clear the actions button', async (
     const colors = await page.locator('#deckTitleColors').boundingBox();
     const menu = await page.locator('#menuBtn').boundingBox();
     expect(title.width).toBeGreaterThan(35);
-    expect(colors.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
-    expect(colors.x + colors.width).toBeLessThanOrEqual(menu.x);
     if (width >= 1000) {
-      expect(Math.abs(width - menu.x - menu.width - menu.y)).toBeLessThan(1.1);
-      expect(colors.x + colors.width).toBeLessThanOrEqual(
-        (await page.locator('#deckSortBtn').boundingBox()).x,
-      );
+      expect(colors.y).toBeGreaterThan(title.y + title.height);
+      expect(colors.x + colors.width).toBeLessThanOrEqual((await page.locator('#deckBannerChange').boundingBox()).x);
+    } else {
+      expect(colors.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
+      expect(colors.x + colors.width).toBeLessThanOrEqual(menu.x);
     }
   }
 });

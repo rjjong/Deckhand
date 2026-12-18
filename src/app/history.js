@@ -368,6 +368,7 @@ function appBackStep(viaHistory) {
   // deck to My Stuff to Home — never wandering into older history. Home is
   // the floor: once there, presses drain toward the exit guard beneath.
   if (state.navLadder && state.navLadder.length > 1) {
+    const fromDeckLands = state.screen === 'lands' && state.landDeckId === state.activeDeckId;
     state.navLadder.pop();
     const dest = state.navLadder[state.navLadder.length - 1] || 'home';
     state._ladderBack = true;
@@ -378,6 +379,10 @@ function appBackStep(viaHistory) {
     state._ladderBack = false;
     scrollToPageFoot();
     rearm({ screen: dest }, '#' + dest);
+    if (fromDeckLands && dest === 'decklist') {
+      const deck = getDeck(state.activeDeckId);
+      if (deck) openDeckActions(deck);
+    }
     return true;
   }
   if (state.screen !== 'home') {

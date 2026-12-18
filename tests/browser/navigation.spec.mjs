@@ -3208,8 +3208,7 @@ test('Packages has no settings, search, card action, or inspiration entry and is
     render();
   });
   if (await page.evaluate(() => cardPanelEnabled())) {
-    await page.locator('#menuBtn').click();
-    await page.locator('#mInspiration').click();
+    await page.locator('.app-header #mInspiration').click();
   } else await page.getByRole('tab', { name: 'Inspiration', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Deck inspiration' })).toBeVisible();
   await expect(page.locator('#inspPackages')).toHaveCount(0);

@@ -238,7 +238,6 @@ html.desk
     .mu-list,
     .mu-sbblock,
     .mu-pick,
-    .dv-list,
     [style*='flex-direction:column-reverse']
   ) {
   flex-direction: column !important;

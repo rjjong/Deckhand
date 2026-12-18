@@ -25,6 +25,11 @@ function repaintDeckInspiration() {
 function syncDeckInspirationHeader(d) {
   const actions = document.getElementById('menuBtn');
   if (actions) actions.hidden = state.builderTab === 'inspiration';
+  const inspiration = document.getElementById('mInspiration');
+  if (inspiration) {
+    inspiration.hidden = state.builderTab === 'inspiration';
+    inspiration.onclick = () => selectDeckTab(d, 'inspiration');
+  }
   document.getElementById('recommendationTools')?.remove();
   if (state.builderTab !== 'inspiration') return;
   const desktop = cardPanelEnabled();

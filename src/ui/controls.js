@@ -1065,7 +1065,8 @@ document.addEventListener('click', (e) => {
     state.menuOpen &&
     !(cardPanelEnabled() && e.target.closest?.('[data-panel-side="left"], [data-rail-page]')) &&
     state.overlayStack.at(-1)?.id === 'deckMenu' &&
-    !(e.target.closest && (e.target.closest('#menuPop') || e.target.closest('#menuBtn')))
+    e.target.closest?.('#root .app') &&
+    !e.target.closest('#menuBtn, #deckBannerWarning')
   ) {
     popDeckMenu();
     try {

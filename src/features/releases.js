@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.34',
+    d: '2026-12-18',
+    en: [
+      'Desktop decks now show artwork, a description and deck details above the cards. Choose your own artwork or use the commander or most expensive card.',
+      'Search by name or scan a card to add it directly from the desktop deck page. Inspiration is in the header.',
+      'Closing a deck dialog returns you to Deck Actions. Deck settings opens in a dialog, and Copy and Download sit together in Export.',
+      'Deck Log and Hand Tester are temporarily hidden. Versions has been removed from Deck Actions.',
+    ],
+  },
+  {
     v: '2.4.33',
     d: '2026-12-18',
     en: [

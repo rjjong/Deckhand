@@ -121,13 +121,13 @@ test('virtual decks persist, block owned moves and warn before conversion', asyn
     const deck = getDeck(state.activeDeckId);
     setPlayingProxy(deck, deck.cards[0], false);
   });
-  await actions.click();
+  await expect(page.locator('#menuPop')).toBeVisible();
   await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
   const warning = page.getByRole('alertdialog', { name: 'Convert to virtual deck?' });
   await expect(warning).toContainText('stay in your collection');
   await warning.getByRole('button', { name: 'Cancel' }).click();
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(false);
-  await actions.click();
+  await expect(page.locator('#menuPop')).toBeVisible();
   await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
   await warning.getByRole('button', { name: 'Convert to virtual', exact: true }).click();
   await expect(page.locator('#deckFormatValue')).toContainText('Virtual');

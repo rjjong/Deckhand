@@ -248,23 +248,3 @@ html.desk:has(#phOverlay.collection-value-page) #root[data-render-suspended='pri
     animation: none !important;
   }
 }
-
-@media (hover: hover) and (pointer: fine) {
-  html.desk #deckSettingsOverlay.deck-dialog-scrim {
-    pointer-events: none;
-    background: transparent;
-    backdrop-filter: none;
-    padding: var(--app-header-h) 0 0;
-    align-items: stretch;
-    justify-content: flex-end;
-    box-sizing: border-box;
-  }
-  html.desk #deckSettingsOverlay .deck-dialog {
-    pointer-events: auto;
-    width: var(--card-panel-width);
-    height: 100%;
-    margin: 0 0 0 auto;
-    border-radius: 0;
-    border-width: 0 0 0 1px;
-  }
-}

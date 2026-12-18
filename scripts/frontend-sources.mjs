@@ -43,6 +43,7 @@ export const scripts = [
   'src/pages/collection/add-card.js',
   'src/pages/decklist/index.js',
   'src/pages/decklist/controls.js',
+  'src/pages/decklist/overview.js',
   'src/pages/decklist/settings.js',
   'src/pages/decklist/companion.js',
   'src/pages/decklist/tabs.js',
@@ -207,6 +208,7 @@ export const styles = [
   'styles/desktop-workspace.css',
   'styles/overrides/lands.css',
   'styles/overrides/transparent-headers.css',
+  'styles/overrides/deck-overview.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp', 'assets/images/google-g.svg', 'assets/images/oracle-symbols.svg'];

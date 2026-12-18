@@ -440,13 +440,14 @@ function refreshCapDeckCount(d) {
   const colors = document.getElementById('deckTitleColors');
   if (colors) {
     const identity = deckDisplayColors(deck);
+    if (!identity.length && cardPanelEnabled()) identity.push('C');
     if (colors.dataset.identity !== identity.join('')) {
       colors.dataset.identity = identity.join('');
       colors.innerHTML = pipsHtml(identity, 'sm');
       fitBrandTitle();
     }
   }
-  const bracket = document.querySelector('#deckCommandZone .bracket-details');
+  const bracket = document.querySelector('#builderBody .bracket-details');
   if (bracket) bracket.textContent = deckBracketLabel(deck);
   const format = document.getElementById('deckFormatValue');
   if (format)
@@ -466,6 +467,12 @@ function refreshCapDeckCount(d) {
     const advice = issues.find(issue => issue.landAdvice);
     landIcon.hidden = !advice;
     landIcon.title = advice?.text || '';
+  }
+  const bannerWarning = document.getElementById('deckBannerWarning');
+  if (bannerWarning) {
+    bannerWarning.hidden = !issues.length;
+    bannerWarning.classList.toggle('land-advice', onlyLandAdvice(issues));
+    bannerWarning.title = deckIssueMessage(issues);
   }
   const warning = document.getElementById('deckActionsWarning');
   const dots = document.getElementById('deckActionsDots');

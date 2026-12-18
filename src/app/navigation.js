@@ -874,7 +874,7 @@ function navHtml() {
           ${desktop && deck ? `<button id="desktopBackToDeck" type="button" aria-label="Back to decklist" ${state.builderTab === 'inspiration' ? '' : 'hidden'}>${ICONS.back}</button>` : ''}
           <span id="brandTitleInner">${capInner}</span>
           ${target ? `<span class="search-deck-subtitle">Adding for ${escapeHtml(target.name)}</span>` : ''}
-          ${deck ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
+          ${deck && !desktop ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
         </${desktop ? 'div' : 'button'}>
         <div class="cap-tools">
           ${netChipHtml()}
@@ -885,6 +885,7 @@ function navHtml() {
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !cardPanelEnabled() ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
+          ${deck && desktop ? `<button type="button" id="mInspiration" title="Inspiration" aria-label="Inspiration">${ICONS.spark}<span>Inspiration</span></button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}

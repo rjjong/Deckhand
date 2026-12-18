@@ -272,7 +272,7 @@ html .transfer-dialog #exportFormat + .nsel-btn {
   opacity: 1;
 }
 
-.transfer-actions > :last-child {
+.transfer-actions:not(.deck-export-actions) > :last-child {
   grid-column: 1 / -1;
 }
 
@@ -316,4 +316,22 @@ html .transfer-dialog #exportFormat + .nsel-btn {
 /* A dim backdrop avoids recompositing the card grid under the import dialog. */
 html #colImportOverlay.collection-import-dim {
   backdrop-filter: none;
+}
+
+html #deckExportOverlay {
+  max-height: 100dvh;
+  padding: 20px 16px;
+  box-sizing: border-box;
+}
+
+html #deckExportOverlay .deck-dialog {
+  width: 100%;
+  border-radius: 22px;
+  max-width: 480px;
+}
+
+html .deck-export-actions > button {
+  min-width: 0;
+  padding-inline: 5px;
+  white-space: nowrap;
 }

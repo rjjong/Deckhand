@@ -59,8 +59,7 @@ async function openDeckSection(page, name) {
   if (await page.locator('.builder-tabs').count()) {
     await page.getByRole('tab', { name, exact: true }).click();
   } else if (name === 'Inspiration') {
-    await page.locator('#menuBtn').click();
-    await page.locator('#mInspiration').click();
+    await page.locator('.app-header #mInspiration').click();
     await expect(page.locator('.deck-inspiration')).toBeVisible();
   } else if (name === 'Stats') {
     await page.locator('#desktopDeckStats').scrollIntoViewIfNeeded();
@@ -490,7 +489,7 @@ test('the themed game log retains form choices through dropdown changes and save
   page,
 }) => {
   await page.locator('#menuBtn').click();
-  await page.locator('#deckLog').click();
+  await page.evaluate(() => openDeckLog(workspaceDeck));
   await page.locator('#logGameBtn').click();
   const dialog = page.getByRole('dialog', { name: 'Log a game', exact: true });
   await expect(dialog.getByRole('button', { name: 'Close game log' })).toBeFocused();
@@ -557,7 +556,7 @@ test('the game log fits a small phone, keeps its actions visible and cancels wit
     render();
   });
   await page.locator('#menuBtn').click();
-  await page.locator('#deckLog').click();
+  await page.evaluate(() => openDeckLog(workspaceDeck));
   await page.locator('#logGameBtn').click();
   const dialog = page.getByRole('dialog', { name: 'Log a game', exact: true });
   const frame = await dialog.boundingBox();
@@ -873,7 +872,6 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   const menu = page.getByRole('dialog', { name: 'Deck actions', exact: true });
   await expect(menu.locator('.deck-menu-group > h2')).toHaveText([
     'Deck building',
-    'History & notes',
     'Share & export',
     'Deck settings',
   ]);
@@ -889,7 +887,7 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
     await page.screenshot({path:'var/previews/rename-desktop.png', animations:'disabled'});
     await page.locator('#iapCancel').click();
     await expect(page.locator('#inAppPrompt')).toHaveCount(0);
-    await actions.click();
+    await expect(menu).toBeVisible();
   }
   await page.setViewportSize({ width: 320, height: 480 });
   const deckTitle = await menu.locator('.deck-menu-heading h1').boundingBox();
@@ -922,7 +920,7 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
       }),
     )
     .toBe('Tides, Reimagined');
-  await actions.click();
+  await expect(menu.locator('h1')).toHaveText('Tides, Reimagined');
   await menu.locator('.deck-actions-body').evaluate((el) => (el.scrollTop = 0));
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/deck-actions-${info.project.name}.png` });
@@ -947,7 +945,8 @@ test('deck value refreshes in place and Add cards pins Search to the active deck
   expect(await value.evaluate((el) => el.tagName === 'SPAN' && el.tabIndex === -1)).toBe(true);
   await page.getByRole('button', { name: 'Add cards to this deck', exact: true }).click();
   await page.locator('#deckAddSearch').click();
-  await expect(page.locator('#brandTitle')).toHaveText('SEARCH');
+  await expect(page.locator('#brandTitleInner')).toHaveText('SEARCH');
+  await expect(page.locator('.search-deck-subtitle')).toHaveText('Adding for Archive of the Tides');
   expect(await page.evaluate(() => state.searchPinnedDeckId)).toBe('workspace-deck');
 });
 
@@ -1323,39 +1322,8 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   expect(await page.evaluate(()=>workspaceDeck.bracket)).toBeUndefined();
 });
 
-test('Deck Log and description are separate dialogs over Deck Actions', async ({ page }) => {
+test('Deck description returns to Deck Actions', async ({ page }) => {
   await page.locator('#menuBtn').click();
-  const fadeIn = await page.locator('#deckLog').evaluate((button) => {
-    button.click();
-    const [animation] = document.getElementById('deckLogOverlay').getAnimations();
-    return animation.effect.getKeyframes().map((frame) => frame.opacity);
-  });
-  expect(fadeIn).toEqual(['0', '1']);
-  const log = page.getByRole('dialog', { name: 'Deck Log', exact: true });
-  await expect(log.locator('#logGameBtn')).toBeVisible();
-  await expect(log.locator('#ptOpen, #deckDescText, #primerText')).toHaveCount(0);
-  expect(await page.locator('#menuPop').evaluate((menu) => menu.inert)).toBe(true);
-  const box = await log.boundingBox();
-  expect(box.x).toBeGreaterThanOrEqual(16);
-  expect(box.y).toBeGreaterThanOrEqual(16);
-  const fadeOut = await log.getByRole('button', { name: 'Close Deck Log' }).evaluate((button) => {
-    const root = button.closest('#deckLogOverlay');
-    return new Promise((resolve) => {
-      const observer = new MutationObserver(() => {
-        if (!root.classList.contains('dialog-leaving')) return;
-        observer.disconnect();
-        const animation = root.getAnimations().find((motion) => !motion.animationName);
-        resolve({ opacity: animation.effect.getKeyframes().at(-1).opacity, inert: root.inert });
-      });
-      observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-      button.click();
-    });
-  });
-  expect(fadeOut).toEqual({ opacity: '0', inert: true });
-  await expect(page.locator('#deckLogOverlay')).toHaveCount(0);
-  await expect(log).toHaveCount(0);
-  await expect(page.locator('#deckLog')).toBeFocused();
-
   await page.locator('#deckDescription').click();
   const description = page.getByRole('dialog', { name: 'Deck description', exact: true });
   await expect(description.locator('#logGameBtn')).toHaveCount(0);
@@ -1847,7 +1815,7 @@ test('desktop List view previews the hovered card and still opens its details', 
   await expect(page.getByRole('complementary', { name: 'Deck card details' })).toBeVisible();
 });
 
-test('deck Inspiration is a tab, Deck Log remains in the menu, and replacing an existing deck is absent', async ({ page }) => {
+test('deck Inspiration is a tab, Deck Log is hidden, and replacing an existing deck is absent', async ({ page }) => {
   await page.evaluate(()=>{
     _metaData={from:'2026-11-01',to:'2026-11-07',formats:{modern:{decks:10,archetypes:[{
       name:'Archive control',key:'Archive 00',colors:'U',share:12,style:'control',n:10,
@@ -1863,11 +1831,7 @@ test('deck Inspiration is a tab, Deck Log remains in the menu, and replacing an 
   await openDeckSection(page,'Decklist');
   await page.locator('#menuBtn').click();
   await expect(page.locator('#menuPop #dockInspire,#menuPop #mImport')).toHaveCount(0);
-  await page.locator('#deckLog').click();
-  await expect(page.getByRole('dialog',{name:'Deck Log',exact:true})).toBeVisible();
-  await expect(page.locator('#logGameBtn')).toBeVisible();
-  await page.locator('#deckLogClose').click();
-  await expect(page.locator('#deckLogOverlay')).toHaveCount(0);
+  await expect(page.locator('#menuPop :is(#deckLog, #mVersions, #mInspiration)')).toHaveCount(0);
   await expect(page.locator('.deck-list-tools')).toBeVisible();
   await page.evaluate(()=>switchPage('decks'));
   await page.locator('#deckFab').click();
@@ -2029,44 +1993,100 @@ test('deck Inspiration orders cards and adds selections to each enabled board', 
   await expect(fab).toBeHidden();
 });
 
-test('Versions uses a themed scrollable dialog and restores saved decks as copies', async ({ page }, info) => {
-  await page.evaluate(async () => {
-    for (let i = 0; i < 12; i++) {
-      const snapshot = {...workspaceDeck, cards: workspaceDeck.cards.slice(0, i + 1)};
-      const t = Date.now() - (12 - i) * 60000;
-      await dvPut({id: snapshot.id, name: snapshot.name, start: t, t, why: 'edit', n: snapshot.cards.length, j: JSON.stringify(snapshot)});
+test('Deck Actions stays open across dialogs and restores the current deck', async ({ page }, info) => {
+  await page.locator('#menuBtn').click();
+  const menu = page.locator('#menuPop');
+  await expect(menu.locator('#mVersions, #deckLog, #htNew')).toHaveCount(0);
+  for (const [action, close] of [
+    ['renameDeckBtn', 'iapCancel'],
+    ['mExport', 'deckExportClose'],
+    ['mShare', 'deckShareClose'],
+    ['deckDescription', 'deckDescriptionClose'],
+    ['mDeckSettings', 'deckSettingsClose'],
+    ['mFormat', 'fmtpCancel'],
+    ['mVirtual', 'iacCancel'],
+    ['mDelete', 'cancelBtn'],
+    ['deckLands', info.project.name === 'desktop' ? 'landClose' : 'landDeckBack'],
+  ]) {
+    await menu.locator('#' + action).click();
+    const button = page.locator('#' + close);
+    await expect(button).toBeVisible();
+    if (close !== 'landDeckBack') await expect(menu).toBeAttached();
+    if (action === 'mExport') {
+      const copy = await page.locator('#copyExport').boundingBox();
+      const download = await page.locator('#downloadExport').boundingBox();
+      expect(copy.y).toBeCloseTo(download.y, 0);
+      expect(copy.x + copy.width).toBeLessThan(download.x);
     }
-  });
-  await page.getByRole('button', {name: 'Deck actions', exact: true}).click();
-  await page.locator('#mVersions').click();
-  const dialog = page.getByRole('dialog', {name: 'Deck versions', exact: true});
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator('.dv-row')).toHaveCount(12);
-  await expect(dialog.locator('.dv-row').first()).toContainText('12 cards');
-  await expect(dialog.locator('.dv-row').last()).toContainText('1 card');
-  await expect(page.locator('#dvSheet')).toHaveCSS('opacity', '1');
-  for (const theme of ['light', 'dark']) {
-    await page.evaluate(theme => {state.theme = theme; applyTheme();}, theme);
-    const samples = await auditContrast(page, '#dvSheet .card-transfer-dialog');
-    expect(samples.filter(s => s.ratio < s.minimum), theme).toEqual([]);
+    await button.click({timeout: 3000});
+    await expect(button).toHaveCount(0);
+    await expect(menu).toBeVisible();
+    await expect.poll(() => page.evaluate(() => state.overlayStack.at(-1)?.id)).toBe('deckMenu');
   }
-  await page.setViewportSize({width: 320, height: 480});
-  await expect.poll(async () => {
-    const rect = await dialog.boundingBox();
-    return rect.y + rect.height;
-  }).toBeLessThanOrEqual(465);
-  const heading = await dialog.locator('.transfer-heading').boundingBox();
-  const footer = await dialog.locator('.card-transfer-actions').boundingBox();
-  await dialog.locator('.card-transfer-body').evaluate(el => el.scrollTop = el.scrollHeight);
-  expect(await dialog.locator('.transfer-heading').boundingBox()).toEqual(heading);
-  expect(await dialog.locator('.card-transfer-actions').boundingBox()).toEqual(footer);
-  await mkdir('var/previews', {recursive: true});
-  await page.screenshot({path: `var/previews/deck-versions-${info.project.name}.png`});
-  await dialog.locator('.dv-row').last().getByRole('button', {name: 'As copy', exact: true}).click();
-  await page.locator('#iacOk').click();
-  await expect(dialog).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => state.decksIndex.length)).toBe(2);
-  expect(await page.evaluate(() => state.decksIndex[0].cards.length)).toBe(1);
+  await menu.locator('#deckActionsClose').click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('#decklistBox')).toBeVisible();
+});
+
+test('desktop deck banner changes artwork, description and adds cards in place', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop overview');
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.evaluate(() => {
+    state.theme = 'dark';
+    applyTheme();
+    workspaceDeck.cards[2].image_uris.art_crop = '/og-image.png';
+    workspaceDeck.cards[1].image_uris.art_crop = '/icon-512.png';
+    workspaceDeck.cards[0].image_uris.art_crop = '/icon-192.png';
+    render();
+  });
+  const image = page.locator('#deckBannerImage');
+  await expect(image).toHaveAttribute('src', '/og-image.png');
+  await expect(page.locator('.deck-banner h1')).toHaveText('Archive of the Tides');
+  await expect(page.locator('#deckBannerDescription')).toHaveText('Change description');
+  await page.screenshot({path:'var/previews/deck-banner.png', animations:'disabled'});
+  await page.locator('#deckBannerWarning').click();
+  await expect(page.locator('#deckIssueText')).toBeVisible();
+  await page.locator('#deckActionsClose').click();
+  await expect(page.locator('#menuPop')).toHaveCount(0);
+  await page.locator('#deckBannerDescription').click();
+  await page.locator('#deckDescText').fill('Draw cards and take control.');
+  await page.locator('#dpSaveEdit').click();
+  await page.locator('#deckDescriptionClose').click();
+  await expect(page.locator('#deckBannerDescription')).toHaveText('Draw cards and take control.');
+  await page.locator('#deckBannerChange').click();
+  await page.locator('[data-cover-index="1"]').click();
+  await expect(image).toHaveAttribute('src', '/icon-512.png');
+  await page.locator('#deckBannerChange').click();
+  await page.locator('#tileCoverAutomatic').click();
+  await expect(image).toHaveAttribute('src','/og-image.png');
+  await page.evaluate(() => {
+    const card = {n:'Arcane Adept', tl:'Creature', id:'abcd', ci:'U', c:'U', mv:2, lg:'legal'};
+    _bulkIdx = {cards:[card], byName:new Map([['arcane adept',card]]), tagByOid:new Map(), rulByOid:new Map()};
+  });
+  const input = page.locator('#deckQuickSearch');
+  await input.fill('arca');
+  await page.locator('#nameSuggest .ns-opt').first().click({timeout: 4000});
+  await expect(input).toHaveValue('');
+  await expect(page.locator('#deckCardCountValue')).toHaveText('31 / 60');
+  expect(await page.evaluate(() => workspaceDeck.cards.at(-1).name)).toBe('Arcane Adept');
+  await page.evaluate(() => {
+    window.openScannerCamera = ({mode, deckId}) => { window.scanTarget = {mode, deckId}; };
+  });
+  await page.locator('#deckQuickScan').click();
+  expect(await page.evaluate(() => window.scanTarget)).toEqual({mode:'deck', deckId:'workspace-deck'});
+  await page.evaluate(() => {
+    state.guild = 'azorius';
+    state.theme = 'light';
+    applyTheme();
+    workspaceDeck.format = 'commander';
+    workspaceDeck.admiral = workspaceDeck.cards.shift();
+    render();
+  });
+  await expect(image).toHaveAttribute('src', '/icon-192.png');
+  await expect(page.locator('.deck-banner .bracket-details')).toBeVisible();
+  await page.screenshot({path:'var/previews/deck-banner-light.png', animations:'disabled'});
+  expect(errors).toEqual([]);
 });
 
 test('Stats owns the card-type counts and opens matching cards independently of deck sorting', async ({page},info)=>{
@@ -2084,8 +2104,7 @@ test('Stats owns the card-type counts and opens matching cards independently of 
     title:group.querySelector('h2').textContent,buttons:[...group.querySelectorAll('.hub-card')].map(button=>button.id),
   })));
   expect(groups).toEqual([
-    {title:'Deck building',buttons:info.project.name === 'desktop' ? ['deckLands','mInspiration'] : ['deckLands']},
-    {title:'History & notes',buttons:['deckLog','deckDescription','mVersions']},
+    {title:'Deck building',buttons:['deckLands','deckDescription']},
     {title:'Share & export',buttons:['mShare','mExport','printProxies']},
     {title:'Deck settings',buttons:['mDeckSettings','mFormat','mVirtual']},
   ]);
@@ -2741,12 +2760,15 @@ test('Commander bracket explains the cards counted and ignores the maybeboard',a
     workspaceDeck.maybeboard=[{...workspaceDeck.cards[2],game_changer:true}];
     render();
   });
-  const button=page.locator('#deckCommandZone .bracket-details');
+  const desktop = await page.evaluate(() => cardPanelEnabled());
+  const button = page.locator(desktop ? '.deck-banner .bracket-details' : '#deckCommandZone .bracket-details');
   await expect(button).toHaveText('Bracket 3');
-  await expect(button).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
-  const header=await page.locator('#deckCommandZone .deck-command-header').boundingBox();
-  const bounds=await button.boundingBox();
-  expect(bounds.x+bounds.width).toBeCloseTo(header.x+header.width,0);
+  if (!desktop) {
+    await expect(button).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    const header=await page.locator('#deckCommandZone .deck-command-header').boundingBox();
+    const bounds=await button.boundingBox();
+    expect(bounds.x+bounds.width).toBeCloseTo(header.x+header.width,0);
+  }
   await button.click();
   await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
   await expect(page.locator('.bracket-dialog tr[aria-current] td')).toHaveText(['1–3','3']);

@@ -962,13 +962,16 @@ function setDeckFormat(d, fmt) {
 }
 
 function openFormatPicker(d) {
-  let el = document.getElementById('formatPicker');
+  const trigger = document.activeElement;
+  let el = reusableDialog('formatPicker');
   if (!el) {
     el = document.createElement('div');
     el.className = 'deckpick-scrim';
     el.id = 'formatPicker';
   }
-  brSheetOpen(el, 'formatPicker');
+  brSheetOpen(el, 'formatPicker', () => {
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  });
   el.style.alignItems = 'center';
   const cur = deckFormat(d);
   el.innerHTML = /* HTML */ `<div
@@ -984,6 +987,8 @@ function openFormatPicker(d) {
     </div>
   </div>`;
   const close = () => brSheetClose('formatPicker');
+  wireAppDialogKeys(el, close);
+  el.querySelector('.dp-row.active')?.focus({ preventScroll: true });
   document.getElementById('fmtpCancel').addEventListener('click', close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
@@ -992,6 +997,7 @@ function openFormatPicker(d) {
     b.addEventListener('click', () => {
       close();
       setDeckFormat(d, b.dataset.setfmt);
+      refreshDeckActions(d, 'mFormat');
     }),
   );
 }
