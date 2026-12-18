@@ -66,7 +66,7 @@ function openDeckSelectionMenu(d, anchor) {
         fn: () => dlSelApply(d, to),
       })),
       ...(selectedDeckProxyCopies(d).length
-        ? [{ label: ICONS.copy + 'Make proxies', fn: () => proxySelectedDeckCopies(d) }]
+        ? [{ label: ICONS.proxy + 'Make proxies', fn: () => proxySelectedDeckCopies(d) }]
         : []),
       { label: ICONS.close + 'Deselect all', fn: dlSelClear },
     ],
@@ -157,10 +157,6 @@ function deckSetupAddActions(d) {
     else if (!d.partner && pairAbility(d.admiral))
       actions.push({ label: ICONS.plus + 'Add partner commander', fn: () => openPartnerSearch(d) });
   }
-  actions.push({
-    label: ICONS.plus + (companion ? 'Change companion' : 'Add companion'),
-    fn: () => openAppointSearch(d, (card) => setDeckCompanion(d, card), { companion: true }),
-  });
   if (companion)
     actions.push({
       label: ICONS.minus + 'Remove companion',
@@ -549,14 +545,14 @@ function populateDeckActions(root, d) {
         ${group('Share & export', [
           ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
           ['mExport', ICONS.exp, 'Export deck', 'Copy or download your deck list'],
-          ['printProxies', ICONS.printer, 'Print proxies', 'Download a print-ready PDF of proxy cards'],
+          ['printProxies', ICONS.proxy, 'Print proxies', 'Download a print-ready PDF of proxy cards'],
         ])}
         ${group('Deck settings', [
           ['mDeckSettings', ICONS.settings, 'Deck settings', 'House rules and sideboard'],
           ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
           [
             'mVirtual',
-            ICONS.decks,
+            d.virtual ? ICONS.decks : ICONS.virtualDeck,
             d.virtual ? 'Convert to normal deck' : 'Convert to virtual deck',
             d.virtual
               ? 'Keep existing proxies and allow owned copies'
@@ -610,7 +606,7 @@ function populateDeckActions(root, d) {
       (ok) => {
         if (ok) convert(true);
       },
-      { title: 'Convert to virtual deck?', ok: 'Convert to virtual', icon: 'decks' },
+      { title: 'Convert to virtual deck?', ok: 'Convert to virtual', icon: 'virtualDeck' },
     );
   });
   action('mShare', () => shareDeck(d));

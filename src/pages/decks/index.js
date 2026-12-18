@@ -233,6 +233,9 @@ function deckTileHtml(d) {
   const format = deckFormat(d);
   const issues = _bulkIdx || deckWarningIndexChecked ? deckDisplayIssues(d) : [];
   const identity = deckDisplayColors(d);
+  const virtual = d.virtual
+    ? `<span class="library-virtual" role="img" aria-label="Virtual deck" title="Virtual deck">${ICONS.virtualDeck}</span>`
+    : '';
   const warning = `<span
             class="library-deck-warning${onlyLandAdvice(issues) ? ' land-advice' : ''}"
             role="img"
@@ -247,7 +250,7 @@ function deckTileHtml(d) {
     ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
     ${deckTileBodyHtml(d.name || 'Untitled deck',
       fmtLabelOf(format) + (format === 'commander' ? ' · ' + deckBracketLabel(d) : ''),
-      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, warning)}
+      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, virtual + warning)}
   </div>`;
 }
 

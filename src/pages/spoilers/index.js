@@ -3,9 +3,9 @@
 /* ---------- Spoilers page: every unreleased set with previews on Scryfall,
    shown as image grids — a normal app page with the standard top bar. ---------- */
 
-function openAppointSearch(d, onPick, options = {}) {
+function openAppointSearch(d, onPick) {
   document.getElementById('appointOverlay')?.remove();
-  const label = options.companion ? 'companion' : fmtName(d);
+  const label = fmtName(d);
   const glyph = fmtFolderGlyph(deckFormat(d), 15);
   const el = document.createElement('div');
   el.id = 'appointOverlay';
@@ -63,11 +63,11 @@ function openAppointSearch(d, onPick, options = {}) {
     // commander family, an uncommon creature in Pauper Commander, a
 
     const fmt = deckFormat(d);
-    const clause = (options.companion ? 'keyword:companion' : leaderSearchClause(fmt)) + ' ' + q;
+    const clause = leaderSearchClause(fmt) + ' ' + q;
     let results = [];
     try {
       const r = await searchAndVerifyLegal(clause, 'name', 40, {
-        format: options.companion ? 'any' : leaderSearchFmt(fmt),
+        format: leaderSearchFmt(fmt),
         includeBanned: d.houseRules?.allowBannedDeckCards === true,
         includeIllegal: d.houseRules?.allowIllegalDeckCards === true,
       });
@@ -75,9 +75,7 @@ function openAppointSearch(d, onPick, options = {}) {
     } catch (e) {}
     if (mySeq !== seq) return; // superseded by a newer keystroke
     results = results.filter((c) =>
-      options.companion
-        ? companionEligible(c)
-        : leaderFitsFormat(c, fmt) && !deckBlockReason(c, d, { commander: true }),
+      leaderFitsFormat(c, fmt) && !deckBlockReason(c, d, { commander: true }),
     );
     if (!box()) return;
     if (!results.length) {

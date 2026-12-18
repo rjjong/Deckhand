@@ -1121,19 +1121,10 @@ function manaHybridSvg(a, b, px) {
 }
 
 function cardRowHtml(card, idx, loc, qty, indices = [idx]) {
-  const _rd = getDeck(state.activeDeckId);
-  const _v = !_rd
-    ? 'legal'
-    : deckFormat(_rd) === 'commander'
-      ? commanderVerdict(card)
-      : deckIsConstructed(_rd)
-        ? fmtVerdict(card, deckFormat(_rd))
-        : 'legal';
-  const _ill = _v === 'banned' || _v === 'not_legal';
   const hit = state.priceCache && state.priceCache[card.name];
   const pv = hit && typeof hit.v === 'number' ? fmtEur(hit.v) : '';
   return /* HTML */ `<div
-    class="vg-card vg-row${_ill ? ' vg-illegal' : ''}"
+    class="vg-card vg-row"
     data-idx="${idx}"
     data-loc="${loc}"
     data-select-cards="${indices.map((i) => `${loc}:${i}`).join(' ')}"
@@ -1141,7 +1132,7 @@ function cardRowHtml(card, idx, loc, qty, indices = [idx]) {
     <button type="button" class="vg-hit" data-himg="${escapeHtml(cardImageMed(card))}">
       <span class="vr-q">${qty || 1}</span
       ><span class="vr-n">${escapeHtml(card.name)}</span
-      >${card.proxy ? '<small class="deck-proxy-label">Proxy</small>' : ''}<span class="vr-cost"
+      >${card.proxy ? `<small class="deck-proxy-label" role="img" aria-label="Proxy" title="Proxy">${ICONS.proxy}</small>` : ''}<span class="vr-cost"
         >${costPipsHtml(card)}</span
       ><span class="vr-p">${pv}</span>
     </button>
@@ -1149,21 +1140,8 @@ function cardRowHtml(card, idx, loc, qty, indices = [idx]) {
 }
 
 function cardTileHtml(card, idx, loc, qty, stackActive = false, indices = [idx]) {
-  // No quick-remove cross on tiles: it was too easy to hit by accident.
-  // Removing a card is a deliberate act — tap the card, then Remove.
-  // A card the format check would flag (banned, or not legal and not a
-  // preview) trades its gold rim for a clearly red one.
-  const _rd = getDeck(state.activeDeckId);
-  const _v = !_rd
-    ? 'legal'
-    : deckFormat(_rd) === 'commander'
-      ? commanderVerdict(card)
-      : deckIsConstructed(_rd)
-        ? fmtVerdict(card, deckFormat(_rd))
-        : 'legal';
-  const _ill = _v === 'banned' || _v === 'not_legal';
   return /* HTML */ `<div
-    class="vg-card${_ill ? ' vg-illegal' : ''}${stackActive ? ' stack-active' : ''}"
+    class="vg-card${stackActive ? ' stack-active' : ''}"
     data-idx="${idx}"
     data-loc="${loc}"
     data-select-cards="${indices.map((i) => `${loc}:${i}`).join(' ')}"

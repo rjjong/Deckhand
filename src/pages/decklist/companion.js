@@ -21,19 +21,26 @@ function deckCompanion(deck) {
 
 function setDeckCompanion(deck, card) {
   if (!companionEligible(card)) return;
-  // Selection is unrestricted; checkCompanionLegality reports problems in the overview.
-  const board = deckBoard(deck, deckIsConstructed(deck) ? 'side' : 'maybe');
-  let copy = board.find((candidate) => candidate.name === card.name);
-  if (!copy) {
-    const index = deck.cards.findIndex((candidate) => candidate.name === card.name);
-    copy = index >= 0 ? deck.cards.splice(index, 1)[0] : playingDeckCopy(card, false);
-    board.push(copy);
-  }
+  // A designation belongs to one exact copy. Prefer the selected deck copy,
+  // then reuse a matching copy for a search result before adding a new one.
+  const constructed = deckIsConstructed(deck);
+  const board = deckBoard(deck, constructed ? 'side' : 'maybe');
+  const boards = [board, deck.cards, deckBoard(deck, constructed ? 'maybe' : 'side')];
+  const existing = boards.flat();
+  const copy = existing.includes(card)
+    ? card
+    : existing.find((candidate) => candidate.name === card.name) ||
+      playingDeckCopy(card, !!deck.virtual || !!card.proxy);
+  const from = boards.find((cards) => cards.includes(copy));
+  if (from) from.splice(from.indexOf(copy), 1);
+  // Saved decks identify companions by name. Keep the chosen printing first.
+  board.unshift(copy);
   deck.companion = copy.name;
-  ensurePlayingOwnership(deck, [copy]);
+  if (!from) ensurePlayingOwnership(deck, [copy]);
   logDeckChange(deck, { type: 'companion', name: copy.name, card: copy });
   scheduleSave(deck);
-  render();
+  toast(`${copy.name} is now the companion of ${deck.name}.`);
+  if (state.screen === 'decklist' && state.activeDeckId === deck.id) render();
 }
 
 // Companion restrictions concern the starting deck, including commanders,
@@ -73,7 +80,8 @@ function companionHasActivatedAbility(facts) {
 function checkCompanionLegality(deck) {
   if (!deck.companion) return [];
   const issues = [];
-  const add = (text, cards = [], level = 'error') => issues.push({ level, text, cards });
+  const add = (text, cards = [], level = 'error') =>
+    issues.push({ level, text, cards, affected: cards.length ? cards : [deck.companion] });
   const companion = deckCompanion(deck);
   if (!companion) {
     add(`${deck.companion} is selected as companion but is missing from the deck.`);

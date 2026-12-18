@@ -228,6 +228,21 @@ function openPartnerSearch(d, onDone, opts) {
   input.addEventListener('input', draw);
 }
 
+// Use the same verdicts as Deck Actions, including house rules and live legality updates.
+function paintDeckLegality(deck, issues, root) {
+  if (!root) return;
+  const invalid = new Set(issues.flatMap(issue =>
+    issue.level === 'error' ? issue.affected || issue.cards || [] : []));
+  const companion = deckCompanion(deck);
+  for (const tile of root.querySelectorAll('.vg-card[data-loc][data-idx]')) {
+    const { loc, idx } = tile.dataset;
+    const card = deckSelectionCard(deck, loc, Number(idx));
+    const included = card === companion || loc === 'main' || isCommandSlot(loc) ||
+      (loc === 'side' && sideboardEnabled(deck));
+    tile.classList.toggle('vg-illegal', included && invalid.has(card?.name));
+  }
+}
+
 function wireDecklistInteractions(d, root = document) {
   wireBracketDetails(root, d);
   root
@@ -457,6 +472,7 @@ function refreshCapDeckCount(d) {
   const breakdown = document.querySelector('.deck-cards-breakdown');
   if (breakdown) breakdown.innerHTML = deckCardBreakdownHtml(deck);
   const issues = deckDisplayIssues(deck);
+  paintDeckLegality(deck, issues, document.getElementById('builderBody'));
   const hint = document.getElementById('deckCountHint');
   if (hint)
     hint.textContent = deckIsConstructed(deck)
@@ -508,6 +524,7 @@ function wireMeterRow(d) {
     if (box) {
       box.innerHTML = categorizedListHtml(d);
       wireDecklistInteractions(d, box);
+      paintDeckLegality(d, checkDeckLegality(d), box);
       box.scrollIntoView({ block: 'start' });
     }
     const clear = document.getElementById('dockSearchBtn');

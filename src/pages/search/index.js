@@ -385,10 +385,7 @@ function wireSearchPage() {
       document.getElementById('searchName')?.focus();
     } catch (e) {}
   }
-  document.getElementById('unpinBtn')?.addEventListener('click', () => {
-    state.searchPinnedDeckId = null;
-    render();
-  });
+  document.getElementById('unpinBtn')?.addEventListener('click', () => appBackStep(false));
   // Enter (the keyboard's search key) does what the Search button did:
   // fold the filter menu away, then run the search.
   document.getElementById('searchName').addEventListener('keydown', (e) => {
@@ -1637,9 +1634,19 @@ function openSearchSelMenu(anchor) {
     },
     { label: ICONS.maybe + 'Add to maybeboard', fn: () => add(false, true) },
   ];
+  if (cards.length === 1 && companionEligible(cards[0]) && pinned?.companion !== cards[0].name) {
+    items.push({
+      label: ICONS.shield + (pinned ? 'Set as companion' : 'Set as companion…'),
+      fn: () => {
+        if (!pinned) return openDeckPickPopup(cards[0], 'companion', done);
+        setDeckCompanion(pinned, cards[0]);
+        done();
+      },
+    });
+  }
   if (pinned) {
     const name = escapeHtml(pinned.name);
-    items.push({ label: ICONS.decks + 'Proxy to ' + name, fn: () => add(true) });
+    items.push({ label: ICONS.proxy + 'Proxy to ' + name, fn: () => add(true) });
     if (!pinned.virtual)
       items.push({ label: ICONS.plus + 'Add to ' + name, fn: () => add(false) });
   } else items.push({ label: ICONS.plus + trS('Add to deck…'), fn: () => add(false) });

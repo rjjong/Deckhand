@@ -880,11 +880,11 @@ function navHtml() {
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
           ${workspaceHeaderActions(state.screen)}
-          ${target ? `<button type="button" class="header-filter" id="unpinBtn" aria-label="Stop adding to this deck" title="Stop adding to this deck">${ICONS.close}</button>` : ''}
+          ${target ? `<button type="button" class="header-filter" id="unpinBtn" aria-label="Back to deck" title="Back to deck">${ICONS.back}</button>` : ''}
           ${!desktop && state.screen === 'lands' && state.landDeckId ? `<button type="button" class="header-filter" id="landDeckBack" aria-label="Back to deck">${ICONS.back}</button>` : ''}
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
-          ${state.screen === 'search' && !cardPanelEnabled() ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
+          ${state.screen === 'search' && !target && !desktop ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
           ${deck && desktop ? `<button type="button" id="mInspiration" title="Inspiration" aria-label="Inspiration">${ICONS.spark}<span>Inspiration</span></button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}

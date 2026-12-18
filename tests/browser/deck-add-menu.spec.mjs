@@ -70,7 +70,6 @@ test.beforeEach(async ({ page }) => {
 async function openAddMenu(page, option, trigger = '#dockAddCards') {
   await page.locator(trigger).click();
   await expect(page.locator('#fabMenu .fab-action')).toHaveText([
-    'Add companion',
     'Scan cards',
     'Import cards',
     'Search cards',
@@ -115,7 +114,7 @@ test('add actions animate separately, close cleanly, and match the other floatin
   });
   await openAddMenu(page);
   await expectAlignedActionCircles(page, page.locator('#dockAddCards'));
-  await expect(page.locator('.fab-action-icon')).toHaveCount(4);
+  await expect(page.locator('.fab-action-icon')).toHaveCount(3);
   expect(
     await page
       .locator('.fab-action')
@@ -212,6 +211,10 @@ test('deck plus menu and empty-state plus offer the same choices and pin Search 
   await page.locator('#deckAddSearch').click();
   await expect(page.locator('#brandTitle .search-deck-subtitle')).toHaveText('Adding for Deck A');
   expect(await page.evaluate(() => state.searchPinnedDeckId)).toBe('a');
+  await expect(page.locator('#spoilersBtn')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to deck', exact: true }).click();
+  await expect(page.locator('#decklistBox')).toBeVisible();
+  expect(await page.evaluate(() => state.activeDeckId)).toBe('a');
   await page.evaluate(() => {
     getDeck('a').cards = [];
     getDeck('a').maybeboard = [];

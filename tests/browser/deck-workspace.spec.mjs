@@ -789,7 +789,7 @@ test('commander selections use the requested action order and remove only select
   const fab = page.locator('#dockAddCards');
   const add = page.getByRole('dialog', { name: 'Add options' });
   await fab.click();
-  await expect(add.getByRole('button', { name: 'Add companion' })).toBeVisible();
+  await expect(add.getByRole('button', { name: 'Add companion' })).toHaveCount(0);
   await expect(add.getByRole('button', { name: 'Add partner commander' })).toHaveCount(0);
   await add.getByRole('button', { name: 'Close add menu' }).click();
   await page.evaluate(() => {
@@ -1052,7 +1052,7 @@ test('deck filters use a full-screen tool and card type links return to the card
   await expect(page.locator('#deckCommandAdd')).toHaveCount(0);
   await page.locator('#dockAddCards').click();
   const add = page.getByRole('dialog', { name: 'Add options' });
-  await expect(add.getByRole('button', { name: 'Add companion' })).toBeVisible();
+  await expect(add.getByRole('button', { name: 'Add companion' })).toHaveCount(0);
   await expect(add.getByRole('button', { name: 'Add partner commander' })).toBeVisible();
   await add.getByRole('button', { name: 'Close add menu' }).click();
   await expect(page.locator('#deckActionsWarning')).toBeVisible();
@@ -2042,6 +2042,18 @@ test('desktop deck banner changes artwork, description and adds cards in place',
   });
   const image = page.locator('#deckBannerImage');
   await expect(image).toHaveAttribute('src', '/og-image.png');
+  const original = page.viewportSize();
+  for (const width of [2220, original.width]) {
+    await page.setViewportSize({ width, height: original.height });
+    const rail = await page.locator('.app-navigation').boundingBox();
+    const banner = await page.locator('.deck-banner').boundingBox();
+    expect(banner.x).toBeCloseTo(rail.x + rail.width, 0);
+    expect(banner.x + banner.width).toBeCloseTo(width, 0);
+    expect(banner.y).toBeCloseTo(0, 0);
+    await expect(image).toHaveCSS('filter', /blur/);
+    const title = await page.locator('.deck-banner h1').boundingBox();
+    expect(title.y).toBeGreaterThan(rail.y);
+  }
   await expect(page.locator('.deck-banner h1')).toHaveText('Archive of the Tides');
   await expect(page.locator('#deckBannerDescription')).toHaveText('Change description');
   await page.screenshot({path:'var/previews/deck-banner.png', animations:'disabled'});

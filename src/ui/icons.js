@@ -79,7 +79,11 @@ function identityStripCss(colors) {
 
 const SYNC_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.5 4.5 0 0 0 7 18.5z"/><path d="M10 12.5l2-2 2 2M12 10.5v5"/></svg>`;
 
+const puzzlePiece = '<path d="M4 5h5a2.75 2.75 0 1 1 5 0h4a1 1 0 0 1 1 1v4a2.75 2.75 0 1 1 0 5v5a1 1 0 0 1-1 1h-5a2.75 2.75 0 1 0-5 0H4a1 1 0 0 1-1-1v-5a2.75 2.75 0 1 0 0-5V6a1 1 0 0 1 1-1Z"/>';
+
 const ICONS = {
+  proxy: `<svg class="proxy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${puzzlePiece}</svg>`,
+  virtualDeck: `<svg class="virtual-deck-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="2"/><path d="M3 7h18"/><g transform="translate(5.5 8.5) scale(.53)" stroke-width="2.8">${puzzlePiece}</g></svg>`,
   tools: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6.5 3 3M6 18l8-8"/><path d="M21 4a6 6 0 0 1-7.5 7.5L6.2 19a2.3 2.3 0 0 1-3.2-3.2l7.5-7.3A6 6 0 0 1 18 1l-4 4 5 5 4-4"/></svg>`,
   return: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 4-6 6 6 6M3 10h12a6 6 0 0 1 0 12"/></svg>`,
   close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>`,

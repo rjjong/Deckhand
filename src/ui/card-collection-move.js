@@ -53,7 +53,7 @@ function openCollectionCardMove(card, item, onMoved) {
               'deck',
               deck.id,
               deck.name || 'Untitled deck',
-              ICONS.decks,
+              deck.virtual ? ICONS.virtualDeck : ICONS.decks,
               deck.virtual
                 ? 'Virtual deck · Proxies only'
                 : `${fmtLabelOf(deckFormat(deck))} · ${deck.cards.length + deckLeaders(deck).length} cards`,

@@ -578,7 +578,7 @@ function openSharedDeck(payload, trigger = null) {
           ? [
               [
                 'sharedDeckProxies',
-                inlIco('printer') + 'Proxy deck',
+                inlIco('proxy') + 'Proxy deck',
                 async () => {
                   if (exportingProxies) return;
                   exportingProxies = true;

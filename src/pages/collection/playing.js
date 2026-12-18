@@ -541,7 +541,7 @@ function playingProxyOptionHtml(
   label = 'Use proxies · Add to Wants',
   locked = false,
 ) {
-  return `<label class="playing-proxy-option" for="${id}"><input type="checkbox" id="${id}"${checked || locked ? ' checked' : ''}${locked ? ' disabled' : ''}><span>${locked ? 'Virtual deck · Proxies only' : label}</span></label>`;
+  return `<label class="playing-proxy-option" for="${id}"><input type="checkbox" id="${id}"${checked || locked ? ' checked' : ''}${locked ? ' disabled' : ''}>${locked || id === 'newDeckVirtual' ? ICONS.virtualDeck : ICONS.proxy}<span>${locked ? 'Virtual deck · Proxies only' : label}</span></label>`;
 }
 
 function playingWantsRequired(name) {

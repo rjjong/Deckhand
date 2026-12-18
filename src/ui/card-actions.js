@@ -288,6 +288,11 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
       ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Make as proxy', !!d.virtual)
       : '';
   let boardAction = '';
+  const canCompanion = deckCopy && !isCommandSlot(loc) && companionEligible(deckCopy);
+  const isCurrentCompanion = canCompanion && deckCompanion(d) === deckCopy;
+  const companionAction = canCompanion
+    ? `<button type="button" class="ghost-btn" id="csCompanion">${mIco('shield')}${isCurrentCompanion ? 'Remove companion' : 'Set as companion'}</button>`
+    : '';
   let makeCommander = '';
   let addPartner = '';
   if (deckCopy && !isCommandSlot(loc)) {
@@ -322,7 +327,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     art,
     quantity: cardDeckQuantityHtml(d, card, loc),
     options:
-      (deckCopy ? _prt + boardAction + makeCommander + (panel ? addPartner : '') : '') +
+      (deckCopy ? _prt + boardAction + companionAction + makeCommander + (panel ? addPartner : '') : '') +
       _shr +
       _sim +
       reco,
@@ -426,6 +431,14 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   };
   document.getElementById('csAddOne')?.addEventListener('click', () => changeDeckQuantity(1));
   document.getElementById('csRemove')?.addEventListener('click', () => changeDeckQuantity(-1));
+  el.querySelector('#csCompanion')?.addEventListener('click', () => {
+    closeOverlayThen(() => {
+      if (!isCurrentCompanion) return setDeckCompanion(d, deckCopy);
+      delete d.companion;
+      scheduleSave(d);
+      render();
+    });
+  });
   document.getElementById('csMakeCommander')?.addEventListener('click', () => {
     // Both the card list and command zone change, including partner eligibility.
     const arr = deckBoard(d, loc);

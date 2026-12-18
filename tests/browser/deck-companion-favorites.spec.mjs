@@ -98,34 +98,34 @@ test('Favorites are links to original decks and unfavoriting removes only the li
   await expect(page.locator('[data-id="feature-deck"]')).toHaveCount(1);
   expect(await page.evaluate(() => featureDeck.cards.length)).toBe(1);
 });
-test('Add companion searches actual companions, stores a sideboard copy and preserves it in saved decks', async ({
+async function setFromSearch(page) {
+  await page.evaluate(() => {
+    openAddCardsFor(featureDeck);
+    state.searchResults = [featureCompanion];
+    state.searchRan = true;
+    render();
+  });
+  await page.locator('.search-page .sr-tile img').click();
+  await page.locator('#ciAdd').click();
+  await page.locator('#fabMenu').getByText('Set as companion', { exact: true }).click();
+  await page.evaluate(() => closeTopOverlay());
+  await page.getByRole('button', { name: 'Back to deck', exact: true }).click();
+}
+
+test('Search sets a companion, stores a sideboard copy and preserves it in saved decks', async ({
   page,
 }, info) => {
-  await page.evaluate(() => {
-    state.activeDeckId = featureDeck.id;
-    state.builderTab = 'list';
-    switchPage('decklist');
-    searchAndVerifyLegal = async (query) => {
-      window.companionQuery = query;
-      return { results: [featureCompanion] };
-    };
-  });
-  await chooseCompanionAction(page, 'Add companion');
-  await page.locator('#appointInput').fill('Test');
-  await page.locator('.appoint-row').click();
-  await expect(page.locator('#appointOverlay')).toHaveCount(0);
+  await setFromSearch(page);
   await expect(page.locator('.deck-companion-group img')).toHaveAttribute('alt', 'Test Companion');
   await expect(page.locator('#deckCommandAdd')).toHaveCount(0);
   expect(
     await page.evaluate(() => ({
-      query: companionQuery,
       main: featureDeck.cards.length,
       side: featureDeck.sideboard.length,
       companion: slimDeckForSave(featureDeck).companion,
       playing: computePlaying().some((c) => c.name === featureCompanion.name),
     })),
   ).toEqual({
-    query: 'keyword:companion Test',
     main: 1,
     side: 1,
     companion: 'Test Companion',
@@ -254,15 +254,14 @@ for (const { reason, expected } of [
       state.activeDeckId = featureDeck.id;
       state.builderTab = 'list';
       switchPage('decklist');
-      searchAndVerifyLegal = async (query, order, limit, opts) => {
-        window.companionSearchFormat = opts.format;
-        return { results: [featureCompanion] };
-      };
+      featureDeck.cards.push({ ...featureCompanion, proxy: true });
+      setDlView('grid');
+      render();
     }, reason);
-    await chooseCompanionAction(page, 'Add companion');
-    await page.locator('#appointInput').fill('Kaheera');
-    await page.locator('.appoint-row').click();
-    await expect(page.locator('#appointOverlay')).toHaveCount(0);
+    await page.locator('#decklistBox .vg-card[data-idx="1"] img').click();
+    await revealDeckCardActions(page);
+    await page.locator('#csCompanion').click();
+    await expect(page.locator('.deck-companion-group .vg-illegal')).toBeVisible();
     await expect(page.locator('.deck-companion-group img')).toHaveAttribute(
       'alt',
       'Kaheera, the Orphanguard',
@@ -271,13 +270,62 @@ for (const { reason, expected } of [
     await expect(page.locator('#deckIssueText')).toContainText(expected);
     expect(
       await page.evaluate(() => ({
-        format: companionSearchFormat,
+        proxy: deckCompanion(featureDeck).proxy,
+        main: featureDeck.cards.length,
         companion: slimDeckForSave(featureDeck).companion,
       })),
-    ).toEqual({ format: 'any', companion: 'Kaheera, the Orphanguard' });
+    ).toEqual({ proxy: true, main: 1, companion: 'Kaheera, the Orphanguard' });
     await page.locator('#deckActionsClose').click();
     await page.evaluate(() => render());
     await page.locator('#menuBtn').click();
     await expect(page.locator('#deckIssueText')).toContainText(expected);
   });
 }
+
+test('general Search can set a proxy companion in a chosen deck', async ({ page }) => {
+  await page.evaluate(() => {
+    switchPage('search');
+    state.searchResults = [featureCompanion];
+    state.searchRan = true;
+    render();
+  });
+  await page.locator('.search-page .sr-tile img').click();
+  await page.locator('#ciAdd').click();
+  await page.locator('#fabMenu').getByText('Set as companion…').click();
+  await page.locator('#dpProxy').check();
+  await page.locator('#deckPickScrim [data-deck="feature-deck"]').click();
+  expect(await page.evaluate(() => deckCompanion(featureDeck)?.proxy)).toBe(true);
+});
+
+test('deck errors mark only affected cards with a red overlay in every view', async ({ page }) => {
+  await page.evaluate(() => {
+    featureDeck.cards.push({ ...featureDeck.cards[0], name: 'Banned Mage', proxy: true });
+    const verdict = fmtVerdict;
+    fmtVerdict = (card, format) => card.name === 'Banned Mage' ? 'banned' : verdict(card, format);
+    state.activeDeckId = featureDeck.id;
+    state.builderTab = 'list';
+    switchPage('decklist');
+  });
+  for (const mode of ['grid', 'stack', 'text']) {
+    await page.evaluate((mode) => {
+      setDlView(mode);
+      refreshDecklistBox(featureDeck);
+    }, mode);
+    const invalid = page.locator('#decklistBox .vg-illegal');
+    await expect(invalid).toHaveCount(1);
+    await expect(invalid).toHaveAttribute('data-idx', '1');
+    const style = await invalid.evaluate((tile) => {
+      const css = getComputedStyle(tile, '::before');
+      return { fill: css.backgroundColor, border: css.boxShadow, pointer: css.pointerEvents };
+    });
+    expect(style.fill).toMatch(/rgba\(223, 20, 35, 0\.21\)/);
+    expect(style.border).toContain('rgb(240, 68, 68)');
+    expect(style.pointer).toBe('none');
+    await expect(invalid.locator('.proxy-icon')).toHaveCount(1);
+  }
+  await page.evaluate(() => {
+    featureDeck.houseRules = { allowBannedDeckCards: true };
+    refreshLegality(featureDeck);
+  });
+  await expect(page.locator('#decklistBox .vg-illegal')).toHaveCount(0);
+});

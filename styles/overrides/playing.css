@@ -65,3 +65,21 @@
     system-ui,
     sans-serif;
 }
+
+.playing-proxy-option > svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+
+:is(.deck-proxy-label, .cb.cb-proxy) .proxy-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+:is(.library-virtual, .dp-meta) .virtual-deck-icon {
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: middle;
+}

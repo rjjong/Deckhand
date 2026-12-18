@@ -34,8 +34,15 @@ html.desk .app-header #mInspiration:hover {
   }
 }
 
+/* Let the artwork span the workspace while keeping the deck centered. */
+html.desk #root .app > main.deck-workspace:has(.deck-overview-banner) {
+  max-width: none;
+  --deck-page-edge: calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter));
+}
+
 html.desk #root .app > main.deck-workspace > .page-content:has(.deck-overview-banner) {
-  padding-top: var(--page-inset);
+  padding-inline: var(--deck-page-edge);
+  padding-top: 0;
 }
 
 html.desk .app #builderBody > .deck-overview-banner {
@@ -58,8 +65,9 @@ html.desk .app #builderBody > .deck-overview-banner {
   align-items: start;
   box-sizing: border-box;
   min-height: clamp(265px, 34vh, 390px);
-  margin-inline: calc(-1 * var(--page-gutter));
-  padding: 64px calc(var(--page-gutter) + 10px) 24px;
+  margin-inline: calc(-1 * var(--deck-page-edge));
+  padding: calc(var(--app-header-h) + 24px) calc(var(--deck-page-edge) + 10px) 24px;
+  overflow: clip;
   background: none;
 }
 
@@ -75,6 +83,8 @@ html.desk .app #builderBody > .deck-overview-banner {
 #deckBannerImage {
   object-fit: cover;
   object-position: center 36%;
+  filter: blur(2px);
+  transform: scale(1.015);
   mask-image: linear-gradient(black 5%, rgb(0 0 0 / 0.34) 53%, transparent 98%);
   z-index: -2;
 }

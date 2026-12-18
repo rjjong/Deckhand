@@ -190,6 +190,7 @@ function checkCommanderLegality(d) {
     if (leaderBad(d.admiral) && !/can be your commander/i.test(d.admiral.oracle_text || ''))
       issues.push({
         level: 'error',
+        affected: [d.admiral.name],
         text: pdh
           ? `${d.admiral.name} can't be your commander — in ${L} it must be an uncommon creature.`
           : `${d.admiral.name} can't be your Commander — it must be a legendary creature.`,
@@ -199,11 +200,13 @@ function checkCommanderLegality(d) {
     if (!d.admiral)
       issues.push({
         level: 'error',
+        affected: [d.partner.name],
         text: `${d.partner.name} is a second Commander, but no first Commander is appointed.`,
       });
     else if (!canPair(d.admiral, d.partner))
       issues.push({
         level: 'error',
+        affected: [d.admiral.name, d.partner.name],
         text: `${d.admiral.name} and ${d.partner.name} can't share command — their abilities don't pair.`,
       });
   }
@@ -214,7 +217,7 @@ function checkCommanderLegality(d) {
     const level = deckFormatIssueLevel(card, d, verdict);
     if (level) {
       const reason = verdict === 'banned' ? 'is banned' : "isn't legal";
-      issues.push({ level, text: `${card.name} ${reason} in ${L}.` });
+      issues.push({ level, affected: [card.name], text: `${card.name} ${reason} in ${L}.` });
     } else if (verdict === 'unknown') unknown.push(card.name);
   };
   deckLeaders(d).forEach((card) => checkCardFormat(card, true));
@@ -226,6 +229,7 @@ function checkCommanderLegality(d) {
       if (n === 2)
         issues.push({
           level: 'error',
+          affected: [c.name],
           text: `${c.name} appears more than once — ${L} is singleton (basic lands excepted).`,
         });
     }
@@ -236,10 +240,11 @@ function checkCommanderLegality(d) {
     if (d.admiral && !colorIdentityOkDeck(c, d))
       issues.push({
         level: 'error',
+        affected: [c.name],
         text: `${c.name} is outside your Commanders' color identity.`,
       });
     if (deckLeaders(d).some((L2) => L2.name === c.name))
-      issues.push({ level: 'error', text: `${c.name} is both a Commander and in the deck.` });
+      issues.push({ level: 'error', affected: [c.name], text: `${c.name} is both a Commander and in the deck.` });
   });
   if (unknown.length) queueFmtLegality(unknown);
   return issues;

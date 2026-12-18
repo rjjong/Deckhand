@@ -1698,7 +1698,7 @@ test('Dimir Draft keeps button labels, timers and match results readable', async
   await checkContrast('.dr-p.win, #drClock, [data-dr="rt-go"], [data-dr="rt-plus"]');
 });
 
-test('Trade pins a bordered confirmation bar below its title and keeps its dialogs working', async ({page},info)=>{
+test('Trade pins a confirmation bar below its title and keeps its dialogs working', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await expect.poll(()=>page.evaluate(()=>state.homeLoaded)).toBe(true);
@@ -1731,7 +1731,12 @@ test('Trade pins a bordered confirmation bar below its title and keeps its dialo
     const css=getComputedStyle(el);
     return {border:css.borderTop,borderRadius:css.borderRadius,background:css.backgroundColor};
   };
-  expect(await toolbar.evaluate(surfaceStyle)).toEqual(await main.locator('.trade-side').first().evaluate(surfaceStyle));
+  const desktop = info.project.name === 'desktop';
+  if (desktop) expect(await toolbar.evaluate(surfaceStyle)).toEqual(await main.locator('.trade-side').first().evaluate(surfaceStyle));
+  else {
+    await expect(toolbar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect(await shell.evaluate(el => getComputedStyle(el, '::before').backdropFilter)).toContain('blur');
+  }
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:700}]){
     await page.setViewportSize(size);
@@ -1742,7 +1747,7 @@ test('Trade pins a bordered confirmation bar below its title and keeps its dialo
     const side=await main.locator('.trade-side').first().boundingBox();
     const confirm=await page.locator('#tradeConfirm').boundingBox();
     const verdict=await main.locator('.trade-verdict').boundingBox();
-    expect(bar.y-header.y-header.height).toBeCloseTo(16,0);
+    expect(bar.y-header.y-header.height).toBeCloseTo(desktop ? 16 : 0,0);
     expect(bar.x).toBeCloseTo(side.x,0);
     expect(bar.width).toBeCloseTo(side.width,0);
     expect(side.y-bar.y-bar.height).toBeCloseTo(16,0);
@@ -1762,6 +1767,8 @@ test('Trade pins a bordered confirmation bar below its title and keeps its dialo
     filler.style.cssText='height:1400px;flex-shrink:0';
     el.append(filler);
   });
+  // Resizing back to desktop can restart the panel entrance animation.
+  await viewport.hover();
   const pinned=await toolbar.boundingBox();
   const shellBounds=await shell.boundingBox();
   const contentBounds=await viewport.boundingBox();
@@ -1769,7 +1776,7 @@ test('Trade pins a bordered confirmation bar below its title and keeps its dialo
     expect(contentBounds.y).toBeCloseTo(shellBounds.y+shellBounds.height,0);
   else {
     expect(contentBounds.y).toBeCloseTo(0,0);
-    expect(await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(shellBounds.y+shellBounds.height,0);
+    expect(await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(shellBounds.y+shellBounds.height+16,0);
   }
   await page.mouse.move(contentBounds.x+contentBounds.width/2,contentBounds.y+contentBounds.height/2);
   await page.mouse.wheel(0,450);

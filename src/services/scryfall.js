@@ -975,7 +975,7 @@ function cardBadgesHtml(c) {
   if (!c) return '';
   const b = [];
   if (isPreviewCard(c)) b.push('<i class="cb cb-sp" title="Spoiler — not yet released">🔮</i>');
-  if (c.proxy) b.push('<span class="cb cb-proxy" title="Proxy · on Wants">Proxy</span>');
+  if (c.proxy) b.push(`<span class="cb cb-proxy" role="img" aria-label="Proxy" title="Proxy · on Wants">${ICONS.proxy}</span>`);
 
   // The flip button for double-faced cards rides along wherever the badge
   // rail is emitted — every grid tile and deck view gets it in one place.

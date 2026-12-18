@@ -197,7 +197,7 @@ function deckPickRowsHtml() {
   // Each row carries the mana symbols of its leader's color identity, the
   // same pips the deck tiles wear; a deck without a leader shows none.
   const row = (d) => `<button class="dp-row" data-deck="${d.id}">
-        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.admiral ? escapeHtml(d.admiral.name) : fmtLabelOf(deckFormat(d))}${d.virtual ? ' · Proxies only' : ''}</div></div>
+        <div class="dp-txt">${escapeHtml(d.name)}<div class="dp-meta">${d.admiral ? escapeHtml(d.admiral.name) : fmtLabelOf(deckFormat(d))}${d.virtual ? ` · ${ICONS.virtualDeck} Proxies only` : ''}</div></div>
         ${dpPipsHtml(d)}
       </button>`;
   // Most recently edited first, freshly sorted at open time — the load-time
@@ -266,7 +266,10 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
     const proxy = fixedProxy ?? !!el.querySelector('#dpProxy')?.checked;
     const selected = playingDeckCopy(card, proxy);
     const pair = pairWith ? [selected, playingDeckCopy(pairWith, proxy)] : null;
-    if (mode === 'maybe') addToMaybeValidated(d, selected, refreshFn);
+    if (mode === 'companion') {
+      setDeckCompanion(d, selected);
+      refreshFn?.(card);
+    } else if (mode === 'maybe') addToMaybeValidated(d, selected, refreshFn);
     else if (mode === 'admiral') {
       if (pair) setPairValidated(d, pair, refreshFn);
       else setCommanderValidated(d, selected, refreshFn);
@@ -275,7 +278,7 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
       else addCardToDeckValidated(d, selected, refreshFn);
     }
   };
-  const verb =
+  const verb = mode === 'companion' ? 'Set as companion of…' :
     mode === 'maybe'
       ? 'Add to the Maybeboard of…'
       : mode === 'admiral'

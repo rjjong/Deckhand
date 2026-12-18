@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.35',
+    d: '2026-12-18',
+    en: [
+      'Desktop deck artwork spans the workspace and fades under the header with a soft blur.',
+      'Illegal cards have a red outline and tint. Puzzle pieces identify proxies and mark virtual deck boxes.',
+      'Set a companion from Search or the card’s three-dot menu in your deck. Deck search now has a back button in place of Close and hides Spoilers.',
+      'The mobile trade summary shares the transparent header without a gap.',
+    ],
+  },
+  {
     v: '2.4.34',
     d: '2026-12-18',
     en: [

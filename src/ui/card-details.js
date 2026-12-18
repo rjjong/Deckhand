@@ -344,7 +344,9 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     if (!pinned) {
       const pick = (proxy) => openDeckPickPopup(card, 'main', opts.refreshFn, null, false, proxy);
       add('decks', 'Add to deck…', () => pick(false));
-      if (!basic) add('maybe', 'Proxy to deck…', () => pick(true));
+      if (!basic) add('proxy', 'Proxy to deck…', () => pick(true));
+      if (companionEligible(card))
+        add('shield', 'Set as companion…', () => openDeckPickPopup(card, 'companion', opts.refreshFn));
     } else {
       const refresh = () => {
         if (isDeckInspirationActive(pinned.id) && state._inspRepaint) state._inspRepaint();
@@ -353,6 +355,11 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
       const addCopy = (proxy) => {
         if (addCardToDeckValidated(pinned, playingDeckCopy(card, proxy))) refresh();
       };
+      if (companionEligible(card) && pinned.companion !== card.name)
+        add('shield', 'Set as companion', () => {
+          setDeckCompanion(pinned, card);
+          refresh();
+        });
       const reason = deckBlockReason(card, pinned) || (alreadyRecommended() ? 'Already in deck' : '');
       if (reason) add('decks', reason);
       else if (pinnedHasCard()) {
@@ -367,7 +374,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
         });
       } else {
         if (!pinned.virtual || basic) add('decks', 'Add to ' + pinned.name, () => addCopy(false));
-        if (!basic) add('maybe', 'Proxy to ' + pinned.name, () => addCopy(true));
+        if (!basic) add('proxy', 'Proxy to ' + pinned.name, () => addCopy(true));
       }
     }
     if (!basic) {

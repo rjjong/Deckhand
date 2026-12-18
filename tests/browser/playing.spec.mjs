@@ -87,6 +87,7 @@ test('virtual decks persist, block owned moves and warn before conversion', asyn
   await page.locator('#newDeckFmtBtn').click();
   await page.locator('[data-ndfmt="modern"]').click();
   await page.locator('#newDeckName').fill('Virtual fixture');
+  await expect(page.locator('label[for="newDeckVirtual"] .virtual-deck-icon')).toBeVisible();
   await page.getByRole('checkbox', { name: /Virtual deck/ }).check();
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const deckId = await page.evaluate(() => state.activeDeckId);
@@ -124,6 +125,8 @@ test('virtual decks persist, block owned moves and warn before conversion', asyn
   await expect(page.locator('#menuPop')).toBeVisible();
   await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
   const warning = page.getByRole('alertdialog', { name: 'Convert to virtual deck?' });
+  await expect(page.locator('#mVirtual .virtual-deck-icon')).toBeVisible();
+  await expect(page.locator('#printProxies .proxy-icon')).toBeVisible();
   await expect(warning).toContainText('stay in your collection');
   await warning.getByRole('button', { name: 'Cancel' }).click();
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(false);
@@ -646,6 +649,7 @@ test('deck search card heading offers physical, proxy and collection actions', a
   if (info.project.name === 'mobile') expect(plus.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
   else expect(plus.y).toBeGreaterThan(name.y + name.height);
   expect(plus.width).toBe(plus.height);
+  await expect(menu.locator('.proxy-icon')).toBeVisible();
   await menu.getByText('Add to Deck A').click();
   await expect(menu).toBeHidden();
   await button.click();

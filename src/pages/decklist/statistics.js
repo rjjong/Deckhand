@@ -932,6 +932,7 @@ function wireBuilderBody(d) {
     wireDeckListTools(d);
     wireDlPanel(d);
     wireDecklistInteractions(d);
+    paintDeckLegality(d, checkDeckLegality(d), document.getElementById('builderBody'));
     refreshDesktopDeckStats(d);
   } else if (state.builderTab === 'stats') {
     wireStatsTab(d);

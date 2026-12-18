@@ -20,6 +20,7 @@ html {
     --glass-filter: none;
   }
 }
+html:not(.desk) .app > main.trade-page > .trade-toolbar-shell::before,
 html .app-titlebar::before,
 html .app > main .sticky-searchbar::before,
 html:not(.desk) #sharedDeck .deck-controls::before,
@@ -212,12 +213,37 @@ html
   --tool-gap: 20px;
 }
 
-html .overlay:not(.desktop-tool-panel) .app-titlebar + :is(.app-page-subtitle, .deck-controls),
-html .app > main > .trade-toolbar-shell {
+html .overlay:not(.desktop-tool-panel) .app-titlebar + :is(.app-page-subtitle, .deck-controls) {
   position: relative;
   z-index: 42;
   background: var(--page-backdrop);
   background-attachment: fixed;
+}
+
+html:not(.desk) .app:has(> main.trade-page) > .app-header {
+  border-bottom: 0 !important;
+}
+html:not(.desk) .app:has(> main.trade-page) > .app-header::before {
+  content: none;
+}
+html:not(.desk) .app > main.trade-page > .trade-toolbar-shell {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  padding-block: 0;
+  background: transparent;
+}
+html:not(.desk) .app > main.trade-page > .trade-toolbar-shell::before {
+  top: calc(-1 * var(--app-header-h));
+}
+html:not(.desk) .app > main.trade-page .trade-toolbar {
+  background: transparent !important;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+html:not(.desk) #root .app > main.trade-page {
+  --start-gap: 16px;
 }
 
 html #tradeHistoryOverlay .trade-history-content {
