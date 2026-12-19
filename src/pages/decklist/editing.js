@@ -454,6 +454,7 @@ function refreshCapDeckCount(d) {
   if (state.screen !== 'decklist') return;
   const deck = d?.id === state.activeDeckId ? d : getDeck(state.activeDeckId);
   if (!deck) return;
+  if (cardPanelEnabled()) syncDesktopDeckNav(deck);
   const colors = document.getElementById('deckTitleColors');
   if (colors) {
     const identity = deckDisplayColors(deck);

@@ -22,7 +22,51 @@ function desktopNavGroup(group) {
   </div>`;
 }
 
+function canBrowseSimilarDecks(deck) {
+  return deckFormat(deck) === 'commander' && !!deck.admiral?.name;
+}
+
+function desktopDeckNav(deck) {
+  const shortcut = (key, label, icon, title) =>
+    `<button type="button" class="banner-tab" data-rail-page="deck-${key}" title="${title}" aria-label="${title}">
+      ${icon}<span class="tab-label">${label}</span></button>`;
+  return `<div class="desktop-only rail-deck" role="group" aria-label="Deck">
+    <span class="rail-heading">Deck</span>
+    ${shortcut('lands', 'Land Calculator', LAND_ICON, 'Land Calculator for this deck')}
+    ${shortcut('inspiration', 'Inspiration', ICONS.reco, 'Inspiration for this deck')}
+    ${canBrowseSimilarDecks(deck) ? shortcut('similar', 'Similar Decks', ICONS.similar, 'Similar Decks') : ''}
+  </div>`;
+}
+
+// Appointments and tab switches can update the deck without rebuilding navigation.
+function syncDesktopDeckNav(deck) {
+  let group = document.querySelector('.app > .app-navigation .rail-deck');
+  if (!group || deck.id !== state.activeDeckId) return;
+  if (!!group.querySelector('[data-rail-page="deck-similar"]') !== canBrowseSimilarDecks(deck)) {
+    group.outerHTML = desktopDeckNav(deck);
+    group = document.querySelector('.app > .app-navigation .rail-deck');
+  }
+  const link = group.querySelector('[data-rail-page="deck-inspiration"]');
+  const active = state.builderTab === 'inspiration';
+  link.classList.toggle('active', active);
+  if (active) link.setAttribute('aria-current', 'true');
+  else link.removeAttribute('aria-current');
+}
+
 function goDesktopDestination(key) {
+  if (key.startsWith('deck-')) {
+    const deck = state.screen === 'decklist' && getDeck(state.activeDeckId);
+    if (!deck) return;
+    if (key === 'deck-lands') {
+      dismissLeftPanels();
+      return openLandCalculator(deck);
+    }
+    dismissAllOverlays();
+    if (key === 'deck-inspiration') return selectDeckTab(deck, 'inspiration');
+    if (key === 'deck-similar' && canBrowseSimilarDecks(deck))
+      openCommanderReco(deck.admiral, deck.partner, 'decks');
+    return;
+  }
   // Rail tools share the left edge and leave the right panel in place.
   if (key === 'judge' || key === 'trade' || Object.hasOwn(workspacePanelPages, key)) {
     activatePanelSide('left');

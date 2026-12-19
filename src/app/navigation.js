@@ -904,7 +904,9 @@ function navHtml() {
       <div class="banner-tabs">
         ${items.map((it) => `<button type="button" class="banner-tab ${activeKey === it.k ? 'active' : ''}" data-page="${it.k}" title="${it.l}" aria-label="${it.l}"${activeKey === it.k ? ' aria-current="page"' : ''}>${it.i}<span class="tab-label">${it.l}</span></button>`).join('')}
       </div>
-      ${desktopNavGroup('library')} ${desktopNavGroup('tools')} ${desktopNavGroup('preferences')}
+      ${desktopNavGroup('library')}
+      ${desktop && deck ? desktopDeckNav(deck) : ''}
+      ${desktopNavGroup('tools')} ${desktopNavGroup('preferences')}
     </nav>`;
 }
 

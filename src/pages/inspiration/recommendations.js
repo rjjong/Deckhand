@@ -11,7 +11,7 @@ function recoCacheKey(a, p) {
   return edhrecSlug(a.name) + (p ? '::' + edhrecSlug(p.name) : '');
 }
 
-function openCommanderReco(admiral, partner) {
+function openCommanderReco(admiral, partner, initialTab = 'recommended') {
   // Arriving from a theme or Kindred page: that context IS the request —
   // seed the reco page with it so the first load is the commander-within-
   // theme list, not the generic one reshuffled later.
@@ -23,7 +23,7 @@ function openCommanderReco(admiral, partner) {
         : bs.tribe || null
       : null;
   const recoFmt =
-    state.screen === 'browse'
+    state.screen === 'browse' || initialTab === 'decks'
       ? 'commander'
       : state.inspireDeckId && getDeck(state.inspireDeckId)
         ? deckFormat(getDeck(state.inspireDeckId))
@@ -63,6 +63,13 @@ function openCommanderReco(admiral, partner) {
     state.reco = null;
   });
   renderRecoOverlay();
+  if (initialTab === 'decks') {
+    // Let the deck list load immediately, without first resolving card recommendations.
+    if (state.reco.loading) el.detail.loadRecommended = loadRecoPool;
+    el.querySelector('.reco-back').setAttribute('aria-label', 'Back to deck');
+    el.detail.selectTab(2, true);
+    return;
+  }
   if (state.reco.loading) loadRecoPool();
   else if (state.reco._seedTheme) {
     // Cache served the page whole, so the fresh-load chain never runs —

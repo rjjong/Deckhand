@@ -8,6 +8,14 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.45',
+    d: '2026-12-19',
+    en: [
+      'On desktop, open a deck to find its Land Calculator and Inspiration in the new Deck section above Tools. The general calculator is still under Tools.',
+      'With a commander selected, Similar Decks opens the Decks tab for that commander or partner pair.',
+    ],
+  },
+  {
     v: '2.4.44',
     d: '2026-12-19',
     en: [

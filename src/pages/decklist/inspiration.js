@@ -23,6 +23,7 @@ function repaintDeckInspiration() {
 }
 
 function syncDeckInspirationHeader(d) {
+  if (cardPanelEnabled()) syncDesktopDeckNav(d);
   const actions = document.getElementById('menuBtn');
   if (actions) actions.hidden = state.builderTab === 'inspiration';
   document.getElementById('recommendationTools')?.remove();

@@ -1838,6 +1838,73 @@ test('desktop List view previews the hovered card and still opens its details', 
   await expect(page.getByRole('complementary', { name: 'Deck card details' })).toBeVisible();
 });
 
+test('Deck shortcuts in desktop navigation use the open deck and leave general Tools available', async ({page},info) => {
+  const nav = page.locator('.app > nav.app-navigation');
+  const group = nav.locator('.rail-deck');
+  if (info.project.name !== 'desktop') {
+    await expect(group).toHaveCount(0);
+    return;
+  }
+  await expect(nav.locator('.rail-deck + .rail-tools [data-rail-page="lands"]')).toBeVisible();
+  await expect(group.locator('.tab-label')).toHaveText(['Land Calculator','Inspiration']);
+  await group.getByRole('button',{name:'Land Calculator for this deck'}).click();
+  await expect(page.locator('#landCalculatorOverlay')).toContainText('Archive of the Tides');
+  await page.locator('#landClose').click();
+  await group.getByRole('button',{name:'Inspiration for this deck'}).click();
+  await expect(page.locator('.deck-inspiration')).toBeVisible();
+  await expect(group.locator('.active')).toHaveText('Inspiration');
+  await page.locator('#desktopBackToDeck').click();
+  await expect(group.locator('.active')).toHaveCount(0);
+  await page.evaluate(() => {
+    workspaceDeck.format = 'commander';
+    refreshDecklistBox(workspaceDeck);
+  });
+  const similar = group.getByRole('button',{name:'Similar Decks'});
+  await expect(similar).toHaveCount(0);
+  await page.evaluate(() => {
+    workspaceDeck.admiral = {...workspaceDeck.cards[0],name:'Archive Captain',type_line:'Legendary Creature — Wizard'};
+    refreshDecklistBox(workspaceDeck);
+  });
+  await expect(similar).toBeVisible();
+  const desktopSize = page.viewportSize();
+  for (const height of [768,900]) {
+    await page.setViewportSize({width:1280,height});
+    await nav.screenshot({path:'var/previews/deck-rail-'+height+'.png'});
+    await expect(nav.locator('.rail-preferences')).toBeInViewport({ratio:0.99});
+  }
+  await page.setViewportSize(desktopSize);
+  const queries = [];
+  await page.route('**/api/inspiration?*',route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('tab') === 'decks') queries.push(params.get('leader'));
+    return route.fulfill({ json:{decks:[{tags:['Wizards'],urlhash:'test-deck'}]} });
+  });
+  await similar.click();
+  const reco = page.locator('#recoOverlay');
+  await expect(reco.getByRole('tab',{name:'Decks'})).toHaveAttribute('aria-selected','true');
+  await expect(reco.locator('.detail-decks')).toContainText('Wizards');
+  expect(queries).toEqual(['archive-captain']);
+  await expect(group).toBeHidden();
+  await reco.getByRole('button',{name:'Back to deck'}).click();
+  await expect(similar).toBeVisible();
+  await page.evaluate(() => {
+    workspaceDeck.partner = {...workspaceDeck.admiral,name:'Archive Partner'};
+    edhrecFetchJson = async () => ({container:{json_dict:{cardlists:[]}}});
+  });
+  await similar.click();
+  await expect(reco.locator('.detail-decks')).toContainText('Wizards');
+  expect(queries.at(-1)).toBe('archive-captain-archive-partner');
+  await reco.getByRole('button',{name:'Back to deck'}).click();
+  await page.evaluate(() => {
+    workspaceDeck.admiral = null;
+    workspaceDeck.partner = null;
+    refreshDecklistBox(workspaceDeck);
+  });
+  await expect(similar).toHaveCount(0);
+  await nav.locator('[data-page="decks"]').click();
+  await expect(group).toHaveCount(0);
+});
+
 test('deck Inspiration is a tab, Deck Log is hidden, and replacing an existing deck is absent', async ({ page }) => {
   await page.evaluate(()=>{
     _metaData={from:'2026-11-01',to:'2026-11-07',formats:{modern:{decks:10,archetypes:[{

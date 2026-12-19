@@ -154,10 +154,16 @@ html .app .desktop-only {
     width: 3px;
     height: 22px;
   }
-  html.desk .app > nav.app-navigation .rail-tools {
+  html.desk .app > nav.app-navigation :is(.rail-deck, .rail-tools) {
     margin-block: 14px;
     border-top: 1px solid var(--hairline);
     padding-top: 12px;
+  }
+  html.desk .app > nav.app-navigation .rail-deck {
+    margin-bottom: 0;
+  }
+  html.desk body:has(#recoOverlay, #cardRecoOverlay, #sharedDeck) .app > nav.app-navigation .rail-deck {
+    display: none;
   }
   html.desk .app > nav.app-navigation [aria-expanded='true'] svg {
     color: var(--scheme-accent);
@@ -402,6 +408,33 @@ html .app .desktop-only {
       overflow: hidden;
     }
   }
+  /* Keep the general tools within reach when a deck adds up to three links.
+     Very short windows retain the rail's normal scrolling. */
+  @media (max-height: 1080px) {
+    html.desk .app > nav.app-navigation:has(.rail-deck) {
+      padding-block: 8px;
+      gap: 2px;
+    }
+    html.desk .app > nav.app-navigation:has(.rail-deck) > div {
+      gap: 2px;
+    }
+    html.desk .app > nav.app-navigation:has(.rail-deck) .banner-tab {
+      height: clamp(30px, calc((100dvh - var(--app-header-h) - 190px) / 17), 44px);
+    }
+    html.desk .app > nav.app-navigation:has(.rail-deck) .active::before {
+      top: calc(50% - 11px);
+    }
+    html.desk .app > nav.app-navigation:has(.rail-deck) :is(.rail-deck, .rail-tools, .rail-preferences) {
+      margin-block: 6px 0;
+      padding-top: 6px;
+    }
+    html.desk .app > nav.app-navigation:has(.rail-deck) .rail-preferences {
+      margin-top: auto;
+    }
+    html.desk .app > nav.app-navigation:has(.rail-deck) .rail-heading {
+      padding-block: 3px;
+    }
+  }
   @media (max-width: 1199px) {
     html.desk {
       --rail: 76px;
@@ -423,7 +456,7 @@ html .app .desktop-only {
     html.desk .app > nav.app-navigation .active::before {
       top: 7px;
     }
-    html.desk .app > nav.app-navigation .rail-tools {
+    html.desk .app > nav.app-navigation :is(.rail-deck, .rail-tools) {
       margin-block: 6px;
       padding-top: 6px;
     }
