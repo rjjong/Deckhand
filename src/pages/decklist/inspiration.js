@@ -36,25 +36,22 @@ function syncDeckInspirationHeader(d) {
   tools.className = 'page-order';
   if (desktop) tools.innerHTML = cardSizeSliderHtml() + desktopDeckTabsHtml();
   if (recommendations && desktop) {
-    tools.querySelector('.desktop-deck-tabs').insertAdjacentHTML(
-      'beforebegin',
+    tools.insertAdjacentHTML(
+      'beforeend',
       headerOrderHtml(
         'inspSortBtn',
         SORT_ICON,
         sel.sort ? desktopDeckSorts[sel.sort] : 'Sort',
         sel.sort ? (sel.direction === 'desc' ? 'Desc' : 'Asc') : 'Recommended',
         'Sort recommendations',
-      ),
-    );
-    tools.insertAdjacentHTML(
-      'beforeend',
-      headerOrderHtml(
-        'inspGroupBtn',
-        headerGroupIcon,
-        'Group',
-        groups[sel.groupBy || 'none'],
-        'Group recommendations',
-      ),
+      ) +
+        headerOrderHtml(
+          'inspGroupBtn',
+          headerGroupIcon,
+          'Group',
+          groups[sel.groupBy || 'none'],
+          'Group recommendations',
+        ),
     );
     const update = (changes, id) => {
       Object.assign(sel, changes);

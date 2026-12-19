@@ -8,6 +8,14 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.38',
+    d: '2026-12-19',
+    en: [
+      'Deck Actions and Advanced Filters now match the transparency of the left sidebar panels on desktop.',
+      'DECK and INSPIRATION now appear just before Sort and use the same font as the Inspiration tabs.',
+    ],
+  },
+  {
     v: '2.4.37',
     d: '2026-12-19',
     en: [

@@ -1020,7 +1020,13 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
     return [style.paddingLeft, style.paddingRight];
   };
   const menuMargins = await menuContent.evaluate(sideMargins);
+  const panelGlass = (panel) => {
+    const style = getComputedStyle(panel);
+    return { background: style.backgroundColor, blur: style.backdropFilter };
+  };
+  let settingsGlass;
   if (info.project.name === 'desktop') {
+    settingsGlass = await page.locator('#settings-panel').evaluate(panelGlass);
     await page.locator('#settings-panel [data-tool-back]').click();
     await expect(menuContent).toHaveCount(0);
   } else {
@@ -1034,6 +1040,7 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
   await page.locator('#dockFilterChev').click();
   await expectDesktopTool(page, page.locator('#dlPanelBox'), info);
   if (info.project.name === 'desktop') {
+    expect(await page.locator('#dlPanelBox').evaluate(panelGlass)).toEqual(settingsGlass);
     await expect(page.locator('#dlPanelBox .df-compact')).toHaveCSS('border-top-width', '0px');
     await expectTransparentFilterGroups(page.locator('#dlPanelBox'));
   }
@@ -1041,6 +1048,8 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
   await expect(page.locator('#dlPanelBox')).not.toHaveClass(/dl-cover/);
   await page.locator('#menuBtn').click();
   await expectDesktopTool(page, page.locator('#menuPop'), info);
+  if (info.project.name === 'desktop')
+    expect(await page.locator('#menuPop').evaluate(panelGlass)).toEqual(settingsGlass);
   const actions = page.locator('#menuPop .deck-actions-body > main');
   expect(await actions.evaluate(sideMargins)).toEqual(menuMargins);
   await page.locator('#mDeckSettings').click();
@@ -1163,16 +1172,16 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
   await expect(page.locator('#deckFormatValue')).toHaveText('Modern');
   for (const tab of ['#mDeck', '#mInspiration']) {
     await expect(page.locator(tab)).toHaveCSS('text-transform', 'uppercase');
-    await expect(page.locator(tab)).toHaveCSS('font-weight', '700');
+    await expect(page.locator(tab)).toHaveCSS('font-weight', '600');
   }
   for (const width of [1000, 1200, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     let edge = 0;
     for (const selector of [
       '#brandTitleInner',
-      '#deckSortBtn',
       '#mDeck',
       '#mInspiration',
+      '#deckSortBtn',
       '#deckGroupBtn',
       '.deck-view-segments',
       '#dockFilterChev',

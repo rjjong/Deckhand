@@ -3,26 +3,12 @@ html.desk .desktop-deck-tabs {
   display: flex;
   gap: 6px;
 }
-html.desk .app-header .desktop-deck-tabs button,
-html.desk .app-header .desktop-deck-tabs button:hover {
+html.desk .desktop-deck-tabs .b-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  height: 40px;
-  padding: 0 14px;
   gap: 7px;
-  font: 700 13px 'Inter', system-ui, sans-serif;
-  text-transform: uppercase;
-  color: var(--main-text);
-  border: 1px solid transparent;
-  border-radius: 22px;
-  background: var(--desk-hover);
-  cursor: pointer;
-}
-html.desk .app-header .desktop-deck-tabs button:hover,
-html.desk .app-header .desktop-deck-tabs button[aria-pressed="true"] {
-  background: var(--scheme-glow);
-  border-color: var(--scheme-accent);
 }
 .desktop-deck-tabs svg,
 .deck-banner button svg {
@@ -375,13 +361,6 @@ html:not(.desk) .quick-search-menu {
 }
 html:not(.desk) #deckMeterRow:has(#dockSearchBtn:not([hidden])) .quick-search-menu {
   right: -132px;
-}
-
-/* Keep deck controls legible over high-contrast banner artwork. */
-html.desk #dlPanelBox.desktop-tool-panel,
-html.desk #menuPop.desktop-tool-panel {
-  --glass-bg: color-mix(in srgb, var(--ink) 88%, transparent);
-  --panel-field: color-mix(in srgb, var(--main-text) 5%, var(--ink));
 }
 
 html.desk #dlPanelBox.desktop-tool-panel input::placeholder {

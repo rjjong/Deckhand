@@ -735,7 +735,7 @@ dialog.desktop-jump {
     margin: 0 6px;
     border: 0;
   }
-  html.desk :is(.app-header, .inspiration-detail) .inspiration-tabs .b-tab {
+  html.desk :is(.app-header, .inspiration-detail) :is(.inspiration-tabs, .desktop-deck-tabs) .b-tab {
     min-height: 40px;
     padding: 0 14px;
     border: 1px solid transparent;
@@ -745,6 +745,7 @@ dialog.desktop-jump {
     font: 600 13px system-ui, sans-serif;
     white-space: nowrap;
   }
+  html.desk .app-header .desktop-deck-tabs .b-tab:is(:hover, [aria-pressed="true"]),
   html.desk :is(.app-header, .inspiration-detail) .inspiration-tabs .b-tab.active {
     border-color: var(--scheme-accent);
     background: var(--scheme-glow);

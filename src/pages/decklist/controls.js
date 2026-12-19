@@ -174,8 +174,8 @@ const desktopDeckSorts = { name: 'Name', cmc: 'Mana value' };
 
 function desktopDeckTabsHtml() {
   return `<div class="desktop-deck-tabs" role="group" aria-label="Deck pages">
-    <button type="button" id="mDeck" aria-controls="builderBody" aria-pressed="${state.builderTab === 'list'}">${ICONS.decks}<span>Deck</span></button>
-    <button type="button" id="mInspiration" aria-controls="builderBody" aria-pressed="${state.builderTab === 'inspiration'}">${ICONS.spark}<span>Inspiration</span></button>
+    <button type="button" class="b-tab" id="mDeck" aria-controls="builderBody" aria-pressed="${state.builderTab === 'list'}">${ICONS.decks}<span>Deck</span></button>
+    <button type="button" class="b-tab" id="mInspiration" aria-controls="builderBody" aria-pressed="${state.builderTab === 'inspiration'}">${ICONS.spark}<span>Inspiration</span></button>
   </div>`;
 }
 
@@ -191,8 +191,8 @@ function desktopDeckControlsHtml() {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg>';
   const list =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>';
-  return `${cardSizeSliderHtml()}${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
-    ${desktopDeckTabsHtml()}
+  return `${cardSizeSliderHtml()}${desktopDeckTabsHtml()}
+    ${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
     ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
     <div class="deck-view-segments" role="group" aria-label="Card display">
       ${[
