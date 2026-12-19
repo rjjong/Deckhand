@@ -44,7 +44,7 @@ function searchPageHtml() {
       <div
         class="cotd"
         id="cotdBox"
-        ${state.searchRan || state.advOpen ? 'style="display:none;"' : ''}
+        ${state.searchRan ? 'style="display:none;"' : ''}
       ></div>
     </div>
   </main>`;
@@ -144,7 +144,7 @@ function advancedFilterPanelHtml({ title, back, body, browse, detail = false, de
 
 function openAdvancedSearch(mode) {
   if (switchCardToFilters(() => openAdvancedSearch(mode))) return;
-  if (activeDialog('advancedSearchScreen')) return;
+  if (mode !== 'arrival' && activeDialog('advancedSearchScreen')) return;
   const spoilers = mode === 'spoilers';
   const collection = mode === 'collection';
   const browse = mode === 'browse';
@@ -172,20 +172,34 @@ function openAdvancedSearch(mode) {
       else if (collection) state.colAdvOpen = false;
       else state.advOpen = false;
       state.openCSelect = null;
-      fadeDialog(document.getElementById('advancedSearchScreen'), () => {
-        render();
+      const panel = document.getElementById('advancedSearchScreen');
+      const search = !browse && !collection && !spoilers;
+      fadeDialog(panel, () => {
+        if (search && (state.screen !== 'search' || state.advOpen)) return;
+        if (search && cardPanelEnabled()) {
+          panel?.remove();
+          document.getElementById('qChev')?.setAttribute('aria-expanded', 'false');
+          syncCardPanelLayout();
+        } else render();
         document
           .getElementById(
             browse ? 'bsChev' : collection ? 'colChev' : spoilers ? 'spAdvToggle' : 'qChev',
           )
           ?.focus({ preventScroll: true });
         if (apply && collection) scrollToPageFoot();
-        else if (apply && !spoilers && !browse) runAdvancedSearch();
+        else if (apply && search) runAdvancedSearch();
       });
     },
   );
-  render();
-  enterAdvancedFilterPanel(document.getElementById('advancedSearchScreen'));
+  // Keep the search surface and its random card mounted under desktop filters.
+  if (mode !== 'arrival' && state.screen === 'search' && cardPanelEnabled()) {
+    const slot = document.getElementById('advSlot');
+    slot.innerHTML = advancedSearchScreenHtml();
+    document.getElementById('qChev').setAttribute('aria-expanded', 'true');
+    wireAdvancedPanel();
+  } else render();
+  if (mode !== 'arrival') enterAdvancedFilterPanel(document.getElementById('advancedSearchScreen'));
+  else syncCardPanelLayout();
 }
 
 function enterAdvancedFilterPanel(screen) {
@@ -385,17 +399,17 @@ function wireSearchPage() {
       document.getElementById('searchName')?.focus();
     } catch (e) {}
   }
-  document.getElementById('unpinBtn')?.addEventListener('click', () => appBackStep(false));
+  document.getElementById('unpinBtn')?.addEventListener('click', () => {
+    if (state.overlayStack.at(-1)?.id === 'advancedSearch') dismissAllOverlays();
+    appBackStep(false);
+  });
   // Enter (the keyboard's search key) does what the Search button did:
   // fold the filter menu away, then run the search.
   document.getElementById('searchName').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (state.advOpen) {
-      state.advOpen = false;
-      render();
-    }
-    runAdvancedSearch();
+    if (state.advOpen) applyAdvancedSearch();
+    else runAdvancedSearch();
   });
   wireNameSuggest(document.getElementById('searchName'), allCardNamesFor, (name) => {
     const inp = document.getElementById('searchName');
@@ -403,11 +417,8 @@ function wireSearchPage() {
     state.searchName = name;
     const adv = document.getElementById('advName');
     if (adv) adv.value = name;
-    if (state.advOpen) {
-      state.advOpen = false;
-      render();
-    }
-    runAdvancedSearch();
+    if (state.advOpen) applyAdvancedSearch();
+    else runAdvancedSearch();
   });
   document.getElementById('searchName').addEventListener('input', (e) => {
     state.searchName = e.target.value;
@@ -539,8 +550,9 @@ function wireRandomCardRefresh() {
     return (
       state.screen === 'search' &&
       !state.searchRan &&
-      !state.advOpen &&
-      !state.overlayStack.length &&
+      !state.openCSelect &&
+      (!state.advOpen || cardPanelEnabled()) &&
+      state.overlayStack.every(entry => entry.id === 'advancedSearch') &&
       box?.getClientRects().length &&
       document.getElementById('cotdImg')
     );
@@ -585,7 +597,7 @@ function wireRandomCardRefresh() {
     'touchstart',
     (e) => {
       clear();
-      if (e.touches.length !== 1 || !canPull() || e.target.closest('button,input,select,textarea'))
+      if (e.touches.length !== 1 || !canPull() || e.target.closest('.filter-screen,button,input,select,textarea'))
         return;
       start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     },
@@ -677,7 +689,7 @@ function wireAdvancedPanel() {
       e.stopPropagation();
       if (state.openCSelect) {
         state.openCSelect = null;
-        render();
+        csRerender();
         document.getElementById('advancedSearchClose')?.focus();
       } else closeTopOverlay();
     }
@@ -733,7 +745,8 @@ function wireAdvancedPanel() {
         }
       });
     });
-  document.getElementById('advOffColor')?.addEventListener('change', (e) => {
+  screen.addEventListener('change', (e) => {
+    if (e.target.id !== 'advOffColor') return;
     state.searchShowOffColor = e.target.checked;
     renderSearchResultsBox();
   });
@@ -749,39 +762,39 @@ function wireAdvancedPanel() {
   );
   _csHandlers.ccmSel = (v) => {
     state.searchCardColorMode = v;
-    render();
+    csRerender();
   };
   _csHandlers.cmSel = (v) => {
     state.searchColorMode = v;
-    render();
+    csRerender();
   };
   _csHandlers.sortSel = (v) => {
     state.searchSort = v;
-    render();
+    csRerender();
   };
   _csHandlers.dirSel = (v) => {
     state.searchSortDir = v;
-    render();
+    csRerender();
   };
   _csHandlers.cmcOp = (v) => {
     state.searchCmcOp = v;
-    render();
+    csRerender();
   };
   _csHandlers.powOp = (v) => {
     state.searchPowOp = v;
-    render();
+    csRerender();
   };
   _csHandlers.touOp = (v) => {
     state.searchTouOp = v;
-    render();
+    csRerender();
   };
   _csHandlers.loyOp = (v) => {
     state.searchLoyOp = v;
-    render();
+    csRerender();
   };
   _csHandlers.setSel = (v) => {
     state.searchSetCode = v;
-    render();
+    csRerender();
   };
   _csHandlers.fmtSel = (v) => {
     state.searchFormat = v;
@@ -790,9 +803,9 @@ function wireAdvancedPanel() {
         ensureFmtBans(v);
       } catch (e) {}
     }
-    render();
+    csRerender();
   };
-  wireCSelects();
+  wireCSelects(screen);
   document.querySelectorAll('[data-rarity]').forEach((chk) =>
     chk.addEventListener('change', () => {
       state.searchRarity[chk.dataset.rarity] = chk.checked;
@@ -1392,6 +1405,7 @@ async function runAdvancedSearch() {
   state.searchRan = true;
   state.searchError = false;
   if (!clause && !state.searchSetCode && !state.searchFormat) {
+    setCotdVisible(false);
     document.getElementById('searchResultsBox').innerHTML = /* HTML */ `<div class="empty-note">
       Enter a name or set at least one filter.
     </div>`;

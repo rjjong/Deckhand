@@ -1145,56 +1145,34 @@ function wireDlPanel(d) {
     // closed the keyboard and opened it again -- the panel bounced.
     // Color identity rides the same checkbox-under-mana-icon control the
     // Collection filter uses.
-    document.querySelectorAll('#dlPanelBox [data-dfci]').forEach((chk) =>
-      chk.addEventListener('change', () => {
-        const col = chk.dataset.dfci;
-        f.ci = f.ci || [];
-        const at = f.ci.indexOf(col);
-        if (chk.checked) {
-          if (at < 0) f.ci.push(col);
-        } else if (at >= 0) f.ci.splice(at, 1);
-        state.dlFilterOn = true;
-        // Unticking the last colour brings the whole deck back, and that
-        // height change used to shove the panel off the screen -- it looked
-        // as if the menu had closed. The panel keeps its place instead.
-        const box = document.getElementById('dlPanelBox');
-        if (box)
-          keepAnchored(
-            box,
-            () => refreshDecklistBox(d),
-            () => document.getElementById('dlPanelBox'),
-          );
-        else refreshDecklistBox(d);
-      }),
-    );
+    editor.addEventListener('change', (event) => {
+      const chk = event.target;
+      if (!chk.matches('[data-dfci]')) return;
+      const col = chk.dataset.dfci;
+      f.ci = f.ci || [];
+      const at = f.ci.indexOf(col);
+      if (chk.checked) {
+        if (at < 0) f.ci.push(col);
+      } else if (at >= 0) f.ci.splice(at, 1);
+      state.dlFilterOn = true;
+      // Unticking the last colour brings the whole deck back, and that
+      // height change used to shove the panel off the screen -- it looked
+      // as if the menu had closed. The panel keeps its place instead.
+      const box = document.getElementById('dlPanelBox');
+      if (box)
+        keepAnchored(
+          box,
+          () => refreshDecklistBox(d),
+          () => document.getElementById('dlPanelBox'),
+        );
+      else refreshDecklistBox(d);
+    });
     document.getElementById('dfCurveOnly')?.addEventListener('change', (event) => {
       f.curveOnly = event.target.checked;
       state.dlFilterOn = true;
       refreshDecklistBox(d);
     });
-    // The deck page never calls wireCSelects, so the panel wires its own
-    // dropdowns — the _csw flag keeps a re-render from ever stacking a
-    // second listener on the same element.
-    document.querySelectorAll('#dlPanelBox [data-cs]').forEach((b) => {
-      if (b._csw) return;
-      b._csw = 1;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.openCSelect = state.openCSelect === b.dataset.cs ? null : b.dataset.cs;
-        csRerender();
-      });
-    });
-    document.querySelectorAll('#dlPanelBox [data-csopt]').forEach((o) => {
-      if (o._csw) return;
-      o._csw = 1;
-      o.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.openCSelect = null;
-        const h = _csHandlers[o.dataset.csopt];
-        if (h) h(o.dataset.val);
-        else csRerender();
-      });
-    });
+    wireCSelects(editor);
     for (const [key] of DECK_COPY_FILTERS) {
       _csHandlers['df-' + key] = (value) => {
         f[key] = value;

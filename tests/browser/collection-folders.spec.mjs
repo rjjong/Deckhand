@@ -572,6 +572,7 @@ test('Collection value charts owned copies on a separate scale and reads both se
     await page.locator('#phChart svg').dispatchEvent('pointerdown', {
       clientX: svg.x + (points[index][0] / 380) * svg.width,
     });
+    await page.locator('#phChart svg').dispatchEvent('pointerup');
   };
   await selectDay(0);
   await expect(page.locator('#phTip')).toContainText('€8.00');
@@ -584,15 +585,38 @@ test('Collection value charts owned copies on a separate scale and reads both se
   await selectDay(3);
   await expect(page.locator('#phTip')).toContainText('€15.00');
   await expect(page.locator('#phTip')).toContainText('Cards owned: 4');
-  const zoom = page.locator('.ph-zoom');
-  await zoom.getByLabel('Zoom in').click();
-  const values = page.locator('#phChart polyline[data-series="value"]');
-  await expect.poll(() => values.evaluate((line) => line.points.length)).toBe(2);
-  await expect(page.locator('#phGraph')).toContainText('€12.00 → €15.00');
-  await zoom.locator('input').press('Home');
-  await expect(page.locator('#phGraph')).toContainText('€8.00 →');
-  await zoom.getByText('Reset').click();
-  await expect.poll(() => values.evaluate((line) => line.points.length)).toBe(4);
+  const reset = page.locator('.ph-zoom button');
+  const line = await valueLine.boundingBox();
+  const x = line.x + line.width * 0.8, y = line.y + line.height * 0.5;
+  const count = () => valueLine.evaluate((el) => el.points.length);
+  if (info.project.name === 'desktop') {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, -100);
+    await expect.poll(count).toBe(3);
+    await page.mouse.wheel(0, -100);
+    await expect.poll(count).toBe(2);
+    await page.mouse.move(line.x + 5, y);
+    await page.mouse.down();
+    await page.mouse.move(line.x + line.width, y, {steps: 6});
+    await page.mouse.up();
+  } else {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...xs) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: xs.map((x, id) => ({x, y, id: id+1})),
+    });
+    await touch('touchStart', x-10, x+10);
+    await touch('touchMove', x-35, x+35);
+    await touch('touchEnd');
+    await expect.poll(count).toBe(2);
+    await touch('touchStart', line.x + 5);
+    await touch('touchMove', line.x + line.width);
+    await touch('touchEnd');
+    await cdp.detach();
+  }
+  await expect(page.locator('#phGraph')).toContainText('€10.00 → €12.00');
+  await reset.click();
+  await expect.poll(count).toBe(4);
+  await expect(reset).toBeDisabled();
   const overflow = await page
     .locator('#phOverlay main')
     .evaluate((el) => el.scrollWidth > el.clientWidth);

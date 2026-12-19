@@ -271,48 +271,90 @@ function wirePriceHistoryMovers(el) {
 function mountPriceGraph(root, points, showCounts, collection) {
   const total = points.length;
   if (!collection || total < 3) return drawPriceGraph(root, points, showCounts);
-  root.innerHTML = `<div class="ph-plot"></div>
-    <div class="ph-zoom" role="group" aria-label="Chart zoom">
-      <button type="button" aria-label="Zoom out">−</button>
-      <input type="range" min="0" aria-label="Move through collection history">
-      <button type="button" aria-label="Zoom in">+</button>
-      <button type="button">Reset</button>
+  root.innerHTML = `<div class="ph-plot" tabindex="0" role="group"
+    aria-label="Collection chart. Use plus and minus to zoom and arrow keys to pan."></div>
+    <div class="ph-zoom">
+      <span class="hint">${cardPanelEnabled() ? 'Scroll to zoom' : 'Pinch to zoom'} · Drag to move</span>
+      <button type="button" disabled>Reset</button>
     </div>`;
   const plot = root.querySelector('.ph-plot');
-  const [out, zoomIn, reset] = root.querySelectorAll('button');
-  const pan = root.querySelector('input');
+  const reset = root.querySelector('button');
   let size = total;
   let start = 0;
   function render() {
-    pan.max = total - size;
-    pan.value = start;
-    pan.setAttribute('aria-valuetext', points[start][0] + ' – ' + points[start + size - 1][0]);
-    pan.disabled = out.disabled = reset.disabled = size === total;
-    zoomIn.disabled = size === 2;
+    reset.disabled = size === total;
+    plot.classList.toggle('zoomed', size < total);
     drawPriceGraph(plot, points.slice(start, start + size), showCounts);
   }
-  function zoom(next, anchor = 1) {
-    next = Math.max(2, Math.min(total, Math.round(next)));
-    if (size === next) return;
-    start = Math.max(0, Math.min(total - next, start + Math.round((size - next) * anchor)));
+  // Measure only the data area, excluding the scale labels on both sides.
+  function fraction(clientX) {
+    const line = plot.querySelector('[data-series="value"]').getBoundingClientRect();
+    return (clientX - line.left) / Math.max(1, line.width);
+  }
+  function showRange(count, anchor, position) {
+    const next = Math.max(2, Math.min(total, Math.round(count)));
+    const from = Math.max(0, Math.min(total - next, Math.round(anchor - position * (next - 1))));
+    if (size === next && start === from) return;
+    start = from;
     size = next;
     render();
   }
-  zoomIn.onclick = () => zoom(size / 2);
-  out.onclick = () => zoom(size * 2);
-  reset.onclick = () => zoom(total);
-  pan.oninput = () => {
-    start = Number(pan.value);
-    render();
-  };
-  // Trackpad pinch and Ctrl+wheel keep the point under the cursor in view.
-  plot.addEventListener('wheel', (event) => {
-    if (!event.ctrlKey || !event.deltaY) return;
+  function zoom(factor, position) {
+    showRange(1 + (size - 1) * factor, start + position * (size - 1), position);
+  }
+  reset.onclick = () => showRange(total, 0, 0);
+  plot.addEventListener('keydown', (event) => {
+    if (event.key === '+' || event.key === '=') zoom(0.5, 0.5);
+    else if (event.key === '-') zoom(2, 0.5);
+    else if (event.key === 'ArrowLeft') showRange(size, start - 1, 0);
+    else if (event.key === 'ArrowRight') showRange(size, start + 1, 0);
+    else return;
     event.preventDefault();
-    const line = plot.querySelector('[data-series="value"]').getBoundingClientRect();
-    const anchor = Math.max(0, Math.min(1, (event.clientX - line.left) / line.width));
-    zoom(size + Math.sign(event.deltaY) * Math.ceil(size / 5), anchor);
+  });
+  let wheel = 0, lastWheel = 0;
+  plot.addEventListener('wheel', (event) => {
+    if (!event.deltaY || !event.target.closest('#phChart')) return;
+    event.preventDefault();
+    if (event.timeStamp - lastWheel > 180 || Math.sign(wheel) !== Math.sign(event.deltaY)) wheel = 0;
+    lastWheel = event.timeStamp;
+    wheel += event.deltaY * (event.deltaMode ? 30 : event.ctrlKey ? 5 : 1);
+    if (Math.abs(wheel) < 30) return;
+    const step = Math.max(1, Math.round((size - 1) / 3)) * Math.sign(wheel);
+    const position = Math.max(0, Math.min(1, fraction(event.clientX)));
+    wheel = 0;
+    showRange(size + step, start + position * (size - 1), position);
   }, { passive: false });
+
+  // Capture on the stable parent so replacing the SVG cannot interrupt a drag.
+  const pointers = new Map();
+  let gesture;
+  function measure() {
+    const [a, b = a] = pointers.values();
+    return {
+      position: fraction((a.clientX + b.clientX) / 2),
+      distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    };
+  }
+  function begin() {
+    const { position, distance } = measure();
+    gesture = { anchor: start + position * (size - 1), distance, intervals: size - 1 };
+  }
+  plot.addEventListener('pointerdown', (event) => {
+    if (!(event.buttons & 1) || !event.target.closest('#phChart') || pointers.size >= 2) return;
+    plot.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, event);
+    begin();
+  });
+  plot.addEventListener('pointermove', (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, event);
+    const { position, distance } = measure();
+    showRange(1 + gesture.intervals * gesture.distance / distance, gesture.anchor, position);
+  });
+  function end(event) {
+    if (pointers.delete(event.pointerId) && pointers.size) begin();
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(type, end);
   render();
 }
 
@@ -373,7 +415,7 @@ function drawPriceGraph(root, pts, showCounts) {
       countYs: pts.map((p) => (showCounts && countOf(p) != null ? countY(countOf(p)) : null)),
     };
     body = `${showCounts ? `<div class="ph-legend" aria-label="Chart legend"><span><i class="ph-value-key"></i>Collection value (€)</span><span><i class="ph-count-key"></i>Cards owned</span></div>` : ''}
-    <div id="phChart" style="position:relative;max-width:520px;margin:0 auto;touch-action:pan-y;">
+    <div id="phChart" style="position:relative;max-width:520px;margin:0 auto;">
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${showCounts ? 'Collection value and cards owned over time; value on the left scale, cards on the right' : 'Price history in euros'}" style="width:100%;display:block;">
       <line id="phGuide" x1="0" x2="0" y1="${Tp}" y2="${H - Bp}" stroke="var(--sub-text)" stroke-width="0.8" stroke-dasharray="3 3" visibility="hidden"/>
       <polyline data-series="value" points="${line}" fill="none" stroke="var(--accent-ink)" stroke-width="2"/>

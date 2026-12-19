@@ -148,7 +148,8 @@ function switchPage(p, topnav) {
   state.wantSel = null;
   pushHistory(p);
   state._deskTop = true;
-  render();
+  if (p === 'search' && cardPanelEnabled() && !state.searchRan) openAdvancedSearch('arrival');
+  else render();
   scrollToPageFoot();
 }
 

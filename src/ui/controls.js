@@ -156,9 +156,50 @@ window.visualViewport?.addEventListener('resize', csFitFilterPanels);
 
 const CS_SHEETS = '#advancedSearchBody, #deckFilterBody, #detailFilterBody';
 
+// Keep the panel, scrollport, and the cards underneath it mounted. Build the
+// next control from the same options as a normal render, including linked fields.
+function refreshFilterSelect() {
+  const selector = state.openCSelect
+    ? `[data-cs="${CSS.escape(state.openCSelect)}"]`
+    : '.cselect-panel';
+  const control = document.querySelector(`:is(#advancedSearchBody, #deckFilterBody) ${selector}`)?.closest('.cselect');
+  if (!control) return false;
+  const id = control.querySelector('[data-cs]').dataset.cs;
+  const deck = control.closest('#deckFilterBody');
+  const template = document.createElement('template');
+  template.innerHTML = deck ? dlPanelHtml(getDeck(state.activeDeckId)) : advancedSearchScreenHtml();
+  const next = template.content;
+  const trigger = `[data-cs="${CSS.escape(id)}"]`;
+  const replacement = next.querySelector(trigger)?.closest('.cselect');
+  if (!replacement) return false;
+  if (state.screen === 'browse' && !state.openCSelect) {
+    // The chosen colors, theme or kindred can change the other available menus.
+    const list = control.closest('.browse-selects');
+    const fresh = next.querySelector('.browse-selects');
+    fresh.querySelector('.inspiration-period').replaceWith(list.querySelector('.inspiration-period'));
+    list.replaceWith(fresh);
+    wireCSelects(fresh);
+  } else {
+    if (id === 'dfColorMode' && !state.openCSelect) {
+      deck.querySelector('.color-check-row').replaceWith(next.querySelector('.color-check-row'));
+    }
+    if (id === 'fmtSel') {
+      const row = document.querySelector('.adv-showall-top');
+      const fresh = next.querySelector('.adv-showall-top');
+      if (row && !fresh) row.remove();
+      if (!row && fresh) control.closest('.adv-panel').append(fresh);
+    }
+    control.replaceWith(replacement);
+    wireCSelects(replacement);
+  }
+  csFitFilterPanels();
+  if (!state.openCSelect) document.querySelector(trigger)?.focus({ preventScroll: true });
+  return true;
+}
+
 function csRerender() {
-  // Opening or closing a dropdown re-renders the whole page — without this,
-  // the browser would snap the scroll back to the top every time.
+  if (refreshFilterSelect()) return;
+  // Older menus outside advanced filters rebuild their surrounding page.
   const y = pageScroller().scrollTop;
   // On Inspiration the page behind a drop-up is taken OUT of the layout,
   // so the scroll collapses to nothing. Remember where the feed stood when
@@ -199,8 +240,8 @@ function csRerender() {
   } catch (e) {}
 }
 
-function wireCSelects() {
-  document.querySelectorAll('[data-cs]').forEach((b) =>
+function wireCSelects(root = document) {
+  root.querySelectorAll('[data-cs]').forEach((b) =>
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const csId = b.dataset.cs;
@@ -233,7 +274,7 @@ function wireCSelects() {
       //  the jump. The anchor above already keeps them in sight.)
     }),
   );
-  document.querySelectorAll('[data-csopt]').forEach((opt) =>
+  root.querySelectorAll('[data-csopt]').forEach((opt) =>
     opt.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = opt.dataset.csopt,
@@ -244,8 +285,8 @@ function wireCSelects() {
       else csRerender();
     }),
   );
-  wireCsSearchRows(document);
-  wireArtTiles(document);
+  wireCsSearchRows(root);
+  wireArtTiles(root);
 }
 
 /* Searchable panels (long lists like Theme / Kindred): filter rows in place

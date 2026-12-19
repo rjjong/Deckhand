@@ -144,6 +144,15 @@ html .app > main > #bsAdvSlot:empty {
   display: none;
 }
 
+html:not(.desk) #advSlot:not(:empty) ~ .search-content #cotdBox {
+  display: none;
+}
+
+/* Center the random card in the space beside the panel, even with a narrow rail. */
+html.desk #advSlot:not(:empty) ~ .search-content #cotdBox {
+  margin-inline-end: max(0px, calc(var(--card-panel-width) - (100vw - var(--rail) - 100%) / 2));
+}
+
 #cotdBox #cotdImg {
   display: block;
   margin: 0 auto;

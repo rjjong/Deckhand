@@ -390,30 +390,35 @@ html #root[data-render-suspended='price-history'] {
   background: var(--accent-ink);
 }
 
+#phChart {
+  touch-action: pan-y;
+}
+.ph-plot #phChart {
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.ph-plot.zoomed #phChart {
+  cursor: grab;
+}
+.ph-plot.zoomed:active #phChart {
+  cursor: grabbing;
+}
 .ph-zoom {
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: 520px;
+  justify-content: center;
+  gap: 12px;
   margin: 0 auto 16px;
 }
-.ph-zoom input {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--accent-ink);
-}
 .ph-zoom button {
-  min-width: 40px;
   height: 40px;
   border-radius: 22px;
   background: color-mix(in srgb, var(--ink-text) 10%, transparent);
   color: var(--ink-text);
   border: none;
   cursor: pointer;
-  font: 600 20px/1 system-ui;
-}
-.ph-zoom button:last-child {
-  font-size: 14px;
+  font: 600 14px/1 system-ui;
   padding-inline: 14px;
 }
 .ph-zoom button:disabled {

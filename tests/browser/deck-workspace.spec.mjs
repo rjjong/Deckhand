@@ -1940,6 +1940,8 @@ test('deck Inspiration filters a single list and keeps scroll position on a late
   await page.locator('#advancedSearchClose').click();
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect(tiles).toHaveCount(13);
+  // Let the filter close finish restoring the viewport before simulating a new scroll.
+  await page.waitForFunction(() => pageScroller().dataset.restoreScroll == null);
   const before = await page.evaluate(()=> {
     const sc=pageScroller();
     sc.scrollTop=275;

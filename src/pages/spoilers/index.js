@@ -866,6 +866,7 @@ async function wireSpoilersPage() {
   _csHandlers['spCM'] = (v) => {
     state.spFilter.colorMode = v;
     csRerender();
+    spRepaint();
   };
   wireCSelects();
   document.querySelectorAll('[data-spcolor]').forEach((chk) =>

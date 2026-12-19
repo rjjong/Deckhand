@@ -963,6 +963,59 @@ async function expectTransparentFilterGroups(panel) {
     await expect(field).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 }
 
+test('Search opens desktop filters with a stable random card and dropdowns keep the page mounted', async ({page}, info) => {
+  const desktop = info.project.name === 'desktop';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.evaluate(card => {
+    state.cotd = {card};
+    switchPage('search');
+  }, base);
+  const filters = page.locator('#advancedSearchScreen');
+  const card = page.locator('#cotdImg');
+  await expect(card).toBeVisible();
+  if (desktop) {
+    await expect(filters).toHaveClass(/desktop-tool-panel/);
+    await expect(page.locator('#searchName')).toBeFocused();
+    const original = page.viewportSize();
+    for (const width of [1000, original.width]) {
+      await page.setViewportSize({width, height: original.height});
+      await expect.poll(async () => {
+        const image = await card.boundingBox();
+        return image.x + image.width - (await filters.boundingBox()).x;
+      }).toBeLessThanOrEqual(-8);
+    }
+    await filters.locator('#advancedSearchClose').click();
+    await expect(filters).toHaveCount(0);
+    await card.evaluate(el => window.randomImage = el);
+  } else await expect(filters).toHaveCount(0);
+  await page.locator('#qChev').click();
+  await expect(filters).toBeVisible();
+  if (desktop) {
+    await expect(card).toBeVisible();
+    expect(await card.evaluate(el => el === window.randomImage)).toBe(true);
+    await card.click({trial: true});
+  }
+  await filters.evaluate(el => window.originalFilters = el);
+  await filters.locator('#oracleText').fill('vigilance');
+  const format = filters.locator('[data-cs="fmtSel"]');
+  await format.click();
+  await filters.locator('[data-csopt="fmtSel"][data-val="commander"]').click();
+  await expect(format).toContainText('Commander');
+  await expect(filters.locator('#advOffColor')).toHaveCount(1);
+  await expect(filters.locator('#oracleText')).toHaveValue('vigilance');
+  expect(await filters.evaluate(el => window.originalFilters === el)).toBe(true);
+  if (desktop) {
+    expect(await card.evaluate(el => el === window.randomImage)).toBe(true);
+    await page.locator('#searchName').fill('Archive Sentinel');
+    await page.locator('#searchName').press('Enter');
+    await expect(filters).toHaveCount(0);
+    await expect(card).toBeHidden();
+    expect(await page.evaluate(() => state.overlayStack.map(item => item.id))).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
   test(`${screen} advanced filters use a desktop side panel and retain narrow-screen behavior`, async ({
     page,

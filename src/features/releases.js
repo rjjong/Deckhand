@@ -8,6 +8,15 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.41',
+    d: '2026-12-19',
+    en: [
+      'Pinch the Collection Value chart on mobile or scroll over it on desktop to zoom. Drag to move through dates and tap Reset to see the full history.',
+      'Desktop Search opens with advanced filters beside the random card. The card stays visible when you reopen the panel.',
+      'Advanced filter dropdowns now open and update in place without flashing the page.',
+    ],
+  },
+  {
     v: '2.4.40',
     d: '2026-12-19',
     en: [

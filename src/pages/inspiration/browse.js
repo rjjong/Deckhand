@@ -537,11 +537,11 @@ function wireBrowsePage() {
     state.browseSel.combo = ''; // combos belong to a color count
     state.browseTypal = null;
     state.browseSel.group = '';
-    render();
+    csRerender();
   };
   _csHandlers.bsGroup = (v) => {
     state.browseSel.group = v;
-    render();
+    csRerender();
   };
   _csHandlers.bsCombo = (v) => {
     sfDropQueuedFor('browse');
@@ -549,7 +549,7 @@ function wireBrowsePage() {
     state.browseSel.group = '';
     state.browseTypal = null;
     if (!trending && v) ensureComboTagRanks(v);
-    render();
+    csRerender();
   };
   _csHandlers.bsTheme = (v) => {
     sfDropQueuedFor('browse');
@@ -557,7 +557,7 @@ function wireBrowsePage() {
     state.browseSel.group = '';
     if (v) state.browseSel.tribe = '';
     state.browseTypal = null;
-    render();
+    csRerender();
   };
   _csHandlers.bsTribe = (v) => {
     sfDropQueuedFor('browse');
@@ -565,7 +565,7 @@ function wireBrowsePage() {
     state.browseSel.group = '';
     if (v) state.browseSel.theme = '';
     state.browseTypal = null;
-    render();
+    csRerender();
   };
   wireCSelects();
   if (!trending) loadBrowse();
