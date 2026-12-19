@@ -18,6 +18,7 @@ function installScrollBoundaryFeedback() {
   }
 
   function scrollOwner(target, direction) {
+    if (target?.closest('html.desk .deck-workspace, html.desk #sharedDeck')) return null;
     if (target?.closest(editing + ', .app-navigation, .app-titlebar')) return null;
     let candidate = null;
     for (let el = target; el && el !== document.body; el = el.parentElement) {

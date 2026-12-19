@@ -329,13 +329,70 @@ function deckLibraryFolders(nav) {
     : (state.folders || []).filter((folder) => !folder.parentId || isFmtFolder(folder.parentId));
 }
 
-// A rough default for unassigned decks. Only the player can judge intent and power.
-function bracketGameChangers(deck) {
-  return [...deckLeaders(deck), ...(deck.cards || [])].filter(isGameChanger);
+// Name fallbacks cover common cards in compact imports that lack Oracle text
+// and land locks whose effects are not expressed as a simple land wipe.
+const BRACKET_LAND_DENIAL = new Set([
+  'Armageddon', 'Ravages of War', 'Ruination', 'Sunder', 'Winter Orb', 'Static Orb',
+  'Blood Moon', 'Magus of the Moon', 'Back to Basics', 'Harbinger of the Seas',
+  'Stasis', 'Rising Waters', 'Hokori, Dust Drinker', 'Choke', 'Boil', 'Boiling Seas',
+  'Tsunami', 'Flashfires', 'Acid Rain', 'Catastrophe', 'Cataclysm',
+  'Fall of the Thran', 'Desolation Angel', 'Decree of Annihilation', 'Devastation',
+  'Wildfire', 'Burning of Xinye', 'Destructive Force', 'Keldon Firebombers',
+  'Obliterate', 'Jokulhaups', 'Apocalypse', 'Worldfire', 'Global Ruin', 'Impending Disaster',
+  'Myojin of Infinite Rage', 'Realm Razer', 'Epicenter', 'Thoughts of Ruin', 'Tectonic Break',
+]);
+const BRACKET_EXTRA_TURNS = new Set([
+  'Time Warp', 'Temporal Manipulation', 'Capture of Jingzhou', 'Temporal Mastery',
+  'Temporal Trespass', 'Nexus of Fate', 'Beacon of Tomorrows', 'Walk the Aeons',
+  "Alrund's Epiphany", "Karn's Temporal Sundering", 'Part the Waterveil', 'Savor the Moment',
+  'Last Chance', 'Final Fortune', "Warrior's Oath", "Alchemist's Gambit", 'Notorious Throng',
+  "Ugin's Nexus", 'Second Chance', 'Rise of the Eldrazi', 'Time Sieve', "Magistrate's Scepter", 'Sage of Hours',
+  'Medomai the Ageless', 'Timestream Navigator', 'Wanderwine Prophets', 'Expropriate', 'Time Stretch',
+]);
+
+function bracketLandDenial(text) {
+  if (!/lands\b/i.test(text)) return false;
+  if (/nonbasic lands are (?:mountains|islands|swamps|forests|plains)|lands don['’]t untap during their controllers/i.test(text))
+    return true;
+  if (/each (?:player|opponent) sacrifices (?:four|five|all) lands/i.test(text)) return true;
+  // Avoid self-only effects, graveyard returns and replacement lands.
+  return /(?:destroy|exile|return) all (?:other |nonbasic |basic |tapped |untapped )?lands\b(?! you control| from)/i.test(text)
+    && !/search .*librar.*land|return .*land.*to the battlefield/i.test(text);
 }
+
+function commanderBracketReport(deck) {
+  const changers = [], fast = [], turns = [], denial = [];
+  let multipleTurns = false;
+  for (const card of [...deckLeaders(deck), ...(deck.cards || [])]) {
+    if (!card?.name) continue;
+    const name = gameChangerName(card);
+    if (isGameChanger(card)) changers.push(card);
+    if (PERMANENT_FAST_MANA.has(name)) fast.push(card);
+    const tags = oracleTagsFor(card);
+    const row = _bulkIdx?.byName?.get(card.name.toLowerCase());
+    const text = oracleAllText(card).trim() || row?.ot || row?.f?.map((face) => face.ot).join('\n') || '';
+    // A loyalty ultimate alone is weak evidence of a deck's intended game plan.
+    const rules = text.replace(/^[−-]\d+:.*$/gm, '');
+    if (card.name === 'Boom // Bust' || BRACKET_LAND_DENIAL.has(name) || tags.includes('mass-land-denial') || bracketLandDenial(rules))
+      denial.push(card);
+
+    const several = /(?:^|[.,:] |\byou |\btarget player )takes? (?:two|three|X) extra turns/im.test(rules);
+    if (BRACKET_EXTRA_TURNS.has(name) || several ||
+        /(?:^|[.,:] |\n|\byou |\btarget player )takes? an extra turn/im.test(rules) ||
+        (!text && tags.includes('extra-turn'))) {
+      turns.push(card);
+      if (several || ['Time Stretch', 'Expropriate', 'Lighthouse Chronologist'].includes(name)) multipleTurns = true;
+    }
+  }
+  multipleTurns ||= turns.length > 1;
+  const estimate = denial.length || changers.length > 6 || fast.length > 3 ? 5
+    : multipleTurns || fast.length || changers.length > 3 ? 4
+    : changers.length ? 3 : 2;
+  return { estimate, changers, fast, turns, multipleTurns, denial };
+}
+
 function estimatedCommanderBracket(deck) {
-  const count = bracketGameChangers(deck).length;
-  return count > 3 ? 4 : count ? 3 : 2;
+  return commanderBracketReport(deck).estimate;
 }
 
 function libraryDeckGroups(decks, mode) {
@@ -1194,8 +1251,8 @@ async function healDeckCardFlags(d) {
           toast(`${c.name} is now banned in Commander.`);
       }
       if (typeof c.game_changer === 'boolean') {
-        if (wasGC && !c.game_changer) toast(`${c.name} is no longer a Game Changer.`);
-        if (!wasGC && c.game_changer) toast(`${c.name} is now a Game Changer.`);
+        if (wasGC && !isGameChanger(c)) toast(`${c.name} is no longer a Game Changer.`);
+        if (!wasGC && isGameChanger(c)) toast(`${c.name} is now a Game Changer.`);
       }
       touched = true;
     } catch (e) {}

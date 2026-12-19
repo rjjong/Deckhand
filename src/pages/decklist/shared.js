@@ -457,8 +457,7 @@ function openSharedDeck(payload, trigger = null) {
     wireBracketDetails(commandZone, deck, true);
     commandZone.hidden = !leaders;
     renderGroups();
-    stats.innerHTML = '<h2>Stats</h2>' + statsTabHtml(deck, true);
-    wireStatsTab(deck, stats.querySelector('.deck-stats-layout'), applyStats);
+    renderDeckStatsSection(stats, deck, applyStats);
     enhanceSelects(stats);
   };
 

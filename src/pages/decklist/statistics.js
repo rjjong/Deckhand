@@ -468,11 +468,24 @@ function statsTabHtml(d, shared = false) {
     </div>`;
 }
 
+function renderDeckStatsSection(section, deck, sharedFilter = null) {
+  const expanded = section.querySelector('.deck-stats-toggle')?.ariaExpanded !== 'false';
+  const contentId = section.id + 'Content';
+  section.innerHTML = `<h2><button class="deck-stats-toggle" type="button" aria-expanded="${expanded}" aria-controls="${contentId}">
+    Stats <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button></h2>` + statsTabHtml(deck, !!sharedFilter);
+  const layout = section.querySelector('.deck-stats-layout');
+  layout.id = contentId;
+  const toggle = section.querySelector('.deck-stats-toggle');
+  toggle.onclick = () => {
+    toggle.ariaExpanded = String(toggle.ariaExpanded !== 'true');
+  };
+  wireStatsTab(deck, layout, sharedFilter);
+}
+
 function refreshDesktopDeckStats(d) {
   const section = document.getElementById('desktopDeckStats');
-  if (!section) return;
-  section.innerHTML = '<h2>Stats</h2>' + statsTabHtml(d);
-  wireStatsTab(d, section.querySelector('.deck-stats-layout'));
+  if (section) renderDeckStatsSection(section, d);
 }
 
 function applyDeckStatsFilter(d, filter) {

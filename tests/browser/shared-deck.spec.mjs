@@ -140,7 +140,7 @@ test('a shared link downloads the default decklist before loading and shows alig
     'Maybeboard1▾',
   ]);
   await expect(view.locator('#sharedDeckActions')).toBeEnabled();
-  await expect(view.getByRole('button', { name: cards[6].name })).toBeVisible();
+  await expect(view.locator('#sharedDeckGroups').getByRole('button', { name: cards[6].name })).toBeVisible();
   await expect(view.locator('#dockAddCards, #pairAddBtn, #descAddBtn')).toHaveCount(0);
   await expect(view.locator('#sharedDeckGroups .cat-group')).toHaveCount(3);
   await chooseSharedView(view, 'Tiles');
@@ -196,6 +196,10 @@ test('a shared link downloads the default decklist before loading and shows alig
       await expect(view.locator('.deck-search-field')).toBeHidden();
     } else {
       await expect(view.getByRole('tab')).toHaveCount(0);
+      const toggle = stats.getByRole('button', { name: 'Stats', exact: true });
+      await toggle.click();
+      await expect(stats.locator('.deck-stats-layout')).toBeHidden();
+      await toggle.click();
       expect((await stats.boundingBox()).y).toBeGreaterThan((await view.locator('#sharedDeckGroups').boundingBox()).y);
     }
     await expect(stats.locator('.deck-stats-layout')).toBeVisible();
@@ -298,14 +302,14 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view).toBeVisible();
   await chooseSharedView(view, 'Tiles');
   await search.fill('Copper');
-  const tile = view.getByRole('button', { name: /Copper Myr/ });
+  const tile = view.locator('#sharedDeckGroups').getByRole('button', { name: /Copper Myr/ });
   await expect(tile).toContainText('×2');
   await tile.scrollIntoViewIfNeeded();
   await expect(tile.locator('img')).toHaveAttribute('src', '/icon-192.png');
   await expect
     .poll(() => tile.locator('img').evaluate((img) => img.naturalWidth))
     .toBeGreaterThan(0);
-  await expect(view.getByRole('button', { name: 'Test Spell' })).toHaveCount(0);
+  await expect(view.locator('#sharedDeckGroups').getByRole('button', { name: 'Test Spell' })).toHaveCount(0);
   await tile.click();
   await expect(preview).toBeVisible();
   await page.goBack();
@@ -357,7 +361,7 @@ test('legacy share links keep all card names visible when a batch fails and allo
   );
   available = true;
   await view.getByRole('button', { name: 'Retry' }).click();
-  await expect(view.getByRole('button', { name: 'Test Spell' })).toBeVisible();
+  await expect(view.locator('#sharedDeckGroups').getByRole('button', { name: 'Test Spell' })).toBeVisible();
   await expect(view.getByRole('status')).toBeEmpty();
   await expect(view.locator('#sharedDeckActions')).toBeEnabled();
   await view.getByRole('button', { name: 'Close shared deck' }).click();

@@ -125,98 +125,17 @@ async function renderPriceHistory(el, card, options, active) {
       </section>`;
     } else notePrice(_key, value, true, options.owned ? quantity : null);
   }
-  // Dates on this page read day-month-year (26-8-2026), matching the app.
-  const dmy = (iso) => {
-    const p = String(iso).split('-');
-    return p.length === 3 ? +p[2] + '-' + +p[1] + '-' + p[0] : iso;
-  };
   const pts = priceHistOf(card._k);
   const showCounts =
     (_key.startsWith('__col:') || _key.startsWith('__col_filtered:')) &&
     _key !== '__col:__wants__' &&
     !(_key.startsWith('__col_filtered:') && state.colFilter.binder === '__wants__');
-  const countOf = (point) => (Number.isInteger(point[2]) && point[2] >= 0 ? point[2] : null);
-  const countPoints = showCounts ? pts.filter((p) => countOf(p) != null) : [];
-  let body,
-    chart = null;
-  if (pts.length < 2) {
-    body = `<div class="empty-note" style="padding:24px 12px;text-align:center;">${pts.length ? 'One daily point so far (' + dmy(pts[0][0]) + ' · €' + Number(pts[0][1]).toFixed(2) + (countPoints.length ? ' · ' + countOf(pts[0]) + ' cards owned' : '') + ').' : 'No history yet.'}<br>Recording runs daily as prices load — the line grows from here.</div>`;
-  } else {
-    const vs = pts.map((p) => p[1]);
-    const lo = Math.min.apply(null, vs),
-      hi = Math.max.apply(null, vs);
-    const span = hi - lo || Math.max(0.05, hi * 0.1);
-    const y0 = lo - span * 0.15,
-      y1 = hi + span * 0.15;
-    const W = 380,
-      H = 210,
-      Lp = 62,
-      Rp = showCounts ? 54 : 12,
-      Tp = 28,
-      Bp = 28;
-    const x = (i) => Lp + (W - Lp - Rp) * (i / (pts.length - 1));
-    const y = (v) => Tp + (H - Tp - Bp) * (1 - (v - y0) / (y1 - y0));
-    const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
-    const counts = countPoints.map(countOf);
-    const countLo = counts.length ? Math.min(...counts) : 0;
-    const countHi = counts.length ? Math.max(...counts) : 0;
-    const countSpan = countHi - countLo || Math.max(1, countHi * 0.1);
-    const cy0 = countLo - countSpan * 0.15,
-      cy1 = countHi + countSpan * 0.15;
-    const countY = (v) => Tp + (H - Tp - Bp) * (1 - (v - cy0) / (cy1 - cy0));
-    // Break the count line at unknown points rather than implying a past count.
-    const countSegments = [];
-    let segment = [];
-    pts.forEach((p, i) => {
-      if (showCounts && countOf(p) != null)
-        segment.push(`${x(i).toFixed(1)},${countY(countOf(p)).toFixed(1)}`);
-      else if (segment.length) {
-        countSegments.push(segment);
-        segment = [];
-      }
-    });
-    if (segment.length) countSegments.push(segment);
-    chart = {
-      W,
-      H,
-      Tp,
-      Bp,
-      xs: pts.map((p, i) => x(i)),
-      ys: pts.map((p) => y(p[1])),
-      countYs: pts.map((p) => (showCounts && countOf(p) != null ? countY(countOf(p)) : null)),
-    };
-    body = `${showCounts ? `<div class="ph-legend" aria-label="Chart legend"><span><i class="ph-value-key"></i>Collection value (€)</span><span><i class="ph-count-key"></i>Cards owned</span></div>` : ''}
-    <div id="phChart" style="position:relative;max-width:520px;margin:0 auto;touch-action:pan-y;">
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${showCounts ? 'Collection value and cards owned over time; value on the left scale, cards on the right' : 'Price history in euros'}" style="width:100%;display:block;">
-      <line id="phGuide" x1="0" x2="0" y1="${Tp}" y2="${H - Bp}" stroke="var(--sub-text)" stroke-width="0.8" stroke-dasharray="3 3" visibility="hidden"/>
-      <polyline data-series="value" points="${line}" fill="none" stroke="var(--accent-ink)" stroke-width="2"/>
-      ${countSegments
-        .filter((s) => s.length > 1)
-        .map(
-          (s) =>
-            `<polyline data-series="count" points="${s.join(' ')}" fill="none" stroke="var(--ink-text)" stroke-width="2" stroke-dasharray="5 4"/>`,
-        )
-        .join('')}
-      ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.6" fill="var(--accent-ink)"/>`).join('')}
-      ${pts.map((p, i) => (showCounts && countOf(p) != null ? `<circle data-series="count" cx="${x(i).toFixed(1)}" cy="${countY(countOf(p)).toFixed(1)}" r="3" fill="var(--pop-bg)" stroke="var(--ink-text)" stroke-width="1.5"/>` : '')).join('')}
-      <text x="${Lp}" y="${H - 6}" fill="var(--sub-text)" font-size="9">${dmy(pts[0][0])}</text>
-      <text x="${W - Rp}" y="${H - 6}" fill="var(--sub-text)" font-size="9" text-anchor="end">${dmy(pts[pts.length - 1][0])}</text>
-      <text x="${Lp - 6}" y="${y(hi) + 3}" text-anchor="end" fill="var(--sub-text)" font-size="10">€${hi.toFixed(2)}</text>
-      ${hi !== lo ? `<text x="${Lp - 6}" y="${y(lo) + 3}" text-anchor="end" fill="var(--sub-text)" font-size="10">€${lo.toFixed(2)}</text>` : ''}
-      ${counts.length ? `<text x="${W - Rp + 6}" y="${countY(countHi) + 3}" fill="var(--sub-text)" font-size="10">${countHi}</text>${countLo !== countHi ? `<text x="${W - Rp + 6}" y="${countY(countLo) + 3}" fill="var(--sub-text)" font-size="10">${countLo}</text>` : ''}` : ''}
-      <circle id="phDot" r="5" fill="var(--accent-ink)" stroke="var(--ink)" stroke-width="2" visibility="hidden"/>
-      ${showCounts ? '<circle id="phCountDot" r="5" fill="var(--pop-bg)" stroke="var(--ink-text)" stroke-width="2" visibility="hidden"/>' : ''}
-    </svg>
-    <div id="phTip" style="position:absolute;display:none;pointer-events:none;background:var(--pop-bg);border:1.5px solid var(--pop-line);border-radius:8px;padding:5px 9px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,0.45);color:var(--ink-text);"></div>
-    </div>
-    <p class="hint" style="text-align:center;">${pts.length} daily points · €${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}${showCounts && countPoints.length < pts.length ? `<br>Card counts ${countPoints.length ? 'recorded from ' + dmy(countPoints[0][0]) : 'will appear as new daily points are recorded'}.` : ''}<br><span style="font-size:12px;">Tap the chart to read a day.</span></p>`;
-  }
   if (!active()) return;
   const hasMovers = _key.startsWith('__col:') && _key !== '__col:__wants__';
   el.querySelector('main').innerHTML =
     summary +
     (options.priceCard ? '<div class="panel-h">Recorded trend per copy</div>' : '') +
-    body +
+    '<div id="phGraph"></div>' +
     (options.priceCard ? '<section id="phMarket" class="ph-market"></section>' : '') +
     (hasMovers
       ? '<section id="phMovers" aria-busy="true"><div class="ph-movers-loading" role="status"><div class="spinner" aria-hidden="true"></div>Loading price changes…</div></section>'
@@ -224,55 +143,7 @@ async function renderPriceHistory(el, card, options, active) {
   el.querySelector('main').setAttribute('aria-busy', 'false');
   if (options.priceCard)
     void showMarketGuide(el.querySelector('#phMarket'), options.priceCard, _key.endsWith(':foil'));
-  // Tap or slide along the line: the nearest day lights up with its date
-  // and price, Cardmarket-style. The last pick stays up after you let go.
-  const box = chart && el.querySelector('#phChart');
-  if (box) {
-    const svg = box.querySelector('svg'),
-      tip = box.querySelector('#phTip');
-    const guide = box.querySelector('#phGuide'),
-      dot = box.querySelector('#phDot'),
-      countDot = box.querySelector('#phCountDot');
-    const show = (clientX) => {
-      const r = svg.getBoundingClientRect();
-      if (!r.width) return;
-      const vx = ((clientX - r.left) / r.width) * chart.W;
-      let i = 0;
-      chart.xs.forEach((xx, k) => {
-        if (Math.abs(xx - vx) < Math.abs(chart.xs[i] - vx)) i = k;
-      });
-      const px = chart.xs[i],
-        py = chart.ys[i];
-      guide.setAttribute('x1', px);
-      guide.setAttribute('x2', px);
-      guide.setAttribute('visibility', 'visible');
-      dot.setAttribute('cx', px);
-      dot.setAttribute('cy', py);
-      dot.setAttribute('visibility', 'visible');
-      if (countDot) {
-        const countY = chart.countYs[i];
-        countDot.setAttribute('visibility', countY == null ? 'hidden' : 'visible');
-        if (countY != null) {
-          countDot.setAttribute('cx', px);
-          countDot.setAttribute('cy', countY);
-        }
-      }
-      tip.innerHTML = `<b>${dmy(pts[i][0])}</b><br>€${Number(pts[i][1]).toFixed(2)}${showCounts ? '<br>Cards owned: ' + (countOf(pts[i]) ?? 'not recorded') : ''}`;
-      tip.style.display = 'block';
-      const fx = px / chart.W,
-        fy = py / chart.H;
-      tip.style.left = fx * 100 + '%';
-      tip.style.top = fy * 100 + '%';
-      const tx = fx < 0.18 ? '0%' : fx > 0.82 ? '-100%' : '-50%';
-      tip.style.transform = `translate(${tx}, ${fy < 0.4 ? '14px' : 'calc(-100% - 14px)'})`;
-    };
-    box.addEventListener('pointerdown', (e) => {
-      show(e.clientX);
-    });
-    box.addEventListener('pointermove', (e) => {
-      if (e.buttons || e.pointerType === 'touch') show(e.clientX);
-    });
-  }
+  mountPriceGraph(el.querySelector('#phGraph'), pts, showCounts, el.classList.contains('collection-value-page'));
   if (hasMovers) {
     await priceHistoryYield(); // Paint the chart before inspecting the larger per-card price cache.
     if (!active()) return;
@@ -395,4 +266,186 @@ function wirePriceHistoryMovers(el) {
       if (idx >= 0) openCollectionCard(idx);
     }),
   );
+}
+
+function mountPriceGraph(root, points, showCounts, collection) {
+  const total = points.length;
+  if (!collection || total < 3) return drawPriceGraph(root, points, showCounts);
+  root.innerHTML = `<div class="ph-plot"></div>
+    <div class="ph-zoom" role="group" aria-label="Chart zoom">
+      <button type="button" aria-label="Zoom out">−</button>
+      <input type="range" min="0" aria-label="Move through collection history">
+      <button type="button" aria-label="Zoom in">+</button>
+      <button type="button">Reset</button>
+    </div>`;
+  const plot = root.querySelector('.ph-plot');
+  const [out, zoomIn, reset] = root.querySelectorAll('button');
+  const pan = root.querySelector('input');
+  let size = total;
+  let start = 0;
+  function render() {
+    pan.max = total - size;
+    pan.value = start;
+    pan.setAttribute('aria-valuetext', points[start][0] + ' – ' + points[start + size - 1][0]);
+    pan.disabled = out.disabled = reset.disabled = size === total;
+    zoomIn.disabled = size === 2;
+    drawPriceGraph(plot, points.slice(start, start + size), showCounts);
+  }
+  function zoom(next, anchor = 1) {
+    next = Math.max(2, Math.min(total, Math.round(next)));
+    if (size === next) return;
+    start = Math.max(0, Math.min(total - next, start + Math.round((size - next) * anchor)));
+    size = next;
+    render();
+  }
+  zoomIn.onclick = () => zoom(size / 2);
+  out.onclick = () => zoom(size * 2);
+  reset.onclick = () => zoom(total);
+  pan.oninput = () => {
+    start = Number(pan.value);
+    render();
+  };
+  // Trackpad pinch and Ctrl+wheel keep the point under the cursor in view.
+  plot.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    const line = plot.querySelector('[data-series="value"]').getBoundingClientRect();
+    const anchor = Math.max(0, Math.min(1, (event.clientX - line.left) / line.width));
+    zoom(size + Math.sign(event.deltaY) * Math.ceil(size / 5), anchor);
+  }, { passive: false });
+  render();
+}
+
+function drawPriceGraph(root, pts, showCounts) {
+  // Dates on this page read day-month-year (26-8-2026), matching the app.
+  const dmy = (iso) => {
+    const p = String(iso).split('-');
+    return p.length === 3 ? +p[2] + '-' + +p[1] + '-' + p[0] : iso;
+  };
+  const countOf = (point) => (Number.isInteger(point[2]) && point[2] >= 0 ? point[2] : null);
+  const countPoints = showCounts ? pts.filter((p) => countOf(p) != null) : [];
+  let body,
+    chart = null;
+  if (pts.length < 2) {
+    body = `<div class="empty-note" style="padding:24px 12px;text-align:center;">${pts.length ? 'One daily point so far (' + dmy(pts[0][0]) + ' · €' + Number(pts[0][1]).toFixed(2) + (countPoints.length ? ' · ' + countOf(pts[0]) + ' cards owned' : '') + ').' : 'No history yet.'}<br>Recording runs daily as prices load — the line grows from here.</div>`;
+  } else {
+    const vs = pts.map((p) => p[1]);
+    const lo = Math.min.apply(null, vs),
+      hi = Math.max.apply(null, vs);
+    const span = hi - lo || Math.max(0.05, hi * 0.1);
+    const y0 = lo - span * 0.15,
+      y1 = hi + span * 0.15;
+    const W = 380,
+      H = 210,
+      Lp = 62,
+      Rp = showCounts ? 54 : 12,
+      Tp = 28,
+      Bp = 28;
+    const x = (i) => Lp + (W - Lp - Rp) * (i / (pts.length - 1));
+    const y = (v) => Tp + (H - Tp - Bp) * (1 - (v - y0) / (y1 - y0));
+    const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+    const counts = countPoints.map(countOf);
+    const countLo = counts.length ? Math.min(...counts) : 0;
+    const countHi = counts.length ? Math.max(...counts) : 0;
+    const countSpan = countHi - countLo || Math.max(1, countHi * 0.1);
+    const cy0 = countLo - countSpan * 0.15,
+      cy1 = countHi + countSpan * 0.15;
+    const countY = (v) => Tp + (H - Tp - Bp) * (1 - (v - cy0) / (cy1 - cy0));
+    // Break the count line at unknown points rather than implying a past count.
+    const countSegments = [];
+    let segment = [];
+    pts.forEach((p, i) => {
+      if (showCounts && countOf(p) != null)
+        segment.push(`${x(i).toFixed(1)},${countY(countOf(p)).toFixed(1)}`);
+      else if (segment.length) {
+        countSegments.push(segment);
+        segment = [];
+      }
+    });
+    if (segment.length) countSegments.push(segment);
+    chart = {
+      W,
+      H,
+      Tp,
+      Bp,
+      xs: pts.map((p, i) => x(i)),
+      ys: pts.map((p) => y(p[1])),
+      countYs: pts.map((p) => (showCounts && countOf(p) != null ? countY(countOf(p)) : null)),
+    };
+    body = `${showCounts ? `<div class="ph-legend" aria-label="Chart legend"><span><i class="ph-value-key"></i>Collection value (€)</span><span><i class="ph-count-key"></i>Cards owned</span></div>` : ''}
+    <div id="phChart" style="position:relative;max-width:520px;margin:0 auto;touch-action:pan-y;">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${showCounts ? 'Collection value and cards owned over time; value on the left scale, cards on the right' : 'Price history in euros'}" style="width:100%;display:block;">
+      <line id="phGuide" x1="0" x2="0" y1="${Tp}" y2="${H - Bp}" stroke="var(--sub-text)" stroke-width="0.8" stroke-dasharray="3 3" visibility="hidden"/>
+      <polyline data-series="value" points="${line}" fill="none" stroke="var(--accent-ink)" stroke-width="2"/>
+      ${countSegments
+        .filter((s) => s.length > 1)
+        .map(
+          (s) =>
+            `<polyline data-series="count" points="${s.join(' ')}" fill="none" stroke="var(--ink-text)" stroke-width="2" stroke-dasharray="5 4"/>`,
+        )
+        .join('')}
+      ${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.6" fill="var(--accent-ink)"/>`).join('')}
+      ${pts.map((p, i) => (showCounts && countOf(p) != null ? `<circle data-series="count" cx="${x(i).toFixed(1)}" cy="${countY(countOf(p)).toFixed(1)}" r="3" fill="var(--pop-bg)" stroke="var(--ink-text)" stroke-width="1.5"/>` : '')).join('')}
+      <text x="${Lp}" y="${H - 6}" fill="var(--sub-text)" font-size="9">${dmy(pts[0][0])}</text>
+      <text x="${W - Rp}" y="${H - 6}" fill="var(--sub-text)" font-size="9" text-anchor="end">${dmy(pts[pts.length - 1][0])}</text>
+      <text x="${Lp - 6}" y="${y(hi) + 3}" text-anchor="end" fill="var(--sub-text)" font-size="10">€${hi.toFixed(2)}</text>
+      ${hi !== lo ? `<text x="${Lp - 6}" y="${y(lo) + 3}" text-anchor="end" fill="var(--sub-text)" font-size="10">€${lo.toFixed(2)}</text>` : ''}
+      ${counts.length ? `<text x="${W - Rp + 6}" y="${countY(countHi) + 3}" fill="var(--sub-text)" font-size="10">${countHi}</text>${countLo !== countHi ? `<text x="${W - Rp + 6}" y="${countY(countLo) + 3}" fill="var(--sub-text)" font-size="10">${countLo}</text>` : ''}` : ''}
+      <circle id="phDot" r="5" fill="var(--accent-ink)" stroke="var(--ink)" stroke-width="2" visibility="hidden"/>
+      ${showCounts ? '<circle id="phCountDot" r="5" fill="var(--pop-bg)" stroke="var(--ink-text)" stroke-width="2" visibility="hidden"/>' : ''}
+    </svg>
+    <div id="phTip" style="position:absolute;display:none;pointer-events:none;background:var(--pop-bg);border:1.5px solid var(--pop-line);border-radius:8px;padding:5px 9px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,0.45);color:var(--ink-text);"></div>
+    </div>
+    <p class="hint" style="text-align:center;">${pts.length} daily points · €${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}${showCounts && countPoints.length < pts.length ? `<br>Card counts ${countPoints.length ? 'recorded from ' + dmy(countPoints[0][0]) : 'will appear as new daily points are recorded'}.` : ''}<br><span style="font-size:12px;">Tap the chart to read a day.</span></p>`;
+  }
+  root.innerHTML = body;
+  // Tap or slide along the line: the nearest day lights up with its date
+  // and price, Cardmarket-style. The last pick stays up after you let go.
+  const box = chart && root.querySelector('#phChart');
+  if (box) {
+    const svg = box.querySelector('svg'),
+      tip = box.querySelector('#phTip');
+    const guide = box.querySelector('#phGuide'),
+      dot = box.querySelector('#phDot'),
+      countDot = box.querySelector('#phCountDot');
+    const show = (clientX) => {
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      const vx = ((clientX - r.left) / r.width) * chart.W;
+      let i = 0;
+      chart.xs.forEach((xx, k) => {
+        if (Math.abs(xx - vx) < Math.abs(chart.xs[i] - vx)) i = k;
+      });
+      const px = chart.xs[i],
+        py = chart.ys[i];
+      guide.setAttribute('x1', px);
+      guide.setAttribute('x2', px);
+      guide.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', px);
+      dot.setAttribute('cy', py);
+      dot.setAttribute('visibility', 'visible');
+      if (countDot) {
+        const countY = chart.countYs[i];
+        countDot.setAttribute('visibility', countY == null ? 'hidden' : 'visible');
+        if (countY != null) {
+          countDot.setAttribute('cx', px);
+          countDot.setAttribute('cy', countY);
+        }
+      }
+      tip.innerHTML = `<b>${dmy(pts[i][0])}</b><br>€${Number(pts[i][1]).toFixed(2)}${showCounts ? '<br>Cards owned: ' + (countOf(pts[i]) ?? 'not recorded') : ''}`;
+      tip.style.display = 'block';
+      const fx = px / chart.W,
+        fy = py / chart.H;
+      tip.style.left = fx * 100 + '%';
+      tip.style.top = fy * 100 + '%';
+      const tx = fx < 0.18 ? '0%' : fx > 0.82 ? '-100%' : '-50%';
+      tip.style.transform = `translate(${tx}, ${fy < 0.4 ? '14px' : 'calc(-100% - 14px)'})`;
+    };
+    box.addEventListener('pointerdown', (e) => {
+      show(e.clientX);
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (e.buttons || e.pointerType === 'touch') show(e.clientX);
+    });
+  }
 }

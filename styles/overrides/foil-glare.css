@@ -4,6 +4,10 @@
   position: relative;
   isolation: isolate;
 }
+.cd-hero > .foil-glare {
+  height: 100%;
+  border-radius: inherit;
+}
 .foil-glare {
   --light-x: var(--tilt-x, 32%);
   --light-y: var(--tilt-y, 28%);

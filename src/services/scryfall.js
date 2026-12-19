@@ -796,20 +796,37 @@ async function resolveLegalSets(force) {
   }
 }
 
+// Commander Brackets, December 14, 2026. Permanent fast mana is a subset
+// of the Game Changers, so each printing contributes to the total only once.
+const PERMANENT_FAST_MANA = new Set([
+  'Ancient Tomb',
+  'Chrome Mox',
+  "Gaea's Cradle",
+  'Gemstone Caverns',
+  'Grim Monolith',
+  "Lion's Eye Diamond",
+  'Mana Vault',
+  "Mishra's Workshop",
+  'Mox Amber',
+  'Mox Diamond',
+  'Mox Opal',
+  "Serra's Sanctum",
+]);
 const GAME_CHANGERS = new Set([
+  ...PERMANENT_FAST_MANA,
   'Drannith Magistrate',
   'Enlightened Tutor',
   'Farewell',
   'Humility',
-  "Serra's Sanctum",
   'Smothering Tithe',
   "Teferi's Protection",
-  'Consecrated Sphinx',
   'Cyclonic Rift',
+  'Displacer Kitten',
   'Fierce Guardianship',
   'Force of Will',
   'Gifts Ungiven',
   'Intuition',
+  'Mana Drain',
   'Mystical Tutor',
   'Narset, Parter of Veils',
   'Rhystic Study',
@@ -817,46 +834,50 @@ const GAME_CHANGERS = new Set([
   'Ad Nauseam',
   "Bolas's Citadel",
   'Braids, Cabal Minion',
+  'Demonic Consultation',
   'Demonic Tutor',
+  'Entomb',
+  'Griselbrand',
   'Imperial Seal',
   'Necropotence',
   'Opposition Agent',
   'Orcish Bowmasters',
+  'Tainted Pact',
   'Tergrid, God of Fright',
   'Vampiric Tutor',
   'Gamble',
   "Jeska's Will",
   'Underworld Breach',
-  'Biorhythm',
   'Crop Rotation',
-  "Gaea's Cradle",
   'Natural Order',
   'Seedborn Muse',
   'Survival of the Fittest',
+  'Sylvan Primordial',
   'Worldly Tutor',
   'Aura Shards',
-  'Coalition Victory',
   'Grand Arbiter Augustin IV',
   'Notion Thief',
-  'Ancient Tomb',
-  'Chrome Mox',
   'Field of the Dead',
   'Glacial Chasm',
-  'Grim Monolith',
-  "Lion's Eye Diamond",
-  'Mana Vault',
-  "Mishra's Workshop",
-  'Mox Diamond',
-  'Panoptic Mirror',
   'The One Ring',
   'The Tabernacle at Pendrell Vale',
 ]);
+const FORMER_GAME_CHANGERS = new Set([
+  'Biorhythm',
+  'Coalition Victory',
+  'Consecrated Sphinx',
+  'Panoptic Mirror',
+]);
+
+function gameChangerName(card) {
+  return (frontFace(card).name || card.name || '').split(' // ')[0];
+}
 
 function isGameChanger(c) {
   if (!c) return false;
-  // The card's own Scryfall flag rules whenever present — always current.
-  if (typeof c.game_changer === 'boolean') return c.game_changer;
-  return GAME_CHANGERS.has(frontFace(c).name || c.name);
+  const name = gameChangerName(c);
+  // Saved printings can predate both additions and removals.
+  return GAME_CHANGERS.has(name) || (c.game_changer === true && !FORMER_GAME_CHANGERS.has(name));
 }
 
 function gcMarkHtml(c) {

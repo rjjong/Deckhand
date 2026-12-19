@@ -278,24 +278,43 @@ function wireBracketDetails(root, deck, readOnly = false) {
   const button = root.querySelector('.bracket-details');
   if (!button) return;
   button.onclick = () => {
-    const cards = bracketGameChangers(deck);
-    const estimate = estimatedCommanderBracket(deck);
-    const ranges = [[2, 'None'], [3, '1–3'], [4, '4 or more']];
+    const { estimate, changers, fast, denial, turns, multipleTurns } = commanderBracketReport(deck);
+    const ranges = [
+      [2, 'Battlecruiser', '0', '0'],
+      [3, 'Clash', '1–3', '0'],
+      [4, 'High-Power', 'Up to 6', 'Up to 3'],
+      [5, 'Unlimited', 'Any', 'Any'],
+    ];
+    const list = (cards) => cards.length
+      ? `<ul>${cards.map(c => `<li>${escapeHtml(c.name)}${fast.includes(c) ? ' · Fast mana' : ''}</li>`).join('')}</ul>`
+      : '';
+    const reasons = [];
+    if (denial.length) reasons.push('Mass land denial requires Bracket 5.');
+    if (changers.length > 6) reasons.push('More than six Game Changers require Bracket 5.');
+    if (fast.length > 3) reasons.push('More than three fast mana Game Changers require Bracket 5.');
+    if (estimate === 4 && fast.length) reasons.push('Permanent fast mana starts at Bracket 4.');
+    if (estimate === 4 && changers.length > 3) reasons.push('More than three Game Changers require at least Bracket 4.');
+    if (multipleTurns) reasons.push('Multiple extra turns suggest Bracket 4 or higher.');
+    if (estimate === 3) reasons.push('Up to three Game Changers without permanent fast mana fit Bracket 3.');
+    if (estimate === 2) reasons.push('No higher bracket conditions detected. Choose Bracket 1 manually for an Exhibition deck.');
     const el = document.createElement('div');
     el.className = 'deckpick-scrim dialog-fade';
     el.innerHTML = `<div class="deckpick app-dialog bracket-dialog" role="dialog" aria-modal="true" aria-labelledby="bracketTitle">
       <h2 id="bracketTitle">Estimated bracket ${estimate}</h2>
+      <p>${reasons.join(' ')}</p>
       <section>
-        <h3>${cards.length} Game Changer${cards.length === 1 ? '' : 's'}</h3>
-        <p>Counted in the command zone and main deck.</p>
-        ${cards.length ? `<ul>${cards.map(c => `<li>${escapeHtml(c.name)}</li>`).join('')}</ul>` : ''}
+        <h3>${changers.length} Game Changer${changers.length === 1 ? '' : 's'} · ${fast.length} fast mana</h3>
+        ${list(changers)}
       </section>
-      <table aria-label="How Deckhand estimates the bracket">
-        <thead><tr><th scope="col">Game Changers</th><th scope="col">Bracket</th></tr></thead>
-        <tbody>${ranges.map(([level, range]) => `<tr${level === estimate ? ' aria-current="true"' : ''}>
-          <td>${range}</td><td>${level}</td></tr>`).join('')}</tbody>
+      ${denial.length ? `<section><h3>Mass land denial</h3>${list(denial)}</section>` : ''}
+      ${turns.length ? `<section><h3>Extra turns</h3>${list(turns)}</section>` : ''}
+      <table aria-label="Game Changer limits by bracket">
+        <thead><tr><th scope="col">Bracket</th><th scope="col">Game Changers</th><th scope="col">Fast mana</th></tr></thead>
+        <tbody>${ranges.map(([level, title, count, mana]) => `<tr${level === estimate ? ' aria-current="true"' : ''}>
+          <td>${level} · ${title}</td><td>${count}</td><td>${mana}</td></tr>`).join('')}</tbody>
       </table>
-      <p>The estimate uses only Game Changers. Combos, deck speed and competitive intent can affect the actual bracket.</p>
+      <p>Fast mana counts toward the Game Changer total. Multiple extra turns start at 4 and mass land denial at 5.</p>
+      <p>Based on the command zone and main deck. Review your intended extra turns and deck speed separately. Combos are excluded.</p>
       ${readOnly ? '' : `<label>Deck bracket<select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select></label>`}
       <button type="button" class="primary-btn">Done</button>
     </div>`;

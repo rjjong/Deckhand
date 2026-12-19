@@ -73,7 +73,7 @@ function landOptions({ landSettings: settings = {} }, defaultOffset = 2) {
   return {
     ramp: settings?.ramp !== false,
     mdfc: settings?.mdfc !== false,
-    factor: Number.isFinite(factor) && factor >= 0 && factor <= 1 ? factor : 0.35,
+    factor: Number.isFinite(factor) && factor >= 0 && factor <= 1 ? factor : 0.25,
     curve: settings?.curve !== false,
     strategy: typeof settings?.strategy === 'boolean' ? settings.strategy : null,
     offset: Number.isInteger(settings?.offset)

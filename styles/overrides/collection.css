@@ -389,3 +389,34 @@ html #root[data-render-suspended='price-history'] {
 .ph-average i {
   background: var(--accent-ink);
 }
+
+.ph-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 520px;
+  margin: 0 auto 16px;
+}
+.ph-zoom input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent-ink);
+}
+.ph-zoom button {
+  min-width: 40px;
+  height: 40px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--ink-text) 10%, transparent);
+  color: var(--ink-text);
+  border: none;
+  cursor: pointer;
+  font: 600 20px/1 system-ui;
+}
+.ph-zoom button:last-child {
+  font-size: 14px;
+  padding-inline: 14px;
+}
+.ph-zoom button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

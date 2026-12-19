@@ -584,6 +584,15 @@ test('Collection value charts owned copies on a separate scale and reads both se
   await selectDay(3);
   await expect(page.locator('#phTip')).toContainText('€15.00');
   await expect(page.locator('#phTip')).toContainText('Cards owned: 4');
+  const zoom = page.locator('.ph-zoom');
+  await zoom.getByLabel('Zoom in').click();
+  const values = page.locator('#phChart polyline[data-series="value"]');
+  await expect.poll(() => values.evaluate((line) => line.points.length)).toBe(2);
+  await expect(page.locator('#phGraph')).toContainText('€12.00 → €15.00');
+  await zoom.locator('input').press('Home');
+  await expect(page.locator('#phGraph')).toContainText('€8.00 →');
+  await zoom.getByText('Reset').click();
+  await expect.poll(() => values.evaluate((line) => line.points.length)).toBe(4);
   const overflow = await page
     .locator('#phOverlay main')
     .evaluate((el) => el.scrollWidth > el.clientWidth);
@@ -1170,6 +1179,9 @@ test('foil sheen follows the pointer on artwork and collection hides banned labe
   }
   await tile.locator('img').click();
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+  const detail = page.locator('#cardSheetOverlay .cd-hero');
+  await expect(detail.locator('.foil-glare')).toBeVisible();
+  expect(await detail.locator('.foil-glare').boundingBox()).toEqual(await detail.locator('img').boundingBox());
 });
 
 test('phone tilt moves visible foils, handles rotation and respects reduced motion', async ({

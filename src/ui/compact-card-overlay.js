@@ -57,12 +57,16 @@ function compactCardHtml(
     rules,
     neighbors,
     collectionItem = null,
+    readOnly = false,
     tagDeck = null,
     tagId = 'ciTags',
     panel = false,
     backLabel = 'Back to page',
   },
 ) {
+  const preferred = !readOnly && !collectionItem && !card.pin ? _printPrefRec(card.name) : null;
+  const foil = collectionItem?.foil ?? preferred?.f ?? card._foilPick ?? (card.foil && card.nonfoil === false);
+  const glare = foil ? foilGlareHtml(preferred?.id || card.id || card.name) : '';
   const peek = (slot, direction, label) => {
     if (!slot) return '';
     const url = slot.image ?? (cardImageLarge(slot.card) || cardImageMed(slot.card));
@@ -93,7 +97,7 @@ function compactCardHtml(
   const edition = [
     card.set_name || card.set?.toUpperCase(),
     number && '#' + number,
-    card.foil && 'Foil',
+    foil && 'Foil',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -122,7 +126,7 @@ function compactCardHtml(
             <div class="deck-card-track">
               ${peek(neighbors.previousBeyond, 'previous')}
               ${peek(neighbors.previous, 'previous', 'Previous card')}
-              <div class="cd-hero" data-card-position="0">${art}</div>
+              <div class="cd-hero" data-card-position="0">${art}${glare}</div>
               ${peek(neighbors.next, 'next', 'Next card')} ${peek(neighbors.nextBeyond, 'next')}
             </div>
             ${panel ? arrow('previous', 'Previous card') + arrow('next', 'Next card') : ''}

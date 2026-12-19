@@ -1682,7 +1682,11 @@ html .bracket-dialog #bracketTitle {
   font: inherit;
 }
 .bracket-dialog :is(th, td) {
-  padding: 7px 12px;
+  padding: 7px 5px;
+  overflow-wrap: anywhere;
+}
+.bracket-dialog :is(th, td):first-child {
+  width: 48%;
 }
 .bracket-dialog th {
   border-bottom: 1px solid var(--line);
@@ -1697,7 +1701,7 @@ html .bracket-dialog #bracketTitle {
 }
 .bracket-dialog tr[aria-current] td:first-child {
   border-left: 3px solid var(--scheme-accent);
-  padding-left: 9px;
+  padding-left: 2px;
 }
 .bracket-dialog select {
   display: block;

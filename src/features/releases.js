@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.40',
+    d: '2026-12-19',
+    en: [
+      'Commander bracket estimates use the updated Game Changers and fast mana limits, plus checks for multiple extra turns and mass land denial. Tap the bracket to see which cards count. Combos are excluded.',
+      'Zoom in on Collection Value and move through earlier dates using the slider. Foil cards now shine in card details.',
+      'On desktop, collapse Stats below the deck list. Deck scrolling no longer stretches at the edges.',
+      'Deck history shows the date and local time. The land calculator now defaults to 0.25 lands per ramp card and keeps your saved adjustments.',
+    ],
+  },
+  {
     v: '2.4.39',
     d: '2026-12-19',
     en: [

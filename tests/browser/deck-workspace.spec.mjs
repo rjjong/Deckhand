@@ -827,6 +827,20 @@ test('commander selections use the requested action order and remove only select
   }))).toEqual({ remaining: ['Partner of Captain'], owned: true });
 });
 
+test('deck card details reflect the selected finish even when both finishes are available', async ({page}) => {
+  await page.evaluate(() => {
+    const [regular, foil] = workspaceDeck.cards;
+    Object.assign(regular, { foil: true, nonfoil: true, pin: true, _foilPick: false });
+    Object.assign(foil, { foil: true, nonfoil: true, pin: true, _foilPick: true });
+    openCardActionSheet(workspaceDeck, foil, 'main', 1);
+  });
+  const hero = page.locator('#cardSheetOverlay .cd-hero');
+  await expect(hero.locator('.foil-glare')).toBeVisible();
+  await page.evaluate(() => openCardActionSheet(workspaceDeck, workspaceDeck.cards[0], 'main', 0));
+  await expect(hero.locator('img')).toHaveAttribute('alt', 'Archive 00');
+  await expect(hero.locator('.foil-glare')).toHaveCount(0);
+});
+
 test('the In deck counter removes commanders and partners without removing owned copies', async ({ page }) => {
   await page.evaluate(() => {
     const base = workspaceDeck.cards[0];
@@ -1491,7 +1505,7 @@ test('the last three stacked cards remain fully reachable near the lower focus p
   }
 });
 
-test('desktop edge stretch moves content while keeping the deck list, stats and search viewports fixed', async ({ page }, info) => {
+test('desktop edge stretch stays off for deck list and stats and works for search', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop scroll feedback');
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -1499,7 +1513,7 @@ test('desktop edge stretch moves content while keeping the deck list, stats and 
     setDlView('grid');
     render();
   });
-  const check = async (viewport) => {
+  const check = async (viewport, stretch = false) => {
     const bounds = await viewport.boundingBox();
     await viewport.hover({ position: { x: 12, y: 100 } });
     await page.mouse.wheel(0, 500);
@@ -1509,20 +1523,29 @@ test('desktop edge stretch moves content while keeping the deck list, stats and 
     const progress = () => viewport.evaluate((el) => el.getAnimations({ subtree: true })
       .filter((animation) => animation.id === 'scroll-edge-stretch')
       .map((animation) => animation.currentTime));
-    await expect.poll(async () => Math.max(0, ...await progress())).toBeGreaterThan(20);
+    if (stretch) await expect.poll(async () => Math.max(0, ...await progress())).toBeGreaterThan(20);
+    else expect(await progress()).toEqual([]);
     expect(await viewport.boundingBox()).toEqual(bounds);
     await expect.poll(progress).toEqual([]);
   };
   const deck = page.locator('.deck-workspace > .tab-viewport');
   await check(deck);
   await openDeckSection(page, 'Stats');
+  const toggle = page.locator('#desktopDeckStats .deck-stats-toggle');
+  const layout = page.locator('#desktopDeckStats .deck-stats-layout');
+  await toggle.click();
+  await expect(layout).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(layout).toBeVisible();
+  expect(await page.evaluate(() => histWhen(new Date(2026, 3, 5, 9, 7).getTime()))).toBe('05/04/2026 · 09:07');
   await check(deck);
   await page.evaluate(() => {
     state.searchRan = true;
     state.searchResults = [...workspaceDeck.cards];
     switchPage('search');
   });
-  await check(page.locator('.search-page > .tab-viewport'));
+  await check(page.locator('.search-page > .tab-viewport'), true);
   expect(errors).toEqual([]);
 });
 
@@ -2187,6 +2210,7 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await page.screenshot({ path: `var/previews/deck-summary-columns-${info.project.name}.png` });
   await openDeckSection(page, 'Stats');
   const recent = page.getByRole('region', { name: 'Deck history', exact: true });
+  await expect(recent.locator('.ht-s').first()).toHaveText(/^\d{2}\/\d{2}\/\d{4} · \d{2}:\d{2}/);
   const history = await recent.boundingBox(),
     curve = await page.locator('.panel-card:has(.curve-panel)').boundingBox();
   if (info.project.name === 'desktop') {
@@ -2397,14 +2421,14 @@ test('land calculator credits visible Ramp tags per nonland copy', async ({ page
     const legacy = deckLandPlan({ ...d, scryTags: false });
     return [plan.rampCount, plan.target, plan.suggested.U, even.target, legacy.rampCount];
   });
-  expect(results).toEqual([3, 20, 20, 20, 3]);
+  expect(results).toEqual([3, 21, 21, 20, 3]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
   const dialog = page.locator('#landCalculatorOverlay, #landPage');
-  await expect(dialog.locator('.land-total')).toContainText('20 lands');
-  await expect(dialog.locator('.land-equation')).toHaveText('24 − 1.05 − 3 = 19.95 (rounded up)');
+  await expect(dialog.locator('.land-total')).toContainText('21 lands');
+  await expect(dialog.locator('.land-equation')).toHaveText('24 − 0.75 − 3 = 20.25 (rounded up)');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
-  await expect(dialog.locator('.land-ramp p').first()).toContainText('3 × 0.35 = −1.05 lands');
+  await expect(dialog.locator('.land-ramp p').first()).toContainText('3 × 0.25 = −0.75 lands');
   await expect(dialog.locator('.land-ramp li')).toHaveText(['1× Rock', '2× Signet']);
   await expect(dialog).not.toContainText('Snow-covered basics');
 });
@@ -2448,7 +2472,7 @@ test('land calculator remembers per-deck adjustments', async ({page}) => {
     await expect(page.locator('#decklistBox')).toBeVisible();
   } else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
-  await page.locator('#menuBtn').click();
+  if (!(await page.locator('#menuPop #deckLands').isVisible())) await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
   await expect(total).toContainText('24 lands');
   await expect(factor).toHaveValue('0.75');
@@ -2508,7 +2532,7 @@ test('land calculator detects only commander land strategies and respects overri
     await expect(page.locator('#decklistBox')).toBeVisible();
   } else await dialog.locator('.transfer-close').click();
   await expect(dialog).toHaveCount(0);
-  await page.locator('#menuBtn').click();
+  if (!(await page.locator('#menuPop #deckLands').isVisible())) await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
   await expect(strategy).toContainText('+6 lands');
   await strategy.click();
@@ -2542,7 +2566,7 @@ test('land calculator counts only playable spell/land MDFCs for half a land', as
   await dialog.locator('summary').filter({hasText:'MDFC lands'}).click();
   await dialog.locator('[name=mdfc]').uncheck();
   await expect(dialog.locator('.land-current')).not.toContainText('effective');
-  await expect(dialog.locator('.land-equation')).toHaveText('24 − 0.35 = 23.65 (rounded up)');
+  await expect(dialog.locator('.land-equation')).toHaveText('24 − 0.25 = 23.75 (rounded up)');
   await expect(dialog.locator('.land-current')).toContainText('Add 22');
 });
 
@@ -2604,7 +2628,7 @@ test('land calculator credits only ramp with known mana value up to three', asyn
     const custom = deckLandPlan({...d,landSettings:{factor:0.5}});
     return [[...plan.ramp.keys()],plan.factor,plan.credit,custom.credit];
   });
-  expect(values).toEqual([['Ramp 0','Ramp 1','Ramp 2','Ramp 3'],0.35,1.4,2]);
+  expect(values).toEqual([['Ramp 0','Ramp 1','Ramp 2','Ramp 3'],0.25,1,2]);
 });
 
 test('land calculator shows colored changes and reserves searchable basics in a full mana base', async ({page}) => {
@@ -2746,6 +2770,33 @@ test('Search selection floats above navigation and can add to the pinned maybebo
   expect(await page.evaluate(()=>workspaceDeck.maybeboard.map(c=>c.name))).toEqual(desktop?['Choice 0','Choice 1','Choice 2','Choice 3']:['Choice 0']);
 });
 
+test('Commander bracket checks current limits, saved flags, land denial and extra turns', async ({page}) => {
+  const values = await page.evaluate(() => {
+    const level = (...names) => estimatedCommanderBracket({
+      cards: names.map(name => typeof name === 'string' ? {name,game_changer:false} : name),
+      maybeboard: [{name:'Blood Moon'}], sideboard: [{name:'Armageddon'}],
+    });
+    const fast = ['Mox Amber','Mox Opal','Gemstone Caverns','Ancient Tomb'];
+    const normal = ['Entomb','Mana Drain','Sylvan Primordial','Griselbrand','Displacer Kitten','Tainted Pact','Demonic Consultation'];
+    state._otagCache = {'Tagged lock':['mass-land-denial']};
+    return [
+      level('Sol Ring', ...['Consecrated Sphinx','Coalition Victory','Panoptic Mirror','Biorhythm'].map(name=>({name,game_changer:true}))),
+      ...[1,3,4,6,7].map(n=>level(...normal.slice(0,n))),
+      ...[1,3,4].map(n=>level(...fast.slice(0,n))),
+      level(...normal.slice(0,3),...fast.slice(0,3)),
+      level('Time Warp'), level('Time Warp','Temporal Manipulation'), level('Time Stretch'),
+      level('Time Warp',{name:'Ral Zarek',oracle_text:'−7: Flip five coins. Take an extra turn after this one for each coin that came up heads.'}),
+      level('Time Warp',{name:'Another effect',oracle_text:'Target player takes an extra turn after this one.'}),
+      level('Time Warp',{name:'Gift',oracle_text:'Target opponent takes an extra turn after this one.'}),
+      level('Winter Orb'),level('Tagged lock'),level({name:'Wipe',oracle_text:'Destroy all lands.'}),
+      level({name:'Stone Rain',oracle_text:'Destroy target land.'}),
+      level('Exquisite Blood','Sanguine Bond'),
+      estimatedCommanderBracket({admiral:{name:'Mate'},partner:{name:'Blood Moon'},cards:[]}),
+    ];
+  });
+  expect(values).toEqual([2, 3,3,4,4,5, 4,4,5, 4, 2,4,4,2,4,2, 5,5,5,2,2,5]);
+});
+
 test('Commander bracket explains the cards counted and ignores the maybeboard',async({page})=>{
   await page.evaluate(()=>{
     workspaceDeck.format='commander';
@@ -2765,7 +2816,7 @@ test('Commander bracket explains the cards counted and ignores the maybeboard',a
   }
   await button.click();
   await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
-  await expect(page.locator('.bracket-dialog tr[aria-current] td')).toHaveText(['1–3','3']);
+  await expect(page.locator('.bracket-dialog tr[aria-current] td')).toHaveText(['3 · Clash','1–3','0']);
   const colors = new Set();
   for (let level = 1; level <= 5; level++) {
     await page.locator('#deckBracket').selectOption(String(level));

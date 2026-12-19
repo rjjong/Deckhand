@@ -215,6 +215,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   if (activeFabMenu && el.contains(activeFabMenu.anchor)) closeFabMenu({ immediate: true });
   el.innerHTML = compactCardHtml(card, {
     collectionItem,
+    readOnly: opts.readOnly,
     art,
     quantity: '',
     summary: quantity,
