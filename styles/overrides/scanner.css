@@ -1090,3 +1090,87 @@ html #printOverlay.scanner-printing-dialog .ta-tile[aria-current] {
   border-color: var(--gold);
   box-shadow: 0 0 0 2px var(--gold);
 }
+
+#scannerCameraBack .scanner-back,
+#scannerCameraSettings svg {
+  display: none;
+}
+#scannerCameraBack span {
+  align-items: center;
+  justify-content: center;
+}
+#scannerCameraBack .scanner-close {
+  display: inline-flex;
+}
+#scannerCameraTitle {
+  display: block;
+  line-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk #cardScannerCamera {
+    --nav-h: 0px;
+    --page-gutter: clamp(16px, 1.65vw, 32px);
+    left: var(--rail);
+    width: auto;
+    background: var(--page-backdrop);
+    animation: none;
+  }
+  html.desk #cardScannerCamera > .app-navigation,
+  html.desk #scannerCameraBack .scanner-close {
+    display: none !important;
+  }
+  html.desk #cardScannerCamera .scanner-camera-header {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding-inline: var(--page-gutter);
+  }
+  html.desk #scannerCameraTitle {
+    justify-self: start;
+    text-align: left;
+    color: var(--main-text);
+  }
+  html.desk #scannerCameraBack .scanner-back,
+  html.desk #scannerCameraSettings {
+    display: inline-flex;
+    align-items: center;
+  }
+  html.desk #cardScannerCamera #scannerCameraSettings {
+    gap: 8px;
+    padding: 0 16px;
+    border-radius: 24px;
+    border: 0;
+    background: var(--desk-hover);
+    color: var(--main-text);
+    font-size: 13px;
+    text-transform: none;
+  }
+  html.desk #scannerCameraSettings svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  html.desk #cardScannerCamera #scannerCameraSettings:hover {
+    background: var(--scheme-glow);
+  }
+  html.desk #cardScannerCamera.scanner-wide .scanner-camera-scroll {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 33vw, 540px);
+    background: transparent;
+  }
+  html.desk #cardScannerCamera .scanner-camera-stage {
+    background: #080b0d;
+  }
+  html.desk #cardScannerCamera .scanner-history-panel {
+    background: var(--glass-bg);
+    border-color: var(--hairline);
+  }
+  html.desk #cardScannerCamera .scanner-camera-statusbar {
+    background: var(--desk-hover);
+    border: 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+}

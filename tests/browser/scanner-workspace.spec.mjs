@@ -418,14 +418,14 @@ test('a settings reload restores the selected deck scanner after decks finish lo
       document.getElementById('cardScannerCamera'),
   );
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-mode', 'deck');
-  await expect(page.locator('#scannerCameraTitle')).toHaveText('Scan deck');
+  await expect(page.locator('#scannerCameraTitle')).toHaveText('Scan deck · Saved before scanner reload');
   expect(await page.evaluate(() => state.activeDeckId)).toBe('settings-reload-deck');
   expect(await page.evaluate(() => getDeck('settings-reload-deck').name)).toBe(
     'Saved before scanner reload',
   );
 });
 
-test('wide scanner keeps live camera and dual-image history side by side with navigation at the bottom', async ({
+test('wide scanner keeps live camera and dual-image history side by side with responsive navigation', async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -447,6 +447,7 @@ test('wide scanner keeps live camera and dual-image history side by side with na
   expect(reference.x).toBeGreaterThanOrEqual(capture.x + capture.width);
   for (const width of [900, 1280, 1800]) {
     await page.setViewportSize({ width, height: 900 });
+    await root.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
     const stage = await root.locator('.scanner-camera-stage').boundingBox(),
       history = await panel.boundingBox(),
       nav = await root.locator('.app-navigation').boundingBox(),
@@ -454,9 +455,14 @@ test('wide scanner keeps live camera and dual-image history side by side with na
     expect(stage.y).toBeCloseTo(title.y + title.height, 0);
     expect(history.x).toBeGreaterThanOrEqual(stage.x + stage.width - 1);
     expect(history.y).toBeCloseTo(stage.y, 0);
-    expect(stage.y + stage.height).toBeCloseTo(nav.y, 0);
-    expect(history.y + history.height).toBeCloseTo(nav.y, 0);
-    expect(nav.y + nav.height).toBeCloseTo(900, 0);
+    const desk = await page.evaluate(() => cardPanelEnabled());
+    if (desk) {
+      expect(nav).toBeNull();
+      const rail = await page.locator('.app > .app-navigation').boundingBox();
+      expect(stage.x).toBeCloseTo(rail.x + rail.width, 0);
+    } else expect(nav.y + nav.height).toBeCloseTo(900, 0);
+    expect(stage.y + stage.height).toBeCloseTo(desk ? 900 : nav.y, 0);
+    expect(history.y + history.height).toBeCloseTo(desk ? 900 : nav.y, 0);
     await expect(root).toHaveAttribute('data-scanning', 'true');
   }
   expect(
@@ -700,4 +706,18 @@ test('deck review Proxy option creates wants without owned copies and clears sav
   await page.locator('#scannerCameraBack').click();
   await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
   await expect(page.locator('#inAppConfirm')).toHaveCount(0);
+});
+
+test('desktop scanner rail protects unadded scans', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  await camera(page);
+  await expect(page.locator('.scanner-detection')).toHaveCount(1);
+  const link = page.locator('.app > .app-navigation [data-page="decks"]');
+  await link.click();
+  await page.getByRole('button', { name: 'Keep scanning' }).click();
+  await expect(page.locator('#cardScannerCamera')).toBeVisible();
+  await link.click();
+  await page.getByRole('button', { name: 'Leave scanner', exact: true }).click();
+  await expect(page.locator('#cardScannerCamera')).toHaveCount(0);
+  expect(await page.evaluate(() => state.screen)).toBe('decks');
 });

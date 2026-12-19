@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.36',
+    d: '2026-12-19',
+    en: [
+      'Edit the desktop deck description in place, click the format to change it, and switch between Deck and Inspiration in the header. Collapse Deck List to jump to Stats.',
+      'Quick add replaces in-deck text search on phones and desktop. Choose a board, filter by legality or collection, or open Advanced search. Empty boards and extra counters are hidden.',
+      'Stats deals a random opening hand. Five-color mana sources count only toward colors needed in the deck’s costs.',
+      'Desktop scanning uses the sidebar. Scan deck shows the deck name in the header.',
+    ],
+  },
+  {
     v: '2.4.35',
     d: '2026-12-18',
     en: [

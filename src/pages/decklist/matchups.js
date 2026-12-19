@@ -483,6 +483,9 @@ function activeDeckCopyFilter(d) {
 function _deckFilterPredicate(d, f) {
   if (!f) return null;
   const matchesCopy = deckCopyFilter(d, f);
+  const productionCosts = f.colorMode === 'production'
+    ? manaSymbolCounts(deckLeaders(d).concat(d.cards)).counts
+    : null;
   const has = (v) => v != null && String(v).trim() !== '';
   if (!(
     has(f.name) ||
@@ -527,7 +530,7 @@ function _deckFilterPredicate(d, f) {
     }
     if (f.ci && f.ci.length) {
       if (f.colorMode === 'symbols' || f.colorMode === 'production') {
-        const colors = f.colorMode === 'symbols' ? manaCostGroups(c) : producedManaOf(c);
+        const colors = f.colorMode === 'symbols' ? manaCostGroups(c) : statsManaSources(c, productionCosts);
         if (!f.ci.every((color) => colors.includes(color))) return false;
       } else {
         const raw =
@@ -883,14 +886,13 @@ function categorizedListHtml(d) {
   // to matching names — main and maybeboard alike — with REAL indexes kept
   // (tile actions keep pointing at the true deck slots), groups forced open
   // and empty ones hidden while the search is live.
-  const _dlq = (state.dlSearchQ || '').trim().toLowerCase();
   const _fPred =
     (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
       ? _deckFilterPredicate(d, state.dlFilter)
       : null;
-  const _dlLive = !!(_dlq || _fPred);
+  const _dlLive = !!_fPred;
   const _dlMatches = (c) =>
-    c && (!_dlq || c.name.toLowerCase().includes(_dlq)) && (!_fPred || _fPred(c));
+    c && (!_fPred || _fPred(c));
   const _dlMain = (idxs) => (!_dlLive ? idxs : idxs.filter((i) => _dlMatches(d.cards[i])));
   // The empty state and floating + share the same add-card choices.
   const _emptyAdd = !d.cards.length && !_dlLive ? dlEmptyAddHtml(d) : '';
@@ -925,7 +927,7 @@ function categorizedListHtml(d) {
       // The Lands header counts PURE lands; modal double-faced cards filed
       // under their nonland front add a note: 36 (40 incl. 4 mdfc).
       let nLabel = String(idxs.length);
-      if (cat === 'Lands' && !_dlq) {
+      if (cat === 'Lands') {
         const mdfcN = d.cards.filter(isSpellLandMdfc).length;
         if (mdfcN) nLabel = `${idxs.length} (${idxs.length + mdfcN} incl. ${mdfcN} mdfc)`;
       }
@@ -953,23 +955,22 @@ function categorizedListHtml(d) {
   const companion = deckCompanion(d);
   for (const loc of ['side', 'maybe']) {
     const cards = deckBoard(d, loc);
-    if (loc === 'side' && !sideboardEnabled(d) && !cards.length) continue;
     const name = deckBoardName(loc);
     const indices = cards
       .map((_, index) => index)
       .filter((index) => cards[index] !== companion && _dlMatches(cards[index]));
-    if (_dlLive && !indices.length) continue;
+    if (!indices.length) continue;
     sortDeckIndices(indices, cards, 'name');
     state.collapsed[name] ??= loc === 'maybe';
     const collapsed = !_dlLive && state.collapsed[name];
     const icon = loc === 'side' ? ICONS.sideboard : ICONS.maybe;
     html += `<div class="cat-group" id="deck${name}Group">
       <div id="deck${name}Heading" tabindex="-1" class="cat-head ${collapsed ? 'collapsed' : ''}" data-cat="${name}" data-select-cards="${indices.map((index) => `${loc}:${index}`).join(' ')}"><span class="t deck-board-title"><span class="ib" aria-hidden="true">${icon}</span>${name}</span><span class="cat-price">${groupPriceLabel(indices.map((index) => cards[index]))}</span><span class="n">${indices.length}</span><span class="car">▾</span></div>
-      <div class="cat-body ${collapsed ? 'collapsed' : ''}">${indices.length ? dlGroupGridHtml(dedupeIdxs(indices, cards), cards, loc) : `<p class="empty-note">No cards in your ${name.toLowerCase()} yet. Move cards here from their deck options.</p>`}</div>
+      <div class="cat-body ${collapsed ? 'collapsed' : ''}">${dlGroupGridHtml(dedupeIdxs(indices, cards), cards, loc)}</div>
     </div>`;
   }
   if (_dlLive && !html)
-    html = `<div class="empty-note">${trS('No cards match')}${_dlq ? ` “${escapeHtml(state.dlSearchQ)}”` : ' ' + trS('these filters').trim()}.</div>`;
+    html = `<div class="empty-note">${trS('No cards match')} ${trS('these filters')}.</div>`;
   return html;
 }
 

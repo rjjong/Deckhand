@@ -25,10 +25,11 @@ function repaintDeckInspiration() {
 function syncDeckInspirationHeader(d) {
   const actions = document.getElementById('menuBtn');
   if (actions) actions.hidden = state.builderTab === 'inspiration';
-  const inspiration = document.getElementById('mInspiration');
-  if (inspiration) {
-    inspiration.hidden = state.builderTab === 'inspiration';
-    inspiration.onclick = () => selectDeckTab(d, 'inspiration');
+  for (const [id, tab] of [['mDeck', 'list'], ['mInspiration', 'inspiration']]) {
+    const button = document.getElementById(id);
+    if (!button) continue;
+    button.setAttribute('aria-pressed', String(state.builderTab === tab));
+    button.onclick = () => selectDeckTab(d, tab);
   }
   document.getElementById('recommendationTools')?.remove();
   if (state.builderTab !== 'inspiration') return;
@@ -94,7 +95,10 @@ function syncDeckInspirationHeader(d) {
     filter.classList.toggle('active', !!(sel.group || sel.color || sel.kindred || sel.theme));
     filter.onclick = () => openAdvancedSearch('browse');
   }
-  if (tools.childElementCount) document.getElementById('menuBtn')?.before(tools);
+  if (tools.childElementCount) {
+    const anchor = document.querySelector('.desktop-deck-tabs') || actions;
+    anchor?.before(tools);
+  }
 }
 
 function paintRecommendationSelection() {

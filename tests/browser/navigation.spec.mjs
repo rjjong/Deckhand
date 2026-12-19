@@ -3442,19 +3442,19 @@ test('desktop sidebar tools and page search follow the active page', async ({pag
   await expect(rail.locator('.rail-tools [data-rail-page="life"]')).toBeVisible();
   await expect(rail.locator('.rail-library [data-rail-page="spoilers"]')).toBeVisible();
   expect((await rail.locator('[data-jump]').boundingBox()).y).toBeLessThan((await railLink(page,'home').boundingBox()).y);
-  for(const [screen,id] of [['decks','deckFilter'],['collection','colSearchQ'],['search','searchName'],['browse','bsName'],['decklist','dockSearchInput']]){
+  for(const [screen,id] of [['decks','deckFilter'],['collection','colSearchQ'],['search','searchName'],['browse','bsName'],['decklist','deckQuickSearch']]){
     await page.evaluate(screen=>{
       if(screen==='decklist') createNewDeck('Header fixture','modern');
       else switchPage(screen,true);
     },screen);
-    const input=page.locator('.app-header #'+id);
+    const input=page.locator(screen==='decklist' ? '#'+id : '.app-header #'+id);
     await expect(input).toBeVisible();
     await page.keyboard.press('Control+f');
     await expect(input).toBeFocused();
     const box=await input.boundingBox();
     expect(box.x).toBeGreaterThan(640);
     expect(box.width).toBeGreaterThan(120);
-    expect(box.y+box.height).toBeLessThanOrEqual(64);
+    if(screen!=='decklist') expect(box.y+box.height).toBeLessThanOrEqual(64);
     await page.screenshot({path:'var/previews/title-'+screen+'.png'});
   }
   await railLink(page,'banlists').click();

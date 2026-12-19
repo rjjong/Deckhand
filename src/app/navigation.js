@@ -377,10 +377,9 @@ function render() {
   // back press) records its rung. Home resets the ladder; returning to a
   // screen already on it trims back to that rung, so back always retraces
   // the way you actually came down.
-  if (state.screen !== 'decklist' && (state.dlSearchOpen || state.dlSearchQ)) {
+  if (state.screen !== 'decklist' && state.dlSearchOpen) {
     state._dlSel = null; // any multi-select ends with the page
     state.dlSearchOpen = false;
-    state.dlSearchQ = ''; // the find bar lives on the decklist only
   }
   // Category folds are page-scoped too: leaving the decklist (any way \u2014
   // navigation, back press, swipe) clears them, so the next visit opens
@@ -871,7 +870,6 @@ function navHtml() {
           class="brand-txt two-line"
           id="brandTitle"
         >
-          ${desktop && deck ? `<button id="desktopBackToDeck" type="button" aria-label="Back to decklist" ${state.builderTab === 'inspiration' ? '' : 'hidden'}>${ICONS.back}</button>` : ''}
           <span id="brandTitleInner">${capInner}</span>
           ${target ? `<span class="search-deck-subtitle">Adding for ${escapeHtml(target.name)}</span>` : ''}
           ${deck && !desktop ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
@@ -885,7 +883,10 @@ function navHtml() {
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !target && !desktop ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
-          ${deck && desktop ? `<button type="button" id="mInspiration" title="Inspiration" aria-label="Inspiration">${ICONS.spark}<span>Inspiration</span></button>` : ''}
+          ${deck && desktop ? `<div class="desktop-deck-tabs" role="group" aria-label="Deck pages">
+            <button type="button" id="mDeck" aria-controls="builderBody">${ICONS.decks}<span>Deck</span></button>
+            <button type="button" id="mInspiration" aria-controls="builderBody">${ICONS.spark}<span>Inspiration</span></button>
+          </div>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}

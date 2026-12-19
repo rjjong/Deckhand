@@ -19,7 +19,6 @@ function focusPlayingLocationCard(findTile) {
 function jumpToPlayingDeckCard(deck, card) {
   const slot = playingDeckSlot(deck, card);
   if (!slot) return;
-  state.dlSearchQ = '';
   state.dlSearchOpen = false;
   state.dlFilter = { ci: [] };
   state.dlFilterOn = false;

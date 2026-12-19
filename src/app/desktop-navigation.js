@@ -157,13 +157,14 @@ window.addEventListener(
       ].at(-1);
       const field = overlay
         ? overlay.querySelector('.app-titlebar .app-search-field input')
-        : document.querySelector('.app-header :is(.page-searchbar, #deckMeterRow) input:not([type="range"])');
+        : document.querySelector('.app-header .page-searchbar input:not([type="range"]), #deckQuickSearch');
       if (
         field?.getClientRects().length &&
         !field.closest('[inert]') &&
         !document.querySelector('dialog[open], [aria-modal="true"]:not(.dialog-leaving)')
       ) {
         e.preventDefault();
+        if (field.id === 'deckQuickSearch') field.scrollIntoView({ block: 'nearest' });
         field.focus({ preventScroll: true });
         field.select();
       }

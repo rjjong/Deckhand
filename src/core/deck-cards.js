@@ -77,21 +77,24 @@ function addCardToDeckValidated(d, c, refreshFn) {
 }
 
 function addToMaybeValidated(d, c, refreshFn) {
-  {
-    const why = deckBlockReason(c, d);
-    if (why) {
-      toast(`${c.name}: ${why.toLowerCase()}.`);
-      return false;
-    }
+  return addToReserveBoard(d, c, 'maybe', refreshFn);
+}
+
+function addToReserveBoard(d, c, loc, refreshFn) {
+  const reason = loc === 'side' ? deckBoardEntryError(d, c, loc) : deckBlockReason(c, d);
+  if (reason) {
+    toast(loc === 'side' ? reason : `${c.name}: ${reason.toLowerCase()}.`);
+    return false;
   }
+  const board = deckBoard(d, loc);
   const copy = playingDeckCopy(c);
-  ensureMaybeboard(d).push(copy);
+  board.push(copy);
   ensurePlayingOwnership(d, [copy]);
-  logDeckChange(d, { type: 'addMaybe', name: copy.name, card: copy });
-  toast(`${c.name} added to ${d.name}'s Maybeboard.`);
+  logDeckChange(d, { type: loc === 'side' ? 'addSide' : 'addMaybe', name: copy.name, card: copy });
+  toast(`${c.name} added to ${d.name}'s ${deckBoardName(loc)}.`);
   scheduleSave(d);
   if (refreshFn) refreshFn(c);
-  useOwnedPrinting(d, d.maybeboard, copy); // 1.43
+  useOwnedPrinting(d, board, copy);
   return true;
 }
 

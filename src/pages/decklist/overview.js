@@ -30,17 +30,16 @@ function refreshDeckBannerArt(deck) {
 
 function desktopDeckOverviewHtml(deck) {
   const colors = deckDisplayColors(deck);
-  const description = deck.description?.trim();
   const issues = deckDisplayIssues(deck);
   return `<section class="deck-list-tools deck-overview-banner" aria-label="Deck summary">
     <div class="deck-banner">
       <img id="deckBannerImage" alt="" hidden>
       <h1>${escapeHtml(deck.name || 'Untitled deck')}</h1>
-      <button id="deckBannerDescription" type="button" aria-label="Change description" aria-haspopup="dialog"
-        class="${description ? '' : 'empty'}">${escapeHtml(description || 'Change description')}</button>
+      <textarea id="deckBannerDescription" rows="1" aria-label="Change description"
+        placeholder="Change description">${escapeHtml(deck.description || '')}</textarea>
       <div class="deck-banner-footer">
         <div class="deck-banner-facts">
-          <span id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(deck)))}${deck.virtual ? ' · Virtual' : ''}</span>
+          <button type="button" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${escapeHtml(fmtLabelOf(deckFormat(deck)))}${deck.virtual ? ' · Virtual' : ''}</button>
           ${deckFormat(deck) === 'commander' ? `<button type="button" class="bracket-details" aria-haspopup="dialog">${deckBracketLabel(deck)}</button>` : ''}
           <span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
           <span id="capDeckCount">Cards <strong id="deckCardCountValue">${deckSummaryCount(deck)}</strong></span>
@@ -53,15 +52,36 @@ function desktopDeckOverviewHtml(deck) {
       </div>
     </div>
     <div class="deck-banner-tools">
-      <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(deck)}</dl>
-      <div class="app-search-field deck-quick-add">
-        <span class="app-search-icon" aria-hidden="true">${ICONS.search}</span>
-        <input id="deckQuickSearch" type="search" aria-label="Find and add cards" autocomplete="off"
-          placeholder="Find and add cards…" spellcheck="false">
-        <button type="button" id="deckQuickScan" title="Scan cards" aria-label="Scan cards">${SCANNER_ICON}</button>
-      </div>
+      <button type="button" id="deckListToggle" aria-expanded="true" aria-controls="deckCommandZone decklistBox">
+        Deck List <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      ${deckQuickAddHtml(deck)}
     </div>
   </section>`;
+}
+
+function deckQuickAddHtml(deck) {
+  return `<div class="app-search-field deck-quick-add">
+        <span class="app-search-icon" aria-hidden="true">${ICONS.search}</span>
+        <input id="deckQuickSearch" type="search" aria-label="Find and add cards" autocomplete="off"
+          placeholder="${cardPanelEnabled() ? 'Find and add cards…' : 'Add cards…'}" spellcheck="false">
+        <button type="button" id="deckQuickScan" title="Scan cards" aria-label="Scan cards">${SCANNER_ICON}</button>
+      </div>
+      <details class="quick-search-options">
+        <summary aria-label="Search options" title="Search options">${ICONS.dots}</summary>
+        <div class="quick-search-menu">
+          <fieldset><legend>Add to…</legend>
+            <label><input type="radio" name="quickBoard" value="main" checked>Main deck</label>
+            <label><input type="radio" name="quickBoard" value="maybe">Maybeboard</label>
+            <label id="quickSide" ${sideboardEnabled(deck) ? '' : 'hidden'}><input type="radio" name="quickBoard" value="side">Sideboard</label>
+          </fieldset>
+          <fieldset><legend>Options</legend>
+            <label><input type="checkbox" id="quickLegal" checked>Search only legal cards</label>
+            <label><input type="checkbox" id="quickOwned">Search only collection</label>
+          </fieldset>
+          <button type="button" id="quickAdvanced">${ICONS.search} Advanced search</button>
+        </div>
+      </details>`;
 }
 
 function wireDesktopDeckOverview(deck) {
@@ -71,8 +91,25 @@ function wireDesktopDeckOverview(deck) {
   image.onerror = () => { image.hidden = true; };
   refreshDeckBannerArt(deck);
   banner.querySelector('#deckBannerWarning').onclick = () => openDeckActions(deck);
-  banner.querySelector('#deckBannerDescription').onclick = ({ currentTarget }) =>
-    openDeckDescription(deck, currentTarget);
+  const description = banner.querySelector('#deckBannerDescription');
+  const fit = () => {
+    description.style.height = 'auto';
+    description.style.height = description.scrollHeight + 'px';
+  };
+  fit();
+  description.onfocus = fit;
+  description.oninput = () => {
+    fit();
+    deck.description = description.value;
+    scheduleSave(deck);
+  };
+  banner.querySelector('#deckFormatValue').onclick = () => openFormatPicker(deck);
+  const toggle = banner.querySelector('#deckListToggle');
+  toggle.onclick = () => {
+    if (toggle.getAttribute('aria-expanded') === 'false') return expandDesktopDeckList();
+    dlSelClear();
+    toggle.setAttribute('aria-expanded', 'false');
+  };
   banner.querySelector('#deckBannerChange').onclick = ({ currentTarget }) =>
     openLibraryCoverPicker({
       title: deck.name,
@@ -88,14 +125,83 @@ function wireDesktopDeckOverview(deck) {
       },
       onClose: () => currentTarget.focus({ preventScroll: true }),
     });
+  wireQuickAddControls(banner, deck);
+}
+
+function wireQuickAddControls(banner, deck) {
   banner.querySelector('#deckQuickScan').onclick = () => {
     closeNameSuggest();
     openCardScanner({ mode: 'deck', deckId: deck.id });
   };
-  wireDeckQuickSearch(banner.querySelector('#deckQuickSearch'), deck);
+  const options = banner.querySelector('.quick-search-options');
+  options.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    options.open = false;
+    options.querySelector('summary').focus();
+  });
+  options.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && !options.contains(event.relatedTarget)) options.open = false;
+  });
+  banner.querySelector('#quickAdvanced').onclick = () => openAddCardsFor(deck);
+  wireDeckQuickSearch(banner.querySelector('#deckQuickSearch'), deck, options);
 }
 
-function wireDeckQuickSearch(input, deck) {
+function expandDesktopDeckList() {
+  const toggle = document.getElementById('deckListToggle');
+  if (toggle?.getAttribute('aria-expanded') !== 'false') return;
+  toggle.setAttribute('aria-expanded', 'true');
+  wireDeckStacks();
+}
+
+function wireDeckQuickSearch(input, deck, options) {
+  const owned = options.querySelector('#quickOwned');
+  const legal = options.querySelector('#quickLegal');
+  // Keep the draft and destination when switching tabs or resizing the workspace.
+  if (state.deckQuickAdd?.id !== deck.id)
+    state.deckQuickAdd = { id: deck.id, query: '', board: 'main', legal: true, owned: false };
+  const draft = state.deckQuickAdd;
+  if (draft.board === 'side' && !sideboardEnabled(deck)) draft.board = 'main';
+  input.value = draft.query;
+  legal.checked = draft.legal;
+  owned.checked = draft.owned;
+  for (const radio of options.querySelectorAll('[name="quickBoard"]'))
+    radio.checked = radio.value === draft.board;
+  input.addEventListener('input', () => { draft.query = input.value; });
+  options.addEventListener('change', () => {
+    draft.legal = legal.checked;
+    draft.owned = owned.checked;
+    draft.board = options.querySelector('[name="quickBoard"]:checked').value;
+  });
+  const cache = new Map();
+  const lookup = (name) =>
+    bulkToCardish(_bulkIdx?.byName?.get(name.toLowerCase())) || cache.get(norm(name));
+  const allowed = (card) => card &&
+    deckFormatIssueLevel(card, deck, deckFormatVerdict(card, deck)) !== 'error' &&
+    colorIdentityOkDeck(card, deck);
+  const suggestions = async (q) => {
+    const names = owned.checked
+      ? collectionTrackedItems().filter((item) => (item.qty ?? 1) > 0).map((item) => item.name)
+      : await allCardNamesFor(q);
+    if (!legal.checked) return names;
+    // Rank before checking legality to avoid converting the entire card index per keystroke.
+    const candidates = suggestMatch(names, q, 200);
+    const missing = candidates.filter((name) => !lookup(name)).slice(0, 40);
+    if (missing.length && input.isConnected && input.value === q) {
+      try {
+        const response = await sfPost(SF_BASE + '/cards/collection', {
+          identifiers: missing.map((name) => ({ name: sharedLookupName(name) })),
+        }, 5000);
+        if (response.ok) {
+          const result = await response.json();
+          for (const card of result.data || [])
+            for (const key of sharedCardNames(card)) cache.set(key, card);
+        }
+      } catch {} // Offline suggestions can still use the local index.
+    }
+    return candidates.filter((name) => allowed(lookup(name)));
+  };
   const add = async (value) => {
     const name = value.trim();
     if (!name || input.readOnly) return;
@@ -105,7 +211,7 @@ function wireDeckQuickSearch(input, deck) {
     let card;
     try {
       // Only add exact matches. A fuzzy match could silently change the deck.
-      card = bulkToCardish(_bulkIdx?.byName?.get(name.toLowerCase()));
+      card = lookup(name);
       if (!card) {
         const response = await sfFetch(SF_BASE + '/cards/named?exact=' + encodeURIComponent(name));
         if (response.ok) card = await response.json();
@@ -121,14 +227,26 @@ function wireDeckQuickSearch(input, deck) {
     if (!input.isConnected || getDeck(deck.id) !== deck) return;
     if (!card?.name || !isRealCard(card)) {
       toast('Choose a suggestion or enter an exact card name.');
-    } else if (addCardToDeckValidated(deck, playingDeckCopy(card, !!deck.virtual))) {
-      input.value = '';
-      refreshDecklistBox(deck);
-      ensureDeckPriced(deck);
+    } else if (owned.checked && !playingOwnedCounts().get(playingNameKey(card.name))) {
+      toast('This card is not in your collection.');
+    } else if (legal.checked && !allowed(card)) {
+      toast(deckBlockReason(card, deck) || 'This card is outside the deck’s color identity.');
+    } else {
+      const loc = options.querySelector('input[name="quickBoard"]:checked').value;
+      const copy = playingDeckCopy(card, !!deck.virtual);
+      const added = loc === 'main'
+        ? addCardToDeckValidated(deck, copy)
+        : addToReserveBoard(deck, copy, loc);
+      if (added) {
+        draft.query = input.value = '';
+        expandDesktopDeckList();
+        refreshDecklistBox(deck);
+        ensureDeckPriced(deck);
+      }
     }
     if (document.activeElement === input) input.select();
   };
-  wireNameSuggest(input, allCardNamesFor, add);
+  wireNameSuggest(input, suggestions, add);
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();

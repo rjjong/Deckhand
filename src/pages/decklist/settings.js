@@ -48,8 +48,19 @@ function openDeckSettings(deckId, trigger) {
             ),
           )
     }
+    ${settingsGroupHtml('Deck notes', `<div class="deck-note-fields">
+      ${cardPanelEnabled() ? '' : `<label>Description<textarea rows="3" data-note="description" placeholder="Change description">${escapeHtml(deck.description || '')}</textarea></label>`}
+      <label>Primer<textarea rows="4" data-note="primer" placeholder="Strategy notes">${escapeHtml(deck.primer || '')}</textarea></label>
+    </div>`)}
   </div>`;
+  body.querySelectorAll('[data-note]').forEach((input) => {
+    input.oninput = () => {
+      deck[input.dataset.note] = input.value;
+      scheduleSave(deck);
+    };
+  });
   body.addEventListener('change', (event) => {
+    if (event.target.type !== 'checkbox') return;
     const current = getDeck(deckId);
     if (!current) return;
     const { id, checked } = event.target;

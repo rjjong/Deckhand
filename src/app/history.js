@@ -305,10 +305,9 @@ function appBackStep(viaHistory) {
     }
     return true;
   }
-  // The find-in-deck bar consumes the back press: close it, restore the list.
+  // Back clears the applied deck filters and restores the list.
   if (state.screen === 'decklist' && state.dlSearchOpen && !state.dlPanel) {
     state.dlSearchOpen = false;
-    state.dlSearchQ = '';
     state.dlFilter = { ci: [] };
     state.dlFilterOn = false;
     try {

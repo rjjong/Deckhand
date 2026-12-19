@@ -25,60 +25,17 @@ const DOCK_TYPE_ICONS = {
 
 function deckMeterHtml() {
   const desktop = cardPanelEnabled();
-  if (state.builderTab === 'inspiration')
-    return `<div class="${desktop ? 'deck-dock' : 'deck-inline-search'}" id="deckMeterRow" hidden></div>`;
-  return /* HTML */ `<div
-    class="${desktop ? 'deck-dock' : 'deck-inline-search'}"
-    id="deckMeterRow"
-    ${state.builderTab === 'list' ? '' : 'hidden'}
-  >
-    ${desktop ? desktopDeckControlsHtml() : ''}
-    <div class="deck-search-field app-search-field">
-      <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
-      <input
-        id="dockSearchInput"
-        type="search"
-        enterkeyhint="search"
-        aria-label="Search this deck"
-        placeholder="Search this deck…"
-        value="${escapeHtml(state.dlSearchQ || '')}"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-      />
-      <button
-        type="button"
-        id="dockSearchBtn"
-        aria-label="Clear deck search"
-        title="Clear search"
-        ${state.dlSearchQ || state.dlFilterOn ? '' : 'hidden'}
-      >
-        ${ICONS.close}
-      </button>
-      <button
-        type="button"
-        id="dockFilterChev"
-        aria-label="Filter deck cards"
-        title="Filter cards"
-        aria-expanded="${state.dlPanel === 'dsearch'}"
-      >
-        ${ICONS.filter}
-      </button>
-      ${
-        desktop
-          ? ''
-          : `<button
-        type="button"
-        class="deck-sort"
-        id="deckSortBtn"
-        aria-label="Sort deck cards"
-        title="Sort cards"
-        aria-haspopup="menu"
-      >
-        ${SORT_ICON}
-      </button>`
-      }
-    </div>
+  const cls = desktop ? 'deck-dock' : 'deck-inline-search';
+  if (state.builderTab !== 'list')
+    return `<div class="${cls}" id="deckMeterRow" hidden></div>`;
+  return `<div class="${cls}" id="deckMeterRow">
+    ${desktop ? desktopDeckControlsHtml() : deckQuickAddHtml(getDeck(state.activeDeckId))}
+    <button type="button" class="header-filter" id="dockSearchBtn" aria-label="Clear deck filters"
+      title="Clear deck filters" ${state.dlFilterOn ? '' : 'hidden'}>${ICONS.close}</button>
+    <button type="button" class="header-filter" id="dockFilterChev" aria-label="Filter deck cards"
+      title="Filter cards" aria-expanded="${state.dlPanel === 'dsearch'}">${ICONS.filter}</button>
+    ${desktop ? '' : `<button type="button" class="deck-sort header-filter" id="deckSortBtn"
+      aria-label="Sort deck cards" title="Sort cards" aria-haspopup="menu">${SORT_ICON}</button>`}
   </div>`;
 }
 

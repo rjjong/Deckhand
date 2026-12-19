@@ -216,7 +216,7 @@ test('selected deck cards offer move, remove and cancel without Add to collectio
   await expect(selection.getByRole('button', { name: 'Add to collection' })).toHaveCount(0);
   await selection.getByRole('button', { name: 'Deselect all', exact: true }).click();
   await expect(selection).toHaveCount(0);
-  await expect(page.locator('#dockSearchInput')).toBeVisible();
+  await expect(page.locator('#deckQuickSearch')).toBeVisible();
   expect(await page.evaluate(() => transferDeck.cards.length)).toBe(2);
   expect(await page.evaluate(() => state.collection.items.length)).toBe(0);
 });

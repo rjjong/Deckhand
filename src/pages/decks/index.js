@@ -1204,6 +1204,7 @@ async function healDeckCardFlags(d) {
 }
 
 function openDeck(id) {
+  state.deckQuickAdd = null;
   state.activeDeckId = id;
   state.dockSet = 0; // the tools bar is home base — every visit starts there
   if (!state.searchDeckId) state.searchDeckId = id;

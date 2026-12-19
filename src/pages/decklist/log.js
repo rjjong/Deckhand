@@ -1,4 +1,3 @@
-// Deck Actions opens the game log and the description in separate dialogs.
 function mountDeckDialog(d, { id, title, closeId, closeLabel, trigger = document.activeElement }) {
   const root = document.createElement('div');
   root.id = id + 'Overlay';
@@ -54,51 +53,6 @@ function openDeckLog(d, trigger) {
   dialog.querySelector('.transfer-close').focus({ preventScroll: true });
 }
 
-function openDeckDescription(d, trigger) {
-  if (reusableDialog('deckDescriptionOverlay')) return;
-  const dialog = mountDeckDialog(d, {
-    id: 'deckDescription',
-    title: 'Deck description',
-    closeId: 'deckDescriptionClose',
-    closeLabel: 'Close deck description',
-    trigger,
-  });
-  const body = dialog.querySelector('.transfer-body');
-  const actions = dialog.querySelector('.deck-dialog-actions');
-  actions.hidden = false;
-  const showEditor = (focusField) => {
-    body.innerHTML = `<label for="deckDescText">Description</label>
-      <textarea id="deckDescText" class="bulk-textarea" rows="3">${escapeHtml(d.description || '')}</textarea>
-      <label for="primerText">Primer</label>
-      <textarea id="primerText" class="bulk-textarea" rows="6" placeholder="Strategy notes">${escapeHtml(d.primer || '')}</textarea>`;
-    actions.innerHTML = `<button type="button" class="ghost-btn" id="deckDescCancel">Cancel</button>
-      <button type="button" class="primary-btn" id="dpSaveEdit">Save</button>`;
-    actions.querySelector('#deckDescCancel').onclick = closeTopOverlay;
-    actions.querySelector('#dpSaveEdit').onclick = () => {
-      d.description = body.querySelector('#deckDescText').value;
-      const description = document.getElementById('deckBannerDescription');
-      if (description) {
-        description.textContent = d.description.trim() || 'Change description';
-        description.classList.toggle('empty', !d.description.trim());
-      }
-      d.primer = body.querySelector('#primerText').value;
-      scheduleSave(d);
-      showPreview();
-    };
-    if (focusField) body.querySelector('#deckDescText').focus({ preventScroll: true });
-  };
-  const showPreview = () => {
-    const notes = [d.description, d.primer].filter((value) => value?.trim()).join('\n\n');
-    body.innerHTML = `<div class="rules-text" id="dpView">${renderPrimerHtml(notes)}</div>`;
-    actions.innerHTML = '<button type="button" class="primary-btn" id="dpSaveEdit">Edit</button>';
-    const edit = actions.querySelector('#dpSaveEdit');
-    edit.onclick = () => showEditor(true);
-    edit.focus({ preventScroll: true });
-  };
-  showEditor(false);
-  dialog.querySelector('.transfer-close').focus({ preventScroll: true });
-}
-
 function refreshDeckLog(d) {
   const box = document.getElementById('deckLogBody');
   if (!box || box.dataset.deckId !== d.id) return false;
@@ -110,61 +64,6 @@ function refreshDeckLog(d) {
 function wireDeckLog(d, root) {
   if (!root) return;
   const find = (id) => root.querySelector('#' + id);
-  // Hand tester: goldfish opening hands from the maindeck. Classic
-  // simulator mulligan: redraw with one fewer card each time.
-  {
-    const hand = [];
-    let lib = [],
-      mull = 7;
-    const paint = () => {
-      const b = find('htHand');
-      if (!b) return;
-      b.innerHTML =
-        hand
-          .map((c) => {
-            const u = cardImageMed(c);
-            return u
-              ? `<img src="${u}" style="width:23%;border-radius:6px;" alt="">`
-              : `<span style="font-size:12px;border:2px solid var(--line);border-radius:6px;padding:4px;">${escapeHtml(c.name)}</span>`;
-          })
-          .join('') || `<span class="hint">${'Draw an opening hand.'}</span>`;
-      const m = find('htMull'),
-        dr = find('htDraw');
-      if (m) {
-        m.disabled = !hand.length || mull <= 1;
-        m.textContent = 'Mulligan' + (hand.length && mull > 1 ? ' (' + (mull - 1) + ')' : '');
-      }
-      if (dr) dr.disabled = !hand.length;
-    };
-    const shuffle = () => {
-      lib = d.cards.slice();
-      for (let i = lib.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [lib[i], lib[j]] = [lib[j], lib[i]];
-      }
-    };
-    const deal = (n) => {
-      shuffle();
-      hand.length = 0;
-      for (let i = 0; i < n && lib.length; i++) hand.push(lib.pop());
-      paint();
-    };
-    find('htNew')?.addEventListener('click', () => {
-      mull = 7;
-      deal(7);
-    });
-    find('htMull')?.addEventListener('click', () => {
-      mull = Math.max(1, mull - 1);
-      deal(mull);
-    });
-    find('htDraw')?.addEventListener('click', () => {
-      if (lib.length) {
-        hand.push(lib.pop());
-        paint();
-      }
-    });
-    paint();
-  }
   find('logGameBtn')?.addEventListener('click', () => openLogGameOverlay(d));
   if (deckIsConstructed(d)) wireMatchupPanel(d);
   find('glogToggle')?.addEventListener('click', () => {
@@ -284,13 +183,5 @@ function deckLogHtml(d) {
     <button class="primary-btn" id="logGameBtn" style="margin-top:6px;">⊕ Log a game</button>
     ${rows ? `<button class="ghost-btn" id="glogToggle" data-lbl="${'Games'} (${log.length})" style="width:100%;margin-top:8px;">${foldIcoHtml(state._glogOpen)} ${'Games'} (${log.length})</button><div class="glog-list" id="glogList"${state._glogOpen ? '' : ' style="display:none;"'}>${rows}</div>` : ''}
   </div>`;
-  const handPanel = `<div class="panel-card"><div class="panel-h">${'Hand tester'}</div>
-    <div id="htHand" style="display:flex;flex-wrap:wrap;gap:6px;min-height:44px;align-items:flex-start;"></div>
-    <div style="margin-top:8px;display:flex;gap:8px;">
-      <button type="button" class="primary-btn" id="htNew" style="flex:1;">${'Draw 7'}</button>
-      <button type="button" class="ghost-btn" id="htMull" style="flex:1;" disabled>Mulligan</button>
-      <button type="button" class="ghost-btn" id="htDraw" style="flex:1;" disabled>+1</button>
-    </div>
-  </div>`;
-  return `${playLogPanel}${deckIsConstructed(d) ? matchupPanelHtml(d) : ''}${handPanel}`;
+  return `${playLogPanel}${deckIsConstructed(d) ? matchupPanelHtml(d) : ''}`;
 }

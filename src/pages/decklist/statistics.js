@@ -360,19 +360,89 @@ async function loadStatsTokens(cards, root) {
   wireHistImages(root);
 }
 
+function openingHandHtml(prefix) {
+  return `<section class="panel-card stats-wide hand-tester" aria-label="Hand tester">
+    <div class="hand-toolbar">
+      <div class="panel-h">Hand tester</div>
+      <div class="hand-controls">
+        <button type="button" class="ghost-btn" id="${prefix}htNew">New hand</button>
+        <button type="button" class="ghost-btn" id="${prefix}htMull">Mulligan</button>
+        <button type="button" class="ghost-btn" id="${prefix}htDraw">Draw card</button>
+      </div>
+    </div>
+    <div class="opening-hand" id="${prefix}htHand" aria-live="polite"></div>
+  </section>`;
+}
+
+function wireOpeningHand(deck, root, prefix) {
+  const find = (id) => root.querySelector('#' + prefix + id);
+  const cards = find('htHand');
+  if (!cards) return;
+  const mulligan = find('htMull');
+  const draw = find('htDraw');
+  const start = find('htNew');
+  const size = Math.min(7, deck.cards.length);
+  let library, handSize;
+  function deal(count) {
+    library = deck.cards.slice();
+    handSize = count;
+    cards.replaceChildren();
+    for (let i = 0; i < count; i++) drawCard();
+    mulligan.disabled = count < 2;
+    mulligan.textContent = count > 1 ? `Mulligan (${count - 1})` : 'Mulligan';
+    draw.disabled = !library.length;
+    start.disabled = !count;
+    if (!count) cards.textContent = 'Add cards to the main deck to try an opening hand.';
+  }
+  function drawCard() {
+    if (!library.length) return;
+    const index = Math.floor(Math.random() * library.length);
+    const [card] = library.splice(index, 1);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = card.name;
+    const image = document.createElement('img');
+    image.alt = card.name;
+    image.src = cardImageMed(card);
+    button.append(image);
+    button.onclick = () => showPreview(cardImageLargeRaw(card) || image.src, wbClass(card), { alt: card.name });
+    cards.append(button);
+    draw.disabled = !library.length;
+  }
+  start.onclick = () => deal(size);
+  mulligan.onclick = () => deal(handSize - 1);
+  draw.onclick = drawCard;
+  deal(size);
+}
+
+// Keep the chart and its card list in sync, including explicit colorless mana.
+function statsManaSources(card, costs) {
+  const sources = producedManaOf(card);
+  if (!['W', 'U', 'B', 'R', 'G'].every((color) => sources.includes(color))) return sources;
+  return sources.filter((color) => color === 'C' || costs[color] > 0);
+}
+
+function statsManaProduction(cards) {
+  const costs = manaSymbolCounts(cards).counts;
+  const production = {};
+  for (const card of cards) {
+    for (const color of statsManaSources(card, costs))
+      production[color] = (production[color] || 0) + 1;
+  }
+  return production;
+}
+
 function statsTabHtml(d, shared = false) {
   const all = deckLeaders(d).concat(d.cards);
   const recent = shared ? [] : ensureChangelog(d);
   const prefix = shared ? 'shared-' : '';
-  const production = {};
-  for (const c of all) {
-    for (const k of new Set(producedManaOf(c))) production[k] = (production[k] || 0) + 1;
-  }
+  const production = statsManaProduction(all);
   return `<div class="deck-stats-layout">
       ${statsCurveHtml(d.cards, d)}
       ${statsPieHtml('Mana costs', manaSymbolCounts(d.cards).counts, 'msym')}
       ${statsPieHtml('Mana production', production, 'mprod')}
       ${statsTypesHtml(all, prefix)}
+      ${openingHandHtml(prefix)}
       ${
         shared
           ? ''
@@ -406,7 +476,7 @@ function refreshDesktopDeckStats(d) {
 }
 
 function applyDeckStatsFilter(d, filter) {
-  state.dlSearchQ = '';
+  expandDesktopDeckList();
   state.dlSearchOpen = true;
   state.dlFilter = { ci: [], ...filter };
   state.dlFilterOn = true;
@@ -427,6 +497,7 @@ function wireStatsTab(
   const filter = sharedFilter || ((f) => applyDeckStatsFilter(d, f));
   const prefix = sharedFilter ? 'shared-' : '';
   if (!root) return;
+  wireOpeningHand(d, root, prefix);
   loadStatsTokens(deckLeaders(d).concat(d.cards), root.querySelector('#' + prefix + 'statsTokens'));
   root.querySelectorAll('[data-curve-mode]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -919,11 +990,6 @@ function toggleDlPanel(d, panelKey) {
 
 function wireBuilderBody(d) {
   syncDeckInspirationHeader(d);
-  const back = document.getElementById('desktopBackToDeck');
-  if (back) {
-    back.hidden = state.builderTab !== 'inspiration';
-    back.onclick = () => selectDeckTab(d, 'list');
-  }
   const add = document.getElementById('dockAddCards');
   if (add) add.hidden = state.builderTab === 'inspiration';
   syncDeckEditorModal();

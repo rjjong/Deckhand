@@ -480,20 +480,7 @@ html.desk.dual-panels {
     bottom: 16px;
     right: 16px;
   }
-  html.desk .app-header #desktopBackToDeck:not([hidden]) {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 40px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--gold);
-    flex: none;
-    cursor: pointer;
-  }
 }
-html #desktopBackToDeck[hidden],
 html #root .deck-workspace #dockAddCards[hidden] {
   display: none !important;
 }

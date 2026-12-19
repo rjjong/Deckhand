@@ -434,7 +434,9 @@ function dlSelApply(d, mode) {
 
 function updateDeckMeter(d) {
   const row = document.getElementById('deckMeterRow');
-  if (row) {
+  if (row?.querySelector('#deckQuickSearch') && state.builderTab === 'list' && !cardPanelEnabled()) {
+    row.querySelector('#dockSearchBtn').hidden = !state.dlFilterOn;
+  } else if (row) {
     row.outerHTML = deckMeterHtml();
     wireMeterRow(d);
   }
@@ -469,8 +471,12 @@ function refreshCapDeckCount(d) {
     format.textContent = fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');
   const value = document.getElementById('deckCardCountValue');
   if (value) value.textContent = deckSummaryCount(deck);
-  const breakdown = document.querySelector('.deck-cards-breakdown');
-  if (breakdown) breakdown.innerHTML = deckCardBreakdownHtml(deck);
+  const side = document.getElementById('quickSide');
+  if (side) {
+    side.hidden = !sideboardEnabled(deck);
+    if (side.hidden && side.querySelector('input').checked)
+      document.querySelector('.quick-search-options [value="main"]').checked = true;
+  }
   const issues = deckDisplayIssues(deck);
   paintDeckLegality(deck, issues, document.getElementById('builderBody'));
   const hint = document.getElementById('deckCountHint');
@@ -515,40 +521,20 @@ function wireMeterRow(d) {
     document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {
       openDeckCardSortMenu(event.currentTarget, d);
     });
-  const input = document.getElementById('dockSearchInput');
-  input?.addEventListener('input', () => {
-    state.dlSearchQ = input.value;
-    state.dlSearchOpen = true;
-    showDeckList(d);
-    const box = document.getElementById('decklistBox');
-    if (box) {
-      box.innerHTML = categorizedListHtml(d);
-      wireDecklistInteractions(d, box);
-      paintDeckLegality(d, checkDeckLegality(d), box);
-      box.scrollIntoView({ block: 'start' });
-    }
-    const clear = document.getElementById('dockSearchBtn');
-    if (clear) clear.hidden = !state.dlSearchQ && !state.dlFilterOn;
-  });
-  input?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      input.blur();
-    }
-  });
+  if (row?.querySelector('#deckQuickSearch')) wireQuickAddControls(row, d);
   document.getElementById('dockSearchBtn')?.addEventListener('click', () => {
     closeNameSuggest();
-    state.dlSearchQ = '';
     state.dlSearchOpen = false;
     state.dlFilter = { ci: [] };
     state.dlFilterOn = false;
     if (state.dlPanel === 'dsearch') toggleDlPanel(d, 'dsearch');
     refreshDecklistBox(d);
-    document.getElementById('dockSearchInput')?.focus();
+    document.getElementById('dockFilterChev')?.focus();
   });
   document.getElementById('dockFilterChev')?.addEventListener('click', () => {
     document.activeElement?.blur?.();
     closeNameSuggest();
+    expandDesktopDeckList();
     state.dlSearchOpen = true;
     toggleDlPanel(d, 'dsearch');
     document

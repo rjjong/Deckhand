@@ -401,12 +401,6 @@ html .app .desktop-only {
       height: 1px;
       overflow: hidden;
     }
-    html.desk :is(.app, #sharedDeck) .deck-cards-breakdown {
-      padding: 0 0 0 20px;
-      border: 0;
-      border-left: 1px solid var(--hairline);
-      gap: 8px 24px;
-    }
   }
   @media (max-width: 1199px) {
     html.desk {
@@ -675,20 +669,6 @@ dialog.desktop-jump {
     align-items: center;
     width: auto;
     gap: 10px;
-  }
-  html.desk .app-header #deckMeterRow .deck-search-field {
-    width: clamp(200px, 21vw, 430px);
-    flex: none;
-    border-radius: 24px !important;
-    min-height: 40px;
-    --search-field-fill: color-mix(in srgb, var(--main-text) 6%, transparent);
-  }
-  html.desk .app-header #deckMeterRow .deck-search-field input {
-    height: 38px;
-  }
-  html.desk .app-header #deckMeterRow .deck-search-field button {
-    min-height: 36px;
-    height: 36px;
   }
   html.desk .app-titlebar :is(.deck-order, .deck-view-segments, #menuBtn) {
     display: inline-flex;

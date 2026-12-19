@@ -11,6 +11,8 @@ function openScannerCamera({
   if (document.getElementById('cardScannerCamera')) return;
   const settings = normalizeScannerSettings(state);
   const deckMode = mode === 'deck';
+  const deckName = deckMode && deckId && getDeck(deckId)?.name;
+  const title = deckName ? `Scan deck · ${deckName}` : deckMode ? 'Scan deck' : 'Scan cards';
   // A deck can contain several physical copies, even when collection scanning
   // is configured to ignore printings seen earlier in the session.
   if (deckMode) {
@@ -26,8 +28,8 @@ function openScannerCamera({
   el.innerHTML = `${appTitlebarHtml(
     'scanner-camera-header',
     `
-    <button type="button" class="header-filter" id="scannerCameraBack" aria-label="Close scanner">${ICONS.close}</button>
-    <span class="brand-txt" id="scannerCameraTitle">${deckMode ? 'Scan deck' : 'Scan cards'}</span><button type="button" id="scannerCameraSettings" class="scanner-badge" aria-label="Card scanner settings" title="Card scanner settings">Experimental</button>`,
+    <button type="button" class="header-filter" id="scannerCameraBack" aria-label="Close scanner"><span class="scanner-close">${ICONS.close}</span><span class="scanner-back">${ICONS.back}</span></button>
+    <span class="brand-txt" id="scannerCameraTitle" title="${escapeHtml(title).replaceAll('"', '&quot;')}">${escapeHtml(title)}</span><button type="button" id="scannerCameraSettings" class="scanner-badge" aria-label="Card scanner settings" title="Card scanner settings">${ICONS.settings}<span>Experimental</span></button>`,
   )}
     <div class="scanner-camera-scroll">
     <main class="scanner-camera-stage"><video id="scannerVideo" muted playsinline autoplay></video>
@@ -396,7 +398,7 @@ function openScannerCamera({
     if (!active) return;
     active = false;
     border.dispose();
-    const animate = el.isConnected && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate = el.isConnected && !cardPanelEnabled() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     stopCamera();
     controller.abort();
     Promise.resolve(engine?.clearFrames?.()).catch(() => {});
@@ -427,7 +429,13 @@ function openScannerCamera({
     fallback = setTimeout(finish, 350);
   };
   pushOverlay('scanner', cleanup);
-  let pendingPage = null;
+  let pendingNavigation = null;
+  const navigate = () => {
+    const destination = pendingNavigation;
+    pendingNavigation = null;
+    dismissAllOverlays();
+    destination();
+  };
   let pendingReload = false;
   let leaveApproved = false,
     askingToLeave = false;
@@ -446,14 +454,10 @@ function openScannerCamera({
           leaveApproved = true;
           if (pendingReload) {
             scannerReloadPage({ mode, binder, deckId });
-          } else if (pendingPage) {
-            const page = pendingPage;
-            pendingPage = null;
-            dismissAllOverlays();
-            switchPage(page);
-          } else closeTopOverlay();
+          } else if (pendingNavigation) navigate();
+          else closeTopOverlay();
         } else {
-          pendingPage = null;
+          pendingNavigation = null;
           pendingReload = false;
           el.querySelector('#scannerCameraBack').focus({ preventScroll: true });
           schedule(0);
@@ -506,18 +510,29 @@ function openScannerCamera({
       update();
     },
   });
-  el.querySelectorAll('[data-ovnav]').forEach(
-    (button) =>
-      (button.onclick = () => {
-        pendingPage = button.dataset.ovnav.slice(5);
-        const scanner = state.overlayStack.find((entry) => entry.id === 'scanner');
-        if (scanner?.beforeClose && !scanner.beforeClose()) return;
-        const page = pendingPage;
-        pendingPage = null;
-        dismissAllOverlays();
-        switchPage(page);
-      }),
-  );
+  // The desktop rail remains live beside the camera. Route it through the
+  // same unsaved-scan confirmation as the scanner's own mobile navigation.
+  const requestNavigation = (destination) => {
+    if (el.inert || !['scanner', 'scanner-history'].includes(state.overlayStack.at(-1)?.id)) return;
+    const scanner = state.overlayStack.find((entry) => entry.id === 'scanner');
+    if (!scanner) return;
+    pendingNavigation = destination;
+    if (scanner.beforeClose()) navigate();
+  };
+  el.querySelectorAll('[data-ovnav]').forEach((button) => {
+    button.onclick = () => requestNavigation(() => switchPage(button.dataset.ovnav.slice(5)));
+  });
+  document.addEventListener('click', (event) => {
+    if (!cardPanelEnabled()) return;
+    const link = event.target.closest('.app > .app-navigation button, .app-header #homeBtn');
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    requestNavigation(() => {
+      if (link.matches('[data-jump]')) showDesktopJump();
+      else goDesktopDestination(link.dataset.railPage || link.dataset.page || 'home');
+    });
+  }, { capture: true, signal: controller.signal });
   const torch = el.querySelector('#scannerTorch');
   torch.onclick = async () => {
     const controls = cameraControls;

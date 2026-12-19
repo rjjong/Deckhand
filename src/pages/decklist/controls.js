@@ -332,25 +332,7 @@ function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
       </span>
       ${deckViewPickerHtml(mode)}
     </div>
-    <dl class="deck-cards-breakdown">${deckCardBreakdownHtml(d, { showProxies: !readOnly })}</dl>
   </section>`;
-}
-
-function deckCardBreakdownHtml(d, { showProxies = true } = {}) {
-  const companion = deckCompanion(d);
-  const counts = [['Main deck', d.cards.length]];
-  if (!deckIsConstructed(d)) counts.push(['Command zone', deckLeaders(d).length]);
-  const side = deckBoard(d, 'side');
-  const maybe = deckBoard(d, 'maybe');
-  if (sideboardEnabled(d) || side.length)
-    counts.push(['Sideboard', side.length - Number(side.includes(companion))]);
-  counts.push(['Maybeboard', maybe.length - Number(maybe.includes(companion))]);
-  if (companion) counts.push(['Companion', 1]);
-  if (showProxies)
-    counts.push(['Proxies', playingDeckCards(d).filter((card) => card.proxy).length]);
-  return counts
-    .map(([label, quantity]) => `<div><dt>${escapeHtml(label)}</dt><dd>${quantity}</dd></div>`)
-    .join('');
 }
 
 let deckEditorInertElements = [];
@@ -460,13 +442,13 @@ function wireDeckDisplayPicker(picker, changeMode) {
 }
 
 document.addEventListener('click', (event) => {
-  const picker = document.querySelector('.deck-view-picker[open]');
+  const picker = document.querySelector('.deck-view-picker[open], .quick-search-options[open]');
   if (picker && !picker.contains(event.target)) picker.open = false;
 });
 document.addEventListener(
   'scroll',
   (event) => {
-    const picker = document.querySelector('.deck-view-picker[open]');
+    const picker = document.querySelector('.deck-view-picker[open], .quick-search-options[open]');
     if (!picker || !event.target.contains?.(picker)) return;
     if (picker.closest('#sharedDeck')) positionDeckDisplayMenu(picker);
     else picker.open = false;
@@ -535,12 +517,6 @@ function populateDeckActions(root, d) {
         </div>
         ${group('Deck building', [
           ['deckLands', LAND_ICON, 'Suggest basic lands' + landWarning, 'Calculate the mana base for this deck'],
-          [
-            'deckDescription',
-            ICONS.edit,
-            'Deck description',
-            'Add or edit the description included in shared decks',
-          ],
         ])}
         ${group('Share & export', [
           ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
@@ -574,7 +550,6 @@ function populateDeckActions(root, d) {
     button.addEventListener('click', run);
   };
   action('deckActionsClose', closeTopOverlay);
-  action('deckDescription', (event) => openDeckDescription(d, event.currentTarget));
   action('mDeckSettings', (event) => openDeckSettings(d.id, event.currentTarget));
   action('renameDeckBtn', () => {
     openDeckNamePrompt('Rename this deck', d.name, (name) => {

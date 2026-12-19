@@ -45,8 +45,7 @@ let state = {
   sortMode: 'type-cmc-name',
   desktopDeckOrder: { group: 'type', sort: 'name', direction: 'asc' },
   dlPanel: null, // 'dsearch' | 'import' | 'import-cards'
-  dlSearchOpen: false, // dock magnifier: live find-in-deck bar
-  dlSearchQ: '',
+  dlSearchOpen: false, // advanced filters for the active deck
   collapsed: {},
 
   // search page

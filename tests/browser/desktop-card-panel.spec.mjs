@@ -854,7 +854,7 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop panels');
   await enterDeck(page);
-  await page.locator('#dockSearchInput').fill(base.name);
+  await page.locator('#deckQuickSearch').fill(base.name);
   const deck = page.locator('.app > main');
   const menu = page.locator('#menu-panel');
   const settings = page.locator('#settings-panel');
@@ -929,7 +929,7 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   await expect(judge).toHaveCount(0);
   await expect(menu).toHaveCount(0);
   await expect(deck).not.toHaveClass(/card-panel-source/);
-  await expect(page.locator('#dockSearchInput')).toHaveValue(base.name);
+  await expect(page.locator('#deckQuickSearch')).toHaveValue(base.name);
   expect(await page.evaluate(() => state.activeDeckId)).toBe('panel-deck');
 
   await page.setViewportSize({ width: 800, height: 700 });
@@ -1169,7 +1169,8 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
       '#deckSortBtn',
       '#deckGroupBtn',
       '.deck-view-segments',
-      '.deck-search-field',
+      '#dockFilterChev',
+      '#mDeck',
       '#mInspiration',
       '#menuBtn',
     ]) {

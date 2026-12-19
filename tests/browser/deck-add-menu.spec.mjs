@@ -280,7 +280,7 @@ test('Import cards appends files and proxies, keeps existing cards and sideboard
 
 test('Sideboard and Maybeboard import and export as separate groups', async ({ page }) => {
   await expect(page.locator('#deckSideboardHeading')).toHaveText(/Sideboard/);
-  await expect(page.locator('#deckMaybeboardHeading')).toHaveText(/Maybeboard/);
+  await expect(page.locator('#deckMaybeboardHeading')).toHaveCount(0);
   await openAddMenu(page, 'Import cards');
   await page
     .locator('#importText')
@@ -347,8 +347,7 @@ test('Deck Actions settings enable Commander sideboards and banned card addition
     };
   }, card);
   expect(result).toMatchObject({ added: true, issue: { level: 'warn' } });
-  await expect(page.locator('#deckSideboardHeading')).toBeVisible();
-  await expect(page.locator('#deckMaybeboardHeading')).toBeVisible();
+  await expect(page.locator('#deckSideboardHeading, #deckMaybeboardHeading')).toHaveCount(0);
   await page.locator('#decklistBox [data-loc="main"][data-idx="1"] img').click();
   const sheet = page.locator('#cardSheetOverlay');
   if (await sheet.locator('#deckCardOptions').isVisible()) {
