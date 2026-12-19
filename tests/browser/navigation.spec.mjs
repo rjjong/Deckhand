@@ -3215,7 +3215,7 @@ test('Packages has no settings, search, card action, or inspiration entry and is
     render();
   });
   if (await page.evaluate(() => cardPanelEnabled())) {
-    await page.locator('.app-header #mInspiration').click();
+    await page.locator('.deck-banner-tools #mInspiration').click();
   } else await page.getByRole('tab', { name: 'Inspiration', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Deck inspiration' })).toBeVisible();
   await expect(page.locator('#inspPackages')).toHaveCount(0);
@@ -3442,11 +3442,6 @@ test('desktop sidebar tools and page search follow the active page', async ({pag
   await expect(rail.locator('.rail-tools [data-rail-page="life"]')).toBeVisible();
   await expect(rail.locator('.rail-library [data-rail-page="spoilers"]')).toBeVisible();
   expect((await rail.locator('[data-jump]').boundingBox()).y).toBeLessThan((await railLink(page,'home').boundingBox()).y);
-  const tabFont = (tab) => {
-    const { font, letterSpacing, textTransform } = getComputedStyle(tab);
-    return { font, letterSpacing, textTransform };
-  };
-  let inspirationFont;
   for(const [screen,id] of [['decks','deckFilter'],['collection','colSearchQ'],['search','searchName'],['browse','bsName'],['decklist','deckQuickSearch']]){
     await page.evaluate(screen=>{
       if(screen==='decklist') createNewDeck('Header fixture','modern');
@@ -3460,11 +3455,6 @@ test('desktop sidebar tools and page search follow the active page', async ({pag
     expect(box.x).toBeGreaterThan(640);
     expect(box.width).toBeGreaterThan(120);
     if(screen!=='decklist') expect(box.y+box.height).toBeLessThanOrEqual(64);
-    if (screen === 'browse') inspirationFont = await page.locator('#insp-commander').evaluate(tabFont);
-    if (screen === 'decklist') {
-      for (const id of ['#mDeck', '#mInspiration'])
-        expect(await page.locator(id).evaluate(tabFont)).toEqual(inspirationFont);
-    }
     await page.screenshot({path:'var/previews/title-'+screen+'.png'});
   }
   await railLink(page,'banlists').click();

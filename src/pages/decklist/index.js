@@ -30,10 +30,6 @@ function deckMeterHtml() {
     return `<div class="${cls}" id="deckMeterRow" hidden></div>`;
   return `<div class="${cls}" id="deckMeterRow">
     ${desktop ? desktopDeckControlsHtml() : deckQuickAddHtml(getDeck(state.activeDeckId))}
-    <button type="button" class="header-filter" id="dockSearchBtn" aria-label="Clear deck filters"
-      title="Clear deck filters" ${state.dlFilterOn ? '' : 'hidden'}>${ICONS.close}</button>
-    <button type="button" class="header-filter" id="dockFilterChev" aria-label="Filter deck cards"
-      title="Filter cards" aria-expanded="${state.dlPanel === 'dsearch'}">${ICONS.filter}</button>
     ${desktop ? '' : `<button type="button" class="deck-sort header-filter" id="deckSortBtn"
       aria-label="Sort deck cards" title="Sort cards" aria-haspopup="menu">${SORT_ICON}</button>`}
   </div>`;

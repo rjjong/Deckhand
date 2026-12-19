@@ -219,3 +219,62 @@ test('Closing the backup choice does not import decks or tags', async ({page}) =
   expect(await page.evaluate(() => state.decksIndex.map(deck=>deck.name))).toEqual(['Original']);
   expect(await page.evaluate(() => ensureGlobalTags().Fixture || [])).toEqual([]);
 });
+
+test('new deck suggests local commanders on each keystroke before the server replies', async ({page}) => {
+  await page.evaluate(() => {
+    const cards = ['Ari, Captain', 'Ara, Navigator', 'Ari, Assistant', 'Ari, Banned'].map((n,i) => ({
+      n, id: 'local-'+i, tl: i === 2 ? 'Creature' : 'Legendary Creature', lg: i === 3 ? 'banned' : 'legal',
+      kw: ['Partner'], ot:'Partner', ci:'U', gc:1,
+    }));
+    _bulkIdx = {cards, byName:new Map(cards.map(c=>[c.n.toLowerCase(),c]))};
+    state.cmdrBans = {t:Date.now(),names:['Ari, Banned']};
+    window.pendingLeaders = {};
+    const request = sfFetch;
+    sfFetch = (url, ...rest) => {
+      if (!url.includes('/cards/search')) return request(url,...rest);
+      const query = new URL(url, location.href).searchParams.get('q').split(' ').at(-1);
+      return new Promise(resolve => {
+        pendingLeaders[query] = name => resolve({ok:true,json:async()=>({data:[{name}]})});
+      });
+    };
+    openModal('newdeck');
+  });
+  const input = page.locator('#ndCmd');
+  const choices = page.locator('#ndCmdPop button');
+  const changeNow = text => input.evaluate((field, value) => {
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    return Array.from(document.querySelectorAll('#ndCmdPop button'), b=>b.textContent);
+  },text);
+  expect(await changeNow('A')).toEqual(['Ari, Captain','Ara, Navigator']);
+  expect(await changeNow('Ar')).toHaveLength(2);
+  await page.waitForFunction(()=>pendingLeaders.Ar !== undefined);
+  expect(await changeNow('Ari')).toEqual(['Ari, Captain']);
+  await page.evaluate(()=>pendingLeaders.Ar('Older result'));
+  await expect(choices).toHaveText(['Ari, Captain']);
+  await page.waitForFunction(()=>pendingLeaders.Ari !== undefined);
+  await choices.first().click();
+  await page.evaluate(()=>pendingLeaders.Ari('Late result'));
+  await expect(page.locator('#ndCmdPop')).toBeHidden();
+  await expect(page.locator('#ndP2Wrap')).toBeVisible();
+  expect(await page.evaluate(()=>_ndPick.game_changer)).toBe(true);
+});
+
+test('new deck refreshes a pending search when the local card library finishes loading', async ({page}) => {
+  await page.evaluate(() => {
+    _bulkIdx = null;
+    bulkIndexReady = () => new Promise(resolve => { window.finishLibrary = resolve; });
+    openModal('newdeck');
+  });
+  const input = page.locator('#ndCmd');
+  await input.fill('S');
+  await page.evaluate(() => {
+    const cards = [{id:'sol', n:'Sol, the Seer', tl:'Legendary Creature', lg:'legal'}];
+    _bulkIdx = {cards, byName:new Map([['sol, the seer',cards[0]]])};
+    finishLibrary(_bulkIdx);
+  });
+  await expect(page.locator('#ndCmdPop button')).toHaveText('Sol, the Seer');
+  await input.clear();
+  await expect(page.locator('#ndCmdPop')).toBeHidden();
+});

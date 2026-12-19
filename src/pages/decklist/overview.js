@@ -40,7 +40,7 @@ function desktopDeckOverviewHtml(deck) {
       <div class="deck-banner-footer">
         <div class="deck-banner-facts">
           <button type="button" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${escapeHtml(fmtLabelOf(deckFormat(deck)))}${deck.virtual ? ' · Virtual' : ''}</button>
-          ${deckFormat(deck) === 'commander' ? `<button type="button" class="bracket-details" aria-haspopup="dialog">${deckBracketLabel(deck)}</button>` : ''}
+          ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
           <span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
           <span id="capDeckCount">Cards <strong id="deckCardCountValue">${deckSummaryCount(deck)}</strong></span>
           <span aria-label="Estimated deck value">Cost <strong id="deckPriceValue">${deckSummaryPriceHtml(deck)}</strong></span>
@@ -55,6 +55,7 @@ function desktopDeckOverviewHtml(deck) {
       <button type="button" id="deckListToggle" aria-expanded="true" aria-controls="deckCommandZone decklistBox">
         Deck List <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
+      <button type="button" id="mInspiration" aria-controls="builderBody">${ICONS.spark}Inspiration</button>
       ${deckQuickAddHtml(deck)}
     </div>
   </section>`;
@@ -81,7 +82,16 @@ function deckQuickAddHtml(deck) {
           </fieldset>
           <button type="button" id="quickAdvanced">${ICONS.search} Advanced search</button>
         </div>
-      </details>`;
+      </details>
+      <button type="button" class="header-filter" id="dockFilterChev" aria-label="Filter deck cards"
+        title="${cardPanelEnabled() ? 'Highlight matching cards' : 'Filter cards'}"
+        aria-expanded="${state.dlPanel === 'dsearch'}">
+        ${cardPanelEnabled() ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 4 2-2 5 5-2 2-8 8-5-5zM7 12l-3 5 3 3 5-3M5 18l-3 3h6M13 21h9"/>
+        </svg>` : ICONS.filter}
+      </button>
+      <button type="button" class="header-filter" id="dockSearchBtn" aria-label="Clear deck filters"
+        title="Clear deck filters" ${state.dlFilterOn ? '' : 'hidden'}>${ICONS.close}</button>`;
 }
 
 function wireDesktopDeckOverview(deck) {
@@ -125,10 +135,12 @@ function wireDesktopDeckOverview(deck) {
       },
       onClose: () => currentTarget.focus({ preventScroll: true }),
     });
+  banner.querySelector('#mInspiration').onclick = () => selectDeckTab(deck, 'inspiration');
   wireQuickAddControls(banner, deck);
 }
 
 function wireQuickAddControls(banner, deck) {
+  wireDeckFilterControls(banner, deck);
   banner.querySelector('#deckQuickScan').onclick = () => {
     closeNameSuggest();
     openCardScanner({ mode: 'deck', deckId: deck.id });

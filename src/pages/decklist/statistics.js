@@ -1097,6 +1097,10 @@ function wireDlPanel(d) {
         }, 250),
       );
     }
+    document.getElementById('dfHighlight')?.addEventListener('change', (event) => {
+      f.highlight = event.target.checked;
+      refreshDecklistBox(d);
+    });
     bind('dfName', 'name');
     bind('dfText', 'text');
     bind('dfType', 'type');

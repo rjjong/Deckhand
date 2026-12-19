@@ -471,7 +471,13 @@ function deckCopyFilter(d, f) {
   };
 }
 
+function deckHighlightActive() {
+  return state.dlFilterOn && state.dlFilter?.highlight && cardPanelEnabled() &&
+    (state.dlPanel === 'dsearch' || state.dlSearchOpen);
+}
+
 function activeDeckCopyFilter(d) {
+  if (deckHighlightActive()) return null;
   return (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
     ? deckCopyFilter(d, state.dlFilter)
     : null;
@@ -584,13 +590,22 @@ function dlPanelHtml(d) {
       C: 'Colorless',
       GEN: 'Generic',
     };
-    // 1.35: no Name field -- "Find in deck" in the dock already searches names
-    if (f.name) f.name = '';
+    // A stats link already narrows the deck. Keep that mode until the player changes it.
+    if (cardPanelEnabled()) f.highlight ??= !state.dlFilterOn;
     return advancedFilterPanelHtml({
       deck: true,
       title: 'Deck filters',
       back: 'Back to deck',
       body: /* HTML */ `<div class="panel-card df-compact">
+        ${cardPanelEnabled() ? `<label class="deck-curve-filter">
+          <input type="checkbox" id="dfHighlight" ${f.highlight ? 'checked' : ''}>
+          <span>Highlight matches instead of hiding other cards</span>
+        </label>
+        <div class="adv-row">
+          <label for="dfName">Card name</label>
+          <input id="dfName" class="col-filter-input" placeholder="Any name"
+            value="${escapeHtml(f.name || '').replaceAll('"', '&quot;')}" autocomplete="off">
+        </div>` : ''}
         ${DECK_COPY_FILTERS.map(
           ([key, label, options]) => `
           <div class="adv-row">
@@ -882,12 +897,9 @@ function sortDeckIndices(indices, cards, mobileMode) {
 
 function categorizedListHtml(d) {
   normalizeDeckBoards(d);
-  // Instant deck search from the dock: an active query narrows every group
-  // to matching names — main and maybeboard alike — with REAL indexes kept
-  // (tile actions keep pointing at the true deck slots), groups forced open
-  // and empty ones hidden while the search is live.
+  // Highlight mode keeps every copy in its original category.
   const _fPred =
-    (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
+    !deckHighlightActive() && (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
       ? _deckFilterPredicate(d, state.dlFilter)
       : null;
   const _dlLive = !!_fPred;

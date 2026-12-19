@@ -59,12 +59,12 @@ async function openDeckSection(page, name) {
   if (await page.locator('.builder-tabs').count()) {
     await page.getByRole('tab', { name, exact: true }).click();
   } else if (name === 'Inspiration') {
-    await page.locator('.app-header #mInspiration').click();
+    await page.locator('.deck-banner-tools #mInspiration').click();
     await expect(page.locator('.deck-inspiration')).toBeVisible();
   } else if (name === 'Stats') {
     await page.locator('#desktopDeckStats').scrollIntoViewIfNeeded();
-  } else if (await page.locator('#mDeck').count()) {
-    await page.locator('#mDeck').click();
+  } else if (await page.locator('#desktopBackToDeck').count()) {
+    await page.locator('#desktopBackToDeck').click();
   } else {
     await page.locator('.deck-list-tools').scrollIntoViewIfNeeded();
   }
@@ -182,6 +182,7 @@ test('deck filters combine proxies, collection ownership and finish', async ({ p
     await page.locator(`[data-cs="df-${key}"]`).click();
     await page.locator(`[data-csopt="df-${key}"][data-val="${value}"]`).click();
   }
+  if (await page.locator('#dfHighlight').count()) await page.locator('#dfHighlight').uncheck();
   await choose('copyType', 'proxy');
   await choose('collection', 'missing');
   await choose('finish', 'foil');
@@ -1841,8 +1842,8 @@ test('Commander Inspiration keeps recommendations and theme changes inside the d
   await openDeckSection(page, 'Inspiration');
   await expect(page.locator('#inspireResults img[alt="Fresh recommendation"]')).toBeVisible();
   if (info.project.name === 'desktop') {
-    await expect(page.locator('.desktop-deck-tabs + #inspSortBtn + #inspGroupBtn')).toBeVisible();
-    await expect(page.locator('#mInspiration')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#inspSortBtn + #inspGroupBtn')).toBeVisible();
+    await expect(page.locator('.app-header #desktopBackToDeck')).toBeVisible();
   }
   await expect(page.locator('#inspQuery')).toHaveCount(0);
   await page.locator('#bsChev').click();
@@ -2765,6 +2766,15 @@ test('Commander bracket explains the cards counted and ignores the maybeboard',a
   await button.click();
   await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
   await expect(page.locator('.bracket-dialog tr[aria-current] td')).toHaveText(['1–3','3']);
+  const colors = new Set();
+  for (let level = 1; level <= 5; level++) {
+    await page.locator('#deckBracket').selectOption(String(level));
+    await expect(button).toHaveAttribute('data-bracket', String(level));
+    colors.add(await button.evaluate(el => getComputedStyle(el).color));
+  }
+  expect(colors.size).toBe(5);
+  await page.locator('#deckBracket').selectOption('');
+  await expect(button).toHaveAttribute('data-bracket', '3');
   await page.screenshot({animations:'disabled',scale:'css',path:'var/previews/bracket-'+page.viewportSize().width+'.png'});
   await page.locator('.bracket-dialog .dialog-close').click();
   await openDeckSection(page,'Inspiration');
@@ -2833,12 +2843,11 @@ test('hand tester starts with seven cards and deck tabs and collapse preserve th
     const tiles = page.locator('.deck-view-segments [data-dlview="grid"]');
     await tiles.hover();
     await expect(tiles).toHaveCSS('border-radius','0px');
-    await expect(page.locator('#mDeck')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('#mDeck')).toHaveCount(0);
     await page.locator('#mInspiration').click();
-    await expect(page.locator('#mInspiration')).toHaveAttribute('aria-pressed','true');
-    await expect(page.locator('#mDeck')).toBeVisible();
+    await expect(page.locator('#mInspiration')).toHaveCount(0);
+    await page.locator('#desktopBackToDeck').click();
     await expect(page.locator('#desktopBackToDeck')).toHaveCount(0);
-    await page.locator('#mDeck').click();
     await page.locator('#deckListToggle').click();
     await expect(page.locator('#decklistBox')).toBeHidden();
     await expect(page.locator('#desktopDeckStats h2').first()).toBeInViewport();
@@ -2864,4 +2873,22 @@ test('hand tester starts with seven cards and deck tabs and collapse preserve th
     { produced_mana:['G','W','B','R','U','C'] },
     { produced_mana:['U','W'] }
   ]))).toEqual({U:2,B:1,R:1,W:1,C:1});
+});
+
+test('desktop highlighter marks matches without removing other cards', async ({page},info) => {
+  test.skip(info.project.name !== 'desktop');
+  await seedStatisticsDeck(page);
+  await page.locator('#dockFilterChev').click();
+  await expect(page.locator('#dfHighlight')).toBeChecked();
+  await page.locator('#dfName').fill('blue');
+  await page.locator('#dfGo').click();
+  await expect(page.locator('#dockFilterChev')).toHaveAttribute('data-matches', '2');
+  for (const view of ['stack','grid','text']) {
+    await page.locator(`[data-dlview="${view}"]`).click();
+    await expect(page.locator('#decklistBox .vg-card[data-loc="main"]')).toHaveCount(11);
+    await expect(page.locator('#decklistBox .vg-card[data-loc="side"]')).toHaveCount(1);
+    await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(2);
+  }
+  await page.locator('#dockSearchBtn').click();
+  await expect(page.locator('.deck-highlight')).toHaveCount(0);
 });

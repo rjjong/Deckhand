@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.39',
+    d: '2026-12-19',
+    en: [
+      'On desktop, open Inspiration beside quick add and use the back arrow to return to the deck.',
+      'The highlighter next to the three dots marks matching cards and shows a count. Turn off highlighting in the panel to hide nonmatching cards.',
+      'Commander bracket labels now change from green through lime, yellow and orange to red.',
+      'New Deck shows Commander and Partner suggestions as you type, using the local card library first.',
+    ],
+  },
+  {
     v: '2.4.38',
     d: '2026-12-19',
     en: [

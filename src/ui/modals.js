@@ -102,6 +102,42 @@ function wireNewDeckViewport(backdrop) {
   };
 }
 
+// Build the shortlist once per format while the dialog is open. The name
+// matcher reuses its normalized tokens across keystrokes and both pickers.
+function newDeckLeaderMatcher(index, format) {
+  const cards = new Map();
+  for (const entry of index.cards) {
+    if (!entry.n || entry.n.startsWith('A-') || cards.has(entry.n)) continue;
+    const type = entry.tl || '';
+    if (format === 'paupercommander') {
+      if (entry.r !== 'uncommon' || !type.includes('Creature')) continue;
+    } else if (
+      !(type.includes('Legendary') && type.includes('Creature')) &&
+      !/can be your commander/i.test(entry.ot || entry.f?.[0]?.ot || '')
+    ) continue;
+    cards.set(entry.n, entry);
+  }
+  const names = [...cards.keys()];
+  prepareSuggestionNames(names);
+  return (query) => {
+    const matches = [];
+    // Only expand and verify cards that might appear in the popup.
+    for (const name of suggestMatch(names, query, Infinity, 1)) {
+      const entry = cards.get(name);
+      const card = bulkToCardish(entry);
+      if (!leaderFitsFormat(card, format)) continue;
+      const verdict = fmtVerdict(card, format);
+      if (verdict === 'banned') continue;
+      if (format !== 'paupercommander' && verdict !== 'legal' && verdict !== 'preview') continue;
+      if (entry.gc) card.game_changer = true;
+      if (entry.pm) card.produced_mana = [...entry.pm];
+      matches.push(card);
+      if (matches.length === 24) break;
+    }
+    return matches;
+  };
+}
+
 function openModal(type, extra) {
   state.modal = Object.assign({ type }, extra || {});
   renderModal();
@@ -278,80 +314,109 @@ function renderModal() {
     // when the chosen commander's text allows one.
     window._ndPick = null;
     window._ndPick2 = null;
+    let matchLeaders, leaderFormat, leaderIndex;
+    const ready = bulkIndexReady().catch(() => null);
+    const leaderMatcher = (index, format) => {
+      if (!index?.cards) return null;
+      if (leaderFormat !== format || leaderIndex !== index) {
+        matchLeaders = newDeckLeaderMatcher(index, format);
+        leaderFormat = format;
+        leaderIndex = index;
+      }
+      return matchLeaders;
+    };
+    // Prepare the name index while the user is entering the deck title.
+    ready.then(index => {
+      if (!index) return;
+      const prepare = () => {
+        if (state.modal === m && fmtLeaderWord(window._ndFmt)) leaderMatcher(index, window._ndFmt);
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(prepare);
+      else setTimeout(prepare, 0);
+    });
     const wirePicker = (inpId, popId, slot) => {
-      const inp = document.getElementById(inpId),
-        pop = document.getElementById(popId);
-      if (!inp || !pop) return;
-      let t = null;
-      const fill = async () => {
-        if (!inp.isConnected || state.modal !== m) return;
-        const q = inp.value.trim();
-        if (q.length < 2) {
-          pop.hidden = true;
-          return;
-        }
-        const fmt2 = window._ndFmt || 'commander';
-        try {
-          const r = await sfFetch(
-            `${SF_BASE}/cards/search?q=${encodeURIComponent(leaderSearchClause(fmt2) + (leaderSearchFmt(fmt2) === 'any' ? ' ' : ' ' + sfLegalClause(fmt2) + ' ') + q)}`,
-          );
-          if (!r.ok) throw 0;
-          const j = await r.json();
-          if (!inp.isConnected || inp.value.trim() !== q || window._ndFmt !== fmt2) return;
-          const hits = (j.data || []).slice(0, 24);
-          pop.innerHTML = hits
-            .map((c, i) => `<button type="button" data-ndp="${i}">${escapeHtml(c.name)}</button>`)
-            .join('');
-          pop.hidden = !hits.length;
+      const inp = document.getElementById(inpId);
+      const pop = document.getElementById(popId);
+      let timer, revision = 0, hits = [];
+      const dismiss = () => {
+        revision++;
+        clearTimeout(timer);
+        pop.hidden = true;
+      };
+      const show = (cards, append = false) => {
+        if (!append) {
+          hits = [];
+          pop.replaceChildren();
           pop.scrollTop = 0;
-          if (hits.length) requestAnimationFrame(() => revealNewDeckField(inp));
-          pop.querySelectorAll('[data-ndp]').forEach((o) =>
-            o.addEventListener('mousedown', (ev) => {
-              ev.preventDefault();
-              const c = hits[parseInt(o.dataset.ndp, 10)];
-              if (slot === 1) {
-                window._ndPick = c;
-              } else {
-                window._ndPick2 = c;
-              }
-              inp.value = c.name;
-              pop.hidden = true;
-              if (slot === 1) {
-                const ox = String(
-                  c.oracle_text ||
-                    (c.card_faces && c.card_faces[0] && c.card_faces[0].oracle_text) ||
-                    '',
-                );
-                const w2 = document.getElementById('ndP2Wrap');
-                if (w2)
-                  w2.hidden =
-                    !/\bPartner\b/.test(ox) && !(c.keywords || []).some((k) => /partner/i.test(k));
-              }
-            }),
-          );
-        } catch (e) {
-          pop.hidden = true;
         }
+        // Keep visible options in place when additional network results arrive.
+        const offset = hits.length;
+        hits.push(...cards.slice(0, 24 - offset));
+        pop.insertAdjacentHTML('beforeend', hits.slice(offset)
+          .map((c, i) => `<button type="button" data-ndp="${offset + i}">${escapeHtml(c.name)}</button>`)
+          .join(''));
+        pop.hidden = !hits.length;
+        if (hits.length) revealNewDeckField(inp);
+      };
+      pop.addEventListener('mousedown', (event) => event.preventDefault());
+      pop.addEventListener('click', (event) => {
+        const option = event.target.closest('[data-ndp]');
+        if (!option) return;
+        const card = hits[Number(option.dataset.ndp)];
+        dismiss();
+        inp.value = card.name;
+        if (slot === 1) {
+          window._ndPick = card;
+          const text = card.oracle_text || card.card_faces?.[0]?.oracle_text || '';
+          document.getElementById('ndP2Wrap').hidden =
+            !/\bPartner\b/.test(text) && !(card.keywords || []).some((k) => /partner/i.test(k));
+        } else window._ndPick2 = card;
+      });
+      const search = () => {
+        dismiss();
+        const q = inp.value.trim();
+        if (!q) return;
+        const format = window._ndFmt;
+        const id = revision;
+        const current = () => id === revision && inp.isConnected && state.modal === m &&
+          window._ndFmt === format && inp.value.trim() === q && document.activeElement === inp;
+        const local = leaderMatcher(_bulkIdx, format);
+        show(local ? local(q) : []);
+        if (!local) ready.then(index => {
+          if (current() && !hits.length && index) show(leaderMatcher(index, format)(q));
+        });
+        // Only the online fallback waits for typing to settle.
+        if (hits.length >= 24 || q.length < 2) return;
+        timer = setTimeout(async () => {
+          if (!current() || hits.length >= 24) return;
+          const clause = [leaderSearchClause(format), leaderSearchFmt(format) === 'any' ? '' : sfLegalClause(format), q];
+          try {
+            const response = await sfFetch(
+              `${SF_BASE}/cards/search?q=${encodeURIComponent(clause.filter(Boolean).join(' '))}`,
+              0, false, false, true,
+            );
+            if (!response.ok || !current()) return;
+            const result = await response.json();
+            if (!current()) return;
+            const names = new Set(hits.map(card => card.name));
+            const extras = (result.data || []).filter(card => !names.has(card.name));
+            if (extras.length) show(extras, true);
+          } catch {} // Local matches remain selectable offline.
+        }, 100);
       };
       inp.addEventListener('input', () => {
-        clearTimeout(t);
-        t = setTimeout(fill, 320);
         if (slot === 1) {
           window._ndPick = null;
-          window._ndPick2 = null;
-          const w2 = document.getElementById('ndP2Wrap');
-          if (w2) {
-            w2.hidden = true;
-          }
-        } else {
-          window._ndPick2 = null;
+          document.getElementById('ndP2Wrap').hidden = true;
+          document.getElementById('ndCmd2').value = '';
         }
+        window._ndPick2 = null;
+        search();
       });
-      inp.addEventListener('blur', () =>
-        setTimeout(() => {
-          pop.hidden = true;
-        }, 250),
-      );
+      inp.addEventListener('focus', () => {
+        if (!(slot === 1 ? window._ndPick : window._ndPick2)) search();
+      });
+      inp.addEventListener('blur', dismiss);
     };
     wirePicker('ndCmd', 'ndCmdPop', 1);
     wirePicker('ndCmd2', 'ndCmd2Pop', 2);

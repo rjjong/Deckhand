@@ -26,6 +26,7 @@ function syncDeckInspirationHeader(d) {
   const actions = document.getElementById('menuBtn');
   if (actions) actions.hidden = state.builderTab === 'inspiration';
   document.getElementById('recommendationTools')?.remove();
+  document.getElementById('desktopBackToDeck')?.remove();
   if (state.builderTab !== 'inspiration') return;
   const desktop = cardPanelEnabled();
   const recommendations = !deckIsConstructed(d) && d.admiral;
@@ -34,7 +35,17 @@ function syncDeckInspirationHeader(d) {
   const tools = document.createElement('div');
   tools.id = 'recommendationTools';
   tools.className = 'page-order';
-  if (desktop) tools.innerHTML = cardSizeSliderHtml() + desktopDeckTabsHtml();
+  if (desktop) {
+    tools.innerHTML = cardSizeSliderHtml();
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.id = 'desktopBackToDeck';
+    back.title = 'Back to deck';
+    back.setAttribute('aria-label', back.title);
+    back.innerHTML = ICONS.back;
+    back.onclick = () => selectDeckTab(d, 'list');
+    document.getElementById('brandTitle').prepend(back);
+  }
   if (recommendations && desktop) {
     tools.insertAdjacentHTML(
       'beforeend',
@@ -89,7 +100,6 @@ function syncDeckInspirationHeader(d) {
     filter.classList.toggle('active', !!(sel.group || sel.color || sel.kindred || sel.theme));
     filter.onclick = () => openAdvancedSearch('browse');
   }
-  if (desktop) wireDesktopDeckTabs(tools, d);
   if (tools.childElementCount) actions?.before(tools);
 }
 

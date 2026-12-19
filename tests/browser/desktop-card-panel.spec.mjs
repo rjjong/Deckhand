@@ -1170,26 +1170,31 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
   await expect(page.locator('.deck-workspace')).toBeVisible();
   await expect(page.locator('.builder-tabs, #deckTitleSubtitle, .deck-view-picker')).toHaveCount(0);
   await expect(page.locator('#deckFormatValue')).toHaveText('Modern');
-  for (const tab of ['#mDeck', '#mInspiration']) {
-    await expect(page.locator(tab)).toHaveCSS('text-transform', 'uppercase');
-    await expect(page.locator(tab)).toHaveCSS('font-weight', '600');
-  }
+  await expect(page.locator('.app-header :is(#mDeck, #mInspiration, #dockFilterChev)')).toHaveCount(0);
+  await expect(page.locator('#mInspiration')).toHaveCSS('font-weight', '400');
+  await expect(page.locator('#mInspiration')).toHaveCSS('text-transform', 'none');
   for (const width of [1000, 1200, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     let edge = 0;
     for (const selector of [
       '#brandTitleInner',
-      '#mDeck',
-      '#mInspiration',
       '#deckSortBtn',
       '#deckGroupBtn',
       '.deck-view-segments',
-      '#dockFilterChev',
       '#menuBtn',
     ]) {
       await expect(page.locator(selector)).toBeVisible();
       const box = await page.locator(selector).boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(edge);
+      edge = box.x + box.width;
+      expect(edge).toBeLessThanOrEqual(width);
+    }
+    const row = await page.locator('#deckListToggle').boundingBox();
+    edge = row.x + row.width;
+    for (const selector of ['#mInspiration', '.deck-quick-add', '.quick-search-options', '#dockFilterChev']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box.x).toBeGreaterThan(edge);
+      expect(Math.abs(box.y + box.height / 2 - row.y - row.height / 2)).toBeLessThan(2);
       edge = box.x + box.width;
       expect(edge).toBeLessThanOrEqual(width);
     }
@@ -1227,14 +1232,17 @@ test('desktop filters and tool menus stack correctly with card details and resiz
   await hitInside('#menuPop');
   await page.locator('#deckActionsClose').click();
   await expect(page.locator('#menuPop')).toHaveCount(0);
-  await page.locator('#dockFilterChev').click();
+  // Card details cover the right edge of the quick-add row.
+  await page.keyboard.press('Escape');
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+  await page.locator('#dockFilterChev').click();
   await expect(page.locator('#dlPanelBox')).toHaveClass(/desktop-tool-panel/);
   await page.locator('#decklistBox .vg-card[data-idx="0"] img').click();
   await expect(page.locator('#cardSheetOverlay')).toHaveClass(/card-details-panel/);
   await hitInside('#cardSheetOverlay');
-  await page.locator('#dockFilterChev').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+  if (!(await page.locator('#dlPanelBox').isVisible())) await page.locator('#dockFilterChev').click();
   await hitInside('#dlPanelBox');
   await page.locator('.dl-panel-x').click();
   await page

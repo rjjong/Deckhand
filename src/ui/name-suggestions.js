@@ -23,10 +23,7 @@ function suggestNorm(x) {
 
 const _sugTok = new WeakMap();
 
-function suggestMatch(names, q, limit) {
-  const qn = suggestNorm(q).trim();
-  if (qn.replace(/\s+/g, '').length < 3) return [];
-  const words = qn.split(/\s+/).filter(Boolean);
+function prepareSuggestionNames(names) {
   let prep = _sugTok.get(names);
   if (!prep) {
     prep = names.map((n) => {
@@ -35,6 +32,14 @@ function suggestMatch(names, q, limit) {
     });
     _sugTok.set(names, prep);
   }
+  return prep;
+}
+
+function suggestMatch(names, q, limit, minLength = 3) {
+  const qn = suggestNorm(q).trim();
+  if (qn.replace(/\s+/g, '').length < minLength) return [];
+  const words = qn.split(/\s+/).filter(Boolean);
+  const prep = prepareSuggestionNames(names);
   const seen = new Set(),
     hits = [];
   for (const x of prep) {

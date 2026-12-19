@@ -1611,6 +1611,15 @@ html
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+/* Deepen each bracket hue on light surfaces to keep the label readable. */
+.bracket-details[data-bracket="1"] { --bracket-color: #57e596; --bracket-light: #005b30; }
+.bracket-details[data-bracket="2"] { --bracket-color: #b7ee54; --bracket-light: #405d00; }
+.bracket-details[data-bracket="3"] { --bracket-color: #ffdf51; --bracket-light: #705200; }
+.bracket-details[data-bracket="4"] { --bracket-color: #ffa65a; --bracket-light: #903800; }
+.bracket-details[data-bracket="5"] { --bracket-color: #ff8282; --bracket-light: #a20d22; }
+html:is([data-main='W'], [data-theme='light']) .bracket-details {
+  --bracket-color: var(--bracket-light);
+}
 html .deck-workspace .deck-command-header .bracket-details {
   margin-left: auto;
   padding: 6px 0;
@@ -1618,7 +1627,7 @@ html .deck-workspace .deck-command-header .bracket-details {
   border-radius: 0;
   background: none;
   box-shadow: none;
-  color: var(--main-text);
+  color: var(--bracket-color);
   font:
     600 14px/1.4 Inter,
     system-ui,

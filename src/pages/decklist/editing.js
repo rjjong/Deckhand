@@ -244,6 +244,7 @@ function paintDeckLegality(deck, issues, root) {
 }
 
 function wireDecklistInteractions(d, root = document) {
+  if (root === document) syncDeckFilterControls(d);
   wireBracketDetails(root, d);
   root
     .querySelector('#dlEmptyAdd')
@@ -434,12 +435,11 @@ function dlSelApply(d, mode) {
 
 function updateDeckMeter(d) {
   const row = document.getElementById('deckMeterRow');
-  if (row?.querySelector('#deckQuickSearch') && state.builderTab === 'list' && !cardPanelEnabled()) {
-    row.querySelector('#dockSearchBtn').hidden = !state.dlFilterOn;
-  } else if (row) {
+  if (row && (!row.querySelector('#deckQuickSearch') || state.builderTab !== 'list' || cardPanelEnabled())) {
     row.outerHTML = deckMeterHtml();
     wireMeterRow(d);
   }
+  syncDeckFilterControls(d);
   paintDeckSelection();
   refreshLegality(d);
   refreshCapPrice();
@@ -465,7 +465,7 @@ function refreshCapDeckCount(d) {
     }
   }
   const bracket = document.querySelector('#builderBody .bracket-details');
-  if (bracket) bracket.textContent = deckBracketLabel(deck);
+  if (bracket) refreshBracketButton(bracket, deck);
   const format = document.getElementById('deckFormatValue');
   if (format)
     format.textContent = fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');
@@ -522,7 +522,39 @@ function wireMeterRow(d) {
       openDeckCardSortMenu(event.currentTarget, d);
     });
   if (row?.querySelector('#deckQuickSearch')) wireQuickAddControls(row, d);
-  document.getElementById('dockSearchBtn')?.addEventListener('click', () => {
+}
+
+function syncDeckFilterControls(deck) {
+  const button = document.getElementById('dockFilterChev');
+  if (!button) return;
+  document.getElementById('dockSearchBtn').hidden = !state.dlFilterOn;
+  button.classList.toggle('active', !!state.dlFilterOn);
+  if (!cardPanelEnabled()) return;
+  const matches = deckHighlightActive() && _deckFilterPredicate(deck, state.dlFilter);
+  if (!matches) {
+    delete button.dataset.matches;
+    document.querySelectorAll('.deck-highlight').forEach(tile => tile.classList.remove('deck-highlight'));
+    return;
+  }
+  // One tile can contain multiple printings, and a card can appear under several tags.
+  const hits = new Set();
+  for (const tile of document.querySelectorAll('.deck-workspace .vg-card[data-select-cards]')) {
+    let highlight = false;
+    for (const key of tile.dataset.selectCards.split(' ')) {
+      const [loc, idx] = key.split(':');
+      const card = deckSelectionCard(deck, loc, Number(idx));
+      if (card && matches(card)) {
+        highlight = true;
+        hits.add(key);
+      }
+    }
+    tile.classList.toggle('deck-highlight', highlight);
+  }
+  button.dataset.matches = hits.size;
+}
+
+function wireDeckFilterControls(root, d) {
+  root.querySelector('#dockSearchBtn').addEventListener('click', () => {
     closeNameSuggest();
     state.dlSearchOpen = false;
     state.dlFilter = { ci: [] };
@@ -531,7 +563,7 @@ function wireMeterRow(d) {
     refreshDecklistBox(d);
     document.getElementById('dockFilterChev')?.focus();
   });
-  document.getElementById('dockFilterChev')?.addEventListener('click', () => {
+  root.querySelector('#dockFilterChev').addEventListener('click', () => {
     document.activeElement?.blur?.();
     closeNameSuggest();
     expandDesktopDeckList();
