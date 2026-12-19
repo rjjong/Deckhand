@@ -434,7 +434,6 @@ function statsManaProduction(cards) {
 
 function statsTabHtml(d, shared = false) {
   const all = deckLeaders(d).concat(d.cards);
-  const recent = shared ? [] : ensureChangelog(d);
   const prefix = shared ? 'shared-' : '';
   const production = statsManaProduction(all);
   return `<div class="deck-stats-layout">
@@ -448,11 +447,7 @@ function statsTabHtml(d, shared = false) {
           ? ''
           : `<section class="panel-card stats-table stats-history" aria-label="Deck history">
         <div class="panel-h">Deck history</div>
-        <div class="stats-scroll">${
-          recent.length
-            ? `<table aria-label="Deck history"><tbody>${recent.map(histRowHtml).join('')}</tbody></table>`
-            : '<div class="empty-note">No changes logged yet</div>'
-        }</div>
+        <div class="stats-scroll">${deckHistoryHtml(d)}</div>
       </section>`
       }
       <section class="panel-card stats-table ${shared ? 'stats-wide' : ''}" aria-label="Tokens">
@@ -542,13 +537,21 @@ function wireStatsTab(
       );
   }
   wireHistImages(root);
-  root.querySelectorAll('[data-undo]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const offset = b.closest('.stats-scroll').scrollTop;
-      applyHistAction(d, b.dataset.undo);
-      renderBuilderBody(d);
-      const history = document.querySelector('#builderBody .stats-history .stats-scroll');
-      if (history) history.scrollTop = offset;
+  root.querySelectorAll('[data-undo]').forEach((button) =>
+    button.addEventListener('click', () => {
+      const history = button.closest('.stats-scroll');
+      const expanded = new Set([...history.querySelectorAll('.hist-day[open]')].map(day => day.dataset.day));
+      const offset = history.scrollTop;
+      if (!undoDeckChange(d, button.dataset.undo)) return;
+      if (state.builderTab === 'list') refreshDecklistBox(d);
+      else {
+        renderBuilderBody(d);
+        updateDeckMeter(d);
+      }
+      const updated = document.querySelector('#builderBody .stats-history .stats-scroll');
+      if (!updated) return;
+      for (const day of updated.querySelectorAll('.hist-day')) day.open = expanded.has(day.dataset.day);
+      updated.scrollTop = offset;
     }),
   );
   root.querySelectorAll('.curve-col[data-cmc]').forEach((bar) => {

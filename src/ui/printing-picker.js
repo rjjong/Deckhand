@@ -963,7 +963,7 @@ async function retryFailedCards(d, names, reportElId, { append = false, proxy = 
     logDeckChange(d, {
       type: loc === 'side' ? 'addSide' : loc === 'maybe' ? 'addMaybe' : 'add',
       name: c.name,
-      card: c,
+      card: copy,
     });
     report.push({
       name: c.name,

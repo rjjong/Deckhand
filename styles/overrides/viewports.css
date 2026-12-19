@@ -125,7 +125,7 @@ html .app > main > .reco-themes {
   order: -20 !important;
 }
 
-html .app > main > #advSlot,
+html:not(.desk) .app > main > #advSlot,
 html .app > main > #colAdvBox,
 html .app > main > #spAdvBox,
 html .app > main > .adv-toggle,
@@ -144,13 +144,12 @@ html .app > main > #bsAdvSlot:empty {
   display: none;
 }
 
-html:not(.desk) #advSlot:not(:empty) ~ .search-content #cotdBox {
-  display: none;
+html.desk .app > main.search-page > #advSlot {
+  display: contents;
 }
 
-/* Center the random card in the space beside the panel, even with a narrow rail. */
-html.desk #advSlot:not(:empty) ~ .search-content #cotdBox {
-  margin-inline-end: max(0px, calc(var(--card-panel-width) - (100vw - var(--rail) - 100%) / 2));
+html:not(.desk) #advSlot:not(:empty) ~ .search-content #cotdBox {
+  display: none;
 }
 
 #cotdBox #cotdImg {

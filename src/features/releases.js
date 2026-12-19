@@ -8,6 +8,15 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.42',
+    d: '2026-12-19',
+    en: [
+      'Desktop Search keeps the random card centered when advanced filters open over the page.',
+      'Collection Value has faint grid lines and fewer captions. Pinch or scroll to zoom back out.',
+      'Deck history groups changes by date. Expand a day to see when the deck was created and undo individual edits. Changes that cancel out on the same day stay hidden.',
+    ],
+  },
+  {
     v: '2.4.41',
     d: '2026-12-19',
     en: [

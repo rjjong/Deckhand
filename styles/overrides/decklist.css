@@ -724,6 +724,42 @@ html .deck-workspace .curve-bar {
   margin-top: 4px;
   color: var(--main-sub);
 }
+.hist-day + .hist-day {
+  border-top: 1px solid var(--main-field-line);
+}
+.hist-day > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 6px;
+  cursor: pointer;
+  color: var(--main-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+.hist-day > summary::-webkit-details-marker {
+  display: none;
+}
+.hist-day > summary small {
+  margin-left: auto;
+  color: var(--main-sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+.hist-day > summary svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+.hist-day[open] > summary svg {
+  transform: none;
+}
+.hist-day[open] > summary,
+.hist-day > summary:hover {
+  background: color-mix(in srgb, var(--main-text) 6%, transparent);
+}
 .stats-history td:last-child {
   width: 1%;
   white-space: nowrap;

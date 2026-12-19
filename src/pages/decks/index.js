@@ -1420,11 +1420,11 @@ function createNewDeck(
   };
   if (cmd) {
     d.admiral = playingDeckCopy(cmd);
-    logDeckChange(d, { type: 'add', name: cmd.name, card: cmd });
+    logDeckChange(d, { type: 'add', name: cmd.name, card: d.admiral, slot: 'admiral' });
   }
   if (cmd && partner) {
     d.partner = playingDeckCopy(partner);
-    logDeckChange(d, { type: 'add', name: partner.name, card: partner });
+    logDeckChange(d, { type: 'add', name: partner.name, card: d.partner, slot: 'partner' });
   }
   state.decksIndex.unshift(d);
   ensurePlayingOwnership(d, deckLeaders(d));

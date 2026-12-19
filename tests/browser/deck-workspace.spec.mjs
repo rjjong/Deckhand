@@ -1538,7 +1538,7 @@ test('desktop edge stretch stays off for deck list and stats and works for searc
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
   await expect(layout).toBeVisible();
-  expect(await page.evaluate(() => histWhen(new Date(2026, 3, 5, 9, 7).getTime()))).toBe('05/04/2026 · 09:07');
+  expect(await page.evaluate(() => histWhen(new Date(2026, 3, 5, 9, 7).getTime()))).toBe('05/04/2026');
   await check(deck);
   await page.evaluate(() => {
     state.searchRan = true;
@@ -2194,6 +2194,101 @@ for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]
   });
 }
 
+test('Deck history shows one row per local day, hides round trips and undoes only the selected printing', async ({page},info) => {
+  await page.evaluate(() => {
+    const d = workspaceDeck;
+    d.createdAt = new Date(2025, 1, 3, 10, 30).getTime();
+    const [regular, temp, old] = d.cards;
+    d.cards.splice(2, 1);
+    const foil = {...regular, _foilPick:true, proxy:true};
+    d.cards.push(foil);
+    const record = (type, card, extra = {}) => logDeckChange(d, {type, card, name:card.name, ...extra});
+    record('add', old);
+    d.changelog[0].ts = new Date(2025, 1, 4, 23, 55).getTime();
+    record('remove', old);
+    d.changelog[0].ts = new Date(2025, 1, 5, 0, 5).getTime();
+    record('add', temp);
+    record('toMaybe', temp);
+    record('moveBoard', temp, {from:'maybe',to:'side'});
+    record('removeSide', temp);
+    record('addMaybe', temp);
+    record('removeMaybe', temp);
+    record('addSide', temp);
+    record('removeSide', temp);
+    record('add', foil);
+    record('add', regular);
+    record('remove', regular);
+    // Simulate reopening the deck from storage where history has separate card objects.
+    d.changelog = structuredClone(d.changelog);
+    refreshDesktopDeckStats(d);
+  });
+  await openDeckSection(page, 'Stats');
+  const history = page.locator('.stats-history');
+  const days = history.locator('.hist-day');
+  await expect(days).toHaveCount(4);
+  await expect(history.locator('summary span').allTextContents()).resolves.toEqual([
+    await page.evaluate(() => histWhen(Date.now())), '05/02/2025', '04/02/2025', '03/02/2025',
+  ]);
+  await days.last().locator('summary').click();
+  await expect(days.last().locator('tr')).toHaveText('Deck created');
+  await expect(days.last().locator('button')).toHaveCount(0);
+  await days.first().locator('summary').click();
+  await expect(days.first().locator('tr')).toHaveCount(1);
+  await expect(days.first().locator('tr')).toContainText('Archive 00');
+  await expect(history).not.toContainText('Archive 01');
+  await history.scrollIntoViewIfNeeded();
+  await page.screenshot({path:'var/previews/daily-history-'+info.project.name+'.png'});
+  await days.first().getByRole('button',{name:'Undo'}).click();
+  await expect(days).toHaveCount(3);
+  await expect(days.last().locator('tr')).toBeVisible();
+  expect(await page.evaluate(() => workspaceDeck.cards.filter(c => c.name === 'Archive 00').map(c=>!!c._foilPick))).toEqual([false]);
+  await days.first().locator('summary').click();
+  await expect(days.first().locator('.ht-n')).toContainText('Removed');
+  await days.first().locator('summary').click();
+  await expect(days.first().locator('tr')).toBeHidden();
+  await days.first().locator('summary').click();
+  await days.first().getByRole('button',{name:'Undo'}).click();
+  await expect(days).toHaveCount(4);
+  await expect(days.nth(1).locator('.ht-s')).toHaveText('Undone');
+  await expect(days.nth(1).locator('.undo-btn')).toHaveCount(0);
+  expect(await page.evaluate(() => workspaceDeck.cards.filter(c => c.name === 'Archive 02').length)).toBe(1);
+});
+
+test('Undo restores board transfers and hides only changes reversed on the same day', async ({page}) => {
+  const result = await page.evaluate(() => {
+    const d = workspaceDeck;
+    const c = d.cards[0];
+    const restore = (to) => {
+      const index = d.cards.indexOf(c);
+      if (!moveDeckCardBetweenBoards(d, c, 'main', index, to)) throw Error('Move failed');
+      const id = d.changelog[0].id;
+      if (!undoDeckChange(d, id)) throw Error('Undo failed');
+      return [d.cards.includes(c), deckBoard(d, to).includes(c), deckHistoryDays(d).length];
+    };
+    return [restore('side'), restore('maybe')];
+  });
+  expect(result).toEqual([[true,false,0],[true,false,0]]);
+});
+
+test('Daily history preserves copy counts, different boards and different finishes', async ({page}) => {
+  const cases = await page.evaluate(() => {
+    const card = {...workspaceDeck.cards[0], proxy:false, _foilPick:false};
+    const change = (type, props={}) => ({type, name:card.name, card:{...card,...props}});
+    const types = (...list) => dailyDeckChanges(list.reverse()).map(e=>e.type);
+    return [
+      types(change('add'),change('add'),change('remove')),
+      types(change('remove'),change('add')),
+      types(change('add'),change('removeMaybe')),
+      types(change('add'),change('remove',{_foilPick:true})),
+      types(change('add'),change('remove',{proxy:true})),
+      types(change('add'),change('remove',{set:'alt'})),
+      types(change('toMain'),change('toMaybe')),
+      types(change('add'),change('toMaybe'),change('toMain')),
+    ];
+  });
+  expect(cases).toEqual([['add'],[],['removeMaybe','add'],['remove','add'],['remove','add'],['remove','add'],[],['add']]);
+});
+
 test('Recent Changes previews card images and desktop Stats panels sit side by side', async ({
   page,
 }, info) => {
@@ -2212,7 +2307,12 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await page.screenshot({ path: `var/previews/deck-summary-columns-${info.project.name}.png` });
   await openDeckSection(page, 'Stats');
   const recent = page.getByRole('region', { name: 'Deck history', exact: true });
-  await expect(recent.locator('.ht-s').first()).toHaveText(/^\d{2}\/\d{2}\/\d{4} · \d{2}:\d{2}/);
+  const day = recent.locator('.hist-day summary');
+  await expect(day).toHaveCount(1);
+  await expect(day).toContainText(/^\d{2}\/\d{2}\/\d{4}\s*22 changes/);
+  await expect(recent.locator('.hist-row').first()).toBeHidden();
+  await day.click();
+  await expect(recent.locator('.undo-btn')).toHaveText(['Undo']);
   const history = await recent.boundingBox(),
     curve = await page.locator('.panel-card:has(.curve-panel)').boundingBox();
   if (info.project.name === 'desktop') {

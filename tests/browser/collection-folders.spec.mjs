@@ -585,7 +585,9 @@ test('Collection value charts owned copies on a separate scale and reads both se
   await selectDay(3);
   await expect(page.locator('#phTip')).toContainText('€15.00');
   await expect(page.locator('#phTip')).toContainText('Cards owned: 4');
-  const reset = page.locator('.ph-zoom button');
+  await expect(page.locator('#phChart .ph-grid line')).toHaveCount(10);
+  await expect(page.locator('#phGraph button')).toHaveCount(0);
+  await expect(page.locator('#phOverlay')).not.toContainText(/Tap the chart|recorded from|Pinch to zoom|Drag to move|Change per copy/);
   const line = await valueLine.boundingBox();
   const x = line.x + line.width * 0.8, y = line.y + line.height * 0.5;
   const count = () => valueLine.evaluate((el) => el.points.length);
@@ -614,9 +616,8 @@ test('Collection value charts owned copies on a separate scale and reads both se
     await cdp.detach();
   }
   await expect(page.locator('#phGraph')).toContainText('€10.00 → €12.00');
-  await reset.click();
+  await page.locator('.ph-plot').press('Home');
   await expect.poll(count).toBe(4);
-  await expect(reset).toBeDisabled();
   const overflow = await page
     .locator('#phOverlay main')
     .evaluate((el) => el.scrollWidth > el.clientWidth);

@@ -980,13 +980,15 @@ test('Search opens desktop filters with a stable random card and dropdowns keep 
     const original = page.viewportSize();
     for (const width of [1000, original.width]) {
       await page.setViewportSize({width, height: original.height});
-      await expect.poll(async () => {
-        const image = await card.boundingBox();
-        return image.x + image.width - (await filters.boundingBox()).x;
-      }).toBeLessThanOrEqual(-8);
+      if (!(await filters.count())) await page.locator('#qChev').click();
+      await expect(filters).toBeVisible();
+      const bounds = await card.boundingBox();
+      const pageBox = await page.locator('main.search-page').boundingBox();
+      expect(Math.abs(bounds.x + bounds.width/2 - pageBox.x - pageBox.width/2)).toBeLessThan(10);
+      await filters.locator('#advancedSearchClose').click();
+      await expect(filters).toHaveCount(0);
+      expect(await card.boundingBox()).toEqual(bounds);
     }
-    await filters.locator('#advancedSearchClose').click();
-    await expect(filters).toHaveCount(0);
     await card.evaluate(el => window.randomImage = el);
   } else await expect(filters).toHaveCount(0);
   await page.locator('#qChev').click();

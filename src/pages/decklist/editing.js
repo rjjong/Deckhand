@@ -111,7 +111,7 @@ function setPartner(d, c) {
   if (dupIdx >= 0) d.cards.splice(dupIdx, 1);
   d.partner = c;
   if (!existing) ensurePlayingOwnership(d, [c]);
-  logDeckChange(d, { type: 'add', name: c.name, card: c });
+  logDeckChange(d, { type: 'add', name: c.name, card: c, slot: 'partner' });
   state.inspireCache = {};
   scheduleSave(d);
   toast(`${c.name} joins ${d.admiral ? d.admiral.name : 'the deck'} in command.`);

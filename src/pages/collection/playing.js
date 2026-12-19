@@ -377,7 +377,7 @@ function removePlayingDeckCopy(deck, card, { loc, index } = playingDeckSlot(deck
         : loc === 'maybe'
           ? 'removeMaybe'
           : 'remove';
-  logDeckChange(deck, { type, name: card.name, card });
+  logDeckChange(deck, { type, name: card.name, card, slot: loc });
 }
 
 function planCollectionDeckMove(deck, card, item, source, quantity) {

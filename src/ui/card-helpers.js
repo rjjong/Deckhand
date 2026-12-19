@@ -138,6 +138,10 @@ function histLabel(e) {
       return { ico: anchorSvg(14), html: `${nm} appointed Commander` };
     case 'admiralOff':
       return { ico: anchorSvg(14), html: `${nm} relieved of command` };
+    case 'created':
+      return { ico: '', html: 'Deck created' };
+    case 'companion':
+      return { ico: '', html: `${nm} set as companion` };
     case 'bulk':
       return { ico: '✎', html: nm };
     default:
@@ -149,7 +153,7 @@ function histWhen(ts) {
   const when = new Date(ts);
   if (!Number.isFinite(when.getTime())) return '';
   const two = (n) => String(n).padStart(2, '0');
-  return `${two(when.getDate())}/${two(when.getMonth() + 1)}/${when.getFullYear()} · ${two(when.getHours())}:${two(when.getMinutes())}`;
+  return `${two(when.getDate())}/${two(when.getMonth() + 1)}/${when.getFullYear()}`;
 }
 
 function canUndo(e) {
@@ -172,242 +176,133 @@ function canUndo(e) {
   );
 }
 
-function histActionFor(e) {
-  switch (e.type) {
-    case 'add':
-      return { label: 'Remove', act: 'removeMain' };
-    case 'remove':
-      return { label: 'Add', act: 'addMain' };
-    case 'addMaybe':
-      return { label: 'Remove', act: 'removeMaybe' };
-    case 'removeMaybe':
-      return { label: 'Add', act: 'addMaybe' };
-    case 'toMaybe':
-      return { label: trS('To main deck'), act: 'moveMain' };
-    case 'toMain':
-      return { label: trS('To maybeboard'), act: 'moveMaybe' };
-    case 'addSide':
-    case 'removeSide':
-    case 'moveBoard':
-    case 'admiral':
-    case 'admiralOff':
-      return canUndo(e) ? { label: trS('Undo'), act: 'undo' } : null;
-    default:
-      return null;
+function historyCopyKey(card) {
+  return JSON.stringify([card.name, cardPriceHistoryKey(card), !!card.proxy]);
+}
+
+// A day's history is a view of the original journal. Keep the individual IDs
+// for Undo and hide only complete round trips of the same copy within a day.
+function historyRoute(entry) {
+  switch (entry.type) {
+    case 'add': return ['outside', entry.slot || 'main'];
+    case 'remove': return [entry.slot || 'main', 'outside'];
+    case 'addMaybe': return ['outside', 'maybe'];
+    case 'removeMaybe': return ['maybe', 'outside'];
+    case 'addSide': return ['outside', 'side'];
+    case 'removeSide': return ['side', 'outside'];
+    case 'toMaybe': return [entry.from || 'main', 'maybe'];
+    case 'toMain': return [entry.from || 'maybe', 'main'];
+    case 'moveBoard': return [entry.from, entry.to];
+    case 'admiral': return entry.prev ? null : ['outside', 'admiral'];
+    case 'admiralOff': return ['admiral', 'outside'];
+    default: return null;
   }
 }
 
-function applyHistAction(d, entryId) {
-  const e = ensureChangelog(d).find((x) => x.id === entryId);
-  if (!e) return false;
-  const a = histActionFor(e);
-  if (!a) return false;
-  if (a.act === 'undo') return undoDeckChange(d, entryId);
-  const inMain = () => d.cards.findIndex((x) => x.name === e.name);
-  const inMaybe = () => ensureMaybeboard(d).findIndex((x) => x.name === e.name);
-  let ok = false,
-    msg = '';
-  switch (a.act) {
-    case 'removeMain': {
-      const i = inMain();
-      if (i >= 0) {
-        const [c] = d.cards.splice(i, 1);
-        logDeckChange(d, { type: 'remove', name: e.name, card: c });
-        ok = true;
-        msg = `${e.name} removed.`;
-      } else msg = `${e.name} is not in the deck.`;
-      break;
-    }
-    case 'addMain': {
-      const c = e.card;
-      if (!c) {
-        msg = 'Nothing stored to re-add.';
-        break;
-      }
-      if (atCopyLimit(d, c)) {
-        msg = `${e.name} is already in the deck.`;
-        break;
-      }
-      if (d.admiral && !colorIdentityOkDeck(c, d)) {
-        msg = `${e.name} is off-color for the current leaders.`;
-        break;
-      }
-      if (deckBlockReason(c, d)) {
-        msg = `${e.name}: ${deckBlockReason(c, d).toLowerCase()}.`;
-        break;
-      }
-      d.cards.push(c);
-      logDeckChange(d, { type: 'add', name: e.name, card: c });
-      ok = true;
-      msg = `${e.name} added.`;
-      break;
-    }
-    case 'removeMaybe': {
-      const i = inMaybe();
-      if (i >= 0) {
-        const [c] = d.maybeboard.splice(i, 1);
-        logDeckChange(d, { type: 'removeMaybe', name: e.name, card: c });
-        ok = true;
-        msg = `${e.name} removed from Maybeboard.`;
-      } else msg = `${e.name} is not in the Maybeboard.`;
-      break;
-    }
-    case 'addMaybe': {
-      const c = e.card;
-      if (!c) {
-        msg = 'Nothing stored to re-add.';
-        break;
-      }
-      ensureMaybeboard(d).push(c);
-      logDeckChange(d, { type: 'addMaybe', name: e.name, card: c });
-      ok = true;
-      msg = `${e.name} added to Maybeboard.`;
-      break;
-    }
-    case 'moveMain': {
-      const i = inMaybe();
-      if (i >= 0) {
-        const [c] = d.maybeboard.splice(i, 1);
-        d.cards.push(c);
-        logDeckChange(d, { type: 'toMain', name: e.name, card: c });
-        ok = true;
-        msg = `${e.name} to Main Deck.`;
-      } else msg = `${e.name} is not in the Maybeboard.`;
-      break;
-    }
-    case 'moveMaybe': {
-      const i = inMain();
-      if (i >= 0) {
-        const [c] = d.cards.splice(i, 1);
-        ensureMaybeboard(d).push(c);
-        logDeckChange(d, { type: 'toMaybe', name: e.name, card: c });
-        ok = true;
-        msg = `${e.name} to Maybeboard.`;
-      } else msg = `${e.name} is not in the deck.`;
-      break;
+function dailyDeckChanges(entries) {
+  const hidden = new Set();
+  const byId = new Map(entries.map(e => [e.id, e]));
+  for (const entry of entries) {
+    if (entry.undoOf && byId.has(entry.undoOf)) {
+      hidden.add(byId.get(entry.undoOf));
+      hidden.add(entry);
     }
   }
-  if (ok) scheduleSave(d);
-  toast(msg);
-  return ok;
+  const paths = new Map();
+  // Walk oldest first, keeping a separate path per copy. A return to any
+  // earlier board cancels just that part of its path, even across three boards.
+  for (const entry of entries.slice().reverse()) {
+    if (hidden.has(entry)) continue;
+    const route = historyRoute(entry);
+    if (!route) continue;
+    const [from, to] = route;
+    const key = historyCopyKey(entry.card || entry);
+    if (!paths.has(key)) paths.set(key, []);
+    const copies = paths.get(key);
+    let path = copies.findLast(p => p.at(-1).to === from && p.some(step => step.from === to))
+      || copies.findLast(p => p.at(-1).to === from);
+    if (!path) {
+      path = [];
+      copies.push(path);
+    }
+    const back = path.findIndex(step => step.from === to);
+    if (back === -1) path.push({ from, to, entry });
+    else {
+      for (const step of path.splice(back)) hidden.add(step.entry);
+      hidden.add(entry);
+      if (!path.length) copies.splice(copies.indexOf(path), 1);
+    }
+  }
+  return entries.filter(entry => !hidden.has(entry));
+}
+
+function deckHistoryDays(deck) {
+  const entries = ensureChangelog(deck).filter(Boolean);
+  const created = typeof deck.createdAt === 'string' && !Number.isFinite(Number(deck.createdAt))
+    ? Date.parse(deck.createdAt)
+    : Number(deck.createdAt);
+  if (created > 0) entries.push({ type: 'created', ts: created });
+  const days = new Map();
+  for (const entry of entries.sort((a, b) => b.ts - a.ts)) {
+    const date = histWhen(entry.ts) || 'Unknown date';
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(entry);
+  }
+  return Array.from(days, ([date, actions]) => ({ date, changes: dailyDeckChanges(actions) }))
+    .filter(day => day.changes.length);
+}
+
+function historyCopyIndex(board, entry) {
+  if (!entry.card) return board.findIndex(card => card.name === entry.name);
+  const exact = board.indexOf(entry.card);
+  if (exact >= 0) return exact;
+  const key = historyCopyKey(entry.card);
+  return board.findIndex(card => card.name === entry.name && historyCopyKey(card) === key);
+}
+
+// Reverse the recorded transfer, validating the destination before removing
+// anything. A saved history entry may refer to a copy no longer at that location.
+function undoBoardTransfer(deck, entry) {
+  const [destination, source] = historyRoute(entry);
+  if (!destination || !source || source === destination) return 'Unknown deck location.';
+  const from = deckBoard(deck, source);
+  const to = deckBoard(deck, destination);
+  if (!from && !isCommandSlot(source) && source !== 'outside') return 'Unknown deck location.';
+  const index = from ? historyCopyIndex(from, entry) : -1;
+  const card = from ? from[index] : isCommandSlot(source) ? deck[source] : entry.card;
+  if (!card || card.name !== entry.name)
+    return `${entry.name} is no longer available to undo this change.`;
+  if (to) {
+    const error = deckBoardEntryError(deck, card, destination, source);
+    if (error) return error;
+  } else if (isCommandSlot(destination)) {
+    if (deck[destination]) return 'The command zone has changed since.';
+    if (destination === 'partner' && (!deck.admiral || !canPair(deck.admiral, card)))
+      return 'This card no longer pairs with your Commander.';
+  } else if (destination !== 'outside') return 'Unknown deck location.';
+
+  if (deckCompanion(deck) === card) delete deck.companion;
+  if (from) from.splice(index, 1);
+  else if (isCommandSlot(source)) deck[source] = null;
+  if (to) to.push(card);
+  else if (isCommandSlot(destination)) deck[destination] = card;
+  if (isCommandSlot(source) || isCommandSlot(destination)) {
+    reconcilePartner(deck);
+    state.inspireCache = {};
+  }
+  return '';
 }
 
 function undoDeckChange(d, entryId) {
-  const e = ensureChangelog(d).find((x) => x.id === entryId);
-  if (!e || e.undone) return;
-  const inMain = () => d.cards.findIndex((x) => x.name === e.name);
-  const inMaybe = () => ensureMaybeboard(d).findIndex((x) => x.name === e.name);
+  const e = ensureChangelog(d).find(entry => entry && String(entry.id) === entryId);
+  if (!e || !canUndo(e)) return false;
   let ok = false,
     msg = '';
   switch (e.type) {
-    case 'addSide': {
-      const side = deckBoard(d, 'side');
-      const index = side.findIndex((card) => card.name === e.name);
-      if (index < 0) msg = `${e.name} is no longer in the Sideboard.`;
-      else {
-        if (deckCompanion(d) === side[index]) delete d.companion;
-        side.splice(index, 1);
-        ok = true;
-        msg = `${e.name} removed from Sideboard (undo).`;
-      }
-      break;
-    }
-    case 'removeSide': {
-      if (!e.card) msg = 'Nothing stored to restore.';
-      else {
-        msg = deckBoardEntryError(d, e.card, 'side');
-        if (!msg) {
-          deckBoard(d, 'side').push(e.card);
-          ok = true;
-          msg = `${e.name} restored to Sideboard (undo).`;
-        }
-      }
-      break;
-    }
-    case 'moveBoard': {
-      const board = deckBoard(d, e.to);
-      const index = board?.findIndex((card) => card.name === e.name) ?? -1;
-      if (index < 0) msg = `${e.name} is no longer in ${deckBoardName(e.to)}.`;
-      else {
-        msg = deckBoardEntryError(d, board[index], e.from, e.to);
-        if (
-          !msg &&
-          moveDeckCardBetweenBoards(d, board[index], e.to, index, e.from, { log: false })
-        ) {
-          ok = true;
-          msg = `${e.name} back to ${deckBoardName(e.from)} (undo).`;
-        }
-      }
-      break;
-    }
-    case 'add': {
-      const i = inMain();
-      if (i >= 0) {
-        d.cards.splice(i, 1);
-        ok = true;
-        msg = `${e.name} removed (undo).`;
-      } else msg = `${e.name} is no longer in the deck.`;
-      break;
-    }
-    case 'addMaybe': {
-      const i = inMaybe();
-      if (i >= 0) {
-        d.maybeboard.splice(i, 1);
-        ok = true;
-        msg = `${e.name} removed from Maybeboard (undo).`;
-      } else msg = `${e.name} is no longer in the Maybeboard.`;
-      break;
-    }
-    case 'remove': {
-      if (!e.card) {
-        msg = 'Nothing stored to restore.';
-        break;
-      }
-      if (atCopyLimit(d, e.card)) {
-        msg = `${e.name} is already back in the deck.`;
-        break;
-      }
-      if (d.admiral && !colorIdentityOkDeck(e.card, d)) {
-        msg = `${e.name} is off-color for the current leaders.`;
-        break;
-      }
-      if (deckBlockReason(e.card, d)) {
-        msg = `${e.name}: ${deckBlockReason(e.card, d).toLowerCase()}.`;
-        break;
-      }
-      d.cards.push(e.card);
-      ok = true;
-      msg = `${e.name} restored (undo).`;
-      break;
-    }
-    case 'removeMaybe': {
-      if (!e.card) {
-        msg = 'Nothing stored to restore.';
-        break;
-      }
-      ensureMaybeboard(d).push(e.card);
-      ok = true;
-      msg = `${e.name} restored to Maybeboard (undo).`;
-      break;
-    }
-    case 'toMaybe': {
-      const i = inMaybe();
-      if (i >= 0) {
-        const [c] = d.maybeboard.splice(i, 1);
-        d.cards.push(c);
-        ok = true;
-        msg = `${e.name} back to Main Deck (undo).`;
-      } else msg = `${e.name} is no longer in the Maybeboard.`;
-      break;
-    }
-    case 'toMain': {
-      const i = inMain();
-      if (i >= 0) {
-        const [c] = d.cards.splice(i, 1);
-        ensureMaybeboard(d).push(c);
-        ok = true;
-        msg = `${e.name} back to Maybeboard (undo).`;
-      } else msg = `${e.name} is no longer in the deck.`;
+    default: {
+      const error = undoBoardTransfer(d, e);
+      ok = !error;
+      msg = error || `Undid change to ${e.name}.`;
       break;
     }
     case 'admiral': {
@@ -449,8 +344,8 @@ function undoDeckChange(d, entryId) {
   }
   if (ok) {
     e.undone = true;
-    // The undo itself becomes a visible entry, so history reads as what
-    // actually happened instead of only a crossed-out line.
+    // Keep an inverse in the journal so undoing a previous day's action
+    // appears on the day the deck actually changed.
     const mirror = {
       add: () => ({ type: 'remove', name: e.name, card: e.card }),
       addMaybe: () => ({ type: 'removeMaybe', name: e.name, card: e.card }),
@@ -469,7 +364,9 @@ function undoDeckChange(d, entryId) {
     }[e.type];
     if (mirror) {
       const m = mirror();
+      if (e.slot) m.slot = e.slot;
       m.viaUndo = true;
+      m.undoOf = e.id;
       logDeckChange(d, m);
     }
     scheduleSave(d);
@@ -493,20 +390,26 @@ function histRowHtml(e) {
   const { img, imageAttr, thumbnail } = histImageHtml(e);
   const l = histLabel(e);
   const classes = `hist-row ${e.undone ? 'undone' : ''}`;
-  const description = `    <span class="hist-ico">${l.ico}</span>
-    <span class="hist-txt"
-      ><span class="ht-n ${img ? 'card-link' : ''}" ${img ? `data-himg="${imageAttr}"` : ''}
-        >${l.html}</span
-      ><span class="ht-s"
-        >${histWhen(e.ts)}${e.undone ? ' · undone' : ''}${e.viaUndo ? ' · undo' : ''}</span
-      ></span
-    >
-`;
-  const action = histActionFor(e);
-  const undo = action
-    ? `<button class="undo-btn" data-undo="${e.id}">${action.label}</button>`
+  const status = e.undone ? 'Undone' : e.viaUndo ? 'Via Undo' : '';
+  const description = `<span class="hist-txt">
+    <span class="ht-n ${img ? 'card-link' : ''}" ${img ? `data-himg="${imageAttr}"` : ''}>${l.html}</span>
+    ${status ? `<span class="ht-s">${status}</span>` : ''}
+  </span>`;
+  const undo = canUndo(e) && e.id
+    ? `<button type="button" class="undo-btn" data-undo="${escapeHtml(String(e.id)).replaceAll('"', '&quot;')}">${trS('Undo')}</button>`
     : '';
   return `<tr class="${classes}"><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
+}
+
+function deckHistoryHtml(deck) {
+  const days = deckHistoryDays(deck);
+  if (!days.length) return '<div class="empty-note">No changes logged yet</div>';
+  return days.map(({ date, changes }) => `<details class="hist-day" data-day="${date}">
+    <summary><span>${date}</span><small>${changes.length} ${changes.length === 1 ? 'change' : 'changes'}</small>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <table aria-label="Deck changes on ${date}"><tbody>${changes.map(histRowHtml).join('')}</tbody></table>
+  </details>`).join('');
 }
 
 function wireHistImages(root) {

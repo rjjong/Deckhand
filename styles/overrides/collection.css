@@ -404,24 +404,3 @@ html #root[data-render-suspended='price-history'] {
 .ph-plot.zoomed:active #phChart {
   cursor: grabbing;
 }
-.ph-zoom {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin: 0 auto 16px;
-}
-.ph-zoom button {
-  height: 40px;
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--ink-text) 10%, transparent);
-  color: var(--ink-text);
-  border: none;
-  cursor: pointer;
-  font: 600 14px/1 system-ui;
-  padding-inline: 14px;
-}
-.ph-zoom button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}

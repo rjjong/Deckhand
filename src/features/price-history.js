@@ -241,14 +241,13 @@ async function priceHistoryMoversHtml(key, active) {
       : '';
   return deltas.length
     ? `<div style="max-width:520px;margin:14px auto 0;">
-    <p class="hint">Change per copy between the last two recorded dates for each printing and finish.</p>
     ${group(
       'Biggest risers',
       deltas.filter((x) => x.cents > 0),
     )}
     ${group('Biggest fallers', deltas.filter((x) => x.cents < 0).reverse())}
     </div>`
-    : '<p class="hint" style="text-align:center;margin-top:12px;">No changes recorded yet. Each printing needs prices from two dates.</p>';
+    : '<p class="hint" style="text-align:center;margin-top:12px;">No changes recorded yet.</p>';
 }
 
 function wirePriceHistoryMovers(el) {
@@ -272,17 +271,11 @@ function mountPriceGraph(root, points, showCounts, collection) {
   const total = points.length;
   if (!collection || total < 3) return drawPriceGraph(root, points, showCounts);
   root.innerHTML = `<div class="ph-plot" tabindex="0" role="group"
-    aria-label="Collection chart. Use plus and minus to zoom and arrow keys to pan."></div>
-    <div class="ph-zoom">
-      <span class="hint">${cardPanelEnabled() ? 'Scroll to zoom' : 'Pinch to zoom'} · Drag to move</span>
-      <button type="button" disabled>Reset</button>
-    </div>`;
+    aria-label="Collection chart. Use plus and minus to zoom and arrow keys to pan."></div>`;
   const plot = root.querySelector('.ph-plot');
-  const reset = root.querySelector('button');
   let size = total;
   let start = 0;
   function render() {
-    reset.disabled = size === total;
     plot.classList.toggle('zoomed', size < total);
     drawPriceGraph(plot, points.slice(start, start + size), showCounts);
   }
@@ -302,10 +295,10 @@ function mountPriceGraph(root, points, showCounts, collection) {
   function zoom(factor, position) {
     showRange(1 + (size - 1) * factor, start + position * (size - 1), position);
   }
-  reset.onclick = () => showRange(total, 0, 0);
   plot.addEventListener('keydown', (event) => {
     if (event.key === '+' || event.key === '=') zoom(0.5, 0.5);
     else if (event.key === '-') zoom(2, 0.5);
+    else if (event.key === 'Home') showRange(total, 0, 0);
     else if (event.key === 'ArrowLeft') showRange(size, start - 1, 0);
     else if (event.key === 'ArrowRight') showRange(size, start + 1, 0);
     else return;
@@ -414,9 +407,19 @@ function drawPriceGraph(root, pts, showCounts) {
       ys: pts.map((p) => y(p[1])),
       countYs: pts.map((p) => (showCounts && countOf(p) != null ? countY(countOf(p)) : null)),
     };
+    const collection = !!root.closest('.collection-value-page');
+    const grid = collection ? `<g class="ph-grid" stroke="var(--ink-text)" stroke-opacity="0.13" stroke-width="0.7">
+      ${[0, 0.25, 0.5, 0.75, 1].map(f => {
+        const col = Lp + (W - Lp - Rp) * f;
+        const row = hi === lo ? Tp + (H - Tp - Bp) * f : y(hi - (hi - lo) * f);
+        return `<line x1="${Lp}" y1="${row}" x2="${W - Rp}" y2="${row}"/>
+          <line x1="${col}" y1="${Tp}" x2="${col}" y2="${H - Bp}"/>`;
+      }).join('')}
+    </g>` : '';
     body = `${showCounts ? `<div class="ph-legend" aria-label="Chart legend"><span><i class="ph-value-key"></i>Collection value (€)</span><span><i class="ph-count-key"></i>Cards owned</span></div>` : ''}
     <div id="phChart" style="position:relative;max-width:520px;margin:0 auto;">
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${showCounts ? 'Collection value and cards owned over time; value on the left scale, cards on the right' : 'Price history in euros'}" style="width:100%;display:block;">
+      ${grid}
       <line id="phGuide" x1="0" x2="0" y1="${Tp}" y2="${H - Bp}" stroke="var(--sub-text)" stroke-width="0.8" stroke-dasharray="3 3" visibility="hidden"/>
       <polyline data-series="value" points="${line}" fill="none" stroke="var(--accent-ink)" stroke-width="2"/>
       ${countSegments
@@ -438,7 +441,7 @@ function drawPriceGraph(root, pts, showCounts) {
     </svg>
     <div id="phTip" style="position:absolute;display:none;pointer-events:none;background:var(--pop-bg);border:1.5px solid var(--pop-line);border-radius:8px;padding:5px 9px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,0.45);color:var(--ink-text);"></div>
     </div>
-    <p class="hint" style="text-align:center;">${pts.length} daily points · €${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}${showCounts && countPoints.length < pts.length ? `<br>Card counts ${countPoints.length ? 'recorded from ' + dmy(countPoints[0][0]) : 'will appear as new daily points are recorded'}.` : ''}<br><span style="font-size:12px;">Tap the chart to read a day.</span></p>`;
+    <p class="hint" style="text-align:center;">${collection ? '' : pts.length + ' daily points · '}€${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}${collection ? '' : '<br><span style="font-size:12px;">Tap the chart to read a day.</span>'}</p>`;
   }
   root.innerHTML = body;
   // Tap or slide along the line: the nearest day lights up with its date
