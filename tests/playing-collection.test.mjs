@@ -98,6 +98,21 @@ test('Unsorted displays only spare copies without changing inventory or duplicat
   );
 });
 
+test('proxy copies drop the selected foil finish without changing the source card', async () => {
+  const { context, state } = await setup();
+  const physical = { ...fixture('Adept'), _foilPick:true };
+  const proxy = context.playingDeckCopy(physical, true);
+  assert.equal(physical._foilPick, true);
+  assert.equal(proxy._foilPick, false);
+  const old = { ...physical, proxy:true };
+  const missing = { ...physical, proxy:false };
+  const deck = { id:'legacy', cards:[old,missing], maybeboard:[] };
+  state.decksIndex.push(deck);
+  context.reconcilePlayingOwnership();
+  assert.ok(deck.cards.every(card => card.proxy && !card._foilPick));
+  assert.equal(physical._foilPick, true);
+});
+
 test('converting to virtual releases owned copies and leaves every deck slot as a proxy', async () => {
   const { context, state, deckSaves } = await setup();
   const deck = {

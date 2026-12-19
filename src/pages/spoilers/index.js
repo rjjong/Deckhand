@@ -984,6 +984,7 @@ async function duplicateDeck(d, name = d.name + ' (copy)') {
   copy.name = normalizeDeckName(name);
   delete copy._saveStatus;
   copy.createdAt = Date.now();
+  copy.creation = deckCreationSnapshot(copy);
   copy.updatedAt = Date.now();
   await persistDeck(copy);
   state.decksIndex.unshift(copy);

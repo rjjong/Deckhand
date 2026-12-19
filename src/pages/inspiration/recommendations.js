@@ -1269,7 +1269,7 @@ function createDeckFromReco() {
       updatedAt: Date.now(),
     };
     state.decksIndex.unshift(d);
-    logDeckChange(d, { type: 'admiral', name: R.admiral.name, card: R.admiral, prev: null });
+    d.creation = deckCreationSnapshot(d);
     if (R.partner)
       logDeckChange(d, { type: 'admiral', name: R.partner.name, card: R.partner, prev: null });
     const occupied = new Set(deckLeaders(d).map(card => edhNameKey(card.name)));

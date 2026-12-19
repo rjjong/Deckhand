@@ -275,20 +275,9 @@ async function openPrintingGrid(card, onPick, gOpts) {
     if (owned.length && owned.length < prints.length) {
       prints = owned.concat(prints.filter((p) => !owned.includes(p)));
     }
-    // Foil handling: a printing that exists in foil offers it as its own
-    // pick with Cardmarket's FOIL trend price; a foil-ONLY printing simply
-    // IS the foil. Choosing foil overrides the card's price fields so every
-    // price reader downstream (deck totals, tiles) shows the foil
-    // trend without knowing anything about finishes.
-    const asFoil = (p) =>
-      Object.assign({}, p, {
-        foil: true,
-        _foilPick: true,
-        prices: {
-          eur: (p.prices && p.prices.eur_foil) || null,
-          eur_foil: (p.prices && p.prices.eur_foil) || null,
-        },
-      });
+    // Keep both price fields so switching a foil to a proxy can use the
+    // regular price. printEur reads the selected finish.
+    const asFoil = (p) => ({ ...p, foil: true, _foilPick: true });
     // The foil control is a SIBLING pill overlaid on the card corner, never
     // a button nested in a button — browsers hoist nested buttons out, which
     // is exactly how the first attempt's foil control escaped its tile and
@@ -303,10 +292,10 @@ async function openPrintingGrid(card, onPick, gOpts) {
           return (
             shelf +
             (() => {
-              const fins = p.finishes || [];
+              const fins = gOpts?.proxy ? [] : p.finishes || [];
               const foilOnly = fins.includes('foil') && !fins.includes('nonfoil');
               const foilEur = p.prices && parseFloat(p.prices.eur_foil);
-              const eur = foilOnly ? foilEur || printEur(p) : printEur(p);
+              const eur = gOpts?.proxy ? printEur(p, false) : foilOnly ? foilEur || printEur(p) : printEur(p);
               return `<div class="pp-wrap">
         <button type="button" class="sr-tile ta-tile" data-i="${i}" data-foilonly="${foilOnly ? 1 : ''}" aria-label="${escapeHtml('Choose ' + (foilOnly ? 'foil ' : '') + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">
           <span class="pp-imghold"><img class="${wbClass(p)}" src="${cardImageMedRaw(p)}" alt="${escapeHtml(p.name)}" loading="lazy"></span>
@@ -358,7 +347,9 @@ async function openPrintingGrid(card, onPick, gOpts) {
     box.querySelectorAll('.ta-tile').forEach((btn) => {
       btn.addEventListener('click', () => {
         const p = prints[+btn.dataset.i];
-        const chosen = !scanner && btn.dataset.foilonly === '1' ? asFoil(p) : p;
+        const chosen = gOpts?.proxy
+          ? { ...p, _foilPick: false }
+          : !scanner && btn.dataset.foilonly === '1' ? asFoil(p) : p;
         finish(() => onPick(chosen));
       });
     });
@@ -373,7 +364,7 @@ function openPrintingPicker(d, card, loc, idx) {
       // 1.39: this deck's slot wears the pick; other decks keep their own
       const chosen = Object.assign({}, picked, {
         pin: 1,
-        proxy: !!card.proxy,
+        proxy: !!(card.proxy || d.virtual),
         _playingOwned: card._playingOwned,
         _playingMissing: card._playingMissing,
         _wantsDismissed: card._wantsDismissed,
@@ -394,6 +385,7 @@ function openPrintingPicker(d, card, loc, idx) {
       else refresh();
     },
     {
+      proxy: !!(card.proxy || d.virtual),
       onCustom: (custom) => {
         // 1.18: your own image dresses THIS slot only
         const chosen = Object.assign({}, card, {

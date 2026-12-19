@@ -431,14 +431,6 @@ function listTabHtml(d) {
 
 const DECK_COPY_FILTERS = [
   [
-    'copyType',
-    'Copy type',
-    [
-      { v: 'proxy', l: 'Proxies' },
-      { v: 'physical', l: 'Non-proxies' },
-    ],
-  ],
-  [
     'collection',
     'Collection',
     [
@@ -452,6 +444,7 @@ const DECK_COPY_FILTERS = [
     [
       { v: 'foil', l: 'Foil' },
       { v: 'nonfoil', l: 'Nonfoil' },
+      { v: 'proxy', l: 'Proxy' },
     ],
   ],
 ];
@@ -460,8 +453,8 @@ function deckCopyFilter(d, f) {
   if (!f || !DECK_COPY_FILTERS.some(([key]) => f[key])) return null;
   const owned = f.collection ? playingOwnedCounts() : null;
   return (card) => {
-    if (f.copyType && (f.copyType === 'proxy') !== !!(d.virtual || card.proxy)) return false;
-    if (f.finish && (f.finish === 'foil') !== !!card._foilPick) return false;
+    const finish = d.virtual || card.proxy ? 'proxy' : card._foilPick ? 'foil' : 'nonfoil';
+    if (f.finish && f.finish !== finish) return false;
     if (owned) {
       // Basic lands are excluded from collection tracking.
       const inCollection = (owned.get(playingNameKey(card.name)) || 0) > 0;

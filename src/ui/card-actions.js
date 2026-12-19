@@ -353,10 +353,9 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     .getElementById('dcImg')
     ?.addEventListener('click', () => showCardPreview(card, cardImageLarge(card)));
   wireCollectionCardLocations(el, card);
-  // Saving updates the checkbox and quantities in place; rebuilding this
-  // sheet would reset the user's scroll position.
   el.querySelector('#csProxy')?.addEventListener('change', (event) => {
     setPlayingProxy(d, deckCopy, event.target.checked);
+    renderCardSheet(d, deckCopy, loc, idx, { scrollTop: el.querySelector('main').scrollTop });
     refreshDecklistBox(d);
   });
   try {
@@ -525,7 +524,7 @@ async function loadCardPrice(card) {
   // to overrule everything: pick the €60 printing, sheet insists €56.88.)
   const own = printEur(card);
   const specific = own != null && !isNaN(own);
-  if (specific) syncCollectionPrice(card, own);
+  if (specific && !card.proxy) syncCollectionPrice(card, own);
   const v = specific ? own : card.prices ? null : await cheapestEur(card, true, true);
   if (gen !== _cardSheetGen) return; // a different card owns the sheet now
   const live = document.getElementById('csPrice');

@@ -174,6 +174,7 @@ test('deck filters combine proxies, collection ownership and finish', async ({ p
     }
     const owned = workspaceDeck.cards.find((card) => card.name === 'Blue device');
     state.collection.items = [{ ...slimForCollection(owned), qty: 1 }];
+    ensurePlayingOwnership(workspaceDeck, workspaceDeck.cards);
     render();
   });
   await expect(page.locator('#dockFilterChev svg')).toHaveCSS('width', '24px');
@@ -183,9 +184,13 @@ test('deck filters combine proxies, collection ownership and finish', async ({ p
     await page.locator(`[data-csopt="df-${key}"][data-val="${value}"]`).click();
   }
   if (await page.locator('#dfHighlight').count()) await page.locator('#dfHighlight').uncheck();
-  await choose('copyType', 'proxy');
+  await expect(page.locator('[data-cs="df-copyType"]')).toHaveCount(0);
+  await choose('finish', 'proxy');
   await choose('collection', 'missing');
-  await choose('finish', 'foil');
+  expect(await page.evaluate(() => {
+    const cards = [{proxy:true, _foilPick:true}, {_foilPick:true}, {_foilPick:false}];
+    return ['proxy', 'foil', 'nonfoil'].map(finish => cards.map(deckCopyFilter({}, {finish})));
+  })).toEqual([[true,false,false], [false,true,false], [false,false,true]]);
   await page.locator('#dfGo').click();
   expect(await visibleMainCardNames(page)).toEqual(['Blue insight']);
   await page.getByRole('button', { name: 'Clear deck filters' }).click();
@@ -831,11 +836,15 @@ test('deck card details reflect the selected finish even when both finishes are 
   await page.evaluate(() => {
     const [regular, foil] = workspaceDeck.cards;
     Object.assign(regular, { foil: true, nonfoil: true, pin: true, _foilPick: false });
-    Object.assign(foil, { foil: true, nonfoil: true, pin: true, _foilPick: true });
+    Object.assign(foil, { proxy:false, foil: true, nonfoil: true, pin: true, _foilPick: true });
+    ensurePlayingOwnership(workspaceDeck, [foil]);
     openCardActionSheet(workspaceDeck, foil, 'main', 1);
   });
   const hero = page.locator('#cardSheetOverlay .cd-hero');
   await expect(hero.locator('.foil-glare')).toBeVisible();
+  await page.locator('#csProxy').check();
+  await expect(hero.locator('.foil-glare')).toHaveCount(0);
+  expect(await page.evaluate(() => workspaceDeck.cards[1]._foilPick)).toBe(false);
   await page.evaluate(() => openCardActionSheet(workspaceDeck, workspaceDeck.cards[0], 'main', 0));
   await expect(hero.locator('img')).toHaveAttribute('alt', 'Archive 00');
   await expect(hero.locator('.foil-glare')).toHaveCount(0);
@@ -2200,7 +2209,8 @@ test('Deck history shows one row per local day, hides round trips and undoes onl
     d.createdAt = new Date(2025, 1, 3, 10, 30).getTime();
     const [regular, temp, old] = d.cards;
     d.cards.splice(2, 1);
-    const foil = {...regular, _foilPick:true, proxy:true};
+    const foil = {...regular, _foilPick:true, proxy:false};
+    ensurePlayingOwnership(d, [foil]);
     d.cards.push(foil);
     const record = (type, card, extra = {}) => logDeckChange(d, {type, card, name:card.name, ...extra});
     record('add', old);
@@ -2230,8 +2240,9 @@ test('Deck history shows one row per local day, hides round trips and undoes onl
     await page.evaluate(() => histWhen(Date.now())), '05/02/2025', '04/02/2025', '03/02/2025',
   ]);
   await days.last().locator('summary').click();
-  await expect(days.last().locator('tr')).toHaveText('Deck created');
-  await expect(days.last().locator('button')).toHaveCount(0);
+  await expect(days.last().locator('.ht-n')).toHaveText('Deck created · Archive of the Tides · Modern');
+  await expect(days.last().locator('.ht-s')).toHaveText('10:30');
+  await expect(days.last().locator('.undo-btn')).toHaveCount(0);
   await days.first().locator('summary').click();
   await expect(days.first().locator('tr')).toHaveCount(1);
   await expect(days.first().locator('tr')).toContainText('Archive 00');
@@ -2249,9 +2260,61 @@ test('Deck history shows one row per local day, hides round trips and undoes onl
   await days.first().locator('summary').click();
   await days.first().getByRole('button',{name:'Undo'}).click();
   await expect(days).toHaveCount(4);
-  await expect(days.nth(1).locator('.ht-s')).toHaveText('Undone');
+  await expect(days.nth(1).locator('.ht-s')).toHaveText('00:05 · Undone');
   await expect(days.nth(1).locator('.undo-btn')).toHaveCount(0);
   expect(await page.evaluate(() => workspaceDeck.cards.filter(c => c.name === 'Archive 02').length)).toBe(1);
+});
+
+test('Deck history distinguishes a starting commander from one chosen later', async ({page}) => {
+  const labels = await page.evaluate(() => {
+    const card = {...workspaceDeck.cards[0], proxy:false};
+    const options = {open:false, persist:false};
+    const started = createNewDeck('Started', 'commander', card, null, options);
+    const later = createNewDeck('No leader yet', 'commander', null, null, options);
+    later.admiral = card;
+    logDeckChange(later, {type:'admiral', card, name:card.name});
+    later.name = 'Renamed';
+    return [started,later].map(deck => {
+      const restored = JSON.parse(JSON.stringify(slimDeckForSave(deck)));
+      const creation = deckHistoryDays(restored).flatMap(day => day.changes).find(e => e.type === 'created');
+      return histLabel(creation).html;
+    });
+  });
+  expect(labels).toEqual(['Deck created with Archive 00', 'Deck created · No leader yet · Commander']);
+});
+
+test('Deck history keeps the original commander and lets players edit and clear reasons', async ({page}) => {
+  await page.evaluate(() => {
+    const d = workspaceDeck;
+    const commander = d.cards[0];
+    d.createdAt = Date.now();
+    d.format = 'commander';
+    d.admiral = commander;
+    d.creation = deckCreationSnapshot(d);
+    d.admiral = d.cards[1];
+    logDeckChange(d, {type:'admiral', name:d.admiral.name, card:d.admiral, prev:commander});
+    refreshDesktopDeckStats(d);
+  });
+  await openDeckSection(page, 'Stats');
+  const history = page.locator('.stats-history');
+  await history.locator('summary').click();
+  const creation = history.locator('.hist-row').last();
+  await expect(creation.locator('.ht-n')).toHaveText('Deck created with Archive 00');
+  await expect(creation.locator('img')).toHaveAttribute('src','/icon-192.png');
+  const change = history.locator('.hist-row').first();
+  const reason = 'More draw <b>and</b> ramp';
+  await change.locator('.ht-n').click();
+  const dialog = page.getByRole('dialog',{name:'Reason for change'});
+  await dialog.getByRole('textbox').fill(reason);
+  await dialog.getByRole('button',{name:'Save'}).click();
+  await expect(change.locator('.hist-reason')).toHaveText(reason);
+  expect(await page.evaluate(() => slimDeckForSave(workspaceDeck).changelog[0].reason)).toBe(reason);
+  await change.locator('.ht-n').click();
+  await expect(dialog.getByRole('textbox')).toHaveValue(reason);
+  await dialog.getByRole('textbox').fill('');
+  await dialog.getByRole('button',{name:'Save'}).click();
+  await expect(change.locator('.hist-reason')).toBeEmpty();
+  expect(await page.evaluate(() => workspaceDeck.changelog[0].reason)).toBeUndefined();
 });
 
 test('Undo restores board transfers and hides only changes reversed on the same day', async ({page}) => {

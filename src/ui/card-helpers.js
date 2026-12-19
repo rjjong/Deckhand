@@ -139,7 +139,9 @@ function histLabel(e) {
     case 'admiralOff':
       return { ico: anchorSvg(14), html: `${nm} relieved of command` };
     case 'created':
-      return { ico: '', html: 'Deck created' };
+      return { ico: '', html: e.card
+        ? `Deck created with ${escapeHtml(e.card.name)}`
+        : `Deck created · ${nm} · ${escapeHtml(fmtLabelOf(e.format))}` };
     case 'companion':
       return { ico: '', html: `${nm} set as companion` };
     case 'bulk':
@@ -236,12 +238,40 @@ function dailyDeckChanges(entries) {
   return entries.filter(entry => !hidden.has(entry));
 }
 
+// Preserve the starting commander or title even after renames, format changes
+// and commander swaps, independently of the rolling change log.
+function deckCreationSnapshot(deck, commander = deck.admiral) {
+  const card = commander && {
+    name: commander.name,
+    image_uris: { normal: cardImageMedRaw(commander) },
+  };
+  return { name: deck.name, format: deckFormat(deck), card: card || null };
+}
+
+function deckCreationTime(deck) {
+  const value = Number(deck.createdAt);
+  return Number.isFinite(value) ? value : Date.parse(deck.createdAt);
+}
+
+function originalDeckCreation(deck, entries) {
+  if (deck.creation) return deck.creation;
+  // Older versions logged the initial appointment during creation. A later
+  // assignment (or today's commander) isn't evidence of the original leader.
+  const created = deckCreationTime(deck);
+  const first = entries.at(-1);
+  const initial = first && first.ts >= created && first.ts - created < 1000 &&
+    ((first.type === 'add' && first.slot === 'admiral') ||
+      (first.type === 'admiral' && !first.prev));
+  return deckCreationSnapshot(deck, initial ? first.card || null : null);
+}
+
 function deckHistoryDays(deck) {
   const entries = ensureChangelog(deck).filter(Boolean);
-  const created = typeof deck.createdAt === 'string' && !Number.isFinite(Number(deck.createdAt))
-    ? Date.parse(deck.createdAt)
-    : Number(deck.createdAt);
-  if (created > 0) entries.push({ type: 'created', ts: created });
+  const created = deckCreationTime(deck);
+  if (created > 0) {
+    const creation = originalDeckCreation(deck, entries);
+    entries.push({ ...creation, type: 'created', ts: created });
+  }
   const days = new Map();
   for (const entry of entries.sort((a, b) => b.ts - a.ts)) {
     const date = histWhen(entry.ts) || 'Unknown date';
@@ -387,13 +417,21 @@ function histImageHtml(e) {
 }
 
 function histRowHtml(e) {
-  const { img, imageAttr, thumbnail } = histImageHtml(e);
+  const { thumbnail } = histImageHtml(e);
   const l = histLabel(e);
   const classes = `hist-row ${e.undone ? 'undone' : ''}`;
   const status = e.undone ? 'Undone' : e.viaUndo ? 'Via Undo' : '';
+  const when = new Date(e.ts);
+  const time = Number.isFinite(when.getTime()) ? when.toTimeString().slice(0, 5) : '';
+  const key = e.type === 'created' ? 'created' : e.id;
+  const label = key
+    ? `<button type="button" class="ht-n card-link" title="Edit reason for change"
+         data-history-reason="${escapeHtml(String(key)).replaceAll('"', '&quot;')}">${l.html}</button>`
+    : `<span class="ht-n">${l.html}</span>`;
   const description = `<span class="hist-txt">
-    <span class="ht-n ${img ? 'card-link' : ''}" ${img ? `data-himg="${imageAttr}"` : ''}>${l.html}</span>
-    ${status ? `<span class="ht-s">${status}</span>` : ''}
+    ${label}
+    <span class="ht-s">${[time, status].filter(Boolean).join(' · ')}</span>
+    <span class="hist-reason">${escapeHtml(e.reason || '')}</span>
   </span>`;
   const undo = canUndo(e) && e.id
     ? `<button type="button" class="undo-btn" data-undo="${escapeHtml(String(e.id)).replaceAll('"', '&quot;')}">${trS('Undo')}</button>`
@@ -410,6 +448,26 @@ function deckHistoryHtml(deck) {
     </summary>
     <table aria-label="Deck changes on ${date}"><tbody>${changes.map(histRowHtml).join('')}</tbody></table>
   </details>`).join('');
+}
+
+function editHistoryReason(deck, button) {
+  const key = button.dataset.historyReason;
+  const entries = ensureChangelog(deck);
+  const creation = key === 'created';
+  const entry = creation
+    ? originalDeckCreation(deck, entries)
+    : entries.find(change => change && String(change.id) === key);
+  if (!entry) return;
+  openInAppPrompt('Reason for change', 'Why did you make this change?', entry.reason || '', value => {
+    if (value === null) return;
+    const reason = value.trim();
+    if (reason === (entry.reason || '')) return;
+    if (creation) deck.creation = entry;
+    if (reason) entry.reason = reason;
+    else delete entry.reason;
+    button.parentElement.querySelector('.hist-reason').textContent = entry.reason || '';
+    scheduleSave(deck);
+  }, { maxLength: 500, confirmLabel: 'Save' });
 }
 
 function wireHistImages(root) {

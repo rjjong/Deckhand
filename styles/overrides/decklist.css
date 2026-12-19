@@ -69,6 +69,10 @@ html #sharedDeck .deck-controls {
   background: var(--ink);
 }
 
+html #sharedDeck .builder-tabs {
+  margin-bottom: 0;
+}
+
 html #sharedDeck .builder-tabs,
 html .app :is(.deck-workspace, .inspiration-page) .builder-tabs {
   position: relative;
@@ -718,6 +722,22 @@ html .deck-workspace .curve-bar {
 .stats-table .ht-n {
   white-space: normal;
   font-weight: 600;
+}
+.stats-history button.ht-n {
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hist-reason:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 .stats-table .ht-s {
   display: block;

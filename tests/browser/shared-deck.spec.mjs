@@ -169,6 +169,9 @@ test('a shared link downloads the default decklist before loading and shows alig
         state.theme = width === 320 ? 'light' : 'dark';
         applyTheme();
       }, width);
+      const controls = await view.locator('.deck-controls').boundingBox();
+      const tabs = await view.locator('.builder-tabs').boundingBox();
+      expect(controls.y + controls.height).toBeCloseTo(tabs.y + tabs.height, 0);
       const backdrop = await view.locator('.deck-controls').evaluate(el => {
         const glass = getComputedStyle(el, '::before');
         const alpha = node => {

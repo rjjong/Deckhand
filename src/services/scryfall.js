@@ -1001,7 +1001,7 @@ function cardBadgesHtml(c) {
   // The flip button for double-faced cards rides along wherever the badge
   // rail is emitted — every grid tile and deck view gets it in one place.
   const _pf = c.pin ? null : _printPrefRec(c.name);
-  const _isFoil = _pf ? !!_pf.f : !!c._foilPick;
+  const _isFoil = !c.proxy && (_pf ? !!_pf.f : !!c._foilPick);
   return (
     (b.length ? `<span class="card-badges">${b.join('')}</span>` : '') +
     (_isFoil ? foilGlareHtml(_pf?.id || c.id || c.name || '') : '') +

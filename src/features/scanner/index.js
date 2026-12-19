@@ -189,6 +189,7 @@ function wireScannerPrinting(root, detected, select) {
   const trigger = box.querySelector('button');
   const reference = root.querySelector('.scanner-review-reference');
   const foil = fields.querySelector('#acFoil');
+  const proxy = fields.querySelector('#acProxy');
   let current = detected;
   function paint(printing) {
     current = printing;
@@ -205,17 +206,27 @@ function wireScannerPrinting(root, detected, select) {
     reference.hidden = !url;
     if (url) reference.src = url;
     else reference.removeAttribute('src');
-    const finishes = printing.finishes || [];
+    updateFinish();
+  }
+  function updateFinish() {
+    if (proxy?.checked) {
+      foil.disabled = true;
+      foil.checked = false;
+      return;
+    }
+    const finishes = current.finishes || [];
     const onlyFoil = finishes.includes('foil') && !finishes.includes('nonfoil');
     foil.disabled = onlyFoil || (finishes.includes('nonfoil') && !finishes.includes('foil'));
-    foil.checked = onlyFoil || (!foil.disabled && (printing._foilPick ?? foil.checked));
+    foil.checked = onlyFoil || (!foil.disabled && (current._foilPick ?? foil.checked));
   }
+  proxy?.addEventListener('change', updateFinish);
   paint(detected);
   const open = (event) => {
     const source = event.currentTarget;
     root.inert = true;
     openPrintingGrid(detected, paint, {
       scannerCurrent: current,
+      proxy: proxy?.checked,
       noCustom: true,
       zIndex: Number(getComputedStyle(root).zIndex) + 1,
       onClose() {

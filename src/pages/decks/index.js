@@ -1418,10 +1418,8 @@ function createNewDeck(
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
-  if (cmd) {
-    d.admiral = playingDeckCopy(cmd);
-    logDeckChange(d, { type: 'add', name: cmd.name, card: d.admiral, slot: 'admiral' });
-  }
+  if (cmd) d.admiral = playingDeckCopy(cmd);
+  d.creation = deckCreationSnapshot(d);
   if (cmd && partner) {
     d.partner = playingDeckCopy(partner);
     logDeckChange(d, { type: 'add', name: partner.name, card: d.partner, slot: 'partner' });

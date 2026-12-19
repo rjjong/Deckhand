@@ -537,6 +537,9 @@ function wireStatsTab(
       );
   }
   wireHistImages(root);
+  root.querySelectorAll('[data-history-reason]').forEach(button =>
+    button.addEventListener('click', () => editHistoryReason(d, button)),
+  );
   root.querySelectorAll('[data-undo]').forEach((button) =>
     button.addEventListener('click', () => {
       const history = button.closest('.stats-scroll');

@@ -65,7 +65,8 @@ function compactCardHtml(
   },
 ) {
   const preferred = !readOnly && !collectionItem && !card.pin ? _printPrefRec(card.name) : null;
-  const foil = collectionItem?.foil ?? preferred?.f ?? card._foilPick ?? (card.foil && card.nonfoil === false);
+  const foil = collectionItem?.foil ?? (!card.proxy &&
+    (preferred?.f ?? card._foilPick ?? (card.foil && card.nonfoil === false)));
   const glare = foil ? foilGlareHtml(preferred?.id || card.id || card.name) : '';
   const peek = (slot, direction, label) => {
     if (!slot) return '';

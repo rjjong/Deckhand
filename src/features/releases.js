@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.43',
+    d: '2026-12-19',
+    en: [
+      'Expand a day in Deck history to see the time of each change. Tap the text to save or edit a reason and the thumbnail to preview the card.',
+      'Deck history shows the starting commander or the deck name and format when you started without one.',
+      'Filter by Proxy under Finish in deck filters. Proxy cards no longer show or offer foil finishes.',
+      'Removed the extra strip below the tabs on shared decks on mobile.',
+    ],
+  },
+  {
     v: '2.4.42',
     d: '2026-12-19',
     en: [

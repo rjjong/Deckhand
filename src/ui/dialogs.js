@@ -117,7 +117,7 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
     <div class="dialog-actions">
       <button type="button" class="dp-cancel dialog-secondary" id="iapCancel">
         ${escapeHtml(trS('Cancel'))}</button
-      ><button type="button" class="primary-btn dialog-primary" id="iapOk">OK</button>
+      ><button type="button" class="primary-btn dialog-primary" id="iapOk">${escapeHtml(trS(options.confirmLabel || 'OK'))}</button>
     </div>
   </div>`;
   let settled = false;

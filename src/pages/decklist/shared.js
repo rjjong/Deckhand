@@ -206,6 +206,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
+        copy.creation = deckCreationSnapshot(copy);
       }
       // Make the deck durable before writing inventory for it. Reconciliation
       // would mark missing owned cards as proxies before the inventory is filed.

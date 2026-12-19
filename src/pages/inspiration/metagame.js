@@ -277,6 +277,7 @@ function copyMetaDeck(fmt, a, find) {
       });
     put(a.main, d.cards);
     put(a.side, d.sideboard);
+    d.creation = deckCreationSnapshot(d);
     state.decksIndex.unshift(d);
     logDeckChange(d, { type: 'bulk', name: `${trS('Copied from the metagame')}: ${a.name}` });
     persistDeck(d);

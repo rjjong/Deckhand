@@ -680,6 +680,8 @@ test('deck review Proxy option creates wants without owned copies and clears sav
   const box = await page.locator('#acProxy').boundingBox();
   expect(box.width).toBeLessThanOrEqual(24);
   await page.locator('#acProxy').check();
+  await expect(page.locator('#acFoil')).toBeDisabled();
+  await expect(page.locator('#acFoil')).not.toBeChecked();
   await page.locator('#acQty').fill('2');
   await page.locator('#scannerReviewDeckAdd').click();
   await expect(page.locator('#scannerDeckProxy')).toHaveCount(0);

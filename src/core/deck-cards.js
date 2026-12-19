@@ -429,7 +429,7 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
           // out of the appoint step leaves no empty deck husk behind.
           openAppointSearch(nd, (leader) => {
             nd.admiral = playingDeckCopy(leader);
-            logDeckChange(nd, { type: 'admiral', name: leader.name, card: leader });
+            nd.creation = deckCreationSnapshot(nd);
             const commit = (folderId) => {
               nd.folderId = folderId || null;
               state.decksIndex.unshift(nd);

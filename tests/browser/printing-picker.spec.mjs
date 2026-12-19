@@ -130,7 +130,7 @@ test('regular, foil and foil-only choices retain their printing and price', asyn
       printingPicks.map((card) => ({
         id: card.id,
         foil: !!card._foilPick,
-        price: card.prices.eur,
+        price: String(printEur(card)),
       })),
     ),
   ).toEqual([
@@ -138,6 +138,13 @@ test('regular, foil and foil-only choices retain their printing and price', asyn
     { id: 'printing-7', foil: true, price: '13' },
     { id: 'printing-17', foil: true, price: '23' },
   ]);
+});
+
+test('proxy printing choices allow all artwork without offering foil finishes', async ({page}) => {
+  await openPicker(page, {proxy:true});
+  await expect(page.locator('#printOverlay .pp-foil')).toHaveCount(0);
+  await page.getByRole('button', {name:'Choose Edition 17 printing, number 18', exact:true}).click();
+  expect(await page.evaluate(() => printingPicks[0]._foilPick)).toBe(false);
 });
 
 test('trade options omit custom images and owned badges and navigation still works', async ({

@@ -44,6 +44,7 @@ function playingOwnedCounts() {
 
 function playingDeckCopy(card, proxy = !!card.proxy) {
   const copy = { ...card, proxy };
+  if (proxy) copy._foilPick = false;
   delete copy._playingOwned;
   delete copy._playingMovedCondition;
   delete copy._playingMissing;
@@ -55,10 +56,12 @@ function releaseDeckCopyAsProxy(card) {
   if (!card.proxy || card._playingMissing) delete card._wantsDismissed;
   const changed =
     card.proxy !== true ||
+    !!card._foilPick ||
     '_playingOwned' in card ||
     '_playingMovedCondition' in card ||
     '_playingMissing' in card;
   card.proxy = true;
+  card._foilPick = false;
   delete card._playingOwned;
   delete card._playingMovedCondition;
   delete card._playingMissing;
@@ -89,6 +92,10 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
         if (releaseDeckCopyAsProxy(card)) changed.add(deck);
         continue;
       }
+      if (card.proxy && card._foilPick) {
+        card._foilPick = false;
+        changed.add(deck);
+      }
       if (
         isCollectionBasicLand(card) &&
         (card.proxy || card._playingMissing || card._playingOwned || card._wantsDismissed)
@@ -114,6 +121,7 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
       if (card.proxy !== proxy || !!card._playingMissing !== proxy) {
         card.proxy = proxy;
         if (proxy) {
+          card._foilPick = false;
           card._playingMissing = true;
           delete card._playingOwned;
         } else {
@@ -466,7 +474,7 @@ function ensurePlayingOwnership(deck, cards, { cond = 'NM' } = {}) {
   const owned = playingOwnedCounts();
   let changed = false;
   for (const card of cards) {
-    if (deck.virtual) releaseDeckCopyAsProxy(card);
+    if (deck.virtual || card.proxy) releaseDeckCopyAsProxy(card);
     if (isCollectionBasicLand(card)) continue;
     delete card._playingMissing;
     delete card._wantsDismissed;
