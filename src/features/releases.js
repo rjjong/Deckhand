@@ -8,6 +8,15 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.44',
+    d: '2026-12-19',
+    en: [
+      'Deck history groups repeated changes to the same card each day. Edit the reason or use Undo for the whole group.',
+      'Moving a companion into the main deck and setting it back on the same day no longer clutters history.',
+      'Quick search now has a vertical options menu inside the field. Clear filters with the X to the left of the scanner.',
+    ],
+  },
+  {
     v: '2.4.43',
     d: '2026-12-19',
     en: [

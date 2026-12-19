@@ -1246,7 +1246,7 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
     }
     const row = await page.locator('#deckListToggle').boundingBox();
     edge = row.x + row.width;
-    for (const selector of ['#mInspiration', '.deck-quick-add', '.quick-search-options', '#dockFilterChev']) {
+    for (const selector of ['#mInspiration', '.deck-quick-add', '#dockFilterChev']) {
       const box = await page.locator(selector).boundingBox();
       expect(box.x).toBeGreaterThan(edge);
       expect(Math.abs(box.y + box.height / 2 - row.y - row.height / 2)).toBeLessThan(2);

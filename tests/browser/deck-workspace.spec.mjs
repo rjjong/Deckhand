@@ -193,6 +193,10 @@ test('deck filters combine proxies, collection ownership and finish', async ({ p
   })).toEqual([[true,false,false], [false,true,false], [false,false,true]]);
   await page.locator('#dfGo').click();
   expect(await visibleMainCardNames(page)).toEqual(['Blue insight']);
+  const field = page.locator('.deck-quick-add');
+  await expect(field.locator('#dockSearchBtn + #deckQuickScan + .quick-search-options')).toBeVisible();
+  await expect(field.locator('summary svg')).toHaveCSS('transform', 'matrix(0, 1, -1, 0, 0, 0)');
+  await field.screenshot({path:'var/previews/quick-filtered-'+page.viewportSize().width+'.png'});
   await page.getByRole('button', { name: 'Clear deck filters' }).click();
   expect(await visibleMainCardNames(page)).toHaveLength(11);
 });
@@ -2333,6 +2337,80 @@ test('Undo restores board transfers and hides only changes reversed on the same 
   expect(result).toEqual([[true,false,0],[true,false,0]]);
 });
 
+test('Deck history groups repeated additions and removals, edits all reasons and undoes the row', async ({page},info) => {
+  await page.evaluate(() => {
+    const d = workspaceDeck;
+    const base = {...d.cards[3], proxy:false};
+    for (let i=0; i<4; i++) {
+      const plains = {...base, name:'Plains', type_line:'Basic Land — Plains'};
+      d.cards.push(plains);
+      logDeckChange(d, {type:'add', card:plains, name:plains.name});
+      d.changelog[0].ts = new Date().setHours(8, 15, i);
+      const island = {...base, name:'Island'};
+      logDeckChange(d, {type:'remove', card:island, name:island.name, slot:'main'});
+      d.changelog[0].ts = new Date().setHours(8, 20+i);
+    }
+    d.changelog = structuredClone(d.changelog);
+    refreshDesktopDeckStats(d);
+  });
+  await openDeckSection(page, 'Stats');
+  const history = page.locator('.stats-history');
+  await history.locator('summary').click();
+  await expect(history.locator('.ht-n')).toHaveText(['Removed x4 Island','Added x4 Plains']);
+  await expect(history.locator('.ht-s')).toHaveText(['08:20–08:23','08:15']);
+  await history.getByRole('button',{name:'Added x4 Plains'}).click();
+  const dialog = page.getByRole('dialog',{name:'Reason for change'});
+  await dialog.getByRole('textbox').fill('More white sources');
+  await dialog.getByRole('button',{name:'Save'}).click();
+  expect(await page.evaluate(() => workspaceDeck.changelog.filter(e=>e.reason === 'More white sources').length)).toBe(4);
+  await expect(page.locator('#inAppPrompt')).toHaveCount(0);
+  await history.screenshot({path:'var/previews/grouped-history-'+info.project.name+'.png'});
+  await history.locator('tr').first().getByRole('button',{name:'Undo'}).click();
+  await expect(history.locator('.ht-n')).toHaveText('Added x4 Plains');
+  await expect(history.locator('.hist-reason')).toHaveText('More white sources');
+  expect(await page.evaluate(() => workspaceDeck.cards.filter(c=>c.name === 'Island').length)).toBe(4);
+  await history.getByRole('button',{name:'Undo'}).click();
+  await expect(history.locator('.hist-day')).toHaveCount(0);
+  expect(await page.evaluate(() => workspaceDeck.cards.filter(c=>c.name === 'Plains').length)).toBe(0);
+});
+
+test('Deck history leaves all copies unchanged when a grouped Undo cannot finish', async ({page}) => {
+  const result = await page.evaluate(() => {
+    const d = workspaceDeck;
+    const c = d.cards[3];
+    for (let i=0; i<2; i++) logDeckChange(d, {type:'add', card:{...c}, name:c.name});
+    const ids = d.changelog.map(change=>change.id);
+    const ok = undoDeckChange(d, ids);
+    return [ok, d.cards.includes(c), d.changelog.length, d.changelog.some(e=>e.undone)];
+  });
+  expect(result).toEqual([false,true,2,false]);
+});
+
+test('Daily history hides only matching companion round trips in current and older decks', async ({page}) => {
+  const cases = await page.evaluate(() => {
+    const card = {...workspaceDeck.cards[0], name:'Test companion', keywords:['Companion'], proxy:true};
+    const results = [];
+    for (const format of ['modern','commander']) {
+      const board = format === 'modern' ? 'side' : 'maybe';
+      const deck = {id:'roundtrip-'+format,format, cards:[], maybeboard:[], sideboard:[], companion:card.name};
+      deckBoard(deck,board).push(card);
+      if (!moveDeckCardBetweenBoards(deck, card, board, 0, 'main')) throw Error('Move failed');
+      setDeckCompanion(deck,card);
+      results.push(deckHistoryDays(deck).length);
+      const [set,move] = deck.changelog;
+      move.wasCompanion = false;
+      results.push(deckHistoryDays(deck)[0].changes.length);
+      delete move.wasCompanion;
+      delete set.from;
+      results.push(deckHistoryDays(deck).length);
+      move.ts -= 86400000;
+      results.push(deckHistoryDays(deck).length);
+    }
+    return results;
+  });
+  expect(cases).toEqual([0,2,0,2,0,2,0,2]);
+});
+
 test('Daily history preserves copy counts, different boards and different finishes', async ({page}) => {
   const cases = await page.evaluate(() => {
     const card = {...workspaceDeck.cards[0], proxy:false, _foilPick:false};
@@ -3005,6 +3083,26 @@ test('Desktop Shift extends a held deck selection in display order',async({page}
   await tiles.nth(3).click({modifiers:['Shift']});
   await expect(page.locator('#decklistBox .dl-msel')).toHaveCount(4);
   await expect(page.locator('#dockAddCards')).toHaveText('4');
+});
+
+test('quick add controls and menu fit with active filters on small phones', async ({page},info) => {
+  test.skip(info.project.name !== 'mobile');
+  await page.setViewportSize({width:320,height:680});
+  await page.evaluate(() => {
+    state.dlFilterOn = true;
+    syncDeckFilterControls(workspaceDeck);
+  });
+  const input = page.locator('#deckQuickSearch');
+  expect((await input.boundingBox()).width).toBeGreaterThan(80);
+  const field = page.locator('.deck-quick-add');
+  await expect(field.locator('#dockSearchBtn')).toBeVisible();
+  await field.locator('summary').click();
+  const menu = page.locator('.quick-search-menu');
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.screenshot({path:'var/previews/quick-search-narrow.png',scale:'css'});
 });
 
 test('quick add offers board choices, legality and collection filters, and advanced search', async ({page},info) => {

@@ -66,32 +66,32 @@ function deckQuickAddHtml(deck) {
         <span class="app-search-icon" aria-hidden="true">${ICONS.search}</span>
         <input id="deckQuickSearch" type="search" aria-label="Find and add cards" autocomplete="off"
           placeholder="${cardPanelEnabled() ? 'Find and add cards…' : 'Add cards…'}" spellcheck="false">
+        <button type="button" id="dockSearchBtn" aria-label="Clear deck filters"
+          title="Clear deck filters" ${state.dlFilterOn ? '' : 'hidden'}>${ICONS.close}</button>
         <button type="button" id="deckQuickScan" title="Scan cards" aria-label="Scan cards">${SCANNER_ICON}</button>
+        <details class="quick-search-options">
+          <summary aria-label="Search options" title="Search options">${ICONS.dots}</summary>
+          <div class="quick-search-menu">
+            <fieldset><legend>Add to…</legend>
+              <label><input type="radio" name="quickBoard" value="main" checked>Main deck</label>
+              <label><input type="radio" name="quickBoard" value="maybe">Maybeboard</label>
+              <label id="quickSide" ${sideboardEnabled(deck) ? '' : 'hidden'}><input type="radio" name="quickBoard" value="side">Sideboard</label>
+            </fieldset>
+            <fieldset><legend>Options</legend>
+              <label><input type="checkbox" id="quickLegal" checked>Search only legal cards</label>
+              <label><input type="checkbox" id="quickOwned">Search only collection</label>
+            </fieldset>
+            <button type="button" id="quickAdvanced">${ICONS.search} Advanced search</button>
+          </div>
+        </details>
       </div>
-      <details class="quick-search-options">
-        <summary aria-label="Search options" title="Search options">${ICONS.dots}</summary>
-        <div class="quick-search-menu">
-          <fieldset><legend>Add to…</legend>
-            <label><input type="radio" name="quickBoard" value="main" checked>Main deck</label>
-            <label><input type="radio" name="quickBoard" value="maybe">Maybeboard</label>
-            <label id="quickSide" ${sideboardEnabled(deck) ? '' : 'hidden'}><input type="radio" name="quickBoard" value="side">Sideboard</label>
-          </fieldset>
-          <fieldset><legend>Options</legend>
-            <label><input type="checkbox" id="quickLegal" checked>Search only legal cards</label>
-            <label><input type="checkbox" id="quickOwned">Search only collection</label>
-          </fieldset>
-          <button type="button" id="quickAdvanced">${ICONS.search} Advanced search</button>
-        </div>
-      </details>
       <button type="button" class="header-filter" id="dockFilterChev" aria-label="Filter deck cards"
         title="${cardPanelEnabled() ? 'Highlight matching cards' : 'Filter cards'}"
         aria-expanded="${state.dlPanel === 'dsearch'}">
         ${cardPanelEnabled() ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m15 4 2-2 5 5-2 2-8 8-5-5zM7 12l-3 5 3 3 5-3M5 18l-3 3h6M13 21h9"/>
         </svg>` : ICONS.filter}
-      </button>
-      <button type="button" class="header-filter" id="dockSearchBtn" aria-label="Clear deck filters"
-        title="Clear deck filters" ${state.dlFilterOn ? '' : 'hidden'}>${ICONS.close}</button>`;
+      </button>`;
 }
 
 function wireDesktopDeckOverview(deck) {

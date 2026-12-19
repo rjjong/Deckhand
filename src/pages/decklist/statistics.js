@@ -545,7 +545,7 @@ function wireStatsTab(
       const history = button.closest('.stats-scroll');
       const expanded = new Set([...history.querySelectorAll('.hist-day[open]')].map(day => day.dataset.day));
       const offset = history.scrollTop;
-      if (!undoDeckChange(d, button.dataset.undo)) return;
+      if (!undoDeckChange(d, historyRowIds(button))) return;
       if (state.builderTab === 'list') refreshDecklistBox(d);
       else {
         renderBuilderBody(d);

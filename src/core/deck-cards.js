@@ -124,13 +124,14 @@ function moveDeckCardBetweenBoards(d, card, from, index, to, { log = true } = {}
     toast(error);
     return false;
   }
-  if (deckCompanion(d) === card) delete d.companion;
+  const wasCompanion = deckCompanion(d) === card;
+  if (wasCompanion) delete d.companion;
   if (source) source.splice(index, 1);
   else d[from] = null;
   destination.push(card);
   const type =
     from === 'side' || to === 'side' ? 'moveBoard' : to === 'maybe' ? 'toMaybe' : 'toMain';
-  if (log) logDeckChange(d, { type, name: card.name, card, from, to });
+  if (log) logDeckChange(d, { type, name: card.name, card, from, to, wasCompanion });
   return true;
 }
 

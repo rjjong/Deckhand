@@ -318,16 +318,16 @@ html.desk h2:has(.deck-stats-toggle[aria-expanded="false"]) + .deck-stats-layout
   z-index: 20;
 }
 .quick-search-options summary {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   justify-content: center;
   border-radius: 50%;
-  background: var(--desk-hover);
 }
 .quick-search-options summary::-webkit-details-marker {
   display: none;
 }
 .quick-search-options summary svg {
+  transform: rotate(90deg);
   width: 24px;
   height: 24px;
 }
@@ -402,11 +402,11 @@ html:not(.desk) #deckMeterRow .deck-quick-add {
   border-radius: 24px !important;
   --search-field-fill: color-mix(in srgb, var(--main-text) 6%, transparent);
 }
-html:not(.desk) #deckMeterRow .deck-quick-add input {
+html:not(.desk) #deckMeterRow .deck-quick-add > input {
   min-width: 0;
   font-size: 16px;
 }
-html:not(.desk) #deckMeterRow :is(.header-filter, summary) {
+html:not(.desk) #deckMeterRow .header-filter {
   display: grid;
   place-items: center;
   width: 40px;
@@ -424,10 +424,24 @@ html:not(.desk) #deckMeterRow .header-filter svg {
 }
 html:not(.desk) .quick-search-menu {
   right: -88px;
-  max-width: calc(100vw - 20px);
+  max-width: calc(100vw - 32px);
 }
-html:not(.desk) #deckMeterRow:has(#dockSearchBtn:not([hidden])) .quick-search-menu {
-  right: -132px;
+@media (max-width: 380px) {
+  #deckMeterRow .deck-quick-add {
+    gap: 0;
+  }
+  #deckMeterRow .deck-quick-add > button {
+    min-width: 38px;
+  }
+  #deckMeterRow .deck-quick-add:has(#dockSearchBtn:not([hidden])) {
+    padding-inline: 6px 2px !important;
+  }
+  #deckMeterRow .deck-quick-add > input {
+    padding-right: 0 !important;
+  }
+  #deckMeterRow .deck-quick-add:has(#dockSearchBtn:not([hidden])) .app-search-icon {
+    display: none;
+  }
 }
 
 html.desk #dlPanelBox.desktop-tool-panel input::placeholder {

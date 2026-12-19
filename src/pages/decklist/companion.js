@@ -32,12 +32,13 @@ function setDeckCompanion(deck, card) {
     : existing.find((candidate) => candidate.name === card.name) ||
       playingDeckCopy(card, !!deck.virtual || !!card.proxy);
   const from = boards.find((cards) => cards.includes(copy));
+  const source = !from ? 'outside' : from === deck.cards ? 'main' : from === deck.sideboard ? 'side' : 'maybe';
   if (from) from.splice(from.indexOf(copy), 1);
   // Saved decks identify companions by name. Keep the chosen printing first.
   board.unshift(copy);
   deck.companion = copy.name;
   if (!from) ensurePlayingOwnership(deck, [copy]);
-  logDeckChange(deck, { type: 'companion', name: copy.name, card: copy });
+  logDeckChange(deck, { type: 'companion', name: copy.name, card: copy, from: source });
   scheduleSave(deck);
   toast(`${copy.name} is now the companion of ${deck.name}.`);
   if (state.screen === 'decklist' && state.activeDeckId === deck.id) render();

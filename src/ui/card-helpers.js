@@ -111,7 +111,8 @@ function logDeckChange(d, entry) {
 function histLabel(e) {
   // Verbs carry their own colour (added green, removed red, moved gold), and
   // board moves say "moved to" in words instead of an arrow.
-  const nm = escapeHtml(e.name || '');
+  const quantity = e.members?.length > 1 ? `x${e.members.length} ` : '';
+  const nm = quantity + escapeHtml(e.name || '');
   const A = '<b class="hv-add">Added</b>',
     R = '<b class="hv-rem">Removed</b>',
     M = '<b class="hv-mov">moved to</b>';
@@ -195,6 +196,7 @@ function historyRoute(entry) {
     case 'toMaybe': return [entry.from || 'main', 'maybe'];
     case 'toMain': return [entry.from || 'maybe', 'main'];
     case 'moveBoard': return [entry.from, entry.to];
+    case 'companion': return [entry.from || 'main', 'companion'];
     case 'admiral': return entry.prev ? null : ['outside', 'admiral'];
     case 'admiralOff': return ['admiral', 'outside'];
     default: return null;
@@ -217,10 +219,18 @@ function dailyDeckChanges(entries) {
     if (hidden.has(entry)) continue;
     const route = historyRoute(entry);
     if (!route) continue;
-    const [from, to] = route;
+    const from = entry.wasCompanion ? 'companion' : route[0];
+    let to = route[1];
     const key = historyCopyKey(entry.card || entry);
     if (!paths.has(key)) paths.set(key, []);
     const copies = paths.get(key);
+    // Earlier logs stored only the physical board of a companion. Recognize
+    // its move to main followed by reappointment, even across an app update.
+    if (to === 'companion' && from === 'main') {
+      const prior = copies.findLast(p => p.at(-1).to === 'main')?.at(-1);
+      if (prior && prior.entry.wasCompanion == null && ['maybe', 'side'].includes(prior.from))
+        to = prior.from;
+    }
     let path = copies.findLast(p => p.at(-1).to === from && p.some(step => step.from === to))
       || copies.findLast(p => p.at(-1).to === from);
     if (!path) {
@@ -236,6 +246,31 @@ function dailyDeckChanges(entries) {
     }
   }
   return entries.filter(entry => !hidden.has(entry));
+}
+
+// Combine only surviving transfers. Keep source records intact for Undo
+// and reasons, including when a group spans several minutes.
+function groupHistoryChanges(entries) {
+  const rows = [];
+  const groups = new Map();
+  for (const entry of entries) {
+    const route = historyRoute(entry);
+    if (!route || route.some(isCommandSlot) || entry.type === 'companion') {
+      rows.push(entry);
+      continue;
+    }
+    const key = JSON.stringify([
+      entry.type, route, historyCopyKey(entry.card || entry), !!entry.wasCompanion,
+      entry.reason || '', !!entry.undone, !!entry.viaUndo,
+    ]);
+    if (!groups.has(key)) {
+      const row = { ...entry, members: [] };
+      groups.set(key, row);
+      rows.push(row);
+    }
+    groups.get(key).members.push(entry);
+  }
+  return rows;
 }
 
 // Preserve the starting commander or title even after renames, format changes
@@ -278,7 +313,7 @@ function deckHistoryDays(deck) {
     if (!days.has(date)) days.set(date, []);
     days.get(date).push(entry);
   }
-  return Array.from(days, ([date, actions]) => ({ date, changes: dailyDeckChanges(actions) }))
+  return Array.from(days, ([date, actions]) => ({ date, changes: groupHistoryChanges(dailyDeckChanges(actions)) }))
     .filter(day => day.changes.length);
 }
 
@@ -323,16 +358,44 @@ function undoBoardTransfer(deck, entry) {
   return '';
 }
 
-function undoDeckChange(d, entryId) {
-  const e = ensureChangelog(d).find(entry => entry && String(entry.id) === entryId);
-  if (!e || !canUndo(e)) return false;
+function historyRowIds(button) {
+  const members = button.closest('tr').dataset.members;
+  return members ? JSON.parse(members) : [button.dataset.undo || button.dataset.historyReason];
+}
+
+function historyRowEntries(deck, ids) {
+  const byId = new Map(ensureChangelog(deck).filter(Boolean).map(e => [String(e.id), e]));
+  const entries = ids.map(key => byId.get(String(key)));
+  return entries.every(Boolean) ? entries : [];
+}
+
+function undoDeckChange(d, ids) {
+  const entries = historyRowEntries(d, Array.isArray(ids) ? ids : [ids]);
+  if (!entries.length || !entries.every(canUndo)) return false;
+  const [e] = entries;
   let ok = false,
     msg = '';
   switch (e.type) {
     default: {
-      const error = undoBoardTransfer(d, e);
-      ok = !error;
-      msg = error || `Undid change to ${e.name}.`;
+      // Apply grouped Undo atomically. A missing copy or a deck limit
+      // must leave all boards and journal entries as they were.
+      const draft = entries.length === 1 ? d : {
+        ...d, cards: d.cards.slice(), maybeboard: deckBoard(d, 'maybe').slice(),
+        sideboard: deckBoard(d, 'side').slice(),
+      };
+      for (const entry of entries) {
+        msg = undoBoardTransfer(draft, entry);
+        if (msg) break;
+      }
+      if (msg) break;
+      if (draft !== d) {
+        d.cards = draft.cards;
+        d.maybeboard = draft.maybeboard;
+        d.sideboard = draft.sideboard;
+        if (!draft.companion) delete d.companion;
+      }
+      ok = true;
+      msg = `Undid change to ${e.name}.`;
       break;
     }
     case 'admiral': {
@@ -373,36 +436,40 @@ function undoDeckChange(d, entryId) {
     }
   }
   if (ok) {
-    e.undone = true;
-    // Keep an inverse in the journal so undoing a previous day's action
-    // appears on the day the deck actually changed.
-    const mirror = {
-      add: () => ({ type: 'remove', name: e.name, card: e.card }),
-      addMaybe: () => ({ type: 'removeMaybe', name: e.name, card: e.card }),
-      addSide: () => ({ type: 'removeSide', name: e.name, card: e.card }),
-      remove: () => ({ type: 'add', name: e.name, card: e.card }),
-      removeMaybe: () => ({ type: 'addMaybe', name: e.name, card: e.card }),
-      removeSide: () => ({ type: 'addSide', name: e.name, card: e.card }),
-      moveBoard: () => ({ type: 'moveBoard', name: e.name, card: e.card, from: e.to, to: e.from }),
-      toMaybe: () => ({ type: 'toMain', name: e.name, card: e.card }),
-      toMain: () => ({ type: 'toMaybe', name: e.name, card: e.card }),
-      admiral: () =>
-        e.prev
-          ? { type: 'admiral', name: e.prev.name, card: e.prev }
-          : { type: 'admiralOff', name: e.name, card: e.card },
-      admiralOff: () => ({ type: 'admiral', name: e.name, card: e.card }),
-    }[e.type];
-    if (mirror) {
-      const m = mirror();
-      if (e.slot) m.slot = e.slot;
-      m.viaUndo = true;
-      m.undoOf = e.id;
-      logDeckChange(d, m);
-    }
+    for (const entry of entries) recordDeckUndo(d, entry);
     scheduleSave(d);
   }
   toast(msg);
   return ok;
+}
+
+function recordDeckUndo(d, e) {
+  e.undone = true;
+  // Keep an inverse in the journal so undoing a previous day's action
+  // appears on the day the deck actually changed.
+  const mirror = {
+    add: () => ({ type: 'remove', name: e.name, card: e.card }),
+    addMaybe: () => ({ type: 'removeMaybe', name: e.name, card: e.card }),
+    addSide: () => ({ type: 'removeSide', name: e.name, card: e.card }),
+    remove: () => ({ type: 'add', name: e.name, card: e.card }),
+    removeMaybe: () => ({ type: 'addMaybe', name: e.name, card: e.card }),
+    removeSide: () => ({ type: 'addSide', name: e.name, card: e.card }),
+    moveBoard: () => ({ type: 'moveBoard', name: e.name, card: e.card, from: e.to, to: e.from }),
+    toMaybe: () => ({ type: 'toMain', name: e.name, card: e.card }),
+    toMain: () => ({ type: 'toMaybe', name: e.name, card: e.card }),
+    admiral: () =>
+      e.prev
+        ? { type: 'admiral', name: e.prev.name, card: e.prev }
+        : { type: 'admiralOff', name: e.name, card: e.card },
+    admiralOff: () => ({ type: 'admiral', name: e.name, card: e.card }),
+  }[e.type];
+  if (mirror) {
+    const m = mirror();
+    if (e.slot) m.slot = e.slot;
+    m.viaUndo = true;
+    m.undoOf = e.id;
+    logDeckChange(d, m);
+  }
 }
 
 function histImageHtml(e) {
@@ -416,13 +483,22 @@ function histImageHtml(e) {
   return { img, imageAttr, thumbnail };
 }
 
+function historyClock(ts) {
+  const when = new Date(ts);
+  return Number.isFinite(when.getTime()) ? when.toTimeString().slice(0, 5) : '';
+}
+
 function histRowHtml(e) {
   const { thumbnail } = histImageHtml(e);
   const l = histLabel(e);
   const classes = `hist-row ${e.undone ? 'undone' : ''}`;
   const status = e.undone ? 'Undone' : e.viaUndo ? 'Via Undo' : '';
-  const when = new Date(e.ts);
-  const time = Number.isFinite(when.getTime()) ? when.toTimeString().slice(0, 5) : '';
+  const latest = historyClock(e.ts);
+  const earliest = historyClock(e.members?.at(-1)?.ts ?? e.ts);
+  const time = earliest === latest ? latest : `${earliest}–${latest}`;
+  const members = e.members?.length > 1
+    ? ` data-members="${escapeHtml(JSON.stringify(e.members.map(item => item.id))).replaceAll('"', '&quot;')}"`
+    : '';
   const key = e.type === 'created' ? 'created' : e.id;
   const label = key
     ? `<button type="button" class="ht-n card-link" title="Edit reason for change"
@@ -436,7 +512,7 @@ function histRowHtml(e) {
   const undo = canUndo(e) && e.id
     ? `<button type="button" class="undo-btn" data-undo="${escapeHtml(String(e.id)).replaceAll('"', '&quot;')}">${trS('Undo')}</button>`
     : '';
-  return `<tr class="${classes}"><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
+  return `<tr class="${classes}"${members}><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
 }
 
 function deckHistoryHtml(deck) {
@@ -454,17 +530,20 @@ function editHistoryReason(deck, button) {
   const key = button.dataset.historyReason;
   const entries = ensureChangelog(deck);
   const creation = key === 'created';
-  const entry = creation
-    ? originalDeckCreation(deck, entries)
-    : entries.find(change => change && String(change.id) === key);
+  const changes = creation
+    ? [originalDeckCreation(deck, entries)]
+    : historyRowEntries(deck, historyRowIds(button));
+  const [entry] = changes;
   if (!entry) return;
   openInAppPrompt('Reason for change', 'Why did you make this change?', entry.reason || '', value => {
     if (value === null) return;
     const reason = value.trim();
     if (reason === (entry.reason || '')) return;
     if (creation) deck.creation = entry;
-    if (reason) entry.reason = reason;
-    else delete entry.reason;
+    for (const change of changes) {
+      if (reason) change.reason = reason;
+      else delete change.reason;
+    }
     button.parentElement.querySelector('.hist-reason').textContent = entry.reason || '';
     scheduleSave(deck);
   }, { maxLength: 500, confirmLabel: 'Save' });
