@@ -8,6 +8,13 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.37',
+    d: '2026-12-19',
+    en: [
+      'The desktop deck header now shows DECK and INSPIRATION in bold capitals directly after the sort button.',
+    ],
+  },
+  {
     v: '2.4.36',
     d: '2026-12-19',
     en: [

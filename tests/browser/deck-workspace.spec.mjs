@@ -1840,6 +1840,10 @@ test('Commander Inspiration keeps recommendations and theme changes inside the d
   });
   await openDeckSection(page, 'Inspiration');
   await expect(page.locator('#inspireResults img[alt="Fresh recommendation"]')).toBeVisible();
+  if (info.project.name === 'desktop') {
+    await expect(page.locator('#inspSortBtn + .desktop-deck-tabs + #inspGroupBtn')).toBeVisible();
+    await expect(page.locator('#mInspiration')).toHaveAttribute('aria-pressed', 'true');
+  }
   await expect(page.locator('#inspQuery')).toHaveCount(0);
   await page.locator('#bsChev').click();
   await expect(page.locator('#advancedSearchBody .deck-reco-filters')).toBeVisible();

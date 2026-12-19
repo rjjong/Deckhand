@@ -172,6 +172,18 @@ function deckSetupAddActions(d) {
 const desktopDeckGroups = { type: 'Type', tags: 'Tags', userTags: 'User Tags', none: 'None' };
 const desktopDeckSorts = { name: 'Name', cmc: 'Mana value' };
 
+function desktopDeckTabsHtml() {
+  return `<div class="desktop-deck-tabs" role="group" aria-label="Deck pages">
+    <button type="button" id="mDeck" aria-controls="builderBody" aria-pressed="${state.builderTab === 'list'}">${ICONS.decks}<span>Deck</span></button>
+    <button type="button" id="mInspiration" aria-controls="builderBody" aria-pressed="${state.builderTab === 'inspiration'}">${ICONS.spark}<span>Inspiration</span></button>
+  </div>`;
+}
+
+function wireDesktopDeckTabs(row, d) {
+  row.querySelector('#mDeck').onclick = () => selectDeckTab(d, 'list');
+  row.querySelector('#mInspiration').onclick = () => selectDeckTab(d, 'inspiration');
+}
+
 function desktopDeckControlsHtml() {
   const { group, sort, direction } = state.desktopDeckOrder;
   const mode = dlView();
@@ -180,6 +192,7 @@ function desktopDeckControlsHtml() {
   const list =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>';
   return `${cardSizeSliderHtml()}${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
+    ${desktopDeckTabsHtml()}
     ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
     <div class="deck-view-segments" role="group" aria-label="Card display">
       ${[
@@ -196,6 +209,7 @@ function desktopDeckControlsHtml() {
 }
 
 function wireDesktopDeckControls(row, d) {
+  wireDesktopDeckTabs(row, d);
   const order = state.desktopDeckOrder;
   const update = (changes, selector) => {
     Object.assign(order, changes);

@@ -1161,17 +1161,21 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
   await expect(page.locator('.deck-workspace')).toBeVisible();
   await expect(page.locator('.builder-tabs, #deckTitleSubtitle, .deck-view-picker')).toHaveCount(0);
   await expect(page.locator('#deckFormatValue')).toHaveText('Modern');
+  for (const tab of ['#mDeck', '#mInspiration']) {
+    await expect(page.locator(tab)).toHaveCSS('text-transform', 'uppercase');
+    await expect(page.locator(tab)).toHaveCSS('font-weight', '700');
+  }
   for (const width of [1000, 1200, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     let edge = 0;
     for (const selector of [
       '#brandTitleInner',
       '#deckSortBtn',
+      '#mDeck',
+      '#mInspiration',
       '#deckGroupBtn',
       '.deck-view-segments',
       '#dockFilterChev',
-      '#mDeck',
-      '#mInspiration',
       '#menuBtn',
     ]) {
       await expect(page.locator(selector)).toBeVisible();

@@ -883,10 +883,6 @@ function navHtml() {
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !target && !desktop ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
-          ${deck && desktop ? `<div class="desktop-deck-tabs" role="group" aria-label="Deck pages">
-            <button type="button" id="mDeck" aria-controls="builderBody">${ICONS.decks}<span>Deck</span></button>
-            <button type="button" id="mInspiration" aria-controls="builderBody">${ICONS.spark}<span>Inspiration</span></button>
-          </div>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}

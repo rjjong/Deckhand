@@ -11,7 +11,8 @@ html.desk .app-header .desktop-deck-tabs button:hover {
   height: 40px;
   padding: 0 14px;
   gap: 7px;
-  font: 600 13px 'Inter', system-ui, sans-serif;
+  font: 700 13px 'Inter', system-ui, sans-serif;
+  text-transform: uppercase;
   color: var(--main-text);
   border: 1px solid transparent;
   border-radius: 22px;

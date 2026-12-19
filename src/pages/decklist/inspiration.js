@@ -25,12 +25,6 @@ function repaintDeckInspiration() {
 function syncDeckInspirationHeader(d) {
   const actions = document.getElementById('menuBtn');
   if (actions) actions.hidden = state.builderTab === 'inspiration';
-  for (const [id, tab] of [['mDeck', 'list'], ['mInspiration', 'inspiration']]) {
-    const button = document.getElementById(id);
-    if (!button) continue;
-    button.setAttribute('aria-pressed', String(state.builderTab === tab));
-    button.onclick = () => selectDeckTab(d, tab);
-  }
   document.getElementById('recommendationTools')?.remove();
   if (state.builderTab !== 'inspiration') return;
   const desktop = cardPanelEnabled();
@@ -40,24 +34,27 @@ function syncDeckInspirationHeader(d) {
   const tools = document.createElement('div');
   tools.id = 'recommendationTools';
   tools.className = 'page-order';
-  if (desktop) tools.innerHTML = cardSizeSliderHtml();
+  if (desktop) tools.innerHTML = cardSizeSliderHtml() + desktopDeckTabsHtml();
   if (recommendations && desktop) {
-    tools.insertAdjacentHTML(
-      'beforeend',
+    tools.querySelector('.desktop-deck-tabs').insertAdjacentHTML(
+      'beforebegin',
       headerOrderHtml(
         'inspSortBtn',
         SORT_ICON,
         sel.sort ? desktopDeckSorts[sel.sort] : 'Sort',
         sel.sort ? (sel.direction === 'desc' ? 'Desc' : 'Asc') : 'Recommended',
         'Sort recommendations',
-      ) +
-        headerOrderHtml(
-          'inspGroupBtn',
-          headerGroupIcon,
-          'Group',
-          groups[sel.groupBy || 'none'],
-          'Group recommendations',
-        ),
+      ),
+    );
+    tools.insertAdjacentHTML(
+      'beforeend',
+      headerOrderHtml(
+        'inspGroupBtn',
+        headerGroupIcon,
+        'Group',
+        groups[sel.groupBy || 'none'],
+        'Group recommendations',
+      ),
     );
     const update = (changes, id) => {
       Object.assign(sel, changes);
@@ -95,10 +92,8 @@ function syncDeckInspirationHeader(d) {
     filter.classList.toggle('active', !!(sel.group || sel.color || sel.kindred || sel.theme));
     filter.onclick = () => openAdvancedSearch('browse');
   }
-  if (tools.childElementCount) {
-    const anchor = document.querySelector('.desktop-deck-tabs') || actions;
-    anchor?.before(tools);
-  }
+  if (desktop) wireDesktopDeckTabs(tools, d);
+  if (tools.childElementCount) actions?.before(tools);
 }
 
 function paintRecommendationSelection() {
