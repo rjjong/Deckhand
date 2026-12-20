@@ -823,12 +823,6 @@ function navHtml() {
     collection: 'COLLECTION',
   };
   let title = titles[state.screen] || 'DECKHAND';
-  if (state.screen === 'decks' && state.folderNav) {
-    const _p = isFmtFolder(state.folderNav)
-      ? [{ name: fmtLabelOf(fmtOfFolder(state.folderNav)) }]
-      : folderPath(state.folderNav);
-    if (_p.length) title = _p[_p.length - 1].name;
-  }
   const deck = state.screen === 'decklist' ? getDeck(state.activeDeckId) : null;
   const desktop = cardPanelEnabled();
   if (deck) title = deck.name || 'Untitled deck';
@@ -882,7 +876,7 @@ function navHtml() {
           ${!desktop && state.screen === 'lands' && state.landDeckId ? `<button type="button" class="header-filter" id="landDeckBack" aria-label="Back to deck">${ICONS.back}</button>` : ''}
           ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
-          ${state.screen === 'search' && !target && !desktop ? '<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">🔮</button>' : ''}
+          ${state.screen === 'search' && !target && !desktop ? `<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">${ICONS.spoilers}</button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}

@@ -77,23 +77,11 @@ html[data-mode='commander'] {
    background, the deep covers, the body glow and the text tints. data-side
    paints the SURFACES: panels, fields, pop-ups, highlights. Any colour can
    take either role, so the ten two-colour guilds are the ten pairings
-   (GUILDS in the script). Izzet — red ink, blue surfaces — is the look the
-   app always had; the base block above is the pre-guild pair, so a page with
-   no data-main/data-side yet paints something close without a flash. Hues
-   ARE the official card colours (symbol colour per Magic colour: U 14,104,171
-   · R 211,32,42 · G 0,115,62; frame tints W 248,231,185 and B's grey
-   166,159,157 over its 21,11,0): the ink is the colour at ~55% brightness,
-   the surfaces at ~75%, lines and highlights the frame tint; black is the
-   near-black itself, its grey tint only in lines. White is the
-   frame cream itself, at full brightness, with DARK text and dark gold —
-   text colour is a property of whichever role (page or surface) the text
-   sits on, see the surface rule below. */
+   (GUILDS in the script). White-first schemes use neutral whites on
+   the page and keep the secondary color for accents. */
 
 html[data-main='W'] {
-  --ink: #f1e0ac;
-  --ink-2: #ecd8a0;
-  --ink-3: #e7d195;
-  --ink-deep: #e0cb92;
+  --ink-deep: #e4e7ec;
   --glow: rgba(255, 255, 255, 0.3);
   --brass: #7a5c18;
   --brass-dim: #6e5518;
@@ -211,10 +199,9 @@ html[data-side='G'] {
    (W side) carry the DARK main tint, dark plates carry the LIGHT one. */
 
 html[data-main='W'] {
-  --main-lt: #fff6dc;
-  --main-dk: #3f3722;
+  --main-lt: #ffffff;
+  --main-dk: #24262b;
 }
-/* was #7A6A42: 4.03:1 on its own page */
 
 html[data-main='U'] {
   --main-lt: #9cc8ea;
@@ -318,211 +305,6 @@ html[data-side='B'] {
   --panel-line: #121110;
   --field-line: #121110;
   --pop-line: #121110;
-}
-
-/* Dimir (blue page, black side): the black side's GREY accent ramp vanishes on
-   the blue page (Stef, 12 Oct 2026) -- there every accent on the page goes
-   BLACK: rims, pills, banners, "+" buttons, section labels, hairlines. Ink on
-   a black fill stays the light --on-acc. Panels keep their own light accent;
-   Orzhov's cream page keeps the grey (readable there). */
-
-html[data-main='U'][data-side='B'] {
-  --m1: #2a2522;
-  --m2: #0e0a07;
-  --m3: #000000;
-  --m4: #1c1815;
-  --m5: #070605;
-  --brass: #0e0a07;
-  --brass-dim: #000000;
-  --brass-glow: color-mix(in srgb, #000000 22%, transparent);
-  --line: color-mix(in srgb, #0e0a07 75%, transparent);
-}
-
-/* ...but LETTERS in that accent would be as faint in black as in grey on the
-   dark blue: on the page they take the page's own light ink instead. */
-
-html[data-main='U'][data-side='B']
-  :is(
-    .home-rule-star,
-    .home-kicker,
-    .section-label,
-    .pin-pill,
-    .pin-pill > button:not(.bk-now),
-    .sr-tile .st-price,
-    .pair-cell .st-price,
-    .cap-note
-  ) {
-  color: var(--page-ink);
-}
-
-/* 1.6 (Stef, 14 Oct 2026): in Dimir the accent is black -- letters that took
-   it were black on the blue page. On the page (not inside a dark panel, where
-   the accent is light) they take the page's own light ink. Generated from
-   every rule that colours text with the accent; :where keeps it weak, so a
-   component's own stronger colour still wins. */
-
-html[data-main='U'][data-side='B']
-  :where(
-    .page-cap .cap-note,
-    .save-indicator.saving,
-    .tw-row .tw-eur,
-    .banner-tab.active,
-    .salt-meta,
-    .tw-poprow .tw-eur,
-    .legality.warn .lg-head,
-    .cp-val,
-    .detail-h,
-    .oracle-cost,
-    .tag-chip,
-    .tag-chip button,
-    .tag-drop-h,
-    .home-logo-txt,
-    .home-rule-star,
-    .hfm-k,
-    .home-kicker,
-    .home-callout,
-    .hf-n,
-    .fleet-stat,
-    .tile-fav,
-    .section-label,
-    .folder-crumb button,
-    .fp-crumb,
-    .br-info,
-    .br-h2,
-    .ci-foil-on,
-    .br-title b,
-    .br-h #brPriceLab,
-    .pp-foil,
-    .b-tab.active,
-    .lg-chip.warn,
-    .deck-meter-row .count,
-    .panel-h,
-    .cat-head .t,
-    .cat-price,
-    .dpb-val,
-    .vg-row .vr-p,
-    .want-in .wi-eur,
-    .leg-chip.res,
-    .dk-tool.active,
-    .dl-winrate b,
-    .dl-leader-cat,
-    .dl-bracket,
-    .bkt-mini,
-    .ar-set,
-    .sc-hero-nm,
-    .sc-byline2 strong,
-    .sc-adm-price,
-    .sr-tile .st-price,
-    .pair-cell .st-price,
-    .pr-vals,
-    .hv-mov,
-    .typal-label,
-    .col-tile .col-bnd,
-    #nselPop .cselect-opt.on,
-    .cselect-opt.sel,
-    .tag.dupe,
-    .rank-badge,
-    .curve-n,
-    .rules-text h4,
-    .dr-steps span.on,
-    .dr-dir,
-    .dr-clock,
-    .dr-ring-mid .dr-arrow,
-    .dr-lands b,
-    .dr-p.win,
-    .dr-past b,
-    .dr-champ,
-    .xt-mini,
-    .xt-ico,
-    #pasteDeckFileBtn.fb-lead,
-    .modal-sheet h3,
-    .turn-hub .th-arrow,
-    .turn-hub .th-lbl,
-    .deckpick h4,
-    .pin-pill,
-    .pin-pill button,
-    .cr-title,
-    .cj-hero .cj-ico,
-    .cr-num,
-    .cr-jump,
-    .tr-eur,
-    .dfc-flip.flipped,
-    .edh-jump,
-    .reco-theme-banner,
-    .edh-rel-chip b,
-    .colfold-ico,
-    .trade-verdict.even,
-    .glog-frow .seg button.active,
-    .glog-tag,
-    .glog-line2,
-    .dl60-wr b,
-    .cotd-h,
-    .inspire-cta,
-    .back-h
-  ):not(
-    :where(
-        .app > main > .adv-toggle,
-        .app > main > .adv-panel,
-        .app > main > #colAdvBox,
-        .tw-row,
-        .brand-banner #capBack,
-        .brand-banner .ov-back,
-        .oracle-face,
-        .tag-editor,
-        .hfm-chip,
-        .home-fact,
-        .home-hero-banner,
-        .deck-tile,
-        .folder-tile,
-        .ghost-btn,
-        .bulk-textarea,
-        .panel-card,
-        .col-filter-input,
-        .col-select,
-        #bindersPop,
-        #fabMenu,
-        .pd-btn,
-        .pd-panel,
-        .searchbar input,
-        .appoint-sheet,
-        .appoint-row,
-        .pair-btns .add-btn,
-        .sp-jump-btn,
-        .adv-toggle,
-        .cmc-row select,
-        .cmc-row input,
-        .adv-row input[type='text'],
-        .adv-row select,
-        .sc-primer,
-        .sc-list,
-        .sr-tile .st-btns .add-btn,
-        .pr-rail,
-        .cselect-btn,
-        .cselect-panel,
-        .cselect-search,
-        .cselect-search input,
-        .bs-row select,
-        .settings-section,
-        .guild-opt,
-        .menu-pop,
-        .toast,
-        .dp-row,
-        .cr-bar input,
-        .tr-qty button,
-        .edh-jump,
-        .edh-rel-chip,
-        .glog-frow .seg button,
-        .glog-sel,
-        .glog-num,
-        .glog-chip,
-        .inspire-cta,
-        .life-card-v2,
-        .life-panel,
-        .ls-ai
-      )
-      *
-  ) {
-  color: var(--page-ink);
 }
 
 html[data-side='R'] {
@@ -1039,12 +821,8 @@ html[data-mode='commander'] body {
    viewport: scrolling moves the content over it, never the fade itself,
    so the gradient can't visibly restart anywhere on any page. */
 
-/* The whole palette read a touch too bright on device — a fixed 7% black
-   veil above everything dims every colour uniformly (theme, art, gold)
-   without touching a single token. Its own fixed layer, so no filter-on-
-   body containing-block trap for the fixed bars. */
-
-body::after {
+/* Leave white-first pages undimmed, including on devices in dark mode. */
+html:not([data-main='W']) body::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -1053,13 +831,26 @@ body::after {
   background: rgba(0, 0, 0, 0.12);
 }
 
+/* Keep the device light-mode overrides from warming white-first schemes. */
+html[data-main='W'][data-theme='light'] {
+  --panel-2: #f5f6f8;
+  --line: #cdd1d7;
+}
+
+html[data-mode][data-main='W'] {
+  --ink: #ffffff;
+  --ink-2: #f7f8fa;
+  --ink-3: #eff1f4;
+  --page-tint: var(--scheme-accent);
+}
+
 html {
   --page-shade: 0.35;
   --page-backdrop:
     linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, var(--page-shade)) 100%),
     radial-gradient(
       ellipse at 20% -10%,
-      color-mix(in srgb, var(--brass) 9%, transparent),
+      color-mix(in srgb, var(--page-tint, var(--brass)) 9%, transparent),
       transparent 45%
     ),
     radial-gradient(ellipse at 100% 0%, var(--glow), transparent 40%), var(--ink);

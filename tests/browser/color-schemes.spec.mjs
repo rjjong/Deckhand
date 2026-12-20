@@ -84,6 +84,17 @@ for (const theme of ['dark', 'light'])
         },
         { guild, theme },
       );
+      const pair = { azorius: 'WU', dimir: 'BU', selesnya: 'WG', boros: 'WR', orzhov: 'BW' }[guild];
+      if (pair) {
+        const root = page.locator('html');
+        await expect(root).toHaveAttribute('data-main', pair[0]);
+        await expect(root).toHaveAttribute('data-side', pair[1]);
+        if (pair[0] === 'B') await expect(root).toHaveCSS('--ink', '#15110e');
+        if (pair[0] === 'W') {
+          await expect(root).toHaveCSS('--ink', '#ffffff');
+          await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#FFFFFF');
+        }
+      }
       const report = [];
       const prefix = `var/previews/contrast/${guild}-${theme}-${info.project.name}`;
       await mkdir('var/previews/contrast', { recursive: true });

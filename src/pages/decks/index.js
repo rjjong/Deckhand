@@ -289,46 +289,6 @@ function refreshDeckTileWarnings() {
   }
 }
 
-function folderSummary(f) {
-  const deckN = countFolderDecks(f.id);
-  const subN = childFolders(f.id).length;
-  const bits = [];
-  if (deckN) bits.push(deckN + ' deck' + (deckN > 1 ? 's' : ''));
-  if (subN) bits.push(subN + ' folder' + (subN > 1 ? 's' : ''));
-  return bits.join(' · ') || 'Empty';
-}
-
-function folderTileHtml(f) {
-  const card = folderCoverDecks(f.id).map(deckCoverCard).find(Boolean);
-  return /* HTML */ `<div class="folder-tile library-tile" data-folder="${f.id}">
-    ${libraryTileArtHtml(card, f.coverArt, folderIconSvg(f.icon, 48, folderIsNaval(f)))}
-    <div class="library-tile-body">
-      <div class="library-tile-heading">
-        <div class="folder-name">${escapeHtml(f.name)}</div>
-        <div class="folder-sub">${folderSummary(f)}</div>
-      </div>
-    </div>
-  </div>`;
-}
-
-function countFolderDecks(folderId) {
-  // decks directly in this folder + all descendant folders, every format.
-  let ids = [folderId],
-    total = 0;
-  while (ids.length) {
-    const cur = ids.pop();
-    total += decksInFolderMode(cur).length;
-    childFolders(cur).forEach((c) => ids.push(c.id));
-  }
-  return total;
-}
-
-function deckLibraryFolders(nav) {
-  return nav
-    ? childFolders(nav)
-    : (state.folders || []).filter((folder) => !folder.parentId || isFmtFolder(folder.parentId));
-}
-
 // Name fallbacks cover common cards in compact imports that lack Oracle text
 // and land locks whose effects are not expressed as a simple land wipe.
 const BRACKET_LAND_DENIAL = new Set([
@@ -438,23 +398,22 @@ function libraryDeckGroups(decks, mode) {
   return groups;
 }
 
-function deckFormatGroupsHtml(decks, nav) {
+function deckFormatGroupsHtml(decks) {
   state.deckGroupCollapsed ||= {};
   const mode = cardPanelEnabled() ? state.deckLibraryGroup : 'format';
   if (mode === 'none')
     return `<div class="deck-grid deck-format-grid">${sortLibraryDecks(decks).map(deckTileHtml).join('')}</div>`;
   const groups = libraryDeckGroups(decks, mode);
-  if (!nav)
-    groups.unshift({
-      format: 'favorites',
-      label: 'Favorites',
-      decks: decks.filter((deck) => deck.fav),
-    });
+  groups.unshift({
+    format: 'favorites',
+    label: 'Favorites',
+    decks: decks.filter((deck) => deck.fav),
+  });
   return groups
     .map(({ format, label, decks: members, colors, estimated }) => {
       const cards = sortLibraryDecks(members);
       if (!cards.length) return '';
-      const key = encodeURIComponent(JSON.stringify([nav || null, format]));
+      const key = encodeURIComponent(JSON.stringify([null, format]));
       const id = 'deckFormat-' + format;
       const collapsed = !!state.deckGroupCollapsed[key];
       return `<section class="deck-format-group" data-deckformat="${format}">
@@ -481,20 +440,15 @@ function wireDeckGroups() {
 }
 
 function homeHtml() {
-  // Virtual format folders from older history entries now lead to the overview.
-  if (isFmtFolder(state.folderNav)) state.folderNav = null;
-  const nav = state.folderNav || null;
   const q = (state.deckFilter || '').trim().toLowerCase();
   const searching = !!q;
   const shownDecks = state.decksIndex.filter((deck) => {
-    if (!searching && nav && deck.folderId !== nav) return false;
     return (
       !q ||
       (deck.name || '').toLowerCase().includes(q) ||
       deckLeaders(deck).some((leader) => (leader.name || '').toLowerCase().includes(q))
     );
   });
-  const folders = searching ? [] : deckLibraryFolders(nav);
   const choice = deckSortChoice();
   return /* HTML */ `<main class="decks-page">
     <div class="account-warning-slot">${accountWarningHtml()}</div>
@@ -519,20 +473,13 @@ function homeHtml() {
     ${
       !state.homeLoaded
         ? '<div class="status"><div class="spinner"></div>Loading your decks…</div>'
-        : `${folders.length ? `<div class="section-label">Folders</div><div class="deck-grid">${folders.map(folderTileHtml).join('')}</div>` : ''}
-         ${
-           shownDecks.length
-             ? deckFormatGroupsHtml(shownDecks, nav)
-             : searching
-               ? `<div class="empty-note">No decks match “${escapeHtml(state.deckFilter)}”.</div>`
-               : nav
-                 ? '<div class="empty-note">This folder is empty.</div>'
-                 : !folders.length
-                   ? '<div class="empty-home"><div class="seal lg">' +
-                     formatSealSvg(false) +
-                     '</div><p>No decks yet. Start a new deck, pick its format and add your cards.</p><button id="newDeckBtn2">New Deck</button></div>'
-                   : ''
-         }`
+        : shownDecks.length
+          ? deckFormatGroupsHtml(shownDecks)
+          : searching
+            ? `<div class="empty-note">No decks match “${escapeHtml(state.deckFilter)}”.</div>`
+            : `<div class="empty-home"><div class="seal lg">${formatSealSvg(false)}</div>
+                <p>No decks yet. Start a new deck, pick its format and add your cards.</p>
+                <button id="newDeckBtn2">New Deck</button></div>`
     }
   </main>`;
 }
@@ -705,11 +652,6 @@ function wireHome() {
             () => openCardScanner({ mode: 'deck' }),
           ],
           ['fabNewDeck', '⚔ New deck', () => openModal('newdeck')],
-          [
-            'fabNewFolder',
-            `<span class="ib">${ICONS.decks}</span>New folder`,
-            () => openNewFolderPrompt(state.folderNav || null),
-          ],
           // One Import: the sheet takes a pasted list AND loads a .txt file.
           ['fabImportDeck', mIco('file') + trS('Import deck'), () => openPasteListSheet()],
         ],
@@ -724,29 +666,10 @@ function wireHome() {
       () => openDeck(t.dataset.id),
     ),
   );
-  document.querySelectorAll('.folder-tile').forEach((t) => {
-    if (!t.dataset.folder) return; // only true deck folders — binder tiles keep their own wiring
-    wireLibraryTile(
-      t,
-      () => openFolderMenu(t.dataset.folder, t),
-      () => navToFolder(t.dataset.folder),
-    );
-  });
   document.querySelectorAll('[data-menu]').forEach((b) =>
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       openDeckTileMenu(b.dataset.menu, b);
-    }),
-  );
-  document.querySelectorAll('[data-foldermenu]').forEach((b) =>
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openFolderMenu(b.dataset.foldermenu, b);
-    }),
-  );
-  document.querySelectorAll('[data-gofolder]').forEach((b) =>
-    b.addEventListener('click', () => {
-      navToFolder(b.dataset.gofolder === 'root' ? null : b.dataset.gofolder);
     }),
   );
   const f = document.getElementById('deckFilter');
@@ -770,32 +693,11 @@ function wireHome() {
   if (!state.homeLoaded) loadDecksIndex().then(render);
 }
 
-function navToFolder(id) {
-  state.folderNav = isFmtFolder(id) ? null : id || null;
-  // Push a history entry tagged with this folder so the hardware back button
-  // steps up the folder tree before leaving My Decks.
-  try {
-    history.pushState({ screen: 'decks', folder: state.folderNav }, '', '#decks');
-  } catch (e) {}
-  render();
-  scrollToPageFoot();
-}
-
-function openNewFolderPrompt(parentId) {
-  openInAppPrompt('New folder', 'Folder name', '', (name) => {
-    if (name && name.trim()) {
-      createFolder(name.trim(), parentId || null);
-      render();
-    }
-  });
-}
-
 function openDeckTileMenu(id, anchorEl) {
   const d = getDeck(id);
   if (!d) return;
   openTileMenu(anchorEl, [
     { label: mIco('edit') + 'Rename', fn: () => openDeckTileEdit(d, 'rename') },
-    { label: mIco('folder') + 'Move to…', fn: () => openFolderPicker(d) },
     {
       label: mIco('favorite') + 'Favorite',
       pressed: !!d.fav,
@@ -925,88 +827,10 @@ function openDeckTileEdit(deck, mode = 'format') {
   };
 }
 
-function openFolderMenu(id, anchorEl) {
-  if (isFmtFolder(id)) {
-    openTileMenu(anchorEl, [
-      { label: mIco('image') + 'Cover art…', fn: () => openFolderCoverPicker(id) },
-    ]);
-    return;
-  }
-  const f = (state.folders || []).find((x) => x.id === id);
-  if (!f) return;
-  openTileMenu(anchorEl, [
-    { label: mIco('folder') + trS('Move to…'), fn: () => openFolderPicker(f, { folder: true }) },
-    {
-      label: mIco('edit') + trS('Rename'),
-      fn: () =>
-        openInAppPrompt('Rename folder', 'Folder name', f.name, (v) => {
-          if (v && v.trim()) {
-            f.name = v.trim();
-            saveFolders();
-            render();
-          }
-        }),
-    },
-    {
-      label: mIco('image') + 'Cover art…',
-      fn: () => openFolderCoverPicker(f.id),
-    },
-    { label: mIco('folderPlus') + trS('New subfolder'), fn: () => openNewFolderPrompt(f.id) },
-    {
-      label: mIco('trash') + trS('Delete folder'),
-      danger: true,
-      fn: () => {
-        openModal('deleteFolder', { folderId: f.id });
-      },
-    },
-  ]);
-}
-
-function openFolderIconPicker(f) {
-  let el = document.getElementById('iconPicker');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'deckpick-scrim';
-    el.id = 'iconPicker';
-  }
-  brSheetOpen(el, 'iconPicker'); // back closes it (and it rises above anything opened before)
-  el.style.alignItems = 'center';
-  el.innerHTML = /* HTML */ `<div
-    class="deckpick"
-    style="border-radius:16px;margin:auto;max-width:340px;"
-  >
-    <h4>Folder icon</h4>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 12px;">
-      ${FOLDER_ICONS.map((ic) => `<button class="icon-choice ${f.icon === ic ? 'sel' : ''}" data-ic="${ic}" style="display:flex;align-items:center;justify-content:center;padding:12px 0;background:var(--ink-2);border:1px solid ${f.icon === ic ? 'var(--scheme-accent)' : 'var(--line)'};border-radius:10px;color:var(--ink-text);">${folderIconSvg(ic, 32, folderIsNaval(f))}</button>`).join('')}
-    </div>
-    <button class="dp-cancel" id="icCancel" style="margin:0;">Close</button>
-  </div>`;
-  const close = () => brSheetClose('iconPicker');
-  document.getElementById('icCancel').addEventListener('click', close);
-  el.addEventListener('click', (e) => {
-    if (e.target === el) close();
-  });
-  el.querySelectorAll('[data-ic]').forEach((b) =>
-    b.addEventListener('click', () => {
-      f.icon = b.dataset.ic;
-      saveFolders();
-      close();
-      render();
-    }),
-  );
-}
-
-/* Cascading folder picker: start at the top level, tap a folder to descend
-   (its subfolders then appear), tap "Move here" to commit at the current
-   level. Handles duplicate names across branches because you navigate the
-   tree rather than pick from one flat list. */
-/* Format picker: relabel a deck's format. The deck stays where it is if
-   user-placed; an unfiled deck simply re-files under the new format. */
 function setDeckFormat(d, fmt) {
   if (!FMT_LABELS[fmt] || deckFormat(d) === fmt) return;
   normalizeDeckBoards(d);
-  // The folder decides the rules, so a new format means a new home: out of
-  // the old format's folder, into the new format's own folder.
+  // Detach legacy format folders so they cannot override the new format.
   if (d.folderId && fmtAncestorOf(d.folderId)) d.folderId = null;
   d.format = fmt;
   d.updatedAt = Date.now();
@@ -1062,142 +886,6 @@ function openFormatPicker(d) {
   );
 }
 
-function openFolderPicker(d, opts) {
-  state._fpDeck = d;
-  state._fpIsFolder = !!(opts && opts.folder); // moving a FOLDER, not a deck
-  state._fpNav = null; // current level being shown
-  renderFolderPicker();
-}
-
-function folderDescendantIds(id) {
-  const out = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    (state.folders || []).forEach((f) => {
-      if (f.parentId && out.has(f.parentId) && !out.has(f.id)) {
-        out.add(f.id);
-        grew = true;
-      }
-    });
-  }
-  return out;
-}
-
-/* Moving uses custom folders. Format is edited separately from organisation. */
-function renderFolderPicker() {
-  const d = state._fpDeck;
-  if (!d) return;
-  let el = reusableDialog('folderPicker');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'deckpick-scrim card-transfer-backdrop';
-    el.id = 'folderPicker';
-    brSheetOpen(el, 'folderPicker', () => {
-      state._fpDeck = null;
-    });
-  }
-  const nav = state._fpNav;
-  const mvFolder = state._fpIsFolder;
-  const banned = mvFolder ? folderDescendantIds(d.id) : new Set();
-  const here = deckLibraryFolders(nav).filter((folder) => !banned.has(folder.id));
-  const path = [{ id: 'root', name: 'Decks' }, ...folderPath(nav)];
-  const curName = path.at(-1).name;
-  const crumb = path.map((folder, i) => {
-    const name = escapeHtml(folder.name);
-    if (i === path.length - 1) return `<strong aria-current="location">${name}</strong>`;
-    return `<button type="button" class="fp-crumb" data-fp="${encodeURIComponent(folder.id)}">${name}</button>`;
-  }).join('<span class="fc-sep" aria-hidden="true">›</span>');
-  const rows = here.map((folder) => `
-    <button type="button" class="hub-card" data-fpinto="${encodeURIComponent(folder.id)}">
-      <span class="hub-icon" aria-hidden="true">${ICONS.folder}</span>
-      <span class="hub-copy"><strong>${escapeHtml(folder.name)}</strong><small>${folderSummary(folder)}</small></span>
-      <span class="hub-arrow" aria-hidden="true">›</span>
-    </button>`).join('');
-  const current = (mvFolder ? d.parentId : d.folderId) || null;
-  el.innerHTML = cardTransferDialogHtml(
-    'Move to…',
-    d.name,
-    `<nav class="fp-crumbs" aria-label="Destination folder">${crumb}</nav>
-     ${rows}
-     <button type="button" class="hub-card" id="fpNewSub">
-       <span class="hub-icon" aria-hidden="true">${ICONS.folderPlus}</span>
-       <span class="hub-copy"><strong>New folder</strong></span>
-     </button>`,
-    `<button type="button" class="ghost-btn dialog-secondary" id="fpCancel">Cancel</button>
-     <button type="button" class="primary-btn" id="fpHere" ${nav === current ? 'disabled' : ''}>Move here</button>`,
-  );
-  const close = () => brSheetClose('folderPicker');
-  wireCardTransferDialog(el, close);
-  el.querySelector('#fpCancel').onclick = close;
-  el.querySelectorAll('[data-fpinto]').forEach((b) =>
-    b.addEventListener('click', () => {
-      state._fpNav = decodeURIComponent(b.dataset.fpinto);
-      renderFolderPicker();
-    }),
-  );
-  el.querySelectorAll('[data-fp]').forEach((b) =>
-    b.addEventListener('click', () => {
-      state._fpNav = b.dataset.fp === 'root' ? null : decodeURIComponent(b.dataset.fp);
-      renderFolderPicker();
-    }),
-  );
-  document.getElementById('fpNewSub').addEventListener('click', () => {
-    openInAppPrompt('New folder', 'Folder name', '', (name) => {
-      if (name && name.trim()) {
-        const f = createFolder(name.trim(), state._fpNav || null);
-        state._fpNav = f.id;
-        renderFolderPicker();
-      }
-    });
-  });
-  document.getElementById('fpHere').addEventListener('click', () => {
-    const dest = state._fpNav || null;
-    if (mvFolder) {
-      state.decksIndex.forEach(normalizeDeckBoards);
-      d.parentId = dest; // a format folder id is a legal parent for a FOLDER
-      saveFolders();
-      (state.decksIndex || []).forEach((x) => {
-        const was = x.format;
-        if (deckFormat(x) !== was) persistDeck(x);
-      });
-      close();
-      toast(`Moved to ${curName}.`);
-      render();
-      return;
-    }
-    normalizeDeckBoards(d);
-    if (isFmtFolder(dest)) {
-      // Into an auto folder: unfile the deck and give it that folder's format.
-      const fmt = fmtOfFolder(dest);
-      d.folderId = null;
-      close();
-      if (deckFormat(d) !== fmt) setDeckFormat(d, fmt);
-      else {
-        persistDeck(d);
-        toast(`Moved to ${fmtLabelOf(fmt)}.`);
-        render();
-      }
-      return;
-    }
-    const _was = deckFormat(d);
-    d.folderId = dest;
-    const _now = deckFormat(d); // the folder's format takes over
-    persistDeck(d);
-    const where = dest ? folderPath(dest).slice(-1)[0].name : 'Decks';
-    close();
-    if (_now !== _was)
-      setTimeout(() => {
-        try {
-          toast(`${d.name}: ${fmtLabelOf(_now)}`);
-        } catch (e) {}
-      }, 1200);
-    toast(`Moved to ${where}.`);
-    render();
-  });
-}
-
-/* Lightweight anchored popup menu for tile ⋯ buttons. */
 function selFabLabel(n) {
   if (!n) return ICONS.plus;
   const t = String(n);
@@ -1400,9 +1088,6 @@ function createNewDeck(
   partner,
   { open = true, persist = true, virtual = false } = {},
 ) {
-  // Born where you stand: creating a deck while inside a folder files it there.
-  const homeFolder =
-    state.screen === 'decks' && !isFmtFolder(state.folderNav) ? state.folderNav || null : null;
   const d = {
     id: uid(),
     name: normalizeDeckName(name),
@@ -1413,8 +1098,7 @@ function createNewDeck(
     tags: {},
     primer: '',
     virtual,
-    format: fmt || fmtAncestorOf(state.screen === 'decks' ? state.folderNav : null) || 'commander',
-    folderId: homeFolder,
+    format: fmt || 'commander',
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };

@@ -321,6 +321,13 @@ html .app .desktop-only {
     height: 76px;
     background: var(--ink);
   }
+  .recent-cover:has(.library-tile-art:not([hidden])) .library-tile-placeholder {
+    display: none;
+  }
+  .recent-cover .library-tile-placeholder {
+    color: var(--main-sub);
+    background: var(--ink);
+  }
   .home-recent button > span:last-child {
     min-width: 0;
     padding-right: 10px;
@@ -342,7 +349,7 @@ html .app .desktop-only {
     container-type: inline-size;
   }
   @container (min-width:760px) {
-    html.desk #sharedDeck .shared-layout:has(> #sharedCommandZone:not([hidden])),
+    html.desk #sharedDeck .shared-layout:not([hidden]):has(> #sharedCommandZone:not([hidden])),
     /* Reserve room for the scaled leader art and the category padding. */
     html.desk
       .app
@@ -585,10 +592,7 @@ dialog.desktop-jump {
   html.desk .app > main.search-page .search-content {
     padding-top: 12px;
   }
-  html.desk #draft-panel .tool-sections {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  html.desk .workspace-tool-overlay .app-titlebar > :is(#draftResetBtn, #lifeTrackerSettings) {
+  html.desk .workspace-tool-overlay .app-titlebar > #lifeTrackerSettings {
     grid-area: 1 / 3;
   }
   html.desk .reference-page .reference-list {
@@ -641,10 +645,10 @@ dialog.desktop-jump {
   }
 }
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
-  html.desk :is(#sharedDeck, #tradeAddOverlay) .app-titlebar {
+  html.desk #tradeAddOverlay .app-titlebar {
     grid-template-columns: 44px minmax(0, 1fr) clamp(350px, 36vw, 600px) auto;
   }
-  html.desk :is(#sharedDeck, #tradeAddOverlay) .app-titlebar .app-search-field {
+  html.desk #tradeAddOverlay .app-titlebar .app-search-field {
     grid-area: 1 / 3;
     width: 100%;
     margin: 0;
@@ -654,9 +658,6 @@ dialog.desktop-jump {
   }
   html.desk #sharedDeck .deck-workspace {
     --deck-section-gap: 14px;
-  }
-  html.desk #sharedDeck #sharedDeckCards {
-    padding-top: var(--deck-section-gap);
   }
   html.desk #sharedDeck .deck-command-header {
     flex-wrap: wrap;
@@ -723,10 +724,10 @@ dialog.desktop-jump {
     padding: 0 14px;
     cursor: pointer;
   }
-  html.desk .app-header .deck-view-segments {
+  html.desk .app-titlebar .deck-view-segments {
     overflow: hidden;
   }
-  html.desk .app-header .deck-view-segments button {
+  html.desk .app-titlebar .deck-view-segments button {
     display: grid;
     place-items: center;
     width: 40px;
@@ -738,7 +739,7 @@ dialog.desktop-jump {
     padding: 0;
     cursor: pointer;
   }
-  html.desk .app-header .deck-view-segments button:focus-visible {
+  html.desk .app-titlebar .deck-view-segments button:focus-visible {
     outline-offset: -4px;
   }
   html.desk .app-titlebar :is(.deck-order, .deck-view-segments) svg {
@@ -754,7 +755,7 @@ dialog.desktop-jump {
     width: 14px;
     opacity: 0.7;
   }
-  html.desk .app-header .deck-view-segments button[aria-pressed='true'] {
+  html.desk .app-titlebar .deck-view-segments button[aria-pressed='true'] {
     color: color-mix(in srgb, var(--main-text) 75%, var(--scheme-accent));
     background: color-mix(in srgb, var(--scheme-accent) 14%, transparent);
     box-shadow: inset 0 -2px var(--scheme-accent);
@@ -1121,7 +1122,7 @@ html .detail-fields .cselect-btn {
   html.desk
     .app-titlebar
     :is(#qChev, #colChev, #bsChev, #dockFilterChev, #spAdvToggle, .detail-filter) {
-    color: white !important;
+    color: var(--main-text) !important;
     width: 44px;
     height: 44px;
     border-radius: 50% !important;
@@ -1136,7 +1137,7 @@ html .detail-fields .cselect-btn {
     .app-titlebar
     :is(#qChev, #colChev, #bsChev, #dockFilterChev, #spAdvToggle, .detail-filter)
     svg {
-    color: white !important;
+    color: var(--main-text) !important;
     stroke: currentColor;
     filter: drop-shadow(0 1px 2px #0007);
   }

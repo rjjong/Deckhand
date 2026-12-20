@@ -473,26 +473,13 @@ function openLandCalculator(deck = null) {
     switchPage('lands');
     return;
   }
-  if (reusableDialog('landCalculatorOverlay')) return;
-  const root = mountDeckDialog(deck || { name: 'Basic lands by mana cost' }, {
-    id: 'landCalculator',
-    title: 'Land Calculator',
-    closeId: 'landClose',
-    closeLabel: 'Close Land Calculator',
-  });
-  const body = root.querySelector('.transfer-body');
-  if (deck) {
-    root._refreshLandTags = mountLandAdjustments(body, deck);
-    if (!_bulkIdx) bulkIndexReady().catch(() => null);
-  } else {
-    mountManualLandCalculator(body);
-  }
-  root.querySelector('.transfer-close').focus({ preventScroll: true });
+  dismissLeftPanels();
+  openWorkspacePanel('lands', deck?.id);
 }
 
 window.addEventListener('oracle-tags-ready', () => {
   if (state.screen === 'decklist') refreshCapDeckCount();
   if (state.screen === 'decks') refreshDeckTileWarnings();
-  document.getElementById('landCalculatorOverlay')?._refreshLandTags?.();
+  document.querySelector('#lands-panel main')?._refreshLandTags?.();
   document.getElementById('landPage')?._refreshLandTags?.();
 });

@@ -227,7 +227,6 @@ html .app .deck-workspace .deck-controls > .deck-dock[hidden] {
 }
 #sharedDeck :is(#sharedList, #sharedStats, #sharedClearFilter)[hidden],
 #sharedDeck .deck-inline-search:empty,
-html.desk #sharedDeck .deck-inline-search,
 html:not(.desk) #sharedStats > h2 {
   display: none;
 }
@@ -290,33 +289,22 @@ html #sharedDeck .shared-deck-grid:not(.vg-stack) {
   justify-content: flex-start;
 }
 
-html #sharedDeck .shared-deck-card {
-  position: relative;
+/* Keep the regular .vg-card border, crop and stack shadow. Anchor the
+   artwork to the top even when the button is a collapsed stack row. */
+#sharedDeck .shared-deck-card {
   display: block;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  margin: 0;
   padding: 0;
-  aspect-ratio: 488 / 680;
-  border: 0;
-  border-radius: 4.75% / 3.5%;
-  background: none;
-  box-shadow: none;
 }
 
 #sharedDeck .shared-deck-card img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  margin: 0;
   aspect-ratio: 488 / 680;
   object-fit: cover;
-  border-radius: inherit;
-}
-
-#sharedDeck .vg-stack .shared-deck-card img {
-  height: var(--stack-card-height);
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 #sharedDeck .shared-deck-card:focus-visible {

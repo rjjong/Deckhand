@@ -136,37 +136,3 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, ref
   el.querySelector('.library-cover-close').focus({ preventScroll: true });
   paint();
 }
-
-function folderCoverDecks(id) {
-  if (isFmtFolder(id)) {
-    const format = fmtOfFolder(id);
-    const direct = fmtFolderDecks(format);
-    return direct.concat(childFolders(id).flatMap((folder) => folderCoverDecks(folder.id)));
-  }
-  const ids = new Set([id]);
-  for (const current of ids) childFolders(current).forEach((folder) => ids.add(folder.id));
-  return (state.decksIndex || []).filter((deck) => ids.has(deck.folderId));
-}
-
-function folderCoverCards(id) {
-  return folderCoverDecks(id).flatMap((deck) => deckLeaders(deck).concat(deck.cards || []));
-}
-
-function openFolderCoverPicker(id) {
-  const folder = state.folders.find((entry) => entry.id === id);
-  const automatic = isFmtFolder(id);
-  if (!folder && !automatic) return;
-  openLibraryCoverPicker({
-    title: automatic ? fmtLabelOf(fmtOfFolder(id)) : folder.name,
-    cards: folderCoverCards(id),
-    selected: automatic ? libraryFolderCovers()['deck:' + id] : folder.coverArt,
-    onSelect(cover) {
-      if (automatic) setLibraryFolderCover('deck:' + id, cover);
-      else {
-        if (cover) folder.coverArt = cover;
-        else delete folder.coverArt;
-        saveFolders();
-      }
-    },
-  });
-}

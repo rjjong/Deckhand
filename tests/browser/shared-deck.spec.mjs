@@ -18,7 +18,7 @@ const cards = [
   legalities: { commander },
   image_uris:
     index === 2
-      ? { normal: '/missing-shared-art.png', large: '/icon-192.png' }
+      ? { normal: '/missing-shared-art.png', large: '/icon-192.png', art_crop: '/icon-192.png?cover=myr' }
       : { normal: '/icon-192.png' },
 }));
 cards[6].card_faces = [
@@ -39,6 +39,12 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 async function chooseSharedView(view, name) {
+  const button = view.locator('.app-titlebar .deck-view-segments').getByRole('button',{name,exact:true});
+  if (await button.isVisible()) {
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed','true');
+    return;
+  }
   await view.locator('.deck-view-picker summary').click();
   await view.getByRole('menuitemradio', { name: new RegExp('^' + name) }).click();
 }
@@ -69,6 +75,8 @@ test('a shared link downloads the default decklist before loading and shows alig
           maybeboard: [cards[4], cards[5]],
           companion: cards[4].name,
           description: 'A shared snapshot',
+          coverArt: {name: cards[2].name},
+          bracket: 5,
         }),
         'Riley',
       ),
@@ -101,7 +109,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
-  await expect(view.getByRole('heading', { name: 'Cards' })).toBeVisible();
+  await expect(view.getByRole('heading', { name: info.project.name === 'desktop' ? 'Shared fixture' : 'Cards' })).toBeVisible();
   await expect(view).toContainText('Loading card images');
   await expect(view.locator('#sharedCommandZone')).toBeHidden();
   await expect(view.locator('.shared-deck-card, .shared-deck-placeholder')).toHaveCount(0);
@@ -128,7 +136,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   );
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
   allowLookup();
-  await expect(view.locator('#sharedCommandZone .bracket-details')).toHaveText(/^Bracket [234]$/);
+  await expect(view.locator('.bracket-details:visible')).toHaveText('Bracket 5');
   await expect(view.locator('#deckBracket')).toHaveCount(0);
   await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
   await expect(
@@ -147,16 +155,33 @@ test('a shared link downloads the default decklist before loading and shows alig
   const original = page.viewportSize();
   for (const width of [320, original.width]) {
     await page.setViewportSize({ width, height: original.height });
-    await expect(
-      view.locator(
-        width >= 1000 ? '.app-titlebar .deck-search-field' : 'main .deck-search-field',
-      ),
-    ).toBeVisible();
+    await expect(view.locator('main .deck-search-field')).toBeVisible();
     const title = await view.locator('.app-titlebar').boundingBox();
     const searchBar = await view.locator('.deck-search-field').boundingBox();
     const decklist = await view.locator('main').boundingBox();
     if (width >= 1000) {
-      expect(searchBar.y + searchBar.height).toBeLessThanOrEqual(title.y + title.height);
+      await expect(view.locator('.app-titlebar .deck-view-segments')).toBeVisible();
+      await expect(view.locator('.deck-view-picker, .app-titlebar input[type=search]')).toHaveCount(0);
+      await expect(view.locator('.deck-banner h1')).toHaveText('Shared fixture');
+      await expect(view.locator('.deck-banner-description')).toHaveText('A shared snapshot');
+      await expect(view.locator('.deck-banner :is(textarea, input, button:not(.bracket-details))')).toHaveCount(0);
+      await expect(view.locator('.deck-banner-image')).toHaveAttribute('src', '/icon-192.png?cover=myr');
+      await expect(view.locator('.deck-banner-image')).toBeVisible();
+      const banner = await view.locator('.deck-banner').boundingBox();
+      expect(banner.width).toBeCloseTo(decklist.width,0);
+      expect(banner.y).toBeCloseTo(title.y,0);
+      expect(searchBar.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+      const listToggle = view.getByRole('button',{name:'Deck List',exact:true});
+      const toggleBox = await listToggle.boundingBox();
+      expect(searchBar.y + searchBar.height/2).toBeCloseTo(toggleBox.y + toggleBox.height/2,0);
+      await page.screenshot({path:'var/previews/shared-banner.png'});
+      await listToggle.click();
+      await expect(view.locator('#sharedLayout')).toBeHidden();
+      await expect(view.locator('#sharedStats')).toBeVisible();
+      await listToggle.click();
+      await expect(view.locator('#sharedLayout')).toBeVisible();
+      await view.locator('main').evaluate(el => el.scrollTop = 500);
+      await expect.poll(async()=> (await view.locator('.deck-search-field').boundingBox()).y).toBeLessThan(0);
       expect(searchBar.x).toBeGreaterThan(width / 2);
       await page.keyboard.press('Control+f');
       await expect(view.locator('input[type=search]')).toBeFocused();
@@ -215,26 +240,27 @@ test('a shared link downloads the default decklist before loading and shows alig
     await expect(view.locator('#sharedDeckGroups [data-shared-card]')).toHaveCount(4);
     expect(decklist.y).toBeCloseTo(title.y, 0);
     await expect
-      .poll(async () => (await view.locator('#sharedDeckCards').boundingBox()).y)
+      .poll(async () => (await view.locator(width >= 1000 ? '#sharedLayout' : '#sharedDeckCards').boundingBox()).y)
       .toBeGreaterThanOrEqual(searchBar.y + searchBar.height);
     if (width < 1000) expect(searchBar.width).toBeGreaterThan(width - 24);
     expect(await view.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(
       0,
     );
-    const metrics = await view
-      .locator('.shared-deck-grid [data-shared-card]')
-      .first()
-      .evaluate((card) => {
-        const tile = card.getBoundingClientRect();
-        const img = card.querySelector('img').getBoundingClientRect();
-        return {
-          x: tile.x - img.x,
-          y: tile.y - img.y,
-          width: tile.width - img.width,
-          height: tile.height - img.height,
-        };
-      });
-    expect(metrics).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+    const metrics = await view.locator('.shared-deck-grid [data-shared-card]').first().evaluate(card => {
+      const normal = document.createElement('div');
+      normal.className = 'vg-card';
+      card.after(normal);
+      const border = getComputedStyle(normal).border;
+      normal.remove();
+      const tile = card.getBoundingClientRect();
+      const img = card.querySelector('img').getBoundingClientRect();
+      return {
+        matchingBorder: getComputedStyle(card).border === border && parseFloat(border) > 0,
+        fillsTile: img.left <= tile.left && img.top <= tile.top &&
+          img.right >= tile.right && img.bottom >= tile.bottom,
+      };
+    });
+    expect(metrics).toEqual({ matchingBorder: true, fillsTile: true });
   }
   if (original.width >= 1000) {
     await view.locator('#sharedOrder').click();
@@ -281,23 +307,34 @@ test('a shared link downloads the default decklist before loading and shows alig
         .evaluate((card) => card.clientHeight),
     ).toBeLessThan(50);
   }
+  await instants.locator('[data-shared-card]').last().click();
+  await expect(page.locator('#cardSheetOverlay #ciImg')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
   await chooseSharedView(view, 'List');
   await search.fill('Copper');
   const row = view.locator('.vg-text').getByRole('button', { name: /Copper Myr/ });
   await expect(row).toBeVisible();
-  await row.click();
   const desktop = info.project.name === 'desktop';
-  const preview = page.getByRole('dialog', {
-    name: desktop ? 'Card preview' : 'Copper Myr',
-    exact: true,
-  });
-  await expect(preview).toBeVisible();
-  await expect(preview.locator('img').first()).toHaveAttribute('src', /\/icon-192\.png$/);
+  const hover = page.locator('#hoverPrevBox');
   if (desktop) {
-    const image = await preview.locator('img').boundingBox();
-    await page.mouse.click(image.x / 2, image.y + image.height / 2);
+    await row.hover();
+    await expect(hover).toBeVisible();
+    await expect(hover.locator('img')).toHaveAttribute('src', '/icon-192.png');
+  }
+  await row.click();
+  await expect(hover).toBeHidden();
+  const preview = desktop
+    ? page.getByRole('complementary', { name: 'Card details', exact: true })
+    : page.getByRole('dialog', { name: 'Copper Myr', exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview.locator('#ciImg')).toHaveAttribute('src', /\/icon-192\.png$/);
+  await expect(preview.locator('[data-collection-increase], #ciAdd, #ciPrint')).toHaveCount(0);
+  if (desktop) {
+    await expect.poll(() => preview.evaluate(el => el.getBoundingClientRect().right))
+      .toBeCloseTo(original.width, 0);
+    await preview.locator('#cardPanelBack').click();
   } else {
-    await expect(preview.locator('[data-collection-increase], #ciAdd, #ciPrint')).toHaveCount(0);
     await expect(preview.getByRole('button', { name: 'Close card details' })).toHaveCount(0);
     await preview.locator('.deck-card-backdrop-target').click();
   }

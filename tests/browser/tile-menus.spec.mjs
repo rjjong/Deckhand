@@ -61,7 +61,7 @@ test('desktop right-click opens deck options immediately without opening the dec
   await tile.click({ button: 'right' });
   const menu = page.locator('#tileMenuPop');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('button')).toHaveCount(7);
+  await expect(menu.locator('button')).toHaveCount(6);
   await expectWithinBars(page);
   expect(await page.evaluate(() => state.screen)).toBe('decks');
   await menu.getByRole('button', { name: 'Rename' }).click();
@@ -86,7 +86,7 @@ for (const view of ['list', 'tiles']) {
       await expect(page.locator('.deck-tile[aria-expanded="true"]')).toHaveCount(1);
       const menu = page.locator('#tileMenuPop');
       await expectWithinBars(page);
-      await expect(menu.locator('button')).toHaveCount(7);
+      await expect(menu.locator('button')).toHaveCount(6);
       expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
       const bounds = await menu.boundingBox();
       expect(bounds.height).toBeGreaterThan(240);
@@ -158,7 +158,7 @@ test('deck options group actions and wait for a name before duplicating', async 
   await holdDeck(page, tile);
   const menu = page.locator('#tileMenuPop');
   await expect(menu.locator('button')).toHaveText([
-    'Rename', 'Move to…', 'Favorite', 'Duplicate', 'Share', 'Change format', 'Delete',
+    'Rename', 'Favorite', 'Duplicate', 'Share', 'Change format', 'Delete',
   ]);
   await expect(menu.locator('hr + button')).toHaveText(['Share', 'Delete']);
   await expect(menu.getByRole('button', { name: 'Favorite', pressed: false }).locator('svg')).toHaveCSS('width', '22px');
@@ -180,30 +180,15 @@ test('deck options group actions and wait for a name before duplicating', async 
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(31);
 });
 
-test('Move to navigates folder paths, creates subfolders and moves only on confirmation', async ({ page }, info) => {
+test('Decks lists nested decks directly and offers no folder actions', async ({ page }) => {
   await page.evaluate(() => {
-    state.folders = [
-      { id: 'one', name: 'Projects' },
-      { id: 'two', name: 'Modern' },
-      { id: 'three', name: 'Testing', parentId: 'one' },
-    ];
+    state.folders = [{ id: 'one', name: 'Projects' }, { id: 'two', name: 'Testing', parentId: 'one' }];
+    getDeck('menu-deck-0').folderId = 'two';
+    render();
   });
-  const tile = page.locator('[data-id="menu-deck-0"]');
-  await holdDeck(page, tile);
-  await page.locator('#tileMenuPop').getByText('Move to…').click();
-  const dialog = page.getByRole('dialog', { name: 'Move to…' });
-  await expect(dialog.getByText('Move here')).toBeDisabled();
-  await mkdir('var/previews', { recursive: true });
-  await page.screenshot({path: 'var/previews/move-deck-' + info.project.name + '.png'});
-  await dialog.getByText('Projects').click();
-  await dialog.getByText('Testing').click();
-  await dialog.getByRole('button', {name:'Projects'}).click();
-  await dialog.getByText('New folder').click();
-  await page.locator('#iapInput').fill('Constructed');
-  await page.locator('#iapOk').click();
-  await expect(dialog.locator('[aria-current]')).toHaveText('Constructed');
-  expect(await page.evaluate(() => getDeck('menu-deck-0').folderId)).toBeFalsy();
-  await dialog.getByText('Move here').click();
-  await expect(dialog).toHaveCount(0);
-  expect(await page.evaluate(() => folderPath(getDeck('menu-deck-0').folderId).map((f) => f.name))).toEqual(['Projects','Constructed']);
+  await expect(page.locator('[data-folder]')).toHaveCount(0);
+  await expect(page.locator('[data-id="menu-deck-0"]')).toBeVisible();
+  await page.locator('#deckFab').click();
+  await expect(page.locator('#fabNewDeck')).toBeVisible();
+  await expect(page.locator('#fabNewFolder')).toHaveCount(0);
 });

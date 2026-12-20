@@ -387,7 +387,7 @@ test('spoiler alerts opt in silently and skip displayed cards, alternate art and
     }});
   });
   await settings(page);
-  await page.locator('#spoilerSettingsRow').click();
+  await page.locator('#notificationsRow').click();
   const toggle = page.locator('#spoilerNotifyEnabled');
   await expect(toggle).not.toBeChecked();
   await page.evaluate(() => checkSpoilerNotices());
@@ -400,13 +400,13 @@ test('spoiler alerts opt in silently and skip displayed cards, alternate art and
   await page.screenshot({path:'var/previews/spoiler-settings-'+info.project.name+'.png'});
   const check = () => page.evaluate(() => {
     const current = spoilerNoticeSettings();
-    current.checked -= SPOILER_CHECK_INTERVAL;
+    current.day = null;
     localStorage.setItem(SPOILER_NOTICE_KEY, JSON.stringify(current));
-    return checkSpoilerNotices();
+    return checkSpoilerNotices(new Date("2026-03-29T11:00:00Z"));
   });
   await page.evaluate(() => {
     reportSpoilersSeen([{id:'first',oracle_id:'seen'}]);
-    return checkSpoilerNotices();
+    return checkSpoilerNotices(new Date("2026-03-29T10:59:00Z"));
   });
   expect(calls).toBe(1);
   expect(await page.evaluate(() => notices)).toEqual([]);
@@ -419,7 +419,7 @@ test('spoiler alerts opt in silently and skip displayed cards, alternate art and
     {title:'Deckhand · Spoilers',tag:'deckhand-spoilers',body:'1 new spoiler — New card'}
   ]);
   await page.locator('.settings-category-done').click();
-  await page.locator('#spoilerSettingsRow').click();
+  await page.locator('#notificationsRow').click();
   await expect(toggle).toBeChecked();
   await toggle.uncheck();
   await page.evaluate(() => checkSpoilerNotices());
@@ -433,7 +433,7 @@ test('spoiler alerts fall back in app and disregard checks completed after opt-o
   });
   await page.route('**/api/spoilers',route => route.fulfill({json:{cards:[]}}));
   await settings(page);
-  await page.locator('#spoilerSettingsRow').click();
+  await page.locator('#notificationsRow').click();
   const toggle = page.locator('#spoilerNotifyEnabled');
   await toggle.check();
   await expect(page.locator('#spoilerNotifyStatus')).toContainText('in Deckhand');
@@ -443,10 +443,10 @@ test('spoiler alerts fall back in app and disregard checks completed after opt-o
     toast = (text) => messages.push(text);
     window.testCheck = (cards) => {
       const current = spoilerNoticeSettings();
-      current.checked -= SPOILER_CHECK_INTERVAL;
+      current.day = null;
       localStorage.setItem(SPOILER_NOTICE_KEY, JSON.stringify(current));
       window.fetch = async () => ({ok:true,json:async () => ({cards})});
-      return checkSpoilerNotices();
+      return checkSpoilerNotices(new Date("2026-03-29T11:00:00Z"));
     };
     await testCheck([{id:'a',name:'One'},{id:'b',name:'Two'}]);
     const pending = testCheck([{id:'c',name:'Three'}]);
@@ -456,4 +456,60 @@ test('spoiler alerts fall back in app and disregard checks completed after opt-o
   });
   expect(notices).toEqual(['2 new spoilers — One, Two']);
   await expect(toggle).not.toBeChecked();
+});
+
+test('update notifications can be muted without hiding version history', async ({page}) => {
+  await settings(page);
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.locator('#settingsCategoryDialog h3')).toHaveCount(0);
+  const notices = page.getByLabel('App updates');
+  await expect(notices).toBeChecked();
+  await notices.uncheck();
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
+  await page.evaluate(() => {
+    localStorage.setItem(LS_PREFIX + 'seenVersion', '2.4.40');
+    maybeShowChangelog();
+    showPwaUpdate();
+  });
+  await expect(page.locator('#pwaUpdate, #changelogScrim')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem(LS_PREFIX + 'seenVersion') === APP_VERSION)).toBe(true);
+  await settings(page);
+  await page.locator('#settingsChangelogRow').click();
+  await expect(page.locator('#settingsChangelogBody')).toBeVisible();
+});
+
+test('push registers the silent baseline, updates viewed cards and removes the last subscription', async ({page}) => {
+  const posts = [];
+  await page.route('**/api/notifications',async route=>{
+    if(route.request().method()==='POST') posts.push(route.request().postDataJSON());
+    return route.continue();
+  });
+  await page.route('**/api/spoilers',route=>route.fulfill({json:{cards:[{id:'one',name:'First'}]}}));
+  await page.evaluate(()=>{
+    let sub;
+    Object.defineProperty(window,'Notification',{value:{permission:'granted'},configurable:true});
+    Object.defineProperty(window,'PushManager',{value:class {}, configurable:true});
+    const reg={active:true,pushManager:{
+      getSubscription:async()=>sub,
+      subscribe:async options=>{
+        if(!options.userVisibleOnly || options.applicationServerKey.length!==65) throw Error('Invalid key');
+        const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+        const endpoint='https://fcm.googleapis.com/fcm/send/'+crypto.randomUUID();
+        const keys={auth:base64url(crypto.getRandomValues(new Uint8Array(16))),p256dh:base64url(options.applicationServerKey)};
+        return sub={options,toJSON:()=>({endpoint,keys}),unsubscribe:async()=>{sub=null;}};
+      },
+    }};
+    Object.defineProperty(navigator,'serviceWorker',{value:{getRegistration:async()=>reg},configurable:true});
+  });
+  await settings(page);
+  await page.locator('#notificationsRow').click();
+  await page.locator('#spoilerNotifyEnabled').check();
+  await expect.poll(()=>page.evaluate(()=>dailyPush.spoilers)).toBe(true);
+  expect(posts.at(-1).spoilers.known).toEqual(['one']);
+  await page.evaluate(()=>reportSpoilersSeen([{id:'two'}]));
+  await expect.poll(()=>posts.at(-1).spoilers.known).toEqual(['one','two']);
+  await page.locator('#spoilerNotifyEnabled').uncheck();
+  await expect.poll(()=>posts.at(-1).remove).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>dailyPush.spoilers)).toBe(false);
 });

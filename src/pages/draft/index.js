@@ -339,16 +339,8 @@ function draftBeep(long) {
 
 let _draftT = null;
 
-function renderDraftView(resetScroll = false) {
-  const panel = activeDialog('draft-panel');
-  if (!panel) return render();
-  const top = resetScroll ? 0 : panel.querySelector('main').scrollTop;
-  renderWorkspacePanel(panel, 'draft');
-  panel.querySelector('main').scrollTop = top;
-}
-
 function draftTick() {
-  if (state.screen !== 'draft' && !activeDialog('draft-panel')) {
+  if (state.screen !== 'draft') {
     clearInterval(_draftT);
     _draftT = null;
     try {
@@ -395,7 +387,7 @@ function draftTick() {
   if (structural) {
     draftSave();
     draftBeep(beep === 2);
-    renderDraftView();
+    render();
     return;
   }
   draftPaintClock();
@@ -871,7 +863,7 @@ function draftResultMenu(anchor, d, i) {
   const set = (aw, bw, dd) => () => {
     mt.res = aw == null ? null : { aw, bw, d: dd || 0 };
     draftSave();
-    renderDraftView();
+    render();
   };
   const items =
     d.bo === 1
@@ -894,8 +886,8 @@ function draftResultMenu(anchor, d, i) {
 function draftGo(phase) {
   state.draft.phase = phase;
   draftSave();
-  renderDraftView(true);
-  if (!activeDialog('draft-panel')) scrollToPageFoot();
+  render();
+  scrollToPageFoot();
 }
 
 function draftAction(act, el) {
@@ -903,7 +895,7 @@ function draftAction(act, el) {
   if (!d) return;
   const save = () => {
     draftSave();
-    renderDraftView();
+    render();
   };
   const addName = (name) => {
     name = String(name || '')
@@ -1211,8 +1203,8 @@ function draftAction(act, el) {
             pickTimer: d.pickTimer,
           });
           draftSave();
-          renderDraftView(true);
-          if (!activeDialog('draft-panel')) scrollToPageFoot();
+          render();
+          scrollToPageFoot();
         },
       );
       return;
@@ -1222,7 +1214,7 @@ function draftAction(act, el) {
 function wireDraftPage() {
   if (!state.draft) state.draft = draftLoad();
   const main = document.querySelector(
-    '#draft-panel:not(.dialog-leaving) .draft-main, .app > main.draft-main',
+    '.app > main.draft-main',
   );
   if (!main) return;
   document.getElementById('draftResetBtn')?.addEventListener('click', () => draftAction('new'));

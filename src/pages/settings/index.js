@@ -53,15 +53,36 @@ function wireSettingsPage() {
     'Collection',
     () =>
       settingsGroupHtml('Display', collectionSettingsFieldsHtml()) +
-      settingsGroupHtml('Wants notifications', wantsNoticeFieldsHtml()) +
       settingsGroupHtml('Trade history', tradeHistorySettingsHtml()),
     (dialog) => {
       wireCollectionSettings(dialog);
-      wireWantsNoticeSettings(dialog);
       wireTradeHistorySettings(dialog);
     },
   );
-  wireSettingsCategory('spoilerSettingsRow', 'Spoiler notifications', spoilerNoticeFieldsHtml, wireSpoilerNoticeSettings);
+  wireSettingsCategory(
+    'notificationsRow',
+    'Notifications',
+    () =>
+      `<div class="notice-options">
+        <label class="scanner-setting-toggle">
+          <span>App updates</span>
+          <input type="checkbox" id="showUpdateNotices" ${state.hideUpdateNotices ? '' : 'checked'}>
+        </label>
+        <p>Daily at 13:00 · Amsterdam time</p>
+        ${spoilerNoticeFieldsHtml()}
+        ${wantsNoticeFieldsHtml()}
+      </div>`,
+    (dialog) => {
+      dialog.querySelector('#showUpdateNotices').addEventListener('change', (event) => {
+        state.hideUpdateNotices = !event.target.checked;
+        persistSettings();
+        if (state.hideUpdateNotices) document.getElementById('pwaUpdate')?.remove();
+        else if (pwaUpdateBuild) showPwaUpdate();
+      });
+      wireSpoilerNoticeSettings(dialog);
+      wireWantsNoticeSettings(dialog);
+    },
+  );
   wireSettingsCategory('settingsFeedbackRow', 'Bug report & feedback', feedbackHtml, wireFeedback);
   wireSettingsCategory(
     'settingsChangelogRow',
@@ -642,7 +663,7 @@ function menuToolsHtml(preferences = false) {
         ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display, trade history')}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('spoilerSettingsRow', ICONS.bell, 'Spoiler notifications', 'Alerts for newly revealed cards')}
+        ${menuCardHtml('notificationsRow', ICONS.bell, 'Notifications', 'App updates, spoilers and Wants reminders')}
       </div>
       <div class="settings-section" id="settingsFeedback" ${canSendFeedback() ? '' : 'hidden'}>
         ${menuCardHtml('settingsFeedbackRow', ICONS.edit, 'Bug report &amp; feedback', 'Report a problem or suggest an improvement')}

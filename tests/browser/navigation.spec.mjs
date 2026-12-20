@@ -1524,7 +1524,7 @@ test('Draft uses the menu layout and keeps setup, timers, pairings and results w
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await openTool(page, 'draft');
-  const draftScroll = info.project.name === 'desktop' ? page.locator('#draft-panel main') : page.locator('.draft-main .page-content');
+  const draftScroll = page.locator('.app > .draft-main .page-content');
   const main=page.locator('.draft-main');
   await expect(main).toHaveClass(/hub-page/);
   await expect(main.locator('h1')).toHaveText('Gather your pod.');
@@ -1611,7 +1611,7 @@ test('Draft reset lives in the title bar and Players navigation replaces the Sea
   await main.locator('[data-dr="seat"]').click();
   await expect(stages.getByRole('button',{name:'Seats',exact:true})).toHaveAttribute('aria-current','step');
   await expect(main.locator('[data-dr="back-setup"], [data-dr="new"], .dr-new')).toHaveCount(0);
-  const reset=page.locator('.app-header, #draft-panel .app-titlebar').getByRole('button',{name:'Reset draft',exact:true});
+  const reset=page.locator('.app-header').getByRole('button',{name:'Reset draft',exact:true});
   await expect(reset).toBeVisible();
   await expect(reset.locator('svg')).toHaveCount(1);
   expect(await reset.textContent()).toBe('');
@@ -2611,9 +2611,11 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
   await expect(page.locator('#inspFeed .if-tile')).toHaveCount(1);
   await expect(page.locator('#inspFeed .if-tile')).toHaveCSS('border-top-width','1px');
+  const light = await page.locator('html').evaluate(el => el.dataset.main === 'W' || el.dataset.theme === 'light');
+  const filterInk = light ? 'rgb(17, 17, 17)' : 'rgb(255, 255, 255)';
   if (info.project.name === 'desktop') {
     await expect(page.locator('.app-header #bsName')).toBeVisible();
-    await expect(page.locator('.app-header .page-searchbar #bsChev')).toHaveCSS('color','rgb(255, 255, 255)');
+    await expect(page.locator('.app-header .page-searchbar #bsChev')).toHaveCSS('color',filterInk);
   } else {
     const backgrounds=await page.locator('.inspiration-page').evaluate(el=>{
       const pageStyle=getComputedStyle(el), toolbar=getComputedStyle(el.querySelector('.deck-controls'),'::before');
@@ -2764,7 +2766,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(reco.getByRole('tab',{name:'Decks'})).toHaveAttribute('aria-selected','true');
   await reco.getByRole('tab',{name:'Recommended'}).click();
   const filter=reco.locator('.detail-filter');
-  if(info.project.name==='desktop')await expect(filter).toHaveCSS('color','rgb(255, 255, 255)');
+  if(info.project.name==='desktop')await expect(filter).toHaveCSS('color', filterInk);
   await filter.click();
   const drawer=page.locator('.detail-filter-panel');
   await expect(drawer).toBeVisible();
@@ -2967,7 +2969,7 @@ test('Spoilers opens from the sidebar or mobile Search header', async ({ page },
   await nav.getByRole('button',{name:'Search',exact:true}).click();
   const desktop=info.project.name==='desktop';
   const spoilers = desktop ? railLink(page,'spoilers') : page.locator('#spoilersBtn');
-  await expect(spoilers).toBeVisible();
+  await expect(spoilers.locator('svg[stroke="currentColor"]')).toBeVisible();
   await expect(page.locator('.searchbar #spoilersBtn')).toHaveCount(0);
   if (desktop) await expect(page.locator('#spoilersBtn')).toHaveCount(0);
   else {
@@ -3790,38 +3792,30 @@ test('dark mobile reference category titles stay legible', async ({page},info)=>
   }
 });
 
-test('Wants notifications respect local time, repeat days, empty lists and opt-out',async({page})=>{
+test('Wants notifications run daily at 13:00 Amsterdam time across DST and respect opt-out',async({page})=>{
   await openTool(page,'settings');
-  await page.locator('#collectionSettingsRow').click();
+  await page.locator('#notificationsRow').click();
   const enabled=page.locator('#wantsNotifyEnabled');
   await expect(enabled).toBeChecked();
-  await expect(page.locator('#wantsSchedule')).toBeVisible();
-  await expect(page.locator('#wantsNotifyTime')).toHaveCSS('width','158px');
-  await page.locator('#wantsNotifyTime').fill('17:30');
-  await page.locator('#wantsNotifyDays').fill('3');
-  await page.locator('#wantsNotifyDays').blur();
-  await page.screenshot({path:'var/previews/wants-notifications-'+page.viewportSize().width+'.png'});
-  await page.locator('.settings-category-done').click();
-  await page.locator('#collectionSettingsRow').click();
-  await expect(page.locator('#wantsNotifyTime')).toHaveValue('17:30');
-  await expect(page.locator('#wantsNotifyDays')).toHaveValue('3');
+  await expect(page.locator('#wantsNotifyTime, #wantsNotifyDays')).toHaveCount(0);
+  await expect(page.locator('.notice-options')).toContainText('Daily at 13:00');
   expect(await page.evaluate(()=>{
     state.decksIndex=[];
     state.collection.items=[];
     state.collection.wantsManual=[];
-    const check=(day,hour=17,minute=30)=>checkWantsNotice(new Date(2026,2,day,hour,minute)) || null;
+    const check=(day,hour=12,minute=0)=>checkWantsNotice(new Date(Date.UTC(2026,2,day,hour,minute))) || null;
     const empty=check(28);
     state.collection.wantsManual=[{name:'Sol Ring',qty:2,type_line:'Artifact'}];
     const unwatched=check(28);
     pwAll()['Sol Ring']={max:0.01};
-    return [empty,unwatched,check(28,17,29),check(28),check(28,19),check(30),check(31)];
+    return [empty,unwatched,check(28,11,59),check(28),check(28,19),check(29,10,59),check(29,11)];
   })).toEqual([null,null,null,'2 cards on your Wants list.',null,null,'2 cards on your Wants list.']);
   await enabled.uncheck();
-  await expect(page.locator('#wantsSchedule')).toBeHidden();
+  await expect(page.locator('#wantsDelivery')).toBeHidden();
   expect(await page.evaluate(()=>checkWantsNotice(new Date(2026,3,7,18)))).toBeUndefined();
 });
 
-test('Wants notification permission is optional and device delivery uses the selected schedule',async({page})=>{
+test('Wants notification permission is optional and device delivery uses the fixed schedule',async({page})=>{
   await page.evaluate(()=>{
     Object.defineProperty(window,'Notification',{value:{
       permission:'default',requestPermission:async()=>'denied'
@@ -3832,7 +3826,7 @@ test('Wants notification permission is optional and device delivery uses the sel
     })},configurable:true});
   });
   await openTool(page,'settings');
-  await page.locator('#collectionSettingsRow').click();
+  await page.locator('#notificationsRow').click();
   await page.locator('#wantsNotifyEnabled').check();
   await page.locator('#wantsNotifySystem').click();
   await expect(page.locator('#wantsNotifyStatus')).toContainText('blocked');

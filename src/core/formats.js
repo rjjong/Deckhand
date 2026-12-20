@@ -81,19 +81,19 @@ function ctxFmt() {
    swatches. Device defaults use Rakdos in dark mode and Azorius in light mode. */
 const GUILDS = [
   { k: 'azorius', n: 'Azorius', main: 'W', side: 'U' },
-  { k: 'dimir', n: 'Dimir', main: 'U', side: 'B' },
+  { k: 'dimir', n: 'Dimir', main: 'B', side: 'U', theme: 'dark' },
   { k: 'rakdos', n: 'Rakdos', main: 'B', side: 'R' },
   { k: 'gruul', n: 'Gruul', main: 'R', side: 'G' },
-  { k: 'selesnya', n: 'Selesnya', main: 'G', side: 'W' },
-  { k: 'orzhov', n: 'Orzhov', main: 'W', side: 'B' },
+  { k: 'selesnya', n: 'Selesnya', main: 'W', side: 'G' },
+  { k: 'orzhov', n: 'Orzhov', main: 'B', side: 'W', theme: 'dark' },
   { k: 'izzet', n: 'Izzet', main: 'U', side: 'R' },
   { k: 'golgari', n: 'Golgari', main: 'B', side: 'G' },
-  { k: 'boros', n: 'Boros', main: 'R', side: 'W' },
+  { k: 'boros', n: 'Boros', main: 'W', side: 'R' },
   { k: 'simic', n: 'Simic', main: 'G', side: 'U' },
 ];
 
 const GUILD_SWATCH = {
-  W: ['#F1E0AC', '#EEDBA5'],
+  W: ['#FFFFFF', '#EEDBA5'],
   U: ['#08395E', '#0B4E80'],
   B: ['#0E0A07', '#1F1B18'],
   R: ['#741217', '#9E1820'],

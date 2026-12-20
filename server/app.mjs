@@ -1,3 +1,4 @@
+import { createNotifications } from './services/notifications.mjs';
 import { spoilerSnapshot } from './services/spoilers.mjs';
 import { createCardmarketGuide } from './services/cardmarket.mjs';
 import { createInspiration } from './services/inspiration.mjs';
@@ -114,6 +115,10 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   const marketGuide = createCardmarketGuide(fetchImpl, storage.store('cardmarket-guide'));
   const inspiration = createInspiration(fetchImpl);
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
+  const notifications = createNotifications(storage, scryfall);
+  const daily = () => notifications.tick()?.catch(() => console.warn('Daily notification check failed'));
+  const timer = env.NODE_ENV === 'production' ? setInterval(daily, 15000).unref() : null;
+  if (timer) daily();
   let newsCache, newsPending;
   const server = createServer(async (req, res) => {
     try {
@@ -136,6 +141,12 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if (req.method !== 'GET') return json(res, 405, { error: 'method' });
           const result = await marketGuide(product[1], product[2] === 'foil');
           return json(res, result.status, result.json);
+        }
+        if (api === 'notifications') {
+          if (req.method === 'GET') return json(res, 200, {publicKey:await notifications.publicKey()});
+          if (req.method !== 'POST') return json(res, 405, {error:'method'});
+          await notifications.register(await readBody(req, 256 * 1024));
+          return json(res, 200, {ok:true});
         }
         if (api === 'spoilers' && req.method === 'GET') {
           return json(res, 200, { cards: await spoilerSnapshot(scryfall) });
@@ -285,6 +296,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
     if (server.listening) {
       await new Promise((done, reject) => server.close(error => error ? reject(error) : done()));
     }
+    clearInterval(timer);
+    await notifications.flush();
     await accounts.flush();
     await scanner?.close();
     storage.close();

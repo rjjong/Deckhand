@@ -114,7 +114,7 @@ async function hold(page, selector, menu) {
   await expect(page.getByRole('dialog', { name: 'Cover art', exact: true })).toBeVisible();
 }
 
-test('decks, folders and binders share full-cover tile dimensions and readable overlays', async ({
+test('decks and binders share full-cover tile dimensions and readable overlays', async ({
   page,
 }, info) => {
   const errors = [];
@@ -125,7 +125,7 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
       return { width: box.width, height: box.height };
     }),
   );
-  expect(dimensions.length).toBeGreaterThanOrEqual(4);
+  expect(dimensions.length).toBeGreaterThanOrEqual(3);
   for (const box of dimensions) {
     if (info.project.name === 'desktop') expect(box.width / box.height).toBeCloseTo(1.42, 2);
     else expect(box.height).toBeGreaterThan(box.width / 1.2);
@@ -144,10 +144,8 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
   expect(tile.x + tile.width - (colors.x + colors.width)).toBeLessThan(20);
   const footer = await deck.locator('.library-tile-details').boundingBox();
   expect(footer.y - (colors.y + colors.height)).toBeCloseTo(6, 0);
-  await expect(page.locator('[data-folder="projects"] .library-tile-art')).toHaveAttribute(
-    'src',
-    '/tile-art/first.svg',
-  );
+  await expect(page.locator('[data-folder]')).toHaveCount(0);
+  await expect(page.locator('[data-id="filed"]')).toBeVisible();
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/library-decks-${info.project.name}.png` });
   await page.evaluate(() => switchPage('collection'));
@@ -186,6 +184,7 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
   }
   for (const theme of ['dark', 'light']) {
     await page.evaluate((theme) => {
+      state.guild = theme === 'light' ? 'azorius' : 'rakdos';
       state.theme = theme;
       applyTheme();
     }, theme);
@@ -226,7 +225,7 @@ test('decks, folders and binders share full-cover tile dimensions and readable o
   expect(errors).toEqual([]);
 });
 
-test('deck and folder cover choices survive reload and can return to Automatic', async ({
+test('deck cover choices survive reload and can return to Automatic', async ({
   page,
 }) => {
   await hold(page, '[data-id="display"]', '#tileMenuPop');
@@ -249,15 +248,9 @@ test('deck and folder cover choices survive reload and can return to Automatic',
     'src',
     '/tile-art/second.svg',
   );
-  await hold(page, '[data-folder="projects"]', '#tileMenuPop');
-  await page.getByRole('button', { name: 'Stormbound Mage · TWO', exact: true }).click();
   await page.reload();
   await page.evaluate(() => switchPage('decks'));
   await expect(page.locator('[data-id="display"] .library-tile-art')).toHaveAttribute(
-    'src',
-    '/tile-art/second.svg',
-  );
-  await expect(page.locator('[data-folder="projects"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/second.svg',
   );

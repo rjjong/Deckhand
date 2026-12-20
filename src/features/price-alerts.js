@@ -10,29 +10,22 @@ function wantsNoticeSettings() {
   } catch {}
   return {
     enabled: saved?.enabled !== false,
-    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(saved?.time) ? saved.time : '09:00',
-    days: Number.isInteger(saved?.days) && saved.days >= 1 && saved.days <= 365 ? saved.days : 1,
     last: Number.isInteger(saved?.last) ? saved.last : null,
     system: saved?.system === true,
   };
 }
 
-// Count local calendar days so a change of daylight saving time never moves a reminder.
-function wantsNoticeDay(now) {
-  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000;
+function watchedWants() {
+  const watches = pwAll();
+  return computeWants().filter(row => Object.hasOwn(watches, row.name));
 }
 
 function checkWantsNotice(now = new Date()) {
-  if (!accountWorkspaceCurrent() || !state.homeLoaded) return;
+  if (!accountWorkspaceCurrent() || !state.homeLoaded || dailyPush.wants) return;
   const settings = wantsNoticeSettings();
-  if (!settings.enabled || (document.hidden && !settings.system)) return;
-  const day = wantsNoticeDay(now);
-  if (settings.last !== null && day - settings.last < settings.days) return;
-  const missed = settings.last !== null && day - settings.last > settings.days;
-  if (!missed && now.toTimeString().slice(0, 5) < settings.time) return;
-  const watches = pwAll();
-  if (!Object.keys(watches).length) return;
-  const rows = computeWants().filter(row => Object.hasOwn(watches, row.name));
+  const day = notificationDay(now);
+  if (!settings.enabled || day === null || settings.last >= day || !Object.keys(pwAll()).length) return;
+  const rows = watchedWants();
   const count = rows.reduce((sum, item) => sum + item.qty, 0);
   if (!count) return;
   const deals = rows.filter(row => pwHit(row.name));
@@ -105,6 +98,7 @@ function pwActive() {
 }
 
 function pwTellNative() {
+  queueDailyPush();
   try {
     const n = window.DeckhandNotify;
     if (n && typeof n.setPriceWatch === 'function') {
@@ -220,13 +214,15 @@ function openPriceWatchSheet(name) {
       document.activeElement && document.activeElement.blur();
     } catch (e) {}
     const first = !Object.keys(pwAll()).length;
-    if (first && wantsNoticeSettings().enabled && window.Notification?.permission === 'default') {
+    if (first && wantsNoticeSettings().enabled && window.Notification && Notification.permission !== 'denied') {
       // Keep the permission request in the Save gesture, before dismissing the sheet.
       requestDeviceNotificationPermission().then(granted => {
         if (!granted || !accountWorkspaceCurrent()) return;
         const settings = wantsNoticeSettings();
-        if (settings.enabled && Object.keys(pwAll()).length)
+        if (settings.enabled && Object.keys(pwAll()).length) {
           localStorage.setItem(WANTS_NOTICE_KEY, JSON.stringify({ ...settings, system: true }));
+          queueDailyPush();
+        }
       });
     }
     pwAll()[name] = { max: Math.round(v * 100) / 100, t: Date.now() };
@@ -243,43 +239,4 @@ function openPriceWatchSheet(name) {
     after = () => render();
     close();
   });
-}
-
-/* When the app opens: wanted cards that dropped under their limit, told once
-   until they climb back over it. */
-function pwStartupCheck() {
-  try {
-    const w = pwAll(),
-      hits = [];
-    let changed = false;
-    pwActive().forEach((n) => {
-      const hit = pwHit(n);
-      if (hit && !w[n].told) {
-        hits.push(n);
-        w[n].told = true;
-        changed = true;
-      }
-      if (!hit && w[n].told) {
-        w[n].told = false;
-        changed = true;
-      }
-    });
-    if (changed)
-      try {
-        localStorage.setItem(PW_KEY, JSON.stringify(w));
-      } catch (e) {}
-    pwTellNative();
-    if (!hits.length) return;
-
-    const list =
-      hits
-        .slice(0, 3)
-        .map((n) => `${n} ${pwEur(pwNow(n))}`)
-        .join(', ') + (hits.length > 3 ? ` and ${hits.length - 3} more` : '');
-    toast(
-      (hits.length === 1
-        ? 'A wanted card is under your limit: '
-        : `${hits.length} wanted cards are under your limit: `) + list,
-    );
-  } catch (e) {}
 }

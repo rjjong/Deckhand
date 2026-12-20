@@ -172,6 +172,7 @@ test('a deployment preserves editing and saved data, then refreshes on return', 
       ),
     ).toBe('keep');
     await page.locator('#iapCancel').click();
+    await expect(page.locator('#inAppPrompt')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect
       .poll(() => page.evaluate(() => DECKHAND_BUILD).catch(() => null))

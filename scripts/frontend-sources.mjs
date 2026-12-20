@@ -114,6 +114,7 @@ export const scripts = [
   'src/pages/settings/account.js',
   'src/pages/settings/backup.js',
   'src/pages/draft/index.js',
+  'src/features/daily-notifications.js',
   'src/features/price-alerts.js',
   'src/features/spoiler-alerts.js',
   'src/features/playtester.js',

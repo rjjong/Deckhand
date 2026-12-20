@@ -1,6 +1,6 @@
 // Device permission and read history belong to the current browser workspace.
 const SPOILER_NOTICE_KEY = LS_PREFIX + 'spoilerNotifications';
-const SPOILER_CHECK_INTERVAL = 30 * 60000;
+let spoilerRetryAt = 0;
 let spoilerCheckSession = null;
 
 function spoilerNoticeSettings() {
@@ -19,6 +19,7 @@ function saveSpoilerNotices(settings, known) {
   // Retain cards across temporary omissions and preview set rotations.
   settings.known = [...known].slice(-6000);
   localStorage.setItem(SPOILER_NOTICE_KEY, JSON.stringify(settings));
+  queueDailyPush();
 }
 
 function rememberDisplayedSpoilers(cards) {
@@ -38,7 +39,8 @@ function rememberDisplayedSpoilers(cards) {
   }
 }
 
-async function checkSpoilerNotices() {
+async function checkSpoilerNotices(now = new Date()) {
+  const day = notificationDay(now);
   const config = spoilerNoticeSettings();
   if (
     !config ||
@@ -46,12 +48,14 @@ async function checkSpoilerNotices() {
     !accountWorkspaceCurrent() ||
     navigator.onLine === false ||
     spoilerCheckSession === config.session ||
-    Date.now() - config.checked < SPOILER_CHECK_INTERVAL
+    Date.now() < spoilerRetryAt ||
+    (config.checked && (dailyPush.spoilers || day === null || config.day === day))
   )
     return;
   const system = window.Notification?.permission === 'granted' && navigator.serviceWorker;
   if (document.hidden && !system) return;
   spoilerCheckSession = config.session;
+  spoilerRetryAt = Date.now() + 300000;
   try {
     const response = await fetch('/api/spoilers', { cache: 'no-store' });
     if (!response.ok) return;
@@ -75,6 +79,8 @@ async function checkSpoilerNotices() {
     if (notify && document.hidden && !registration) return;
     // The first complete response is a silent baseline, including an empty one.
     current.checked = Date.now();
+    current.day = day;
+    spoilerRetryAt = 0;
     saveSpoilerNotices(current, known);
     if (!notify) return;
     state._spoilerAutoFresh = 0;
@@ -113,16 +119,11 @@ async function checkSpoilerNotices() {
 }
 
 function spoilerNoticeFieldsHtml() {
-  return `<div class="scanner-settings">
-    <label class="scanner-setting-toggle">
-      <span><strong>Notify me about new spoilers</strong>
-        <small>Get alerts for newly revealed cards you haven’t seen in Spoilers.</small>
-        <small>Checks every 30 minutes while Deckhand is open on this device and when you return.</small>
-      </span>
-      <input type="checkbox" id="spoilerNotifyEnabled" ${spoilerNoticeSettings() ? 'checked' : ''}>
-    </label>
-    <small role="status" id="spoilerNotifyStatus"></small>
-  </div>`;
+  return `<label class="scanner-setting-toggle">
+    <span>New spoilers</span>
+    <input type="checkbox" id="spoilerNotifyEnabled" ${spoilerNoticeSettings() ? 'checked' : ''}>
+  </label>
+  <small role="status" id="spoilerNotifyStatus"></small>`;
 }
 
 function wireSpoilerNoticeSettings(dialog) {
@@ -131,22 +132,25 @@ function wireSpoilerNoticeSettings(dialog) {
   const paint = () => {
     status.textContent = !toggle.checked
       ? ''
-      : window.Notification?.permission === 'granted' && navigator.serviceWorker
-        ? 'Device notifications are on.'
-        : 'Alerts will appear in Deckhand. Allow browser notifications for device alerts.';
+      : window.Notification?.permission !== 'granted' || !navigator.serviceWorker
+        ? 'Spoilers will appear in Deckhand only.'
+        : dailyPush.spoilers ? '' : 'Background alerts unavailable. Open Deckhand for updates.';
   };
   paint();
+  if (toggle.checked) syncDailyPush().then(paint);
   toggle.onchange = async () => {
     try {
       if (!toggle.checked) {
         localStorage.removeItem(SPOILER_NOTICE_KEY);
+        await syncDailyPush();
         paint();
         return;
       }
       saveSpoilerNotices({ session: uid(), checked: 0 }, new Set());
       const permission = navigator.serviceWorker && requestDeviceNotificationPermission();
-      checkSpoilerNotices();
-      await permission;
+      spoilerRetryAt = 0;
+      await Promise.all([permission, checkSpoilerNotices()]);
+      await syncDailyPush();
       paint();
     } catch {
       toggle.checked = !!spoilerNoticeSettings();

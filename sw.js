@@ -138,6 +138,15 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
+self.addEventListener('push', event => {
+  const data = event.data?.json();
+  if (!['spoilers', 'wants'].includes(data?.kind) || typeof data.body !== 'string') return;
+  event.waitUntil(self.registration.showNotification(
+    data.kind === 'spoilers' ? 'Deckhand · Spoilers' : 'Deckhand · Wants',
+    { body: data.body, tag: 'deckhand-' + data.kind, icon: './icon-192.png' },
+  ));
+});
+
 self.addEventListener('notificationclick', (event) => {
   const tag = event.notification.tag;
   if (tag !== 'deckhand-wants' && tag !== 'deckhand-spoilers') return;

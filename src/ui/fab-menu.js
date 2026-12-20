@@ -52,7 +52,6 @@ function openFabMenu(
   );
   const icons = {
     fabNewDeck: ICONS.plus,
-    fabNewFolder: ICONS.folderPlus,
     fabImportDeck: ICONS.imp,
   };
   const rows = actions

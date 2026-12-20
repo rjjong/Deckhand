@@ -3,9 +3,18 @@ const workspacePanelPages = {
   life: { title: 'Life Tracker', wire: wireLifePage },
   lands: {
     title: 'Land Calculator',
-    wire: () => mountManualLandCalculator(document.querySelector('#lands-panel main')),
+    wire: (panel) => {
+      const body = panel.querySelector('main');
+      const deck = panel.dataset.deckId && getDeck(panel.dataset.deckId);
+      if (!deck) return mountManualLandCalculator(body);
+      panel.querySelector('[data-tool-back]').id = 'landClose';
+      body._refreshLandTags = mountLandAdjustments(body, deck);
+      const heading = document.createElement('strong');
+      heading.textContent = deck.name;
+      body.prepend(heading);
+      if (!_bulkIdx) bulkIndexReady().catch(() => null);
+    },
   },
-  draft: { title: 'Draft tools', wire: wireDraftPage },
   settings: { title: 'Settings', wire: wireSettingsPage },
   formatrules: { title: 'Format rules' },
   banlists: { title: 'Ban lists' },
@@ -78,7 +87,7 @@ function dismissLeftPanels() {
   }
 }
 
-function openWorkspacePanel(page) {
+function openWorkspacePanel(page, deckId = null) {
   const id = page + '-panel';
   const existing = reusableDialog(id);
   if (existing) {
@@ -92,6 +101,7 @@ function openWorkspacePanel(page) {
   const trigger = document.activeElement;
   const el = document.createElement('div');
   el.id = id;
+  if (deckId) el.dataset.deckId = deckId;
   el.className = 'overlay workspace-tool-overlay';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', title);
@@ -113,7 +123,7 @@ function renderWorkspacePanel(el, page) {
   el.innerHTML = `<div class="overlay-inner">${overlayCapHtml(title, back + workspaceHeaderActions(page))}${content}${overlayNavHtml()}</div>`;
   wireOverlayNav(el);
   el.querySelector('[data-tool-back]').addEventListener('click', closeTopOverlay);
-  wire?.();
+  wire?.(el);
   syncCardPanelLayout();
 }
 
@@ -138,7 +148,7 @@ function syncDesktopToolPanels() {
     state.screen = ladder[source] || 'home';
     state.navLadder = ladder.slice(0, source + 1);
     render();
-    pending.filter((page) => page !== 'menu').forEach(openWorkspacePanel);
+    pending.filter((page) => page !== 'menu').forEach((page) => openWorkspacePanel(page, page === 'lands' ? state.landDeckId : null));
   }
   if (
     wide &&
@@ -300,7 +310,6 @@ document.addEventListener('keydown', (event) => {
       'inspirationFilters',
       'detailFilters',
       'life-panel',
-      'draft-panel',
       'settings-panel',
       'formatrules-panel',
       'banlists-panel',

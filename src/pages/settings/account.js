@@ -283,6 +283,7 @@ function openAccountSheet(mode, token, startup = false) {
         }
         clearTimeout(_syncTimer);
         _syncController?.abort();
+        await detachDailyPush();
         _lsDelRaw.call(localStorage, ACCOUNT_OWNER_KEY);
         location.reload();
       }),

@@ -101,6 +101,9 @@ test('deck shares are short, carry only their snapshot and use the account usern
   const f = await fixture(t);
   const deck = {
     n: 'Large deck',
+    cover: 'Sol Ring',
+    f: 'commander',
+    bracket: 4,
     c: ['Sol Ring', 'Island'],
     m: ['Brainstorm'],
     s: ['Negate'],
@@ -123,6 +126,12 @@ test('deck shares are short, carry only their snapshot and use the account usern
   assert.deepEqual(saved.s, deck.s);
   assert.deepEqual(saved.houseRules, { allowIllegalDeckCards: true });
   assert.equal(saved.ds, deck.ds);
+  assert.equal(saved.cover, deck.cover);
+  assert.equal(saved.bracket, 4);
+  const invalid = await publish({ ...deck, cover: 'Not in this deck', bracket: 9 });
+  const clean = (await read(invalid.body.url)).body.payload;
+  assert.equal(clean.cover, undefined);
+  assert.equal(clean.bracket, undefined);
   assert.equal(saved.by, '');
   assert.equal(Object.hasOwn(saved, 'email'), false);
   assert.equal((await publish({ ...deck, c: [56] })).status, 400);

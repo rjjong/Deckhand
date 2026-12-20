@@ -470,7 +470,7 @@ test('Wants bells request permission on the first saved target and settings clea
   await page.screenshot({path:'var/previews/wants-bells-'+info.project.name+'.png'});
   const settings=async()=>{
     await page.evaluate(()=>switchPage('settings'));
-    await page.locator('#collectionSettingsRow').click();
+    await page.locator('#notificationsRow').click();
   };
   const wants=async()=>{
     await page.locator('.settings-category-done').click();

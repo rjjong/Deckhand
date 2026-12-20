@@ -18,6 +18,7 @@ let state = {
   lifeDiceTheme: 'obsidian',
   lifeTurnTimer: false,
   lifeTableDefaults: {},
+  hideUpdateNotices: false,
   hideCollectionFolderPrices: false,
   scannerIgnoreSession: false,
   scannerIdThreshold: 0.6,

@@ -127,8 +127,8 @@ try {
           news: 'news',
         };
         if (_goParam === 'wants') {
-          state.colFilter.binder = '__wants__';
           switchPage('collection');
+          openBinderIn('__wants__');
           return;
         }
         if (pages[_goParam]) switchPage(pages[_goParam]);
@@ -147,6 +147,7 @@ setTimeout(() => {
 setTimeout(() => {
   try {
     pwTellNative();
+    syncDailyPush();
   } catch (e) {}
 }, 1500);
 
@@ -176,19 +177,18 @@ setTimeout(async () => {
   try {
     await dailyPricesReady();
   } catch (e) {}
-  try {
-    if (!checkWantsNotice()) pwStartupCheck();
-  } catch (e) {}
+  await refreshDailyNotices();
 }, 9000);
 
-setTimeout(checkSpoilerNotices, 12000);
 setInterval(() => {
   checkWantsNotice();
   checkSpoilerNotices();
 }, 60000);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
-    checkWantsNotice();
-    checkSpoilerNotices();
-  }
-});
+async function refreshDailyNotices() {
+  if (document.hidden) return;
+  await syncDailyPush();
+  checkWantsNotice();
+  checkSpoilerNotices();
+}
+document.addEventListener('visibilitychange', refreshDailyNotices);
+window.addEventListener('online', refreshDailyNotices);

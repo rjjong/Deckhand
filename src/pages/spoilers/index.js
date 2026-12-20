@@ -360,6 +360,7 @@ function spoilerColorBucket(c) {
 /* The phone's spoiler push counts only cards you have NOT seen in the app:
    every card this page shows is reported to the app shell once (APK 4.0+). */
 const _spReported = new Set();
+let visibleSpoilers;
 
 function reportSpoilersSeen(cards) {
   rememberDisplayedSpoilers(cards);
@@ -691,7 +692,25 @@ function _renderSpoilerBodyCore(loaded, failed) {
   // Set view: the shelf (set name, release date, preview count) sits at the
   // FOOT, under the cards — release dates live at the bottom everywhere now.
   box.innerHTML = active ? gridHtml + headHtml : headHtml + gridHtml;
-  reportSpoilersSeen(cards);
+  visibleSpoilers?.disconnect();
+  if (spoilerNoticeSettings() || window.DeckhandNotify) {
+    // A rendered tile far below the fold has not been viewed yet.
+    const previewCards = new WeakMap();
+    visibleSpoilers = new IntersectionObserver((entries, observer) => {
+      const shown = [];
+      for (const entry of entries) {
+        if (!entry.isIntersecting || !entry.target.isConnected || entry.intersectionRatio < 0.25) continue;
+        shown.push(previewCards.get(entry.target));
+        observer.unobserve(entry.target);
+      }
+      if (shown.length) reportSpoilersSeen(shown);
+    }, { threshold: 0.25 });
+    box.querySelectorAll('.sc-tile').forEach((tile, index) => {
+      if (!cards[index]) return;
+      previewCards.set(tile, cards[index]);
+      visibleSpoilers.observe(tile);
+    });
+  }
   // 1.19: long-press selects (gold tick), like Search and Inspiration; with a
   // selection, a tap adds or removes; the gold button adds them all.
   state.spSel = state.spSel || new Map();

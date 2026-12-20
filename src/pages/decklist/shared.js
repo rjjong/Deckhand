@@ -101,6 +101,9 @@ function sharedCardSnapshot(payload, resolved) {
     houseRules: normalizeDeckHouseRules(payload.houseRules),
     author: typeof payload.by === 'string' ? payload.by : '',
     description: typeof payload.ds === 'string' ? payload.ds : '',
+    cover: typeof payload.cover === 'string' ? payload.cover : null,
+    bracket: Number.isInteger(payload.bracket) && payload.bracket >= 1 && payload.bracket <= 5
+      ? payload.bracket : undefined,
     primer: typeof payload.p === 'string' ? payload.p : '',
   };
 }
@@ -285,12 +288,14 @@ function openSharedDeck(payload, trigger = null) {
       <div class="shared-deck-status" role="status"></div>
       <div id="sharedList">
         <div class="deck-inline-search">
+          ${deckListToggleHtml(true)}
           <div class="app-search-field deck-search-field">
             <span class="deck-search-icon" aria-hidden="true">${ICONS.search}</span>
             <input
               type="search"
               enterkeyhint="search"
               aria-label="Search shared deck"
+              aria-keyshortcuts="Control+F Meta+F"
               placeholder="Search this deck…"
             />
             <button type="button" class="deck-sort" id="sharedDeckSort" aria-label="Sort shared deck">
@@ -300,7 +305,7 @@ function openSharedDeck(payload, trigger = null) {
         </div>
         <button type="button" class="ghost-btn" id="sharedClearFilter" hidden>Clear stats filter</button>
         <div id="sharedDeckCards"></div>
-        <div class="shared-layout">
+        <div id="sharedLayout" class="shared-layout">
           <section id="sharedCommandZone" class="cat-group deck-command-zone" hidden></section>
           <div id="sharedDeckGroups"></div>
         </div>
@@ -356,12 +361,6 @@ function openSharedDeck(payload, trigger = null) {
   wireTabSwipe(main, direction => {
     if (!wide) showPage(pageIndex + direction);
   });
-  dockOverlaySearch(el, (desktop) => {
-    wide = desktop;
-    showPage(pageIndex);
-    app.inert = wasInert || !desktop;
-    el.querySelector('#sharedDeckBack').innerHTML = desktop ? ICONS.back : ICONS.close;
-  });
   pushOverlay('shared-deck', close, !source);
   try {
     if (typeof CloseWatcher !== 'undefined') {
@@ -377,7 +376,23 @@ function openSharedDeck(payload, trigger = null) {
   const cardsPanel = el.querySelector('#sharedDeckCards');
   const commandZone = el.querySelector('#sharedCommandZone');
   const groups = el.querySelector('#sharedDeckGroups');
-  const search = el.querySelector('input');
+  const search = el.querySelector('input[type="search"]');
+  const toolbar = el.querySelector('.deck-inline-search');
+  const toggle = el.querySelector('#sharedListToggle');
+  const layout = el.querySelector('#sharedLayout');
+  const expandList = () => {
+    toggle.ariaExpanded = 'true';
+    layout.hidden = false;
+  };
+  toggle.onclick = () => {
+    if (layout.hidden) {
+      expandList();
+      renderGroups();
+    } else {
+      layout.hidden = true;
+      toggle.ariaExpanded = 'false';
+    }
+  };
   const saveOptions = el.querySelector('#sharedDeckActions');
   const status = el.querySelector('.shared-deck-status');
   let statsFilter = null;
@@ -387,6 +402,7 @@ function openSharedDeck(payload, trigger = null) {
     clearFilter.hidden = !statsFilter;
     search.value = '';
     showPage(0);
+    expandList();
     renderGroups();
     main.scrollTop = 0;
   };
@@ -399,8 +415,9 @@ function openSharedDeck(payload, trigger = null) {
     const key = String(tileId++);
     if (sources.length) targets.set(key, { card, sources });
     if (mode === 'text') {
+      const preview = card.image_uris?.large || card.card_faces?.[0]?.image_uris?.large || sources[0];
       return `<div class="vg-card vg-row"><button type="button" class="vg-hit"
-        ${sources.length ? `data-shared-card="${key}"` : 'disabled'}>
+        ${sources.length ? `data-shared-card="${key}" data-himg="${escapeHtml(preview).replaceAll('"', '&quot;')}"` : 'disabled'}>
         <span class="vr-q">${qty}</span><span class="vr-n">${escapeHtml(card.name)}</span>
         <span class="vr-cost">${costPipsHtml(card)}</span>
       </button></div>`;
@@ -437,12 +454,28 @@ function openSharedDeck(payload, trigger = null) {
       };
     } else stopLayout = null;
   };
+  const changeMode = value => {
+    mode = value;
+    for (const button of order.querySelectorAll('[data-dlview]'))
+      button.ariaPressed = String(button.dataset.dlview === mode);
+    expandList();
+    renderGroups();
+  };
+  const renderSummary = () => {
+    cardsPanel.classList.toggle('deck-overview-banner', wide);
+    if (wide) {
+      cardsPanel.innerHTML = deckBannerHtml(deck, { readOnly: true, loading });
+      const image = cardsPanel.querySelector('.deck-banner-image');
+      image.onerror = () => { image.hidden = true; };
+      refreshDeckBannerArt(deck, image);
+      wireBracketDetails(cardsPanel, deck, true);
+    } else {
+      cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
+      wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), changeMode);
+    }
+  };
   const renderDeck = () => {
-    cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
-    wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), (value) => {
-      mode = value;
-      renderGroups();
-    });
+    renderSummary();
     // Name-only snapshots have no types or artwork. Wait for the lookup
     // before laying out categories, stacks and the command zone.
     if (loading) return;
@@ -489,6 +522,7 @@ function openSharedDeck(payload, trigger = null) {
     }
   };
   search.addEventListener('input', () => {
+    expandList();
     statsFilter = null;
     clearFilter.hidden = true;
     renderGroups();
@@ -522,6 +556,9 @@ function openSharedDeck(payload, trigger = null) {
     };
     const [sortControl, groupControl] = order.children;
     order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
+    order.insertAdjacentHTML('beforeend', deckViewSegmentsHtml(mode));
+    for (const button of order.querySelectorAll('[data-dlview]'))
+      button.onclick = () => changeMode(button.dataset.dlview);
     sortControl.onclick = () => {
       openCardSortMenu(
         sortControl,
@@ -652,16 +689,8 @@ function openSharedDeck(payload, trigger = null) {
     const tile = event.target.closest('[data-shared-card]');
     const entry = targets.get(tile?.dataset.sharedCard);
     const image = tile?.querySelector('img');
-    if (!entry || image?.classList.contains('art-missing')) return;
-    const source = image?.currentSrc || image?.src || entry.sources[0];
-    if (cardPanelEnabled()) {
-      showCardPreview(entry.card, source, {
-        quickClose: true,
-        fallbackSources: entry.sources,
-        alt: entry.card.name,
-      });
-      return;
-    }
+    if (!entry) return;
+    const source = tile.dataset.himg || image?.currentSrc || image?.src || entry.sources[0];
     const makeCard = ({ card, sources }, src) => ({
       ...card,
       image_uris: { ...card.image_uris, normal: src || sources[0] },
@@ -673,7 +702,20 @@ function openSharedDeck(payload, trigger = null) {
     const poolIdx = entries.indexOf(entry);
     openCardInfo(pool[poolIdx], { pool, poolIdx, readOnly: true });
   });
-  renderDeck();
+  watchOverlayLayout(el, desktop => {
+    wide = desktop;
+    app.inert = wasInert || !desktop;
+    el.querySelector('#sharedDeckBack').innerHTML = desktop ? ICONS.back : ICONS.close;
+    toolbar.classList.toggle('deck-banner-tools', desktop);
+    if (desktop) toolbar.before(cardsPanel, status);
+    else {
+      expandList();
+      panels[0].before(status);
+      clearFilter.after(cardsPanel);
+    }
+    showPage(pageIndex);
+    renderSummary();
+  });
   appReady();
   load();
 }

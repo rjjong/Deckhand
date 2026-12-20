@@ -57,6 +57,7 @@ test('scanner startup and hidden collection totals survive saving, loading and i
     startupPage: 'scan-collection',
     lifeDiceTheme: 'ember',
     hideCollectionFolderPrices: true,
+    hideUpdateNotices: true,
     theme: 'dark',
     guild: 'dimir',
     scannerIdThreshold: 0.8,
@@ -84,6 +85,7 @@ test('scanner startup and hidden collection totals survive saving, loading and i
   context.state = {};
   await context.loadSettings();
   assert.equal(context.state.hideCollectionFolderPrices, true);
+  assert.equal(context.state.hideUpdateNotices, true);
   assert.equal(context.state.startupPage, 'scan-collection');
   assert.equal(context.state.lifeDiceTheme, 'ember');
   assert.equal(context.state.scannerIdThreshold, 0.8);

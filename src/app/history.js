@@ -21,7 +21,7 @@ window.addEventListener('popstate', (e) => {
     // and be swallowed — not sail past it out of the app, dialog still open.
     try {
       history.pushState(
-        { screen: state.screen || 'home', folder: state.folderNav || null },
+        { screen: state.screen || 'home' },
         '',
         '#' + (state.screen || 'home'),
       );
@@ -89,7 +89,7 @@ function appBackStep(viaHistory) {
   };
   if (document.querySelector('#fabMenu:not(.leaving)')) {
     closeFabMenu();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // An open picker inside a sheet (the game-log MVP/Weakest drop-ups) is the
@@ -112,7 +112,7 @@ function appBackStep(viaHistory) {
     const c = document.getElementById('iacCancel');
     if (c) c.click();
     else iac.remove();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // A name popup (new folder, new binder, rename) answers back with Cancel,
@@ -123,7 +123,7 @@ function appBackStep(viaHistory) {
     const c = document.getElementById('iapCancel');
     if (c) c.click();
     else iap.remove();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   const setLife = document.getElementById('setLifePopup');
@@ -139,12 +139,12 @@ function appBackStep(viaHistory) {
     } catch (err) {
       state.modal = null;
     }
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   if (document.getElementById('nselPop')) {
     closeNselMenu();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // A dice / coin result over the life counter: back clears it first.
@@ -172,12 +172,12 @@ function appBackStep(viaHistory) {
     if (deckPick) fadeDialog(deckPick);
     if (bindersPopEl) bindersPopEl.remove();
     if (openPd) openPd.hidden = true;
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // A multi-select on screen: back drops the selection and nothing else.
   if (!state.openCSelect && clearSelectionOnBack()) {
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // A page carrying RESULTS is its own step: the first back press wipes it
@@ -223,7 +223,7 @@ function appBackStep(viaHistory) {
     state.searchError = false;
     state.searching = false;
     render();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   if (
@@ -242,7 +242,7 @@ function appBackStep(viaHistory) {
     state.browseNameQ = '';
     state.browseTypal = null;
     render();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   if (state.overlayStack.length) {
@@ -273,7 +273,7 @@ function appBackStep(viaHistory) {
     !state.openCSelect &&
     closeLastFold()
   ) {
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // An open Advanced-filter panel consumes the back press — Search page and
@@ -285,12 +285,12 @@ function appBackStep(viaHistory) {
     if (searchFiltersActive()) {
       resetSearchFilters();
       render();
-      rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+      rearm({ screen: state.screen }, '#' + state.screen);
       return true;
     }
     state.advOpen = false;
     render();
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // Inside a binder, back returns to the binder overview. Opening a binder
@@ -328,7 +328,7 @@ function appBackStep(viaHistory) {
     try {
       csRerender();
     } catch (err) {}
-    rearm({ screen: state.screen, folder: state.folderNav || null }, '#' + state.screen);
+    rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   // Close the active deck panel before leaving the deck.
@@ -352,17 +352,6 @@ function appBackStep(viaHistory) {
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
-  // Inside a My Decks folder, back climbs ONE level: a user folder returns to
-  // its parent (a format folder counts), a format folder returns to the root.
-  if (state.screen === 'decks' && state.folderNav) {
-    const _cur = state.folderNav;
-    const _f = isFmtFolder(_cur) ? null : (state.folders || []).find((x) => x.id === _cur);
-    state.folderNav = _f ? _f.parentId || null : null;
-    render();
-    scrollToPageFoot();
-    rearm({ screen: 'decks' }, '#decks');
-    return true;
-  }
   // Ladder navigation: back climbs the exact path you descended — budget to
   // deck to My Stuff to Home — never wandering into older history. Home is
   // the floor: once there, presses drain toward the exit guard beneath.
@@ -372,7 +361,6 @@ function appBackStep(viaHistory) {
     const dest = state.navLadder[state.navLadder.length - 1] || 'home';
     state._ladderBack = true;
     state.screen = dest;
-    if (dest !== 'decks') state.folderNav = null;
     state.menuOpen = false;
     render();
     state._ladderBack = false;
@@ -387,7 +375,6 @@ function appBackStep(viaHistory) {
   if (state.screen !== 'home') {
     state._ladderBack = true;
     state.screen = 'home';
-    state.folderNav = null;
     state.menuOpen = false;
     render();
     state._ladderBack = false;

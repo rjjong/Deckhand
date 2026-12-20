@@ -47,7 +47,7 @@ window.addEventListener(
     try {
       history.pushState({ exitGuard: true }, '', '#home');
       history.pushState(
-        { screen: state.screen || 'home', folder: state.folderNav || null },
+        { screen: state.screen || 'home' },
         '',
         '#' + (state.screen || 'home'),
       );

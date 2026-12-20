@@ -177,6 +177,7 @@ async function accountPrepareWorkspace(user, includeLocal) {
     }
   }
   _lsSetRaw.call(localStorage, target + 'workspaceReady', '1');
+  await detachDailyPush();
   _lsSetRaw.call(localStorage, ACCOUNT_OWNER_KEY, user.id);
   location.reload();
   return true;

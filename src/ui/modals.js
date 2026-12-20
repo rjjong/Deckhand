@@ -264,12 +264,6 @@ function renderModal() {
       }
     };
     {
-      const _ff = fmtAncestorOf(state.screen === 'decks' ? state.folderNav : null);
-      if (_ff && FMT_LABELS[_ff]) {
-        window._ndFmt = _ff;
-        const _fb = document.getElementById('newDeckFmtBtn');
-        if (_fb) _fb.innerHTML = ndFmtBtnHtml(_ff);
-      }
       const fb = document.getElementById('newDeckFmtBtn');
       const fp = document.getElementById('newDeckFmtPop');
       if (fb && fp) {
@@ -454,44 +448,11 @@ function renderModal() {
       closeModal();
       toast('Deck deleted.');
       if (state.screen === 'decks') {
-        render(); // stay put — same folder, same view
+        render();
       } else {
-        const home = d.folderId || fmtFolderId(deckFormat(d)); // deleted the open deck: land in its (auto) folder
         switchPage('decks');
-        state.folderNav = home;
         render();
       }
-    });
-  } else if (m.type === 'deleteFolder') {
-    const f = (state.folders || []).find((x) => x.id === m.folderId);
-    if (!f) {
-      closeModal();
-      return;
-    }
-    const deckN = decksInFolder(f.id).length;
-    const subN = (state.folders || []).filter((x) => (x.parentId || null) === f.id).length;
-    const parts = [];
-    if (deckN) parts.push(`${deckN} deck${deckN === 1 ? '' : 's'}`);
-    if (subN) parts.push(`${subN} subfolder${subN === 1 ? '' : 's'}`);
-    const inside = parts.join(' and ');
-    const body = inside
-      ? `The ${inside} inside will be moved up a level — nothing is deleted.`
-      : `This folder is empty.`;
-    el.innerHTML = /* HTML */ `<div class="modal-backdrop" id="mbd">
-      <div class="modal-sheet">
-        <h3>Delete folder “${escapeHtml(f.name)}”?</h3>
-        <p style="font-size:14px;color:var(--sub-text);margin:0 0 14px;">${body}</p>
-        <div class="modal-actions">
-          <button class="cancel" id="cancelBtn">Cancel</button
-          ><button class="confirm danger" id="delFolderBtn">Delete folder</button>
-        </div>
-      </div>
-    </div>`;
-    document.getElementById('delFolderBtn').addEventListener('click', () => {
-      deleteFolder(f.id);
-      closeModal();
-      toast(inside ? 'Folder deleted — its contents moved up a level.' : 'Folder deleted.');
-      render();
     });
   } else if (m.type === 'resetAll') {
     el.innerHTML = /* HTML */ `<div class="modal-backdrop" id="mbd">

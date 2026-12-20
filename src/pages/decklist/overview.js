@@ -18,8 +18,7 @@ function deckBannerArt(deck) {
   return libraryCardArt(best);
 }
 
-function refreshDeckBannerArt(deck) {
-  const img = document.getElementById('deckBannerImage');
+function refreshDeckBannerArt(deck, img = document.getElementById('deckBannerImage')) {
   if (!img) return;
   const url = deckBannerArt(deck);
   if (url === img.getAttribute('src')) return;
@@ -28,33 +27,54 @@ function refreshDeckBannerArt(deck) {
   else img.removeAttribute('src');
 }
 
-function desktopDeckOverviewHtml(deck) {
+function deckBannerHtml(deck, { readOnly = false, loading = false } = {}) {
   const colors = deckDisplayColors(deck);
-  const issues = deckDisplayIssues(deck);
-  return `<section class="deck-list-tools deck-overview-banner" aria-label="Deck summary">
-    <div class="deck-banner">
-      <img id="deckBannerImage" alt="" hidden>
+  const issues = loading ? [] : deckDisplayIssues(deck);
+  const format = escapeHtml(fmtLabelOf(deckFormat(deck))) + (deck.virtual ? ' · Virtual' : '');
+  const description = escapeHtml(deck.description || '');
+  // The shared page can sit above an open editor. Only the editor owns
+  // the live IDs used by background price updates and editing controls.
+  const id = name => readOnly ? '' : ` id="${name}"`;
+  const warning = escapeHtml(deckIssueMessage(issues)).replaceAll('"', '&quot;');
+  return `<div class="deck-banner">
+      <img class="deck-banner-image"${id('deckBannerImage')} alt="" hidden>
       <h1>${escapeHtml(deck.name || 'Untitled deck')}</h1>
-      <textarea id="deckBannerDescription" rows="1" aria-label="Change description"
-        placeholder="Change description">${escapeHtml(deck.description || '')}</textarea>
+      ${readOnly
+        ? `<div class="deck-banner-description">${description}</div>`
+        : `<textarea class="deck-banner-description" id="deckBannerDescription" rows="1" aria-label="Change description"
+            placeholder="Change description">${description}</textarea>`}
       <div class="deck-banner-footer">
         <div class="deck-banner-facts">
-          <button type="button" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${escapeHtml(fmtLabelOf(deckFormat(deck)))}${deck.virtual ? ' · Virtual' : ''}</button>
-          ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
-          <span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
-          <span id="capDeckCount">Cards <strong id="deckCardCountValue">${deckSummaryCount(deck)}</strong></span>
-          <span aria-label="Estimated deck value">Cost <strong id="deckPriceValue">${deckSummaryPriceHtml(deck)}</strong></span>
-          <button type="button" id="deckBannerWarning" aria-label="View deck issues" aria-haspopup="dialog"
-            title="${escapeHtml(deckIssueMessage(issues))}" ${issues.length ? '' : 'hidden'}
-            class="${onlyLandAdvice(issues) ? 'land-advice' : ''}">${ICONS.warn}</button>
+          ${readOnly
+            ? `<span class="deck-banner-format">${format}</span>`
+            : `<button type="button" class="deck-banner-format" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${format}</button>`}
+          ${!loading && deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
+          <span${id('deckTitleColors')} class="pips-mini" role="group" aria-label="Deck color identity">${loading ? '' : pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
+          <span${id('capDeckCount')}>Cards <strong${id('deckCardCountValue')}>${deckSummaryCount(deck)}</strong></span>
+          <span aria-label="Estimated deck value">Cost <strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
+          ${readOnly
+            ? (issues.length ? `<span class="deck-banner-warning ${onlyLandAdvice(issues) ? 'land-advice' : ''}" role="img" aria-label="${warning}" title="${warning}">${ICONS.warn}</span>` : '')
+            : `<button type="button" id="deckBannerWarning" aria-label="View deck issues" aria-haspopup="dialog"
+                title="${warning}" ${issues.length ? '' : 'hidden'}
+                class="${onlyLandAdvice(issues) ? 'land-advice' : ''}">${ICONS.warn}</button>`}
         </div>
-        <button type="button" id="deckBannerChange" aria-haspopup="dialog">${ICONS.image}Change artwork</button>
+        ${readOnly ? '' : `<button type="button" id="deckBannerChange" aria-haspopup="dialog">${ICONS.image}Change artwork</button>`}
       </div>
-    </div>
+    </div>`;
+}
+
+function deckListToggleHtml(shared = false) {
+  return `<button type="button" class="deck-list-toggle" id="${shared ? 'sharedListToggle' : 'deckListToggle'}"
+      aria-expanded="true" aria-controls="${shared ? 'sharedLayout' : 'deckCommandZone decklistBox'}">
+    Deck List <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>`;
+}
+
+function desktopDeckOverviewHtml(deck) {
+  return `<section class="deck-list-tools deck-overview-banner" aria-label="Deck summary">
+    ${deckBannerHtml(deck)}
     <div class="deck-banner-tools">
-      <button type="button" id="deckListToggle" aria-expanded="true" aria-controls="deckCommandZone decklistBox">
-        Deck List <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
+      ${deckListToggleHtml()}
       <button type="button" id="mInspiration" aria-controls="builderBody">${ICONS.spark}Inspiration</button>
       ${deckQuickAddHtml(deck)}
     </div>

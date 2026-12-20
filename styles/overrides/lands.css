@@ -4,7 +4,6 @@
   vertical-align: middle;
 }
 #landPage,
-#landCalculatorOverlay .transfer-body,
 html #lands-panel .overlay-inner > .land-calculator-body {
   color: var(--main-text);
   font:
@@ -13,7 +12,7 @@ html #lands-panel .overlay-inner > .land-calculator-body {
   gap: 16px;
   padding: clamp(12px, 4vw, 22px);
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) p {
+:is(#lands-panel, #landPage) p {
   color: var(--main-sub);
   margin: 4px 0;
   font-size: 13px;
@@ -49,7 +48,7 @@ html #lands-panel .overlay-inner > .land-calculator-body {
 .land-inputs svg {
   flex: none;
 }
-html :is(#landCalculatorOverlay, #lands-panel, #landPage) :is(input[type='number'], select) {
+html :is(#lands-panel, #landPage) :is(input[type='number'], select) {
   background: var(--ink);
   color: var(--main-text);
   border: 1px solid var(--main-field-line);
@@ -62,24 +61,24 @@ html :is(#landCalculatorOverlay, #lands-panel, #landPage) :is(input[type='number
 .land-inputs input {
   width: 100%;
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) table {
+:is(#lands-panel, #landPage) table {
   width: 100%;
   border-collapse: collapse;
   text-align: right;
   font-size: clamp(12px, 3.5vw, 14px);
   font-variant-numeric: tabular-nums;
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) :is(th, td) {
+:is(#lands-panel, #landPage) :is(th, td) {
   padding: 10px 1px;
   border-bottom: 1px solid var(--line);
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) th:first-child {
+:is(#lands-panel, #landPage) th:first-child {
   text-align: left;
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) th svg {
+:is(#lands-panel, #landPage) th svg {
   vertical-align: middle;
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) thead {
+:is(#lands-panel, #landPage) thead {
   color: var(--main-sub);
   font-size: 12px;
 }
@@ -187,11 +186,11 @@ html :is(#landCalculatorOverlay, #lands-panel, #landPage) :is(input[type='number
   font-size: 13px;
 }
 
-:is(#landCalculatorOverlay, #lands-panel, #landPage) .land-add {
+:is(#lands-panel, #landPage) .land-add {
   color: var(--success-ink);
   font-weight: 700;
 }
-:is(#landCalculatorOverlay, #lands-panel, #landPage) .land-cut {
+:is(#lands-panel, #landPage) .land-cut {
   color: var(--danger-ink);
   font-weight: 700;
 }
@@ -209,7 +208,7 @@ html :is(#landCalculatorOverlay, #lands-panel, #landPage) :is(input[type='number
   height: 18px;
   color: currentColor;
 }
-html :is(#landCalculatorOverlay, #landPage) .land-balance-warning {
+html :is(#lands-panel, #landPage) .land-balance-warning {
   color: var(--main-text);
   padding: 10px;
   border-left: 3px solid var(--gold);

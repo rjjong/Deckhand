@@ -174,15 +174,18 @@ const desktopDeckSorts = { name: 'Name', cmc: 'Mana value' };
 
 function desktopDeckControlsHtml() {
   const { group, sort, direction } = state.desktopDeckOrder;
-  const mode = dlView();
+  return `${cardSizeSliderHtml()}
+    ${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
+    ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
+    ${deckViewSegmentsHtml(dlView())}`;
+}
+
+function deckViewSegmentsHtml(mode) {
   const stack =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg>';
   const list =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>';
-  return `${cardSizeSliderHtml()}
-    ${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
-    ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
-    <div class="deck-view-segments" role="group" aria-label="Card display">
+  return `<div class="deck-view-segments" role="group" aria-label="Card display">
       ${[
         ['stack', 'Stacks', stack],
         ['grid', 'Tiles', VIEW_ICONS.grid],

@@ -40,6 +40,10 @@ export async function publishDeckShare(body, req, { storage, accounts, env }) {
     cp: cp ?? null,
     p: p ?? '',
     ds: ds ?? '',
+    ...(isCardName(body.cover) && [a, a2, ...c, ...m, ...(s || [])].includes(body.cover)
+      ? { cover: body.cover } : {}),
+    ...(f === 'commander' && Number.isInteger(body.bracket) && body.bracket >= 1 && body.bracket <= 5
+      ? { bracket: body.bracket } : {}),
     wr: Number.isSafeInteger(wr?.w) && Number.isSafeInteger(wr?.l) ? { w: wr.w, l: wr.l } : null,
     f: f ?? 'commander',
     ...(Object.keys(houseRules).length ? { houseRules } : {}),

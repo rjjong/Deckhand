@@ -378,7 +378,6 @@ async function loadDecksIndex() {
   // Cloud-linked decks migrate after pulling remote edits, so a migration
   // cannot make an old local deck look newer than an edited remote one.
   if (!syncState()) await migrateLegacyDeckHouseRules();
-  if (state.folderNav === undefined) state.folderNav = null; // which folder we're viewing (null = top)
   migrateTagsToGlobal();
   // The stored format field follows the folder a deck lives in.
   try {
@@ -672,6 +671,7 @@ async function migrateLegacyDeckHouseRules() {
 }
 
 function persistDeck(d, { reconcile = true } = {}) {
+  if (typeof queueDailyPush === 'function') queueDailyPush();
   if (reconcile) reconcilePlayingOwnership(d, { skipDeck: d });
   d.name = normalizeDeckName(d.name);
   d.houseRules = normalizeDeckHouseRules(d.houseRules);
@@ -736,6 +736,7 @@ async function persistDeckLocally(d) {
 }
 
 function deleteDeckStorage(id) {
+  if (typeof queueDailyPush === 'function') queueDailyPush();
   return queueDeckStorage(id, () => deleteDeckLocally(id));
 }
 

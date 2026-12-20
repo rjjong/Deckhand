@@ -20,6 +20,7 @@ function b64urlDecode(str) {
 
 function deckSharePayload(d) {
   const houseRules = normalizeDeckHouseRules(d.houseRules);
+  const cover = d.coverArt?.name || d.cover;
   return {
     n: d.name,
     a: d.admiral ? d.admiral.name : null,
@@ -30,6 +31,8 @@ function deckSharePayload(d) {
     cp: deckCompanion(d)?.name,
     p: d.primer || '',
     ds: d.description || '',
+    ...(cover && playingDeckCards(d).some(card => card.name === cover) ? { cover } : {}),
+    ...(deckFormat(d) === 'commander' && d.bracket ? { bracket: d.bracket } : {}),
     wr: (() => {
       const st = logStatsFor(d);
       return st ? { w: st.wins, l: st.losses } : null;

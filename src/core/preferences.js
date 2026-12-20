@@ -80,6 +80,7 @@ async function loadSettings() {
   state.lifeDiceTheme = 'obsidian';
   state.lifeTurnTimer = false;
   state.lifeTableDefaults = {};
+  state.hideUpdateNotices = false;
   state.hideCollectionFolderPrices = false;
   Object.assign(state, normalizeScannerSettings());
   try {
@@ -106,6 +107,7 @@ async function loadSettings() {
       state.lifeDiceTheme = normalizeLifeDiceTheme(s.lifeDiceTheme);
       state.lifeTurnTimer = s.lifeTurnTimer === true;
       state.lifeTableDefaults = normalizeLifeTableDefaults(s.lifeTableDefaults);
+      state.hideUpdateNotices = s.hideUpdateNotices === true;
       state.hideCollectionFolderPrices = s.hideCollectionFolderPrices === true;
       Object.assign(state, normalizeScannerSettings(s));
     }
@@ -128,6 +130,7 @@ async function persistSettings() {
         lifeDiceTheme: normalizeLifeDiceTheme(state.lifeDiceTheme),
         lifeTurnTimer: state.lifeTurnTimer === true,
         lifeTableDefaults: state.lifeTableDefaults,
+        hideUpdateNotices: state.hideUpdateNotices === true,
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
         ...legacyDeckSettings(),
         ...normalizeScannerSettings(state),
@@ -139,9 +142,10 @@ async function persistSettings() {
 }
 
 function applyTheme() {
-  document.documentElement.setAttribute('data-theme', state.theme);
-  document.documentElement.setAttribute('data-mode', 'commander'); // the one palette; the attribute name is historic
   const g = currentGuild();
+  // Keep the selected black base even when the device supplied a light default.
+  document.documentElement.setAttribute('data-theme', g.theme || state.theme);
+  document.documentElement.setAttribute('data-mode', 'commander'); // the one palette; the attribute name is historic
   document.documentElement.setAttribute('data-main', g.main);
   document.documentElement.setAttribute('data-side', g.side);
   // The browser chrome follows the ink colour of the chosen guild.

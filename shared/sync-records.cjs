@@ -43,6 +43,7 @@ const SYNC_SETTING_FIELDS = [
   'lifeDiceTheme',
   'lifeTurnTimer',
   'lifeTableDefaults',
+  'hideUpdateNotices',
   'hideCollectionFolderPrices',
   // Keep old account records readable so existing decks can inherit these once.
   ...LEGACY_DECK_HOUSE_RULES,
@@ -274,6 +275,7 @@ function syncRecordValid(key, raw) {
       );
     if (
       key === 'setting:lifeTurnTimer' ||
+      key === 'setting:hideUpdateNotices' ||
       key === 'setting:hideCollectionFolderPrices' ||
       key === 'setting:allowCommanderHybridColors' ||
       key === 'setting:allowBannedDeckCards' ||

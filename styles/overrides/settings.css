@@ -66,14 +66,32 @@
   cursor: default;
 }
 
-#settingsCategoryDialog #wantsSchedule input[type='time'] {
-  width: 158px;
-  padding-inline: 5px;
+#settingsCategoryDialog .notice-options .scanner-setting-toggle {
+  border: none;
+  background: transparent !important;
+  color: var(--main-text);
+  font: 500 15px/1.45 'Inter', sans-serif;
+  padding: 10px 0;
 }
-#wantsSchedule[hidden] {
+.notice-options [hidden],
+.notice-options small:empty {
   display: none;
 }
-
+.notice-options p,
+.notice-options small {
+  display: block;
+  margin: 0;
+  color: var(--main-sub);
+  font: 500 13px/1.45 'Inter', sans-serif;
+}
+.notice-options p {
+  margin: 8px 0 2px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.notice-options #clearWantsAlerts {
+  margin-top: 12px;
+}
 #settingsFeedback[hidden],
 #feedbackForm [role='status']:empty {
   display: none;

@@ -182,6 +182,7 @@ async function repriceCollectionDaily() {
 }
 
 function saveCollection() {
+  if (typeof queueDailyPush === 'function') queueDailyPush();
   const changedDecks = reconcilePlayingOwnership();
   // Also record edits made from card details, scans, decks or trades.
   if (!_syncQuiet) {

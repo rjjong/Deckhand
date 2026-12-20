@@ -132,7 +132,6 @@ function switchPage(p, topnav) {
     state.browseNameQ = '';
   }
   if (p === 'decks') {
-    state.folderNav = null;
     state.deckFilter = '';
   }
   if (p === 'collection') {
@@ -182,8 +181,7 @@ try {
 
 function pushHistory(screen) {
   state._exiting = false; // navigating again means the exit is off
-  const extra = screen === 'decks' ? { folder: state.folderNav || null } : {};
   try {
-    history.pushState(Object.assign({ screen }, extra), '', '#' + screen);
+    history.pushState({ screen }, '', '#' + screen);
   } catch (e) {}
 }

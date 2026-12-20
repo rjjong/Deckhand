@@ -1848,7 +1848,8 @@ test('Deck shortcuts in desktop navigation use the open deck and leave general T
   await expect(nav.locator('.rail-deck + .rail-tools [data-rail-page="lands"]')).toBeVisible();
   await expect(group.locator('.tab-label')).toHaveText(['Land Calculator','Inspiration']);
   await group.getByRole('button',{name:'Land Calculator for this deck'}).click();
-  await expect(page.locator('#landCalculatorOverlay')).toContainText('Archive of the Tides');
+  await expect(page.locator('#lands-panel')).toHaveAttribute('data-panel-side','left');
+  await expect(page.locator('#lands-panel')).toContainText('Archive of the Tides');
   await page.locator('#landClose').click();
   await group.getByRole('button',{name:'Inspiration for this deck'}).click();
   await expect(page.locator('.deck-inspiration')).toBeVisible();
@@ -2645,16 +2646,20 @@ test('land calculator splits costs and accounts for land sources in editable dec
   expect(plan.basics.U).toBe(2);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await expect(dialog).toContainText('21 lands');
   await expect(dialog).toContainText('Island');
   await expect(dialog.locator('table')).toBeInViewport();
+  if (info.project.name === 'desktop') {
+    for (const selector of ['table', '.land-default'])
+      await expect(dialog.locator(selector)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
   await dialog.evaluate(el => Promise.all(el.getAnimations({subtree:true}).map(a => a.finished)));
   await page.screenshot({path:'var/previews/land-plan-'+info.project.name+'.png'});
   if(await page.locator('#landPage').count()){
     await page.locator('#landDeckBack').click();
     await expect(page.locator('#decklistBox')).toBeVisible();
-  } else await dialog.locator('.transfer-close').click();
+  } else await dialog.locator('[data-tool-back]').click();
   await expect(dialog).toHaveCount(0);
   if (info.project.name === 'desktop') await page.locator('[data-rail-page="lands"]').click();
   else {
@@ -2734,7 +2739,7 @@ test('land calculator credits visible Ramp tags per nonland copy', async ({ page
   expect(results).toEqual([3, 21, 21, 20, 3]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await expect(dialog.locator('.land-total')).toContainText('21 lands');
   await expect(dialog.locator('.land-equation')).toHaveText('24 − 0.75 − 3 = 20.25 (rounded up)');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
@@ -2764,7 +2769,7 @@ test('land calculator remembers per-deck adjustments', async ({page}) => {
   });
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
   await dialog.locator('summary').filter({hasText:'Mana curve'}).click();
   const total = dialog.locator('.land-total');
@@ -2780,7 +2785,7 @@ test('land calculator remembers per-deck adjustments', async ({page}) => {
   if(await page.locator('#landPage').count()){
     await page.locator('#landDeckBack').click();
     await expect(page.locator('#decklistBox')).toBeVisible();
-  } else await dialog.locator('.transfer-close').click();
+  } else await dialog.locator('[data-tool-back]').click();
   await expect(dialog).toHaveCount(0);
   if (!(await page.locator('#menuPop #deckLands').isVisible())) await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
@@ -2821,7 +2826,7 @@ test('land calculator detects only commander land strategies and respects overri
   expect(values).toEqual([2,2,0,0,0]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await expect(dialog.locator('#landResults + .land-settings')).toBeVisible();
   await expect(dialog.locator('.land-settings > .land-default:first-child')).toContainText('Modern default');
   await expect(dialog.locator('.land-default strong')).toHaveText('24 lands');
@@ -2840,7 +2845,7 @@ test('land calculator detects only commander land strategies and respects overri
   if(await page.locator('#landPage').count()){
     await page.locator('#landDeckBack').click();
     await expect(page.locator('#decklistBox')).toBeVisible();
-  } else await dialog.locator('.transfer-close').click();
+  } else await dialog.locator('[data-tool-back]').click();
   await expect(dialog).toHaveCount(0);
   if (!(await page.locator('#menuPop #deckLands').isVisible())) await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
@@ -2868,7 +2873,7 @@ test('land calculator counts only playable spell/land MDFCs for half a land', as
   });
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await expect(dialog.locator('.land-current')).toContainText('Current lands · 2');
   await expect(dialog.locator('.land-current')).toContainText('3.5 effective');
   await expect(dialog.locator('.land-equation')).toHaveText('24 − 1.5 = 22.5 (rounded up)');
@@ -2909,7 +2914,7 @@ test('land calculator suspends ramp for detected and manual land strategies', as
   expect(result).toEqual([true,0,42]);
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await dialog.locator('summary').filter({hasText:'Ramp reduction'}).click();
   await dialog.locator('summary').filter({hasText:'Land strategy'}).click();
   const strategy = dialog.locator('[name=strategy]');
@@ -2953,7 +2958,7 @@ test('land calculator shows colored changes and reserves searchable basics in a 
   });
   await page.locator('#menuBtn').click();
   await page.locator('#menuPop #deckLands').click();
-  const dialog = page.locator('#landCalculatorOverlay, #landPage');
+  const dialog = page.locator('#lands-panel[data-deck-id], #landPage');
   await expect(dialog.locator('tbody strong')).toHaveText(['1','1']);
   await expect(dialog.locator('td.land-add')).toHaveText('+1');
   await expect(dialog.locator('td.land-cut')).toHaveText('-1');
@@ -3268,7 +3273,12 @@ test('desktop highlighter marks matches without removing other cards', async ({p
     await page.locator(`[data-dlview="${view}"]`).click();
     await expect(page.locator('#decklistBox .vg-card[data-loc="main"]')).toHaveCount(11);
     await expect(page.locator('#decklistBox .vg-card[data-loc="side"]')).toHaveCount(1);
-    await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(2);
+    const matches = page.locator('#decklistBox .deck-highlight');
+    await expect(matches).toHaveCount(2);
+    await page.evaluate(() => { state.theme = 'dark'; state.guild = 'rakdos'; applyTheme(); });
+    await expect(page.locator('#dockFilterChev > svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+    expect(await matches.first().evaluate(el => getComputedStyle(el, '::after').boxShadow))
+      .toContain('rgb(255, 225, 90)');
   }
   await page.locator('#dockSearchBtn').click();
   await expect(page.locator('.deck-highlight')).toHaveCount(0);

@@ -19,6 +19,7 @@ function pwaUpdateIsSafe() {
 }
 
 function showPwaUpdate() {
+  if (state.hideUpdateNotices) return;
   let button = document.getElementById('pwaUpdate');
   if (!button) {
     button = document.createElement('button');

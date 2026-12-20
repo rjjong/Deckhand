@@ -62,11 +62,11 @@ html .library-tile :is(.folder-sub, .meta, .edited, .dk-salt, .library-tile-form
 }
 
 /* Gray metadata must remain readable even when the cover artwork is white. */
-html:not([data-theme='light']) .library-tile :is(.library-tile-heading, .library-tile-details) {
+html:not([data-theme='light'], [data-main='W']) .library-tile :is(.library-tile-heading, .library-tile-details) {
   background: rgb(9 13 18 / 0.72);
 }
 
-html[data-theme='light']
+html:is([data-theme='light'], [data-main='W'])
   .library-tile
   :is(.folder-sub, .meta, .edited, .dk-salt, .library-tile-format) {
   color: #373737;

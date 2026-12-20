@@ -3,7 +3,7 @@ function desktopDestinations() {
   return [
     { k: 'home', l: 'News', i: ICONS.home, group: 'home' },
     ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
-    { k: 'spoilers', l: 'Spoilers', i: ICONS.spark, group: 'library' },
+    { k: 'spoilers', l: 'Spoilers', i: ICONS.spoilers, group: 'library' },
     { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
     { k: 'lands', l: 'Land Calculator', i: LAND_ICON, group: 'tools' },
     { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },
@@ -58,7 +58,7 @@ function goDesktopDestination(key) {
     const deck = state.screen === 'decklist' && getDeck(state.activeDeckId);
     if (!deck) return;
     if (key === 'deck-lands') {
-      dismissLeftPanels();
+      if (activeDialog('lands-panel')?.dataset.deckId === deck.id) return dismissLeftPanels();
       return openLandCalculator(deck);
     }
     dismissAllOverlays();
@@ -82,7 +82,7 @@ function goDesktopDestination(key) {
 }
 
 function syncDesktopLinks(panel) {
-  const active =
+  const active = panel?.dataset.deckId ? 'deck-lands' :
     { desktopTradePanel: 'trade', crOverlay: 'judge' }[panel?.id] ||
     panel?.id?.replace(/-panel$/, '');
   const nav = document.querySelector('.app > .app-navigation');
@@ -90,7 +90,7 @@ function syncDesktopLinks(panel) {
   nav.dataset.railPanel = active || '';
   for (const button of nav.querySelectorAll('[data-rail-page]')) {
     const key = button.dataset.railPage;
-    if (key === 'trade' || key === 'judge' || Object.hasOwn(workspacePanelPages, key)) {
+    if (key === 'deck-lands' || key === 'trade' || key === 'judge' || Object.hasOwn(workspacePanelPages, key)) {
       const expanded = String(key === active);
       if (button.getAttribute('aria-expanded') !== expanded)
         button.setAttribute('aria-expanded', expanded);
@@ -200,7 +200,7 @@ window.addEventListener(
         ),
       ].at(-1);
       const field = overlay
-        ? overlay.querySelector('.app-titlebar .app-search-field input')
+        ? overlay.querySelector('.app-titlebar .app-search-field input, #sharedList .deck-search-field input')
         : document.querySelector('.app-header .page-searchbar input:not([type="range"]), #deckQuickSearch');
       if (
         field?.getClientRects().length &&
@@ -208,7 +208,8 @@ window.addEventListener(
         !document.querySelector('dialog[open], [aria-modal="true"]:not(.dialog-leaving)')
       ) {
         e.preventDefault();
-        if (field.id === 'deckQuickSearch') field.scrollIntoView({ block: 'nearest' });
+        if (field.id === 'deckQuickSearch' || field.closest('#sharedList'))
+          field.scrollIntoView({ block: 'nearest' });
         field.focus({ preventScroll: true });
         field.select();
       }
@@ -228,22 +229,25 @@ window.addEventListener(
   true,
 );
 
-// Keep the same input and listeners when a full-screen overlay crosses the desktop breakpoint.
-function dockOverlaySearch(overlay, onLayout) {
-  const field = overlay.querySelector('.trade-add-search, .deck-search-field');
+function watchOverlayLayout(overlay, onLayout) {
+  const media = matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)');
+  const update = () => onLayout(media.matches);
+  update();
+  media.addEventListener('change', update);
+  overlay._releaseSearch = () => media.removeEventListener('change', update);
+}
+
+// Preserve the input and its listeners when trade crosses the desktop breakpoint.
+function dockOverlaySearch(overlay) {
+  const field = overlay.querySelector('.trade-add-search');
   const header = overlay.querySelector('.app-titlebar');
   if (!header || !field) return;
   field.querySelector('input')?.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
   const slot = field.parentElement;
-  const media = matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)');
-  const dock = () => {
-    if (media.matches) header.insertBefore(field, header.querySelector('#sharedDeckBack'));
+  watchOverlayLayout(overlay, desktop => {
+    if (desktop) header.append(field);
     else slot.prepend(field);
-    onLayout?.(media.matches);
-  };
-  dock();
-  media.addEventListener('change', dock);
-  overlay._releaseSearch = () => media.removeEventListener('change', dock);
+  });
 }
 
 const headerOrderHtml = (id, icon, label, value, title) =>

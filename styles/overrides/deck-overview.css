@@ -33,7 +33,7 @@ html.desk :is(#desktopBackToDeck, #mInspiration):hover {
   width: 19px;
   height: 19px;
 }
-html.desk .app-header .cap-tools .deck-view-segments button:hover {
+html.desk .app-titlebar :is(.cap-tools, .page-order) .deck-view-segments button:hover {
   border-radius: 0;
 }
 /* Let the artwork span the workspace while keeping the deck centered. */
@@ -47,6 +47,33 @@ html.desk #root .app > main.deck-workspace > .page-content:has(.deck-overview-ba
   padding-top: 0;
 }
 
+html.desk #sharedDeck main.tab-viewport {
+  --deck-page-edge: calc(max(0px, (100vw - var(--rail) - 1740px) / 2) + var(--page-gutter));
+  max-width: none;
+  padding-inline: var(--deck-page-edge);
+  /* The artwork extends beneath the glass title bar and pads its own content. */
+  --tool-gap: calc(-1 * var(--tool-inset));
+}
+html.desk #sharedDeck .deck-banner-description {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 10.5em;
+}
+html.desk #sharedDeck .deck-banner-description:empty {
+  min-height: 0;
+}
+html.desk #sharedDeck .deck-banner-tools {
+  margin-bottom: var(--deck-section-gap);
+}
+html.desk #sharedDeck .deck-banner-tools .deck-search-field {
+  width: clamp(260px, 30vw, 470px);
+}
+html.desk #sharedDeck #sharedCommandZone :is(.pips-mini, .bracket-details),
+html.desk #sharedDeck #sharedLayout[hidden],
+html:not(.desk) #sharedListToggle {
+  display: none;
+}
+html.desk #sharedDeck .deck-overview-banner,
 html.desk .app #builderBody > .deck-overview-banner {
   display: block;
   padding: 0;
@@ -73,7 +100,7 @@ html.desk .app #builderBody > .deck-overview-banner {
   background: none;
 }
 
-#deckBannerImage,
+.deck-banner-image,
 .deck-banner::before {
   position: absolute;
   inset: 0;
@@ -82,7 +109,7 @@ html.desk .app #builderBody > .deck-overview-banner {
   pointer-events: none;
 }
 
-#deckBannerImage {
+.deck-banner-image {
   object-fit: cover;
   object-position: center 36%;
   filter: blur(2px);
@@ -98,7 +125,7 @@ html.desk .app #builderBody > .deck-overview-banner {
   mask-image: linear-gradient(black 55%, transparent);
 }
 
-html .app .deck-banner h1 {
+html :is(.app, #sharedDeck) .deck-banner h1 {
   margin: 0;
   max-width: 100%;
   text-align: left;
@@ -126,7 +153,7 @@ html .app .deck-banner h1 {
   background: color-mix(in srgb, var(--main-text) 17%, transparent);
 }
 
-html.desk #deckBannerDescription {
+html.desk .deck-banner-description {
   display: block;
   width: min(100%, 78ch);
   min-height: 1.5em;
@@ -186,11 +213,11 @@ html:is([data-main='W'], [data-theme='light']) #deckBannerDescription::placehold
   color: var(--main-text);
 }
 
-.deck-banner #deckTitleColors {
+.deck-banner .pips-mini {
   margin: 0;
 }
 
-.deck-banner #deckFormatValue,
+.deck-banner .deck-banner-format,
 .deck-banner .bracket-details {
   border-radius: 22px;
   padding: 6px 12px;
@@ -208,12 +235,18 @@ html:is([data-main='W'], [data-theme='light']) #deckBannerDescription::placehold
   background: var(--scheme-glow);
 }
 
+#sharedDeck .deck-banner-warning svg {
+  width: 19px;
+  height: 19px;
+}
+#sharedDeck .deck-banner-warning,
 #deckBannerWarning {
   padding: 7px;
   border-radius: 50%;
   color: var(--danger-ink);
 }
 
+#sharedDeck .deck-banner-warning.land-advice,
 #deckBannerWarning.land-advice {
   color: var(--accent-ink);
 }
@@ -255,6 +288,9 @@ html.desk .deck-banner-tools .header-filter:is(:hover, .active) {
   color: var(--accent-ink);
   background: var(--scheme-glow);
 }
+html.desk:not([data-theme='light'], [data-main='W']) #dockFilterChev > svg {
+  color: #fff !important;
+}
 #dockFilterChev[data-matches]::after {
   content: attr(data-matches);
   position: absolute;
@@ -279,7 +315,7 @@ html.desk .deck-banner-tools .header-filter:is(:hover, .active) {
 .deck-workspace .vg-card.vg-illegal.deck-highlight::after {
   inset: 3px;
 }
-:is(#deckListToggle, .deck-stats-toggle), .quick-search-options summary, #quickAdvanced {
+:is(.deck-list-toggle, .deck-stats-toggle), .quick-search-options summary, #quickAdvanced {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -289,14 +325,14 @@ html.desk .deck-banner-tools .header-filter:is(:hover, .active) {
   padding: 0;
   cursor: pointer;
 }
-:is(#deckListToggle, .deck-stats-toggle) {
+:is(.deck-list-toggle, .deck-stats-toggle) {
   font: 700 20px/1.3 'Inter', system-ui, sans-serif;
 }
-:is(#deckListToggle, .deck-stats-toggle) svg, #quickAdvanced svg {
+:is(.deck-list-toggle, .deck-stats-toggle) svg, #quickAdvanced svg {
   width: 18px;
   height: 18px;
 }
-:is(#deckListToggle, .deck-stats-toggle)[aria-expanded="false"] svg {
+:is(.deck-list-toggle, .deck-stats-toggle)[aria-expanded="false"] svg {
   transform: rotate(-90deg);
 }
 #builderBody:has(#deckListToggle[aria-expanded="false"]) > :is(#decklistBox, #deckCommandZone) {

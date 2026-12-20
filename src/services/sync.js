@@ -192,6 +192,7 @@ function syncSnapshot() {
         lifeDiceTheme: normalizeLifeDiceTheme(state.lifeDiceTheme),
         lifeTurnTimer: state.lifeTurnTimer === true,
         lifeTableDefaults: state.lifeTableDefaults,
+        hideUpdateNotices: state.hideUpdateNotices === true,
         hideCollectionFolderPrices: state.hideCollectionFolderPrices === true,
         ...normalizeScannerSettings(state),
       });
@@ -375,6 +376,7 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
   state.decksIndex.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   reconcilePlayingOwnership();
   syncSaveMeta();
+  if (applied && typeof queueDailyPush === 'function') queueDailyPush();
   return applied;
 }
 

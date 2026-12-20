@@ -8,6 +8,64 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: '2.4.52',
+    d: '2026-12-20',
+    en: [
+      'Notifications now follow a fixed daily schedule at 13:00 Amsterdam time.',
+      'Get background alerts for new, unseen spoilers and watched Wants on devices with push enabled.',
+    ],
+  },
+  {
+    v: '2.4.51',
+    d: '2026-12-20',
+    en: [
+      'Manage app updates, spoiler alerts and Wants reminders together in Settings under Notifications.',
+    ],
+  },
+  {
+    v: '2.4.50',
+    d: '2026-12-20',
+    en: [
+      'Deck matches are yellow again. The desktop highlighter icon is white in dark themes.',
+      'Spoilers now uses a simple crystal ball outline.',
+      'The desktop Land Calculator shows its suggestions and format default on a transparent background.',
+    ],
+  },
+  {
+    v: '2.4.49',
+    d: '2026-12-20',
+    en: [
+      'My Decks shows all decks together, including decks previously saved in folders.',
+      'On desktop, Draft tools opens full screen, the deck Land Calculator opens on the left, and Spoilers has a crystal ball icon.',
+      'Desktop deck matches now have white highlights in dark themes.',
+      'Turn off update notifications in Settings under Personalization. Version history stays available.',
+    ],
+  },
+  {
+    v: '2.4.48',
+    d: '2026-12-19',
+    en: [
+      'Dimir is now black and blue, Selesnya white and green, Boros white and red, and Orzhov black and white.',
+      'Azorius, Selesnya and Boros now use brighter white backgrounds with neutral gray shading.',
+      'Improved contrast for deck warnings, desktop filters and the Start game button.',
+    ],
+  },
+  {
+    v: '2.4.47',
+    d: '2026-12-19',
+    en: [
+      'Shared decks now use the same card borders as your decks. Hover over a list entry on desktop to preview it, or select a card to open its details.',
+    ],
+  },
+  {
+    v: '2.4.46',
+    d: '2026-12-19',
+    en: [
+      'Shared decks on desktop now use the same banner as your decks. New links include the selected cover card and Commander bracket.',
+      'Switch between stacks, tiles and list in the header. Search beside Deck List or press Ctrl+F. Collapse the list to jump to stats.',
+    ],
+  },
+  {
     v: '2.4.45',
     d: '2026-12-19',
     en: [
@@ -2411,6 +2469,11 @@ function maybeShowChangelog() {
       apkSeen = apkCur;
     }
     const apkNew = !!(apkCur && apkSeen && apkCmp(apkCur, apkSeen) > 0);
+    if (!force && state.hideUpdateNotices) {
+      localStorage.setItem(LS_PREFIX + 'seenVersion', APP_VERSION);
+      if (apkNew) localStorage.setItem(LS_PREFIX + 'apkSeen', apkCur);
+      return;
+    }
     if (!seen && !force) {
       localStorage.setItem(LS_PREFIX + 'seenVersion', APP_VERSION);
       return;
