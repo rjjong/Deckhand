@@ -29,7 +29,7 @@ test('spoiler notifications query only upcoming paper sets and include all previ
           has_more: more,
           data: more
             ? [
-                { id: 'one', name: 'First', oracle_id: 'a', image_uris: {} },
+                { id: 'one', name: 'First', oracle_id: 'a', set_name: 'Early', image_uris: {} },
                 { id: 'old-card', name: 'Reprint', reprint: true },
               ]
             : [{ id: 'two', name: 'Second' }],
@@ -44,6 +44,7 @@ test('spoiler notifications query only upcoming paper sets and include all previ
     ['one', 'two'],
   );
   assert.equal(result[0].oracle_id, 'a');
+  assert.equal(result[0].set_name, 'Early');
   assert.ok(!('image_uris' in result[0]));
 });
 

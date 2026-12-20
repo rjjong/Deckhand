@@ -29,6 +29,7 @@ async function setup() {
   );
   context.saveCollection = () => {};
   vm.runInContext(
+    await readFile(new URL('../shared/playing.cjs', import.meta.url), 'utf8') + '\n' +
     await readFile(new URL('../src/pages/collection/playing.js', import.meta.url), 'utf8'),
     context,
   );

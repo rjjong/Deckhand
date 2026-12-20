@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${ANDROID_HOME:?Set ANDROID_HOME}"
+: "${JAVA_HOME:?Set JAVA_HOME}"
+keys="$HOME/.config/deckhand/android-preview"
+tools="$ANDROID_HOME/build-tools/35.0.0"
+if [[ ! -e "$keys/signing.p12" || ! -e "$keys/password" ]]; then
+    echo "Missing preview signing identity in $keys" >&2
+    exit 1
+fi
+node scripts/prepare-scanner-assets.mjs
+(cd android && "${GRADLE:-./gradlew}" :recognition:test :app:assembleRelease)
+mkdir -p assets/android
+out=assets/android/Deckhand-preview.apk
+"$tools/apksigner" sign --ks "$keys/signing.p12" --ks-pass "file:$keys/password" \
+    --out "$out" android/app/build/outputs/apk/release/app-release-unsigned.apk
+"$tools/apksigner" verify --verbose "$out"
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+with ZipFile('assets/android/source.zip','w',ZIP_DEFLATED) as out:
+    paths = ['LICENSE','android/README.md','android/package-preview.sh','android/gradlew','android/gradlew.bat',
+             'android/gradle.properties','android/gradle/wrapper/*','android/*.gradle','android/*/build.gradle',
+             'android/*/src/**/*.kt','android/*/src/**/*.xml','android/*/src/**/*.png','android/app/schemas/**/*.json',
+             'assets/scanner/collectorvision/LICENSE','assets/scanner/collectorvision/NOTICE.txt',
+             'assets/scanner/collectorvision/ONNXRUNTIME-LICENSE.txt','assets/scanner/generated/fastweb-single-1.39-05d2b90b928a.onnx',
+             'assets/scanner/generated/6138910aedad/assets/models/milo.onnx',
+             'assets/scanner/generated/6138910aedad/assets/samples/mtg-sample.jpg',
+             'scripts/prepare-scanner-assets.mjs','scripts/scanner-assets.mjs','tests/fixtures/scrying-glass-milo1.json']
+    for pattern in paths:
+        for path in Path('.').glob(pattern):
+            if path.is_file(): out.write(path)
+PY
+sha256sum "$out" assets/android/source.zip

@@ -27,6 +27,13 @@
       display: flex;
       justify-content: center;
     }
+    #return {
+      color: #161310;
+      background: #ffcf70;
+      border-radius: 2rem;
+      padding: 12px 20px;
+      text-decoration: none;
+    }
     button {
       background: transparent;
       color: inherit;
@@ -41,23 +48,52 @@
     <h1>Deckhand</h1>
     <p id="status" role="status">Connecting to Google…</p>
     <div id="google"></div>
+    <a hidden id="return">Return to Deckhand</a>
     <button onclick="window.close()">Cancel</button>
   </main>
   <script>
     const id = location.hash.slice(1);
     history.replaceState(null, '', location.pathname);
     const label = document.querySelector('#status');
+    const mobile = /^android-([a-f0-9]{64})-([a-f0-9]{64})$/.exec(id);
+    async function finishMobile(credential) {
+      document.querySelector('#google').hidden = true;
+      label.textContent = 'Signing in…';
+      try {
+        const response = await fetch('/api/account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ op: 'google-android', credential }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const result = await response.json();
+        if (!result.ok) {
+          label.textContent = result.error === 'google_existing' || result.error === 'google_verify'
+            ? 'Sign in with your password on the web and link Google in Account & Sync first.'
+            : 'Could not verify Google sign-in. Start again in Deckhand.';
+          return;
+        }
+        const link = document.querySelector('#return');
+        link.href = 'com.mtgdeckhand.app.preview://login/google?state=' + mobile[2] + '&code=' + result.code;
+        link.hidden = false;
+        label.textContent = 'Continue in the Android app within two minutes.';
+        document.querySelector('button').hidden = true;
+      } catch {
+        label.textContent = 'Connection interrupted. Start again in Deckhand.';
+      }
+    }
     async function start() {
-      if (!/^[\da-f-]{36}$/.test(id)) throw Error();
-      const channel = new BroadcastChannel(id);
+      if (!mobile && !/^[\da-f-]{36}$/.test(id)) throw Error();
+      const channel = mobile ? null : new BroadcastChannel(id);
       const response = await fetch('/api/account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ op: 'google-start' }),
+        body: JSON.stringify({ op: 'google-start', android: mobile?.[1] }),
         signal: AbortSignal.timeout(15000),
       });
       const data = await response.json();
       if (!data.ok) {
+        if (mobile) throw Error();
         channel.postMessage({ error: data.error });
         return window.close();
       }
@@ -73,6 +109,7 @@
         client_id: data.clientId,
         nonce: data.nonce,
         callback({ credential }) {
+          if (mobile) return finishMobile(credential);
           channel.postMessage({ credential });
           label.textContent = 'Return to Deckhand to finish signing in.';
           window.close();

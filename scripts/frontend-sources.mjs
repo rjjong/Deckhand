@@ -33,6 +33,7 @@ export const scripts = [
   'src/pages/decks/index.js',
   'src/pages/collection/index.js',
   'src/pages/collection/grid.js',
+  'shared/playing.cjs',
   'src/pages/collection/playing.js',
   'src/pages/collection/wants.js',
   'src/services/language.js',

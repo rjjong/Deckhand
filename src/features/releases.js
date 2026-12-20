@@ -8,6 +8,53 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.61",
+    d: "2026-12-20",
+    en: ["Android preview 0.9.0 adds random cards, upcoming set previews and EDHREC rankings under Search. Open Ideas in a commander deck to find cards you haven’t included yet."],
+  },
+  {
+    v: "2.4.60",
+    d: "2026-12-20",
+    en: ["Android preview 0.8.0 adds advanced offline and Scryfall search, collection sorting and grouping, and account trades with shared drafts and history."],
+  },
+  {
+    v: "2.4.59",
+    d: "2026-12-20",
+    en: ["Android preview 0.7.0 adds a printing picker and moves between binders. Signed-in players can manage Wants, replace proxies, filter by custom tags and see saved collection prices."],
+  },
+  {
+    v: "2.4.58",
+    d: "2026-12-20",
+    en: ["Android preview 0.6.0 adds deck filters, commander candidates, mana curves, deck checks and a format picker. Search and scan show your current deck first."],
+  },
+  {
+    v: "2.4.57",
+    d: "2026-12-20",
+    en: ["Android preview 0.5.0 adds Google sign-in, offline card name search and cached rules text. Choose Scryfall for advanced queries."],
+  },
+  {
+    v: "2.4.56",
+    d: "2026-12-20",
+    en: ["Android preview 0.4.0 remembers your sign-in, caches account decks and binders, and queues edits offline. Review conflicting changes after reconnecting."],
+  },
+  {
+    v: "2.4.55",
+    d: "2026-12-20",
+    en: ["Android preview 0.3.0 can sign in to your account, show web decks and binders, and save scans and search results to them. Local copies stay separate."],
+  },
+  {
+    v: "2.4.54",
+    d: "2026-12-20",
+    en: ["Download the Android preview from Menu or desktop Settings. Save scans to local decks and binders, search cards, import a web backup and track life."],
+  },
+  {
+    v: '2.4.53',
+    d: '2026-12-20',
+    en: [
+      'A separate Android scanner preview is available for testing. Scans stay on your device until you share a list.',
+    ],
+  },
+  {
     v: '2.4.52',
     d: '2026-12-20',
     en: [

@@ -44,6 +44,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
   // Live data must stay live
+  if (url.pathname.startsWith("/android/")) return;
   if (url.hostname === 'api.scryfall.com') return;
   if (url.pathname.startsWith('/api/')) return;
   // Access sign-in and sign-out must always reach the authentication proxy.

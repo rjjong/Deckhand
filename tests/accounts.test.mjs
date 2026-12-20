@@ -468,6 +468,25 @@ test('Google verifies signed one-time credentials and requires explicit linking'
   assert.equal((await attempt({}, session)).user.googleLinked, true);
   assert.equal((await attempt({sub:'new'}, session)).error, 'google_linked');
   assert.equal((await attempt()).user.id, session.user.id);
+  const req = {method:'POST', headers:{origin}, socket:{remoteAddress:'127.0.0.1'}};
+  const verifier = randomBytes(32).toString('hex');
+  const start = await service.handle(req,{op:'google-start',android:digest(verifier)});
+  req.headers.cookie = start.headers['set-cookie'].split(';')[0];
+  const credential = await new SignJWT({
+    nonce:start.json.nonce, email, email_verified:true, sub:'subject',
+    iss:'https://accounts.google.com', aud:start.json.clientId, exp:Math.floor(Date.now()/1000)+60,
+  }).setProtectedHeader({alg:'RS256'}).setIssuedAt().sign(privateKey);
+  assert.equal((await service.handle(req,{op:'google-login',credential})).status,401);
+  const ticket = await service.handle(req,{op:'google-android',credential});
+  assert.equal(ticket.status,200);
+  assert.equal(ticket.headers['set-cookie'],undefined);
+  const redeem = {op:'google-redeem',code:ticket.json.code,verifier};
+  req.headers = {};
+  assert.equal((await service.handle(req,{...redeem,verifier:'0'.repeat(64)})).status,401);
+  const native = await service.handle(req,redeem);
+  assert.equal(native.json.user.id,session.user.id);
+  assert.ok(native.headers['set-cookie']);
+  assert.equal((await service.handle(req,redeem)).status,401);
   assert.equal((await attempt({sub:'new'})).error, 'google_existing');
 });
 
@@ -488,4 +507,156 @@ test('feedback requires a verified session and stays bound to its sender', async
   assert.equal(rows[0].message, 'Test report');
   assert.equal(rows[0].title, 'Test title');
   assert.equal(f.messages.at(-1).report.email, 'reporter@example.test');
+});
+
+test('Android library shares account records with web sync and rejects stale or partial transfers', async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9';
+  const card={id,name:'Scrying Glass',type_line:'Artifact',set:'uds',collector_number:'137',
+    image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}};
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:[card]})});
+  const account=await f.register('native@example.test');
+  const other=await f.register('other@example.test');
+  const lib=(body,session=account)=>f.call(body,session,'/api/library');
+  const read={op:'read',rev:-1};
+  assert.equal((await lib(read,null)).status,401);
+  assert.equal((await lib(read,{...account,csrf:'no'})).status,403);
+  const deck={id:'a',name:'Test',cards:[],houseRules:{allowBannedDeckCards:true},description:'keep'};
+  await f.call({op:'sync',changes:{'deck:a':{v:JSON.stringify(deck),t:1}}},account,'/api/sync');
+  const initial=(await lib(read)).body;
+  assert.equal(initial.shelves[0].name,'Test');
+  const create={op:'create',rev:initial.rev,name:'Binder',format:''};
+  const created=(await lib(create)).body;
+  const target=created.shelves.find(s=>!s.format).id;
+  const save={op:'add',rev:created.rev,ids:[id],target};
+  assert.equal((await lib({...save,ids:[id,'00000000-0000-0000-0000-000000000000']})).status,422);
+  const saved=(await lib(save)).body;
+  assert.equal(saved.cards[0].qty,1);
+  assert.equal((await lib(save)).status,409);
+  const update=(await lib({...save,target:'deck:a',ids:[id,id],rev:saved.rev})).body;
+  assert.equal(update.cards.find(c=>c.shelf==='deck:a').qty,2);
+  assert.equal(update.cards.some(c=>c.shelf==='unsorted'),false);
+  assert.equal(update.cards.filter(c=>c.shelf==='playing').reduce((n,c)=>n+c.qty,0),2);
+  const web=(await f.call({op:'sync',since:0},account,'/api/sync')).body.changes;
+  const edited=JSON.parse(web['deck:a'].v);
+  assert.equal(edited.description,'keep');
+  assert.deepEqual(edited.houseRules,deck.houseRules);
+  assert.equal(edited.cards.length,2);
+  assert.equal(Object.keys(web).filter(k=>k.startsWith('collection-item:')).length,2);
+  assert.deepEqual((await lib({...read,rev:update.rev})).body,{rev:update.rev});
+  assert.deepEqual((await lib(read,other)).body.cards,[]);
+});
+
+test('offline library operations survive a lost reply and reject concurrent web changes',async t=>{
+  const f=await fixture(t);
+  const user=await f.register('offline@example.test');
+  const lib=body=>f.call(body,user,'/api/library');
+  const id='7286819f-6c57-4503-898c-528786ad86e9';
+  const c={id,name:'Scrying Glass',type_line:'Artifact',set:'uds',collector_number:'137'};
+  const deck={id:'a',name:'Native',cards:[{...c,proxy:true}],houseRules:{allowBannedDeckCards:true}};
+  const web=changes=>f.call({op:'sync',changes},user,'/api/sync');
+  await web({'deck:a':{v:JSON.stringify(deck),t:1}});
+  let snap=(await lib({op:'read',rev:-1})).body;
+  const change={op:'edit',target:'deck:a',card:snap.cards[0],rev:snap.rev,delta:0,field:'proxy',value:false,requestId:id};
+  snap=(await lib(change)).body;
+  assert.equal(snap.cards.find(c=>c.shelf==='playing').qty,1);
+  assert.deepEqual((await lib(change)).body,snap);
+  const row=snap.cards.find(c=>c.shelf==='all');
+  assert.equal((await lib({op:'edit',rev:snap.rev,target:row.record,delta:-1})).status,422);
+  const adjust={op:'edit',rev:snap.rev,target:row.record,delta:1};
+  await web({'binder:red':{t:2,v:JSON.stringify({name:'Red',id:'red'})}});
+  assert.equal((await lib(adjust)).status,409);
+  snap=(await lib({op:'read',rev:-1})).body;
+  snap=(await lib({...adjust,rev:snap.rev})).body;
+  assert.equal(snap.cards.find(c=>c.shelf==='unsorted').qty,1);
+  snap=(await lib({op:'edit',rev:snap.rev,target:'deck:a',card:snap.cards.find(c=>c.shelf==='deck:a'),delta:0,field:'section',value:'Sideboard'})).body;
+  assert.equal(snap.cards.find(c=>c.shelf==='deck:a').section,'Sideboard');
+  snap=(await lib({op:'delete',target:'deck:a',rev:snap.rev})).body;
+  assert.equal(snap.cards.find(c=>c.shelf==='unsorted').qty,2);
+  assert.equal((await web({})).body.changes['deck:a'].del,1);
+});
+
+test('Android collection edits preserve stacks, web tags and proxy demand',async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9',alt='7286819f-6c57-4503-898c-528786ad86ea';
+  const name='Scrying Glass';
+  const card={id,name,type_line:'Artifact',set:'uds',collector_number:'137',prices:{eur:'1.21'},
+    image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}};
+  const cards=[card,{...card,id:alt,set:'plst',image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+alt+'.jpg'}}];
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
+  const user=await f.register('collect@example.test');
+  const deck={id:'a',name:'Native',cards:[{...card,proxy:true}]};
+  await f.call({op:'sync',changes:{'deck:a':{v:JSON.stringify(deck),t:1},
+    globalTags:{v:JSON.stringify({Other:['keep']}),t:1}}},user,'/api/sync');
+  let snap={rev:-1};
+  const send=async data=>{
+    const reply=await f.call({...data,rev:snap.rev},user,'/api/library');
+    assert.equal(reply.status,200,JSON.stringify(reply.body));
+    snap=reply.body;
+  };
+  const get=shelf=>snap.cards.find(c=>c.shelf===shelf);
+  await send({op:'read'});
+  assert.equal(get('wants').section,'Native');
+  await send({op:'want',name,printing:id});
+  assert.equal(get('wants').qty,1);
+  await send({op:'tag',name,value:'Ramp'});
+  assert.deepEqual(snap.tags,{Other:['keep'],[name]:['Ramp']});
+  await send({op:'add',target:'unsorted',ids:[id],acquire:true});
+  assert.equal(get('deck:a').proxy,false);
+  assert.equal(get('wants'),undefined);
+  assert.equal(get('playing').qty,1);
+  assert.equal(get('all').eur,1.21);
+  await send({op:'create',name:'Foils'});
+  const binder=snap.shelves.find(s=>!s.format).id;
+  await send({op:'edit',target:get('all').record,delta:1});
+  await send({op:'edit',target:get('unsorted').record,delta:0,field:'binder',value:binder});
+  assert.equal(get(binder).qty,1);
+  await send({op:'edit',target:get(binder).record,delta:0,field:'printing',value:alt});
+  assert.equal(get(binder).printing,alt);
+  assert.equal(get('playing').printing,id);
+  await send({op:'tag',name,value:'ramp',remove:true});
+  assert.deepEqual(snap.tags,{Other:['keep']});
+});
+
+test('Android trades share web drafts, reserve spare stock, and confirm once at the reviewed revision',async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9',alt='7286819f-6c57-4503-898c-528786ad86ea';
+  const c={id,name:'Scrying Glass',type_line:'Artifact',set:'uds',collector_number:'137',prices:{eur:'1.21'},
+    image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}};
+  const cards=[c,{...c,id:alt,name:'Lotus Petal',set:'tmp',collector_number:'294',image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+alt+'.jpg'}}];
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
+  const user=await f.register('trade@example.test');
+  const web=data=>f.call({op:'sync',...data},user,'/api/sync');
+  const deck={id:'a',name:'Native',cards:[c]};
+  await web({changes:{'deck:a':{v:JSON.stringify(deck),t:1},trade:{v:JSON.stringify({a:[],b:[],partnerName:'Alex'}),t:1}}});
+  let snap={rev:-1};
+  const send=async(data,status=200)=>{
+    const reply=await f.call({op:'trade',rev:snap.rev,...data},user,'/api/library');
+    assert.equal(reply.status,status,JSON.stringify(reply.body));
+    if(status===200)snap=reply.body;
+  };
+  await send({op:'read'});
+  assert.equal(snap.trade.partnerName,'Alex');
+  await send({op:'add',ids:[id,id],target:'unsorted'});
+  const give={action:'add',side:'b',target:snap.cards.find(c=>c.shelf==='all').record};
+  await send(give);
+  await send(give,422);
+  await send({action:'add',side:'a',value:alt});
+  await send({action:'adjust',side:'a',index:0,delta:1});
+  await send({action:'name',name:'Morgan'});
+  const reviewed=snap.rev;
+  await web({changes:{'binder:test':{v:JSON.stringify({id:'test',name:'Spare'}),t:2}}});
+  await send({action:'confirm'},409);
+  await send({op:'read',rev:-1});
+  assert.ok(snap.rev>reviewed);
+  assert.equal(snap.trade.b.length,1);
+  const confirm={action:'confirm',requestId:id,rev:snap.rev};
+  await send(confirm);
+  await send(confirm);
+  assert.equal(snap.cards.find(c=>c.shelf==='playing').qty,1);
+  assert.equal(snap.cards.find(c=>c.shelf==='unsorted').name,'Lotus Petal');
+  assert.equal(snap.cards.find(c=>c.shelf==='unsorted').qty,2);
+  const trade=JSON.parse((await web({since:0})).body.changes.trade.v);
+  assert.deepEqual(trade.a,[]);
+  assert.deepEqual(trade.b,[]);
+  assert.equal(trade.history.length,1);
+  assert.equal(trade.history[0].partnerName,'Morgan');
+  assert.equal(trade.history[0].b[0].source.condition,'NM');
 });

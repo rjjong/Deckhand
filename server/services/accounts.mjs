@@ -71,6 +71,7 @@ export function createAccountService({
   const clientId =
     env.GOOGLE_CLIENT_ID ?? (base?.origin === 'https://mtgdeckhand.com' ? productionClient : '');
   const challenges = new Map();
+  const mobileCodes = new Map();
   const pendingMail = new Set();
   const result = (status, json, headers) => ({ status, json, headers });
   const error = (status, code) => result(status, { ok: false, error: code });
@@ -156,17 +157,29 @@ export function createAccountService({
       const op = body?.op,
         ip = tokenHash(clientIp(req));
       if (limited('request:' + ip, 100, 15 * 60000)) return error(429, 'rate_limited');
-      if (['google-start', 'google-login', 'google-link'].includes(op)) {
+      if (op === 'google-redeem') {
+        if (!tokenValid(body.code) || !tokenValid(body.verifier)) return error(401, 'google_invalid');
+        const key = tokenHash(body.code);
+        const ticket = mobileCodes.get(key);
+        if (!ticket || ticket.expires <= Date.now() || tokenHash(body.verifier) !== ticket.challenge)
+          return error(401, 'google_invalid');
+        mobileCodes.delete(key);
+        const user = db.byId(ticket.id);
+        if (!user?.verified_at || user.google_sub !== ticket.sub) return error(401, 'google_invalid');
+        return signIn(req, user);
+      }
+      if (['google-start', 'google-login', 'google-link', 'google-android'].includes(op)) {
         if (!clientId || !base || req.headers.origin !== base.origin) return error(403, 'origin');
         const name = cookieName + '_google';
         const now = Date.now();
         if (op === 'google-start') {
           if (limited('google:' + ip, 30, 15 * 60000)) return error(429, 'rate_limited');
-          for (const [key, expires] of challenges) if (expires <= now) challenges.delete(key);
+          for (const [key, { expires }] of challenges) if (expires <= now) challenges.delete(key);
           if (challenges.size >= 10000) return error(503, 'busy');
           const raw = randomBytes(32).toString('hex');
           const nonce = tokenHash(raw);
-          challenges.set(nonce, now + 300000);
+          if (body.android != null && !tokenValid(body.android)) return error(400, 'request');
+          challenges.set(nonce, { expires: now + 300000, android: body.android });
           return result(
             200,
             { ok: true, clientId, nonce },
@@ -177,7 +190,9 @@ export function createAccountService({
         }
         const raw = readCookie(req, name);
         const nonce = raw && tokenHash(raw);
-        if (!(challenges.get(nonce) > now) || typeof body.credential !== 'string')
+        const challenge = challenges.get(nonce);
+        if (!(challenge?.expires > now) || typeof body.credential !== 'string' ||
+            (op === 'google-android') !== !!challenge.android)
           return error(401, 'google_invalid');
         challenges.delete(nonce);
         let claims;
@@ -210,8 +225,19 @@ export function createAccountService({
           if (!db.linkGoogle(auth.user.id, sub)) return error(409, 'google_linked');
           return result(200, { ok: true, user: publicUser(db.byId(auth.user.id)) });
         }
+        function finishGoogle(user) {
+          if (!challenge.android) return signIn(req, user);
+          for (const [key, ticket] of mobileCodes)
+            if (ticket.expires <= Date.now()) mobileCodes.delete(key);
+          if (mobileCodes.size >= 10000) return error(503, 'busy');
+          const code = randomBytes(32).toString('hex');
+          mobileCodes.set(tokenHash(code), {
+            challenge: challenge.android, id: user.id, sub, expires: Date.now() + 120000,
+          });
+          return result(200, { ok: true, code }, { 'cache-control': 'no-store' });
+        }
         const existing = db.byGoogle(sub);
-        if (existing) return signIn(req, existing);
+        if (existing) return finishGoogle(existing);
         if (db.byEmail(email)) return error(409, 'google_existing');
         // Third-party addresses need independent proof of current mailbox ownership.
         if (!email.endsWith('@gmail.com') && !hd) return error(403, 'google_verify');
@@ -219,7 +245,7 @@ export function createAccountService({
         if (username === undefined) return error(400, 'username');
         if (limited('google-register:global', 40, day)) return error(429, 'rate_limited');
         const user = db.create(email, '', now, username, sub);
-        return user ? signIn(req, user) : error(409, 'google_existing');
+        return user ? finishGoogle(user) : error(409, 'google_existing');
       }
       if (['logout', 'migrate', 'username', 'feedback'].includes(op)) {
         const auth = this.authorize(req);

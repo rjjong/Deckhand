@@ -1,0 +1,77 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'com.google.devtools.ksp'
+}
+
+android {
+    namespace 'com.mtgdeckhand.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.mtgdeckhand.app.preview'
+        minSdk 28
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        targetSdk 36
+        versionCode 9
+        versionName '0.9.0'
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release { ndk { abiFilters 'arm64-v8a' } }
+    }
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    androidResources { noCompress += 'onnx' }
+    sourceSets.androidTest.assets.srcDir '../../assets/scanner/generated/6138910aedad/assets/samples'
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('scanner')
+    packaging.resources.excludes += ['META-INF/AL2.0', 'META-INF/LGPL2.1']
+}
+
+def scanner = file('../../assets/scanner')
+def models = [
+  'fastweb-single-1.39-05d2b90b928a.onnx': '05d2b90b928a5a3bf0f49aa90aa86211b2103d9c347c238fd18b4f544b3cb8ca',
+  '6138910aedad/assets/models/milo.onnx': 'bd13d8d60383c69da04dce261f32e93fdaeaa8fd618fbc991e7385f71b3d45df'
+]
+tasks.register('scannerAssets', Sync) {
+    from(new File(scanner,'generated')) {
+        include models.keySet()
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    from(new File(scanner,'collectorvision')) { include 'LICENSE','NOTICE.txt','ONNXRUNTIME-LICENSE.txt' }
+    into layout.buildDirectory.dir('scanner')
+    doFirst {
+        models.each { path, expected ->
+            def model = new File(scanner, 'generated/' + path)
+            if (!model.exists() || java.security.MessageDigest.getInstance('SHA-256').digest(model.bytes).encodeHex().toString() != expected)
+                throw new GradleException('Missing or incorrect model. Run node scripts/prepare-scanner-assets.mjs from the repository root.')
+        }
+    }
+}
+preBuild.dependsOn scannerAssets
+ksp { arg('room.schemaLocation', file('schemas').path) }
+dependencies {
+    implementation project(':recognition')
+    implementation platform('androidx.compose:compose-bom:2025.05.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1'
+    implementation 'androidx.camera:camera-camera2:1.5.0'
+    implementation 'androidx.camera:camera-lifecycle:1.5.0'
+    implementation 'androidx.camera:camera-view:1.5.0'
+    implementation 'androidx.room:room-runtime:2.7.2'
+    ksp 'androidx.room:room-compiler:2.7.2'
+    implementation 'com.squareup.retrofit2:converter-gson:2.11.0'
+    implementation 'io.coil-kt:coil-compose:2.7.0'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.24.3'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    testImplementation 'junit:junit:4.13.2'
+}

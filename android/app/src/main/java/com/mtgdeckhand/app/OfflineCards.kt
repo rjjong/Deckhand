@@ -1,0 +1,151 @@
+package com.mtgdeckhand.app
+
+import android.app.Application
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.*
+import com.google.gson.Gson
+import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+
+@Entity
+data class OracleRow(@PrimaryKey val id:String, val name:String,val normalized:String,
+    val type:String,val rules:String,val edition:String,val number:String,
+    val mv:Double?=null, val identity:String?=null, val mana:String?=null,
+    val commander:String?=null,val legality:String?=null,val rarity:String?=null)
+@Entity
+data class Edition(@PrimaryKey val key:Int=1,val digest:String,val count:Int,val built:String)
+
+@Dao
+interface OracleDao {
+    @Query("SELECT * FROM OracleRow WHERE commander='legal' AND id!=:previous ORDER BY RANDOM() LIMIT 1")
+    suspend fun random(previous:String):OracleRow?
+    @Query("SELECT * FROM Edition WHERE `key`=1") suspend fun version():Edition?
+    @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
+        ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
+    suspend fun find(text:String,offset:Int):List<OracleRow>
+    @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
+        AND (:kind='Any' OR instr(type,:kind)>0)
+        AND (:color='' OR (:color='C' AND identity='') OR instr(identity,:color)>0)
+        AND (:cost=-1 OR mv=:cost OR (:cost=7 AND mv>=7))
+        AND (:rarity='any' OR rarity=:rarity)
+        AND (:rules='' OR instr(lower(rules),:rules)>0)
+        AND (:format='' OR (:format='commander' AND commander='legal')
+            OR (:slot>0 AND substr(legality,:slot,1) IN ('l','r')))
+        ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
+    suspend fun browse(text:String,kind:String,color:String,cost:Int,rarity:String,rules:String,format:String,slot:Int,offset:Int):List<OracleRow>
+    @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC LIMIT 1")
+    suspend fun lookup(id:String,name:String):OracleRow?
+    @Query("SELECT * FROM OracleRow WHERE normalized IN (:names)") suspend fun facts(names:List<String>):List<OracleRow>
+    @Query("SELECT count(*) FROM OracleRow WHERE mv IS NOT NULL") suspend fun enriched():Int
+    @Insert suspend fun insert(rows:List<OracleRow>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun setVersion(value:Edition)
+    @Query("SELECT normalized FROM OracleRow WHERE normalized IN (:names)") suspend fun known(names:List<String>):List<String>
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun supplement(rows:List<OracleRow>)
+    @Query("DELETE FROM OracleRow") suspend fun reset()
+}
+
+@Database(entities=[OracleRow::class,Edition::class],version=2,autoMigrations=[AutoMigration(from=1,to=2)])
+abstract class OracleDb:RoomDatabase() {
+    abstract fun cards():OracleDao
+}
+
+private data class Face(val name:String?,val ot:String?)
+private data class Slim(val id:String,val n:String,val tl:String?,val ot:String?,val sn:String?,val cn:String?,val f:List<Face>?,
+    val mv:Double?,val ci:String?,val mc:String?,val lg:String?,val lx:String?,val r:String?)
+private data class ManifestData(val oracle:CardVersion)
+private data class CardVersion(val sha256:String,val count:Int,val built:String)
+
+class OfflineCards(app:Application):AndroidViewModel(app) {
+    private val db=Room.databaseBuilder(app,OracleDb::class.java,"oracle.db").build()
+    val dao=db.cards()
+    var edition by mutableStateOf<Edition?>(null)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var error by mutableStateOf(false)
+        private set
+    private val http=OkHttpClient.Builder().callTimeout(120,TimeUnit.SECONDS).build()
+    init { update() }
+
+    fun rememberResults(cards:List<CardData>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if(cards.isEmpty()) return@launch
+            try {
+                val unique=cards.distinctBy { it.name.lowercase() }
+                val known=dao.known(unique.map { it.name.lowercase() }).toSet()
+                val missing=unique.filterNot { it.name.lowercase() in known }
+                dao.supplement(missing.map { c ->
+                    val rules=c.oracle_text ?: c.card_faces.orEmpty().joinToString("\n\n"){it.name+"\n"+it.oracle_text.orEmpty()}
+                    OracleRow(c.id,c.name,c.name.lowercase(),c.type_line.orEmpty(),rules,c.set_name.orEmpty(),c.collector_number.orEmpty(),
+                        c.cmc,c.color_identity?.joinToString(""),c.mana_cost,c.legalities?.get("commander"),
+                        c.legalities?.let { values -> legalityOrder.joinToString("") { values[it]?.take(1) ?: "n" } },c.rarity)
+                })
+            } catch(_:android.database.sqlite.SQLiteException) { /* Online results remain available. */ }
+        }
+    }
+
+    private fun get(path:String)=http.newCall(Request.Builder().url("https://mtgdeckhand.com/$path").build()).execute()
+    fun update() {
+        if(loading) return
+        loading=true
+        error=false
+        viewModelScope.launch {
+            try {
+                edition=dao.version()
+                val previous=edition
+                edition=withContext(Dispatchers.IO) {
+                    val gson=Gson()
+                    val meta=get("bulk-meta.json").use {
+                        check(it.isSuccessful)
+                        gson.fromJson(it.body!!.charStream(),ManifestData::class.java).oracle
+                    }
+                    if(previous?.digest==meta.sha256 && dao.enriched()>0) return@withContext previous
+                    require(meta.count in 1000..200000)
+                    val next=Edition(digest=meta.sha256,count=meta.count,built=meta.built)
+                    get("oracle-slim.jsonl.gz").use { response ->
+                        check(response.isSuccessful)
+                        val digest=MessageDigest.getInstance("SHA-256")
+                        val gzip=GZIPInputStream(response.body!!.bytes().inputStream())
+                        DigestInputStream(gzip,digest).bufferedReader().use { reader ->
+                            db.withTransaction {
+                                dao.reset()
+                                val batch=ArrayList<OracleRow>(500)
+                                var count=0
+                                while(true) {
+                                    ensureActive()
+                                    val line=reader.readLine() ?: break
+                                    if(line.isBlank()) continue
+                                    check(++count<=meta.count)
+                                    val c=gson.fromJson(line,Slim::class.java)
+                                    val rules=c.ot ?: c.f.orEmpty().joinToString("\n\n") { face ->
+                                        listOfNotNull(face.name,face.ot).joinToString("\n")
+                                    }
+                                    batch.add(OracleRow(c.id,c.n,c.n.lowercase(),c.tl.orEmpty(),rules,c.sn.orEmpty(),c.cn.orEmpty(),
+                                        c.mv,c.ci.orEmpty(),c.mc,c.lg,c.lx ?: "nnnnnnnnn",c.r))
+                                    if(batch.size==500) { dao.insert(batch);batch.clear() }
+                                }
+                                if(batch.isNotEmpty()) dao.insert(batch)
+                                check(count==meta.count && digest.digest().joinToString(""){"%02x".format(it)}==meta.sha256)
+                                dao.setVersion(next)
+                            }
+                        }
+                    }
+                    next
+                }
+            } catch(e:CancellationException) {throw e}
+            catch(_:Exception) {error=true}
+            finally {loading=false}
+        }
+    }
+    override fun onCleared() {
+        http.dispatcher.cancelAll()
+        db.close()
+    }
+}

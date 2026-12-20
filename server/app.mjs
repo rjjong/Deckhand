@@ -11,6 +11,7 @@ import { resolve, join } from 'node:path';
 import { openStorage } from './storage.mjs';
 import { createDataCache, DATA_FILES } from './data.mjs';
 import { createScryfallClient } from './scryfall.mjs';
+import { libraryRequest } from './services/library.mjs';
 import { handle as sync } from './services/sync.mjs';
 import { handle as judge } from './services/judge.mjs';
 import { judgeStatus } from './services/judge-limits.mjs';
@@ -23,6 +24,8 @@ import { createMailer } from './mail.mjs';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
+  ['/android/Deckhand-preview.apk', 'assets/android/Deckhand-preview.apk'],
+  ['/android/source.zip', 'assets/android/source.zip'],
   ['/', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
   ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/google-g.svg', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
@@ -32,7 +35,7 @@ const STATIC = new Map([
   ...['icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png',
     'og-image.png', 'badge-d.png'].map(name => ['/' + name, name])
 ]);
-const MIME = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
+const MIME = { apk: 'application/vnd.android.package-archive', zip: 'application/zip', html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
   json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8',
   png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', map: 'application/json; charset=utf-8', gz: 'application/gzip', wasm: 'application/wasm' };
 
@@ -187,6 +190,14 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           });
           return await pipeline(createReadStream(new URL('./google-login.html', import.meta.url)), res);
         }
+        if (api === 'library') {
+          if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+          const auth = accounts.authorize(req);
+          if (auth.failure) return json(res, auth.failure.status, auth.failure.json);
+          const input = await readBody(req, 65536);
+          const result = await libraryRequest(storage.sync, auth.user.sync_space, input, scryfall);
+          return json(res, 200, result, { 'cache-control': 'no-store' });
+        }
         if (api === 'account') {
           if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { ok: false, error: 'method' });
           const body = req.method === 'POST' ? await readBody(req, 16384) : null;
@@ -277,7 +288,10 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           return json(res, error.code === 'ENOENT' ? 404 : 503, { ok: false, error: 'data_unavailable' });
         }
       } else return json(res, 404, { ok: false, error: 'not_found' });
-      const info = await stat(file);
+      const info = await stat(file).catch(error => {
+        if (error.code === 'ENOENT') throw Object.assign(new Error('not_found'), {status:404});
+        throw error;
+      });
       res.writeHead(200, { 'content-type': MIME[file.split('.').pop()] || 'application/octet-stream',
         'content-length': info.size, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
         // SharedArrayBuffer unlocks threaded scanner inference. Credentialless

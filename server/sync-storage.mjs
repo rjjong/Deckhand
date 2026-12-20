@@ -18,8 +18,16 @@ export function createSyncStorage(db) {
       value TEXT,
       PRIMARY KEY (code_hash, record_key)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS library_receipts (
+      code_hash TEXT NOT NULL REFERENCES sync_links(code_hash),
+      request_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      PRIMARY KEY (code_hash, request_id)
+    ) STRICT;
     CREATE INDEX IF NOT EXISTS sync_records_revision ON sync_records(code_hash, revision, record_key);
   `);
+  const receipt = db.prepare('SELECT revision FROM library_receipts WHERE code_hash = ? AND request_id = ?');
+  const acknowledge = db.prepare('INSERT INTO library_receipts VALUES (?, ?, ?)');
   const link = db.prepare('SELECT revision FROM sync_links WHERE code_hash = ?');
   const create = db.prepare('INSERT OR IGNORE INTO sync_links VALUES (?, 0, ?)');
   const current = db.prepare(
@@ -35,6 +43,9 @@ export function createSyncStorage(db) {
   const page = db.prepare(`SELECT record_key AS k, changed_at AS t, revision AS r, value AS v
     FROM sync_records WHERE code_hash = ? AND revision > ? AND revision <= ?
     AND (revision > ? OR (revision = ? AND record_key > ?)) ORDER BY revision, record_key`);
+  const libraryRows = db.prepare(`SELECT record_key AS k, value AS v FROM sync_records
+    WHERE code_hash = ? AND value IS NOT NULL AND
+    (record_key IN ('globalTags','trade') OR record_key GLOB 'want:*' OR record_key GLOB 'want-exclude:*' OR record_key GLOB 'deck:*' OR record_key GLOB 'binder:*' OR record_key GLOB 'collection-item:*')`);
   const transaction = (run) => {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -52,6 +63,42 @@ export function createSyncStorage(db) {
     },
     probe(hash) {
       return link.get(hash)?.revision ?? null;
+    },
+    // Apply library operations to the original records inside one SQLite transaction.
+    // The revision precondition also prevents a retried POST from adding twice.
+    applied(hash, id) {
+      return !!id && !!receipt.get(hash, id);
+    },
+    library(hash, expected, edit, requestId) {
+      return transaction(() => {
+        let rev = link.get(hash)?.revision;
+        if (rev == null) throw Object.assign(new Error('missing'), { status: 404 });
+        const replay = requestId && receipt.get(hash, requestId);
+        if (replay) edit = null;
+        if (edit && expected !== rev) throw Object.assign(new Error('refresh'), { status: 409 });
+        if (!edit && !replay && expected === rev) return { rev };
+        const rows = new Map();
+        for (const { k, v } of libraryRows.iterate(hash)) {
+          try { rows.set(k, JSON.parse(v)); }
+          catch (error) { if (k !== 'globalTags' && k !== 'trade') throw error; rows.set(k, null); }
+        }
+        if (edit) {
+          const changes = edit(rows);
+          rev++;
+          for (const [key, data] of changes) {
+            const value = data === null ? null : JSON.stringify(data);
+            if (value === null ? !records.syncRecordAllowed(key) : (!records.syncRecordValid(key, value) || Buffer.byteLength(value) > 16000000))
+              throw Object.assign(new Error('change'), { status: 400 });
+            const t = Math.max(Date.now(), (current.get(hash, key)?.t || 0) + 1);
+            put.run(hash, key, t, rev, value);
+          }
+          if (size.get(hash).bytes > SPACE_BYTES)
+            throw Object.assign(new Error('size'), { status: 413 });
+          revision.run(rev, hash);
+          if (requestId) acknowledge.run(hash, requestId, rev);
+        }
+        return { rev, rows };
+      });
     },
     migrate(hash, document) {
       return transaction(() => {

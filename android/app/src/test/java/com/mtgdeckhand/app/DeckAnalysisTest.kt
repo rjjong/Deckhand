@@ -1,0 +1,47 @@
+package com.mtgdeckhand.app
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DeckAnalysisTest {
+    private val deck=Shelf("1","Demo","Commander")
+    private fun copy(name:String,n:Int=1,board:String="")=Copy("1",name,name,board,qty=n)
+    private fun row(name:String,type:String,cost:Double,color:String,rules:String="")=
+        OracleRow(name,name,name,type,rules,"","",cost,color,null,"legal","llllrllll","common")
+    private val rows=listOf(
+        row("lead","Legendary Creature",3.0,"U","Partner"),
+        row("friend","Legendary Creature",5.0,"B","Partner"),
+        row("snow","Basic Snow Land — Island",0.0,"U"),
+        row("bolt","Instant",1.0,"R"),row("tutor","Sorcery",2.0,"B")
+    ).associateBy{it.normalized}
+    @Test fun partnersAndBasicLands() {
+        val cards=listOf(copy("lead",1,"Commander"),copy("friend",1,"Commander"),
+            copy("snow",97),copy("tutor"),copy("bolt",4,"Maybeboard"))
+        val result=analyze(deck,cards,rows)
+        assertTrue(result.issues.toString(),result.issues.isEmpty())
+        assertEquals(100,result.count)
+        assertEquals(97,result.lands)
+        assertEquals(10.0/3,result.average,0.001)
+        assertEquals(1,result.curve[5])
+    }
+    @Test fun identityAndCopies() {
+        val result=analyze(deck,listOf(copy("lead",1,"Commander"),copy("bolt",2),copy("unknown")),rows)
+        assertTrue(result.issues.any{"outside commander" in it})
+        assertTrue(result.issues.any{"maximum 1" in it})
+        assertEquals(listOf("unknown"),result.unchecked)
+    }
+    @Test fun vintageRestrictionsIncludeSideboard() {
+        val cards=listOf(copy("tutor"),copy("tutor",1,"Sideboard"),copy("snow",59))
+        val result=analyze(deck.copy(format="vintage"),cards,rows)
+        assertEquals(60,result.count)
+        assertEquals(listOf("tutor · maximum 1"),result.issues)
+        assertTrue(analyze(deck.copy(format="modern"),cards,rows).issues.isEmpty())
+    }
+    @Test fun houseRules() {
+        val cards=listOf(copy("bolt"))
+        val banned=rows+("bolt" to rows.getValue("bolt").copy(commander="banned"))
+        assertTrue(analyze(deck,cards,banned).issues.any{"banned" in it})
+        deck.houseRules=mapOf("allowBannedDeckCards" to true)
+        assertFalse(analyze(deck,cards,banned).issues.any{"banned" in it})
+    }
+}
