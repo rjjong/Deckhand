@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { scannerSetFiltersValid } from '../../assets/scanner/collectorvision/set-filters.mjs';
 import { Worker } from 'node:worker_threads';
 import { isIP } from 'node:net';
@@ -31,6 +32,7 @@ export function createScannerService({ directory, autoUpdate = true } = {}) {
   }
   start();
   return {
+    mobile: () => status.ready && status.mobile && { ...status.mobile, path: join(directory, "mobile.bin") },
     status: () => ({ ...status }),
     async lookup(body, req, env = {}) {
       if (!body || Object.keys(body).some(key => !['model', 'embedding', 'filters'].includes(key)) ||

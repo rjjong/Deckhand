@@ -129,8 +129,9 @@ fun RandomPick(cache:OfflineCards,open:(Copy)->Unit){
 }
 
 @Composable
-fun Discover(cache:OfflineCards,open:(Copy)->Unit){
+fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},open:(Copy)->Unit){
     var page by rememberSaveable{mutableStateOf("Search")}
+    LaunchedEffect(showSpoilers){if(showSpoilers){page="Spoilers";consumed()}}
     if(page=="Search"){
         Search(cache,{page=it},open)
         return
@@ -151,6 +152,7 @@ fun Discover(cache:OfflineCards,open:(Copy)->Unit){
 
 @Composable
 fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:List<Copy>,ideasFor:(String)->Unit,open:(Copy)->Unit){
+    val context=androidx.compose.ui.platform.LocalContext.current
     val ideas=leaders.isNotEmpty()
     var trending by rememberSaveable{mutableStateOf(false)}
     var period by rememberSaveable{mutableStateOf("Week")}
@@ -189,6 +191,7 @@ fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:Li
                     if(!more)loaded.clear()
                     loaded.add(path)
                     groups=if(!more)result.groups else mapOf("" to (groups[""].orEmpty()+result.groups[""].orEmpty()).distinctBy{it.name.lowercase()})
+                    if(spoilers)context.sawSpoilers(result.groups.values.flatten().map{it.printing}.toSet())
                     next=result.next?.takeUnless{it in loaded}
                     break
                 }

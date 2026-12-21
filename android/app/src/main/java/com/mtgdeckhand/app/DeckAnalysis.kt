@@ -29,7 +29,7 @@ private fun pair(a:OracleRow,b:OracleRow):Boolean {
 data class Analysis(val count:Int,val lands:Int,val spells:Int,val average:Double,val curve:List<Int>,
     val issues:List<String>,val unchecked:List<String>,val types:Map<String,Int>,val proxies:Int)
 
-private fun OracleRow.verdict(format:String)=if(format=="commander") commander?.firstOrNull()
+internal fun OracleRow.verdict(format:String)=if(format=="commander") commander?.firstOrNull()
     else legality?.getOrNull(legalityOrder.indexOf(format))
 
 fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
@@ -44,7 +44,7 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     val leaderCount=leaders.sumOf { it.qty }
     val knownLeaders=leaders.mapNotNull { rows[it.name.lowercase()] }
     val colors=knownLeaders.flatMap { it.identity.orEmpty().toList() }.toSet()
-    val side=cards.filter { it.section=="Sideboard" }.sumOf { it.qty }
+    val side=cards.filter { it.section=="Sideboard" || (!singleton && it.section=="Companion") }.sumOf { it.qty }
     if(singleton) {
         if(count!=100) issues.add("$count of 100 cards including commanders")
         if(leaderCount !in 1..2) issues.add("Choose one commander or a compatible pair")
@@ -55,7 +55,8 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
         if(leaderCount>0) issues.add("Move commanders to the main deck")
     }
     if(side>15) issues.add("Sideboard exceeds 15 cards")
-    val active=cards.filter { it.inDeck() || it.section=="Sideboard" }
+    issues.addAll(companionIssues(deck,cards,rows))
+    val active=cards.filter { it.inDeck() || it.section=="Sideboard" || it.section=="Companion" }
     for((key,group) in active.groupBy { it.name.lowercase() }) {
         val name=group.first().name
         val row=rows[key]

@@ -1,3 +1,4 @@
+import { gameList, saveGame } from './library-games.mjs';
 import { editTrade, tradeSnapshot } from './library-trade.mjs';
 import { randomUUID } from 'node:crypto';
 import playing from '../../shared/playing.cjs';
@@ -23,7 +24,17 @@ const basic = (card) =>
   /\bBasic\b.*\bLand\b/.test(card.type_line || '') ||
   /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i.test(card.name);
 
+function companionBoard(deck) {
+  return ['commander','duel','predh','paupercommander'].includes((deck.format || 'commander').toLowerCase()) ? 'maybeboard' : 'sideboard';
+}
+function companionSlot(deck) {
+  if (!deck.companion) return;
+  const preferred=companionBoard(deck);
+  const other=preferred==='maybeboard' ? 'sideboard' : 'maybeboard';
+  return deck[preferred]?.find(c=>c?.name===deck.companion) || deck[other]?.find(c=>c?.name===deck.companion);
+}
 function* slots(deck) {
+  const companion = companionSlot(deck);
   yield [deck.admiral, 'Commander'];
   yield [deck.partner, 'Commander'];
   for (const [field, section] of [
@@ -31,7 +42,11 @@ function* slots(deck) {
     ['sideboard', 'Sideboard'],
     ['maybeboard', 'Maybeboard'],
   ])
-    for (const card of deck[field] || []) yield [card, section];
+    for (const card of deck[field] || []) {
+      if (companion && card === companion) {
+        yield [card, 'Companion'];
+      } else yield [card, section];
+    }
 }
 
 function wantKey(name) {
@@ -90,6 +105,14 @@ function project(rows) {
       id: key,
       name: row.name || 'Untitled',
       format: deck ? row.format || 'commander' : '',
+      companion: deck && typeof row.companion === 'string' ? row.companion : undefined,
+      description: deck && typeof row.description==='string' ? row.description : undefined,
+      playLog: deck && Array.isArray(row.playLog) ? row.playLog.filter(g=>g && Number.isSafeInteger(g.t)).map(g=>({
+        t:g.t,res:g.res==='W'?'W':'L',note:String(g.note||''),opp:String(g.opp||''),mana:String(g.mana||'ok'),
+        play:String(g.play||''),pod:Number(g.pod)||2,turns:Number(g.turns)||null,mull:Number(g.mull)||0,
+      })) : undefined,
+      fav: deck && !!row.fav,
+      virtual: deck && !!row.virtual,
       houseRules: deck ? records.normalizeDeckHouseRules(row.houseRules) : undefined,
     });
     if (!deck) continue;
@@ -99,7 +122,7 @@ function project(rows) {
       if (!row.virtual && !card.proxy && !basic(card))
         group(demand, card.name, { card, deck: row });
       if ((row.virtual || card.proxy) && !card._wantsDismissed && !basic(card))
-        group(proxies, card.name, { card, deck: row });
+        group(proxies, card.name, { card, deck: row, key });
       const copy = {
         shelf: key,
         printing: card.id || 'name:' + card.name,
@@ -121,6 +144,7 @@ function project(rows) {
     for (const row of items) {
       const copy = {
         record: records.syncItemKey(row),
+        edition: [row.set, row.cn].filter(Boolean).join(" #"),
         eur: Number(row.eur) || null,
         printing: String(row.img).match(uuid)?.[0] || 'name:' + row.name,
         name: row.name,
@@ -154,6 +178,7 @@ function project(rows) {
       sources.map((s) => s.deck.name),
       false,
     );
+    if (wants.has(k)) wants.get(k).wantedBy = [...new Set(pending.filter(s=>!s.deck.virtual).map(s=>s.key))];
   }
   for (const [key, row] of rows)
     if (
@@ -168,7 +193,14 @@ function project(rows) {
       ([, v]) => Array.isArray(v) && v.every((t) => typeof t === 'string'),
     ),
   );
-  return { shelves, cards, tags, trade: tradeSnapshot(rows) };
+  const trends = [];
+  for (const [key, point] of rows) {
+    if (key.startsWith('collection-trend:') && Array.isArray(point)) {
+      trends.push({ day: point[0], price: point[1], count: point[2] });
+    }
+  }
+  trends.sort((a,b) => a.day.localeCompare(b.day));
+  return { shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
 }
 
 function addCards(rows, input, printings, save) {
@@ -197,16 +229,21 @@ function addCards(rows, input, printings, save) {
       const key = wantKey(card.name),
         manual = rows.get(key);
       if (manual) save(key, manual.qty > 1 ? { ...manual, qty: manual.qty - 1 } : null);
+      // Older clients chose the first eligible deck. An explicit empty ID keeps the copy in storage.
+      const requested = input.acquireDeck;
+      let replaced = false;
       for (const [id, d] of rows) {
-        if (!id.startsWith('deck:') || d.virtual) continue;
+        if (!id.startsWith('deck:') || d.virtual || (requested !== undefined && requested !== id)) continue;
         const match = [...slots(d)].find(
           ([c]) => c?.proxy && !c._wantsDismissed && keyOf(c.name) === keyOf(card.name),
         );
         if (!match) continue;
         Object.assign(match[0], card, { proxy: false, _foilPick: foil, pin: 1 });
         save(id, { ...d, updatedAt: Date.now() });
+        replaced = true;
         break;
       }
+      check(!requested || replaced, 'proxy', 422);
     }
     let slot;
     if (deck) {
@@ -252,9 +289,21 @@ function addCards(rows, input, printings, save) {
 export async function libraryRequest(sync, hash, input, scryfall) {
   check(
     input &&
-      ['read', 'create', 'add', 'rename', 'delete', 'edit', 'tag', 'want', 'trade'].includes(
-        input.op,
-      ),
+      [
+        'read',
+        'create',
+        'add',
+        'rename',
+        'delete',
+        'edit',
+        'bulk',
+        'saveGame',
+        'logGame',
+        'tag',
+        'want',
+        'trade',
+        'import',
+      ].includes(input.op),
   );
   const { op, rev, requestId } = input;
   if (requestId !== undefined) {
@@ -266,12 +315,31 @@ export async function libraryRequest(sync, hash, input, scryfall) {
   }
   check(Number.isSafeInteger(rev));
   const printings = new Map();
+  if (op === 'import') {
+    check(
+      Array.isArray(input.boards) &&
+        Array.isArray(input.ids) &&
+        input.boards.length === input.ids.length,
+    );
+    check(
+      input.boards.every((b) =>
+        ['', 'Commander', 'Sideboard', 'Maybeboard', 'Companion'].includes(b),
+      ),
+    );
+    check(
+      input.boards.filter((b) => b === 'Commander').length <= 2 &&
+        input.boards.filter((b) => b === 'Companion').length <= 1,
+    );
+    check(typeof input.proxy === 'boolean' && formats.has(input.format), 'format', 422);
+    input = { ...input, target: 'import' };
+  }
   const incoming = op === 'trade' && input.action === 'add' && input.side === 'a';
   if (incoming) input = { ...input, ids: [input.value], target: 'trade' };
   if (op === 'edit' && input.field === 'printing' && input.delta === 0)
     input = { ...input, ids: [input.value] };
   if (
     incoming ||
+    op === 'import' ||
     op === 'add' ||
     (op === 'edit' && input.field === 'printing' && input.delta === 0)
   ) {
@@ -305,7 +373,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
             else rows.set(key, row);
             changes.set(key, row);
           }
-          if (op === 'create') {
+          if (op === 'create' || op === 'import') {
             check(typeof input.name === 'string' && input.name.trim() && input.name.length <= 99);
             const format = input.format?.toLowerCase?.() || '';
             check(!format || formats.has(format), 'format', 422);
@@ -313,7 +381,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               now = Date.now(),
               name = input.name.trim();
             if (format)
-              save('deck:' + id, {
+              save('deck:' + id, deckOptions(input, {
                 id,
                 name,
                 format,
@@ -322,9 +390,49 @@ export async function libraryRequest(sync, hash, input, scryfall) {
                 maybeboard: [],
                 createdAt: now,
                 updatedAt: now,
-              });
+              }));
             else save('binder:' + id, { id, name });
+            if (op === 'import') {
+              const target = 'deck:' + id;
+              addCards(rows, { target, ids: input.ids, proxy: input.proxy }, printings, save);
+              const deck = rows.get(target);
+              const all = deck.cards;
+              deck.cards = [];
+              all.forEach((card, i) => {
+                const board = input.boards[i];
+                if (board === 'Commander') deck[deck.admiral ? 'partner' : 'admiral'] = card;
+                else if (board === 'Sideboard') deck.sideboard.push(card);
+                else if (board === 'Maybeboard' || board === 'Companion') {
+                  if (board === 'Companion') {
+                    deck[companionBoard(deck)].unshift(card);
+                    deck.companion = card.name;
+                  } else deck.maybeboard.push(card);
+                } else deck.cards.push(card);
+              });
+              save(target, deck);
+            }
           } else if (op === 'add') addCards(rows, input, printings, save);
+          else if (op === 'saveGame') saveGame(input, save);
+          else if (op === 'logGame') editLog(rows, input, save);
+          else if (op === 'bulk') {
+            const { target, selection, action } = input;
+            check(typeof target === 'string' && target.startsWith('deck:'));
+            check(Array.isArray(selection) && selection.length > 0 && selection.length <= 300);
+            check(['Remove','Proxies','Maybeboard','Sideboard','Main'].includes(action));
+            let total = 0;
+            for (const card of selection) {
+              check(card?.shelf === target && Number.isSafeInteger(card.qty) && card.qty > 0);
+              total += card.qty;
+              check(total <= 300);
+              const proxy = action === 'Proxies';
+              const value = proxy ? true : action === 'Main' ? '' : action;
+              if (proxy && card.proxy || !proxy && value === card.section) continue;
+              for (let i=0; i<card.qty; i++) {
+                editLibrary(rows, { op:'edit', target, card, delta:action==='Remove' ? -1 : 0,
+                  field:proxy ? 'proxy' : 'section', value }, save);
+              }
+            }
+          }
           else if (op === 'tag' || op === 'want') annotate(rows, input, save);
           else if (op === 'trade')
             editTrade(rows, input, save, printings.get(input.value), {
@@ -381,6 +489,59 @@ function annotate(rows, { op, name, value, remove, printing }, save) {
   }
 }
 
+function editLog(rows, input, save) {
+  const { target, game, remove } = input;
+  check(typeof target === 'string' && target.startsWith('deck:'));
+  const deck=rows.get(target);
+  check(deck && (deck.playLog==null || Array.isArray(deck.playLog)), 'missing', 422);
+  const log=deck.playLog ??= [];
+  if (remove !== undefined) {
+    check(Number.isSafeInteger(remove) && log.filter(g=>g?.t===remove).length===1, 'missing', 422);
+    deck.playLog=log.filter(g=>g?.t!==remove);
+  } else {
+    check(game && ['W','L'].includes(game.res) && ['ok','screw','flood'].includes(game.mana));
+    check(typeof game.note==='string' && game.note.length<=2000 && typeof game.opp==='string' && game.opp.length<=99);
+    check(Number.isInteger(game.pod) && game.pod>=2 && game.pod<=8 && Number.isInteger(game.mull) && game.mull>=0 && game.mull<=99);
+    check(game.turns==null || (Number.isInteger(game.turns) && game.turns>=0 && game.turns<=999));
+    check(['play','draw',''].includes(game.play));
+    log.push({t:Date.now(),res:game.res,mana:game.mana,opp:game.opp,note:game.note,
+      pod:game.pod,play:game.play,mull:game.mull,turns:game.turns});
+  }
+  save(target,{...deck,updatedAt:Date.now()});
+}
+
+function deckOptions(input, item) {
+  if (input.description !== undefined) {
+    check(typeof input.description==='string' && input.description.length<=10000);
+    item.description=input.description;
+  }
+  if (input.fav !== undefined) {
+    check(typeof input.fav === 'boolean');
+    item.fav = input.fav;
+  }
+  if (input.houseRules !== undefined) {
+    const rules = input.houseRules;
+    check(rules && typeof rules === 'object' && !Array.isArray(rules) &&
+      Object.values(rules).every(value => typeof value === 'boolean'));
+    item.houseRules = records.normalizeDeckHouseRules(rules);
+  }
+  if (input.virtual !== undefined) {
+    check(typeof input.virtual === 'boolean');
+    if (item.virtual || input.virtual) {
+      // Converting back permits real additions but keeps existing proxies.
+      for (const [card] of slots(item)) {
+        if (!card || basic(card)) continue;
+        card.proxy = true;
+        card._foilPick = false;
+        delete card._playingOwned;
+        delete card._playingMissing;
+      }
+    }
+    item.virtual = input.virtual;
+  }
+  return item;
+}
+
 function editLibrary(rows, input, save, printing) {
   const { op, target, card, delta, field, value } = input;
   check(typeof target === 'string');
@@ -400,6 +561,7 @@ function editLibrary(rows, input, save, printing) {
         );
         if (item.format !== input.format.toLowerCase()) item.folderId = null;
         item.format = input.format.toLowerCase();
+        deckOptions(input, item);
         item.updatedAt = Date.now();
       }
       save(target, item);
@@ -465,7 +627,8 @@ function editLibrary(rows, input, save, printing) {
   );
   check(found, 'missing', 422);
   const [slot, section] = found;
-  const boards = { '': 'cards', Sideboard: 'sideboard', Maybeboard: 'maybeboard' };
+  const boards = { '': 'cards', Companion: 'maybeboard', Sideboard: 'sideboard', Maybeboard: 'maybeboard' };
+  if (section==='Companion') boards.Companion=item.sideboard?.includes(slot) ? 'sideboard' : 'maybeboard';
   function detach() {
     if (slot === item.admiral) {
       item.admiral = item.partner || null;
@@ -474,12 +637,12 @@ function editLibrary(rows, input, save, printing) {
     else {
       const board = item[boards[section]];
       board.splice(board.indexOf(slot), 1);
-      if (section && item.companion === slot.name) delete item.companion;
+      if (section === 'Companion') delete item.companion;
     }
   }
   if (delta === -1) detach();
   else if (delta === 1 || (field === 'proxy' && value === false)) {
-    check(delta !== 1 || section !== 'Commander', 'commander', 422);
+    check(delta !== 1 || !['Commander', 'Companion'].includes(section), 'commander', 422);
     check(delta === 1 || (!item.virtual && slot.proxy), 'virtual', 422);
     if (!delta) detach();
     const clone = { ...slot };
@@ -495,7 +658,12 @@ function editLibrary(rows, input, save, printing) {
       if (section === 'Commander') {
         if (!item.admiral) item.admiral = copy;
         else item.partner = copy;
-      } else item[boards[section]].push(copy);
+      } else {
+        if (section === 'Companion') {
+          item[boards[section]].unshift(copy);
+          item.companion = copy.name;
+        } else item[boards[section]].push(copy);
+      }
     }
   } else if (field === 'printing') {
     check(
@@ -513,7 +681,13 @@ function editLibrary(rows, input, save, printing) {
       check(!item.admiral || !item.partner, 'commander', 422);
       if (!item.admiral) item.admiral = slot;
       else item.partner = slot;
-    } else (item[boards[value]] ??= []).push(slot);
+    } else {
+      if (value === 'Companion') {
+        check(!item.companion, 'companion', 422);
+        item.companion = slot.name;
+        (item[companionBoard(item)] ??= []).unshift(slot);
+      } else (item[boards[value]] ??= []).push(slot);
+    }
   } else if (field === 'foil') {
     check(typeof value === 'boolean' && !slot.proxy && !item.virtual, 'proxy', 422);
     slot._foilPick = value;

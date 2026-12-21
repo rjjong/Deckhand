@@ -16,7 +16,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class Session(val owner:String,val email:String,val cookie:String,val csrf:String)
+data class Session(val owner:String,val email:String,val cookie:String,val csrf:String,val username:String?=null)
 data class PendingEdit(val label:String,val payload:String,val scans:List<Scan>,
     val token:String=UUID.randomUUID().toString())
 data class Workspace(val snapshot:Snapshot=Snapshot(-1,null,null),

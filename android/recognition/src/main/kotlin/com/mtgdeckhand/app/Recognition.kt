@@ -41,7 +41,7 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
     private val milo = try { Model(load("milo.onnx"),448) }
         catch (e: Exception) { detector.close(); throw e }
 
-    fun detect(pixels: IntArray, w: Int, h: Int): List<Point> {
+    fun detect(pixels: IntArray, w: Int, h: Int, threshold: Float = .02f): List<Point> {
         val n = detector.size
         for (y in 0 until n) {
             val row = ((2*y+1)*h/(2*n))*w
@@ -49,7 +49,7 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
         }
         return detector.run().use { result ->
             fun output(name: String) = (result.get(name).get() as OnnxTensor).floatBuffer
-            if (output("sharpness")[0] < .02f) return emptyList()
+            if (output("sharpness")[0] < threshold) return emptyList()
             val coords = output("corners")
             val points = List(4) { Point(coords[2*it].coerceIn(0f,1f)*w,coords[2*it+1].coerceIn(0f,1f)*h) }
             val cx = points.sumOf { it.x.toDouble() }.toFloat()/4
@@ -64,31 +64,8 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
 
     // Inverse perspective map from the unit square directly into the camera image.
     fun embed(pixels: IntArray, w: Int, h: Int, corners: List<Point>, flip: Boolean): FloatArray? {
-        val (a,b,c,d) = corners
-        val dx = a.x-b.x+c.x-d.x
-        val dy = a.y-b.y+c.y-d.y
-        val det = (b.x-c.x)*(d.y-c.y)-(d.x-c.x)*(b.y-c.y)
-        if (abs(det)<1f) return null
-        val g = (dx*(d.y-c.y)-dy*(d.x-c.x))/det
-        val k = ((b.x-c.x)*dy-(b.y-c.y)*dx)/det
-        if (minOf(1+g,1+k,1+g+k) <= 0f) return null
-        val n = milo.size
-        val ux = b.x*(1+g)-a.x
-        val uy = b.y*(1+g)-a.y
-        for (y in 0 until n) {
-            val v = y.toFloat()/(n-1)
-            val ox = a.x + v*(d.x*(1+k)-a.x)
-            val oy = a.y + v*(d.y*(1+k)-a.y)
-            val z = 1+k*v
-            for (x in 0 until n) {
-                val u = x.toFloat()/(n-1)
-                val scale = 1f/(z+g*u)
-                val sx = ((ox+u*ux)*scale).roundToInt().coerceIn(0,w-1)
-                val sy = ((oy+u*uy)*scale).roundToInt().coerceIn(0,h-1)
-                val i = y*n+x
-                milo.pixel(if (flip) n*n-1-i else i,pixels[sy*w+sx])
-            }
-        }
+        val n=milo.size
+        project(pixels,w,h,corners,flip,n,n){ i,color->milo.pixel(i,color) } ?:return null
         return milo.run().use { result ->
             val vector = FloatArray(128)
             (result[0] as OnnxTensor).floatBuffer.get(vector)
@@ -97,6 +74,41 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
             for (i in vector.indices) vector[i] /= norm
             vector
         }
+    }
+
+    fun thumbnail(pixels:IntArray,w:Int,h:Int,corners:List<Point>,flip:Boolean):IntArray?{
+        val image=IntArray(160*224)
+        project(pixels,w,h,corners,flip,160,224){ i,color->image[i]=color } ?:return null
+        return image
+    }
+
+    private inline fun project(pixels:IntArray,w:Int,h:Int,corners:List<Point>,flip:Boolean,
+        width:Int,height:Int,pixel:(Int,Int)->Unit):Unit? {
+        val (a,b,c,d) = corners
+        val dx = a.x-b.x+c.x-d.x
+        val dy = a.y-b.y+c.y-d.y
+        val det = (b.x-c.x)*(d.y-c.y)-(d.x-c.x)*(b.y-c.y)
+        if (abs(det)<1f) return null
+        val g = (dx*(d.y-c.y)-dy*(d.x-c.x))/det
+        val k = ((b.x-c.x)*dy-(b.y-c.y)*dx)/det
+        if (minOf(1+g,1+k,1+g+k) <= 0f) return null
+        val ux = b.x*(1+g)-a.x
+        val uy = b.y*(1+g)-a.y
+        for (y in 0 until height) {
+            val v = y.toFloat()/(height-1)
+            val ox = a.x + v*(d.x*(1+k)-a.x)
+            val oy = a.y + v*(d.y*(1+k)-a.y)
+            val z = 1+k*v
+            for (x in 0 until width) {
+                val u = x.toFloat()/(width-1)
+                val scale = 1f/(z+g*u)
+                val sx = ((ox+u*ux)*scale).roundToInt().coerceIn(0,w-1)
+                val sy = ((oy+u*uy)*scale).roundToInt().coerceIn(0,h-1)
+                val i = y*width+x
+                pixel(if (flip) width*height-1-i else i,pixels[sy*w+sx])
+            }
+        }
+        return Unit
     }
 
     override fun close() { detector.close(); milo.close() }

@@ -18,12 +18,15 @@ import java.util.zip.GZIPInputStream
 data class OracleRow(@PrimaryKey val id:String, val name:String,val normalized:String,
     val type:String,val rules:String,val edition:String,val number:String,
     val mv:Double?=null, val identity:String?=null, val mana:String?=null,
-    val commander:String?=null,val legality:String?=null,val rarity:String?=null)
+    val commander:String?=null,val legality:String?=null,val rarity:String?=null,
+    val produces:String?=null,val layout:String?=null,val oracleId:String?=null)
 @Entity
 data class Edition(@PrimaryKey val key:Int=1,val digest:String,val count:Int,val built:String)
 
 @Dao
 interface OracleDao {
+    @Query("SELECT * FROM OracleRow WHERE (:slot=0 AND commander='banned') OR (:slot>0 AND substr(legality,:slot,1) IN ('b','r')) ORDER BY normalized")
+    fun banned(slot:Int):kotlinx.coroutines.flow.Flow<List<OracleRow>>
     @Query("SELECT * FROM OracleRow WHERE commander='legal' AND id!=:previous ORDER BY RANDOM() LIMIT 1")
     suspend fun random(previous:String):OracleRow?
     @Query("SELECT * FROM Edition WHERE `key`=1") suspend fun version():Edition?
@@ -43,7 +46,7 @@ interface OracleDao {
     @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC LIMIT 1")
     suspend fun lookup(id:String,name:String):OracleRow?
     @Query("SELECT * FROM OracleRow WHERE normalized IN (:names)") suspend fun facts(names:List<String>):List<OracleRow>
-    @Query("SELECT count(*) FROM OracleRow WHERE mv IS NOT NULL") suspend fun enriched():Int
+    @Query("SELECT count(*) FROM OracleRow WHERE oracleId IS NOT NULL") suspend fun enriched():Int
     @Insert suspend fun insert(rows:List<OracleRow>)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun setVersion(value:Edition)
     @Query("SELECT normalized FROM OracleRow WHERE normalized IN (:names)") suspend fun known(names:List<String>):List<String>
@@ -51,14 +54,14 @@ interface OracleDao {
     @Query("DELETE FROM OracleRow") suspend fun reset()
 }
 
-@Database(entities=[OracleRow::class,Edition::class],version=2,autoMigrations=[AutoMigration(from=1,to=2)])
+@Database(entities=[OracleRow::class,Edition::class],version=3,autoMigrations=[AutoMigration(from=1,to=2),AutoMigration(from=2,to=3)])
 abstract class OracleDb:RoomDatabase() {
     abstract fun cards():OracleDao
 }
 
 private data class Face(val name:String?,val ot:String?)
 private data class Slim(val id:String,val n:String,val tl:String?,val ot:String?,val sn:String?,val cn:String?,val f:List<Face>?,
-    val mv:Double?,val ci:String?,val mc:String?,val lg:String?,val lx:String?,val r:String?)
+    val mv:Double?,val ci:String?,val mc:String?,val lg:String?,val lx:String?,val r:String?,val pm:String?,val ly:String?,val o:String?)
 private data class ManifestData(val oracle:CardVersion)
 private data class CardVersion(val sha256:String,val count:Int,val built:String)
 
@@ -128,7 +131,7 @@ class OfflineCards(app:Application):AndroidViewModel(app) {
                                         listOfNotNull(face.name,face.ot).joinToString("\n")
                                     }
                                     batch.add(OracleRow(c.id,c.n,c.n.lowercase(),c.tl.orEmpty(),rules,c.sn.orEmpty(),c.cn.orEmpty(),
-                                        c.mv,c.ci.orEmpty(),c.mc,c.lg,c.lx ?: "nnnnnnnnn",c.r))
+                                        c.mv,c.ci.orEmpty(),c.mc,c.lg,c.lx ?: "nnnnnnnnn",c.r,c.pm,c.ly,c.o))
                                     if(batch.size==500) { dao.insert(batch);batch.clear() }
                                 }
                                 if(batch.isNotEmpty()) dao.insert(batch)

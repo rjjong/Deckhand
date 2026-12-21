@@ -320,3 +320,24 @@ test('HTTP scanner filters reach the worker and preserve a usable empty-match re
   assert.equal(empty.match.score, 0);
   await assert.rejects(lookup({ excludedSets: ['../bad'] }), { status: 400 });
 });
+
+test('Android catalog streams the exact matrix with matching version, flags and digest', async t => {
+  const directory = await temporary(t);
+  const fixture = scannerFixture();
+  await saveCatalog(directory, fixture);
+  const scanner = createScannerService({directory, autoUpdate:false});
+  const app = createApp({databasePath:':memory:',scanner});
+  t.after(() => app.close());
+  await new Promise(resolve => app.server.listen(0,'127.0.0.1',resolve));
+  for (let i=0; i<200 && !scanner.status().ready; i++) await delay(10);
+  const url = 'http://127.0.0.1:' + app.server.address().port + '/api/scanner/mobile';
+  const res = await fetch(url);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),res.headers.get('x-catalog-sha256'));
+  assert.equal(bytes.length, scanner.status().mobile.size);
+  const head = bytes.indexOf(10);
+  assert.equal(bytes.toString('utf8',0,head), 'DH1\t'+MODEL+'\t1\t1');
+  assert.deepEqual(bytes.subarray(head+1,head+257),Buffer.from(fixture.embeddings.buffer));
+  assert.equal(bytes.subarray(head+257).toString(), '0\tuds\t'+fixture.records[0].id+'\t'+fixture.records[0].identifiers.scryfall_oracle+'\tScrying Glass\n');
+  assert.equal((await fetch(url,{method:'POST'})).status,405);
+});

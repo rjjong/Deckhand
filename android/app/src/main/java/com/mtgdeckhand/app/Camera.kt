@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 import retrofit2.Call
 
 private val PRINTING = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}",RegexOption.IGNORE_CASE)
-data class Lookup(val embedding: FloatArray, val model: String = MILO)
+data class Lookup(val embedding: FloatArray, val model: String = MILO, val filters:SetFilter=SetFilter())
 data class ResultCard(val cardId: String?, val cardName: String?, val score: Double, val secondaryId: String?)
 data class Reply(val match: ResultCard?)
 interface Catalog {
@@ -38,29 +38,36 @@ internal val catalog by lazy {
         .addConverterFactory(GsonConverterFactory.create()).build().create(Catalog::class.java)
 }
 
-data class Frame(val border: List<Point> = emptyList(), val message: String = "Ready")
+data class Frame(val border: List<Point> = emptyList(), val message: String = "Ready",val fps:Int=0)
 
 private class Analyzer(
     private val context: Context,
+    private val options:ScanOptions,
     private val update: (Frame) -> Unit,
-    private val save: (Scan) -> Unit
+    private val save: (Scan,android.graphics.Bitmap?) -> Unit
 ) : ImageAnalysis.Analyzer {
     val worker = Executors.newSingleThreadExecutor()
     private val main = ContextCompat.getMainExecutor(context)
     @Volatile private var closed = false
     @Volatile private var pending: Call<Reply>? = null
     private var engine: Recognition? = null
+    private var local:LocalMatch?=null
     private var pixels = IntArray(0)
     private var previous: FloatArray? = null
     private var lastId: String? = null
     private var lostSince = 0L
     private var next = 0L
     private var flipped = false
+    private var fpsAt=0L
+    private var frames=0
+    private var fps=0
 
-    private fun report(frame: Frame) = main.execute { if (!closed) update(frame) }
+
+    private fun report(frame: Frame) = main.execute { if (!closed) update(frame.copy(fps=fps)) }
 
     fun prepare() = worker.execute {
         try {
+            if(options.local) local=LocalMatch(context.catalogFile(),options.filters)
             engine = Recognition { context.assets.open(it).use { stream -> stream.readBytes() } }
             report(Frame())
         } catch (_: Exception) {
@@ -73,6 +80,12 @@ private class Analyzer(
             val model = engine ?: return
             val start = elapsedRealtime()
             if (closed || start < next) return
+            if(options.debug){
+                if(fpsAt==0L)fpsAt=start
+                if(start-fpsAt>=1000){fps=(1000*frames/(start-fpsAt)).toInt();fpsAt=start;frames=0}
+                frames++
+            }
+            next=start+options.interval
             val crop = image.cropRect
             val w = crop.width()
             val h = crop.height()
@@ -81,7 +94,7 @@ private class Analyzer(
             try { bitmap.getPixels(pixels,0,w,crop.left,crop.top,w,h) }
             finally { bitmap.recycle() }
 
-            val corners = model.detect(pixels,w,h)
+            val corners = model.detect(pixels,w,h,options.corner)
             if (corners.isEmpty()) {
                 if (lostSince == 0L) lostSince = start
                 if (start - lostSince > 300) { previous = null; lastId = null }
@@ -95,25 +108,27 @@ private class Analyzer(
             val similar = previous?.let { old -> vector.indices.sumOf { (vector[it]*old[it]).toDouble() } > .95 } == true
             if (similar) {
                 report(Frame(border,"Scanned · move to the next card"))
-                next = elapsedRealtime()+100
+                next = maxOf(next,elapsedRealtime()+70)
                 return
             }
             if (closed) return
             report(Frame(border, "Reading card…"))
-            val request = catalog.match(Lookup(vector))
-            pending = request
             val lookup = elapsedRealtime()
-            val response = request.execute()
-            pending = null
-            val hit = response.body()?.match
-            if (!response.isSuccessful) {
-                next = elapsedRealtime()+2000
-                report(Frame(border,"Catalog busy · retrying"))
-                return
+            val hit = if(options.local) requireNotNull(local).match(vector) else {
+                val request = catalog.match(Lookup(vector,filters=options.filters))
+                pending = request
+                val response = request.execute()
+                pending = null
+                if (!response.isSuccessful) {
+                    next = elapsedRealtime()+2000
+                    report(Frame(border,"Catalog busy · retrying"))
+                    return
+                }
+                response.body()?.match
             }
             val id = hit?.cardId?.removeSuffix("_back")
             if (hit == null || id == null || !PRINTING.matches(id) || hit.cardName.isNullOrBlank() ||
-                hit.score !in .6..1.01 || hit.cardName.equals("Blank Card",true) ||
+                hit.score !in options.threshold.toDouble()..1.01 || hit.cardName.equals("Blank Card",true) ||
                 hit.secondaryId == "d3e7bc24-c2b0-4be3-b9d9-8a8d23b93bc7") {
                 flipped = !flipped
                 report(Frame(border,"Looking for a match…"))
@@ -124,7 +139,10 @@ private class Analyzer(
                 lastId = id
                 val scan = Scan(printing=id,name=hit.cardName,score=hit.score,
                     inferenceMs=infer,lookupMs=elapsedRealtime()-lookup)
-                main.execute { if (!closed) save(scan) }
+                val thumbnail=model.thumbnail(pixels,w,h,corners,flipped)?.let{
+                    android.graphics.Bitmap.createBitmap(it,160,224,android.graphics.Bitmap.Config.RGB_565)
+                }
+                main.execute { if (!closed) save(scan,thumbnail) }
             }
             report(Frame(border,"Scanned · move to the next card"))
         } catch (_: java.io.IOException) {
@@ -145,7 +163,7 @@ private class Analyzer(
 }
 
 @Composable
-fun CameraFeed(modifier: Modifier, ready: (Camera?) -> Unit, update: (Frame) -> Unit, save: (Scan) -> Unit) {
+fun CameraFeed(modifier: Modifier, options:ScanOptions, history:()->Unit, ready: (Camera?) -> Unit, update: (Frame) -> Unit, save: (Scan,android.graphics.Bitmap?) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = remember(context) { PreviewView(context).apply {
@@ -153,8 +171,8 @@ fun CameraFeed(modifier: Modifier, ready: (Camera?) -> Unit, update: (Frame) -> 
         scaleType = PreviewView.ScaleType.FILL_CENTER
     } }
     AndroidView(factory = { view }, modifier = modifier)
-    DisposableEffect(view,lifecycle) {
-        val scanner = Analyzer(context.applicationContext,update,save)
+    DisposableEffect(view,lifecycle,options) {
+        val scanner = Analyzer(context.applicationContext,options,update,save)
         scanner.prepare()
         var disposed = false
         var provider: ProcessCameraProvider? = null
@@ -182,8 +200,12 @@ fun CameraFeed(modifier: Modifier, ready: (Camera?) -> Unit, update: (Frame) -> 
                         .setViewPort(requireNotNull(view.viewPort)).build()
                     val camera = source.bindToLifecycle(lifecycle,CameraSelector.DEFAULT_BACK_CAMERA,group)
                     ready(camera)
+                    var downY=0f
+                    val threshold=72*context.resources.displayMetrics.density
                     view.setOnTouchListener { _, e ->
-                        if (e.action == MotionEvent.ACTION_UP) {
+                        if(e.action==MotionEvent.ACTION_DOWN) downY=e.y
+                        if(e.action==MotionEvent.ACTION_UP && downY-e.y>threshold) history()
+                        else if (e.action == MotionEvent.ACTION_UP && kotlin.math.abs(downY-e.y)<threshold/3) {
                             val focus = view.meteringPointFactory.createPoint(e.x,e.y)
                             camera.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(focus).build())
                             view.performClick()

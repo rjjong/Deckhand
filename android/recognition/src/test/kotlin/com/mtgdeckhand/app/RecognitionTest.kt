@@ -21,6 +21,10 @@ class RecognitionTest {
             val corners = engine.detect(pixels,w,h)
             assertEquals(4,corners.size)
             val scores = listOf(false,true).map { flip ->
+                val thumbnail=engine.thumbnail(pixels,w,h,corners,flip)!!
+                assertEquals(160*224,thumbnail.size)
+                assertTrue(thumbnail.distinct().size>100)
+                if(flip)assertArrayEquals(engine.thumbnail(pixels,w,h,corners,false)!!.reversedArray(),thumbnail)
                 val query = engine.embed(pixels,w,h,corners,flip)!!
                 assertEquals(1.0,query.sumOf { (it*it).toDouble() },0.001)
                 query.indices.sumOf { (query[it]*reference[it]).toDouble() }

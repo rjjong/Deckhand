@@ -38,7 +38,7 @@ fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Uni
 }
 
 @Composable
-fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,ideas:()->Unit,open:(Copy)->Unit) {
+fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,ideas:()->Unit,bulk:(List<Copy>,String)->Unit,open:(Copy)->Unit) {
     var term by rememberSaveable {mutableStateOf("")}
     var panel by rememberSaveable {mutableStateOf("")}
     var type by rememberSaveable {mutableStateOf("Any")}
@@ -48,6 +48,12 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,ideas:()->Unit,open
     var value by rememberSaveable {mutableStateOf("Any")}
     var order by rememberSaveable {mutableStateOf("Name")}
     var candidates by rememberSaveable {mutableStateOf(false)}
+    val prefs=LocalContext.current.getSharedPreferences("deck-view",0)
+    var group by remember(deck.id){mutableStateOf(prefs.getString(deck.id,"Type")!!)}
+    var list by remember(deck.id){mutableStateOf(prefs.getBoolean(deck.id+"-list",false))}
+    var selection by remember(cards){mutableStateOf(setOf<Copy>())}
+    var action by remember(cards){mutableStateOf("")}
+    BackHandler(selection.isNotEmpty()){selection=emptySet()}
     val leaderCount=cards.filter{it.section=="Commander"}.sumOf{it.qty}
     var lastCount by remember { mutableIntStateOf(leaderCount) }
     LaunchedEffect(leaderCount) {
@@ -106,11 +112,52 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,ideas:()->Unit,open
         modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp))
     if(candidates) Text("Open a candidate and choose Commander.",color=Gold,fontSize=13.sp)
     if(visible.isEmpty()) Text(if(cards.isEmpty()) "Search or scan cards to start building." else "No cards match.",Modifier.padding(12.dp))
-    CardGrid(visible,open=open)
+    val groups=remember(visible,group,rows,tags){
+        val main=visible.filter{it.section.isEmpty()}
+        val sections=linkedMapOf<String,List<Copy>>()
+        for(section in listOf("Commander","Companion","Main","Sideboard","Maybeboard")){
+            if(section=="Main"){
+                if(group=="None") {if(main.isNotEmpty())sections["Main"]=main}
+                else if(group=="User tags"){
+                    val grouped=main.flatMap{c->tags[c.name].orEmpty().ifEmpty{listOf("Untagged")}.map{"Tag · $it" to c}}
+                    sections.putAll(grouped.groupBy({it.first},{it.second}).toSortedMap())
+                }else{
+                    val positions=main.withIndex().associate{it.value to it.index}
+                    val labels=arrange(main,rows,tags,"","Name",group,"Any")
+                    for((label,items) in labels)sections[label]=items.sortedBy{positions[it]}
+                }
+            }else visible.filter{it.section==section}.takeIf{it.isNotEmpty()}?.let{sections[section]=it}
+        }
+        sections
+    }
+    if(selection.isNotEmpty()){
+        Row(Modifier.horizontalScroll(rememberScrollState())){
+            TextButton(onClick={selection=emptySet()}){Text("Clear · ${selection.sumOf{it.qty}}")}
+            for(label in listOf("Proxies","Maybeboard","Sideboard","Main","Remove")){
+                TextButton(onClick={action=label}){Text(label)}
+            }
+        }
+        if(action.isNotEmpty()){
+            val n=selection.sumOf{it.qty}
+            AlertDialog(onDismissRequest={action=""},title={Text("$action · $n cards")},
+                text={Text(if(n>300)"Choose up to 300 copies." else if(action=="Remove")"Remove all selected copies from this deck?" else "Apply to all selected copies in this deck?")},
+                confirmButton={TextButton(enabled=n<=300,onClick={bulk(selection.toList(),action);selection=emptySet();action=""}){Text("Confirm")}},
+                dismissButton={TextButton(onClick={action=""}){Text("Cancel")}})
+        }
+    }
+    CardGrid(visible,groups=groups,selection=selection,select={chosen->
+        selection=if(selection.containsAll(chosen))selection-chosen.toSet() else selection+chosen
+    },list=list,open=open)
     if(panel.isNotEmpty()) AlertDialog(onDismissRequest={panel=""},title={Text(panel)},
         text={key(panel){Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             when(panel) {
                 "Filters" -> {
+                    Choice("View",listOf("Tiles","List"),if(list)"List" else "Tiles"){
+                        list=it=="List";prefs.edit().putBoolean(deck.id+"-list",list).apply()
+                    }
+                    Choice("Group",listOf("Type","Mana value","Color identity","Finish","User tags","None"),group){
+                        group=it;prefs.edit().putString(deck.id,it).apply()
+                    }
                     Choice("Board",listOf("All","Main","Commander","Companion","Sideboard","Maybeboard"),board){board=it}
                     Choice("Type",listOf("Any","Creature","Artifact","Enchantment","Instant","Sorcery","Land","Planeswalker","Battle"),type){type=it}
                     Choice("Color identity",listOf("Any")+identity.keys+"Colorless",color){color=it}

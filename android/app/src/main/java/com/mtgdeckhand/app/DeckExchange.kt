@@ -1,0 +1,232 @@
+package com.mtgdeckhand.app
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.*
+
+data class SharedList(val n:String,val f:String,val a:String?,val a2:String?,val cp:String?,
+    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null)
+data class LinkReply(val url:String,val qrCode:String)
+data class SharedReply(val payload:SharedList)
+private interface Sharing {
+    @Headers("Origin: https://mtgdeckhand.com")
+    @POST("api/deck-share") suspend fun publish(@Header("Cookie") cookie:String?,@Body list:SharedList):LinkReply
+    @GET("api/deck-share/{id}") suspend fun fetch(@Path("id") id:String):SharedReply
+}
+private val service by lazy{ Retrofit.Builder().baseUrl("https://mtgdeckhand.com/")
+    .client(okhttp3.OkHttpClient.Builder().followRedirects(false).build())
+    .addConverterFactory(GsonConverterFactory.create()).build().create(Sharing::class.java) }
+
+fun sharedList(deck:Shelf,cards:List<Copy>):SharedList{
+    fun names(board:String)=cards.filter{it.section==board}.flatMap{c->List(c.qty){c.name}}
+    val leaders=names("Commander")
+    require(leaders.size<=2){"Only two commanders can be shared."}
+    val companions=names("Companion")
+    require(companions.size<=1){"Only one companion can be shared."}
+    return SharedList(deck.name,deck.format.lowercase(),leaders.firstOrNull(),leaders.getOrNull(1),
+        companions.firstOrNull()?:deck.companion,names(""),names("Sideboard"),names("Maybeboard")+companions,deck.houseRules)
+}
+
+fun SharedList.exportText():String{
+    var companion=cp
+    fun board(names:List<String>)=names.filterNot{if(it==companion){companion=null;true}else false}
+    val maybe=board(m)
+    val side=board(s.orEmpty())
+    return listOf("Commander" to listOfNotNull(a,a2),"Deck" to c,"Sideboard" to side,
+        "Maybeboard" to maybe,"Companion" to listOfNotNull(cp)).filter{it.second.isNotEmpty()}
+        .joinToString("\n\n"){(title,names)->title+"\n"+names.groupingBy{it}.eachCount().entries.joinToString("\n"){"${it.value} ${it.key}"}}
+}
+
+data class DeckLine(val name:String,val board:String)
+fun parseList(text:String):List<DeckLine>{
+    val cards=mutableListOf<DeckLine>()
+    var board=""
+    val sections=mapOf("commander" to "Commander","commanders" to "Commander","deck" to "",
+        "main" to "","mainboard" to "","sideboard" to "Sideboard","maybeboard" to "Maybeboard","companion" to "Companion")
+    val count=Regex("""^(\d+)[xX]?\s+(.+)$""")
+    val edition=Regex("""\s+\([a-zA-Z0-9]+\)\s+\S+(?:\s+\*F\*)?$""")
+    for(raw in text.lineSequence()){
+        val line=raw.trim().removePrefix("\uFEFF")
+        if(line.isBlank())continue
+        val title=line.removePrefix("//").trim().trimEnd(':').lowercase()
+        if(title in sections){board=sections.getValue(title);continue}
+        if(line.startsWith("//") || line.startsWith("#"))continue
+        val match=count.matchEntire(line)
+        val qty=match?.groupValues?.get(1)?.toIntOrNull()?:1
+        require(qty in 1..300 && cards.size+qty<=300){"Import up to 300 cards."}
+        val name=(match?.groupValues?.get(2)?:line).replace(edition,"").trim()
+        repeat(qty){cards.add(DeckLine(name,board))}
+    }
+    require(cards.isNotEmpty()){"Enter a deck list."}
+    require(cards.count{it.board=="Commander"}<=2 && cards.count{it.board=="Companion"}<=1){"Check commander and companion counts."}
+    return cards
+}
+
+@Composable
+fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCards,close:()->Unit){
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val list=remember(deck,cards){runCatching{sharedList(deck,cards)}.getOrNull()}
+    var link by remember{mutableStateOf<LinkReply?>(null)}
+    var message by remember{mutableStateOf("")}
+    var busy by remember{mutableStateOf(false)}
+    val proxyCount=cards.filter{it.proxy}.sumOf{it.qty}
+    val pdf=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){uri->
+        if(uri!=null)scope.launch{
+            busy=true
+            try{
+                withContext(Dispatchers.IO){
+                    val names=cards.filter{it.proxy}.map{it.name.lowercase()}.distinct()
+                    val rows=cache.dao.facts(names).associateBy{it.normalized}
+                    requireNotNull(ctx.contentResolver.openOutputStream(uri)).use{proxySheet(it,cards,rows)}
+                }
+                message="Saved. Print A4 at actual size."
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){message="Couldn’t save the PDF."}
+            finally{busy=false}
+        }
+    }
+    val file=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
+        if(uri!=null && list!=null)scope.launch{
+            message=withContext(Dispatchers.IO){
+                try{requireNotNull(ctx.contentResolver.openOutputStream(uri)).bufferedWriter().use{it.write(list.exportText())};"Saved."}
+                catch(_:Exception){"Couldn’t write the file."}
+            }
+        }
+    }
+    fun share(text:String){
+        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT,text),"Share deck"))
+    }
+    AlertDialog(onDismissRequest=close,title={Text(deck.name)},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
+            if(proxyCount>0){
+                TextButton(enabled=!busy && proxyCount<=300,onClick={pdf.launch("Deckhand-proxies.pdf")}){
+                    Text("Proxy PDF · $proxyCount")
+                }
+                Text("Text-only playtest inserts · up to 300 copies")
+            }
+            if(list==null)Text("Check the number of commanders and companions.")
+            else{
+                TextButton(onClick={file.launch(deck.name.replace('/','-')+".txt")}){Text("Save text file")}
+                TextButton(onClick={share(list.exportText())}){Text("Share as text")}
+                HorizontalDivider()
+                val reply=link
+                if(reply==null){
+                    Text("Anyone with the link can see this deck snapshot and your account username, if set.")
+                    Button(enabled=!busy,onClick={scope.launch{
+                        busy=true
+                        message=""
+                        try{link=service.publish(account.sessionCookie(),list)}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){message="Couldn’t publish. Try again later."}
+                        finally{busy=false}
+                    }}){Text(if(busy)"Publishing…" else "Publish link & QR")}
+                }else{
+                    val qr=remember(reply){
+                        val bytes=Base64.decode(reply.qrCode.substringAfter(','),Base64.DEFAULT)
+                        BitmapFactory.decodeByteArray(bytes,0,bytes.size).asImageBitmap()
+                    }
+                    Image(qr,"Deck QR code",Modifier.size(200.dp))
+                    androidx.compose.foundation.text.selection.SelectionContainer{Text(reply.url)}
+                    Button(onClick={share(reply.url)}){Text("Share link")}
+                }
+                if(message.isNotEmpty())Text(message,color=Gold)
+            }
+        }
+    },confirmButton={TextButton(onClick=close){Text("Close")}})
+}
+
+@Composable
+fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,save:(Shelf,List<Copy>,Boolean)->Unit){
+    val ctx=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var name by remember{mutableStateOf("Imported deck")}
+    var format by remember{mutableStateOf("commander")}
+    var text by remember{mutableStateOf("")}
+    var proxy by remember{mutableStateOf(true)}
+    var busy by remember{mutableStateOf(false)}
+    var message by remember{mutableStateOf("")}
+    var preview by remember{mutableStateOf<List<OracleRow>?>(null)}
+    val open=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)scope.launch{
+            try{
+                text=withContext(Dispatchers.IO){
+                    requireNotNull(ctx.contentResolver.openInputStream(uri)).bufferedReader().use{
+                        val buffer=CharArray(65537)
+                        var size=0
+                        while(size<buffer.size){
+                            val count=it.read(buffer,size,buffer.size-size)
+                            if(count<0)break
+                            size+=count
+                        }
+                        require(size in 1..65536)
+                        String(buffer,0,size)
+                    }
+                }
+                preview=null
+                message=""
+            }catch(_:Exception){message="Choose a plain text deck list up to 64K."}
+        }
+    }
+    AlertDialog(onDismissRequest=close,title={Text("Import deck")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())){
+            OutlinedTextField(name,{name=it.take(99)},label={Text("Deck name")},singleLine=true)
+            Choice("Format",deckFormats.values.toList(),deckFormats.getValue(format)){label->format=deckFormats.entries.first{it.value==label}.key}
+            OutlinedTextField(text,{text=it.take(65536);preview=null;message=""},enabled=!busy,
+                minLines=3,maxLines=6,label={Text("Deck list or Deckhand link")})
+            TextButton(enabled=!busy,onClick={open.launch(arrayOf("text/plain","application/octet-stream"))}){Text("Open text file")}
+            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proxy,{proxy=it});Text("Import as proxies")}
+            if(!proxy && cloud)Text("Missing copies will be added to your collection.",color=Gold)
+            Text("Cards use the catalog printing. Finish and condition are omitted.")
+            if(message.isNotEmpty())Text(message,color=Gold)
+            preview?.let{Text("${it.size} cards · ${it.distinctBy{r->r.id}.size} unique",color=Mint)}
+        }
+    },confirmButton={Button(enabled=!busy && name.isNotBlank(),onClick={
+        val rows=preview
+        if(rows!=null){
+            val deck=Shelf(name=name.trim(),format=format)
+            val lines=parseList(text)
+            val copies=rows.mapIndexed{i,row->Copy(deck.id,row.id,row.name,lines[i].board,
+                proxy=proxy && !("Basic" in row.type && row.land()))}
+            save(deck,copies,proxy)
+        }else scope.launch{
+            busy=true
+            message=""
+            try{
+                val id=Regex("""https://mtgdeckhand[.]com/?[?]deck=s([a-zA-Z0-9_-]{22})""").matchEntire(text.trim())?.groupValues?.get(1)
+                if(id!=null){
+                    val shared=service.fetch(id).payload
+                    name=shared.n.take(99)
+                    format=shared.f.takeIf{it in deckFormats} ?:"commander"
+                    text=shared.exportText()
+                }
+                val lines=parseList(text)
+                val names=lines.map{it.name.lowercase()}.distinct()
+                val facts=cache.dao.facts(names).associateBy{it.normalized}
+                val missing=lines.map{it.name}.distinct().filter{it.lowercase() !in facts}
+                if(missing.isNotEmpty())message="Not in the local catalog · "+missing.take(5).joinToString(", ")
+                else preview=lines.map{facts.getValue(it.name.lowercase())}
+            }catch(e:CancellationException){throw e}
+            catch(e:IllegalArgumentException){message=e.message?:"Check your list."}
+            catch(_:Exception){message="Couldn’t read this list or link."}
+            finally{busy=false}
+        }
+    }){Text(if(busy)"Checking…" else if(preview==null)"Review" else "Import")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}

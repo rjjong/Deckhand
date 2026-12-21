@@ -80,3 +80,45 @@ Signed-in players can add outgoing spare copies from collection details and inco
 Search shows a random Commander-legal card when the field and filters are empty. Pull down on it or tap Random card for another. The installed catalog supplies the pick when available. Artwork still needs network access or a cached image.
 
 Search → Inspiration shows weekly, monthly and yearly EDHREC rankings. Scroll to continue, or filter already loaded cards by name. Deck ideas opens a commander's recommendations. Inside a commander deck, Ideas hides existing cards and puts the current deck first in Add to. Partner recommendations try both slug orders before falling back to the first commander. EDHREC receives the requested ranking or commander slug, never the decklist. Search → Spoilers groups new, non-reprinted previews from the server by set.
+
+## 0.10.0 · Life Tracker and AI Judge
+
+Life automatically resumes your current game. Tap a player to name them, give them the monarch or initiative, adjust poison or record commander damage by source player. Damage changes life as well. History shows the timeline. Tap an event for details or undo the last change. End and Restart keep up to 30 previous games on this device. These games are independent of web account sync. Dice, highest rolls and coin flips use a native animated result and stay out of history.
+
+Life → Judge streams answers from Deckhand’s server. Attach up to five local Oracle entries. Android caches the Academy Ruins rules feed for a week and selects excerpts on the device. Only the question, selected cards, excerpts and device identifier go to the judge, using the existing session when signed in. Rule selection and AI responses can be inaccurate. Check the displayed rules.
+
+## 0.11.0 · Deck exchange and draft tools
+
+Decks → Import deck accepts plain text, a text file or a Deckhand short link. Review up to 300 copies by exact catalog name before saving. Imports use the local representative printing and default to proxies. An account import with proxies off adds missing copies to the collection. Open a deck → Share to save or send a text list, or explicitly publish a snapshot and QR code. Public links include the deck name, format, boards, commander names, companion and any public sharing name.
+
+Decks → Lands provides a manual pip calculator. Inside a deck, Lands uses the local catalog and cached Scryfall tags. Adjustments apply to the open calculation. Draft supports shuffled seating, three timed packs, rotating byes, point-based pairings and standings. Draft state is stored on the device. Sign in includes registration, verification email resend and password reset requests. Follow the links in your email in a browser. Tap your signed-in name to update your public sharing name.
+
+## 0.12.0 · Offline recognition and reference tools
+
+Open Scan → Settings → Match on this device and save to download the current recognition catalog. Allow about 45 MB for the download and additional space for updates. Save again while online to check for newer printings. Android verifies the model and checksum before replacing the previous catalog. Local matching never falls back to sending an embedding. Card art, printing choices and sync still use the network. The List and promo sets are excluded by default. Choose Printing in history to correct a scan, then select the rows you want to save or remove.
+
+Decks → Tools includes news, comprehensive rules, format summaries, banned and restricted cards, the judge, draft, lands, scanner preferences and a startup page selector. Ban lists reflect the installed offline Oracle data and may be incomplete.
+
+## 0.13.0 · Decks, collection and games
+
+In a deck, Edit controls favorites, virtual mode and house rules. Converting back to a normal deck keeps existing proxies. Filters includes group and view options. Hold a card or group to select all its copies. Bulk edits affect all selected quantities. Share → Proxy PDF produces A4 text-only playtest inserts from downloaded Oracle data. Print at actual size.
+
+Decks → Backup saves your current decks, binders and cards in an unencrypted Android JSON file. Keep this file private. Restore it while signed out into new local shelves. It excludes account credentials, pending edits, games, tags, prices and trade history. Account collection value shows stored prices and synced web history. Sign in to view owned copies across printings or edit a past trade. Removing a trade from history does not reverse it. Card details include legality, cached Scryfall tags, rulings and double-faced card artwork.
+
+Life has format presets, a turn timer with Pass turn, player names sorted by use, four dungeon paths and optional counters. Tap a counter to increment, hold to reset. Commander tax advances by two. Games and saved names stay on this device.
+
+## 0.14.0 · Games, alerts and updates
+
+In Life Tracker, signed-in players can use Save to create a separate account checkpoint. New Game lists the ten latest synced tables. Choosing one resumes a local copy. Previous local games are never uploaded automatically. Web saves carry player totals, counters, current dungeon rooms, active turn and recent changes. Android resumes the current dungeon state and reconstructs life, poison, commander damage and role events. Web-specific table layout, defeat flags and individual dungeon history entries are not restored on Android.
+
+Use Edit in a deck for its description and Log to record games or review win rate. Local logs and descriptions are included in Android library exports. Decks → Tools → Notifications offers optional daily Android update, spoiler and Wants checks. The OS schedules checks from 13:00 Amsterdam time with a network connection. Delivery may be later. Unseen spoilers are compared to your first check or last opened list. Wants uses the last synced account count. Check for updates also works manually. Android asks before installing an APK.
+
+### Android preview 0.15.0
+
+Swipe up on the camera to review scans. Pull down at the top of the list to return. History retains scan records locally. The most recent 120 corrected camera thumbnails stay in memory while the scanner is open and are never uploaded. The count uses the card name across printings. Open review to compare images, change the printing or save. Debug mode shows analysis FPS and the original match score.
+
+Deck checks include companion restrictions using the local card catalog. These are advisory, particularly for keyword abilities and unusual card layouts. New constructed companions use the sideboard. In a deck, the land calculator can add missing basics from catalog printings after confirmation. It leaves existing lands in place even when a different balance is recommended.
+
+### Android preview 0.16.0
+
+From Wants, choose a listed deck to replace one proxy with the selected printing. Choosing a binder or Unsorted leaves proxies alone. Virtual decks are excluded. In scanner history you can remember a destination and finish for the session. Tap Change to clear the shortcut. Leaving Scan clears it automatically.

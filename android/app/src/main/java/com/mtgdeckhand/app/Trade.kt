@@ -68,13 +68,36 @@ fun TradeWindow(account:AccountModel,close:()->Unit){
                 if(draft==null)Text("Refresh your account library to load trades.")
                 else if(history){
                     if(draft.history.isNullOrEmpty())Text("No previous trades.")
-                    LazyColumn { items(draft.history.orEmpty()){ trade->
+                    if(!draft.history.isNullOrEmpty()){
+                        TextButton(enabled=ready,onClick={prompt="historyClear"}){Text("Clear history")}
+                        if(prompt=="historyClear") AlertDialog(onDismissRequest={prompt=""},
+                            title={Text("Clear trade history?")},text={Text("This leaves collection quantities unchanged.")},
+                            confirmButton={TextButton(enabled=ready,onClick={prompt="";account.trade("historyClear")}){Text("Clear")}},
+                            dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
+                    }
+                    LazyColumn { itemsIndexed(draft.history.orEmpty()){ index,trade->
                         var expanded by remember(trade.at){mutableStateOf(false)}
                         TextButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()){
                             Text(trade.partnerName.orEmpty().ifBlank{"Other person"},Modifier.weight(1f))
                             Text(DateFormat.getDateInstance().format(Date(trade.at)))
                         }
-                        if(expanded) TradeSummary(trade)
+                        if(expanded) key(trade.at,account.snapshot.rev){
+                            var name by remember { mutableStateOf(trade.partnerName.orEmpty()) }
+                            var remove by remember { mutableStateOf(false) }
+                            val target=mapOf("index" to index,"at" to trade.at)
+                            OutlinedTextField(name,{name=it.take(99)},Modifier.fillMaxWidth(),singleLine=true,
+                                label={Text("Trader")},trailingIcon={
+                                    if(name!=trade.partnerName.orEmpty())TextButton(enabled=ready,onClick={
+                                        account.trade("historyName",target+("name" to name))
+                                    }){Text("Save")}
+                                })
+                            TradeSummary(trade)
+                            TextButton(enabled=ready,onClick={remove=true}){Text("Remove from history")}
+                            if(remove) AlertDialog(onDismissRequest={remove=false},
+                                title={Text("Remove this trade from history?")},text={Text("This keeps the cards you traded.")},
+                                confirmButton={TextButton(enabled=ready,onClick={remove=false;account.trade("historyRemove",target)}){Text("Remove")}},
+                                dismissButton={TextButton(onClick={remove=false}){Text("Cancel")}})
+                        }
                     } }
                 } else Column(Modifier.verticalScroll(rememberScrollState())){
                     OutlinedTextField(partner,{partner=it.take(99)},Modifier.fillMaxWidth(),singleLine=true,
@@ -97,7 +120,7 @@ fun TradeWindow(account:AccountModel,close:()->Unit){
         }
     }
     key(account.snapshot.rev){
-        if(prompt.isNotBlank()){
+        if(prompt=="confirm" || prompt=="clear"){
             val confirm=prompt=="confirm"
             AlertDialog(onDismissRequest={prompt=""},title={Text(if(confirm)"Complete trade?" else "Clear this draft?")},
                 text={Text(if(confirm)"Remove the cards you give from your collection and add received cards to Unsorted." else "Your collection and trade history will stay unchanged.")},

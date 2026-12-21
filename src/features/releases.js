@@ -8,6 +8,41 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.68",
+    d: "2026-12-21",
+    en: ["Android preview 0.16.0 lets you choose which deck gets a card from Wants. You can also reuse the destination and foil or proxy options for the rest of a scan session."],
+  },
+  {
+    v: "2.4.67",
+    d: "2026-12-21",
+    en: ["Android preview 0.15.0 compares camera captures with matched printings, shows owned quantities and warns before leaving scan history. Decks now check companion requirements and let you preview and add missing basics from the land calculator."],
+  },
+  {
+    v: "2.4.66",
+    d: "2026-12-21",
+    en: ["Android preview 0.14.0 adds deck descriptions and win/loss logs, account saves for Life Tracker, opt-in reminders for spoilers and Wants, and Android update checks under Decks → Tools."],
+  },
+  {
+    v: "2.4.65",
+    d: "2026-12-21",
+    en: ["Android preview 0.13.0 adds deck favorites, virtual decks, house rules, companions, grouped and list views, bulk actions and printable text proxies. Save library backups, find your copies, check rulings and tags, view synced collection trends and edit trade history. Life Tracker now includes format presets, a turn timer, saved player names, counters and dungeons."],
+  },
+  {
+    v: "2.4.64",
+    d: "2026-12-21",
+    en: ["Android preview 0.12.0 adds optional offline card matching, set exclusions, scan controls, printing corrections and selection in scan history. Decks → Tools now includes news, rules, ban lists and your startup page."],
+  },
+  {
+    v: "2.4.63",
+    d: "2026-12-21",
+    en: ["Android preview 0.11.0 adds deck import, text exports, share links and QR codes, land calculations, draft timers and pairings. You can also register, request a password reset and edit your sharing name."],
+  },
+  {
+    v: "2.4.62",
+    d: "2026-12-21",
+    en: ["Android preview 0.10.0 adds saved Life Tracker games, history with undo, commander damage, poison, monarch and initiative. Roll dice, flip a coin or ask the streaming AI Judge from Life."],
+  },
+  {
     v: "2.4.61",
     d: "2026-12-20",
     en: ["Android preview 0.9.0 adds random cards, upcoming set previews and EDHREC rankings under Search. Open Ideas in a commander deck to find cards you haven’t included yet."],

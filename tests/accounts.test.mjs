@@ -162,6 +162,8 @@ test('authenticated sync stores custom tags, collection-price and Life Tracker p
   const itemKey = syncRecords.syncItemKey(item);
   const changes = {
     ['deck:' + deck.id]: { t: 1, v: JSON.stringify(deck) },
+    'collection-trend:2026-12-01:__col%3Aall': { t: 1, v: '["2026-12-01",50,3]' },
+    'collection-trend:2026-12-01:__col%3Abinder': { t: 1, v: '["2026-12-01",1,1]' },
     [itemKey]: { t: 1, v: JSON.stringify(item) },
     globalTags: { t: 1, v: JSON.stringify({ 'Sol Ring': ['Keep', 'Tested'] }) },
     'setting:hideCollectionFolderPrices': { t: 1, v: 'false' },
@@ -171,6 +173,8 @@ test('authenticated sync stores custom tags, collection-price and Life Tracker p
   const first = await f.call({ op: 'sync', since: 0, changes }, session, '/api/sync');
   assert.equal(first.status, 200);
   assert.equal(first.body.changes['setting:hideCollectionFolderPrices'].v, 'false');
+  const android = await f.call({op:'read',rev:-1},session,'/api/library');
+  assert.deepEqual(android.body.trends,[{day:'2026-12-01',price:50,count:3}]);
   assert.equal(JSON.parse(first.body.changes['deck:' + deck.id].v).name, 'Pending deck');
   assert.deepEqual(JSON.parse(first.body.changes['deck:' + deck.id].v).houseRules, deck.houseRules);
   assert.equal(JSON.parse(first.body.changes[itemKey].v).qty, 3);
@@ -614,6 +618,18 @@ test('Android collection edits preserve stacks, web tags and proxy demand',async
   assert.equal(get('playing').printing,id);
   await send({op:'tag',name,value:'ramp',remove:true});
   assert.deepEqual(snap.tags,{Other:['keep']});
+  await send({op:'create',name:'Second deck',format:'modern'});
+  const second=snap.shelves.find(s=>s.name==='Second deck').id;
+  await send({op:'add',target:second,ids:[id],proxy:true});
+  await send({op:'add',target:'deck:a',ids:[id],proxy:true});
+  assert.deepEqual(get('wants').wantedBy.sort(),[second,'deck:a'].sort());
+  await send({op:'add',target:'unsorted',ids:[id],acquire:true,acquireDeck:second});
+  assert.equal(get(second).proxy,false);
+  assert.deepEqual(get('wants').wantedBy,['deck:a']);
+  const stale=await f.call({op:'add',target:'unsorted',ids:[id],acquire:true,acquireDeck:second,rev:snap.rev},user,'/api/library');
+  assert.equal(stale.status,422);
+  await send({op:'add',target:binder,ids:[id],acquire:true,acquireDeck:''});
+  assert.deepEqual(get('wants').wantedBy,['deck:a']);
 });
 
 test('Android trades share web drafts, reserve spare stock, and confirm once at the reviewed revision',async t=>{
@@ -659,4 +675,115 @@ test('Android trades share web drafts, reserve spare stock, and confirm once at 
   assert.equal(trade.history.length,1);
   assert.equal(trade.history[0].partnerName,'Morgan');
   assert.equal(trade.history[0].b[0].source.condition,'NM');
+  const target={index:0,at:trade.history[0].at};
+  await send({...target,action:'historyName',name:'Jo'});
+  assert.equal(snap.trade.history[0].partnerName,'Jo');
+  await send({...target,action:'historyRemove',at:1},422);
+  const copies=snap.cards;
+  await send({...target,action:'historyRemove'});
+  assert.deepEqual(snap.trade.history,[]);
+  assert.deepEqual(snap.cards,copies);
+});
+
+test('Android deck import keeps all boards and rolls back unresolved printings',async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9';
+  const card={id,name:'Sample',type_line:'Creature',set:'uds',collector_number:'137'};
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:[card]})});
+  const user=await f.register('deckimport@example.test');
+  const lib=body=>f.call(body,user,'/api/library');
+  const initial=(await lib({op:'read',rev:-1})).body;
+  const data={op:'import',name:'New deck',format:'commander',proxy:true,rev:initial.rev,
+    ids:Array(5).fill(id),boards:['Commander','','Sideboard','Maybeboard','Companion'],requestId:id};
+  assert.equal((await lib({...data,ids:[...data.ids.slice(1),'00000000-0000-0000-0000-000000000000']})).status,422);
+  assert.equal((await lib({...data,boards:['Commander']})).status,400);
+  const saved=(await lib(data)).body;
+  assert.equal(saved.shelves.length,1);
+  assert.equal(saved.shelves[0].companion,'Sample');
+  assert.equal(saved.cards.some(c=>c.shelf==='all'),false);
+  assert.deepEqual((await lib(data)).body,saved);
+  const web=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  const deck=JSON.parse(web[saved.shelves[0].id].v);
+  assert.equal(deck.admiral.name,'Sample');
+  assert.equal(deck.cards.length,1);
+  assert.equal(deck.sideboard.length,1);
+  assert.equal(deck.maybeboard.length,2);
+});
+
+test('Android deck options preserve ownership and isolate the companion on the web maybeboard',async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9';
+  const card={id,name:'Sample',type_line:'Creature',set:'uds',collector_number:'137'};
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:[card]})});
+  const user=await f.register('decksettings@example.test');
+  let snap={rev:-1};
+  async function send(op,data={}){
+    const res=await f.call({op,rev:snap.rev,...data},user,'/api/library');
+    assert.equal(res.status,200,JSON.stringify(res.body));
+    snap=res.body;
+  }
+  await send('read');
+  const options={format:'commander',name:'Sample',fav:true,houseRules:{allowBannedDeckCards:true}};
+  await send('create',options);
+  const target=snap.shelves[0].id;
+  assert.equal(snap.shelves[0].fav,true);
+  assert.deepEqual(snap.shelves[0].houseRules,options.houseRules);
+  await send('add',{target,ids:[id]});
+  const slot=()=>snap.cards.find(c=>c.shelf===target);
+  await send('edit',{target,card:slot(),delta:0,field:'section',value:'Companion'});
+  assert.equal(slot().section,'Companion');
+  assert.equal(snap.shelves[0].companion,'Sample');
+  await send('rename',{...options,target,virtual:true});
+  assert.equal(slot().proxy,true);
+  assert.equal(snap.cards.find(c=>c.shelf==='unsorted').qty,1);
+  await send('rename',{...options,target,virtual:false});
+  assert.equal(slot().proxy,true);
+  await send('edit',{target,card:slot(),delta:0,field:'section',value:''});
+  assert.equal(snap.shelves[0].companion,undefined);
+  await send('bulk',{target,selection:[slot()],action:'Maybeboard'});
+  assert.equal(slot().section,'Maybeboard');
+  await send('bulk',{target,selection:[slot()],action:'Remove'});
+  assert.equal(slot(),undefined);
+  assert.equal(snap.cards.find(c=>c.shelf==='all').qty,1);
+  await send('rename',{...options,target,format:'modern'});
+  await send('add',{target,ids:[id]});
+  await send('edit',{target,card:slot(),delta:0,field:'section',value:'Companion'});
+  const changes=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  assert.equal(JSON.parse(changes[target].v).sideboard[0].name,'Sample');
+  assert.equal(slot().section,'Companion');
+});
+
+test('Android saves a separate web-compatible table and updates deck logs without losing games',async t=>{
+  const f=await fixture(t);
+  const user=await f.register('games@example.test');
+  let snap={rev:-1};
+  async function send(op,data={}){
+    const res=await f.call({op,rev:snap.rev,...data},user,'/api/library');
+    assert.equal(res.status,200,JSON.stringify(res.body));
+    snap=res.body;
+  }
+  await send('read');
+  const save={start:40,active:1,timer:true,elapsed:1000,format:'Commander',
+    players:[{name:'Player A',life:36,damage:{1:3},monarch:true,counters:{Tax:4,U:1}},
+      {name:'Player B',life:40,dungeon:'Undercity',room:'Secret Entrance'}],
+    events:[{kind:'Life',amount:-1,player:0},{kind:'Commander',amount:3,player:0,from:1},{kind:'Monarch',player:0,amount:1}]};
+  await send('saveGame',save);
+  const game=snap.games[0];
+  assert.equal(game.initial[0].life,40);
+  assert.equal(game.initial[1].room,'Secret Entrance');
+  assert.equal(game.counters[0].Tax,4);
+  assert.equal(game.events[1].amount,3);
+  assert.equal(game.elapsed,1000);
+  await send('create',{name:'Deck',format:'commander',description:'My deck'});
+  assert.equal(snap.shelves[0].description,'My deck');
+  const target=snap.shelves[0].id;
+  await send('logGame',{target,game:{res:'W',pod:4,play:'',opp:'Table',mana:'ok',mull:1,note:'Nice'}});
+  const changes=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  const stored=JSON.parse(Object.entries(changes).find(([key])=>key.startsWith('saved-game:'))[1].v);
+  assert.equal(stored.d.layout,'2f');
+  assert.equal(stored.d.players[0].counters.commander.value,2);
+  assert.equal(stored.d.players[1].dg.id,'uc');
+  assert.equal(stored.d.history[1].life,36);
+  assert.equal(JSON.parse(changes[target].v).playLog[0].note,'Nice');
+  await send('logGame',{target,remove:snap.shelves[0].playLog[0].t});
+  assert.equal(snap.shelves[0].playLog.length,0);
+  assert.equal(snap.games.length,1);
 });

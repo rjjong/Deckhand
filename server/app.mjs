@@ -26,6 +26,7 @@ const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
   ['/android/Deckhand-preview.apk', 'assets/android/Deckhand-preview.apk'],
   ['/android/source.zip', 'assets/android/source.zip'],
+  ['/android/release.json', 'assets/android/release.json'],
   ['/', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
   ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/google-g.svg', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
@@ -170,6 +171,19 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'method' });
           return json(res, 200, scanner?.status() ?? { ready: false });
         }
+        if (api === 'scanner/mobile') {
+          if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'method' });
+          const file = scanner?.mobile?.();
+          if (!file) return json(res, 503, { ok: false, error: 'catalog_unavailable' });
+          const stream = createReadStream(file.path);
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream',
+            'Cache-Control': 'public, max-age=0, must-revalidate',
+            'X-Catalog-SHA256': file.sha256,
+          });
+          await pipeline(stream, res).catch(() => res.destroy());
+          return;
+        }
         if (api === 'scanner/lookup') {
           if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });
           const body = await readBody(req, 32768);
@@ -194,7 +208,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if (req.method !== 'POST') return json(res, 405, { error: 'method' });
           const auth = accounts.authorize(req);
           if (auth.failure) return json(res, auth.failure.status, auth.failure.json);
-          const input = await readBody(req, 65536);
+          const input = await readBody(req, 256 * 1024);
           const result = await libraryRequest(storage.sync, auth.user.sync_space, input, scryfall);
           return json(res, 200, result, { 'cache-control': 'no-store' });
         }

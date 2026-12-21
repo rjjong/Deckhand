@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeckAnalysisTest {
+    @Test fun addOnlyMissingBasics(){
+        val f=LandFacts(owned=intArrayOf(7,3,0,0,0,0))
+        assertEquals(mapOf("Island" to 2,"Forest" to 4),missingBasics(f,intArrayOf(5,5,0,0,4,0)))
+    }
     private val deck=Shelf("1","Demo","Commander")
     private fun copy(name:String,n:Int=1,board:String="")=Copy("1",name,name,board,qty=n)
     private fun row(name:String,type:String,cost:Double,color:String,rules:String="")=
@@ -37,11 +41,20 @@ class DeckAnalysisTest {
         assertEquals(listOf("tutor · maximum 1"),result.issues)
         assertTrue(analyze(deck.copy(format="modern"),cards,rows).issues.isEmpty())
     }
+    @Test fun companions(){
+        val g="Gyruda, Doom of Depths"
+        val list=listOf(copy(g,1,"Companion"),copy("bolt"),copy("lead",1,"Maybeboard"))
+        val facts=rows+(g.lowercase() to row(g,"Creature",6.0,"U","Companion — Even"))
+        assertEquals(listOf("Gyruda · check bolt"),companionIssues(deck,list,facts))
+        assertTrue(companionIssues(deck,list.dropLast(1).dropLast(1)+copy("tutor"),facts).isEmpty())
+        val wrong=listOf(copy("bolt",1,"Companion"))
+        assertTrue(companionIssues(deck,wrong,rows).single().contains("ability"))
+    }
     @Test fun houseRules() {
         val cards=listOf(copy("bolt"))
         val banned=rows+("bolt" to rows.getValue("bolt").copy(commander="banned"))
         assertTrue(analyze(deck,cards,banned).issues.any{"banned" in it})
-        deck.houseRules=mapOf("allowBannedDeckCards" to true)
-        assertFalse(analyze(deck,cards,banned).issues.any{"banned" in it})
+        val allowed=deck.copy(houseRules=mapOf("allowBannedDeckCards" to true))
+        assertFalse(analyze(allowed,cards,banned).issues.any{"banned" in it})
     }
 }

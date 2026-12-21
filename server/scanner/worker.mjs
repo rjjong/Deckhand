@@ -1,3 +1,10 @@
+import { publishMobile } from './mobile.mjs';
+let mobile;
+async function prepareMobile() {
+  if (!catalog?.metadataLoaded) return;
+  try { mobile = await publishMobile(workerData.directory, catalog); }
+  catch (error) { mobile = undefined; console.error('Offline scanner export:', error.message); }
+}
 import { parentPort, workerData } from 'node:worker_threads';
 import { scannerAllowedRows } from '../../assets/scanner/collectorvision/set-filters.mjs';
 import { loadCatalog, saveCatalog, updateCatalog, catalogStatus } from './catalog.mjs';
@@ -5,7 +12,7 @@ import { loadCatalog, saveCatalog, updateCatalog, catalogStatus } from './catalo
 let catalog = null, updating = null, timer, closed = false;
 let checkedAt = null, updatedAt = null, updateError = false;
 function status() {
-  return { ...catalogStatus(catalog), checkedAt, updatedAt, updateError, updating: !!updating };
+  return { ...catalogStatus(catalog), mobile, checkedAt, updatedAt, updateError, updating: !!updating };
 }
 function publish() { parentPort.postMessage({ type: 'status', status: status() }); }
 
@@ -17,6 +24,7 @@ async function refresh() {
       if (next !== catalog) {
         await saveCatalog(workerData.directory, next);
         catalog = next;
+        await prepareMobile();
         updatedAt = new Date().toISOString();
       }
       updateError = false;
@@ -53,6 +61,7 @@ parentPort.on('message', ({ type, id, embedding, filters }) => {
 
 try { catalog = await loadCatalog(workerData.directory); }
 catch (error) { console.error('Scanner snapshot:', error.message); }
+await prepareMobile();
 publish();
 if (workerData.autoUpdate !== false) void refresh();
 parentPort.on('close', () => { closed = true; clearTimeout(timer); });

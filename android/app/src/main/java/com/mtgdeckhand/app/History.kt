@@ -21,14 +21,15 @@ data class Scan(
 interface History {
     @Query("SELECT * FROM Scan ORDER BY id DESC")
     fun observe(): Flow<List<Scan>>
-    @Insert suspend fun add(scan: Scan)
+    @Insert suspend fun add(scan: Scan):Long
+    @Update suspend fun correct(scan:Scan)
     @Delete suspend fun remove(scan: Scan)
     @Delete suspend fun consume(scans: List<Scan>)
     @Query("DELETE FROM Scan") suspend fun clear()
 }
 
-@Database(entities = [Scan::class, Shelf::class, Copy::class], version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Scan::class, Shelf::class, Copy::class], version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2),AutoMigration(from = 2, to = 3),AutoMigration(from = 3, to = 4)])
 abstract class ScannerDb : RoomDatabase() {
     abstract fun history(): History
     abstract fun library(): Library
@@ -40,12 +41,14 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     val scans = history.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val library = db.library()
     val accepted = MutableSharedFlow<Scan>()
-    fun save(scan: Scan) {
+    fun save(scan: Scan, inserted:(Long)->Unit={}) {
         viewModelScope.launch {
-            history.add(scan)
-            accepted.emit(scan)
+            val id=history.add(scan)
+            inserted(id)
+            accepted.emit(scan.copy(id=id))
         }
     }
+    fun correct(scan:Scan) { viewModelScope.launch { history.correct(scan) } }
     fun remove(scan: Scan) { viewModelScope.launch { history.remove(scan) } }
     suspend fun consume(scans:List<Scan>) = history.consume(scans)
     fun clear() { viewModelScope.launch { history.clear() } }

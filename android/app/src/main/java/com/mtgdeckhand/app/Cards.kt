@@ -32,14 +32,17 @@ import retrofit2.http.*
 data class CardData(val id:String,val name:String,val oracle_text:String?,val type_line:String?,
     val set_name:String?,val collector_number:String?,val card_faces:List<CardData>?,val prices:Map<String,String?>?,
     val cmc:Double?=null,val color_identity:List<String>?=null,val mana_cost:String?=null,
-    val legalities:Map<String,String>?=null,val rarity:String?=null)
+    val legalities:Map<String,String>?=null,val rarity:String?=null,val oracle_id:String?=null,val layout:String?=null)
 data class Results(val data:List<CardData>,val has_more:Boolean)
 interface CardsApi {
+    @GET("android/release.json") suspend fun release():PreviewRelease
+    @GET("api/spoilers") suspend fun spoilerIds():SpoilerFeed
+    @retrofit2.http.GET("api/news") suspend fun news():NewsFeed
     @GET("api/scryfall/cards/search") suspend fun find(@Query("q") query:String,@Query("page") page:Int):Results
     @GET("api/scryfall/cards/search?unique=prints&order=released") suspend fun prints(@Query("q") query:String,@Query("page") page:Int):Results
     @GET("api/scryfall/cards/{id}") suspend fun get(@Path("id") id:String):CardData
 }
-private val api by lazy { Retrofit.Builder().baseUrl("https://mtgdeckhand.com/")
+internal val api by lazy { Retrofit.Builder().baseUrl("https://mtgdeckhand.com/")
     .addConverterFactory(GsonConverterFactory.create()).build().create(CardsApi::class.java) }
 
 fun photo(id:String,size:String="small"):String? = if(id.length!=36 || id.startsWith("name:")) null
@@ -115,15 +118,32 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,open:(Copy)->Unit) {
 }
 
 @Composable
-fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<String,List<Copy>> = mapOf("" to cards),autoLoad:Boolean=false,ideasFor:((String)->Unit)?=null,open:(Copy)->Unit) {
-    LazyVerticalGrid(GridCells.Adaptive(130.dp),contentPadding=PaddingValues(vertical=12.dp),
+fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<String,List<Copy>> = mapOf("" to cards),autoLoad:Boolean=false,ideasFor:((String)->Unit)?=null,
+    selection:Set<Copy> = emptySet(),select:((List<Copy>)->Unit)?=null,list:Boolean=false,open:(Copy)->Unit) {
+    var collapsed by remember { mutableStateOf(setOf<String>()) }
+    LazyVerticalGrid(if(list) GridCells.Fixed(1) else GridCells.Adaptive(130.dp),contentPadding=PaddingValues(vertical=12.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         for((title,entries) in groups) {
         if(title.isNotEmpty()) item(span={GridItemSpan(maxLineSpan)}) {
-            Text("$title · ${entries.sumOf{it.qty}}",color=Gold,fontWeight=FontWeight.Bold)
+            Text("$title · ${entries.sumOf{it.qty}}  "+if(title in collapsed)"▸" else "▾",
+                Modifier.fillMaxWidth().combinedClickable(onClick={
+                    collapsed=if(title in collapsed)collapsed-title else collapsed+title
+                },onLongClick=select?.let{pick->{pick(entries)}}).padding(vertical=8.dp),
+                color=Gold,fontWeight=FontWeight.Bold)
         }
-        items(entries) { c ->
-            Surface(onClick={open(c)},shape=RoundedCornerShape(12.dp),color=Glass) {
+        if(title !in collapsed)items(entries) { c ->
+            val selected=c in selection
+            val tile=Modifier.combinedClickable(onClick={
+                if(selection.isNotEmpty() && select!=null)select(listOf(c)) else open(c)
+            },onLongClick=select?.let{pick->{pick(listOf(c))}})
+            Surface(modifier=tile,shape=RoundedCornerShape(12.dp),color=if(selected)Color(0xFF514125) else Glass,
+                border=if(selected)BorderStroke(2.dp,Gold) else null) {
+                if(list)Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
+                    AsyncImage(photo(c.printing),null,Modifier.size(38.dp,53.dp))
+                    Text("${c.qty} × ${c.name}",Modifier.weight(1f).padding(horizontal=8.dp))
+                    if(c.proxy)Text("Proxy",color=Gold)
+                    if(c.foil)Text("Foil",color=Mint)
+                }else
                 Column {
                     var unavailable by remember(c.printing) {mutableStateOf(false)}
                     if(!unavailable && photo(c.printing)!=null) AsyncImage(photo(c.printing),c.name,
@@ -146,13 +166,15 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
 }
 
 @Composable
-fun Details(cache:OfflineCards,c:Copy,deck:Boolean,leaders:Boolean,editable:Boolean,cloud:Boolean,binders:List<Shelf>,account:AccountModel?,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit) {
+fun Details(cache:OfflineCards,c:Copy,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,editable:Boolean,cloud:Boolean,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit) {
     val destinations=binders.filterNot{it.id==(c.location?:c.shelf)}
+    var oracle by remember(c.name){mutableStateOf<OracleRow?>(null)}
     var info by remember { mutableStateOf<CardData?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(c.printing) {
         info=null;failed=false
         val row=cache.dao.lookup(c.printing,c.name.lowercase())
+        oracle=row
         if(row!=null) {
             val same=row.id==c.printing
             info=CardData(c.printing,c.name,row.rules,row.type,
@@ -170,13 +192,18 @@ fun Details(cache:OfflineCards,c:Copy,deck:Boolean,leaders:Boolean,editable:Bool
                     TextButton(onClick=close){Text("Close")}
                 }
                 var noImage by remember(c.printing){mutableStateOf(false)}
-                if(!noImage && photo(c.printing)!=null) AsyncImage(photo(c.printing,"normal"),c.name,
+                var back by remember(c.printing){mutableStateOf(false)}
+                val art=photo(c.printing,"normal")?.let{if(back)it.replace("/front/","/back/") else it}
+                if(!noImage && art!=null) AsyncImage(art,c.name,
                     Modifier.fillMaxWidth().aspectRatio(.715f),onError={noImage=true})
+                if((info?.layout?:oracle?.layout) in listOf("transform","modal_dfc","reversible_card","double_faced_token","art_series"))
+                    TextButton(onClick={back=!back;noImage=false}){Text(if(back)"Show front" else "Show back")}
+                if(account!=null) Locations(c,account,locate)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     if(editable && c.shelf.isNotEmpty()) {
                         TextButton(enabled=!c.inUse,onClick={adjust(-1)}) { Text("−",fontSize=22.sp) }
                         Text(c.qty.toString())
-                        TextButton(enabled=c.section!="Commander",onClick={adjust(1)}) { Text("+",fontSize=22.sp) }
+                        TextButton(enabled=c.section!="Commander" && c.section!="Companion",onClick={adjust(1)}) { Text("+",fontSize=22.sp) }
                     }
                     Button(onClick=add){Text("Add to…")}
                 }
@@ -184,11 +211,11 @@ fun Details(cache:OfflineCards,c:Copy,deck:Boolean,leaders:Boolean,editable:Bool
                 if(editable && !c.inUse && c.shelf.isNotEmpty()) {
                     if(c.qty>1) Text("Edit one copy",fontSize=12.sp,color=Color.LightGray)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        FilterChip(c.foil,{change(c.copy(foil=!c.foil))},{Text("Foil")})
-                        if(deck) FilterChip(c.proxy,{change(c.copy(proxy=!c.proxy))},{Text("Proxy")})
+                        if(!virtual && !c.proxy) FilterChip(c.foil,{change(c.copy(foil=!c.foil))},{Text("Foil")})
+                        if(deck && !virtual) FilterChip(c.proxy,{change(c.copy(proxy=!c.proxy))},{Text("Proxy")})
                     }
                     if(deck) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        for(section in listOf("","Commander","Companion","Sideboard","Maybeboard").filterNot{(cloud && it=="Companion") || (!leaders && it=="Commander")})
+                        for(section in listOf("","Commander","Companion","Sideboard","Maybeboard").filterNot{(hasCompanion && it=="Companion" && c.section!="Companion") || (!leaders && it=="Commander")})
                             FilterChip(c.section==section,{if(c.section!=section) change(c.copy(section=section))},{Text(section.ifBlank{"Main"})})
                     }
                 }
@@ -251,6 +278,7 @@ fun Details(cache:OfflineCards,c:Copy,deck:Boolean,leaders:Boolean,editable:Bool
                         Text(it.type_line.orEmpty(),Modifier.padding(vertical=8.dp),fontWeight=FontWeight.Bold)
                         Text(it.oracle_text.orEmpty())
                     }
+                    CardReference(card,oracle)
                 }
             }
         }
@@ -258,7 +286,7 @@ fun Details(cache:OfflineCards,c:Copy,deck:Boolean,leaders:Boolean,editable:Bool
 }
 
 @Composable
-private fun Printings(copy:Copy,close:()->Unit,pick:(String)->Unit) {
+fun Printings(copy:Copy,close:()->Unit,pick:(String)->Unit) {
     var page by remember { mutableIntStateOf(1) }
     var result by remember { mutableStateOf<Results?>(null) }
     var failed by remember { mutableStateOf(false) }

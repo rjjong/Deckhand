@@ -31,11 +31,11 @@ import retrofit2.http.*
 import java.util.concurrent.TimeUnit
 
 data class AccountReply(val csrf:String?, val user:Identity?)
-data class Identity(val id:String,val email:String)
-data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null)
+data class Identity(val id:String,val email:String,val username:String?=null)
+data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null)
 interface AccountApi {
     @POST("api/account") suspend fun login(@Body credentials:Map<String,String>):Response<AccountReply>
-    @POST("api/account") suspend fun logout(@Header("Cookie") cookie:String,
+    @POST("api/account") suspend fun manage(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
     @POST("api/library") suspend fun exchange(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,@JvmSuppressWildcards Any>):Snapshot
@@ -54,6 +54,8 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
     private var session by mutableStateOf<Session?>(null)
     private var workspace by mutableStateOf(Workspace())
     val email get()=session?.email.orEmpty()
+    internal fun sessionCookie()=session?.cookie
+    val username get()=session?.username.orEmpty()
     val active get()=session!=null
     val snapshot get()=workspace.snapshot
     val pending get()=workspace.changes
@@ -90,7 +92,7 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
     }
     private suspend fun exchange(data:Map<String,Any>):Snapshot {
         val s=requireNotNull(session)
-        val result=accountApi.exchange(s.cookie,s.csrf,data+("rev" to if(data["op"]=="read" && snapshot.trade==null) -1L else snapshot.rev))
+        val result=accountApi.exchange(s.cookie,s.csrf,data+("rev" to if(data["op"]=="read" && snapshot.games==null) -1L else snapshot.rev))
         offline=false
         return if(result.shelves!=null) result else snapshot
     }
@@ -164,6 +166,27 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         }
         establish(response)
     }
+    fun requestMail(op:String,email:String,password:String="",username:String="")=runAction {
+        val fields=mapOf("op" to op,"email" to email.trim())+
+            if(op=="register")mapOf("password" to password,"username" to username.trim()) else emptyMap()
+        val response=accountApi.login(fields)
+        message=when(response.code()){
+            in 200..299->if(op=="forgot")"Check your inbox for a password reset link." else "Check your inbox for a verification link."
+            429->"Too many requests. Try again later."
+            400->"Check your email, username and password."
+            else->"Email unavailable. Try again later."
+        }
+    }
+    fun renameUser(name:String)=runAction {
+        val current=requireNotNull(session)
+        val reply=accountApi.manage(current.cookie,current.csrf,mapOf("op" to "username","username" to name.trim()))
+        if(reply.isSuccessful){
+            val next=current.copy(username=name.trim())
+            withContext(Dispatchers.IO){store.signIn(next)}
+            session=next
+            message="Sharing name updated."
+        }else message="Couldn’t update your username."
+    }
     fun beginGoogle()=runAction {
         val flow=GoogleLogin.start()
         withContext(Dispatchers.IO){store.beginGoogle(flow)}
@@ -192,7 +215,7 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
     private suspend fun establish(response:Response<AccountReply>) {
         val account=requireNotNull(response.body())
         val user=requireNotNull(account.user)
-        val saved=Session(user.id,user.email,requireNotNull(response.headers()["Set-Cookie"]).substringBefore(';'),requireNotNull(account.csrf))
+        val saved=Session(user.id,user.email,requireNotNull(response.headers()["Set-Cookie"]).substringBefore(';'),requireNotNull(account.csrf),user.username)
         restore(saved)
         withContext(Dispatchers.IO){store.signIn(saved)}
         sync()
@@ -201,7 +224,7 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
     fun logout()=runAction {
         val s=requireNotNull(session)
         clear()
-        try { accountApi.logout(s.cookie,s.csrf,mapOf("op" to "logout")) }
+        try { accountApi.manage(s.cookie,s.csrf,mapOf("op" to "logout")) }
         catch(_:java.io.IOException) {message="Signed out locally. The server session will expire."}
     }
     private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList())=runAction {
@@ -221,8 +244,13 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         checkpoint(workspace.copy(changes=remaining,conflict=if(reviewNext) "Review the next change." else ""))
         sync()
     }
-    fun create(s:Shelf)=queue("Create ${s.name}",mapOf("op" to "create","name" to s.name,"format" to s.format))
-    fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id))
+    fun importDeck(s:Shelf,cards:List<Copy>,proxy:Boolean)=queue("Import ${s.name}",mapOf(
+        "op" to "import","name" to s.name,"format" to s.format,"proxy" to proxy,
+        "boards" to cards.map{it.section},"ids" to cards.map{it.printing}))
+    private fun options(s:Shelf):Map<String,Any> = if(!s.deck) emptyMap() else mapOf(
+        "description" to s.description.orEmpty(),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty())
+    fun create(s:Shelf)=queue("Create ${s.name}",mapOf("op" to "create","name" to s.name,"format" to s.format)+options(s))
+    fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id)+options(s))
     fun delete(s:Shelf)=queue("Delete ${s.name}",mapOf("op" to "delete","target" to s.id))
     // A trade must be reviewed again after a revision change. Never replay it against a different draft.
     fun trade(action:String,fields:Map<String,Any> = emptyMap())=runAction {
@@ -251,6 +279,11 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         "op" to "tag","name" to c.name,"value" to value,"remove" to remove))
     fun want(c:Copy,remove:Boolean)=queue("Wants · ${c.name}",mapOf(
         "op" to "want","name" to c.name,"printing" to c.printing,"remove" to remove))
+    fun saveGame(match:Match)=queue("Life Tracker save",match.checkpoint(System.currentTimeMillis()))
+    fun log(deck:Shelf,game:Played,remove:Boolean)=queue("Game log · ${deck.name}",mapOf(
+        "op" to "logGame","target" to deck.id)+(if(remove)mapOf("remove" to game.t) else mapOf("game" to game)))
+    fun bulk(deck:Shelf,selection:List<Copy>,action:String)=queue("$action · ${deck.name}",mapOf(
+        "op" to "bulk","target" to deck.id,"selection" to selection,"action" to action))
     fun edit(c:Copy,delta:Int,updated:Copy=c) {
         val field=when {
             updated.printing!=c.printing -> "printing"
@@ -265,10 +298,10 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         queue("$action · ${c.name} · $destination",mapOf("op" to "edit","target" to (c.record?:c.shelf),
             "card" to c,"delta" to delta,"field" to field,"value" to value))
     }
-    fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false) {
+    fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="") {
         if(ids.size>300) {message="Select up to 300 scans at a time.";return}
         if(ids.any { photo(it)==null }) {message="Find the exact printing in Search to add this card.";return}
-        queue("Add ${ids.size} to ${target.name}",mapOf("op" to "add","target" to target.id,"ids" to ids,"proxy" to proxy,"foil" to foil,"acquire" to acquire),scans)
+        queue("Add ${ids.size} to ${target.name}",mapOf("op" to "add","target" to target.id,"ids" to ids,"proxy" to proxy,"foil" to foil,"acquire" to acquire,"acquireDeck" to acquireDeck),scans)
     }
 }
 
@@ -277,11 +310,13 @@ fun AccountRow(account:AccountModel) {
     var dialog by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    fun close(){dialog=false;password=""}
+    var mode by remember{mutableStateOf("login")}
+    var username by remember(account.username){mutableStateOf(account.username)}
+    fun close(){dialog=false;password="";mode="login"}
     LaunchedEffect(account.active){if(account.active) close()}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         if(account.active) {
-            Text(account.email,Modifier.weight(1f),fontSize=13.sp,maxLines=1)
+            TextButton(onClick={username=account.username;dialog=true},modifier=Modifier.weight(1f)){Text(account.username.ifBlank{account.email},fontSize=13.sp,maxLines=1)}
             TextButton(enabled=!account.busy,onClick={account.refresh()}){Text("Refresh")}
             TextButton(enabled=!account.busy,onClick={account.logout()}){Text("Sign out")}
         } else {
@@ -306,18 +341,35 @@ fun AccountRow(account:AccountModel) {
             }
         }
     }
-    if(dialog) AlertDialog(onDismissRequest={close()},title={Text("Account & Sync")},
-        text={Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Open your web decks and binders. Local copies stay separate. Your session and library are saved securely on this device.")
-            FilledTonalButton(modifier=Modifier.fillMaxWidth().padding(vertical=10.dp),
-                enabled=!account.busy,onClick={close();account.beginGoogle()}) { Text("Sign in with Google") }
-            OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true)
-            OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,
-                visualTransformation=PasswordVisualTransformation())
-        }},
-        confirmButton={TextButton(enabled=email.isNotBlank() && password.isNotEmpty() && !account.busy,
-            onClick={account.login(email,password);close()}) {Text("Sign in")}},
+    if(dialog && account.active)AlertDialog(onDismissRequest={close()},title={Text("Account & Sync")},
+        text={Column{
+            Text(account.email)
+            OutlinedTextField(username,{username=it.take(40)},singleLine=true,label={Text("Public sharing name")})
+        }},confirmButton={TextButton(enabled=!account.busy && '@' !in username,onClick={account.renameUser(username);close()}){Text("Save")}},
         dismissButton={TextButton(onClick={close()}){Text("Cancel")}})
+    else if(dialog){
+        val title=when(mode){"register"->"Create account";"forgot"->"Reset password";"resend"->"Resend verification";else->"Sign in"}
+        val valid=when(mode){"register"->password.codePointCount(0,password.length) in 15..128 && '@' !in username;"login"->password.isNotEmpty();else->true}
+        AlertDialog(onDismissRequest={close()},title={Text(title)},
+            text={Column(Modifier.verticalScroll(rememberScrollState())) {
+                if(mode=="login")FilledTonalButton(modifier=Modifier.fillMaxWidth().padding(vertical=8.dp),
+                    enabled=!account.busy,onClick={close();account.beginGoogle()}) { Text("Sign in with Google") }
+                OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true)
+                if(mode=="register")OutlinedTextField(username,{username=it.take(40)},label={Text("Public name (optional)")},singleLine=true)
+                if(mode=="login" || mode=="register")OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,
+                    visualTransformation=PasswordVisualTransformation())
+                if(mode=="register")Text("15–128 characters",fontSize=13.sp)
+                if(mode=="login"){
+                    TextButton(onClick={mode="register";password=""}){Text("Create account")}
+                    TextButton(onClick={mode="forgot";password=""}){Text("Forgot password?")}
+                    TextButton(onClick={mode="resend";password=""}){Text("Resend verification")}
+                }else TextButton(onClick={mode="login";password=""}){Text("Back to sign in")}
+            }},
+            confirmButton={TextButton(enabled=email.isNotBlank() && valid && !account.busy,onClick={
+                if(mode=="login")account.login(email,password) else account.requestMail(mode,email,password,username)
+                close()
+            }){Text(title)}},dismissButton={TextButton(onClick={close()}){Text("Cancel")}})
+    }
 }
 
 @Composable

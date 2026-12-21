@@ -88,7 +88,17 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
   const draft = readTrade(rows);
   requireTrade(draft);
   const { action, side, index, delta } = input;
-  if (action === 'name') {
+  if (action === 'historyName' || action === 'historyRemove') {
+    const entries = draft.history.filter(t => valid(t?.a) && valid(t.b)).slice(0, 100);
+    requireTrade(Number.isSafeInteger(index) && entries[index] && entries[index].at === input.at);
+    const entry = entries[index];
+    if (action === 'historyName') {
+      requireTrade(typeof input.name === 'string' && input.name.length <= 99);
+      entry.partnerName = input.name.trim();
+    } else draft.history.splice(draft.history.indexOf(entry), 1);
+  } else if (action === 'historyClear') {
+    draft.history = [];
+  } else if (action === 'name') {
     requireTrade(typeof input.name === 'string' && input.name.length <= 99);
     draft.partnerName = input.name.trim();
   } else if (action === 'clear') {

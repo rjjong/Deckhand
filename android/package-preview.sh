@@ -16,7 +16,14 @@ out=assets/android/Deckhand-preview.apk
 "$tools/apksigner" sign --ks "$keys/signing.p12" --ks-pass "file:$keys/password" \
     --out "$out" android/app/build/outputs/apk/release/app-release-unsigned.apk
 "$tools/apksigner" verify --verbose "$out"
-python3 - <<'PY'
+python3 - "$tools/aapt" "$out" <<'PY'
+import hashlib, json, re, subprocess, sys
+from pathlib import Path
+apk = Path(sys.argv[2])
+info = subprocess.check_output([sys.argv[1], 'dump', 'badging', apk], text=True)
+code, name = re.search(r"versionCode='(\d+)' versionName='([0-9.]+)'", info).groups()
+apk.with_name('release.json').write_text(json.dumps(dict(code=int(code), version=name,
+    sha256=hashlib.sha256(apk.read_bytes()).hexdigest(), bytes=apk.stat().st_size))+'\n')
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 with ZipFile('assets/android/source.zip','w',ZIP_DEFLATED) as out:
