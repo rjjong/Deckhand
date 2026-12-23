@@ -153,6 +153,7 @@ function project(rows) {
         t:g.t,res:g.res==='W'?'W':'L',note:String(g.note||''),opp:String(g.opp||''),mana:String(g.mana||'ok'),
         play:String(g.play||''),pod:Number(g.pod)||2,turns:Number(g.turns)||null,mull:Number(g.mull)||0,
       })) : undefined,
+      landSettings: deck ? row.landSettings : undefined,
       shareType: deck && ['friends','public'].includes(row.shareType) ? row.shareType : 'private',
       bracket: deck ? row.bracket : undefined,
       createdAt: timestamp(row.createdAt) ||
@@ -250,7 +251,7 @@ function project(rows) {
     }
   }
   trends.sort((a,b) => a.day.localeCompare(b.day));
-  return { shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
+  return { landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
 }
 
 function addCards(rows, input, printings, save) {
@@ -605,6 +606,14 @@ function editLog(rows, input, save) {
 }
 
 function deckOptions(input, item) {
+  if (input.landSettings !== undefined) {
+    const {curve, mdfc, ramp, strategy, offset, factor} = input.landSettings || {};
+    check([curve, mdfc, ramp].every(v => typeof v === 'boolean') &&
+      (strategy == null || typeof strategy === 'boolean') &&
+      (offset == null || (Number.isInteger(offset) && offset >= -10 && offset <= 15)) &&
+      Number.isFinite(factor) && factor >= 0 && factor <= 1, 'landSettings', 422);
+    item.landSettings = {curve, mdfc, ramp, strategy, offset, factor};
+  }
   if (input.shareType !== undefined) {
     check(['private','friends','public'].includes(input.shareType),'shareType',422);
     item.shareType=input.shareType;

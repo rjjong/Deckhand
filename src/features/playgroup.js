@@ -147,7 +147,12 @@ function openPlaygroup(folder = false, invite = '') {
       );
       const result = add.querySelector('.pg-results');
       const search = async () => {
-        const { matches } = await groupCall('search', { query: add.querySelector('input').value });
+        const query = add.querySelector('input').value.trim().replace(/^@/, '');
+        if (query.toLowerCase() === data.me.handle.toLowerCase()) {
+          result.textContent = 'This is your nickname.';
+          return;
+        }
+        const { matches } = await groupCall('search', { query });
         result.textContent = matches.length ? '' : 'No player found.';
         for (const p of matches) {
           const inList = (list) => list.some((f) => f.handle === p.handle);

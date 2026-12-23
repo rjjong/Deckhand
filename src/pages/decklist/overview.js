@@ -123,7 +123,6 @@ function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
     <div class="deck-banner">
       <img class="deck-banner-image"${id('deckBannerImage')} alt="" hidden>
       ${readOnly ? `<div class="deck-banner-description">${description}</div>` : `
-        <button type="button" id="deckBannerChange" aria-label="Change artwork" aria-haspopup="dialog">${ICONS.image}</button>
         <textarea class="deck-banner-description" id="deckBannerDescription" maxlength="10000" rows="1"
           aria-label="Change description" placeholder="Add description">${description}</textarea>`}
       <div class="deck-banner-facts">
@@ -162,21 +161,7 @@ function wireDeckOverview(deck) {
     scheduleSave(deck);
   };
   banner.querySelector('#deckFormatValue').onclick = () => openFormatPicker(deck);
-  banner.querySelector('#deckBannerChange').onclick = ({ currentTarget }) =>
-    openLibraryCoverPicker({
-      title: deck.name,
-      cards: playingDeckCards(deck),
-      selected: deck.coverArt,
-      refresh: false,
-      onSelect(cover) {
-        if (cover) deck.coverArt = cover;
-        else delete deck.coverArt;
-        delete deck.cover;
-        scheduleSave(deck);
-        refreshDeckBannerArt(deck);
-      },
-      onClose: () => currentTarget.focus({ preventScroll: true }),
-    });
+  banner.querySelector('#deckBannerChange')?.addEventListener('click', event => changeDeckBannerArt(deck, event.currentTarget));
   if (banner.classList.contains('mobile-overview')) return;
   const toggle = banner.querySelector('#deckListToggle');
   toggle.onclick = () => {
@@ -314,4 +299,21 @@ function wireDeckQuickSearch(input, deck, options) {
       add(input.value);
     }
   });
+}
+
+function changeDeckBannerArt(deck, currentTarget) {
+    openLibraryCoverPicker({
+      title: deck.name,
+      cards: playingDeckCards(deck),
+      selected: deck.coverArt,
+      refresh: false,
+      onSelect(cover) {
+        if (cover) deck.coverArt = cover;
+        else delete deck.coverArt;
+        delete deck.cover;
+        scheduleSave(deck);
+        refreshDeckBannerArt(deck);
+      },
+      onClose: () => currentTarget.focus({ preventScroll: true }),
+    });
 }

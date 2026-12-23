@@ -60,7 +60,7 @@ internal fun libraryMetrics(cache:OfflineCards,groups:Map<String,List<Copy>>,she
                 val deck=decks[id]
                 val total=metrics(cards,metadata,deck!=null)
                 if(deck==null)total else total.copy(bracket=bracket(deck,cards,details),
-                    landAdvice=if(deck.houseRules?.get("suppressLandWarning")==true)null else landWarning(deck.format,landFacts(cards,details,tags,true)),
+                    landAdvice=if(deck.houseRules?.get("suppressLandWarning")==true)null else landWarning(deck.format,landFacts(cards,details,tags,deck.landSettings?.mdfc!=false),deck.landSettings?:LandSettings()),
                     warning=analyze(deck,cards,details).issues.isNotEmpty())
             }
         }

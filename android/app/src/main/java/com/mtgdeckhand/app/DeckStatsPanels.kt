@@ -117,7 +117,7 @@ private fun DeckChange.label():String{
 }
 
 @Composable
-internal fun StatsHistory(history:List<DeckChange>,cards:List<Copy>){
+internal fun StatsHistory(history:List<DeckChange>,cards:List<Copy>,open:(Copy)->Unit){
     var full by remember{mutableStateOf(false)}
     val events=remember(history,cards){history.ifEmpty{
         cards.filter{it.addedAt>0}.sortedByDescending{it.addedAt}.map{DeckChange(it.shelf,it.addedAt,"add",it.name,it.printing)}
@@ -125,8 +125,15 @@ internal fun StatsHistory(history:List<DeckChange>,cards:List<Copy>){
     val date=remember{SimpleDateFormat("dd MMM yyyy",Locale.getDefault())}
     val time=remember{SimpleDateFormat("HH:mm",Locale.getDefault())}
     @Composable fun entry(e:DeckChange){
-        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=3.dp)){
-            val id=e.printing?:cards.find{it.name==e.name}?.printing
+        val name=if(e.type=="bulk")e.name.substringAfter(" × ").substringBefore(" · ")
+            .replace(Regex(" (to|from) (Sideboard|Maybeboard|Commander|Companion)$"),"") else e.name
+        val card=if(e.type=="created")null else cards.find{it.printing==e.printing}?:cards.find{it.name==name && e.printing==null}
+            ?:if(e.printing!=null || name.isNotEmpty() && e.type in listOf("add","remove","bulk"))
+                Copy("",e.printing?:"name:$name",name) else null
+        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.clickable(enabled=card!=null){
+            full=false;card?.let(open)
+        }.padding(vertical=3.dp)){
+            val id=card?.printing
             if(id!=null)AsyncImage(photo(id),null,Modifier.size(31.dp,43.dp))
             Text(e.label(),Modifier.weight(1f).padding(horizontal=7.dp),fontSize=13.sp)
             Text(time.format(Date(e.ts)),color=Muted,fontSize=12.sp)

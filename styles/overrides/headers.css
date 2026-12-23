@@ -6,6 +6,20 @@
   --app-titlebar-line: color-mix(in srgb, var(--ink) 70%, #000);
 }
 
+html:not(.desk) {
+  --app-titlebar-h: calc(58px + env(safe-area-inset-top));
+}
+html:not(.desk):has(.app > main .builder-tabs) {
+  --app-titlebar-h: calc(49px + env(safe-area-inset-top));
+}
+html:not(.desk) .app-titlebar {
+  padding-block: calc(env(safe-area-inset-top) + 2px) 2px !important;
+}
+html:not(.desk) :is(.deck-workspace, .inspiration-page) .builder-tabs .b-tab {
+  min-height: 36px;
+  padding-block: 5px;
+}
+
 html .app-titlebar {
   --ink-text: var(--main-text);
   --sub-text: var(--main-sub);

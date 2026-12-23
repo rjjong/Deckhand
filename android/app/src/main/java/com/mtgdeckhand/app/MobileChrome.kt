@@ -23,11 +23,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal val LocalBarHeight=staticCompositionLocalOf{50.dp}
 internal val SearchGap=10.dp
 
 @Composable
 fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,end:@Composable ()->Unit={}){
-    Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().height(LocalBarHeight.current),verticalAlignment=Alignment.CenterVertically){
         IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back",tint=Gold)}
         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(title,fontFamily=Cinzel,fontWeight=FontWeight.Bold,

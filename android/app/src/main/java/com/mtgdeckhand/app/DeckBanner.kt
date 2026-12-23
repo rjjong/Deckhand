@@ -41,12 +41,7 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
             .background(Brush.horizontalGradient(listOf(base.copy(.57f),base.copy(.05f))))
             .background(Brush.verticalGradient(listOf(base.copy(.05f),base.copy(.28f),base.copy(.97f),base))))
         Column(Modifier.fillMaxWidth().padding(top=inset).padding(horizontal=14.dp)){
-            Row(Modifier.fillMaxWidth().height(52.dp),verticalAlignment=Alignment.CenterVertically){
-                Spacer(Modifier.weight(1f))
-                if(!readOnly)IconButton(onClick={command("Artwork")},modifier=Modifier.size(38.dp).background(base.copy(.84f),RoundedCornerShape(22.dp))){
-                    Icon(painterResource(R.drawable.web_artwork),"Change artwork",Modifier.size(20.dp),tint=Foreground)
-                }
-            }
+            Spacer(Modifier.height(28.dp))
             val desc=deck.description.orEmpty()
             if(!readOnly || desc.isNotBlank())Text(if(readOnly)"Shared by $desc" else desc.ifBlank{"Add description"},
                 Modifier.fillMaxWidth().then(edit).padding(vertical=4.dp),fontSize=13.sp,lineHeight=17.sp,

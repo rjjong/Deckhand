@@ -29,7 +29,16 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
     var query by rememberSaveable { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    MobileBar(page,back)
+    var format by rememberSaveable{mutableStateOf("commander")}
+    MobileBar(page,back,if(page=="Ban lists")deckFormats[format] else null){
+        if(page=="Ban lists")Box{
+            var show by remember{mutableStateOf(false)}
+            IconButton(onClick={show=true}){Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Change format",tint=Gold)}
+            AnchoredMenu(show,{show=false}){
+                summaries.keys.forEach{id->DropdownMenuItem(text={Text(deckFormats[id]?:id,color=if(format==id)Gold else Foreground)},onClick={format=id;show=false})}
+            }
+        }
+    }
     Spacer(Modifier.height(SearchGap))
     if(failed){
         TextButton(onClick={failed=false;retry++}){Text("Couldn’t load. Try again")}
@@ -88,17 +97,24 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
             items(summaries.keys.toList()){id->Frame(deckFormats[id]?:id.replaceFirstChar{it.uppercase()}){Text(summaries.getValue(id))}}
         }
         "Ban lists"->{
-            var format by rememberSaveable{mutableStateOf("commander")}
-            SearchPill(query,{query=it},"Card name…"){}
-            Choice("Format",summaries.keys.map{deckFormats[it]?:it},deckFormats[format]?:format){label->
-                format=summaries.keys.first{(deckFormats[it]?:it)==label}
+            var filter by rememberSaveable{mutableStateOf("All")}
+            SearchPill(query,{query=it},"Card name…"){
+                Box{
+                    var show by remember{mutableStateOf(false)}
+                    IconButton(onClick={show=true}){
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Filter status",tint=if(filter=="All")Foreground else Gold)
+                    }
+                    AnchoredMenu(show,{show=false}){
+                        listOf("All","Banned","Restricted").forEach{status->
+                            DropdownMenuItem(text={Text(status,color=if(filter==status)Gold else Foreground)},onClick={filter=status;show=false})
+                        }
+                    }
+                }
             }
-
             val slot=legalityOrder.indexOf(format)+1
             val banned by remember(slot){cache.dao.banned(slot)}.collectAsStateWithLifecycle(emptyList())
-            Text("Banned & restricted · offline catalog",color=Gold)
-            key(format,query){LazyColumn{
-                val filtered=banned.filter{it.name.contains(query,true)}
+            key(format,query,filter){LazyColumn{
+                val filtered=banned.filter{it.name.contains(query,true) && (filter=="All" || (filter=="Restricted")==(it.legality?.getOrNull(slot-1)=='r'))}
                 if(filtered.isEmpty())item{Text("No matching entries in the downloaded catalog.")}
                 items(filtered){c->
                     Row(Modifier.fillMaxWidth().clickable{inspect(Copy("",c.id,c.name))}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){

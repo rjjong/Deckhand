@@ -1,3 +1,4 @@
+import { archivePrices } from '../server/services/printing-history.mjs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -17,7 +18,8 @@ export async function refreshPrintingPrices(directory, fetchImpl = fetch, minimu
   try {
     lines = (await promisify(gunzip)(await readFile(file))).toString().trimEnd().split('\n');
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const last = lines.shift()?.split('\t')[0] || '';
+  const [last, older] = (lines.shift() || '').split('\t');
+  archivePrices(directory, last, lines, older);
   if (last && last >= new Date().toISOString().slice(0,10)) return;
   const entry = (await bulkIndex(fetchImpl)).default_cards;
   const day = new Date(entry.updated_at).toISOString().slice(0,10);
@@ -35,6 +37,7 @@ export async function refreshPrintingPrices(directory, fetchImpl = fetch, minimu
   }
   if (rows.length-1 < Math.max(minimum,previous.size*.9)) throw new Error('Incomplete printing prices');
   await writeFile(file+'.tmp', await promisify(gzip)(rows.join('\n')));
+  archivePrices(directory, day, rows.slice(1));
   await rename(file+'.tmp',file);
   console.log('Printing prices updated',day,rows.length-1);
 }

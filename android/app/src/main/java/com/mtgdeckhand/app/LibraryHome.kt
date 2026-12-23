@@ -71,7 +71,7 @@ fun TabBar(tab:Int,go:(Int)->Unit){
 
 @Composable
 fun PageBar(title:String,menu:()->Unit,subtitle:String?=null,action:@Composable ()->Unit={}){
-    Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().height(LocalBarHeight.current),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(
             role=androidx.compose.ui.semantics.Role.Button,onClick=menu),contentAlignment=Alignment.Center){
             Image(painterResource(R.drawable.deckhand),"Main menu",Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black).graphicsLayer{scaleX=1.52f;scaleY=1.52f})
@@ -117,6 +117,17 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
                     transformOrigin=TransformOrigin(.5f,0f)
                     scaleX=1.24f;scaleY=1.24f
                 },alignment=Alignment.TopCenter,contentScale=ContentScale.Crop,onError={fallback=2})
+            }
+        }
+        if(s.deck){
+            val visibility=s.shareType?:"private"
+            val icon=when(visibility){"public"->R.drawable.deck_public;"friends"->R.drawable.deck_friends;else->R.drawable.deck_private}
+            Row(Modifier.align(Alignment.TopStart).padding(6.dp).background(Color.Black.copy(.7f),CircleShape)
+                .padding(horizontal=6.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(painterResource(icon),visibility,Modifier.size(15.dp),tint=Color.White)
+                if(s.format.equals("commander",true))(s.bracket?:metrics?.bracket)?.let{
+                    Text("  B$it",fontSize=12.sp,lineHeight=14.sp,color=Color.White)
+                }
             }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(7.dp).horizontalScroll(rememberScrollState()),

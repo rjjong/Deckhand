@@ -478,7 +478,7 @@ function histImageHtml(e) {
   const small = e.card?.image_uris?.small || e.card?.card_faces?.[0]?.image_uris?.small;
   const thumbnailAttr = small ? escapeHtml(small).replace(/"/g, '&quot;') : imageAttr;
   const thumbnail = img
-    ? `<button type="button" class="hist-thumbnail" data-himg="${imageAttr}" aria-label="Preview ${escapeHtml(e.card.name || e.name).replace(/"/g, '&quot;')}"><img src="${thumbnailAttr}" alt="" width="42" height="59" loading="lazy" decoding="async"></button>`
+    ? `<button type="button" class="hist-thumbnail" data-history-card="${escapeHtml(JSON.stringify(e.card)).replaceAll('"','&quot;')}" data-himg="${imageAttr}" aria-label="Preview ${escapeHtml(e.card.name || e.name).replace(/"/g, '&quot;')}"><img src="${thumbnailAttr}" alt="" width="42" height="59" loading="lazy" decoding="async"></button>`
     : '';
   return { img, imageAttr, thumbnail };
 }
@@ -553,7 +553,7 @@ function wireHistImages(root) {
   (root || document).querySelectorAll('.hist-row [data-himg]').forEach((n) => {
     if (n.dataset.w) return;
     n.dataset.w = '1';
-    n.addEventListener('click', () => showPreview(n.dataset.himg));
+    n.addEventListener('click', () => openCardInfo(JSON.parse(n.dataset.historyCard), { _ppApplied: true }));
   });
 }
 

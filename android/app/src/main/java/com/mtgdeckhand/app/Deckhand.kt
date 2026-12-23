@@ -315,7 +315,7 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
                                     if(cloud)account.add(current,lands.flatMap{c->List(c.qty){c.printing}},false,false,emptyList())
                                     else perform("Basic lands added"){db.addBatch(lands)}
                                 }
-                            }){tool=""}
+                            },save={if(cloud)account.rename(it) else perform(""){db.rename(it)}}){tool=""}
                             return@Column
                         }
                         if(tool=="Import")ImportDeck(offlineCards,cloud,{tool=""}){deck,copies,proxy->

@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 data class AccountReply(val csrf:String?, val user:Identity?)
 data class Identity(val id:String,val email:String,val username:String?=null)
-data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val shareMetadata:Boolean=false)
+data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false)
 interface AccountApi {
     @POST("api/playgroup") suspend fun group(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):GroupReply
@@ -124,7 +124,7 @@ class AccountModel internal constructor(
     }
     private suspend fun exchange(data:Map<String,Any>):Snapshot {
         val s=requireNotNull(session)
-        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
+        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
         offline=false
         if(result.shelves!=null)return result
         if(data["tradeOnly"]==true){
@@ -325,7 +325,7 @@ class AccountModel internal constructor(
         "op" to "import","shareType" to (s.shareType?:"private"),"name" to s.name,"format" to s.format,"proxy" to proxy,
         "boards" to cards.map{it.section},"ids" to cards.map{it.printing}))
     private fun options(s:Shelf):Map<String,Any> = if(!s.deck) s.binderSettings?.let{mapOf("binderSettings" to it)}.orEmpty() else mapOf(
-        "shareType" to (s.shareType?:"private"),"description" to s.description.orEmpty(),"bracket" to (s.bracket?:0),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty())
+        "shareType" to (s.shareType?:"private"),"description" to s.description.orEmpty(),"bracket" to (s.bracket?:0),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty()) + s.landSettings?.let{mapOf("landSettings" to it)}.orEmpty()
     fun create(s:Shelf)=queue("Create ${s.name}",mapOf("op" to "create","name" to s.name,"format" to s.format)+options(s))
     fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id)+options(s))
     fun cover(s:Shelf,card:Copy?)=queue("Cover art · ${s.name}",mapOf("op" to "cover",

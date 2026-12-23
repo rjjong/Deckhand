@@ -116,7 +116,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     LaunchedEffect(Unit){run()}
     fun back(){if(target!=null)target=null else close()}
     BackHandler{back()}
-    Column(Modifier.fillMaxSize().pageInsets().padding(horizontal=8.dp)){
+    Column(Modifier.fillMaxSize().pageInsets().then(if(target?.handle.isNullOrEmpty())Modifier.statusBarsPadding() else Modifier).padding(horizontal=8.dp)){
         val t=target
         if(t!=null){
             if(t.handle.isEmpty()){
@@ -131,41 +131,50 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         val group=data?:return@Column
         Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             @Composable fun player(p:GroupMember,action:String,label:String){
-                Row{
-                    Text(p.name+"\n"+p.handle,Modifier.weight(1f))
-                    TextButton(onClick={run(action,p.handle)}){Text(label)}
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(p.name)
+                        Text(p.handle,fontSize=12.sp,color=Muted)
+                    }
+                    OutlinedButton(enabled=!busy,onClick={run(action,p.handle)}){Text(label)}
                     if(action=="accept")TextButton(onClick={run("remove",p.handle)}){Text("Decline")}
                 }
             }
             if(!folder){
-                Row{
-                    OutlinedTextField(query,{query=it.take(50);matches=null},Modifier.weight(1f),singleLine=true,label={Text("Nickname or username")})
-                    TextButton(enabled=query.isNotBlank() && !busy,onClick={run("search")}){Text("Find")}
+                Frame("Add friends"){
+                val own=query.trim().removePrefix("@").equals(group.me?.handle,true)
+                fun search(){if(!own && query.isNotBlank())run("search")}
+                SearchPill(query,{query=it.take(50);matches=null},"Nickname or username",submit=::search){
+                    TextButton(enabled=!own && query.isNotBlank() && !busy,onClick=::search){Text("Find")}
                 }
-                if(matches?.isEmpty()==true)Text("No player found.")
-                matches?.forEach{p->
+                if(own)Text("This is your nickname.",color=Muted)
+                else if(matches?.isEmpty()==true)Text("No player found.",color=Muted)
+                matches?.filter{it.handle!=group.me?.handle}?.forEach{p->
                     if((group.incoming.orEmpty()+group.outgoing.orEmpty()+group.friends.orEmpty()).none{it.handle==p.handle})
                         player(p,"request","Add")
                     else Text(p.name+" is already listed below.")
                 }
-                OutlinedButton(onClick={
+                OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
                     val link="https://mtgdeckhand.com/share?invite="+group.me?.handle
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),"Invite a friend"))
                 }){Text("Invite by link · "+group.me?.handle)}
+                }
                 group.notices?.forEach{note->HubRow(R.drawable.web_bell,note.name,"${note.count} new comments"){target=ThreadKey("",note.deck)}}
-                if(!group.incoming.isNullOrEmpty())Text("Friend requests",color=Muted)
+                if(!group.incoming.isNullOrEmpty())CategoryLabel("Friend requests")
                 group.incoming?.forEach{player(it,"accept","Accept")}
-                if(!group.outgoing.isNullOrEmpty())Text("Sent requests",color=Muted)
+                if(!group.outgoing.isNullOrEmpty())CategoryLabel("Sent requests")
                 group.outgoing?.forEach{player(it,"remove","Cancel")}
             }
             val friends=group.friends.orEmpty().filter{!folder || !it.decks.isNullOrEmpty()}
             if(friends.isEmpty())Text(if(folder)"No decks shared yet" else "Your friends will appear here.",color=Muted)
+            if(friends.isNotEmpty() && !folder)CategoryLabel("Friends · "+friends.size)
             friends.forEach{p->
-                HorizontalDivider()
-                Text(p.name+" · "+p.handle,fontFamily=Cinzel)
+                Frame(p.name){
+                Text(p.handle,color=Muted,fontSize=12.sp)
                 if(!folder)Text("Last online "+moment(p.seen)+"\nLast deck edit "+moment(p.decks?.firstOrNull()?.edited),color=Muted)
                 p.decks?.forEach{deck->HubRow(R.drawable.web_library,deck.name,deck.format){target=ThreadKey(p.handle,deck.id)}}
-                if(!folder)TextButton(onClick={confirm=p}){Text("Remove friend")}
+                if(!folder)TextButton(onClick={confirm=p}){Text("Remove friend",color=IssueRed)}
+                }
             }
         }
     }

@@ -8,6 +8,16 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.98",
+    d: "2026-12-23",
+    en: [
+      "Android preview 0.43.0 brings shorter headers, clearer Playgroup search and invitations, and a format picker and status filter for Ban Lists.",
+      "Open card details from Recent Changes and tap Trend for up to 30 days of recorded prices for that printing and finish.",
+      "Deck tiles show sharing status and Commander brackets. Change mobile banner artwork from Deck Actions.",
+      "Android remembers land adjustments per deck and checks matching hybrid mana against commander colors.",
+    ],
+  },
+  {
     v: "2.4.97",
     d: "2026-12-22",
     en: [

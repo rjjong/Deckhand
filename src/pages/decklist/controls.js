@@ -537,6 +537,7 @@ function populateDeckActions(root, d) {
           ['printProxies', ICONS.proxy, 'Print proxies', 'Download a print-ready PDF of proxy cards'],
         ])}
         ${group('Deck settings', [
+          ...(!cardPanelEnabled() ? [['mDeckArtwork', ICONS.image, 'Change artwork', 'Choose a card for the banner']] : []),
           ['mDeckSettings', ICONS.settings, 'Deck settings', 'House rules and sideboard'],
           ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
           [
@@ -563,6 +564,7 @@ function populateDeckActions(root, d) {
     button.addEventListener('click', run);
   };
   action('deckActionsClose', closeTopOverlay);
+  if (!cardPanelEnabled()) action('mDeckArtwork', event => changeDeckBannerArt(d, event.currentTarget));
   action('mDeckSettings', (event) => openDeckSettings(d.id, event.currentTarget));
   action('renameDeckBtn', () => {
     openDeckNamePrompt('Rename this deck', d.name, (name) => {

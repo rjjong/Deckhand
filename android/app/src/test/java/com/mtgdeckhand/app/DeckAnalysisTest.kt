@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeckAnalysisTest {
+    @Test fun matchingHybridRespectsOtherManaRequirements(){
+        val blue=setOf('U')
+        val hybrid=row("Hybrid","Creature",2.0,"WU").copy(mana="{1}{W/U}")
+        assertTrue(hybridFits(hybrid,blue))
+        assertFalse(hybridFits(hybrid,setOf('R')))
+        assertFalse(hybridFits(hybrid.copy(rules="{W}: Draw a card."),blue))
+        assertFalse(hybridFits(hybrid.copy(mana="{2/W}{U}"),blue))
+        assertTrue(hybridFits(hybrid.copy(rules="({W/U} can be paid with {W} or {U}.)"),blue))
+    }
+
+    @Test fun landPreferencesRoundTripAndAffectWarnings(){
+        val settings=LandSettings(false,false,.25f,false,true,5)
+        val codec=RuleConverter()
+        assertEquals(settings,codec.landOptions(codec.lands(settings)))
+        val facts=LandFacts()
+        facts.owned[0]=40
+        facts.pips[0]=1.0
+        assertNull(landWarning("commander",facts))
+        assertTrue(landWarning("commander",facts,settings)!!.contains("45 lands"))
+    }
+
     @Test fun priceSortUsesUnitPricesAndKeepsMissingLast(){
         val low=copy("Low",8).apply{eur=1.5}
         val high=copy("High").apply{eur=5.0}

@@ -38,7 +38,7 @@ internal fun nearestPoint(series:List<Pair<Long,Double>>,day:Double):Pair<Long,D
 }
 
 @Composable
-private fun ValueChart(series:List<Pair<Long,Double>>,price:Boolean){
+internal fun ValueChart(series:List<Pair<Long,Double>>,price:Boolean){
     var window by remember(series){mutableStateOf(ChartWindow())}
     var selected by remember(series){mutableStateOf(series.last())}
     val first=series.first().first

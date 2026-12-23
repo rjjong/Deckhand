@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 class RuleConverter {
+    @TypeConverter fun lands(value:LandSettings?):String?=value?.let{com.google.gson.Gson().toJson(it)}
+    @TypeConverter fun landOptions(json:String?):LandSettings?=json?.let{com.google.gson.Gson().fromJson(it,LandSettings::class.java)}
     @TypeConverter fun settings(value:BinderSettings?):String?=value?.let{com.google.gson.Gson().toJson(it)}
     @TypeConverter fun binder(json:String?):BinderSettings?=json?.let{com.google.gson.Gson().fromJson(it,BinderSettings::class.java)}
     @TypeConverter fun log(entries:List<Played>?):String?=entries?.let{com.google.gson.Gson().toJson(it)}
@@ -25,7 +27,7 @@ data class Shelf(@PrimaryKey val id: String = UUID.randomUUID().toString(), val 
     @ColumnInfo(defaultValue="0") val virtual:Boolean=false,
     val houseRules:Map<String,Boolean>?=null,val description:String?=null,val playLog:List<Played>?=null,
     @ColumnInfo(defaultValue="0") val updatedAt:Long=0,val binderSettings:BinderSettings?=null,val coverId:String?=null,
-    @ColumnInfo(defaultValue="0") val createdAt:Long=0, var bracket:Int?=null,val shareType:String?=null) {
+    @ColumnInfo(defaultValue="0") val createdAt:Long=0, var bracket:Int?=null,val shareType:String?=null,val landSettings:LandSettings?=null) {
     @Ignore @JvmField var journal:List<DeckChange>?=null
     @Ignore @JvmField var companion:String?=null
     val deck get() = format.isNotBlank()

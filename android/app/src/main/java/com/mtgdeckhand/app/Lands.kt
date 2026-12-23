@@ -122,10 +122,24 @@ fun distribute(f:LandFacts,total:Int):IntArray{
 private fun landTarget(facts:LandFacts,base:Int,strategy:Int,curve:Boolean,credit:Double,modal:Boolean)=
     max(facts.pips.take(5).count{it>0},ceil(base+strategy+(if(curve)facts.curve else 0)-credit-(if(modal)facts.mdfc*.5 else 0.0)).toInt())
 
-internal fun landWarning(format:String,facts:LandFacts):String? {
+data class LandSettings(val curve:Boolean=true,val mdfc:Boolean=true,val factor:Float=.35f,
+    val ramp:Boolean=true,val strategy:Boolean?=null,val offset:Int?=null){
+    fun overrideOffset(default:Int)=when(strategy){
+        false->0
+        true->offset?:if(default<0)-2 else 2
+        null->null
+    }
+    fun target(facts:LandFacts,base:Int):Int{
+        val adjustment=overrideOffset(facts.strategy)?:facts.strategy
+        val credit=if(adjustment>0 || !ramp)0.0 else round(factor.toDouble()*facts.ramp.size*100)/100
+        return landTarget(facts,base,adjustment,curve,credit,mdfc)
+    }
+}
+
+internal fun landWarning(format:String,facts:LandFacts,settings:LandSettings=LandSettings()):String? {
     if(facts.missing>0 || facts.current+facts.spells==0)return null
     val base=landBase(format.lowercase())
-    val target=landTarget(facts,base,facts.strategy,true,if(facts.strategy>0)0.0 else .35*facts.ramp.size,true)
+    val target=settings.target(facts,base)
     if(abs(target-facts.current)>3)return "Suggested $target lands · ${facts.current} in deck"
     val counts=distribute(facts,target)
     val changes=counts.indices.filter{abs(counts[it]-facts.owned[it])>3}
@@ -135,7 +149,7 @@ internal fun landWarning(format:String,facts:LandFacts):String? {
 private fun landBase(format:String)=if(format=="limited")17 else if(commanderFormat(format))40 else 24
 
 @Composable
-fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List<String>>,add:(List<Copy>)->Unit,close:()->Unit){
+fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List<String>>,add:(List<Copy>)->Unit,save:(Shelf)->Unit={},close:()->Unit){
     val dir=LocalContext.current.cacheDir
     var format by remember{mutableStateOf(deck?.format?.lowercase()?:"limited")}
     var manual by remember{mutableStateOf(DoubleArray(6))}
@@ -145,10 +159,19 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
     var printings by remember{mutableStateOf<Map<String,String>>(emptyMap())}
     var ready by remember(cards,cache.edition){mutableStateOf(false)}
     var note by remember{mutableStateOf("")}
-    var curve by remember{mutableStateOf(true)}
-    var modal by remember{mutableStateOf(true)}
-    var factor by remember{mutableFloatStateOf(.35f)}
-    var offset by remember{mutableStateOf<Int?>(null)}
+    val initial=remember(deck?.id){deck?.landSettings?:LandSettings()}
+    var curve by remember{mutableStateOf(initial.curve)}
+    var modal by remember{mutableStateOf(initial.mdfc)}
+    var factor by remember{mutableFloatStateOf(initial.factor)}
+    var ramp by remember{mutableStateOf(initial.ramp)}
+    var override by remember{mutableStateOf(initial.strategy)}
+    var chosen by remember{mutableStateOf(initial.offset)}
+    val settings=LandSettings(curve,modal,factor,ramp,override,chosen)
+    val latest by rememberUpdatedState(settings)
+    val latestDeck by rememberUpdatedState(deck)
+    DisposableEffect(deck?.id){
+        onDispose{latestDeck?.let{if(latest!=initial)save(it.copy(landSettings=latest))}}
+    }
     LaunchedEffect(cards,cache.edition){
         if(deck==null)return@LaunchedEffect
         note="Loading card data…"
@@ -164,10 +187,9 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
     }
     val facts=remember(rows,tags,manual,modal,cards){if(deck==null)LandFacts(manual) else landFacts(cards,rows,tags,modal)}
     val base=landBase(format)
-    val strategy=offset?:facts.strategy
-    var ramp by remember{mutableStateOf(true)}
+    val strategy=settings.overrideOffset(facts.strategy)?:facts.strategy
     val credit=if(strategy>0 || !ramp)0.0 else round(factor.toDouble()*facts.ramp.size*100)/100
-    val target=landTarget(facts,base,strategy,curve,credit,modal)
+    val target=settings.target(facts,base)
     val counts=distribute(facts,target)
     MobileBar("Land calculator",close)
     Column(Modifier.verticalScroll(rememberScrollState())){
@@ -236,11 +258,11 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
                 }
                 LandAdjustment(if(facts.strategy<0)"Cost ignorer" else "Land strategy",strategy.toDouble()){
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        IconButton(enabled=strategy> -10,onClick={offset=strategy-1}){Text("−")}
+                        IconButton(enabled=strategy> -10,onClick={override=true;chosen=strategy-1}){Text("−")}
                         Text("%+d".format(strategy))
-                        IconButton(enabled=strategy<15,onClick={offset=strategy+1}){Text("+")}
-                        TextButton(onClick={offset=null}){Text("Auto")}
-                        TextButton(onClick={offset=0}){Text("Off")}
+                        IconButton(enabled=strategy<15,onClick={override=true;chosen=strategy+1}){Text("+")}
+                        TextButton(onClick={override=null;chosen=null}){Text("Auto")}
+                        TextButton(onClick={override=false;chosen=null}){Text("Off")}
                     }
                 }
                 LandAdjustment("Ramp reduction",-credit){

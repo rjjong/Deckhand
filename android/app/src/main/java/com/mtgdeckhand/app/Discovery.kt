@@ -348,14 +348,14 @@ fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:Li
     val scope=rememberCoroutineScope()
     LaunchedEffect(pager.currentPage){if(!ideas)tabChanged(pager.currentPage==1)}
     GlassPage(header={
-        header()
+        CompositionLocalProvider(LocalBarHeight provides if(tabs.isEmpty())50.dp else 43.dp){header()}
         if(tabs.isNotEmpty()){
             PrimaryTabRow(pager.currentPage,containerColor=androidx.compose.ui.graphics.Color.Transparent,
                 indicator={TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(pager.currentPage),width=androidx.compose.ui.unit.Dp.Unspecified,color=Accent)}){
                 tabs.forEachIndexed{i,title->
-                    Tab(selected=pager.currentPage==i,onClick={scope.launch{pager.animateScrollToPage(i)}},
+                    Tab(modifier=Modifier.height(37.dp),selected=pager.currentPage==i,onClick={scope.launch{pager.animateScrollToPage(i)}},
                         selectedContentColor=Foreground,unselectedContentColor=Muted){
-                        Text(title,Modifier.padding(vertical=14.dp),fontSize=if(tabs.size==3)12.sp else 14.sp,maxLines=1)
+                        Text(title,Modifier.padding(vertical=6.dp),fontSize=if(tabs.size==3)12.sp else 14.sp,maxLines=1)
                     }
                 }
             }

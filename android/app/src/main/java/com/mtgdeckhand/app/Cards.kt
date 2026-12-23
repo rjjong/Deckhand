@@ -40,7 +40,9 @@ data class CardData(val id:String,val name:String,val oracle_text:String?,val ty
 data class CardPart(val id:String,val name:String,val component:String,val type_line:String?)
 data class Results(val data:List<CardData>,val has_more:Boolean)
 data class JudgeNames(val data:List<String>)
+data class DailyPrice(val day:String,val regular:Int,val foil:Int)
 interface CardsApi {
+    @GET("api/printing-history/{id}") suspend fun printingHistory(@Path("id") id:String):List<DailyPrice>
     @Streaming @GET("printing-prices.tsv.gz") suspend fun printingPrices():okhttp3.ResponseBody
     @POST("api/trade-prices") suspend fun tradePrices(@Body body:Map<String,@JvmSuppressWildcards List<TradeKey>>):TradeQuotes
     @GET("api/scryfall/catalog/card-names") suspend fun judgeNames():JudgeNames
@@ -327,8 +329,11 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                 val price=info?.prices?.get(if(c.foil)"eur_foil" else "eur")?.toDoubleOrNull()?:c.eur?:
                     oracle?.takeIf{it.id==c.printing}?.let{if(c.foil)it.foilEur else it.eur}
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    if(menu=="trend")PrintingTrend(info?.id?:c.printing,c.foil){menu=""}
+                    Row(Modifier.clickable{menu="trend"}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("TREND",color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
                     Text(price?.let{"  €%.2f".format(it)}?:"  —",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                    }
                     Spacer(Modifier.weight(1f))
                     if(doubleSided)IconButton(onClick={back=!back}){Icon(Icons.Default.Refresh,if(back)"Show front" else "Show back",tint=Gold)}
                     TextButton(onClick={menu="tags"}){
@@ -479,4 +484,33 @@ internal fun Modifier.selectionShade(selected:Boolean):Modifier {
         drawLine(Color.Black,center+androidx.compose.ui.geometry.Offset(-r*.55f,-r*.04f),mid,r*.19f)
         drawLine(Color.Black,mid,center+androidx.compose.ui.geometry.Offset(r*.53f,-r*.39f),r*.19f)
     }
+}
+
+@Composable
+private fun PrintingTrend(id:String,foil:Boolean,close:()->Unit){
+    var points by remember(id,foil){mutableStateOf<List<Pair<Long,Double>>?>(null)}
+    var failed by remember(id,foil){mutableStateOf(false)}
+    LaunchedEffect(id,foil){
+        try{
+            points=api.printingHistory(id).mapNotNull{row->
+                val cents=if(foil)row.foil else row.regular
+                if(cents>0) java.time.LocalDate.parse(row.day).toEpochDay() to cents/100.0 else null
+            }
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
+    AlertDialog(onDismissRequest=close,title={Text("Price trend · 30 days")},text={
+        Column{
+            val series=points
+            when{
+                failed->Text("Couldn’t load price history.")
+                series==null->CircularProgressIndicator()
+                series.isEmpty()->Text("No recorded prices for this printing and finish yet.")
+                else->{
+                    ValueChart(series,true)
+                    if(series.size<30)Text("Recorded prices only · "+series.size+" days",color=Muted)
+                }
+            }
+        }
+    },confirmButton={TextButton(onClick=close){Text("Close")}})
 }

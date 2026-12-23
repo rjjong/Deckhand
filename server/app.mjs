@@ -1,3 +1,4 @@
+import { printingHistory } from './services/printing-history.mjs';
 import { createNotifications } from './services/notifications.mjs';
 import { spoilerSnapshot } from './services/spoilers.mjs';
 import { tradePrices } from './services/trade-prices.mjs';
@@ -159,6 +160,11 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if (req.method !== 'POST') return json(res, 405, {error:'method'});
           await notifications.register(await readBody(req, 256 * 1024));
           return json(res, 200, {ok:true});
+        }
+        if (api.startsWith('printing-history/') && req.method === 'GET') {
+          const id = api.slice('printing-history/'.length);
+          if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return json(res,400,{error:'printing'});
+          return json(res,200,printingHistory(dataDirectory,id.toLowerCase()),{'Cache-Control':'public, max-age=900'});
         }
         if (api === 'spoilers' && req.method === 'GET') {
           return json(res, 200, { cards: await spoilerSnapshot(scryfall) });

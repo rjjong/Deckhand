@@ -140,7 +140,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     var sorting by remember{mutableStateOf(false)}
     BackHandler(pager.currentPage!=0){scope.launch{pager.animateScrollToPage(0)}}
     GlassPage(modifier=Modifier.deckBleed(),header={
-        Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().height(43.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks",tint=Gold)}
             Text(deck.name,Modifier.weight(1f),fontFamily=Cinzel,
                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
@@ -173,6 +173,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                     }
                 }
             }
+            HubRow(R.drawable.web_artwork,"Change artwork","Choose a card for the banner"){actions=false;command("Artwork")}
             HubRow(R.drawable.web_settings,"Deck settings","House rules and deck options"){actions=false;command("Settings")}
             HubRow(R.drawable.web_lands,"Suggest basic lands",landAdvice?:"Balance your mana sources"){actions=false;command("Lands")}
             if(cards.isNotEmpty()){
@@ -187,7 +188,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
         PrimaryTabRow(selectedTabIndex=pager.currentPage,containerColor=Color.Transparent,
             indicator={TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(pager.currentPage),width=androidx.compose.ui.unit.Dp.Unspecified,color=Accent)}){
             tabs.forEachIndexed{i,title->
-                Tab(selected=pager.currentPage==i,onClick={scope.launch{pager.animateScrollToPage(i)}},
+                Tab(modifier=Modifier.height(37.dp),selected=pager.currentPage==i,onClick={scope.launch{pager.animateScrollToPage(i)}},
                     selectedContentColor=Foreground,unselectedContentColor=Muted,
                     text={Text(title,fontSize=if(tabs.size>3)11.sp else 13.sp,maxLines=1)})
             }
@@ -361,7 +362,7 @@ private fun DeckStatistics(stats:Analysis,inset:androidx.compose.ui.unit.Dp,card
         DistributionChart("Mana production",distribution.second,true,filter)
         DistributionChart("Card types",stats.types.toList().sortedByDescending{it.second}.toMap(),false,filter)
         HandTester(cards,open)
-        StatsHistory(history,cards)
+        StatsHistory(history,cards,open)
         TokenPanel(cards,rows)
         Castability(cards,rows,open)
     }

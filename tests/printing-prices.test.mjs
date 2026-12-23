@@ -1,3 +1,4 @@
+import { printingHistory } from '../server/services/printing-history.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -24,4 +25,8 @@ test('daily printing prices retain both finishes and survive incomplete refreshe
   rows=[];
   await assert.rejects(refreshPrintingPrices(dir,fetcher,1));
   assert.equal(await read(),second);
+  assert.deepEqual(printingHistory(dir,'one',date).map(p=>[p.day,p.regular,p.foil]),
+    [['2025-01-01',213,374],['2025-01-02',123,0]]);
+  assert.equal(printingHistory(dir,'one','2025-01-31').length,1);
+  assert.equal(printingHistory(dir,'two',date).length,0);
 });

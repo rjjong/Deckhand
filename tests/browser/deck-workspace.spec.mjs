@@ -643,8 +643,8 @@ test('deck overview and card controls fit phones while the header stays pinned',
     const body = page.locator('.deck-workspace > .page-content');
     const viewport = await body.boundingBox();
     const nav = await page.locator('.app > .app-navigation').boundingBox();
-    expect(header.height).toBe(64);
-    expect(before.y).toBeCloseTo(size.width < 1000 ? 64 : 0, 0);
+    expect(header.height).toBe(size.width < 1000 ? 49 : 64);
+    expect(before.y).toBeCloseTo(size.width < 1000 ? 49 : 0, 0);
     expect(viewport.y).toBeCloseTo(0, 0);
     await body.evaluate(el => el.scrollTop=0);
     expect((await page.locator('.deck-banner').boundingBox()).y).toBeCloseTo(0,0);
@@ -1325,7 +1325,7 @@ test('decklist spacing joins translucent tabs, banner and search above the comma
   await expect(search).not.toBeInViewport();
   expect(await controls.boundingBox()).toEqual(tabsBefore);
   await expect(controls).toBeInViewport();
-  expect((await controls.boundingBox()).y).toBeCloseTo(64, 0);
+  expect((await controls.boundingBox()).y).toBeCloseTo(49, 0);
   await page.screenshot({path:'var/mobile-bracket-scroll.png'});
   await body.evaluate(el => el.scrollTop = 0);
   await page.locator('.bracket-details').click();
@@ -2544,9 +2544,9 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await expect(recent.locator('.hist-thumbnail')).toHaveCount(1);
   await page.screenshot({ path: `var/previews/deck-stats-columns-${info.project.name}.png` });
   await thumb.click();
-  await expect.poll(() => page.evaluate(() => state.preview?.src)).toBe('/icon-192.png');
+  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
   await page.goBack();
-  await expect.poll(() => page.evaluate(() => state.preview)).toBe(null);
+  await expect(page.locator('#cardSheetOverlay')).toBeHidden();
   await expect(recent.locator('#histMoreBtn')).toHaveCount(0);
   await recent.locator('.hist-row').last().scrollIntoViewIfNeeded();
   await expect(recent.locator('.hist-row').last()).toContainText('Change 0');
@@ -3297,8 +3297,11 @@ test('mobile deck banner edits the deck without losing the view picker',async({p
   await expect(page.locator('#deckBannerDescription')).toHaveValue('Draw cards and take control.');
   await page.locator('#deckFormatValue').click();
   await page.locator('#fmtpCancel').click();
-  await page.locator('#deckBannerChange').click();
+  await expect(page.locator('#deckBannerChange')).toHaveCount(0);
+  await page.locator('#menuBtn').click();
+  await page.locator('#mDeckArtwork').click();
   await page.locator('[data-cover-index="1"]').click();
+  if (await page.locator('#deckActionsClose').isVisible()) await page.locator('#deckActionsClose').click();
   await expect(image).toHaveAttribute('src','/icon-512.png');
   await page.screenshot({path:'var/mobile-banner.png',animations:'disabled'});
   await page.locator('.deck-view-picker summary').click();

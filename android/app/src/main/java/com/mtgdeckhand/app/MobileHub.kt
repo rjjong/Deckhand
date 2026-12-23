@@ -125,7 +125,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
             }
             "Judge"->Judge(account,cache,::back)
             "Draft"->DraftTools(::back)
-            "Lands"->Lands(null,emptyList(),cache,emptyMap(),{},::back)
+            "Lands"->Lands(null,emptyList(),cache,emptyMap(),{},close=::back)
             else->Reference(page,cache,inspect,::back)
         }
     }

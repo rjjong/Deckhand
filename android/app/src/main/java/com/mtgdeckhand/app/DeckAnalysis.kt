@@ -80,9 +80,8 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
         }
         if(singleton && !isLeader && knownLeaders.size==leaderCount && leaderCount>0 &&
             row.identity.orEmpty().any { it !in colors }) {
-            if(house["allowCommanderHybridColors"]==true && "/" in row.mana.orEmpty())
-                unchecked.add("$name · check hybrid mana")
-            else issues.add("$name · outside commander colors")
+            if(house["allowCommanderHybridColors"]!=true || !hybridFits(row,colors))
+                issues.add("$name · outside commander colors")
         }
     }
     val curve=MutableList(8){0}
@@ -156,4 +155,21 @@ internal fun deckPriceOrder(rows:Map<String,OracleRow>,descending:Boolean):Compa
     }
     val prices=if(descending)reverseOrder<Double>() else naturalOrder<Double>()
     return compareBy<Copy,Double?>(nullsLast(prices)){unitPrice(it)}.thenBy{it.name.lowercase()}
+}
+
+// Only two-color hybrid symbols can relax an otherwise off-color identity.
+internal fun hybridFits(row:OracleRow,colors:Set<Char>):Boolean{
+    val relaxed=mutableSetOf<Char>()
+    val text=row.mana.orEmpty()+" "+row.rules.replace(Regex("""\([^()]*\)"""),"")
+    for(match in Regex("""\{([^}]+)}""").findAll(text)){
+        val cost=match.groupValues[1]
+        val pips=cost.filter{it in "WUBRG"}
+        if(cost.matches(Regex("[WUBRG]/[WUBRG](/P)?"))){
+            if(pips.none{it in colors})return false
+            relaxed.addAll(pips.toList())
+        }else if(pips.any{it !in colors})return false
+    }
+    for((i,land) in listOf("Plains","Island","Swamp","Mountain","Forest").withIndex())
+        if(land in row.type && "WUBRG"[i] !in colors)return false
+    return row.identity.orEmpty().all{it in colors || it in relaxed}
 }

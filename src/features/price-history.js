@@ -125,7 +125,23 @@ async function renderPriceHistory(el, card, options, active) {
       </section>`;
     } else notePrice(_key, value, true, options.owned ? quantity : null);
   }
-  const pts = priceHistOf(card._k);
+  let pts = priceHistOf(card._k);
+  if (options.priceCard) {
+    const cutoff = new Date(Date.now() - 29 * 86400000).toISOString().slice(0,10);
+    const recorded = new Map(pts.filter(([day]) => day >= cutoff));
+    const id = options.priceCard.id;
+    if (id && /^[a-f0-9-]{36}$/i.test(id)) {
+      try {
+        const response = await fetch('/api/printing-history/' + id, {signal: AbortSignal.timeout(3000)});
+        if (response.ok) for (const point of await response.json()) {
+          const cents = _key.endsWith(':foil') ? point.foil : point.regular;
+          if (cents > 0) recorded.set(point.day, cents / 100);
+        }
+      } catch { /* Offline devices still have their locally recorded prices. */ }
+      if (!active()) return;
+    }
+    pts = [...recorded].sort(([a],[b]) => a.localeCompare(b));
+  }
   const showCounts =
     (_key.startsWith('__col:') || _key.startsWith('__col_filtered:')) &&
     _key !== '__col:__wants__' &&

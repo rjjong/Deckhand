@@ -748,6 +748,9 @@ test('Android deck options preserve ownership and isolate the companion on the w
   const target=snap.shelves[0].id;
   assert.equal(snap.shelves[0].fav,true);
   assert.deepEqual(snap.shelves[0].houseRules,options.houseRules);
+  const landSettings={curve:false,mdfc:true,ramp:true,factor:0.35,strategy:true,offset:-2};
+  await send('rename',{...options,target,landSettings});
+  assert.deepEqual(snap.shelves[0].landSettings,landSettings);
   for (const board of ['Sideboard','Maybeboard']) {
     await send('add',{target,ids:[id],board,proxy:true});
     const pick=snap.cards.find(c=>c.shelf===target);
@@ -920,6 +923,8 @@ test('Playgroup requires acceptance and checks current deck visibility for every
   assert.equal((await pg(a,'search',{query:'bravo'})).body.matches[0].name,'Bravo');
   const friend=(await pg(b,'status')).body.me.handle;
   const target={handle,deck:'deck:one'};
+  assert.equal((await pg(a,'request',{handle})).status,404);
+  assert.equal((await pg(a,'search',{query:handle})).body.matches.length,0);
   const save=(shareType,t)=>f.call({op:'sync',changes:{'deck:one':{t,v:JSON.stringify({id:'one',name:'Sample',cards:[{name:'Island'}],shareType,updatedAt:123,secret:'hidden'})}}},a,'/api/sync');
   await save('friends',1);
   assert.equal((await pg(b,'search',{query:handle})).body.matches[0].name,'Alpha');
