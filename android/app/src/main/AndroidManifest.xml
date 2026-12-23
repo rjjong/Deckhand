@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -8,9 +9,12 @@
     <uses-feature android:name="android.hardware.camera" android:required="true"/>
     <application android:label="Deckhand" android:allowBackup="false" android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/app_update" />
+        </provider>
         <service android:name=".DailyAlerts" android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true"/>
-        <activity android:name=".MainActivity" android:launchMode="singleTask" android:exported="true">
+        <activity android:windowSoftInputMode="adjustResize" android:name=".MainActivity" android:launchMode="singleTask" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -21,6 +25,25 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="com.mtgdeckhand.app.preview" android:host="login" android:path="/google"/>
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="mtgdeckhand.com" android:path="/share"/>
+            </intent-filter>
         </activity>
+        <!-- Query matching is available from Android 15. Never claim unrelated root URLs. -->
+        <activity-alias android:name=".LegacyDeckLink" android:targetActivity=".MainActivity"
+            android:enabled="@bool/legacy_deck_links" android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="mtgdeckhand.com"/>
+                <uri-relative-filter-group>
+                    <data android:path="/" android:queryPrefix="deck=s"/>
+                </uri-relative-filter-group>
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

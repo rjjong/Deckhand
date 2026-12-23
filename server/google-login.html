@@ -47,6 +47,7 @@
   <main>
     <h1>Deckhand</h1>
     <p id="status" role="status">Connecting to Google…</p>
+    <input id="username" hidden maxlength="40" autocomplete="nickname" placeholder="Username" aria-label="Username">
     <div id="google"></div>
     <a hidden id="return">Return to Deckhand</a>
     <button onclick="window.close()">Cancel</button>
@@ -63,10 +64,19 @@
         const response = await fetch('/api/account', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ op: 'google-android', credential }),
+          body: JSON.stringify({ op: 'google-android', credential, username: document.querySelector('#username').value || undefined }),
           signal: AbortSignal.timeout(20000),
         });
         const result = await response.json();
+        if (result.error === 'username') {
+          const field = document.querySelector('#username');
+          field.hidden = false;
+          field.focus();
+          document.querySelector('#google').hidden = false;
+          await start();
+          label.textContent = 'New account. Enter a username without @ and continue with Google.';
+          return;
+        }
         if (!result.ok) {
           label.textContent = result.error === 'google_existing' || result.error === 'google_verify'
             ? 'Sign in with your password on the web and link Google in Account & Sync first.'
@@ -97,7 +107,7 @@
         channel.postMessage({ error: data.error });
         return window.close();
       }
-      await new Promise((resolve, reject) => {
+      if (!window.google?.accounts?.id) await new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.onload = resolve;
         script.onerror = reject;

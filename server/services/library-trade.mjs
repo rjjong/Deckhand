@@ -54,6 +54,16 @@ export function tradeSnapshot(rows) {
   }
   return {
     ...entry(draft),
+    b: draft.b.map(c => {
+      const row = item(c);
+      if (c.source) for (const [key, copy] of rows) {
+        if (key.startsWith('collection-item:') && matches(copy,c)) {
+          row.record = key;
+          break;
+        }
+      }
+      return row;
+    }),
     history: draft.history
       .filter((t) => valid(t?.a) && valid(t.b))
       .slice(0, 100)
@@ -107,6 +117,12 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
     draft.partnerName = '';
   } else if (action === 'confirm') {
     requireTrade(draft.a.length + draft.b.length > 0);
+    if (input.reviewedPrices != null) {
+      const cards = [...draft.a,...draft.b], prices = input.reviewedPrices;
+      requireTrade(Array.isArray(prices) && prices.length === cards.length &&
+        prices.every(v => v === null || (Number.isFinite(v) && v >= 0 && v <= 1e8)));
+      cards.forEach((card,i) => { card.eur = prices[i]; });
+    }
     const used = reserve(rows, draft.b, project(rows).cards);
     for (const [key, count] of used) {
       const item = rows.get(key),
@@ -155,7 +171,9 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
       requireTrade(Number.isSafeInteger(index) && list[index] && (delta === 1 || delta === -1));
       if (!(list[index].qty += delta)) list.splice(index, 1);
     } else {
-      requireTrade(action === 'add');
+      const replace = action === 'printing';
+      requireTrade(action === 'add' || (replace && Number.isSafeInteger(index) && list[index]));
+      const original = replace ? list[index] : null;
       let item;
       if (side === 'b') {
         requireTrade(
@@ -164,6 +182,8 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
         item = rows.get(input.target);
       } else {
         requireTrade(!!printing);
+        if (replace && printing.finishes?.length)
+          requireTrade(printing.finishes.includes(input.foil ? 'foil' : 'nonfoil'));
         item = {
           ...printing,
           cn: printing.collector_number,
@@ -173,13 +193,14 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
         };
       }
       requireTrade(item?.name && !basic(item), 'basic');
-      const existing = list.find((c) => !!c.source === (side === 'b') && matches(item, c));
+      if (replace) requireTrade(playing.playingNameKey(original.name) === playing.playingNameKey(item.name));
+      const existing = !replace && list.find((c) => !!c.source === (side === 'b') && matches(item, c));
       if (existing) existing.qty++;
       else {
         const { name, set, set_name, cn, img, type_line, colors, rarity, eur, foil } = item;
         const source =
           side === 'b' ? { binder: item.binder || null, condition: item.cond || 'NM' } : undefined;
-        list.push({
+        const next = {
           name,
           set,
           set_name,
@@ -190,10 +211,12 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
           rarity,
           eur,
           foil: !!foil,
-          qty: 1,
+          qty: original?.qty ?? 1,
           source,
           wb: item.border_color === 'white' ? 1 : 0,
-        });
+        };
+        if (replace) list[index] = next;
+        else list.push(next);
       }
     }
     if (side === 'b' && delta !== -1) reserve(rows, list, project(rows).cards);

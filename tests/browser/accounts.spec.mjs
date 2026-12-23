@@ -62,7 +62,7 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await page.locator('[data-account-open]').click();
   await page.locator('[data-account-mode="register"]').click();
   await page.locator('#accountEmail').fill('new@example.test');
-  await page.getByLabel('Username (optional)').fill('Tidewalker');
+  await page.getByLabel('Username').fill('Tidewalker');
   await page.locator('#accountPassword').fill(PASSWORD);
   await page.locator('#accountConfirm').fill(PASSWORD);
   await page.locator('#accountSubmit').click();
@@ -112,8 +112,8 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await expect(page.locator('#accountSheet .account-dialog > :last-child #syncLastLine')).toContainText(
     'Last synced:',
   );
-  await expect(page.getByLabel('Username (optional)')).toHaveValue('Tidewalker');
-  await page.getByLabel('Username (optional)').fill('Harbor Mage');
+  await expect(page.getByLabel('Username')).toHaveValue('Tidewalker');
+  await page.getByLabel('Username').fill('Harbor Mage');
   expect(accountServer.storage.accounts.byEmail('new@example.test').username).toBe('Tidewalker');
   await page.setViewportSize({ width: 320, height: 480 });
   expect(
@@ -137,11 +137,11 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await share.getByRole('button', { name: 'Close share dialog' }).click();
   await expect(share).toHaveCount(0);
   await page.locator('#settingsAccount').click();
-  await expect(page.getByLabel('Username (optional)')).toHaveValue('Harbor Mage');
-  await page.getByLabel('Username (optional)').fill('');
+  await expect(page.getByLabel('Username')).toHaveValue('Harbor Mage');
+  await page.getByLabel('Username').fill('');
   await page.goBack();
   await expect(page.locator('#accountSheet')).toHaveCount(0);
-  await expect.poll(() => accountServer.storage.accounts.byEmail('new@example.test').username).toBeNull();
+  await expect.poll(() => accountServer.storage.accounts.byEmail('new@example.test').username).toBe('Harbor Mage');
 });
 
 test('password recovery email changes the password and requires signing in again', async ({
@@ -413,7 +413,7 @@ test('Google signup preserves guest cards and uses an isolated popup', async ({p
   await prepare(page);
   await seed(page, 'Google');
   await context.exposeFunction('testCredential', (nonce) =>
-    new SignJWT({ nonce, email: 'tester@gmail.com', email_verified: true })
+    new SignJWT({ nonce, name: 'Google player', email: 'tester@gmail.com', email_verified: true })
       .setProtectedHeader({ alg: 'RS256' }).setSubject('test-id').setIssuedAt()
       .setIssuer('https://accounts.google.com').setAudience('test-client')
       .setExpirationTime('5m').sign(accountServer.privateKey));
@@ -430,11 +430,13 @@ test('Google signup preserves guest cards and uses an isolated popup', async ({p
   await page.locator('[data-account-open]').click();
   await expect(page.locator('#accountGoogle')).toBeVisible();
   await page.locator('[data-account-mode="register"]').click();
+
   const windowOpened = context.waitForEvent('page');
   await page.locator('#accountGoogle').click();
   const popup = await windowOpened;
   await popup.getByText('Choose test account').click();
   await expect.poll(() => page.evaluate(() => accountSession?.user?.googleLinked && syncState()?.last > 0).catch(() => false)).toBe(true);
+  expect(await page.evaluate(() => accountSession.user.username)).toBe('Google player');
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Google deck');
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(2);
@@ -534,4 +536,36 @@ test('compressed .bak downloads restore directly and reject damaged data', async
   await page.locator('#iacOk').click();
   await expect.poll(() => page.evaluate(() => state.decksIndex[0]?.name).catch(() => null)).toBe('Café deck');
   expect(await page.evaluate(() => state.collection.items[0].name)).toBe('Café card');
+});
+
+test('Playgroup invitation, shared folder and deck privacy', async ({page,browser,accountServer})=>{
+  await prepare(page);
+  await link(page);
+  await page.evaluate(()=>openModal('newdeck'));
+  await expect(page.locator('#deckShareType')).toHaveValue('friends');
+  await page.locator('#newDeckName').fill('The Harbor');
+  await page.locator('#createBtn').click();
+  await expect(page.locator('#builderBody')).toBeVisible();
+  await syncNow(page);
+  const handle=await page.evaluate(async ()=>(await groupCall('status')).me.handle);
+  const visitor=await browser.newPage({serviceWorkers:'block'});
+  try {
+    await prepare(visitor);
+    await link(visitor,'visitor@example.test');
+    await visitor.goto(accountServer.base+'/share?invite='+handle);
+    await visitor.locator('#pgSheet').getByText('Add',{exact:true}).click();
+    await expect(visitor.locator('#pgSheet')).toContainText('Sent requests');
+    await page.evaluate(()=>openPlaygroup());
+    await page.locator('#pgSheet').getByText('Accept',{exact:true}).click();
+    await expect(page.locator('#pgSheet')).toContainText('Remove friend');
+    await visitor.locator('#pgClose').click();
+    await visitor.evaluate(()=>switchPage('decks'));
+    await visitor.locator('#pgFolder').click();
+    await expect(visitor.locator('#pgSheet')).toContainText('The Harbor');
+    await page.locator('#pgClose').click();
+    await page.evaluate(()=>openDeckSettings(state.activeDeckId));
+    await page.locator('#deckShareType').selectOption('private');
+    await syncNow(page);
+    expect(await visitor.evaluate(async ()=>(await groupCall('list')).friends[0].decks)).toEqual([]);
+  } finally {await visitor.close();}
 });

@@ -27,9 +27,9 @@ apk.with_name('release.json').write_text(json.dumps(dict(code=int(code), version
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 with ZipFile('assets/android/source.zip','w',ZIP_DEFLATED) as out:
-    paths = ['LICENSE','android/README.md','android/package-preview.sh','android/gradlew','android/gradlew.bat',
+    paths = ['LICENSE','android/README.md','android/FEATURE_PARITY.md','android/package-preview.sh','android/render-symbols.py','assets/images/oracle-symbols.svg','android/gradlew','android/gradlew.bat',
              'android/gradle.properties','android/gradle/wrapper/*','android/*.gradle','android/*/build.gradle',
-             'android/*/src/**/*.kt','android/*/src/**/*.xml','android/*/src/**/*.png','android/app/schemas/**/*.json',
+             'android/*/src/**/*.kt','android/*/src/**/*.xml','android/*/src/**/*.png','android/*/src/**/*.webp','android/app/src/main/res/font/*.ttf','android/app/src/main/res/raw/cinzel_license.txt','android/app/schemas/**/*.json',
              'assets/scanner/collectorvision/LICENSE','assets/scanner/collectorvision/NOTICE.txt',
              'assets/scanner/collectorvision/ONNXRUNTIME-LICENSE.txt','assets/scanner/generated/fastweb-single-1.39-05d2b90b928a.onnx',
              'assets/scanner/generated/6138910aedad/assets/models/milo.onnx',

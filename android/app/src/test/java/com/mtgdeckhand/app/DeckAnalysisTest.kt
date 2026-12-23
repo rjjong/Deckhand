@@ -4,6 +4,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeckAnalysisTest {
+    @Test fun priceSortUsesUnitPricesAndKeepsMissingLast(){
+        val low=copy("Low",8).apply{eur=1.5}
+        val high=copy("High").apply{eur=5.0}
+        val missing=copy("Unknown")
+        val cards=listOf(high,missing,low)
+        assertEquals(listOf(low,high,missing),cards.sortedWith(deckPriceOrder(emptyMap(),false)))
+        assertEquals(listOf(high,low,missing),cards.sortedWith(deckPriceOrder(emptyMap(),true)))
+    }
+
+    @Test fun landWarningsUseStrictThresholdAndColorBalance(){
+        val facts=LandFacts()
+        facts.pips[0]=1.0
+        facts.pips[1]=1.0
+        facts.owned[0]=20
+        facts.owned[1]=17
+        assertNull(landWarning("commander",facts))
+        facts.owned[1]=16
+        assertTrue(landWarning("commander",facts)!!.contains("40 lands"))
+        facts.owned[0]=24
+        assertTrue(landWarning("commander",facts)!!.contains("Island"))
+        facts.owned[0]=23
+        facts.owned[1]=17
+        assertNull(landWarning("commander",facts))
+    }
+    @Test fun coloredCurveAndDrawOdds(){
+        val cards=listOf(copy("bolt"),copy("snow",9),copy("bolt",3,"Maybeboard"))
+        val facts=rows+mapOf("bolt" to rows.getValue("bolt").copy(mana="{R}"),
+            "snow" to rows.getValue("snow").copy(produces="R"))
+        assertEquals(1,curveColors(cards,facts)[1][3])
+        assertEquals(1.0,spellOdds(cards,facts).single().second,1e-8)
+        assertEquals(0.0,spellOdds(cards,facts+("snow" to rows.getValue("snow"))).single().second,1e-8)
+        val mixed=listOf(copy("bolt"),copy("snow"),copy("friend",8))
+        assertEquals(.8,spellOdds(mixed,facts).single().second,1e-8)
+    }
     @Test fun addOnlyMissingBasics(){
         val f=LandFacts(owned=intArrayOf(7,3,0,0,0,0))
         assertEquals(mapOf("Island" to 2,"Forest" to 4),missingBasics(f,intArrayOf(5,5,0,0,4,0)))
@@ -18,6 +52,16 @@ class DeckAnalysisTest {
         row("snow","Basic Snow Land — Island",0.0,"U"),
         row("bolt","Instant",1.0,"R"),row("tutor","Sorcery",2.0,"B")
     ).associateBy{it.normalized}
+    @Test fun zeroManaCardFromNamedLookup(){
+        val petal=CardData("id","Lotus Petal",null,"Artifact","Tempest","294",null,null,0.0,emptyList(),"{0}",
+            mapOf("commander" to "legal","duel" to "banned","vintage" to "restricted")).catalogRow()
+        val cards=listOf(copy("Lotus Petal"))
+        val facts=mapOf("lotus petal" to petal)
+        assertTrue(analyze(deck,cards,facts).unchecked.isEmpty())
+        assertFalse(analyze(deck,cards,facts).issues.any{"Lotus Petal" in it})
+        assertTrue("Lotus Petal · banned" in analyze(deck.copy(format="duel"),cards,facts).issues)
+        assertEquals('r',petal.verdict("vintage"))
+    }
     @Test fun partnersAndBasicLands() {
         val cards=listOf(copy("lead",1,"Commander"),copy("friend",1,"Commander"),
             copy("snow",97),copy("tutor"),copy("bolt",4,"Maybeboard"))

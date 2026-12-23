@@ -11,23 +11,49 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlin.random.Random
 
-data class TurnEvent(val player:Int,val kind:String,val amount:Int=1,val from:Int=-1,val dungeon:String?=null,val room:String?=null)
+data class TurnEvent(val player:Int,val kind:String,val amount:Int=1,val from:Int=-1,val dungeon:String?=null,val room:String?=null,
+    val at:Long=0,val turn:Int=0)
+
+// Group display rows only. Undo still operates on individual taps.
+internal fun List<TurnEvent>.timeline():List<TurnEvent>{
+    val rows=mutableListOf<TurnEvent>()
+    for(event in this){
+        val last=rows.lastOrNull()
+        if(last!=null && last.at>0 && event.at-last.at in 0L..1999L &&
+            event.turn==last.turn && event.player==last.player && event.from==last.from &&
+            event.kind==last.kind && event.kind in listOf("Life","Poison","Commander") &&
+            (event.amount>0)==(last.amount>0)){
+            rows[rows.lastIndex]=event.copy(amount=last.amount+event.amount)
+        }else rows.add(event)
+    }
+    return rows
+}
+
 data class Match(val names:List<String>,val start:Int,val started:Long=System.currentTimeMillis(),
     val events:List<TurnEvent> = emptyList(),val format:String?=null,
     val counters:Map<Int,Map<String,Int>>?=null,val active:Int=0,val turnSince:Long=0,
-    val initial:List<Score>?=null,val elapsed:Long=0){
+    val initial:List<Score>?=null,val elapsed:Long=0,val layout:String?=null,val turnNum:Int=1){
+    val turn get()=turnNum.coerceAtLeast(1)
+    fun pause(now:Long)=if(turnSince>0)copy(elapsed=(now-turnSince).coerceAtLeast(1),turnSince=0) else this
     fun resume(now:Long)=if(elapsed>0)copy(turnSince=now-elapsed,elapsed=0) else this
     fun checkpoint(now:Long):Map<String,Any> = mapOf(
-        "op" to "saveGame","start" to start,"active" to active,"timer" to (turnSince>0),
-        "elapsed" to if(turnSince>0)(now-turnSince).coerceAtLeast(0) else 0L,
-        "format" to format.orEmpty(),"events" to events.takeLast(500),
+        "op" to "saveGame","layout" to layout.orEmpty(),"start" to start,"active" to active,"turnNum" to turn,"timer" to (turnSince>0 || elapsed>0),
+        "elapsed" to if(turnSince>0)(now-turnSince).coerceAtLeast(0) else elapsed,
+        "format" to format.orEmpty(),"events" to events.timeline().takeLast(500),
         "players" to scores().mapIndexed{i,s->mapOf(
             "name" to names[i],"life" to s.life,"poison" to s.poison,"damage" to s.damage,
             "monarch" to s.monarch,"initiative" to s.initiative,"counters" to counts(i),
             "dungeon" to s.dungeon,"room" to s.room,"finished" to s.finished
         )})
 
-    fun pass(now:Long)=copy(active=(active+1)%names.size,turnSince=now)
+    fun pass(now:Long,defeated:Set<Int> = emptySet()):Match{
+        val rows=(seatLayouts.find{it.id==layout && it.angles.size==names.size}
+            ?:seatLayouts.firstOrNull{it.angles.size==names.size}?:return this).rows
+        val order=(rows.map{it.last}+rows.asReversed().map{it.first}).distinct()
+        val current=order.indexOf(active)
+        val next=(1 until order.size).map{order[(current+it)%order.size]}.firstOrNull{it !in defeated}?:return this
+        return copy(active=next,turnSince=now,elapsed=0,turnNum=turn+1)
+    }
     fun counts(i:Int):Map<String,Int> = counters?.get(i) ?: if(format?.contains("Commander")==true) mapOf("Tax" to 0) else emptyMap()
     fun counter(i:Int,key:String,value:Int?):Match{
         require(i in names.indices)
@@ -56,7 +82,9 @@ data class Match(val names:List<String>,val start:Int,val started:Long=System.cu
             val p=players[e.player]
             when(e.kind){
                 "Dungeon"->{
-                    if(dungeons[e.dungeon]?.get(e.room)?.isEmpty()==true){
+                    if(e.room==null){
+                        p.dungeon=null;p.room=null
+                    }else if(dungeons[e.dungeon]?.get(e.room)?.isEmpty()==true){
                         p.dungeon=null;p.room=null
                         e.dungeon?.let{p.finished[it]=(p.finished[it]?:0)+1}
                     }else{p.dungeon=e.dungeon;p.room=e.room}
@@ -71,23 +99,38 @@ data class Match(val names:List<String>,val start:Int,val started:Long=System.cu
         return players
     }
 }
+internal fun defeatedSeats(scores:List<Score>,auto:Boolean,poison:Boolean,commander:Boolean):Set<Int> =
+    scores.indices.filterTo(mutableSetOf()){i->
+        val s=scores[i]
+        auto && (s.life<=0 || poison && s.poison>=10 || commander && s.damage.values.any{it>=21})
+    }
+
 data class Score(var life:Int,var poison:Int=0,var monarch:Boolean=false,var initiative:Boolean=false,
     val damage:MutableMap<Int,Int> = mutableMapOf(),var dungeon:String?=null,var room:String?=null,val finished:MutableMap<String,Int> = mutableMapOf()){
+    fun damageLeader():Int?{
+        val high=damage.values.maxOrNull()?:return null
+        return damage.entries.singleOrNull{high>0 && it.value==high}?.key
+    }
     val completed get()=finished.values.sum()
 }
 data class Games(val current:Match?=null,val previous:List<Match> = emptyList()){
-    fun finish()=if(current==null)this else Games(null,(listOf(current)+previous).take(30))
+    fun withoutHistory():Games{
+        fun clear(game:Match)=if(game.events.isEmpty())game else game.copy(initial=game.scores(),events=emptyList())
+        return Games(current?.let(::clear),previous.map(::clear))
+    }
+    fun finish()=if(current==null)this else Games(null,(listOf(current.pause(System.currentTimeMillis()))+previous).take(30))
     fun restore(game:Match)=Games(game,previous-game)
 }
 
 class GameStore(app:Application):AndroidViewModel(app){
     private val prefs=app.getSharedPreferences("players",0)
+    var tableOpen by mutableStateOf(false)
     var known by mutableStateOf(savedNames())
         private set
     private fun savedNames()=prefs.all.keys.filter{it.startsWith("use:")}.map{it.drop(4)}
         .sortedWith(compareByDescending<String>{prefs.getInt("use:$it",0)}.thenByDescending{prefs.getLong("time:$it",0)})
     fun rememberName(name:String){
-        if(name.matches(Regex("Player [1-6]")))return
+        if(name.matches(Regex("Player [1-8]")))return
         prefs.edit().putInt("use:$name",prefs.getInt("use:$name",0)+1)
             .putLong("time:$name",System.currentTimeMillis()).apply()
         known=savedNames()
@@ -127,7 +170,10 @@ class GameStore(app:Application):AndroidViewModel(app){
     }
     fun save(next:Games){games=next;saves.trySend(next)}
     fun play(match:Match)=save(games.copy(current=match))
-    fun change(event:TurnEvent){games.current?.let{play(it.change(event))}}
+    fun change(event:TurnEvent){games.current?.let{
+        val timed=event.kind in listOf("Life","Poison","Commander")
+        play(it.change(if(timed)event.copy(at=System.currentTimeMillis(),turn=it.turn) else event))
+    }}
 }
 
 fun roll(sides:Int,players:List<String>,random:Random=Random.Default):String {

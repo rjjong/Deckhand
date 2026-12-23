@@ -4,7 +4,7 @@ import { join } from 'node:path';
 export const DATA_FILES = new Set([
   'oracle-slim.jsonl.gz', 'rulings-slim.jsonl.gz', 'bulk-meta.json',
   'tags-slim.jsonl.gz', 'tags-index.json', 'combos-slim.jsonl.gz',
-  'prices-slim.tsv.gz', 'prices-meta.json', 'arthash.tsv.gz',
+  'printing-prices.tsv.gz', 'prices-slim.tsv.gz', 'prices-meta.json', 'arthash.tsv.gz',
   'arthash-meta.json', 'meta.json'
 ]);
 

@@ -8,7 +8,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { bulkIndex, requireDownloadUrl, bulkLines, trimCard, groupRuling } from './build-bulk.mjs';
 
-export async function downloadLibrary({ directory, fetchImpl = fetch, log = console.log } = {}) {
+export async function downloadLibrary({ directory, fetchImpl = fetch, log = console.log, previous = null } = {}) {
   await mkdir(directory, { recursive: true });
   const stage = await mkdtemp(join(directory, '.library-'));
   const built = new Date().toISOString();
@@ -28,6 +28,8 @@ export async function downloadLibrary({ directory, fetchImpl = fetch, log = cons
   }
   try {
     const idx = await bulkIndex(fetchImpl);
+    if (previous?.oracle?.searchFields && Date.parse(idx.oracle_cards.updated_at) <= Date.parse(previous.oracle.sourceUpdatedAt)
+        && !(Date.parse(idx.rulings.updated_at) > Date.parse(previous.rulings?.sourceUpdatedAt))) return previous;
     log('Downloading the Oracle card catalogue (one record per distinct card; no images)…');
     async function* cardRecords() {
       for await (const card of bulkLines(requireDownloadUrl(idx.oracle_cards, 'Oracle Cards'), fetchImpl)) {
@@ -39,7 +41,7 @@ export async function downloadLibrary({ directory, fetchImpl = fetch, log = cons
       }
     }
     const oracleSha = await writeGzip('oracle-slim.jsonl.gz', cardRecords());
-    if (cards < 1000) throw new Error(`Card catalogue unexpectedly small (${cards}); keeping the previous cache`);
+    if (cards < Math.max(1000, (previous?.oracle.count || 0) * .95)) throw new Error(`Card catalogue unexpectedly small (${cards}); keeping the previous cache`);
     log(`Cached ${cards} supported card records. Downloading official rulings…`);
     for await (const ruling of bulkLines(requireDownloadUrl(idx.rulings, 'Rulings'), fetchImpl)) {
       groupRuling(byOracle, ruling);
@@ -49,9 +51,9 @@ export async function downloadLibrary({ directory, fetchImpl = fetch, log = cons
     const rulingsSha = await writeGzip('rulings-slim.jsonl.gz',
       (function* () { for (const [o, r] of byOracle) yield { o, r }; })());
     const meta = { format: 2, sample: false, built,
-      oracle: { count: cards, built, sha256: oracleSha, sourceUpdatedAt: idx.oracle_cards.updated_at },
+      oracle: { searchFields: true, count: cards, built, sha256: oracleSha, sourceUpdatedAt: idx.oracle_cards.updated_at },
       rulings: { count: rulings, cards: byOracle.size, built, sha256: rulingsSha },
-      tags: null, combos: null };
+      tags: previous?.tags ?? null, combos: previous?.combos ?? null };
     // Files are staged first; publish the manifest only after both succeed.
     await writeFile(join(stage, 'bulk-meta.json'), JSON.stringify(meta));
     for (const name of ['oracle-slim.jsonl.gz', 'rulings-slim.jsonl.gz', 'bulk-meta.json']) {

@@ -23,8 +23,12 @@ export async function spoilerSnapshot(scryfall, today = new Date().toISOString()
   const cards = [];
   for (let page = 1; page <= 24; page++) {
     const result = await read(page === 1 ? search : search + '&page=' + page);
-    for (const { id, oracle_id, name, layout, set_name, reprint } of result.data) {
-      if (id && name && !reprint) cards.push({ id, oracle_id, name, layout, set_name });
+    for (const card of result.data) {
+      const { id, oracle_id, name, layout, set_name, reprint, type_line, cmc, rarity, color_identity, legalities } = card;
+      if (id && name && !reprint) cards.push({
+        id, oracle_id, name, layout, set_name, type_line, cmc, rarity, color_identity, legalities,
+        oracle_text: card.oracle_text ?? card.card_faces?.map(face => face.oracle_text).join(' // '),
+      });
     }
     if (!result.has_more) return cards;
   }

@@ -4,6 +4,7 @@ function desktopDestinations() {
     { k: 'home', l: 'News', i: ICONS.home, group: 'home' },
     ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
     { k: 'spoilers', l: 'Spoilers', i: ICONS.spoilers, group: 'library' },
+    ...(ACCOUNT_OWNER ? [{ k:'playgroup', l:'Playgroup'+groupBadge(), i:groupIcon, group:'library' }] : []),
     { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
     { k: 'lands', l: 'Land Calculator', i: LAND_ICON, group: 'tools' },
     { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },
@@ -54,6 +55,7 @@ function syncDesktopDeckNav(deck) {
 }
 
 function goDesktopDestination(key) {
+  if(key==='playgroup')return openPlaygroup();
   if (key.startsWith('deck-')) {
     const deck = state.screen === 'decklist' && getDeck(state.activeDeckId);
     if (!deck) return;

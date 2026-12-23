@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.google.gson.Gson
 import kotlinx.coroutines.delay
 import kotlin.math.*
@@ -64,18 +67,64 @@ fun DraftTools(close:()->Unit){
     var size by remember{mutableIntStateOf(14)}
     var reset by remember{mutableStateOf(false)}
     val d=draft
-    Header("Draft tools"){
-        if(d!=null)TextButton(onClick={reset=true}){Text("Reset")}
-        TextButton(onClick=close){Text("Back")}
+    MobileBar("Draft tools",close){
+        if(d!=null || names.isNotEmpty())IconButton(onClick={reset=true}){
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"Reset draft",tint=Gold)
+        }
     }
+    val done=d!=null && d.rounds.size==d.maxRounds && d.rounds.lastOrNull()?.all{it.result.isNotBlank()}==true
+    val phase=when{
+        d==null->0
+        done->4
+        d.rounds.isNotEmpty()->3
+        d.step==0 && d.end==0L && d.remaining==0->1
+        else->2
+    }
+    val steps=listOf("Players","Seats","Draft","Rounds","Results")
+    Row(Modifier.fillMaxWidth().padding(top=6.dp)){
+        steps.forEachIndexed{i,title->
+            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                Text(title,fontSize=12.sp,color=if(phase==i)Foreground else Muted,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider(color=if(i<=phase)Accent else Foreground.copy(.14f),thickness=2.dp)
+            }
+        }
+    }
+    key(phase){
     Column(Modifier.verticalScroll(rememberScrollState())){
+        Intro("Draft tools",listOf("Gather your pod.","Find your seat.","Make your picks.","Play the round.","See the results.")[phase],
+            listOf("Add 2–16 players, choose your pack size and shuffle the seats.","Settle around the table and get ready to pass the packs.",
+                "Follow the pack direction and keep the table moving.","Check your pairing and record each result.","Your final standings and match results.")[phase])
         if(d==null){
-            OutlinedTextField(names,{names=it.take(800)},Modifier.fillMaxWidth(),label={Text("One player per line")},minLines=4)
             val players=names.lines().map{it.trim()}.filter{it.isNotBlank()}
-            val valid=players.size in 2..16 && players.distinctBy{it.lowercase()}.size==players.size
-            if(!valid)Text("Enter 2–16 distinct names.")
-            Choice("Cards per pack",listOf("12","13","14","15"),size.toString()){size=it.toInt()}
-            Button(enabled=valid,onClick={prefs.edit().putString("players",names).apply();save(DraftState(players.shuffled(),size=size))}){Text("Shuffle seats")}
+            var input by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("")}
+            val additions=input.lines().map{it.trim()}.filter{it.isNotEmpty()}
+            val combined=players+additions
+            val valid=combined.size<=16 && combined.distinctBy{it.lowercase()}.size==combined.size
+            fun update(list:List<String>){
+                names=list.joinToString("\n")
+                prefs.edit().putString("players",names).apply()
+            }
+            Frame("Players · ${players.size}"){
+                OutlinedTextField(input,{input=it.take(800)},Modifier.fillMaxWidth(),label={Text("Player name")},maxLines=4,
+                    trailingIcon={IconButton(enabled=valid && additions.isNotEmpty(),onClick={update(combined);input=""}){
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.web_plus),"Add player")
+                    }})
+                if(!valid)Text("Use up to 16 different names.",color=MaterialTheme.colorScheme.error)
+                players.forEachIndexed{i,name->
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text("${i+1}",Modifier.padding(end=12.dp),fontWeight=FontWeight.Bold,color=Gold)
+                        Text(name,Modifier.weight(1f))
+                        IconButton(onClick={update(players.filterIndexed{index,_->index!=i})}){Text("×")}
+                    }
+                }
+            }
+            Frame{
+                Choice("Cards per pack",listOf("12","13","14","15"),size.toString()){size=it.toInt()}
+                Button(enabled=valid && combined.size>=2,modifier=Modifier.fillMaxWidth(),onClick={
+                    update(combined);save(DraftState(combined.shuffled(),size=size))
+                }){Text("Shuffle seats")}
+            }
         }else if(d.rounds.isEmpty()){
             var now by remember{mutableLongStateOf(System.currentTimeMillis())}
             LaunchedEffect(d.end){
@@ -86,8 +135,10 @@ fun DraftTools(close:()->Unit){
             }
             if(d.step<3*d.size-1){
                 val time=if(d.end>0)max(0,((d.end-now+999)/1000).toInt()) else d.remaining.takeIf{it>0}?:d.seconds
+                Frame("Pick timer"){
+                Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 Text("Pack ${d.pack} · "+if(d.left==1)"Review" else "Pick ${d.size-d.left+1} · Pass "+if(d.pack==2)"right" else "left",color=Gold)
-                Text("%02d:%02d".format(time/60,time%60),style=MaterialTheme.typography.displayMedium)
+                Text("%02d:%02d".format(time/60,time%60),fontFamily=Cinzel,fontSize=44.sp,lineHeight=54.sp,fontWeight=FontWeight.Bold)
                 Row{
                     Button(onClick={
                         now=System.currentTimeMillis()
@@ -96,13 +147,22 @@ fun DraftTools(close:()->Unit){
                     TextButton(onClick={save(d.advance(System.currentTimeMillis()))}){Text("Next")}
                 }
             }
-            Text("Seating order",color=Gold)
-            d.seats.forEachIndexed{i,p->Text("${i+1} · $p",Modifier.padding(vertical=4.dp))}
-            Button(onClick={save(d.nextRound())}){Text("Start pairings")}
+            }
+            }
+            Frame("Seating order"){
+            d.seats.forEachIndexed{i,p->
+                Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("${i+1}",Modifier.background(ButtonGold.copy(.12f),RoundedCornerShape(9.dp)).padding(8.dp),color=Gold)
+                    Text(p,Modifier.padding(start=12.dp),fontWeight=FontWeight.Bold)
+                }
+            }
+            }
+            HubRow(R.drawable.web_draft,"Start pairings","Finish drafting and play round one"){save(d.nextRound())}
         }else{
             val round=d.rounds.last()
             Text("Round ${d.rounds.size} / ${d.maxRounds}",color=Gold)
             round.forEachIndexed{i,p->
+                Frame("Table ${i+1}"){
                 if(p.b==null)Text("${p.a} · Bye")
                 else{
                     Text("${p.a} vs ${p.b}")
@@ -117,13 +177,16 @@ fun DraftTools(close:()->Unit){
                     }
                 }
             }
+            }
             val ready=round.all{it.result.isNotBlank()}
             if(d.rounds.size<d.maxRounds)Button(enabled=ready,onClick={save(d.nextRound())}){Text("Next round")}
-            Text(if(ready && d.rounds.size==d.maxRounds)"Final standings" else "Standings",color=Gold)
+            Frame(if(ready && d.rounds.size==d.maxRounds)"Final standings" else "Standings"){
             d.standings().forEachIndexed{i,p->Text("${i+1}. $p · ${d.points(p)} pts",Modifier.padding(vertical=4.dp))}
+            }
         }
     }
+    }
     if(reset)AlertDialog(onDismissRequest={reset=false},title={Text("Reset this draft?")},
-        confirmButton={TextButton(onClick={save(null);reset=false}){Text("Reset")}},
+        confirmButton={TextButton(onClick={if(d==null){names="";prefs.edit().remove("players").apply()};save(null);reset=false}){Text("Reset")}},
         dismissButton={TextButton(onClick={reset=false}){Text("Cancel")}})
 }

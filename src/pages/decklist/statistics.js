@@ -1010,7 +1010,9 @@ function toggleDlPanel(d, panelKey) {
 function wireBuilderBody(d) {
   syncDeckInspirationHeader(d);
   const add = document.getElementById('dockAddCards');
-  if (add) add.hidden = state.builderTab === 'inspiration';
+  if (add) add.hidden = ['inspiration','comments'].includes(state.builderTab);
+  const thread=document.querySelector('#builderBody .pg-comments');
+  if(thread && groupSharing(d))wireGroupComments(thread,{deck:'deck:'+d.id},true);
   syncDeckEditorModal();
   if (state.builderTab === 'list') {
     ensureDeckPriced(d);

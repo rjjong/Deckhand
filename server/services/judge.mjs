@@ -18,7 +18,7 @@ export function systemPrompt() {
     'Quote the relevant words, apply their exact conditions to the event, then conclude. Keep differently named actions distinct. Do not add exceptions the sources do not state. Read negative conditions literally.',
     'If required card text or a relevant fact is missing, say what is missing instead of guessing.',
     'Reply in English with one JSON object. Write these fields in order:',
-    'reasoning: a short explanation, at most 100 words, quoting the evidence.',
+    'reasoning: a short explanation, at most 60 words, quoting the evidence.',
     'answer: one or two sentences directly answering the question, starting with Yes or No when appropriate.',
     'cites: an array containing only rule numbers supplied in the excerpts.',
     'confident: true when the supplied evidence determines the answer; false when a necessary fact is missing.',
@@ -51,7 +51,14 @@ export function clean(body) {
     room -= t.length;
     rules.push({ n, t });
   }
-  return { q, lang, cards, rules };
+  const previous = Array.isArray(body?.previous)
+    ? body.previous
+        .slice(-2)
+        .filter((x) => typeof x === 'string')
+        .map((x) => x.trim().slice(0, MAX_Q))
+        .filter(Boolean)
+    : [];
+  return { q, lang, cards, rules, previous };
 }
 
 export function userMessage(
@@ -70,6 +77,9 @@ export function userMessage(
     })
     .join('\n\n');
   let message = [
+    ...(c.previous?.length
+      ? ['EARLIER QUESTIONS (context only, apply the latest changes):', ...c.previous]
+      : []),
     'QUESTION:',
     c.q,
     '',
@@ -87,6 +97,19 @@ export function userMessage(
     readRules.push(rule.n);
     included++;
   }
+  // Link interacting rules only when their premises are in the supplied evidence.
+  const has = (...ids) => ids.every((id) => readRules.includes(id));
+  const hints = [];
+  if (has('608.2b', '701.21a', '117.7') && /sacrific/i.test(c.q) && /in response/i.test(c.q))
+    hints.push(
+      'Timing: A sacrifice made in response moves the sacrificed permanent OUT of the battlefield BEFORE the original spell checks targets. Check whether any legal targets remain.',
+    );
+  if (has('702.2c', '702.19b') && /deathtouch/i.test(c.q) && /trample/i.test(c.q))
+    hints.push(
+      'Assignment: For an attacker with both deathtouch and trample, assigning just 1 damage per ordinary blocker counts as lethal regardless of toughness. Subtract that assignment from attacker POWER to find the excess. Damage is dealt only after assignment.',
+    );
+  for (const hint of hints)
+    if (message.length + hint.length + 1 <= maxChars) message += '\n' + hint;
   // Keep whole excerpts and card texts. Ask for a smaller question when
   // no supplied rule fits, instead of silently sending a partial rule.
   return c.rules.length && !included ? null : message;
@@ -160,6 +183,34 @@ export async function askJudge(
   return out ? { ...out, provider: result.provider, model: result.model } : { error: 'shape' };
 }
 
+export function validateRuling(out, readRules, grounded, cards = []) {
+  const allowed = new Set(readRules);
+  const written = (out.answer + ' ' + out.reasoning).match(/\b\d{3}\.\d+[a-z]?\b/g) || [];
+  const claimed = new Set([...out.cites, ...written]);
+  out.cites = [...claimed].filter((n) => allowed.has(n));
+  const uncertain =
+    /\b(?:cannot determine|not enough information|insufficient evidence|unclear whether|unknown whether)\b/i;
+  const polarity = (text) =>
+    text
+      .trim()
+      .match(/^(yes|no)\b/i)?.[1]
+      .toLowerCase();
+  if (
+    out.cites.length !== claimed.size ||
+    uncertain.test(out.answer + ' ' + out.reasoning) ||
+    (polarity(out.answer) &&
+      polarity(out.reasoning) &&
+      polarity(out.answer) !== polarity(out.reasoning)) ||
+    (grounded &&
+      (!out.reasoning ||
+        (!out.cites.length &&
+          !cards.some(
+            (c) => c.oracle && out.reasoning.toLowerCase().includes(c.name.toLowerCase()),
+          ))))
+  )
+    out.confident = false;
+}
+
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 /* Testable core: deps = { env, fetch, store(name) -> {get(key,{type}), setJSON(key,val)} | null, ip } */
@@ -167,17 +218,22 @@ export async function handle(body, deps) {
   const env = deps.env || {};
   const c = clean(body);
   if (c.q.length < 4) return { status: 400, json: { ok: false, error: 'empty' } };
+  deps.prepareJudge?.(c);
   const sys = systemPrompt(),
     readRules = [],
     user = userMessage(c, MAX_PROMPT_CHARS - sys.length, readRules);
-  const cacheKey = sha(JSON.stringify(['local-v1', modelOf(env), sys, user]));
+  const sources = c.rules.filter((r) => readRules.includes(r.n));
+  const cacheKey = sha(JSON.stringify(['local-v3', modelOf(env), sys, user]));
   const cache = deps.store ? deps.store('judge-cache') : null;
   // 1. asked before: free and instant
   try {
     const hit = cache && (await cache.get(cacheKey, { type: 'json' }));
     if (hit && hit.answer) {
       const { left, limit } = await judgeAllowance(body?.device, deps);
-      return { status: 200, json: Object.assign({ ok: true, cached: true, left, limit }, hit) };
+      return {
+        status: 200,
+        json: Object.assign({ ok: true, cached: true, left, limit, sources }, hit),
+      };
     }
   } catch (e) {}
   if (!localConfig(env)) return { status: 503, json: { ok: false, error: 'notconfigured' } };
@@ -213,11 +269,7 @@ export async function handle(body, deps) {
       json: { ok: false, ...out, left, limit },
     };
   }
-  const allowed = new Set(readRules);
-  if (out.cites.some((number) => !allowed.has(number))) {
-    out.confident = false;
-    out.cites = out.cites.filter((number) => allowed.has(number));
-  }
+  validateRuling(out, readRules, !!deps.prepareJudge, c.cards);
   out.readRules = readRules;
   try {
     // only answers the AI is sure of are kept for the next player
@@ -235,6 +287,6 @@ export async function handle(body, deps) {
   } catch (e) {}
   return {
     status: 200,
-    json: Object.assign({ ok: true, cached: false, left, limit }, out),
+    json: Object.assign({ ok: true, cached: false, left, limit, sources }, out),
   };
 }

@@ -8,6 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.google.gson.Gson
 import java.io.File
 import java.util.zip.GZIPInputStream
@@ -36,15 +39,22 @@ internal fun referenceFile(dir:File,tags:Boolean):File{
     return file
 }
 
-internal fun loadTags(dir:File,ids:Set<String>):Map<String,List<String>>{
+private fun landStrategyTag(it:String)=it.contains("landfall") || it in listOf("lands-matter","land-count-matters","extra-land","play-additional-land","discard-outlet-land","sacrifice-outlet-land","lands-in-graveyard-matter","synergy-land-graveyard","recursion-land")
+
+internal fun loadTags(dir:File,ids:Set<String>?):Map<String,List<String>>{
     val file=referenceFile(dir,true)
     val gson=Gson()
     val result=mutableMapOf<String,List<String>>()
     GZIPInputStream(file.inputStream().buffered()).bufferedReader().useLines{lines->
         lines.forEach{line->
-            if(ids.size==1 && !line.contains(ids.first()))return@forEach
+            if(ids?.size==1 && !line.contains(ids.first()))return@forEach
             val row=gson.fromJson(line,Tags::class.java)
-            if(row.o in ids)result[row.o]=row.g
+            if(ids==null){
+                // The tile warnings need just the land calculator labels.
+                val relevant=row.g.filter{it=="ramp" || it=="discount-self" || it=="cost-ignorer" || landStrategyTag(it)}
+                if(relevant.isNotEmpty())result[row.o]=relevant
+            }else if(row.o in ids)result[row.o]=row.g
+            if(result.size==ids?.size)return result
         }
     }
     return result
@@ -73,7 +83,7 @@ fun landFacts(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<S
         }
         val labels=tags[c.name].orEmpty().map{it.lowercase()}
         if(c.section=="Commander"){
-            if(labels.any{it.contains("landfall") || it in listOf("lands-matter","land-count-matters","extra-land","play-additional-land","discard-outlet-land","sacrifice-outlet-land","lands-in-graveyard-matter","synergy-land-graveyard","recursion-land")} ||
+            if(labels.any(::landStrategyTag) ||
                 Regex("landfall|whenever a land enters|discard a land card:|play (an |two |three )?additional lands?|play lands? from your graveyard|number of lands you control",RegexOption.IGNORE_CASE).containsMatchIn(r.rules))facts.strategy=2
             else if("cost-ignorer" in labels && facts.strategy==0)facts.strategy=-2
         }
@@ -109,6 +119,21 @@ fun distribute(f:LandFacts,total:Int):IntArray{
     return counts
 }
 
+private fun landTarget(facts:LandFacts,base:Int,strategy:Int,curve:Boolean,credit:Double,modal:Boolean)=
+    max(facts.pips.take(5).count{it>0},ceil(base+strategy+(if(curve)facts.curve else 0)-credit-(if(modal)facts.mdfc*.5 else 0.0)).toInt())
+
+internal fun landWarning(format:String,facts:LandFacts):String? {
+    if(facts.missing>0 || facts.current+facts.spells==0)return null
+    val base=landBase(format.lowercase())
+    val target=landTarget(facts,base,facts.strategy,true,if(facts.strategy>0)0.0 else .35*facts.ramp.size,true)
+    if(abs(target-facts.current)>3)return "Suggested $target lands · ${facts.current} in deck"
+    val counts=distribute(facts,target)
+    val changes=counts.indices.filter{abs(counts[it]-facts.owned[it])>3}
+    return if(changes.isEmpty())null else "Check land balance · "+changes.joinToString{ "${basics[it]} ${facts.owned[it]} → ${counts[it]}" }
+}
+
+private fun landBase(format:String)=if(format=="limited")17 else if(commanderFormat(format))40 else 24
+
 @Composable
 fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List<String>>,add:(List<Copy>)->Unit,close:()->Unit){
     val dir=LocalContext.current.cacheDir
@@ -122,7 +147,7 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
     var note by remember{mutableStateOf("")}
     var curve by remember{mutableStateOf(true)}
     var modal by remember{mutableStateOf(true)}
-    var factor by remember{mutableFloatStateOf(.25f)}
+    var factor by remember{mutableFloatStateOf(.35f)}
     var offset by remember{mutableStateOf<Int?>(null)}
     LaunchedEffect(cards,cache.edition){
         if(deck==null)return@LaunchedEffect
@@ -138,59 +163,107 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
         ready=true
     }
     val facts=remember(rows,tags,manual,modal,cards){if(deck==null)LandFacts(manual) else landFacts(cards,rows,tags,modal)}
-    val base=if(format=="limited")17 else if(commanderFormat(format))40 else 24
+    val base=landBase(format)
     val strategy=offset?:facts.strategy
-    val credit=if(strategy>0)0.0 else round(factor.toDouble()*facts.ramp.size*100)/100
-    val target=max(facts.pips.take(5).count{it>0},ceil(base+strategy+(if(curve)facts.curve else 0)-credit-(if(modal)facts.mdfc*.5 else 0.0)).toInt())
+    var ramp by remember{mutableStateOf(true)}
+    val credit=if(strategy>0 || !ramp)0.0 else round(factor.toDouble()*facts.ramp.size*100)/100
+    val target=landTarget(facts,base,strategy,curve,credit,modal)
     val counts=distribute(facts,target)
-    Header("Land calculator",deck?.name?:"DECKHAND"){TextButton(onClick=close){Text("Back")}}
+    MobileBar("Land calculator",close)
     Column(Modifier.verticalScroll(rememberScrollState())){
         if(deck==null){
             val formats=mapOf("limited" to "Limited")+deckFormats
             Choice("Format",formats.values.toList(),formats.getValue(format)){label->format=formats.entries.first{it.value==label}.key}
-            Text("Enter mana pips",color=Gold)
+            Frame("Enter mana pips"){
             basics.forEachIndexed{i,name->
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(name,Modifier.weight(1f))
+                    ManaSymbol(symbols[i].toString())
+                    Text(name,Modifier.weight(1f).padding(start=8.dp))
                     IconButton(enabled=manual[i]>0,onClick={manual=manual.copyOf().also{it[i]--}}){Text("−")}
                     Text(manual[i].toInt().toString())
                     IconButton(onClick={manual=manual.copyOf().also{it[i]++}}){Text("+")}
                 }
             }
-        }else Text("Current · ${facts.current} lands, including ${facts.sources.size} nonbasics")
-        if(note.isNotBlank())Text(note,color=Gold)
+            }
+        }
+        if(note.isNotBlank())Text(note,color=Gold,fontSize=13.sp)
         if(facts.missing>0)Text("${facts.missing} cards missing from catalog",color=Gold)
         if(deck!=null || manual.sum()>0){
-            HorizontalDivider()
-            for(i in basics.indices)if(counts[i]+facts.owned[i]>0){
-                val diff=counts[i]-facts.owned[i]
-                Row(Modifier.padding(vertical=6.dp)){
-                    Text(basics[i],Modifier.weight(1f))
-                    Text("${counts[i]}")
-                    if(deck!=null && diff!=0)Text(if(diff>0)"  +$diff" else "  $diff",color=if(diff>0)Mint else MaterialTheme.colorScheme.error)
+            Frame{
+                if(deck!=null){
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text("Current · ${facts.current} lands",fontWeight=FontWeight.Bold)
+                        Text("${facts.sources.size} nonbasic",color=Muted,fontSize=13.sp)
+                    }
+                }
+                @Composable fun RowScope.cell(label:String,weight:Float=1f,ink:androidx.compose.ui.graphics.Color=Foreground){
+                    Text(label,Modifier.weight(weight),color=ink,fontSize=12.sp,lineHeight=16.sp,
+                        textAlign=if(weight>1.5f)TextAlign.Start else TextAlign.End)
+                }
+                Row(Modifier.fillMaxWidth()){
+                    cell("Basic land",2.4f,Muted)
+                    cell("Pips",1f,Muted)
+                    if(deck!=null)cell("Now",1f,Muted)
+                    cell("Target",1.25f,Muted)
+                    if(deck!=null)cell("Δ",.9f,Muted)
+                }
+                HorizontalDivider(color=Accent.copy(.4f))
+                for(i in basics.indices)if(counts[i]+facts.owned[i]>0 || facts.pips[i]>0){
+                    val diff=counts[i]-facts.owned[i]
+                    Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.weight(2.4f),verticalAlignment=Alignment.CenterVertically){
+                            ManaSymbol(symbols[i].toString(),Modifier.size(16.dp))
+                            Text(basics[i],Modifier.padding(start=5.dp),fontSize=12.sp)
+                        }
+                        cell("%.1f".format(java.util.Locale.US,facts.pips[i]).removeSuffix(".0"))
+                        if(deck!=null)cell(facts.owned[i].toString())
+                        cell(counts[i].toString(),1.25f)
+                        if(deck!=null)cell(if(diff==0)"—" else "%+d".format(diff),.9f,
+                            if(diff>0)Mint else if(diff<0)MaterialTheme.colorScheme.error else Muted)
+                    }
+                }
+                if(counts.sum()+facts.sources.size>target)Text("Replace ${counts.sum()+facts.sources.size-target} nonbasic lands to make room.",color=Gold,fontSize=13.sp)
+            }
+        }
+        Frame{
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Text((deckFormats[format]?:"Limited")+" default",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                Text("$base lands",fontWeight=FontWeight.Bold)
+            }
+            if(deck!=null){
+                LandAdjustment("Mana curve",if(curve)facts.curve.toDouble() else 0.0){
+                    AdjustmentSwitch("Average %.2f".format(facts.average),curve){curve=it}
+                }
+                LandAdjustment(if(facts.strategy<0)"Cost ignorer" else "Land strategy",strategy.toDouble()){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        IconButton(enabled=strategy> -10,onClick={offset=strategy-1}){Text("−")}
+                        Text("%+d".format(strategy))
+                        IconButton(enabled=strategy<15,onClick={offset=strategy+1}){Text("+")}
+                        TextButton(onClick={offset=null}){Text("Auto")}
+                        TextButton(onClick={offset=0}){Text("Off")}
+                    }
+                }
+                LandAdjustment("Ramp reduction",-credit){
+                    if(strategy>0)Text("Off for land strategies",fontSize=13.sp,color=Muted)
+                    else{
+                        AdjustmentSwitch("${facts.ramp.size} cards × %.2f".format(factor),ramp){ramp=it}
+                        if(ramp){
+                            CompactSlider(factor,{factor=it},steps=19)
+                            if(facts.ramp.isNotEmpty())Text(facts.ramp.joinToString(", "),fontSize=13.sp,color=Muted)
+                        }
+                    }
+                }
+                LandAdjustment("MDFC lands",if(modal)-facts.mdfc*.5 else 0.0){
+                    AdjustmentSwitch("${facts.mdfc} spell lands × ½",modal){modal=it}
                 }
             }
-            if(counts.sum()+facts.sources.size>target)Text("Replace ${counts.sum()+facts.sources.size-target} nonbasic lands to make room.",color=Gold)
         }
-        Text("Format default · $base",color=Gold)
-        if(deck!=null){
-            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(curve,{curve=it});Text("Curve %.2f · %+d".format(facts.average,facts.curve))}
-            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(modal,{modal=it});Text("${facts.mdfc} spell lands · ½ each")}
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text("Strategy",Modifier.weight(1f))
-                IconButton(enabled=strategy> -10,onClick={offset=strategy-1}){Text("−")}
-                Text("%+d".format(strategy))
-                IconButton(enabled=strategy<15,onClick={offset=strategy+1}){Text("+")}
-                TextButton(onClick={offset=null}){Text("Auto")}
-            }
-            if(strategy>0)Text("Ramp reduction disabled for land decks.")
-            else{
-                Text("Ramp · ${facts.ramp.size} × %.2f = −%.2f".format(factor,credit))
-                Slider(factor,{factor=it},steps=19)
-                if(facts.ramp.isNotEmpty())Text(facts.ramp.joinToString(", "))
+        Surface(color=Accent.copy(.16f),shape=androidx.compose.foundation.shape.RoundedCornerShape(14.dp)){
+            Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween){
+                Text("Recommended",fontWeight=FontWeight.Bold)
+                Text("$target lands",fontWeight=FontWeight.Bold)
             }
         }
-        Text("Recommended · $target lands",Modifier.padding(vertical=12.dp),color=Mint)
         if(deck!=null && ready && facts.missing==0){
             val missing=missingBasics(facts,counts)
             val qty=missing.values.sum()
@@ -211,3 +284,24 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
 
 internal fun missingBasics(facts:LandFacts,counts:IntArray):Map<String,Int> =
     basics.indices.associate{basics[it] to counts[it]-facts.owned[it]}.filterValues{it>0}
+
+@Composable
+private fun AdjustmentSwitch(label:String,checked:Boolean,toggle:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Text(label,Modifier.weight(1f),fontSize=13.sp)
+        Switch(checked,toggle)
+    }
+}
+
+@Composable
+private fun LandAdjustment(label:String,delta:Double,content:@Composable ()->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    HorizontalDivider(color=Foreground.copy(.12f))
+    Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(label,Modifier.weight(1f),fontSize=14.sp)
+        Text(if(delta==0.0)"—" else "%+.2f".format(java.util.Locale.US,delta).trimEnd('0').trimEnd('.'),
+            color=if(delta>0)Mint else if(delta<0)MaterialTheme.colorScheme.error else Muted)
+        Text(if(expanded)"  ▴" else "  ▾",color=Muted)
+    }
+    androidx.compose.animation.AnimatedVisibility(expanded){Column{content()}}
+}

@@ -35,6 +35,7 @@ function openDeckSettings(deckId, trigger) {
     );
   }
   body.innerHTML = `<div id="deckSettingsBody" class="scanner-settings">
+    ${visibilityHtml(deck.shareType || 'private')}
     ${settingsGroupHtml('House rules', houseRules.join(''))}
     ${
       deckIsConstructed(deck)
@@ -60,6 +61,15 @@ function openDeckSettings(deckId, trigger) {
     };
   });
   body.addEventListener('change', (event) => {
+    if(event.target.id==='deckShareType'){
+      const current=getDeck(deckId);
+      if(!current)return;
+      current.shareType=event.target.value;
+      current.updatedAt=Date.now();
+      void persistDeck(current,{reconcile:false});
+      render();
+      return;
+    }
     if (event.target.type !== 'checkbox') return;
     const current = getDeck(deckId);
     if (!current) return;

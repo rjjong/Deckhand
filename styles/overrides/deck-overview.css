@@ -68,7 +68,7 @@ html.desk #sharedDeck .deck-banner-tools {
 html.desk #sharedDeck .deck-banner-tools .deck-search-field {
   width: clamp(260px, 30vw, 470px);
 }
-html.desk #sharedDeck #sharedCommandZone :is(.pips-mini, .bracket-details),
+html #sharedDeck #sharedCommandZone :is(.pips-mini, .bracket-details),
 html.desk #sharedDeck #sharedLayout[hidden],
 html:not(.desk) #sharedListToggle {
   display: none;
@@ -484,3 +484,103 @@ html.desk #dlPanelBox.desktop-tool-panel input::placeholder {
   color: var(--main-text);
   opacity: 1;
 }
+
+/* Keep the display menu outside the clipped art so it can open over the list. */
+html:not(.desk) #root .app > main.deck-workspace > .page-content:has(.mobile-overview) {
+  padding-top:0;
+}
+html:not(.desk) #sharedDeck main.tab-viewport:has(#sharedList:not([hidden]) .mobile-overview) {
+  padding-top:0 !important;
+}
+html .deck-workspace .mobile-overview {
+  display:block;
+  padding:0;
+  border:0;
+  border-radius:0;
+  margin-inline:calc(-1 * var(--page-gutter,8px));
+  background:transparent;
+  color:var(--main-text);
+}
+.mobile-overview .deck-banner {
+  --banner-inset:var(--page-inset, var(--tool-inset));
+  margin-inline:0;
+  padding:calc(var(--banner-inset) + 56px) 14px 10px;
+  min-height:calc(var(--banner-inset) + 140px);
+}
+@media (max-width: 370px) {
+  .mobile-overview .deck-banner-facts :is(.deck-banner-format,.bracket-details) { padding-inline:7px; }
+}
+.mobile-overview .deck-banner .pips-mini {
+  gap:3px;
+  filter:drop-shadow(0 1px 2px rgb(0 0 0 / .9));
+}
+.mobile-overview .pips-mini svg {
+  width:15px;
+  height:15px;
+  border-radius:50%;
+  box-shadow:0 0 0 1px rgb(0 0 0 / .45);
+}
+.mobile-overview #deckBannerChange {
+  position:absolute;
+  right:10px;
+  top:calc(var(--banner-inset) + 9px);
+  padding:0;
+  justify-content:center;
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  background:color-mix(in srgb,var(--ink) 82%,transparent);
+}
+.mobile-overview .deck-banner-description {
+  display:block;
+  width:100%;
+  resize:none;
+  padding:0;
+  margin:3px 0 9px;
+  background:none;
+  border:0;
+  border-radius:0;
+  color:var(--main-text);
+  font:400 14px/19px Inter,system-ui,sans-serif;
+  min-height:21px;
+  max-height:57px;
+  overflow-y:auto;
+}
+.mobile-overview #deckBannerDescription:focus { max-height:30vh; }
+.mobile-overview #deckBannerDescription::placeholder { color:var(--main-sub); opacity:1; }
+.mobile-overview .deck-banner-facts { flex:0 0 auto; gap:7px; font-size:12px; }
+.mobile-overview .deck-banner-facts button { margin:0; min-height:34px; }
+.mobile-deck-metrics {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  padding:7px 0;
+  margin:0 12px;
+  border-top:1px solid color-mix(in srgb,var(--main-text) 14%,transparent);
+}
+.mobile-deck-metrics > span {
+  flex:1;
+  font-size:11px;
+  color:var(--main-sub);
+}
+.mobile-deck-metrics strong {
+  display:block;
+  font-size:14px;
+  color:var(--main-text);
+  overflow-wrap:anywhere;
+}
+
+.pg-body,.pg-box,.pg-comments,.pg-visibility { display:grid; gap:10px; min-width:0; overflow-wrap:anywhere; }
+.pg-body { align-content:start; }
+.pg-box,.pg-comments { padding:14px; background:color-mix(in srgb,var(--main-text) 5%,var(--ink)); color:var(--main-text); border:1px solid color-mix(in srgb,var(--main-text) 15%,transparent); border-radius:16px; }
+.pg-comments { margin:12px auto 90px; max-width:860px; }
+.pg-comments h3,.pg-comments p { margin:4px 0; }
+.pg-comments article { padding:12px 0; border-top:1px solid color-mix(in srgb,var(--main-text) 16%,transparent); }
+.pg-row { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-block:5px; }
+.pg-row span,.pg-row input { flex:1; min-width:90px; }
+.pg-box small,.pg-comments small { color:var(--main-sub); display:block; font-size:12px; }
+.pg-row input,.pg-visibility select { background:var(--ink); color:var(--main-text); border:1px solid color-mix(in srgb,var(--main-text) 20%,transparent); border-radius:12px; padding:11px; }
+.pg-visibility { font-size:13px; margin-block:8px; }
+#pgFolder { display:flex; width:100%; align-items:center; gap:10px; margin:10px auto; padding:13px; }
+#pgFolder svg { width:21px; height:21px; }
+.builder-tabs:has(#deckTab-comments) .b-tab { font-size:clamp(10px,3vw,13px); padding-inline:1px; }

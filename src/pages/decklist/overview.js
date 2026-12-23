@@ -114,13 +114,41 @@ function deckQuickAddHtml(deck) {
       </button>`;
 }
 
-function wireDesktopDeckOverview(deck) {
-  const banner = document.querySelector('.deck-overview-banner');
+function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
+  const format = escapeHtml(fmtLabelOf(deckFormat(deck))) + (deck.virtual ? ' · Virtual' : '');
+  const colors = deckDisplayColors(deck);
+  const id = name => readOnly ? '' : ` id="${name}"`;
+  const description = escapeHtml(deck.description || '');
+  return `<section class="deck-list-tools deck-overview-banner mobile-overview" aria-label="Deck summary">
+    <div class="deck-banner">
+      <img class="deck-banner-image"${id('deckBannerImage')} alt="" hidden>
+      ${readOnly ? `<div class="deck-banner-description">${description}</div>` : `
+        <button type="button" id="deckBannerChange" aria-label="Change artwork" aria-haspopup="dialog">${ICONS.image}</button>
+        <textarea class="deck-banner-description" id="deckBannerDescription" maxlength="10000" rows="1"
+          aria-label="Change description" placeholder="Add description">${description}</textarea>`}
+      <div class="deck-banner-facts">
+        ${readOnly ? `<span class="deck-banner-format">${format}</span>` :
+          `<button type="button" class="deck-banner-format" id="deckFormatValue" aria-haspopup="dialog">${format}</button>`}
+        ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
+        <span${id('deckTitleColors')} class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
+      </div>
+    </div>
+    <div class="mobile-deck-metrics">
+      <span${id('capDeckCount')}>Cards<strong${id('deckCardCountValue')}>${deckSummaryCount(deck)}</strong></span>
+      <span aria-label="Estimated deck value">Cost<strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
+      ${deckViewPickerHtml(mode)}
+    </div>
+  </section>`;
+}
+
+function wireDeckOverview(deck) {
+  const banner = document.querySelector('#builderBody .deck-overview-banner');
   if (!banner) return;
   const image = banner.querySelector('#deckBannerImage');
   image.onerror = () => { image.hidden = true; };
   refreshDeckBannerArt(deck);
-  banner.querySelector('#deckBannerWarning').onclick = () => openDeckActions(deck);
+  const warning = banner.querySelector('#deckBannerWarning');
+  if (warning) warning.onclick = () => openDeckActions(deck);
   const description = banner.querySelector('#deckBannerDescription');
   const fit = () => {
     description.style.height = 'auto';
@@ -134,12 +162,6 @@ function wireDesktopDeckOverview(deck) {
     scheduleSave(deck);
   };
   banner.querySelector('#deckFormatValue').onclick = () => openFormatPicker(deck);
-  const toggle = banner.querySelector('#deckListToggle');
-  toggle.onclick = () => {
-    if (toggle.getAttribute('aria-expanded') === 'false') return expandDesktopDeckList();
-    dlSelClear();
-    toggle.setAttribute('aria-expanded', 'false');
-  };
   banner.querySelector('#deckBannerChange').onclick = ({ currentTarget }) =>
     openLibraryCoverPicker({
       title: deck.name,
@@ -155,6 +177,13 @@ function wireDesktopDeckOverview(deck) {
       },
       onClose: () => currentTarget.focus({ preventScroll: true }),
     });
+  if (banner.classList.contains('mobile-overview')) return;
+  const toggle = banner.querySelector('#deckListToggle');
+  toggle.onclick = () => {
+    if (toggle.getAttribute('aria-expanded') === 'false') return expandDesktopDeckList();
+    dlSelClear();
+    toggle.setAttribute('aria-expanded', 'false');
+  };
   banner.querySelector('#mInspiration').onclick = () => selectDeckTab(deck, 'inspiration');
   wireQuickAddControls(banner, deck);
 }

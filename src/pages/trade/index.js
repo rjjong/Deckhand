@@ -102,88 +102,41 @@ function addInventoryToTrade(side, rows, open = () => switchPage('trade')) {
   return true;
 }
 
-/* Trade prices are always LIVE: each time the trade page shows, every card
-   on the table is priced afresh (one batched request, through
-   postWithTimeout). A price younger than ten minutes counts as live. Without
-   a line -- or when Scryfall does not answer -- the stored price stays: that
-   is the fallback, never the first choice. */
-let _tradeFailAt = 0,
-  tradeConfirmBusy = false;
-
+/* Trade prices update in the background without blocking draft edits. */
+const tradePricing = new WeakSet();
+let tradeConfirmBusy = false;
 async function refreshTradePrices() {
+  const draft = loadTrade();
+  const stale = [...draft.a,...draft.b].filter(it=>it.set && it.cn && !tradePricing.has(it) &&
+    !(it.pt && Date.now()-it.pt<600000));
+  if(!stale.length || navigator.onLine===false)return;
+  stale.forEach(it=>tradePricing.add(it));
   try {
-    loadTrade();
-    const all = state.trade.a.concat(state.trade.b);
-    const stale = all.filter((it) => !(it.pt && Date.now() - it.pt < 10 * 60 * 1000));
-    if (!stale.length) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if (Date.now() - _tradeFailAt < 30 * 1000) return; // just failed: no retry storm
-    const idOf = (it) =>
-      it.set && it.cn
-        ? { set: String(it.set).toLowerCase(), collector_number: String(it.cn) }
-        : it.set
-          ? { name: it.name, set: String(it.set).toLowerCase() }
-          : { name: it.name };
-    const uniq = new Map();
-    stale.forEach((it) => {
-      const id = idOf(it);
-      uniq.set(JSON.stringify(id), id);
-    });
-    const ids = Array.from(uniq.values());
-    let changed = false,
-      answered = false;
-    for (let i = 0; i < ids.length; i += 75) {
-      const r = await postWithTimeout(
-        `${SF_BASE}/cards/collection`,
-        { identifiers: ids.slice(i, i + 75) },
-        6000,
-      );
-      if (!r || !r.ok) continue;
-      answered = true;
-      const data = await r.json();
-      (data.data || []).forEach((f) => {
-        stale.forEach((it) => {
-          const hit =
-            it.set && it.cn
-              ? String(f.set) === String(it.set).toLowerCase() &&
-                String(f.collector_number) === String(it.cn)
-              : (f.name === it.name || String(f.name).split(' // ')[0] === it.name) &&
-                (!it.set || String(f.set) === String(it.set).toLowerCase());
-          if (!hit) return;
-          if (!it.cn && f.set && f.collector_number) {
-            it.set = f.set;
-            it.cn = String(f.collector_number);
-            it.set_name = f.set_name || it.set_name;
-            it.img = cardImageMedRaw(f) || it.img;
-            changed = true;
-          }
-          if (f.purchase_uris?.cardmarket) {
-            const marketUrl = tradeCardmarketUrl(f);
-            if (it.cardmarketUrl !== marketUrl) {
-              it.cardmarketUrl = marketUrl;
-              changed = true;
-            }
-          }
-          const p = f.prices || {};
-          const raw = it.foil ? p.eur_foil || p.eur : p.eur || p.eur_foil;
-          const e = raw ? parseFloat(raw) : NaN;
-          it.pt = Date.now();
-          if (isFinite(e) && e !== it.eur) {
-            it.eur = e;
-            changed = true;
-          }
-        });
+    let changed=false;
+    for(let i=0;i<stale.length;i+=75){
+      const batch=stale.slice(i,i+75);
+      const items=batch.map(it=>({set:it.set,cn:String(it.cn),foil:!!it.foil}));
+      const response=await fetch('/api/trade-prices',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({items}),signal:AbortSignal.timeout(35000)});
+      if(!response.ok)continue;
+      const {quotes}=await response.json();
+      if(state.trade!==draft || tradeConfirmBusy)return;
+      batch.forEach((it,j)=>{
+        const quote=quotes[j];
+        if(!quote || ![...draft.a,...draft.b].includes(it) || !!it.foil!==items[j].foil)return;
+        it.eur=quote.eur;
+        it.guideDate=quote.date||null;
+        if(quote.product)it.cardmarketUrl='https://www.cardmarket.com/en/Magic/Products?idProduct='+quote.product;
+        it.pt=Date.now();
+        changed=true;
       });
     }
-    if (!answered) {
-      _tradeFailAt = Date.now();
-      return;
+    if(changed && state.trade===draft && !tradeConfirmBusy){
+      saveTrade();
+      if(tradeViewOpen())renderTradeView();
     }
-    saveTrade();
-    if (changed && tradeViewOpen()) renderTradeView();
-  } catch (e) {
-    _tradeFailAt = Date.now();
-  }
+  } catch { /* Keep saved prices while offline. */ }
+  finally {stale.forEach(it=>tradePricing.delete(it));}
 }
 
 function tradeSideTotal(side) {
@@ -280,6 +233,7 @@ function tradeRowsHtml(key) {
                 </svg>
               </a>
             </div>
+            <button type="button" class="tr-market" data-tprint="${key}:${i}">Change printing</button>
             ${it.source ? `<small class="trade-source">${escapeHtml((it.source.binder ? binderName(it.source.binder) || 'Binder' : 'Unsorted') + ' · ' + it.source.condition)}</small>` : ''}
           </div>
           <div class="tr-qty">
@@ -298,7 +252,9 @@ function tradePageHtml() {
 
   const totA = tradeSideTotal(state.trade.a),
     totB = tradeSideTotal(state.trade.b);
-  const missing = state.trade.a.concat(state.trade.b).some((it) => it.eur == null);
+  const allCards = state.trade.a.concat(state.trade.b);
+  const missing = allCards.some((it) => it.eur == null);
+  const dates = allCards.map(it=>it.guideDate).filter(Boolean).sort();
   const diff = totA - totB;
   const even = Math.abs(diff) < 0.005;
   const partner = state.trade.partnerName || 'Other person';
@@ -364,12 +320,48 @@ function tradePageHtml() {
     </section>
     ${missing ? `<p class="hint">${trS('Some cards have no listed price and count as €0.00.')}</p>` : ''}
     <p class="hub-footnote">
-      ${'Cardmarket trend prices · Choose the exact printing when adding a card.'}
+      ${dates.length ? 'Cardmarket Price Trend · '+escapeHtml(dates[0]) : 'Estimated prices'}${dates.length < allCards.length ? ' · Includes fallback or unavailable prices' : ''}
     </p>
   </main>`;
 }
 
+function changeTradePrinting(button) {
+  const [side, index] = button.dataset.tprint.split(':');
+  const current = state.trade[side]?.[index];
+  if (!current || tradeConfirmBusy) return;
+  if (!current.source) return openTradePrints(side, colSlimCard(current), current);
+
+  // An outgoing stack has to stay tied to a real collection location.
+  const options = [];
+  for (const item of collectionTrackedItems()) {
+    if (playingNameKey(item.name) !== playingNameKey(current.name)) continue;
+    const source = {binder:item.binder || null, condition:item.cond || 'NM'};
+    if (sameTradePrinting(item,current) && tradeSourceMatches(item,current.source)) continue;
+    const spare = collectionMoveSources(item,false).find(s=>s.type==='binder')?.quantity || 0;
+    const held = state.trade.b.reduce((n,row)=>n+(row!==current && sameTradePrinting(item,row)
+      && (!row.source || tradeSourceMatches(item,row.source)) ? row.qty : 0),0);
+    if (spare-held < current.qty) continue;
+    const location = source.binder ? binderName(source.binder) || 'Binder' : 'Unsorted';
+    const label = [(item.set || '').toUpperCase()+' #'+item.cn, item.foil?'Foil':'Nonfoil', location, source.condition];
+    options.push({label:escapeHtml(label.join(' · ')),fn(){
+      if (tradeConfirmBusy || state.trade[side][index] !== current) return;
+      state.trade[side][index] = {
+        name:item.name, set:item.set, set_name:item.set_name, cn:String(item.cn || ''),
+        img:item.img, foil:!!item.foil, qty:current.qty, source, wb:item.border_color==='white'?1:0,
+        type_line:item.type_line, colors:item.colors, rarity:item.rarity,
+        cardmarketUrl:tradeCardmarketUrl(item), eur:Number(item.eur)||null, pt:0,
+      };
+      saveTrade();
+      renderTradeView();
+    }});
+  }
+  if (options.length) openTileMenu(button,options);
+  else toast('No other printing has enough spare copies for this quantity.');
+}
+
 function wireTradePage() {
+  document.querySelectorAll('[data-tprint]').forEach(button =>
+    button.addEventListener('click',()=>changeTradePrinting(button)));
   loadTrade();
   refreshTradePrices();
   document

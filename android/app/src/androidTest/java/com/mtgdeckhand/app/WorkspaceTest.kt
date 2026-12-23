@@ -11,7 +11,7 @@ class WorkspaceTest {
         val owner=UUID.randomUUID().toString()
         val file=java.io.File(ctx.noBackupFilesDir,"workspace-data-$owner")
         try {
-            val card=Copy("all","test","Private card name").apply { record="collection-item:123" }
+            val card=Copy("all","test","Private card name",record="collection-item:123")
             val change=PendingEdit("Add copy","{}",emptyList())
             val before=Workspace(Snapshot(7,emptyList(),listOf(card)), listOf(change))
             WorkspaceStore(ctx).save(owner,before)

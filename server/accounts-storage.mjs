@@ -170,6 +170,23 @@ export function createAccountsStorage(db) {
       ).run(key, now + windowMs);
       return true;
     },
+    deleteAccount(userId) {
+      return transaction(() => {
+        const account = byId.get(userId);
+        if (!account) return false;
+        const legacy = db.prepare('SELECT code_hash FROM account_legacy_claims WHERE account_id = ?').all(userId);
+        db.prepare('DELETE FROM account_legacy_claims WHERE account_id = ?').run(userId);
+        // Sessions, feedback and verification/reset tokens cascade from the account.
+        db.prepare('DELETE FROM accounts WHERE id = ?').run(userId);
+        for (const hash of [account.sync_space, ...legacy.map(row => row.code_hash)]) {
+          if (db.prepare('SELECT 1 FROM accounts WHERE sync_space = ?').get(hash)) continue;
+          db.prepare('DELETE FROM library_receipts WHERE code_hash = ?').run(hash);
+          db.prepare('DELETE FROM sync_records WHERE code_hash = ?').run(hash);
+          db.prepare('DELETE FROM sync_links WHERE code_hash = ?').run(hash);
+        }
+        return true;
+      });
+    },
     claimLegacy(hash, userId) {
       return transaction(() => {
         const owner = db

@@ -215,3 +215,16 @@ html .account-backup-actions button {
   height: 1px;
   background: var(--line);
 }
+
+/* Keep backup actions visible even on short screens. */
+@media (max-height: 550px) {
+  #accountSheet #accountProfile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    align-items: center;
+    font-size: 13px;
+  }
+  #accountProfile :is(.account-email-row, #accountEmail) { grid-column: 1 / -1; }
+  #accountProfile label[for="pgHandle"] { grid-row: 3; grid-column: 2; }
+  #accountSheet #accountProfile input { padding: 6px; min-height: 34px; }
+}

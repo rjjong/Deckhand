@@ -8,6 +8,206 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.97",
+    d: "2026-12-22",
+    en: [
+      "Mobile web and Android preview 0.42.0 show deck artwork behind the title bar. Colors sit beside the format and bracket, with search below the banner.",
+      "Sort deck cards by price, lowest or highest first. Cards without a price appear last.",
+    ],
+  },
+  {
+    v: "2.4.96",
+    d: "2026-12-22",
+    en: [
+      "Playgroup is here on web and Android preview 0.41.0. Invite friends by link or find their nickname in Account & Sync.",
+      "Open Shared With Me in Decks to browse friends’ decks, see activity and leave comments. Playgroup shows new requests and unread comments.",
+      "Signed-in decks start with Friends sharing. Existing decks stay private until you change Deck settings. Public currently shares with friends only.",
+    ],
+  },
+  {
+    v: "2.4.95",
+    d: "2026-12-22",
+    en: [
+      "Mobile web and Android preview 0.40.0 show artwork, card count and cost in a deck banner. Edit the name, description, format and cover right there.",
+      "Set a Commander bracket on Android or switch back to Automatic. Your choice is saved locally or synced with your account.",
+    ],
+  },
+  {
+    v: "2.4.94",
+    d: "2026-12-22",
+    en: [
+      "Collection Value shows up to five gainers and five losers per printing and finish.",
+      "Android preview 0.39.0 adds ungrouped collections and binders, simplifies grouping and keeps creation date sorting on the Collection home page in both directions.",
+    ],
+  },
+  {
+    v: "2.4.93",
+    d: "2026-12-22",
+    en: [
+      "Change a printing directly in Trade on the web and in Android preview 0.38.0. Trade prices now use Cardmarket Price Trend for the selected printing and finish when available.",
+      "Android shows trade edits immediately and keeps navigation visible while choosing cards.",
+      "Combine more offline Android search filters, including mana, color identity, power, artist, tags and price.",
+    ],
+  },
+  {
+    v: "2.4.92",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.37.0 suggests cards when you type @ in Ask AI Judge. The keyboard leaves more room for your question.",
+      "Choose Follow up to keep the previous questions and cards, or New topic to start fresh.",
+      "The Judge now searches related concepts and cross-referenced rules, and flags more answers with missing or conflicting evidence.",
+    ],
+  },
+  {
+    v: "2.4.91",
+    d: "2026-12-22",
+    en: [
+      "Ask AI Judge now connects relevant rules for sacrifices in response and for trample with deathtouch. Player questions no longer trigger unrelated layer rules.",
+    ],
+  },
+  {
+    v: "2.4.90",
+    d: "2026-12-22",
+    en: [
+      "Ask AI Judge keeps the model ready between questions and selects relevant rules and official rulings for attached cards.",
+      "Android preview 0.36.0 and the web app show the rules used for each answer.",
+    ],
+  },
+  {
+    v: "2.4.89",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.35.0 shows the turn number on a larger timer, rotates it toward the next seat and pauses it when you leave the table. Saved games remember the turn.",
+      "Life history groups rapid taps. Player options have new counter icons, colored commander damage and illustrated dungeon maps with Initiative controls.",
+      "Hold collection cards and use + to remove selected copies. Cards in Playing stay in your collection.",
+      "Library backups save immediately after choosing a file. Sign-in has a clearer Google button and fewer actions, and swiping between tabs leaves more space.",
+    ],
+  },
+  {
+    v: "2.4.88",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.34.0 opens shared decks with Stats, search, filters, sorting and deck layouts. Hold cards to select them or use + to import a copy.",
+      "Browse commander decks ten at a time with illustrated covers, jump back to the top of Inspiration and group cards by Scryfall building tags.",
+      "Life Tracker follows the table clockwise. Tap either half to change life, or open player options to track poison, damage and counters.",
+      "Android backups now use compression without a password. Older encrypted files can still be restored. Google sign-in and scanner settings are easier to use.",
+    ],
+  },
+  {
+    v: "2.4.87",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.33.0 adds Recommended and Similar tabs to Played With and As Commander, plus recent decks for commanders. Tap a suggestion to keep exploring.",
+      "New deck links and QR codes open a preview in the installed Android app on supported devices. The browser remains available without the app.",
+      "Inspiration shows card art without captions. Card details use smaller Oracle text.",
+    ],
+  },
+  {
+    v: "2.4.86",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.32.0 saves compressed, password-protected library backups and restores them as separate local copies. Account & Sync now includes confirmed account deletion.",
+      "New accounts require a username. Existing accounts can still sign in.",
+      "Android refreshes synced deck history, follows the web Stats layout and shows token artwork with shorter source labels.",
+      "Sort by creation date, group cards beside the sort control and mute land warnings per deck. Sliders and sharing controls are more compact.",
+    ],
+  },
+  {
+    v: "2.4.85",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.31.0 adds a colored mana curve, recent changes, opening hands, token lists and castability estimates to deck stats.",
+      "Deck tiles flag deck issues in red and land adjustments in yellow. Group cards from the search bar, sort in either direction and find Delete deck at the bottom of Deck Actions.",
+      "Deck and binder tiles have smaller symbols and simpler captions. Find News below Trade in the animated main menu.",
+      "Card additions and removals from synced Android decks now appear in deck history.",
+    ],
+  },
+  {
+    v: "2.4.84",
+    d: "2026-12-22",
+    en: [
+      "Android preview 0.30.0 brings new deck and binder tiles, collection multiselect, smoother card browsing, grouped tags and stronger foil movement.",
+      "Explore Played with and As commander, filter Inspiration by theme and color, and filter Spoilers by set and card properties.",
+      "Life Tracker adds seating layouts, in-place player controls and redesigned saved games. Clear events without losing scores or saves.",
+      "Updated the Android menu, account, scanner and color settings, trade history controls, Draft tools and Ask AI Judge."
+    ],
+  },
+  {
+    v: "2.4.83",
+    d: "2026-12-21",
+    en: ["Android preview 0.29.0 shows deck favorites and quantity changes immediately while syncing. Search bars line up across pages, the deck filter stays white and Confirm trade stays attached to the frosted header."],
+  },
+  {
+    v: "2.4.82",
+    d: "2026-12-21",
+    en: ["Android preview 0.28.0 adds deck and binder cover art, compact collection tiles, clearer selection and expandable trade history. Hold a trade to delete it. Scanning shows the destination deck, imports are simpler, and deck checks fetch missing catalog entries."],
+  },
+  {
+    v: "2.4.81",
+    d: "2026-12-21",
+    en: ["Android preview 0.27.0 adds binder icons, layout settings and auto-fill rules. Deck lists show names and mana costs with leaders side by side. Hold a deck for a compact menu, clear filters from search, and share links in one row. Category headings and icons are refreshed and routine sync messages are hidden."],
+  },
+  {
+    v: "2.4.80",
+    d: "2026-12-21",
+    en: ["Android preview 0.26.0 separates collection value and card count into tabs with touch selection. Life Tracker has a new game setup, clearer scores and player counters. Dropdowns open beside their controls, and Inspiration no longer shows a search bar."],
+  },
+  {
+    v: "2.4.79",
+    d: "2026-12-21",
+    en: ["Android preview 0.25.0 adds a deck menu on long press. Rename, favorite, duplicate, share, change format or delete a deck. Stacks now reveal cards as you scroll, with matching category headings and a consistent card type order."],
+  },
+  {
+    v: "2.4.78",
+    d: "2026-12-21",
+    en: ["Android preview 0.24.0 adds offline search, animated random card refresh, clearer filters and a zoomable collection graph. Pick cards on both sides of Trade. Deck tiles now load their details together, and headers, action menus and card details more closely match the web app."],
+  },
+  {
+    v: "2.4.77",
+    d: "2026-12-21",
+    en: ["Android preview 0.23.0 adds modification-date sorting, dedicated deck settings and inline warnings, QR sharing, text export and a simpler land calculator. Tap chart slices or legends to filter a deck, and hold Inspiration cards to add several at once. The server now refreshes card legality and rulings automatically."],
+  },
+  {
+    v: "2.4.76",
+    d: "2026-12-21",
+    en: ["Android preview 0.22.1 keeps all six deck selection actions below the tabs on smaller screens."],
+  },
+  {
+    v: "2.4.75",
+    d: "2026-12-21",
+    en: ["Android preview 0.22.0 adds Commander brackets, issue warnings, shaded color symbols and relative edit times to deck covers. Prices have a simpler label. The Stats tab now charts mana costs, production and card types. Add menus animate, filter icons match search controls, and Spoilers and proxies use the web icons."],
+  },
+  {
+    v: "2.4.74",
+    d: "2026-12-21",
+    en: ["Android preview 0.21.0 adds in-app updates, deck colors and edit dates, and prices on deck, binder and folder covers. Unsorted cards now appear below folders. Swipe between Inspiration tabs and scroll past the search controls. The scanner stays awake with more space for the camera and a translucent scan result. Headers extend behind the status bar with larger menu and sort icons."],
+  },
+  {
+    v: "2.4.73",
+    d: "2026-12-21",
+    en: ["Android preview 0.20.0 brings the web app’s Cinzel titles and translucent headers to Android. Deck and binder covers now fill their tiles with frosted captions. Collection cards have tighter spacing, and foil reflections respond smoothly to tilting your phone in both directions."],
+  },
+  {
+    v: "2.4.72",
+    d: "2026-12-21",
+    en: ["Android preview 0.19.0 brings Deckhand’s guild colors, menus and full-screen filters to Android. Try the stacked deck view, foil highlights and mana symbols, or start a game with a rotating turn timer. The scanner, search, Inspiration, trade, draft, Judge and land calculator screens have new layouts."],
+  },
+  {
+    v: "2.4.71",
+    d: "2026-12-21",
+    en: ["Android preview 0.18.0 adds swipeable deck tabs, an interactive mana curve and a floating menu for adding or editing cards. Swipe between card previews, scroll up for rules or pull down to close."],
+  },
+  {
+    v: "2.4.70",
+    d: "2026-12-21",
+    en: ["The Android preview 0.17.0 source download now includes the Deckhand logo needed to build the app. No reinstall is needed."],
+  },
+  {
+    v: "2.4.69",
+    d: "2026-12-21",
+    en: ["Android preview 0.17.0 brings artwork tiles, searchable deck and binder groups, a gold add menu and five web-style tabs. Open the logo for account, backups and tools. Use the camera in My Decks or Search to scan cards."],
+  },
+  {
     v: "2.4.68",
     d: "2026-12-21",
     en: ["Android preview 0.16.0 lets you choose which deck gets a card from Wants. You can also reuse the destination and foil or proxy options for the rest of a scan session."],

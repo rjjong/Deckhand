@@ -18,7 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 data class Session(val owner:String,val email:String,val cookie:String,val csrf:String,val username:String?=null)
 data class PendingEdit(val label:String,val payload:String,val scans:List<Scan>,
-    val token:String=UUID.randomUUID().toString())
+    val token:String=UUID.randomUUID().toString(),val preview:DeckPreview?=null)
 data class Workspace(val snapshot:Snapshot=Snapshot(-1,null,null),
     val changes:List<PendingEdit> = emptyList(),val conflict:String="")
 
@@ -73,6 +73,7 @@ class WorkspaceStore(context:Context) {
     fun endGoogle()=file("google").delete()
     fun session()=read("session",Session::class.java)
     fun signIn(s:Session)=write("session",s)
+    fun erase(owner:String)=file("data-$owner").delete()
     fun signOut()=file("session").delete()
     fun load(owner:String)=read("data-$owner",Workspace::class.java) ?: Workspace()
     fun save(owner:String,data:Workspace)=write("data-$owner",data)

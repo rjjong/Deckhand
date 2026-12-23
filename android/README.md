@@ -35,7 +35,7 @@ Run `./gradlew :app:connectedDebugAndroidTest` on an online emulator or test pho
 
 Open Decks or Collection and choose Import to read a Deckhand web backup (.bak gzip or .json) on the device. Each import creates separate local copies. Only deck and binder names, formats, card names, available printing IDs, quantities, board assignments, proxy and foil flags are imported. Cards without a recognizable printing ID retain their name without artwork. Conditions, tags, prices, rules, games and account data are not imported. Deck and binder counts are independent in this preview. Changes do not sync to the server.
 
-Scan history supports bulk transfers and individual selection. Tap a card in a deck or binder to adjust quantity or change a single copy. Search uses the existing server Scryfall proxy. The life counter supports two to six players during the current session. Upgrade 0.1.0 by installing the new APK over it with the same signing identity.
+Scan history supports bulk transfers and individual selection. Tap a card in a deck or binder to adjust quantity or change a single copy. Search uses the downloaded Oracle catalog. The life counter supports two to six players during the current session. Upgrade 0.1.0 by installing the new APK over it with the same signing identity.
 
 ## 0.3.0 account preview
 
@@ -55,11 +55,11 @@ Cloud editing supports quantities, foil, proxies, commander and board assignment
 
 Choose Sign in with Google from Decks or Collection. The system browser opens the existing Deckhand Google picker. After authentication tap Return to Deckhand within two minutes. The app exchanges a single-use code using the original device verifier. Accounts previously registered by email must first use Link Google account on the web.
 
-Search downloads the shared compact Oracle catalog on first launch and checks for updates on subsequent launches. It verifies the decompressed checksum and row count before committing. Local search matches names and displays cached rules even if no image has been downloaded. Choose Scryfall for online queries. Missing names from online results are cached until the next catalog replacement. The scanner still uses the online fingerprint lookup.
+Search downloads the shared compact Oracle catalog on first launch and checks for updates on subsequent launches. It verifies the decompressed checksum and row count before committing. Local search matches names and displays cached rules even if no image has been downloaded. Artwork, printing choices and current printing details can still require a connection. The scanner still uses the online fingerprint lookup.
 
 ## 0.6.0 deck tools
 
-Open a deck for Stats, Checks, Filters and (in commander formats) Leaders. Leaders shows potential commanders already in your deck. Tap a card and choose Commander to assign it. Search and Scan list the current deck first and Android Back returns to it. Deck creation and editing use the supported format list.
+Open a deck for Stats, Filters and Inspiration. Tap a card and choose Set as Commander in the options menu to assign it. Search and Scan list the current deck first and Android Back returns to it. Deck creation and editing use the supported format list.
 
 Checks use the catalog's cached legality, mana value and color identity. Results are advisory. Special commander pairs, custom rules, printing-dependent exceptions, companions and recent changes still need review on the web. Stats include commanders and the main deck. Filters and sorting only change the visible list. Catalog upgrades retain the previous database until the new records are verified.
 
@@ -71,7 +71,7 @@ Signed-in players can add and remove global custom tags and filter collection ca
 
 ## 0.8.0 · Search, collections and trades
 
-Search → Filters supports type, color identity, mana value, rarity, format and Oracle text, even without a name. The offline catalog uses one representative printing per card. Select Scryfall for online searches. Collection → Sort & group saves the order and grouping per folder on this device. Types and mana values use the local catalog.
+Search → Filters supports type, color identity, mana value, rarity, format and Oracle text, even without a name. The offline catalog uses one representative printing per card. Collection → Sort & group saves the order and grouping per folder on this device. Types and mana values use the local catalog.
 
 Signed-in players can add outgoing spare copies from collection details and incoming printings from Search or Wants. Open Collection → Trade to adjust quantities, name the trader, clear the draft, confirm or browse history. Estimates use saved prices, not a live price feed. Draft edits and confirmation require a connection and a current account revision. Confirmation records the trade, debits spare stock and puts incoming copies in the collection without a binder. Review and retry if another device changes the account.
 
@@ -122,3 +122,70 @@ Deck checks include companion restrictions using the local card catalog. These a
 ### Android preview 0.16.0
 
 From Wants, choose a listed deck to replace one proxy with the selected printing. Choosing a binder or Unsorted leaves proxies alone. Virtual decks are excluded. In scanner history you can remember a destination and finish for the session. Tap Change to clear the shortcut. Leaving Scan clears it automatically.
+
+### Android preview 0.17.0
+
+The first native visual pass uses the web logo, tab icons and artwork grid. Use the logo for account access, backup and tools. Scan from My Decks, Search, either library add menu or an open deck or binder. The Scan startup preference still works. Inspiration has its own tab. Library tiles show card counts and use a cropped card when the art image cannot load. Press and hold an editable tile to open its settings. See [the feature audit](FEATURE_PARITY.md) for the earlier baseline.
+
+### Android preview 0.18.0
+
+Swipe between Decklist, Stats and Inspiration. Tap a mana curve bar, chart slice or legend to filter the deck. Open the warning or three dots for deck settings, inline warnings, lands, QR sharing and text export. Hold Inspiration cards to add several at once. Hold a card or group to select it and tap the floating count for actions. In card details, swipe between visible entries, scroll up for rules or pull down from the top to dismiss. The menu beside the name includes printing and board changes.
+
+### Android preview 0.19.0
+
+Open the logo menu and use Settings → Personalization for your startup page and guild. Device mode chooses Azorius in light mode and Rakdos in dark mode. Decks remember Tiles, Stacks or List separately. The scanner has camera controls in the upper corner. In Search, open the three dots to switch between local and Scryfall search or scan cards. The filter icon opens a full page.
+
+In Life, tap the center for the five table actions. Tap the center again to end with confirmation. With the timer enabled, hold the center to pass. The table fills the screen during play. Use Android Back to bring up the exit prompt.
+
+Card art falls back to a smaller image and then a name when the image service is unavailable. The foil effect uses the device gravity sensor while foils are visible and stays still without that sensor. Run python3 android/render-symbols.py with rsvg-convert installed to regenerate the bundled offline Oracle symbol sheet from the web app. Routine builds use the checked-in sheet.
+
+### Android preview 0.20.0
+
+Cinzel is bundled for offline titles under the SIL Open Font License (see app/src/main/res/raw/cinzel_license.txt). On Android 12 and newer, scrolling content blurs behind the library and deck headers, and cover artwork blurs behind the captions. Earlier versions use stronger translucent tints. Foil highlights respond to two tilt axes, with accelerometer fallback when the device lacks a gravity sensor.
+
+### Preview 0.21.0
+Install this release once from the website over your existing preview. Future releases can be downloaded from Settings or the update prompt. The app verifies the size, SHA-256, package, version and signing certificate before handing the APK to Android for confirmation. Daily update notifications remain optional.
+
+Library totals use catalog estimates where printing prices are missing. Unpriced copies are omitted. Older local decks show an edit date after their next change. Synced decks use the server timestamp.
+
+### Preview 0.24.0
+Use the chart icon in All cards to view values or card counts. Pinch or double-tap to zoom, drag horizontally and tap to select a day. Signed-out devices record local daily snapshots when this screen opens. Signed-in users see the account history. Trade has pickers for incoming cards from Wants or the offline catalog and outgoing cards from the collection.
+
+### Preview 0.33.0
+
+- Browse Recommended, Similar and recent EDHREC decks from a commander. Played With offers Recommended and Similar.
+- New shares use /share with the deck token. The production APK signing certificate is listed in the site's Digital Asset Links response. Android 15 and later also match earlier root links with the deck query.
+
+### Preview 0.32.0
+
+- Save library writes a compressed, encrypted .dhbak file. Keep its password separately. Restore adds independent local copies, visible while signed out. Legacy imports remain available.
+- Account deletion removes the live account and synced library. Local copies, published deck snapshots and retained server backups are separate.
+- Deck stats refresh synced history on upgrade. Deck settings can mute land advice.
+
+### Preview 0.31.0
+
+- Deck Stats includes a colored curve, change history, a hand tester, castability estimates and token sources. Token artwork uses the Scryfall proxy.
+- Yellow warnings indicate a difference of at least four lands overall or for one basic land type. Red deck issues take priority.
+- Group cards from search, sort in either direction and find News below Trade.
+
+### Preview 0.30.0
+
+- In Collection, hold a card to select it. Tap more cards and use the count button to add one copy per selected entry to a deck or add copies to your collection.
+- Open Settings → Account & Sync to edit the username shown on shared decks. Done saves the change.
+- Life Tracker offers 12 table layouts. Tap the life total to edit a seat, hold a name to rename it, and tap or hold a commander damage tile to increase or decrease damage. Back returns to the Life Tracker menu with the table ready to resume.
+- Clearing Life Tracker history in Settings keeps saved games, scores and counters. The trash button on Saved games deletes local saves. Clearing trade history keeps collection changes.
+- In Inspiration choose Card details, Played with or As commander. The filter menu includes EDHREC themes, kindred and color identity. Open Comprehensive Rules using the book icon in Ask AI Judge.
+
+## Android preview 0.34.0
+
+New library backups are unencrypted gzip JSON files. Store them privately. Restore accepts these files, earlier plain imports and legacy .dhbak files. Only legacy encrypted files require their original password.
+
+Shared decks and EDHREC previews use Decklist and Stats without editing controls. Hold cards to copy a selection. Use + to import a separate deck. Commander decks appear ten at a time and use a card from the list as cover art when available. Building tags come from Scryfall. Cards can appear in more than one group.
+
+The turn timer follows the right edge down and left edge up. Tap the left or right half to adjust life. Tap the damage pill to switch the active controls to poison and damage from the other seats. Tap # to choose counters and Done to return.
+
+## Android preview 0.35.0
+
+Library backup writes gzip JSON immediately after a file is chosen. Collection selection removes all selected spare copies after confirmation. A copy in Playing stays assigned to its deck.
+
+The turn timer pauses off the table and resumes on return. A successful turn pass increments the turn number. Repeated taps less than two seconds apart share a history row when the player, source, direction, turn and counter match. Local Undo still reverses individual taps. Account saves use grouped history. Dungeon maps load artwork from Scryfall and provide text controls for the next rooms.

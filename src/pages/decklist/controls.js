@@ -144,7 +144,7 @@ function deckCommandZoneHtml(d, options) {
   return `<header class="cat-head deck-command-header">
     <h2 class="t">${escapeHtml(heading)}</h2>
     ${options?.readOnly && d.admiral ? `<span class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>` : ''}
-    ${deckFormat(d) === 'commander' && (!cardPanelEnabled() || options?.readOnly) ? deckBracketButtonHtml(d) : ''}
+    ${deckFormat(d) === 'commander' && options?.readOnly ? deckBracketButtonHtml(d) : ''}
   </header><div class="deck-overview-leaders">${cards}</div>`;
 }
 
@@ -170,7 +170,7 @@ function deckSetupAddActions(d) {
 }
 
 const desktopDeckGroups = { type: 'Type', tags: 'Tags', userTags: 'User Tags', none: 'None' };
-const desktopDeckSorts = { name: 'Name', cmc: 'Mana value' };
+const desktopDeckSorts = { name: 'Name', cmc: 'Mana value', price: 'Price' };
 
 function desktopDeckControlsHtml() {
   const { group, sort, direction } = state.desktopDeckOrder;
@@ -343,35 +343,8 @@ function wireBracketDetails(root, deck, readOnly = false) {
   };
 }
 
-function deckListToolsHtml(d, { readOnly = false, mode = dlView() } = {}) {
-  if (!readOnly && cardPanelEnabled()) return desktopDeckOverviewHtml(d);
-  const hint = deckIsConstructed(d)
-    ? `${deckBoard(d, 'side').length} in sideboard`
-    : 'Including commander';
-  const mobile = !cardPanelEnabled();
-  return /* HTML */ `<section
-    class="deck-list-tools${mobile ? ' compact-summary' : ''}"
-    aria-label="Deck summary"
-  >
-    ${mobile && deckFormat(d) !== 'commander' ? `<span id="deckFormatValue">${escapeHtml(fmtLabelOf(deckFormat(d)))}${d.virtual ? ' · Virtual' : ''}</span>` : '<h2 id="deckCardsHeading">Cards</h2>'}
-    <div class="deck-toolbar-metrics">
-      <span
-        class="deck-toolbar-metric"
-        id="capDeckCount"
-        aria-label="Deck card count"
-        title="${hint}"
-      >
-        <span class="deck-metric-label">Deck size</span
-        ><strong id="deckCardCountValue">${deckSummaryCount(d)}</strong
-        ><span class="sr-only" id="deckCountHint">${hint}</span>
-      </span>
-      <span class="deck-toolbar-metric" aria-label="Estimated deck value">
-        <span class="deck-metric-label">Est. value</span
-        ><strong id="deckPriceValue">${deckSummaryPriceHtml(d)}</strong>
-      </span>
-      ${deckViewPickerHtml(mode)}
-    </div>
-  </section>`;
+function deckListToolsHtml(d) {
+  return cardPanelEnabled() ? desktopDeckOverviewHtml(d) : mobileDeckOverviewHtml(d, dlView());
 }
 
 let deckEditorInertElements = [];
@@ -399,7 +372,8 @@ function syncDeckEditorModal() {
 }
 
 function wireDeckListTools(d) {
-  if (cardPanelEnabled()) return wireDesktopDeckOverview(d);
+  wireDeckOverview(d);
+  if (cardPanelEnabled()) return;
   wireDeckViewPicker(d);
 }
 

@@ -313,3 +313,23 @@ test('history and the compact trade toolbar remain readable in every color schem
       await expect(page.locator('#tradeHistoryOverlay')).toHaveCount(0);
     }
 });
+
+test('Change printing preserves quantity and reserves only available collection copies',async({page})=>{
+  await page.route('**/api/trade-prices',route=>route.fulfill({json:{quotes:[{eur:7.25,date:'2026-12-22'}]}}));
+  await page.evaluate(()=>{
+    const row=state.trade.b[0];
+    row.source={binder:null,condition:'NM'};
+    row.qty=2;
+    state.collection.items[0].qty=2;
+    state.collection.items.push({...state.collection.items[0],cn:'3',foil:true},
+      {...state.collection.items[0],cn:'4',qty:1});
+    renderTradeView();
+  });
+  await page.locator('[data-tprint="b:0"]').click();
+  await expect(page.locator('#tileMenuPop button')).toHaveCount(1);
+  await page.locator('#tileMenuPop button').click();
+  await expect.poll(()=>page.evaluate(()=>state.trade.b[0].eur)).toBe(7.25);
+  expect(await page.evaluate(()=>[state.trade.b[0].cn,state.trade.b[0].qty,state.trade.b[0].foil,state.collection.items[1].qty])).toEqual(['3',2,true,2]);
+  await page.locator('[data-tprint="a:0"]').click();
+  await expect(page.locator('#printOverlay')).toBeVisible();
+});

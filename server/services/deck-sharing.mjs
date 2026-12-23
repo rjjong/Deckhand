@@ -50,7 +50,7 @@ export async function publishDeckShare(body, req, { storage, accounts, env }) {
     by: user?.verified_at ? user.username || '' : '',
   };
   const id = storage.deckShares.save(record);
-  const url = new URL('/?deck=s' + id, origin.origin).href;
+  const url = new URL('/share?deck=s' + id, origin.origin).href;
   const qrCode = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', width: 256, margin: 4 });
   return { status: 200, json: { ok: true, url, qrCode, by: record.by } };
 }

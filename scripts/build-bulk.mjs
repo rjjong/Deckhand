@@ -201,6 +201,9 @@ export function trimCard(c){
   if(c.produced_mana && c.produced_mana.length) o.pm = c.produced_mana.join('');
   if(c.power != null) o.pw = c.power;
   if(c.toughness != null) o.tg = c.toughness;
+  if(c.loyalty != null) o.lo = c.loyalty;
+  if(c.artist) o.ar = c.artist;
+  if(c.flavor_text) o.ft = c.flavor_text;
   if(c.layout) o.ly = c.layout;
   if(c.set) o.st = c.set;
   if(c.collector_number) o.cn = c.collector_number;

@@ -605,7 +605,7 @@ test('the game log fits a small phone, keeps its actions visible and cancels wit
   expect(await page.evaluate(() => state._localCsClose)).toBeNull();
 });
 
-test('deck overview and card controls fit phones while the header and search stay pinned', async ({
+test('deck overview and card controls fit phones while the header stays pinned', async ({
   page,
 }, info) => {
   await expect(page.locator('#brandTitle')).toHaveText('Archive of the Tides');
@@ -646,9 +646,8 @@ test('deck overview and card controls fit phones while the header and search sta
     expect(header.height).toBe(64);
     expect(before.y).toBeCloseTo(size.width < 1000 ? 64 : 0, 0);
     expect(viewport.y).toBeCloseTo(0, 0);
-    if (size.width < 1000)
-      expect(await body.evaluate(el => parseFloat(getComputedStyle(el).paddingTop))).toBeGreaterThanOrEqual(before.y + before.height - 1);
-    else expect((await page.locator('.deck-banner').boundingBox()).y).toBe(0);
+    await body.evaluate(el => el.scrollTop=0);
+    expect((await page.locator('.deck-banner').boundingBox()).y).toBeCloseTo(0,0);
     expect(viewport.y + viewport.height).toBeCloseTo(nav.width < size.width ? size.height : nav.y, 0);
     expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.locator('.deck-list-tools').scrollIntoViewIfNeeded();
@@ -1274,7 +1273,8 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   expect(bar.x).toBeCloseTo(workspace.x, 1);
   expect(bar.width).toBeCloseTo(workspace.width, 1);
   const search = page.locator('#deckMeterRow');
-  expect((await search.boundingBox()).y - (bar.y + bar.height)).toBeCloseTo(8, 0);
+  const banner = await page.locator('.mobile-overview').boundingBox();
+  expect((await search.boundingBox()).y - (banner.y + banner.height)).toBeCloseTo(8, 0);
   await expect(tabs.getByRole('tab')).toHaveText(['Decklist', 'Stats', 'Inspiration']);
   const list = tabs.getByRole('tab', { name: 'Decklist', exact: true });
   await list.focus();
@@ -1297,7 +1297,7 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   await expect(page.locator('#legalityBox, #legalityWrap')).toHaveCount(0);
 });
 
-test('decklist spacing joins translucent tabs and search above the Commander summary', async ({ page }) => {
+test('decklist spacing joins translucent tabs, banner and search above the commanders', async ({ page }) => {
   test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   await page.evaluate(() => {
     workspaceDeck.format = 'commander';
@@ -1307,7 +1307,7 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   const sections = page.locator('.builder-tabs, #deckMeterRow, #builderBody > .deck-list-tools, #deckCommandZone');
   await expect(sections).toHaveCount(4);
   const rects = await sections.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-  for (let i = 1; i < rects.length; i++) expect(rects[i].top - rects[i - 1].bottom).toBeCloseTo(8, 0);
+  for (let i = 2; i < rects.length; i++) expect(rects[i].top - rects[i - 1].bottom).toBeCloseTo(8, 0);
   const controls = page.locator('.deck-controls');
   await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect(await controls.evaluate(el=>getComputedStyle(el,'::before').backdropFilter)).toContain('blur');
@@ -1321,7 +1321,7 @@ test('decklist spacing joins translucent tabs and search above the Commander sum
   const start = await search.boundingBox();
   await body.evaluate(el => el.scrollTop = 40);
   expect((await search.boundingBox()).y).toBeCloseTo(start.y - 40, 0);
-  await body.evaluate(el => el.scrollTop = 320);
+  await body.evaluate(el => el.scrollTop = 430);
   await expect(search).not.toBeInViewport();
   expect(await controls.boundingBox()).toEqual(tabsBefore);
   await expect(controls).toBeInViewport();
@@ -3120,15 +3120,9 @@ test('Commander bracket explains the cards counted and ignores the maybeboard',a
     workspaceDeck.maybeboard=[{...workspaceDeck.cards[2],game_changer:true}];
     render();
   });
-  const desktop = await page.evaluate(() => cardPanelEnabled());
-  const button = page.locator(desktop ? '.deck-banner .bracket-details' : '#deckCommandZone .bracket-details');
+  const button = page.locator('.deck-banner .bracket-details');
   await expect(button).toHaveText('Bracket 3');
-  if (!desktop) {
-    await expect(button).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
-    const header=await page.locator('#deckCommandZone .deck-command-header').boundingBox();
-    const bounds=await button.boundingBox();
-    expect(bounds.x+bounds.width).toBeCloseTo(header.x+header.width,0);
-  }
+  await expect(page.locator('#deckCommandZone .bracket-details')).toHaveCount(0);
   await button.click();
   await expect(page.locator('.bracket-dialog li')).toHaveText(['Archive 00','Archive 01']);
   await expect(page.locator('.bracket-dialog tr[aria-current] td')).toHaveText(['3 · Clash','1–3','0']);
@@ -3282,4 +3276,78 @@ test('desktop highlighter marks matches without removing other cards', async ({p
   }
   await page.locator('#dockSearchBtn').click();
   await expect(page.locator('.deck-highlight')).toHaveCount(0);
+});
+
+test('mobile deck banner edits the deck without losing the view picker',async({page},info)=>{
+  test.skip(info.project.name!=='mobile');
+  await page.evaluate(()=>{
+    workspaceDeck.cards[2].image_uris.art_crop='/og-image.png';
+    workspaceDeck.cards[1].image_uris.art_crop='/icon-512.png';
+    render();
+  });
+  const image=page.locator('#deckBannerImage');
+  await expect(image).toHaveAttribute('src','/og-image.png');
+  await page.locator('#deckBannerDescription').fill('Draw cards and take control.');
+  await expect(page.locator('#deckBannerName')).toHaveCount(0);
+  await expect(page.locator('.deck-banner-facts #deckTitleColors')).toBeVisible();
+  const banner=await page.locator('.mobile-overview .deck-banner').boundingBox();
+  expect(banner.x).toBeCloseTo(0,0);
+  expect(banner.y).toBeCloseTo(0,0);
+  expect(banner.width).toBe(page.viewportSize().width);
+  await expect(page.locator('#deckBannerDescription')).toHaveValue('Draw cards and take control.');
+  await page.locator('#deckFormatValue').click();
+  await page.locator('#fmtpCancel').click();
+  await page.locator('#deckBannerChange').click();
+  await page.locator('[data-cover-index="1"]').click();
+  await expect(image).toHaveAttribute('src','/icon-512.png');
+  await page.screenshot({path:'var/mobile-banner.png',animations:'disabled'});
+  await page.locator('.deck-view-picker summary').click();
+  await page.locator('[data-dlview="text"]').click();
+  await expect(page.locator('.deck-view-picker summary')).toContainText('List');
+});
+
+test('Playgroup opens friend decks and lets both sides comment', async ({page},info)=>{
+  const mobile=info.project.name==='mobile';
+  const posts=[];
+  await page.route('**/api/playgroup',route=>{
+    const {op,handle,message}=route.request().postDataJSON();
+    if(op==='comment')posts.push({handle,message});
+    return route.fulfill({json:{
+      me:{handle:'mage-aaaaaaaaaaaa'},pending:0,notices:[],incoming:[],outgoing:[],
+      friends:[{name:'Alex',handle:'mage-bbbbbbbbbbbb',decks:[{id:'deck:test',name:'Blue deck',format:'modern'}]}],
+      comments:posts.map(p=>({name:'Tester',posted:123,message:p.message})),
+      payload:{n:'Blue deck',f:'modern',by:'Alex',c:['Island'],m:[],s:[]}
+    }});
+  });
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    workspaceDeck.shareType='friends';
+    render();
+  });
+  if(mobile)await page.locator('#deckTab-comments').click();
+  const post=async(parent,message)=>{
+    await parent.scrollIntoViewIfNeeded();
+    await parent.getByPlaceholder('Add a comment…').fill(message);
+    await parent.getByText('Post',{exact:true}).click();
+    await expect(parent.locator('article p').last()).toHaveText(message);
+  };
+  await post(page.locator('#builderBody .pg-comments'),'First post');
+  await page.evaluate(()=>openPlaygroup(true));
+  await page.getByText('Blue deck · modern').click();
+  if(mobile)await page.locator('#sharedDeck [aria-controls=sharedComments]').click();
+  await post(page.locator('#sharedComments'),'Friend reply');
+  expect(posts[1].handle).toBe('mage-bbbbbbbbbbbb');
+});
+
+test('card price sorting uses unit prices and puts unknown cards last',async({page})=>{
+  await page.evaluate(()=>{
+    workspaceDeck.cards=workspaceDeck.cards.slice(0,3).map((card,i)=>({...card,type_line:'Artifact',prices:{eur:['8.29','1.25',null][i]}}));
+    delete state.priceCache[workspaceDeck.cards[2].name];
+    render();
+  });
+  for(const [label,expected] of [['Ascending',[1,0,2]],['Descending',[0,1,2]]]){
+    await page.locator('#deckSortBtn').click();
+    await page.locator('#tileMenuPop').getByText('Price · '+label).click();
+    await expect.poll(()=>page.locator('#decklistBox .vg-card[data-loc=main][data-idx]').evaluateAll(nodes=>nodes.map(el=>Number(el.dataset.idx)))).toEqual(expected);
+  }
 });

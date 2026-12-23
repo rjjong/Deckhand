@@ -30,7 +30,7 @@ data class Analysis(val count:Int,val lands:Int,val spells:Int,val average:Doubl
     val issues:List<String>,val unchecked:List<String>,val types:Map<String,Int>,val proxies:Int)
 
 internal fun OracleRow.verdict(format:String)=if(format=="commander") commander?.firstOrNull()
-    else legality?.getOrNull(legalityOrder.indexOf(format))
+    else legality?.getOrNull(legalityOrder.indexOf(format))?.takeUnless{it=='?'}
 
 fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     val format=deck.format.lowercase()
@@ -91,8 +91,7 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     var lands=0
     for(c in main) {
         val row=rows[c.name.lowercase()] ?: continue
-        val type=listOf("Land","Creature","Planeswalker","Instant","Sorcery","Artifact","Enchantment","Battle")
-            .firstOrNull { it in row.frontType() } ?: "Other"
+        val type=row.statsType()
         types[type]=types.getOrDefault(type,0)+c.qty
         if(row.land()) { lands+=c.qty;continue }
         val mv=row.mv ?: continue
@@ -102,4 +101,59 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     val spells=curve.sum()
     return Analysis(count,lands,spells,total/spells.coerceAtLeast(1),curve,issues.toList(),unchecked.toList(),
         types,main.filter{it.proxy}.sumOf{it.qty})
+}
+
+internal fun manaDistribution(cards:List<Copy>,rows:Map<String,OracleRow>):Pair<Map<String,Int>,Map<String,Int>>{
+    val costs="WUBRGC".associate{it.toString() to 0}.toMutableMap()
+    val production=costs.toMutableMap()
+    val pip=Regex("""\{([^}]+)\}""")
+    for(card in cards.filter{it.inDeck()}){
+        val row=rows[card.name.lowercase()]?:continue
+        for(match in pip.findAll(row.mana.orEmpty())){
+            for(color in match.groupValues[1].split('/').distinct()){
+                if(color in costs)costs[color]=costs.getValue(color)+card.qty
+            }
+        }
+        for(color in production.keys){
+            if(color in row.produces.orEmpty())production[color]=production.getValue(color)+card.qty
+        }
+    }
+    return costs to production
+}
+
+private fun OracleRow.statsType()=listOf("Land","Creature","Planeswalker","Instant","Sorcery","Artifact","Enchantment","Battle")
+    .firstOrNull{it in frontType()}?:"Other"
+
+internal fun matchesChart(row:OracleRow,chart:String):Boolean{
+    val key=chart.substringAfter(" · ")
+    return when(chart.substringBefore(" · ")){
+        "Card types"->row.statsType()==key
+        "Mana production"->key in row.produces.orEmpty()
+        "Mana costs"->row.mana.orEmpty().split('{','}','/').contains(key)
+        else->false
+    }
+}
+
+private val typeLabels=linkedMapOf("Creature" to "Creatures","Sorcery" to "Sorceries",
+    "Instant" to "Instants","Artifact" to "Artifacts","Enchantment" to "Enchantments",
+    "Planeswalker" to "Planeswalkers","Battle" to "Battles","Other" to "Other","Land" to "Lands")
+
+internal fun deckTypeGroups(cards:List<Copy>,rows:Map<String,OracleRow>):Map<String,List<Copy>> {
+    val grouped=cards.groupBy { card ->
+        val types=rows[card.name.lowercase()]?.frontType()?.substringBefore(" — ")?.split(' ').orEmpty()
+        if("Land" in types)"Land" else typeLabels.keys.firstOrNull{it in types} ?: "Other"
+    }
+    return buildMap {
+        for((type,label) in typeLabels)grouped[type]?.let{put(label,it)}
+    }
+}
+
+internal fun deckPriceOrder(rows:Map<String,OracleRow>,descending:Boolean):Comparator<Copy>{
+    fun unitPrice(card:Copy):Double? {
+        val row=rows[card.name.lowercase()]
+        return (card.eur ?: (if(card.foil)row?.foilEur else null) ?: row?.eur)
+            ?.takeIf{it.isFinite() && it>=0}
+    }
+    val prices=if(descending)reverseOrder<Double>() else naturalOrder<Double>()
+    return compareBy<Copy,Double?>(nullsLast(prices)){unitPrice(it)}.thenBy{it.name.lowercase()}
 }

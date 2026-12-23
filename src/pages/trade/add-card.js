@@ -137,12 +137,12 @@ function openTradeAdd(side) {
   }, 60);
 }
 
-function openTradePrints(side, card) {
+function openTradePrints(side, card, original = null) {
   openPrintingGrid(
     card,
     (chosen) => {
       loadTrade();
-      state.trade[side].push({
+      const next = {
         name: chosen.name,
         set: chosen.set,
         set_name: chosen.set_name || '',
@@ -150,14 +150,23 @@ function openTradePrints(side, card) {
         cardmarketUrl: tradeCardmarketUrl(chosen),
         img: cardImage(chosen),
         wb: chosen.border_color === 'white' ? 1 : 0,
-        eur: printEur(chosen),
+        eur: printEur(chosen, !!chosen._foilPick),
         foil: !!chosen._foilPick,
-        pt: Date.now(),
-        qty: 1,
+        pt: 0,
+        qty: original?.qty ?? 1,
         type_line: chosen.type_line || '',
         colors: chosen.colors || chosen.color_identity || [],
         rarity: chosen.rarity || '',
-      });
+      };
+      if (original) {
+        const index = state.trade[side].indexOf(original);
+        if (index < 0 || tradeConfirmBusy || playingNameKey(original.name) !== playingNameKey(next.name)) return;
+        state.trade[side][index] = next;
+        saveTrade();
+        renderTradeView();
+        return;
+      }
+      state.trade[side].push(next);
       saveTrade();
       toast(trS('Added to trade.'));
       // The chooser already closed itself; closing the search overlay beneath

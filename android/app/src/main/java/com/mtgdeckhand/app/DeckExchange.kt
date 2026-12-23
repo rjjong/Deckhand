@@ -20,9 +20,14 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
 
 data class SharedList(val n:String,val f:String,val a:String?,val a2:String?,val cp:String?,
-    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null)
+    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null)
 data class LinkReply(val url:String,val qrCode:String)
 data class SharedReply(val payload:SharedList)
+internal fun sharedDeckId(link:String)=Regex("""https://mtgdeckhand[.]com(?:/share|/)?[?]deck=s([a-zA-Z0-9_-]{22})""")
+    .matchEntire(link.trim())?.groupValues?.get(1)
+
+internal suspend fun fetchSharedDeck(id:String)=service.fetch(id).payload
+
 private interface Sharing {
     @Headers("Origin: https://mtgdeckhand.com")
     @POST("api/deck-share") suspend fun publish(@Header("Cookie") cookie:String?,@Body list:SharedList):LinkReply
@@ -78,7 +83,7 @@ fun parseList(text:String):List<DeckLine>{
 }
 
 @Composable
-fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCards,close:()->Unit){
+fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCards,sharing:Boolean,close:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val list=remember(deck,cards){runCatching{sharedList(deck,cards)}.getOrNull()}
@@ -113,53 +118,74 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT,text),"Share deck"))
     }
-    AlertDialog(onDismissRequest=close,title={Text(deck.name)},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
-            if(proxyCount>0){
-                TextButton(enabled=!busy && proxyCount<=300,onClick={pdf.launch("Deckhand-proxies.pdf")}){
-                    Text("Proxy PDF · $proxyCount")
+    fun copy(value:String){
+        ctx.getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText(deck.name,value))
+        message="Copied"
+    }
+    var attempt by remember{mutableIntStateOf(0)}
+    LaunchedEffect(sharing,attempt){
+        if(!sharing || list==null)return@LaunchedEffect
+        busy=true
+        message=""
+        try{link=service.publish(account.sessionCookie(),list)}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){message="Couldn’t create the link."}
+        finally{busy=false}
+    }
+    AlertDialog(onDismissRequest=close,title={Text(if(sharing)"Share deck" else "Export deck")},
+        confirmButton={
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                if(sharing)link?.let{reply->
+                    OutlinedButton(onClick={copy(reply.url)},border=BorderStroke(1.dp,Foreground),contentPadding=PaddingValues(horizontal=12.dp)){Text("Copy",color=Foreground)}
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(onClick={share(reply.url)},border=BorderStroke(1.dp,Gold),contentPadding=PaddingValues(horizontal=12.dp)){Text("Share",color=Gold)}
                 }
-                Text("Text-only playtest inserts · up to 300 copies")
+                TextButton(onClick=close){Text("Close")}
             }
+        },
+        text={Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
             if(list==null)Text("Check the number of commanders and companions.")
-            else{
-                TextButton(onClick={file.launch(deck.name.replace('/','-')+".txt")}){Text("Save text file")}
-                TextButton(onClick={share(list.exportText())}){Text("Share as text")}
-                HorizontalDivider()
+            else if(sharing){
                 val reply=link
-                if(reply==null){
-                    Text("Anyone with the link can see this deck snapshot and your account username, if set.")
-                    Button(enabled=!busy,onClick={scope.launch{
-                        busy=true
-                        message=""
-                        try{link=service.publish(account.sessionCookie(),list)}
-                        catch(e:CancellationException){throw e}
-                        catch(_:Exception){message="Couldn’t publish. Try again later."}
-                        finally{busy=false}
-                    }}){Text(if(busy)"Publishing…" else "Publish link & QR")}
-                }else{
+                if(reply!=null){
                     val qr=remember(reply){
                         val bytes=Base64.decode(reply.qrCode.substringAfter(','),Base64.DEFAULT)
                         BitmapFactory.decodeByteArray(bytes,0,bytes.size).asImageBitmap()
                     }
-                    Image(qr,"Deck QR code",Modifier.size(200.dp))
-                    androidx.compose.foundation.text.selection.SelectionContainer{Text(reply.url)}
-                    Button(onClick={share(reply.url)}){Text("Share link")}
+                    Image(qr,"Deck QR code",Modifier.size(208.dp))
+                    OutlinedCard(Modifier.fillMaxWidth()){
+                        Text(reply.url,Modifier.padding(12.dp),maxLines=1,softWrap=false,
+                            overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }else if(busy)CircularProgressIndicator()
+                else TextButton(onClick={attempt++}){Text("Retry")}
+            }else{
+                val text=remember(list){list.exportText()}
+                OutlinedTextField(text,{},readOnly=true,modifier=Modifier.fillMaxWidth().height(280.dp))
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedButton(onClick={copy(text)}){Text("Copy")}
+                    Button(onClick={file.launch(deck.name.replace('/','-')+".txt")}){Text("Save .txt")}
                 }
-                if(message.isNotEmpty())Text(message,color=Gold)
+                if(proxyCount>0)TextButton(enabled=!busy && proxyCount<=300,onClick={pdf.launch("Deckhand-proxies.pdf")}){
+                    Text("Proxy PDF · $proxyCount")
+                }
             }
-        }
-    },confirmButton={TextButton(onClick=close){Text("Close")}})
+            if(message.isNotEmpty())Text(message,color=Gold)
+        }})
+
 }
 
 @Composable
-fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,save:(Shelf,List<Copy>,Boolean)->Unit){
+fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedList?=null,save:(Shelf,List<Copy>,Boolean)->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    var name by remember{mutableStateOf("Imported deck")}
-    var format by remember{mutableStateOf("commander")}
-    var text by remember{mutableStateOf("")}
+    var name by remember{mutableStateOf(initial?.n?.take(99)?:"Imported deck")}
+    var format by remember{mutableStateOf(initial?.f?.takeIf{it in deckFormats}?:"commander")}
+    var text by remember{mutableStateOf(initial?.exportText().orEmpty())}
     var proxy by remember{mutableStateOf(true)}
+    var sharing by remember{mutableStateOf("friends")}
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
     var preview by remember{mutableStateOf<List<OracleRow>?>(null)}
@@ -191,16 +217,16 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,save:(Shelf,List<
             OutlinedTextField(text,{text=it.take(65536);preview=null;message=""},enabled=!busy,
                 minLines=3,maxLines=6,label={Text("Deck list or Deckhand link")})
             TextButton(enabled=!busy,onClick={open.launch(arrayOf("text/plain","application/octet-stream"))}){Text("Open text file")}
+            if(cloud)ShareChoice(sharing){sharing=it}
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proxy,{proxy=it});Text("Import as proxies")}
             if(!proxy && cloud)Text("Missing copies will be added to your collection.",color=Gold)
-            Text("Cards use the catalog printing. Finish and condition are omitted.")
             if(message.isNotEmpty())Text(message,color=Gold)
             preview?.let{Text("${it.size} cards · ${it.distinctBy{r->r.id}.size} unique",color=Mint)}
         }
     },confirmButton={Button(enabled=!busy && name.isNotBlank(),onClick={
         val rows=preview
         if(rows!=null){
-            val deck=Shelf(name=name.trim(),format=format)
+            val deck=Shelf(name=name.trim(),format=format,shareType=if(cloud)sharing else null)
             val lines=parseList(text)
             val copies=rows.mapIndexed{i,row->Copy(deck.id,row.id,row.name,lines[i].board,
                 proxy=proxy && !("Basic" in row.type && row.land()))}
@@ -209,7 +235,7 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,save:(Shelf,List<
             busy=true
             message=""
             try{
-                val id=Regex("""https://mtgdeckhand[.]com/?[?]deck=s([a-zA-Z0-9_-]{22})""").matchEntire(text.trim())?.groupValues?.get(1)
+                val id=sharedDeckId(text)
                 if(id!=null){
                     val shared=service.fetch(id).payload
                     name=shared.n.take(99)

@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -46,32 +48,43 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 
-val Gold = Color(0xFFFFCF70)
-val Ink = Color(0xFF131211)
-val Glass = Color(0xDE201E1C)
-val Mint = Color(0xFF8EE6C0)
-
 class MainActivity : ComponentActivity() {
+    private var sharedId by mutableStateOf<String?>(null)
+    private fun receiveLink(intent:Intent){
+        val uri=intent.data?:return
+        intent.data=null
+        if(uri.scheme=="com.mtgdeckhand.app.preview")account.finishGoogle(uri)
+        else if(uri.scheme=="https" && uri.host=="mtgdeckhand.com" && uri.path=="/share" &&
+            uri.getQueryParameter("invite").orEmpty().matches(Regex("mage-[a-f0-9]{12}")))sharedId="invite:"+uri.getQueryParameter("invite")
+        else sharedDeckId(uri.toString())?.let{sharedId=it}
+    }
     private var screen by mutableIntStateOf(0)
+    private var updateRequest by mutableIntStateOf(0)
     private fun receiveAlert(intent:Intent){
+        if(intent.getBooleanExtra("update",false))updateRequest++
+        intent.removeExtra("update")
         screen=intent.getIntExtra("screen",0).takeIf{it==1 || it==3}?:0
         intent.removeExtra("screen")
     }
     private val account by viewModels<AccountModel>()
+    override fun onSaveInstanceState(outState:Bundle){
+        outState.putString("deckLink",sharedId)
+        super.onSaveInstanceState(outState)
+    }
     override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent)
         receiveAlert(intent)
-        intent.data?.let(account::finishGoogle)
+        receiveLink(intent)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sharedId=savedInstanceState?.getString("deckLink")
         receiveAlert(intent)
-        intent.data?.let(account::finishGoogle)
-        intent.data=null
+        receiveLink(intent)
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext)
             .okHttpClient { okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent","DeckhandAndroid/0.16.0 (+https://mtgdeckhand.com)")
+                    .header("User-Agent","DeckhandAndroid/0.33.0 (+https://mtgdeckhand.com)")
                     .header("Accept","image/*").build()
                 chain.proceed(request)
             }.build() }.build())
@@ -79,17 +92,18 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
         )
+        if(android.os.Build.VERSION.SDK_INT>=29)window.isStatusBarContrastEnforced=false
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Ink,
-                secondaryContainer = Color(0xFF322B1D), onSecondaryContainer = Gold)) {
-                Surface(Modifier.fillMaxSize()) { Deckhand(screen=screen,consumed={screen=0}) }
+            GuildTheme {
+                UpdatePrompt(updateRequest)
+                Surface(Modifier.fillMaxSize()) { Deckhand(screen=screen,consumed={screen=0},sharedId=sharedId,dismissShare={sharedId=null}) }
             }
         }
     }
 }
 
 @Composable
-fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,reset:()->Unit, transfer: (List<Scan>) -> Unit) {
+fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,deckName:String?,reset:()->Unit, transfer: (List<Scan>) -> Unit) {
     val context = LocalContext.current
     var options by remember { mutableStateOf(context.scanOptions()) }
     var settings by remember { mutableStateOf(false) }
@@ -121,17 +135,18 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,reset:()
             latest = null
         }
     }
+    val view=androidx.compose.ui.platform.LocalView.current
+    if(granted && !history && !settings)LifecycleResumeEffect(view){
+        val previous=view.keepScreenOn
+        view.keepScreenOn=true
+        onPauseOrDispose{view.keepScreenOn=previous}
+    }
     BackHandler(history) { history = false }
-    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("DECKHAND", color = Gold, fontSize = 11.sp, letterSpacing = 2.sp)
-                Text(if (history) "Scan history" else "Scan cards", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            }
-            TextButton(onClick={settings=true;torch=false}){Text("Settings")}
-            FilledTonalButton(onClick = { history = !history; latest = null; torch = false }) {
-                Text(if (history) "Camera" else "History  ·  ${scans.size}")
+    Column(Modifier.safeDrawingPadding()) {
+        val dispatcher=androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+        MobileBar(if(history)"Scan history" else "Scan cards",{dispatcher?.onBackPressed()},subtitle=deckName){
+            IconButton(onClick={settings=true;torch=false}){
+                Icon(Icons.Default.Settings,"Scanner settings",tint=Gold)
             }
         }
         AnimatedContent(history, modifier = Modifier.weight(1f), label = "History",
@@ -144,6 +159,7 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,reset:()
             else if (showLog) HistoryPage(scans, model, options.debug, photos, owned, destination, reset, {history=false}, transfer)
             else if (!granted) {
                 Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+                    TextButton(onClick={history=true}){Text("Scan history · ${scans.size}")}
                     Text("Scan with your camera", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(12.dp))
                     if(options.local) Text("Matching runs on your phone.") else Text("Photos stay on this phone. Deckhand sends a card fingerprint to mtgdeckhand.com for matching.")
@@ -177,32 +193,41 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,reset:()
                     for (i in points.indices) {
                         val a = points[i]
                         val b = points[(i+1)%points.size]
-                        drawLine(Mint,Offset(a.x*size.width,a.y*size.height),
+                        drawLine(Color(0xff8ee6c0),Offset(a.x*size.width,a.y*size.height),
                             Offset(b.x*size.width,b.y*size.height),3.dp.toPx())
                     }
                 }
-                if (camera?.cameraInfo?.hasFlashUnit() == true) {
-                    Button(onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (torch) Gold else Glass,
-                            contentColor = if (torch) Ink else Color.White)) {
-                        Text(if (torch) "Light on" else "Light off")
+                Surface(Modifier.align(Alignment.TopEnd).padding(10.dp),shape=RoundedCornerShape(18.dp),
+                    color=Color.Black.copy(.64f),border=androidx.compose.foundation.BorderStroke(1.dp,Color.White.copy(.24f))){
+                    Column{
+                        IconButton(onClick={history=true;latest=null;torch=false}){
+                            BadgedBox(badge={if(scans.isNotEmpty())Badge(containerColor=ButtonGold,contentColor=Ink){Text(scans.size.toString())}}){
+                                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"Scan history",tint=Color.White)
+                            }
+                        }
+                        if(camera?.cameraInfo?.hasFlashUnit()==true){
+                            HorizontalDivider(Modifier.width(48.dp),color=Color.White.copy(.2f))
+                            IconToggleButton(checked=torch,onCheckedChange={torch=it;camera?.cameraControl?.enableTorch(it)}){
+                                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_flash),"Flashlight",tint=if(torch)ButtonGold else Color.White)
+                            }
+                        }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     latest?.let { scan ->
-                        Surface(shape = RoundedCornerShape(18.dp), color = Glass) { ScanRow(scan,options.debug,owned=owned[scan.name]?:0) }
+                        Surface(shape=RoundedCornerShape(18.dp),color=Glass.copy(.76f),border=BorderStroke(1.dp,Foreground.copy(.22f))) { ScanRow(scan,options.debug,owned=owned[scan.name]?:0) }
                         Spacer(Modifier.height(12.dp))
                     }
+                    if(ignored!=null || options.debug || frame.message !in setOf("Ready","Scanned · move to the next card","Reading card…","Looking for a match…"))
                     Surface(shape = RoundedCornerShape(22.dp),color = Glass) {
                         Text(if(ignored!=null) "Already scanned this printing" else frame.message,Modifier.padding(horizontal=16.dp,vertical=10.dp),fontSize=14.sp)
                     }
                 }
             }
         }
-        Text("Experimental scanner  ·  CollectorVision", Modifier.align(Alignment.CenterHorizontally)
-            .padding(vertical = 10.dp), color=Color.LightGray,fontSize=12.sp)
+        if(history)Text("Experimental scanner  ·  CollectorVision", Modifier.align(Alignment.CenterHorizontally)
+            .padding(vertical = 6.dp), color=Muted,fontSize=12.sp)
     }
 }
 
@@ -217,9 +242,11 @@ private fun ScanRow(scan: Scan, debug:Boolean, image:android.graphics.Bitmap?=nu
             Text(scan.name,fontWeight=FontWeight.Bold)
             if(owned!=null)Text("Owned · $owned",color=Mint,fontSize=12.sp)
             if(debug) Text("Match %.3f".format(scan.score),color=Mint,fontSize=13.sp)
-            if(debug) Text("${scan.inferenceMs} ms local  ·  ${scan.lookupMs} ms lookup",fontSize=12.sp,color=Color.LightGray)
+            if(debug) Text("${scan.inferenceMs} ms local  ·  ${scan.lookupMs} ms lookup",fontSize=12.sp,color=Muted)
         }
-        if (printing != null) TextButton(onClick = printing) { Text("Review") }
+        if(printing!=null)IconButton(onClick=printing){
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Review scan",Modifier.size(20.dp),tint=Gold)
+        }
     }
 }
 
@@ -270,7 +297,11 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
         }
     Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {
         if (scans.isEmpty()) {
-            Box(Modifier.fillMaxSize().then(swipe),contentAlignment=Alignment.Center) { Text("No scans yet") }
+            Column(Modifier.fillMaxSize().then(swipe),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_camera),null,Modifier.size(44.dp),tint=Gold)
+                Text("No scans yet",Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
+                TextButton(onClick=camera){Text("Open camera")}
+            }
             return@Column
         }
         if(destination!=null)Row(verticalAlignment=Alignment.CenterVertically){
@@ -283,19 +314,26 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
         }
         LazyColumn(Modifier.weight(1f).then(swipe),state=scroll,verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(scans,key={it.id}) { scan ->
-                Surface(onClick={ selected = if(scan.id in selected) selected-scan.id else selected+scan.id },shape=RoundedCornerShape(16.dp),color=if(scan.id in selected) Color(0xFF514125) else Glass) {
+                fun toggle(){selected=if(scan.id in selected)selected-scan.id else selected+scan.id}
+                Surface(modifier=Modifier.selectionShade(scan.id in selected).combinedClickable(onClick={if(selected.isEmpty())review=scan else toggle()},
+                    onLongClick={toggle()}),shape=RoundedCornerShape(16.dp),
+                    border=BorderStroke(1.dp,if(scan.id in selected)Accent else Foreground.copy(.13f)),
+                    color=if(scan.id in selected)MaterialTheme.colorScheme.secondaryContainer else Glass){
                     ScanRow(scan,debug,photos[scan.id],owned[scan.name]?:0) { review=scan }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
             TextButton(enabled=picked.isNotEmpty(),onClick={confirm=true}) { Text("Remove") }
-            Button(enabled=picked.isNotEmpty(),onClick={ transfer(picked) }) { Text("Save ${picked.size}") }
-            Button(onClick={
+            IconButton(onClick={
                 val list = picked.ifEmpty { scans }.groupingBy { it.name }.eachCount().entries.joinToString("\n") { "${it.value} ${it.key}" }
                 val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,list)
                 context.startActivity(Intent.createChooser(intent,"Share card list"))
-            }) { Text("Share") }
+            }){Icon(androidx.compose.ui.res.painterResource(R.drawable.web_share),"Share",tint=Gold)}
+            FilledIconButton(enabled=picked.isNotEmpty(),onClick={transfer(picked)},
+                colors=IconButtonDefaults.filledIconButtonColors(containerColor=ButtonGold,contentColor=Ink)){
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_plus),"Save ${picked.size}")
+            }
         }
     }
     if (confirm) AlertDialog(onDismissRequest={confirm=false},title={ Text("Remove selected scans?") },

@@ -1,5 +1,5 @@
 // Deck categories are a bounded sequence: swipes and arrow keys never wrap.
-const DECK_TABS = ['list', 'stats', 'inspiration'];
+const DECK_TABS = ['list', 'stats', 'inspiration', 'comments'];
 
 let deckTabMotion = null;
 
@@ -27,6 +27,7 @@ function animateTabContent(body, direction) {
 }
 
 function selectDeckTab(d, tab, focus = false, swipe = false) {
+  if (tab==='comments' && !groupSharing(d)) return;
   if (!DECK_TABS.includes(tab) || state.builderTab === tab) return;
   if (state.bsAdvOpen && state.overlayStack.at(-1)?.id === 'inspirationFilters') {
     closeOverlayThen(() => selectDeckTab(d, tab, focus, swipe));
@@ -56,7 +57,7 @@ function wireDeckTabs(d) {
         event.key === 'Home'
           ? 0
           : event.key === 'End'
-            ? 2
+            ? (groupSharing(d)?3:2)
             : event.key === 'ArrowRight'
               ? current + 1
               : event.key === 'ArrowLeft'

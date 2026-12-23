@@ -61,7 +61,7 @@ async function fixture(t, options = {}) {
     new URL(messages.findLast((message) => message.kind === kind && message.to === email).url).hash
       .split('=')
       .at(-1);
-  const register = async (email, username) => {
+  const register = async (email, username = 'Test player') => {
     assert.equal((await call({ op: 'register', email, password, username })).status, 202);
     await app.storage.accounts.byEmail(email);
     await new Promise((resolve) => setImmediate(resolve));
@@ -83,7 +83,7 @@ async function fixture(t, options = {}) {
 test('existing accounts gain the optional username without losing their sessions', async (t) => {
   const f = await fixture(t);
   const session = await f.register('older@example.test');
-  assert.equal(session.user.username, null);
+  assert.equal(session.user.username, 'Test player');
   await f.app.close();
   const path = join(f.directory, 'app.sqlite');
   const old = new DatabaseSync(path);
@@ -115,9 +115,15 @@ test('deck shares are short, carry only their snapshot and use the account usern
   const publish = (deck, session) => f.call(deck, session, '/api/deck-share');
   const read = (url) =>
     f.call(null, null, '/api/deck-share/' + new URL(url).searchParams.get('deck').slice(1));
+  const association=await f.call(null,null,'/.well-known/assetlinks.json');
+  assert.equal(association.status,200);
+  assert.equal(association.body[0].target.package_name,'com.mtgdeckhand.app.preview');
   const anonymous = await publish(deck);
+  const fallback=await fetch(f.base+'/share'+new URL(anonymous.body.url).search);
+  assert.equal(fallback.status,200);
+  assert.match(fallback.headers.get('content-type'),/text\/html/);
   assert.equal(anonymous.status, 200);
-  assert.match(anonymous.body.url, /\/\?deck=s[A-Za-z0-9_-]{22}$/);
+  assert.match(anonymous.body.url, /\/share\?deck=s[A-Za-z0-9_-]{22}$/);
   assert.match(anonymous.body.qrCode, /^data:image\/png;base64,iVBOR/);
   assert.equal((await publish(deck)).body.url, anonymous.body.url);
   const saved = (await read(anonymous.body.url)).body.payload;
@@ -143,8 +149,8 @@ test('deck shares are short, carry only their snapshot and use the account usern
   const named = await publish(deck, session);
   assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
   assert.equal((await f.call({ op: 'username', username: 'share@example.test' }, session)).status, 400);
-  assert.equal((await f.call({ op: 'username', username: '' }, session)).body.user.username, null);
-  assert.equal((await publish(deck, session)).body.url, anonymous.body.url);
+  assert.equal((await f.call({ op: 'username', username: '' }, session)).status, 400);
+  assert.equal((await publish(deck, session)).body.url, named.body.url);
   assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
 });
 
@@ -212,7 +218,7 @@ test('authenticated sync stores custom tags, collection-price and Life Tracker p
 
 test('accounts store salted password hashes, verify email and use protected sessions', async (t) => {
   const f = await fixture(t);
-  const result = await f.call({ op: 'register', email: 'First@example.com', password });
+  const result = await f.call({ op: 'register', email: 'First@example.com', username: 'First', password });
   assert.equal(result.status, 202);
   assert.equal(
     (await f.call({ op: 'login', email: 'first@example.com', password })).body.error,
@@ -456,7 +462,7 @@ test('Google verifies signed one-time credentials and requires explicit linking'
     }).setProtectedHeader({ alg: 'RS256' }).setIssuedAt().sign(key);
     req.headers.cookie = session ? cookie + '; ' + session.cookie : cookie;
     req.headers['x-csrf-token'] = session?.csrf || '';
-    const submit = () => service.handle(req, {op:session ? 'google-link' : 'google-login', credential});
+    const submit = () => service.handle(req, {op:session ? 'google-link' : 'google-login', credential, username:'Tester'});
     const res = await submit();
     assert.equal((await submit()).json.error, 'google_invalid');
     return res.json;
@@ -481,7 +487,7 @@ test('Google verifies signed one-time credentials and requires explicit linking'
     iss:'https://accounts.google.com', aud:start.json.clientId, exp:Math.floor(Date.now()/1000)+60,
   }).setProtectedHeader({alg:'RS256'}).setIssuedAt().sign(privateKey);
   assert.equal((await service.handle(req,{op:'google-login',credential})).status,401);
-  const ticket = await service.handle(req,{op:'google-android',credential});
+  const ticket = await service.handle(req,{op:'google-android',credential,username:'Tester'});
   assert.equal(ticket.status,200);
   assert.equal(ticket.headers['set-cookie'],undefined);
   const redeem = {op:'google-redeem',code:ticket.json.code,verifier};
@@ -607,6 +613,13 @@ test('Android collection edits preserve stacks, web tags and proxy demand',async
   assert.equal(get('deck:a').proxy,false);
   assert.equal(get('wants'),undefined);
   assert.equal(get('playing').qty,1);
+  const rec=get('all').record;
+  const remove=qty=>({op:'removeCollection',selection:[{record:rec,qty}]});
+  assert.equal((await f.call({...remove(1),rev:snap.rev},user,'/api/library')).status,422);
+  await send({op:'edit',target:rec,delta:1});
+  await send(remove(1));
+  assert.equal(get('all').qty,1);
+  assert.equal(get('playing').qty,1);
   assert.equal(get('all').eur,1.21);
   await send({op:'create',name:'Foils'});
   const binder=snap.shelves.find(s=>!s.format).id;
@@ -636,7 +649,8 @@ test('Android trades share web drafts, reserve spare stock, and confirm once at 
   const id='7286819f-6c57-4503-898c-528786ad86e9',alt='7286819f-6c57-4503-898c-528786ad86ea';
   const c={id,name:'Scrying Glass',type_line:'Artifact',set:'uds',collector_number:'137',prices:{eur:'1.21'},
     image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}};
-  const cards=[c,{...c,id:alt,name:'Lotus Petal',set:'tmp',collector_number:'294',image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+alt+'.jpg'}}];
+  const other='7286819f-6c57-4503-898c-528786ad86eb';
+  const cards=[c,{...c,id:other,name:'Lotus Petal',set:'tst'},{...c,id:alt,name:'Lotus Petal',set:'tmp',collector_number:'294',image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+alt+'.jpg'}}];
   const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
   const user=await f.register('trade@example.test');
   const web=data=>f.call({op:'sync',...data},user,'/api/sync');
@@ -655,7 +669,14 @@ test('Android trades share web drafts, reserve spare stock, and confirm once at 
   await send(give);
   await send(give,422);
   await send({action:'add',side:'a',value:alt});
-  await send({action:'adjust',side:'a',index:0,delta:1});
+  await send({action:'adjust',side:'a',index:0,delta:1,tradeOnly:true});
+  assert.deepEqual(Object.keys(snap).sort(),['rev','trade']);
+  assert.equal(snap.trade.a[0].qty,2);
+  await send({action:'printing',side:'a',index:0,value:id},422);
+  await send({action:'printing',side:'a',index:0,value:other,tradeOnly:true});
+  assert.equal(snap.trade.a[0].set,'tst');
+  assert.equal(snap.trade.a[0].qty,2);
+  assert.equal(snap.trade.b[0].record,give.target);
   await send({action:'name',name:'Morgan'});
   const reviewed=snap.rev;
   await web({changes:{'binder:test':{v:JSON.stringify({id:'test',name:'Spare'}),t:2}}});
@@ -663,7 +684,7 @@ test('Android trades share web drafts, reserve spare stock, and confirm once at 
   await send({op:'read',rev:-1});
   assert.ok(snap.rev>reviewed);
   assert.equal(snap.trade.b.length,1);
-  const confirm={action:'confirm',requestId:id,rev:snap.rev};
+  const confirm={action:'confirm',requestId:id,rev:snap.rev,tradeOnly:true,reviewedPrices:[2.57,null]};
   await send(confirm);
   await send(confirm);
   assert.equal(snap.cards.find(c=>c.shelf==='playing').qty,1);
@@ -673,6 +694,7 @@ test('Android trades share web drafts, reserve spare stock, and confirm once at 
   assert.deepEqual(trade.a,[]);
   assert.deepEqual(trade.b,[]);
   assert.equal(trade.history.length,1);
+  assert.equal(trade.history[0].a[0].eur,2.57);
   assert.equal(trade.history[0].partnerName,'Morgan');
   assert.equal(trade.history[0].b[0].source.condition,'NM');
   const target={index:0,at:trade.history[0].at};
@@ -726,15 +748,39 @@ test('Android deck options preserve ownership and isolate the companion on the w
   const target=snap.shelves[0].id;
   assert.equal(snap.shelves[0].fav,true);
   assert.deepEqual(snap.shelves[0].houseRules,options.houseRules);
+  for (const board of ['Sideboard','Maybeboard']) {
+    await send('add',{target,ids:[id],board,proxy:true});
+    const pick=snap.cards.find(c=>c.shelf===target);
+    assert.equal(snap.shelves[0].journal[0].name,'Added 1 × Sample to '+board);
+    assert.equal(snap.shelves[0].journal[0].printing,id);
+    assert.equal(pick.section,board);
+    assert.equal(pick.proxy,true);
+    await send('bulk',{target,selection:[pick],action:'Remove'});
+    assert.equal(snap.shelves[0].journal[0].name,'Removed 1 × Sample from '+board);
+  }
   await send('add',{target,ids:[id]});
   const slot=()=>snap.cards.find(c=>c.shelf===target);
   await send('edit',{target,card:slot(),delta:0,field:'section',value:'Companion'});
   assert.equal(slot().section,'Companion');
   assert.equal(snap.shelves[0].companion,'Sample');
-  await send('rename',{...options,target,virtual:true});
+  await send('cover',{target,printing:id,name:card.name});
+  assert.equal(snap.shelves[0].coverId,id);
+  await send('duplicate',{target,name:'Second build'});
+  const copy=snap.shelves.find(s=>s.id!==target);
+  assert.equal(copy.name,'Second build');
+  assert.equal(copy.fav,false);
+  assert.equal(copy.companion,'Sample');
+  assert.deepEqual(copy.houseRules,options.houseRules);
+  assert.equal(snap.cards.find(c=>c.shelf===copy.id).section,'Companion');
+  assert.equal(snap.cards.find(c=>c.shelf==='all').qty,1);
+  await send('delete',{target:copy.id});
+  assert.equal(slot().section,'Companion');
+  await send('rename',{...options,target,bracket:4,virtual:true});
+  assert.equal(snap.shelves.find(s=>s.id===target).bracket,4);
   assert.equal(slot().proxy,true);
   assert.equal(snap.cards.find(c=>c.shelf==='unsorted').qty,1);
-  await send('rename',{...options,target,virtual:false});
+  await send('rename',{...options,target,bracket:0,virtual:false});
+  assert.equal(snap.shelves.find(s=>s.id===target).bracket,undefined);
   assert.equal(slot().proxy,true);
   await send('edit',{target,card:slot(),delta:0,field:'section',value:''});
   assert.equal(snap.shelves[0].companion,undefined);
@@ -761,7 +807,7 @@ test('Android saves a separate web-compatible table and updates deck logs withou
     snap=res.body;
   }
   await send('read');
-  const save={start:40,active:1,timer:true,elapsed:1000,format:'Commander',
+  const save={start:40,active:1,turnNum:16,timer:true,elapsed:1000,format:'Commander',
     players:[{name:'Player A',life:36,damage:{1:3},monarch:true,counters:{Tax:4,U:1}},
       {name:'Player B',life:40,dungeon:'Undercity',room:'Secret Entrance'}],
     events:[{kind:'Life',amount:-1,player:0},{kind:'Commander',amount:3,player:0,from:1},{kind:'Monarch',player:0,amount:1}]};
@@ -772,6 +818,7 @@ test('Android saves a separate web-compatible table and updates deck logs withou
   assert.equal(game.counters[0].Tax,4);
   assert.equal(game.events[1].amount,3);
   assert.equal(game.elapsed,1000);
+  assert.equal(game.turnNum,16);
   await send('create',{name:'Deck',format:'commander',description:'My deck'});
   assert.equal(snap.shelves[0].description,'My deck');
   const target=snap.shelves[0].id;
@@ -786,4 +833,117 @@ test('Android saves a separate web-compatible table and updates deck logs withou
   await send('logGame',{target,remove:snap.shelves[0].playLog[0].t});
   assert.equal(snap.shelves[0].playLog.length,0);
   assert.equal(snap.games.length,1);
+  await send('saveGame',{...save,layout:'4m',players:[...save.players,{name:'C',life:40},{name:'D',life:40}]});
+  assert.ok(snap.games.some(g=>g.layout==='4m'));
+  await send('clearLifeHistory');
+  assert.equal(snap.games.length,2);
+  assert.ok(snap.games.every(g=>g.events.length===0 && g.initial[0].life===36 && g.counters[0].Tax===4));
+});
+
+test('Android binder rules sync with web, file new copies and preserve owned quantities',async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9';
+  const card={id,name:'Sample',type_line:'Artifact Creature',set:'uds',collector_number:'137',
+    rarity:'rare',colors:['U'],prices:{eur:'4.50'}};
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:[card]})});
+  const user=await f.register('binderlayout@example.test');
+  let snap={rev:-1};
+  async function send(op,data={}){
+    const res=await f.call({op,rev:snap.rev,...data},user,'/api/library');
+    assert.equal(res.status,200,JSON.stringify(res.body));
+    snap=res.body;
+  }
+  await send('read');
+  await send('add',{target:'unsorted',ids:[id]});
+  const binderSettings={glyphs:['U','rR'],view:{group:'color',sort:'price',sortDir:'desc'},
+    rules:{type:['Creature'],color:['U'],rarity:['rare'],finish:['nonfoil'],price:{min:2,max:5}}};
+  await send('create',{name:'Blue',binderSettings});
+  const target=snap.shelves[0].id;
+  assert.deepEqual(snap.shelves[0].binderSettings,binderSettings);
+  await send('cover',{target,printing:id,name:card.name});
+  assert.equal(snap.shelves[0].coverId,id);
+  assert.deepEqual(snap.shelves[0].binderSettings,binderSettings);
+  assert.equal(snap.cards.find(c=>c.shelf===target).qty,1);
+  await send('add',{target:'unsorted',ids:[id]});
+  assert.equal(snap.cards.find(c=>c.shelf===target).qty,2);
+  await send('create',{name:'Another',binderSettings:{...binderSettings,rules:{type:['Artifact']}}});
+  assert.equal(snap.cards.find(c=>c.shelf===target).qty,2);
+  const changes=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  assert.deepEqual(JSON.parse(changes[target].v).view,binderSettings.view);
+  assert.equal(JSON.parse(changes[target].v).coverArt.image,'https://cards.scryfall.io/art_crop/front/7/2/'+id+'.jpg');
+  await send('cover',{target,printing:''});
+  assert.equal(snap.shelves.find(s=>s.id===target).coverId,undefined);
+  await send('delete',{target});
+  assert.equal(snap.cards.find(c=>c.shelf==='unsorted').qty,2);
+  const item=snap.cards.find(c=>c.shelf==='unsorted');
+  const removal={record:item.record,qty:2};
+  assert.equal((await f.call({rev:snap.rev,op:'removeCollection',selection:[removal,removal]},user,'/api/library')).status,400);
+  await send('removeCollection',{selection:[removal]});
+  assert.equal(snap.cards.length,0);
+});
+
+test('registration requires a username and confirmed deletion clears only the signed-in library',async t=>{
+  const f=await fixture(t);
+  const email='erase@example.test';
+  assert.equal((await f.call({op:'register',email,password,username:'  '})).body.error,'username');
+  const a=await f.register(email);
+  const second=await f.login(email);
+  const b=await f.register('retain@example.test');
+  const space=f.app.storage.accounts.byEmail(email).sync_space;
+  const createdAt='2026-10-12T10:00:00Z';
+  const deck={id:'test',name:'Test',cards:[],createdAt,changelog:[{name:'Plains',type:'add',ts:1781234567890}]};
+  const changes={'deck:test':{t:10,v:JSON.stringify(deck)}};
+  assert.equal((await f.call({op:'sync',changes},a,'/api/sync')).status,200);
+  const library=(await f.call({op:'read',rev:-1},a,'/api/library')).body;
+  assert.equal(library.journalMetadata,true);
+  assert.equal(library.shelves[0].journal[0].name,'Plains');
+  assert.equal(library.shelves[0].createdAt,Date.parse(createdAt));
+  const op='delete-account';
+  assert.equal((await f.call({op,confirmation:'delete'},a)).status,400);
+  assert.equal((await f.call({op,confirmation:'DELETE'},null)).status,401);
+  assert.equal((await f.call({op,confirmation:'DELETE'},a)).status,200);
+  assert.equal((await f.call({op:'read',rev:-1},second,'/api/library')).status,401);
+  assert.equal((await f.call({op:'read',rev:-1},b,'/api/library')).status,200);
+  assert.equal(f.app.storage.accounts.byEmail(email),null);
+  const db=new DatabaseSync(join(f.directory,'app.sqlite'));
+  try{
+    for(const table of ['sync_records','library_receipts','sync_links'])
+      assert.equal(db.prepare('SELECT count(*) AS n FROM '+table+' WHERE code_hash=?').get(space).n,0);
+  }finally{db.close()}
+});
+
+test('Playgroup requires acceptance and checks current deck visibility for every operation',async t=>{
+  const f=await fixture(t);
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo'),c=await f.register('c@example.test','Charlie');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  assert.equal((await pg(null,'list')).status,401);
+  const handle=(await pg(a,'status')).body.me.handle;
+  assert.equal((await pg(a,'search',{query:'bravo'})).body.matches[0].name,'Bravo');
+  const friend=(await pg(b,'status')).body.me.handle;
+  const target={handle,deck:'deck:one'};
+  const save=(shareType,t)=>f.call({op:'sync',changes:{'deck:one':{t,v:JSON.stringify({id:'one',name:'Sample',cards:[{name:'Island'}],shareType,updatedAt:123,secret:'hidden'})}}},a,'/api/sync');
+  await save('friends',1);
+  assert.equal((await pg(b,'search',{query:handle})).body.matches[0].name,'Alpha');
+  await pg(b,'request',{handle});
+  assert.equal((await pg(b,'accept',{handle})).status,403);
+  assert.equal((await pg(b,'deck',target)).status,404);
+  assert.equal((await pg(a,'accept',{handle:friend})).body.friends.length,1);
+  const list=(await pg(b,'list')).body;
+  assert.equal(list.friends[0].decks[0].name,'Sample');
+  assert.ok(!JSON.stringify(list).includes('@example.test'));
+  const detail=(await pg(b,'deck',target)).body.payload;
+  assert.deepEqual(detail.c,['Island']);
+  assert.equal(detail.secret,undefined);
+  assert.equal((await pg(c,'comment',{...target,message:'Hi'})).status,404);
+  assert.equal((await pg(b,'comment',{...target,message:'Hi'})).body.comments[0].message,'Hi');
+  assert.equal((await pg(a,'status')).body.notices[0].count,1);
+  await pg(a,'comments',{deck:target.deck});
+  assert.deepEqual((await pg(a,'status')).body.notices,[]);
+  await save('private',2);
+  assert.equal((await pg(b,'list')).body.friends[0].decks.length,0);
+  assert.equal((await pg(b,'comments',target)).status,404);
+  await save('public',3);
+  assert.equal((await pg(c,'deck',target)).status,404);
+  assert.equal((await pg(b,'deck',target)).status,200);
+  await pg(a,'remove',{handle:friend});
+  assert.equal((await pg(b,'deck',target)).status,404);
 });

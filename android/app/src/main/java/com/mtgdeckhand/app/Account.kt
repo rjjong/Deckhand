@@ -1,5 +1,6 @@
 package com.mtgdeckhand.app
 
+import kotlinx.coroutines.sync.withLock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -32,8 +33,10 @@ import java.util.concurrent.TimeUnit
 
 data class AccountReply(val csrf:String?, val user:Identity?)
 data class Identity(val id:String,val email:String,val username:String?=null)
-data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null)
+data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val shareMetadata:Boolean=false)
 interface AccountApi {
+    @POST("api/playgroup") suspend fun group(@Header("Cookie") cookie:String,
+        @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):GroupReply
     @POST("api/account") suspend fun login(@Body credentials:Map<String,String>):Response<AccountReply>
     @POST("api/account") suspend fun manage(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
@@ -48,7 +51,13 @@ private val accountApi by lazy {
         .addConverterFactory(GsonConverterFactory.create()).build().create(AccountApi::class.java)
 }
 
-class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidViewModel(app) {
+class AccountModel internal constructor(
+    app:android.app.Application,
+    readSession:(WorkspaceStore)->Session?,
+    private val request:suspend (Session,Map<String,Any>)->Snapshot
+) : androidx.lifecycle.AndroidViewModel(app) {
+    constructor(app:android.app.Application):this(app,WorkspaceStore::session,
+        {session,data->accountApi.exchange(session.cookie,session.csrf,data)})
     private val store=WorkspaceStore(app)
     private val gson=com.google.gson.Gson()
     private var session by mutableStateOf<Session?>(null)
@@ -56,8 +65,21 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
     val email get()=session?.email.orEmpty()
     internal fun sessionCookie()=session?.cookie
     val username get()=session?.username.orEmpty()
+    var social by mutableStateOf<GroupReply?>(null)
+        private set
+    suspend fun group(op:String,vararg fields:Pair<String,String>):GroupReply {
+        val s=requireNotNull(session)
+        val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to op,*fields))
+        check(s.owner==session?.owner)
+        if(reply.me!=null)social=reply
+        return reply
+    }
     val active get()=session!=null
     val snapshot get()=workspace.snapshot
+    val displaySnapshot by derivedStateOf { workspace.preview() }
+    private val writes=kotlinx.coroutines.sync.Mutex()
+    private var persisted:Workspace?=null
+    private var syncing=false
     val pending get()=workspace.changes
     val conflict get()=workspace.conflict
     var busy by mutableStateOf(false)
@@ -69,37 +91,68 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
 
     init {
         runAction {
-            val saved=withContext(Dispatchers.IO){store.session()} ?: return@runAction
+            val saved=withContext(Dispatchers.IO){readSession(store)} ?: return@runAction
             restore(saved)
             sync()
         }
     }
     private suspend fun restore(saved:Session) {
         workspace=withContext(Dispatchers.IO){store.load(saved.owner)}
+        persisted=workspace
         session=saved
     }
     private suspend fun clear() {
-        withContext(Dispatchers.IO){store.signOut()}
         session=null
+        social=null
+        writes.withLock { withContext(Dispatchers.IO){store.signOut()} }
+        persisted=null
         workspace=Workspace()
         offline=false
     }
     private suspend fun checkpoint(next:Workspace) {
-        val owner=requireNotNull(session).owner
+        workspace=next
+        persist()
+    }
+    // Read the latest state under the lock so consecutive taps share a disk write.
+    private suspend fun persist()=writes.withLock {
+        val owner=session?.owner ?: return@withLock
+        val next=workspace
+        if(next===persisted)return@withLock
         try { withContext(Dispatchers.IO){store.save(owner,next)} }
         catch(e:java.io.IOException) {throw IllegalStateException("Local save failed",e)}
-        workspace=next
+        persisted=next
     }
     private suspend fun exchange(data:Map<String,Any>):Snapshot {
         val s=requireNotNull(session)
-        val result=accountApi.exchange(s.cookie,s.csrf,data+("rev" to if(data["op"]=="read" && snapshot.games==null) -1L else snapshot.rev))
+        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
         offline=false
-        return if(result.shelves!=null) result else snapshot
+        if(result.shelves!=null)return result
+        if(data["tradeOnly"]==true){
+            check(result.rev==snapshot.rev+1 && result.trade!=null)
+            return snapshot.copy(rev=result.rev,trade=result.trade)
+        }
+        return snapshot
     }
-    private suspend fun sync() {
-        val flushing=pending.isNotEmpty() && conflict.isEmpty()
+    private suspend fun sync(send:Boolean=true) {
+        syncing=true
+        try {
+            persist()
+            if(send)flush()
+        } finally {syncing=false}
+    }
+    private suspend fun refreshSnapshot(){
+        val fresh=exchange(mapOf("op" to "read"))
+        if(fresh!==snapshot){
+            val review=if(pending.isNotEmpty() && conflict.isEmpty() && fresh.rev!=snapshot.rev)
+                "Review the updated library before continuing." else conflict
+            checkpoint(workspace.copy(snapshot=fresh,conflict=review))
+        }
+    }
+    private suspend fun flush() {
+        if(pending.isEmpty() || conflict.isNotEmpty())refreshSnapshot()
         while(pending.isNotEmpty() && conflict.isEmpty()) {
             val edit=pending.first()
+            persist()
             val json=com.google.gson.JsonParser.parseString(edit.payload).asJsonObject
             val data=json.entrySet().associate { it.key to it.value } + ("requestId" to edit.token)
             val result=try { exchange(data) }
@@ -119,17 +172,14 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
                 }
                 checkpoint(workspace.copy(conflict=why))
                 message="Review changes in Decks or Collection."
-                break
+                refreshSnapshot()
+                return
             }
             if(edit.scans.isNotEmpty()) consume(edit.scans)
             val rest=pending.drop(1)
             val changed=rest.isNotEmpty() && result.rev!=snapshot.rev+1
             checkpoint(Workspace(result,rest,if(changed) "Review the updated library before continuing." else ""))
-            message="Saved · "+edit.label
         }
-        if(flushing && pending.isEmpty()) return
-        val fresh=exchange(mapOf("op" to "read"))
-        if(fresh!==snapshot) checkpoint(workspace.copy(snapshot=fresh))
     }
     private fun runAction(block:suspend ()->Unit) {
         if(busy) { message="Sync in progress. Try again shortly.";return }
@@ -221,22 +271,49 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         sync()
     }
     fun refresh() { if(active && !busy) runAction {sync()} }
+    fun deleteAccount(confirmation:String)=runAction {
+        require(confirmation=="DELETE")
+        val current=requireNotNull(session)
+        val reply=accountApi.manage(current.cookie,current.csrf,mapOf("op" to "delete-account","confirmation" to confirmation))
+        if(!reply.isSuccessful){
+            message="Deletion was not confirmed. Check your connection and sign in again."
+            return@runAction
+        }
+        clear()
+        withContext(Dispatchers.IO){store.erase(current.owner)}
+        message="Account deleted."
+    }
     fun logout()=runAction {
         val s=requireNotNull(session)
         clear()
         try { accountApi.manage(s.cookie,s.csrf,mapOf("op" to "logout")) }
         catch(_:java.io.IOException) {message="Signed out locally. The server session will expire."}
     }
-    private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList())=runAction {
-        if(!active || snapshot.rev<0) {message="Refresh the account library first.";return@runAction}
-        if(conflict.isNotEmpty()) {message="Review pending changes first.";return@runAction}
+    private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList()) {
+        if(!active || snapshot.rev<0) {message="Refresh the account library first.";return}
+        if(conflict.isNotEmpty()) {message="Review pending changes first.";return}
         if(scans.isNotEmpty() && pending.any { it.scans.any { scan -> scan in scans } }) {
-            message="Some of those scans are already pending.";return@runAction
+            message="Some of those scans are already pending.";return
         }
-        val edit=PendingEdit(label,gson.toJson(data),scans)
-        checkpoint(workspace.copy(changes=pending+edit))
-        message="Queued · $label"
-        if(!offline) sync()
+        val target=data["target"] as? String
+        val preview=when {
+            target==null || !target.startsWith("deck:") -> null
+            data["op"]=="rename" && data["fav"] is Boolean -> DeckPreview(target,data["fav"] as Boolean)
+            data["op"]=="edit" && (data["delta"]==1 || data["delta"]==-1) ->
+                DeckPreview(target,card=data["card"] as Copy,delta=data["delta"] as Int)
+            else -> null
+        }
+        if(busy && (!syncing || preview==null)){
+            message="Sync in progress. Try again shortly."
+            return
+        }
+        val edit=PendingEdit(label,gson.toJson(data),scans,preview=preview)
+        workspace=workspace.copy(changes=pending+edit)
+        if(!busy)runAction{sync(send=!offline)}
+        else viewModelScope.launch {
+            try {persist()} catch(e:CancellationException){throw e}
+            catch(_:Exception){message="Local save failed. Refresh to retry."}
+        }
     }
     fun resolve(apply:Boolean)=runAction {
         val remaining=if(apply) pending else pending.drop(1)
@@ -245,23 +322,41 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         sync()
     }
     fun importDeck(s:Shelf,cards:List<Copy>,proxy:Boolean)=queue("Import ${s.name}",mapOf(
-        "op" to "import","name" to s.name,"format" to s.format,"proxy" to proxy,
+        "op" to "import","shareType" to (s.shareType?:"private"),"name" to s.name,"format" to s.format,"proxy" to proxy,
         "boards" to cards.map{it.section},"ids" to cards.map{it.printing}))
-    private fun options(s:Shelf):Map<String,Any> = if(!s.deck) emptyMap() else mapOf(
-        "description" to s.description.orEmpty(),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty())
+    private fun options(s:Shelf):Map<String,Any> = if(!s.deck) s.binderSettings?.let{mapOf("binderSettings" to it)}.orEmpty() else mapOf(
+        "shareType" to (s.shareType?:"private"),"description" to s.description.orEmpty(),"bracket" to (s.bracket?:0),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty())
     fun create(s:Shelf)=queue("Create ${s.name}",mapOf("op" to "create","name" to s.name,"format" to s.format)+options(s))
     fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id)+options(s))
+    fun cover(s:Shelf,card:Copy?)=queue("Cover art · ${s.name}",mapOf("op" to "cover",
+        "target" to s.id,"printing" to card?.printing.orEmpty(),"name" to card?.name.orEmpty()))
+    fun duplicate(s:Shelf,name:String)=queue("Duplicate ${s.name}",mapOf("op" to "duplicate","target" to s.id,"name" to name))
     fun delete(s:Shelf)=queue("Delete ${s.name}",mapOf("op" to "delete","target" to s.id))
     // A trade must be reviewed again after a revision change. Never replay it against a different draft.
-    fun trade(action:String,fields:Map<String,Any> = emptyMap())=runAction {
+    var tradePreview by mutableStateOf<Trade?>(null)
+        private set
+    fun trade(action:String,fields:Map<String,Any> = emptyMap(),preview:Copy?=null)=runAction {
         if(pending.isNotEmpty() || offline || snapshot.trade==null){
             message="Sync your account before trading."
             return@runAction
         }
         try {
-            val result=exchange(fields+mapOf("op" to "trade","action" to action,"requestId" to java.util.UUID.randomUUID().toString()))
-            checkpoint(Workspace(result))
-            message=when(action){"confirm"->"Trade complete";"add"->"Added to trade";else->"Trade updated"}
+            tradePreview=snapshot.trade?.previewEdit(action,fields,preview)
+            val result=exchange(fields+mapOf("op" to "trade","action" to action,
+                "tradeOnly" to (action!="confirm"),"requestId" to java.util.UUID.randomUUID().toString()))
+            tradePreview=null
+            if(action=="confirm"){
+                checkpoint(Workspace(result))
+                message="Trade complete"
+            }else{
+                // Draft edits are already durable on the server. Coalesce local writes.
+                workspace=Workspace(result)
+                viewModelScope.launch {
+                    delay(250)
+                    try { persist() } catch(e:CancellationException){throw e}
+                    catch(_:Exception){message="Local save failed. Refresh to retry."}
+                }
+            }
         } catch(e:HttpException){
             if(e.code() !in listOf(400,409,413,422)) throw e
             if(e.code()==409)sync()
@@ -273,12 +368,15 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         } catch(_:java.io.IOException){
             offline=true
             message="Connection lost. Refresh the trade before retrying."
-        }
+        } finally { tradePreview=null }
     }
     fun tag(c:Copy,value:String,remove:Boolean)=queue("Tag · $value",mapOf(
         "op" to "tag","name" to c.name,"value" to value,"remove" to remove))
     fun want(c:Copy,remove:Boolean)=queue("Wants · ${c.name}",mapOf(
         "op" to "want","name" to c.name,"printing" to c.printing,"remove" to remove))
+    fun removeCollection(cards:List<Copy>)=queue("Remove from collection",mapOf(
+        "op" to "removeCollection","selection" to cards.map{mapOf("record" to it.record,"qty" to it.qty)}))
+    fun clearLifeHistory()=queue("Clear life tracker history",mapOf("op" to "clearLifeHistory"))
     fun saveGame(match:Match)=queue("Life Tracker save",match.checkpoint(System.currentTimeMillis()))
     fun log(deck:Shelf,game:Played,remove:Boolean)=queue("Game log · ${deck.name}",mapOf(
         "op" to "logGame","target" to deck.id)+(if(remove)mapOf("remove" to game.t) else mapOf("game" to game)))
@@ -298,15 +396,75 @@ class AccountModel(app:android.app.Application) : androidx.lifecycle.AndroidView
         queue("$action · ${c.name} · $destination",mapOf("op" to "edit","target" to (c.record?:c.shelf),
             "card" to c,"delta" to delta,"field" to field,"value" to value))
     }
-    fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="") {
+    fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="",board:String="") {
         if(ids.size>300) {message="Select up to 300 scans at a time.";return}
         if(ids.any { photo(it)==null }) {message="Find the exact printing in Search to add this card.";return}
-        queue("Add ${ids.size} to ${target.name}",mapOf("op" to "add","target" to target.id,"ids" to ids,"proxy" to proxy,"foil" to foil,"acquire" to acquire,"acquireDeck" to acquireDeck),scans)
+        queue("Add ${ids.size} to ${target.name}",mapOf("op" to "add","target" to target.id,"ids" to ids,"proxy" to proxy,"foil" to foil,"acquire" to acquire,"acquireDeck" to acquireDeck,"board" to board),scans)
     }
 }
 
 @Composable
-fun AccountRow(account:AccountModel) {
+private fun AccountFields(account:AccountModel,username:String,change:(String)->Unit){
+    account.social?.me?.let{OutlinedTextField(it.handle,{},Modifier.fillMaxWidth(),singleLine=true,readOnly=true,label={Text("Playgroup nickname")})}
+    OutlinedTextField(account.email,{},Modifier.fillMaxWidth(),singleLine=true,readOnly=true,label={Text("Email")})
+    OutlinedTextField(username,{change(it.take(40))},Modifier.fillMaxWidth(),singleLine=true,
+        isError='@' in username,label={Text("Username")},supportingText={Text("Shown on shared decks")})
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AccountSheet(account:AccountModel,backup:()->Unit,close:()->Unit){
+    var name by remember(account.email,account.username){mutableStateOf(account.username)}
+    var deleting by remember(account.email){mutableStateOf(false)}
+    var confirmation by remember(deleting){mutableStateOf("")}
+    if(deleting){
+        AlertDialog(onDismissRequest={deleting=false},title={Text("Delete account?")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Permanently delete ${account.email}, all synced data and pending edits, and sign out every device. This cannot be undone.")
+                Text("Save a backup first. Local copies and published deck links will remain.")
+                OutlinedTextField(confirmation,{confirmation=it},singleLine=true,label={Text("Type DELETE to confirm")})
+            }},
+            confirmButton={OutlinedButton(enabled=confirmation=="DELETE" && !account.busy,
+                onClick={account.deleteAccount(confirmation);deleting=false;close()},
+                border=BorderStroke(1.dp,IssueRed)){Text("Delete account",color=if(confirmation=="DELETE")IssueRed else Muted)}},
+            dismissButton={TextButton(onClick={deleting=false}){Text("Cancel")}})
+        return
+    }
+    val changed=account.active && name.trim()!=account.username
+    fun finish(){
+        if(changed){
+            if(account.busy || '@' in name)return
+            account.renameUser(name)
+        }
+        close()
+    }
+    AlertDialog(onDismissRequest=::finish,title={Text("Account & Sync")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            if(account.active){
+                Text(if(account.offline)"Offline" else if(account.pending.isNotEmpty() || account.busy)"Syncing…" else "Signed in",
+                    color=if(account.offline)Gold else Mint)
+                AccountFields(account,name){name=it}
+            }
+            AccountRow(account)
+            HubRow(R.drawable.web_export,"Backup & restore","Save a copy or import a backup",backup)
+            if(account.active)FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)){
+                OutlinedButton(enabled=!account.busy,onClick={deleting=true},
+                    border=BorderStroke(1.dp,IssueRed),contentPadding=PaddingValues(horizontal=12.dp)){
+                    Text("Delete account",color=IssueRed)
+                }
+                OutlinedButton(enabled=!account.busy && !changed,onClick=account::logout,
+                    border=BorderStroke(1.dp,Foreground),contentPadding=PaddingValues(horizontal=12.dp)){
+                    Text("Sign out",color=Foreground)
+                }
+
+            }
+        }
+    },confirmButton={TextButton(enabled=!changed || (!account.busy && '@' !in name),onClick=::finish){Text("Done")}},
+        dismissButton={if(changed)TextButton(onClick=close){Text("Cancel")}})
+}
+
+@Composable
+fun AccountRow(account:AccountModel,compact:Boolean=false) {
     var dialog by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -314,15 +472,9 @@ fun AccountRow(account:AccountModel) {
     var username by remember(account.username){mutableStateOf(account.username)}
     fun close(){dialog=false;password="";mode="login"}
     LaunchedEffect(account.active){if(account.active) close()}
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        if(account.active) {
-            TextButton(onClick={username=account.username;dialog=true},modifier=Modifier.weight(1f)){Text(account.username.ifBlank{account.email},fontSize=13.sp,maxLines=1)}
-            TextButton(enabled=!account.busy,onClick={account.refresh()}){Text("Refresh")}
-            TextButton(enabled=!account.busy,onClick={account.logout()}){Text("Sign out")}
-        } else {
-            Text("Local library",Modifier.weight(1f),color=Mint)
-            TextButton(enabled=!account.busy,onClick={dialog=true}){Text("Sign in")}
-        }
+    if(!account.active)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        if(!compact)Text("Local library",Modifier.weight(1f),color=Mint)
+        TextButton(enabled=!account.busy,onClick={dialog=true}){Text("Sign in")}
     }
     if(account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(account.active && account.offline) Text("Offline · showing last saved library",color=Gold)
@@ -341,28 +493,33 @@ fun AccountRow(account:AccountModel) {
             }
         }
     }
-    if(dialog && account.active)AlertDialog(onDismissRequest={close()},title={Text("Account & Sync")},
-        text={Column{
-            Text(account.email)
-            OutlinedTextField(username,{username=it.take(40)},singleLine=true,label={Text("Public sharing name")})
-        }},confirmButton={TextButton(enabled=!account.busy && '@' !in username,onClick={account.renameUser(username);close()}){Text("Save")}},
-        dismissButton={TextButton(onClick={close()}){Text("Cancel")}})
-    else if(dialog){
-        val title=when(mode){"register"->"Create account";"forgot"->"Reset password";"resend"->"Resend verification";else->"Sign in"}
-        val valid=when(mode){"register"->password.codePointCount(0,password.length) in 15..128 && '@' !in username;"login"->password.isNotEmpty();else->true}
+    if(dialog){
+        val title=when(mode){"register"->"Create account";"forgot"->"Reset password";else->"Sign in"}
+        val valid=when(mode){"register"->password.codePointCount(0,password.length) in 15..128 && username.isNotBlank() && '@' !in username;"login"->password.isNotEmpty();else->true}
         AlertDialog(onDismissRequest={close()},title={Text(title)},
+            properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),
+            modifier=Modifier.padding(horizontal=12.dp).widthIn(max=420.dp).fillMaxWidth(),
             text={Column(Modifier.verticalScroll(rememberScrollState())) {
-                if(mode=="login")FilledTonalButton(modifier=Modifier.fillMaxWidth().padding(vertical=8.dp),
-                    enabled=!account.busy,onClick={close();account.beginGoogle()}) { Text("Sign in with Google") }
-                OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true)
-                if(mode=="register")OutlinedTextField(username,{username=it.take(40)},label={Text("Public name (optional)")},singleLine=true)
-                if(mode=="login" || mode=="register")OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,
+                if(mode=="login")Button(modifier=Modifier.fillMaxWidth().padding(vertical=8.dp).heightIn(min=48.dp),border=BorderStroke(1.dp,Color(0xff747775)),contentPadding=PaddingValues(horizontal=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color.Black),
+                    enabled=!account.busy,onClick={close();account.beginGoogle()}) {
+                    Image(androidx.compose.ui.res.painterResource(R.drawable.google_g),null,Modifier.requiredSize(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Sign in with Google",fontWeight=FontWeight.Bold)
+                }
+                OutlinedTextField(email,{email=it},modifier=Modifier.fillMaxWidth(),label={Text("Email")},singleLine=true)
+                if(mode=="register")OutlinedTextField(username,{username=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Username")},singleLine=true)
+                if(mode=="login" || mode=="register")OutlinedTextField(password,{password=it},modifier=Modifier.fillMaxWidth(),label={Text("Password")},singleLine=true,
                     visualTransformation=PasswordVisualTransformation())
                 if(mode=="register")Text("15–128 characters",fontSize=13.sp)
                 if(mode=="login"){
-                    TextButton(onClick={mode="register";password=""}){Text("Create account")}
-                    TextButton(onClick={mode="forgot";password=""}){Text("Forgot password?")}
-                    TextButton(onClick={mode="resend";password=""}){Text("Resend verification")}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        TextButton(onClick={mode="register";password=""},contentPadding=PaddingValues(3.dp),modifier=Modifier.weight(1f)){
+                            Text("Create account",fontSize=13.sp)
+                        }
+                        TextButton(onClick={mode="forgot";password=""},contentPadding=PaddingValues(3.dp),modifier=Modifier.weight(1f)){
+                            Text("Forgot password?",fontSize=13.sp)
+                        }
+                    }
                 }else TextButton(onClick={mode="login";password=""}){Text("Back to sign in")}
             }},
             confirmButton={TextButton(enabled=email.isNotBlank() && valid && !account.busy,onClick={

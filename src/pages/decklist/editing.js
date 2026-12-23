@@ -458,7 +458,7 @@ function refreshCapDeckCount(d) {
   const colors = document.getElementById('deckTitleColors');
   if (colors) {
     const identity = deckDisplayColors(deck);
-    if (!identity.length && cardPanelEnabled()) identity.push('C');
+    if (!identity.length) identity.push('C');
     if (colors.dataset.identity !== identity.join('')) {
       colors.dataset.identity = identity.join('');
       colors.innerHTML = pipsHtml(identity, 'sm');

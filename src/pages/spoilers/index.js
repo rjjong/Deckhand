@@ -1015,8 +1015,14 @@ function renderBuilderBody(d) {
   cleanupDeckStacks();
   const box = document.getElementById('builderBody');
   if (!box) return;
-  if (state.builderTab === 'stats') box.innerHTML = statsTabHtml(d);
+  const search = document.querySelector('.deck-workspace #deckMeterRow.deck-inline-search');
+  if (search && box.contains(search)) box.before(search);
+  if (state.builderTab === 'comments' && groupSharing(d)) box.innerHTML='<section class="pg-comments"></section>';
+  else if (state.builderTab === 'stats') box.innerHTML = statsTabHtml(d);
   else if (state.builderTab === 'inspiration') box.innerHTML = deckInspirationTabHtml(d);
-  else box.innerHTML = listTabHtml(d);
+  else {
+    box.innerHTML = listTabHtml(d);
+    if (search) box.querySelector('.mobile-overview')?.after(search);
+  }
   wireBuilderBody(d);
 }

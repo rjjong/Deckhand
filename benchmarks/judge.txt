@@ -1,0 +1,100 @@
+101.1 Y Does specific card text override a contradictory general rule?
+101.2 N If one effect permits attacking and another says I can't attack, can I attack?
+101.3 Y Is an impossible part of an instruction normally ignored?
+102.2 Y In a duel is the other player my opponent?
+103.4 Y Is the normal starting life total in a standard duel twenty?
+103.5 N Is the normal starting hand size six?
+104.3b Y At zero life do I normally lose before receiving priority?
+104.3c N With one card left and instructed to draw two, do I skip drawing the last card?
+104.3d Y Do ten poison counters normally make a player lose in a duel?
+104.4b Y Does an unavoidable loop of mandatory actions draw a two-player game?
+105.2c N Is colorless itself a color?
+106.4 N Does unused mana normally carry over from upkeep to draw step?
+107.4c N Can I spend blue mana to pay a specifically colorless mana symbol?
+108.3 N Does stealing control of a creature change who owns its card?
+110.1 Y Is a creature token on the battlefield a permanent?
+111.7 Y Does a token in the graveyard cease to exist as a state-based action?
+111.8 N Will a creature token return after I blink it?
+112.1 Y Is a creature card on the stack during casting a spell?
+113.7a N Does destroying the source automatically cancel its activated ability on the stack?
+115.1b Y Does casting an Aura spell require a target even without the printed word target?
+115.5 N Can a counterspell target itself on the stack?
+115.10a N Is every creature affected by a board wipe automatically a target?
+116.1 N Do special actions use the stack?
+117.1a Y With priority can I normally cast an instant on an opponent's turn?
+117.1b Y Can I normally activate an unrestricted activated ability when I have priority?
+117.2a Y Can an ability trigger during the casting of a spell?
+117.4 N When everyone passes priority does the entire stack resolve at once?
+118.3 N Can I pay only part of a cost if I lack the rest?
+119.4 Y Can I pay exactly my current positive life total as a cost?
+119.7 N Can a player who can't gain life exchange life totals to get a higher total?
+120.3a Y Does ordinary damage to a player cause life loss?
+120.3b Y Does infect damage to a player give poison counters?
+120.3d Y Does wither damage put minus one counters on a creature?
+120.3f Y Does lifelink still gain life if the damage is dealt to a creature?
+120.8 N Does dealing zero damage trigger an ability that watches for damage?
+121.2 N Does drawing three cards count as a single draw event?
+121.4 Y Does attempting to draw from an empty library normally cause a loss?
+122.2 N Does a creature normally keep its counters after leaving the battlefield for exile?
+122.3 Y Will matching plus and minus one counters cancel in pairs?
+201.5 N Does self-reference by name also refer to another permanent with the same name?
+202.3a Y Is the mana value of an ordinary single-faced card without a mana cost zero?
+205.3d N Can a noncreature land without kindred gain a creature subtype while keeping only the land type?
+207.2a Y Does reminder text summarize a rule that applies to the card?
+208.5 Y If a creature has no value for power is its power treated as zero?
+301.5c N Can Equipment that is also a creature equip another creature without reconfigure or any exception?
+302.6 N Can a creature without haste use its own tap-symbol ability the turn I cast it?
+303.4a Y Does the enchant ability define an Aura spell's target?
+303.4f Y When an Aura enters without being cast and no attachment is specified, does its controller choose a legal attachment?
+304.2 Y Does an ordinary instant go to its owner's graveyard after resolving?
+305.1 N Can I play a land normally while a spell is waiting on the stack?
+305.2 N Can I normally play a second land during my second main phase after playing one in my first?
+305.6 N Is Wastes a basic land type?
+305.7 Y Does setting a land to just an Island normally remove its previous land types?
+307.1 N Can I normally cast a sorcery in my upkeep?
+400.7 Y Is a returned permanent normally a new object after being exiled?
+401.2 N Can I freely reorder my library whenever I have priority?
+402.2 Y Can I have eight cards in hand during my main phase despite a maximum of seven?
+404.2 Y Can I examine an opponent's graveyard?
+405.2 Y Does a new spell go on top of earlier spells on the stack?
+406.3 Y Can anyone normally examine face-up exiled cards?
+501.1 N Does the draw step normally happen before upkeep?
+502.4 N Does the active player get priority in the untap step?
+503.1 Y Does the active player get priority in upkeep?
+504.1 N Does the normal draw for turn use the stack?
+505.1a N Is an additional main phase after the first also a precombat main phase?
+506.4 Y Does changing control of an attacking creature remove it from combat?
+508.1a N Can an already tapped creature normally be declared as an attacker?
+508.1f N Does tapping a creature to attack count as paying an attack cost?
+509.1a N Can a tapped creature normally be declared as a blocker?
+509.1h Y If the only blocker is destroyed before damage does the attacker remain blocked?
+510.2 N Can I respond between combat damage assignment and the damage being dealt?
+513.1 Y Does the active player normally receive priority in the end step?
+514.1 Y Do I discard down to maximum hand size in my cleanup step?
+514.2 Y Does marked damage disappear at the same time as until-end-of-turn effects expire?
+514.3 N Does every cleanup step grant priority?
+601.2h N Can I pay a spell's mandatory costs in partial installments over multiple turns?
+602.2 Y Does activating an ordinary nonmana ability include paying its costs?
+603.2 N Is triggering an ability the same as immediately resolving it?
+603.3 Y Does a triggered ability normally wait until a player would receive priority to go on the stack?
+603.4 N Will an intervening if trigger resolve normally if the condition is false on resolution?
+604.1 N Must I activate a static ability to turn it on?
+605.3b N Can I respond to an activated mana ability?
+608.2b,701.21a,117.7 N If I sacrifice a creature in response to a spell targeting only that creature, does the spell resolve?
+608.2b Y Can a spell with two targets still resolve when only one target becomes illegal?
+608.2c Y Are instructions on a resolving spell normally followed in written order?
+608.2g Y Can I activate mana abilities when given an option to pay mana during resolution?
+609.3 N Does an impossible instruction by itself cancel all the possible effects during resolution?
+610.1 N Does a one-shot effect have a duration?
+613.1a Y Are changes to copiable values applied in layer one?
+613.1g N Are power and toughness modifications applied in layer four?
+614.5 N Can a replacement effect repeatedly apply to the same event it just modified?
+700.4 N Does a creature die when exiled directly from the battlefield?
+701.21a N Is sacrificing a permanent the same as destroying it?
+702.2c,702.19b Y Can a 3/3 with deathtouch and trample assign two damage to the player when blocked by a single 5/5?
+704.5f,702.12b Y Does an indestructible creature with zero toughness go to the graveyard?
+704.5j N Does the legend rule apply if two opponents each control one legendary permanent of the same name?
+903.5a Y Does the commander count toward the hundred cards in a Commander deck?
+903.5b Y Can a Commander deck contain multiple copies of a basic land?
+903.8 N Does casting my commander from hand increase its command zone tax?
+903.10a N Does taking eleven combat damage from one commander and ten from another cause a commander damage loss?

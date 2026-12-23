@@ -1,0 +1,137 @@
+package com.mtgdeckhand.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.sqlite.db.SimpleSQLiteQuery
+import java.io.File
+
+data class SearchExtras(
+    val subtype:String="",val keywords:String="",val tags:String="",val mana:String="",
+    val colors:String="",val identity:String="",val colorMatch:String="Includes",val identityMatch:String="Includes",
+    val value:String="",val power:String="",val toughness:String="",val loyalty:String="",
+    val set:String="",val artist:String="",val flavor:String="",val number:String="",
+    val min:String="",val max:String="",val produces:String="",val layout:String="Any"
+):java.io.Serializable
+
+@Composable
+private fun Field(title:String,value:String,modifier:Modifier=Modifier.fillMaxWidth(),numeric:Boolean=false,set:(String)->Unit){
+    OutlinedTextField(value,{if(!numeric || it.matches(Regex("""[<>=]*-?[0-9.,*]*""")))set(it)},
+        modifier,singleLine=true,label={Text(title)},shape=RoundedCornerShape(14.dp))
+}
+
+@Composable
+private fun Symbols(title:String,selection:String,mode:String?=null,match:(String)->Unit={},choose:(String)->Unit){
+    if(mode!=null)Choice(title,listOf("Includes","Exactly","Within"),mode,match) else CategoryLabel(title)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        "WUBRGC".forEach{c->
+            val shape=RoundedCornerShape(12.dp)
+            Box(Modifier.weight(1f).height(42.dp)
+                .background(if(c in selection)Accent.copy(.23f) else Glass,shape)
+                .border(1.dp,if(c in selection)Accent else Muted.copy(.36f),shape).clickable {
+                choose(when{
+                    c in selection->selection.replace(c.toString(),"")
+                    mode==null->selection+c
+                    c=='C'->"C"
+                    else->selection.replace("C","")+c
+                })
+            },contentAlignment=androidx.compose.ui.Alignment.Center){ManaSymbol(c.toString(),Modifier.size(21.dp))}
+        }
+    }
+}
+
+@Composable
+internal fun AdvancedProperties(draft:Criteria,change:(Criteria)->Unit){
+    val x=draft.extra
+    fun edit(next:SearchExtras)=change(draft.copy(extra=next))
+    Field("Type line · Dragon, Equipment…",x.subtype){edit(x.copy(subtype=it))}
+    Field("Keyword ability",x.keywords){edit(x.copy(keywords=it))}
+    Field("Scryfall tags · ramp, removal…",x.tags){edit(x.copy(tags=it))}
+    Symbols("Colors",x.colors,x.colorMatch,{edit(x.copy(colorMatch=it))}){edit(x.copy(colors=it))}
+    Symbols("Color identity",x.identity,x.identityMatch,{edit(x.copy(identityMatch=it))}){edit(x.copy(identity=it))}
+    Symbols("Produces mana",x.produces){edit(x.copy(produces=it))}
+    Field("Mana cost · {2}{G}",x.mana){edit(x.copy(mana=it))}
+    CategoryLabel("Values · use =, <, >, <= or >=")
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Field("Mana value",x.value,Modifier.weight(1f),true){edit(x.copy(value=it))}
+        Field("Loyalty",x.loyalty,Modifier.weight(1f),true){edit(x.copy(loyalty=it))}
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Field("Power",x.power,Modifier.weight(1f),true){edit(x.copy(power=it))}
+        Field("Toughness",x.toughness,Modifier.weight(1f),true){edit(x.copy(toughness=it))}
+    }
+}
+
+@Composable
+internal fun PrintingFields(x:SearchExtras,edit:(SearchExtras)->Unit){
+    Field("Set name or code",x.set){edit(x.copy(set=it))}
+    Field("Collector number",x.number){edit(x.copy(number=it))}
+    Field("Artist",x.artist){edit(x.copy(artist=it))}
+    Field("Flavor text",x.flavor){edit(x.copy(flavor=it))}
+    Choice("Layout",listOf("Any","Normal","Transform","Modal DFC","Split","Adventure","Meld","Saga","Class","Flip"),x.layout){edit(x.copy(layout=it))}
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Field("Min €",x.min,Modifier.weight(1f),true){edit(x.copy(min=it))}
+        Field("Max €",x.max,Modifier.weight(1f),true){edit(x.copy(max=it))}
+    }
+}
+
+// Bind user values. Only the comparison operators and columns come from the query builder.
+internal suspend fun OracleDao.advanced(term:String,criteria:Criteria,offset:Int,dir:File):List<OracleRow>{
+    val x=criteria.extra
+    val args=mutableListOf<Any>()
+    val filters=mutableListOf<String>()
+    fun where(sql:String,vararg values:Any){filters.add(sql);args.addAll(values)}
+    fun contains(column:String,text:String){
+        if(text.isNotBlank())where("instr(lower($column),?)>0",text.trim().lowercase())
+    }
+    fun symbols(column:String,chosen:String,mode:String){
+        if(chosen.isEmpty())return
+        if(chosen=="C" && column!="produces"){where("$column=''");return}
+        if(mode!="Within")for(c in chosen)where("instr($column,?)>0",c.toString())
+        if(mode!="Includes")for(c in "WUBRG")if(c !in chosen)where("instr($column,?)=0",c.toString())
+    }
+    fun compare(column:String,text:String){
+        if(text.isBlank())return
+        if(text=="*"){where("instr($column,'*')>0");return}
+        val m=Regex("""(<=|>=|=|<|>)?(-?[0-9]+(?:[.,][0-9]+)?)""").matchEntire(text)
+        if(m==null){where("0");return}
+        val op=m.groupValues[1].ifEmpty{"="}
+        where("$column GLOB '*[0-9]*' AND $column NOT GLOB '*[^0-9.-]*' AND CAST($column AS REAL) $op ?",m.groupValues[2].replace(',','.').toDouble())
+    }
+    contains("normalized",term)
+    if(criteria.type!="Any")contains("type",criteria.type)
+    contains("rules",criteria.text)
+    if(criteria.rarity!="Any")where("rarity=?",criteria.rarity.lowercase())
+    if(criteria.legal=="commander")where("commander='legal'")
+    else if(criteria.legal.isNotEmpty())where("substr(legality,?,1) IN ('l','r')",legalityOrder.indexOf(criteria.legal)+1)
+    contains("type",x.subtype)
+    contains("keywords",x.keywords)
+    contains("mana",x.mana)
+    symbols("identity",x.identity,x.identityMatch)
+    symbols("colors",x.colors,x.colorMatch)
+    symbols("produces",x.produces,"Includes")
+    compare("mv",x.value)
+    compare("power",x.power)
+    compare("toughness",x.toughness)
+    compare("loyalty",x.loyalty)
+    if(x.set.isNotBlank())where("(instr(lower(edition),?)>0 OR setCode=?)",x.set.trim().lowercase(),x.set.trim().lowercase())
+    if(x.number.isNotBlank())where("lower(number)=?",x.number.trim().lowercase())
+    contains("flavor",x.flavor)
+    contains("artist",x.artist)
+    if(x.layout!="Any")where("layout=?",x.layout.lowercase().replace(' ','_'))
+    if(x.min.isNotBlank())compare("eur",">="+x.min)
+    if(x.max.isNotBlank())compare("eur","<="+x.max)
+    val tags=x.tags.lowercase().split(',').map{it.trim()}.filter{it.isNotEmpty()}
+    val sql="SELECT id,oracleId FROM OracleRow WHERE "+filters.joinToString(" AND ").ifEmpty{"1"}+" ORDER BY normalized"
+    val hits=filteredIds(SimpleSQLiteQuery(sql+if(tags.isEmpty())" LIMIT 61 OFFSET $offset" else "",args.toTypedArray()))
+    val selected=if(tags.isEmpty())hits else {
+        val labels=loadTags(dir,hits.mapNotNull{it.oracleId}.toSet())
+        hits.filter{hit->labels[hit.oracleId].orEmpty().containsAll(tags)}.drop(offset).take(61)
+    }
+    val rows=byIds(selected.map{it.id}).associateBy{it.id}
+    return selected.mapNotNull{rows[it.id]}
+}

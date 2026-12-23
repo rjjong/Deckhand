@@ -4,7 +4,7 @@ const LEGACY_DECK_HOUSE_RULES = [
   'allowBannedDeckCards',
   'enableCommanderSideboards',
 ];
-const DECK_HOUSE_RULES = [...LEGACY_DECK_HOUSE_RULES, 'allowIllegalDeckCards'];
+const DECK_HOUSE_RULES = [...LEGACY_DECK_HOUSE_RULES, 'allowIllegalDeckCards', 'suppressLandWarning'];
 
 function normalizeDeckHouseRules(rules) {
   return Object.fromEntries(

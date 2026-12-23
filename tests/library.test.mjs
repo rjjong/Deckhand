@@ -36,6 +36,12 @@ test('full library publishes compressed cards and rulings and keeps the cache on
   const cards = gunzipSync(previous).toString().trim().split('\n').map(JSON.parse);
   assert.equal(cards.length, 1001);
   assert.equal(cards[0].n, 'Card 0');
+  const stale = {...result, oracle:{...result.oracle,sourceUpdatedAt:'2026-10-01'},tags:{cards:45}};
+  const refreshed = await downloadLibrary({directory, fetchImpl, previous:stale,log(){}});
+  assert.deepEqual(refreshed.tags,stale.tags);
+  const before = requests.length;
+  await downloadLibrary({directory, fetchImpl, previous:refreshed,log(){}});
+  assert.equal(requests.length,before+1);
   fail = true;
   await assert.rejects(downloadLibrary({ directory, fetchImpl, log() {} }), /HTTP 503/);
   assert.deepEqual(await readFile(path), previous);

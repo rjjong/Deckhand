@@ -44,6 +44,8 @@ fun readBackup(input:InputStream):Batch {
                     val d = JsonParser.parseReader(reader).asJsonObject
                     val shelf = Shelf(name=d.field("name").ifBlank{"Imported deck"}, format=d.field("format").ifBlank{"Commander"},
                         virtual=d.field("virtual").toBoolean(),fav=d.field("fav").toBoolean(),
+                        bracket=d.field("bracket").toIntOrNull()?.takeIf{it in 1..5},description=d.field("description").take(10000),
+                        coverId=uuid.find(d.get("coverArt")?.toString().orEmpty())?.value,
                         houseRules=d.get("houseRules")?.takeIf{it.isJsonObject}?.asJsonObject?.entrySet()
                             ?.filter{it.value.isJsonPrimitive && it.value.asBoolean}?.associate{it.key to true})
                     shelves.add(shelf)
@@ -82,6 +84,7 @@ fun readBackup(input:InputStream):Batch {
             else -> reader.skipValue()
         }
         reader.endObject()
+        require(reader.peek()==com.google.gson.stream.JsonToken.END_DOCUMENT)
     }
     require(valid && shelves.isNotEmpty())
     return Batch(shelves,copies)
@@ -89,12 +92,12 @@ fun readBackup(input:InputStream):Batch {
 
 // A portable library copy excludes cookies, record keys, edits and account data.
 // Import allocates fresh shelf IDs so a restore never replaces existing decks.
-fun writeLibrary(output:java.io.OutputStream,shelves:List<Shelf>,copies:List<Copy>,cloud:Boolean){
+private fun writePayload(output:java.io.OutputStream,shelves:List<Shelf>,copies:List<Copy>,cloud:Boolean){
     val ids=shelves.map{it.id}.toSet()
     val cards=copies.mapNotNull{card->
         when {
-            card.shelf in ids -> card.copy()
-            cloud && card.shelf=="all" && card.location !in ids ->card.copy(shelf="unsorted")
+            card.shelf in ids -> card.copy(record=null)
+            cloud && card.shelf=="all" && card.location !in ids ->card.copy(shelf="unsorted",record=null)
             !cloud && card.shelf=="unsorted" ->card.copy()
             else->null
         }
@@ -120,4 +123,42 @@ private fun restoreLibrary(source:Batch):Batch{
         card.copy(shelf=shelf.id)
     }
     return Batch(shelves,cards)
+}
+
+// Portable v1 format: magic, random salt, GCM nonce, authenticated gzip payload.
+private val magic="DHBAK01".toByteArray(Charsets.US_ASCII)
+private fun backupKey(password:CharArray,salt:ByteArray):javax.crypto.SecretKey{
+    val spec=javax.crypto.spec.PBEKeySpec(password,salt,600_000,256)
+    return try{
+        val key=javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec)
+        javax.crypto.spec.SecretKeySpec(key.encoded,"AES")
+    }finally{spec.clearPassword()}
+}
+
+internal fun writeLibrary(out:java.io.OutputStream,shelves:List<Shelf>,copies:List<Copy>,cloud:Boolean){
+    writePayload(java.util.zip.GZIPOutputStream(out),shelves,copies,cloud)
+}
+
+internal fun isLegacyEncrypted(input:InputStream):Boolean =
+    magic.all { input.read()==it.toInt() }
+
+internal fun readLibrary(input:InputStream,password:CharArray):Batch{
+    val source=java.io.DataInputStream(input.buffered())
+    fun take(n:Int)=ByteArray(n).also{source.readFully(it)}
+    require(take(magic.size).contentEquals(magic))
+    val salt=take(16)
+    val nonce=take(12)
+    val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(javax.crypto.Cipher.DECRYPT_MODE,backupKey(password,salt),javax.crypto.spec.GCMParameterSpec(128,nonce))
+    cipher.updateAAD(magic)
+    val data=java.io.ByteArrayOutputStream()
+    val buffer=ByteArray(16384)
+    while(true){
+        val n=source.read(buffer)
+        if(n<0)break
+        require(data.size()+n<=64*1024*1024)
+        data.write(buffer,0,n)
+    }
+    // Authenticate the entire file before decompressing or presenting any records.
+    return readBackup(cipher.doFinal(data.toByteArray()).inputStream())
 }

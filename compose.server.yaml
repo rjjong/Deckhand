@@ -1,6 +1,8 @@
 # Apply after compose.yaml. Keep persistent data outside release directories.
 services:
   deckhand:
+    environment:
+      JUDGE_SOURCES: "1"
     volumes:
       - type: bind
         source: /srv/deckhand/data

@@ -6,6 +6,25 @@ import org.junit.Test
 class DiscoveryTest {
     private val id="8ee443cc-e17a-493b-9c93-1f9e141a30e4"
     private val sample=Suggestion(id,"Sol Ring",1.0)
+    @Test fun trustedDeckLinks(){
+        val token="1234567890123456789012"
+        assertEquals(token,sharedDeckId("https://mtgdeckhand.com/share?deck=s$token"))
+        assertEquals(token,sharedDeckId("https://mtgdeckhand.com/?deck=s$token"))
+        assertNull(sharedDeckId("https://mtgdeckhand.com.evil.example/share?deck=s$token"))
+        assertNull(sharedDeckId("https://mtgdeckhand.com/share?deck=s123"))
+    }
+    @Test fun previewKeepsBoardsAndQuantities(){
+        val deck=SharedList("Test","commander","Commander","Partner","Companion",listOf("Plains","Plains"),listOf("Side"),listOf("Companion","Maybe"))
+        val groups=deck.boards()
+        assertEquals(listOf("Commander","Partner"),groups["Commander"])
+        assertEquals(listOf("Companion"),groups["Companion"])
+        assertEquals(listOf("Maybe"),groups["Maybeboard"])
+        assertEquals(2,groups["Main deck"]!!.size)
+    }
+    @Test fun similarNames(){
+        val feed=Feed(null,null,null,null,listOf("Sol Ring","Mana Vault"))
+        assertEquals(feed.similar,feed.picks("cards/example.json",true).similar)
+    }
     @Test fun partnersAndFaces(){
         assertEquals(listOf("commanders/yshtola-nights-blessed-ludevic.json",
             "commanders/ludevic-yshtola-nights-blessed.json","commanders/yshtola-nights-blessed.json"),

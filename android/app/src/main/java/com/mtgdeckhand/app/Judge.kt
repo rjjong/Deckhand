@@ -1,12 +1,17 @@
 package com.mtgdeckhand.app
 
 import android.app.Application
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,7 +32,7 @@ import java.util.concurrent.TimeUnit
 
 data class Rule(val n:String,val t:String)
 data class Ruling(val answer:String?,val reasoning:String?,val confident:Boolean,val cites:List<String>?,
-    val left:Int?,val error:String?,val retryAfter:Int?)
+    val left:Int?,val error:String?,val retryAfter:Int?,val sources:List<Rule>?=null)
 private val words=Regex("[a-z0-9]+")
 private val ignore="what when how work works does this that have with from will then their them they card cards would could which there into player your opponent creature spell".split(" ").toSet()
 
@@ -84,7 +89,28 @@ class JudgeModel(app:Application):AndroidViewModel(app){
     var result by mutableStateOf<Ruling?>(null)
     var rules by mutableStateOf<List<Rule>>(emptyList())
     var status by mutableStateOf("")
-    var question by mutableStateOf("")
+    var draft by mutableStateOf(TextFieldValue())
+    val question get()=draft.text
+    private var names:Deferred<List<String>>?=null
+    suspend fun catalogNames():List<String>{
+        val request=names?:viewModelScope.async{
+            try{api.judgeNames().data}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){emptyList()}
+        }.also{names=it}
+        return request.await()
+    }
+    var resolving by mutableStateOf(false)
+    var previous by mutableStateOf(listOf<String>())
+    private var lastCards=listOf<OracleRow>()
+    fun followUp(){
+        previous=(previous+asked).takeLast(2)
+        cards=lastCards
+        draft=TextFieldValue()
+        result=null
+        status=""
+        rules=emptyList()
+    }
     var asked by mutableStateOf("")
     var cards by mutableStateOf(listOf<OracleRow>())
     var wait by mutableIntStateOf(0)
@@ -111,23 +137,32 @@ class JudgeModel(app:Application):AndroidViewModel(app){
         job?.cancel();call?.cancel();call=null;busy=false;result=null;status="Cancelled."
     }
     override fun onCleared(){call?.cancel()}
-    fun ask(cookie:String?){
+    fun ask(cookie:String?,dao:OracleDao){
         if(busy || wait>0)return
         busy=true
         result=null
         rules=emptyList()
         asked=question.trim()
         val q=asked
-        val context=cards.map{mapOf("name" to it.name,"type" to it.type,"oracle" to it.rules)}
+
         status="Finding relevant rules…"
         job=viewModelScope.launch{
             try{
-                rules=withContext(Dispatchers.IO){excerpts(q,rules())}
+                val attached=(cards+mentionedCards(q,dao::facts)).distinctBy{it.id}
+                if(attached.size>5){
+                    status="Use up to five different cards in one question."
+                    return@launch
+                }
+                lastCards=attached
+                val context=attached.map{mapOf("name" to it.name,"type" to it.type,"oracle" to it.rules)}
+                rules=withContext(Dispatchers.IO){
+                    runCatching{excerpts(q,rules())}.getOrDefault(emptyList())
+                }
                 if(rules.isEmpty() && context.isEmpty()){
                     status="Include a rules keyword, rule number or card to give the judge context."
                     return@launch
                 }
-                val payload=Gson().toJson(mapOf("device" to device,"q" to q,"cards" to context,"rules" to rules))
+                val payload=Gson().toJson(mapOf("previous" to previous,"device" to device,"q" to q,"cards" to context,"rules" to rules))
                 val request=Request.Builder().url("https://mtgdeckhand.com/api/judge")
                     .header("Accept","text/event-stream").apply{if(cookie!=null)header("Cookie",cookie)}
                     .post(payload.toRequestBody("application/json".toMediaType())).build()
@@ -143,6 +178,7 @@ class JudgeModel(app:Application):AndroidViewModel(app){
                         }
                     }
                 }
+                final.sources?.let{rules=it}
                 result=final
                 status=when(final.error){
                     "busy"->"The judge is helping another player."
@@ -165,21 +201,73 @@ class JudgeModel(app:Application):AndroidViewModel(app){
 fun Judge(account:AccountModel,cache:OfflineCards,close:()->Unit,model:JudgeModel=viewModel()){
     var picker by rememberSaveable{mutableStateOf(false)}
     val focus=LocalFocusManager.current
-    Header("Ask AI Judge","DECKHAND"){TextButton(onClick=close){Text("Back")}}
-    Column(Modifier.verticalScroll(rememberScrollState())){
-        OutlinedTextField(model.question,{model.question=it.take(500)},Modifier.fillMaxWidth(),
-            enabled=!model.busy,label={Text("Rules question")},minLines=2,maxLines=5)
-        Row(Modifier.horizontalScroll(rememberScrollState())){
-            model.cards.forEach{card->InputChip(true,{model.cards=model.cards-card},{Text(card.name+" ×")},enabled=!model.busy)}
+    var reference by rememberSaveable{mutableStateOf(false)}
+    if(reference){
+        androidx.activity.compose.BackHandler{reference=false}
+        Reference("Comprehensive rules",cache,{},{reference=false})
+        return
+    }
+    MobileBar("Ask AI Judge",close){
+        IconButton(onClick={reference=true}){
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_library),"Comprehensive rules",tint=Gold)
         }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            TextButton(enabled=!model.busy && model.cards.size<5,onClick={picker=true}){Text("Attach card")}
-            if(model.busy)TextButton(onClick=model::stop){Text("Stop")}
-            else Button(enabled=model.wait==0 && model.question.trim().length>=4,onClick={
-                focus.clearFocus();model.ask(account.sessionCookie())
-            }){Text(if(model.wait>0)"Wait ${model.wait}s" else "Ask")}
+    }
+    var focused by remember{mutableStateOf(false)}
+    val typing=WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
+    val fragment=if(focused && !model.busy)activeMention(model.draft) else null
+    val matches by produceState<Pair<String,List<String>>?>(null,fragment,cache.edition,cache.supplements){
+        value=null
+        if(fragment!=null){
+            delay(85)
+            val local=cache.dao.find(fragment.lowercase(),0).take(12).map{it.name}
+            value=fragment to local
+            if(fragment.length>=3 && local.none{it.equals(fragment,true)}){
+                val extra=model.catalogNames()
+                val merged=withContext(Dispatchers.Default){
+                    (local+extra.filter{it.startsWith(fragment,true)}).distinct()
+                        .sortedWith(compareBy<String>{!it.startsWith(fragment,true)}.thenBy{it.length}).take(12)
+                }
+                value=fragment to merged
+            }
         }
-        if(model.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    val scope=rememberCoroutineScope()
+    val suggestions=matches?.takeIf{it.first==fragment}?.second.orEmpty()
+    Column(Modifier.fillMaxSize()){
+    if(suggestions.isNotEmpty()){
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())){
+            suggestions.forEach{name->
+                val completed=insertMention(model.draft,name)
+                Row(Modifier.fillMaxWidth().clickable(enabled=completed.text.length<=500){
+                    model.draft=completed
+                    model.resolving=true
+                    scope.launch{
+                        try{
+                            if(cache.dao.lookup("",name.lowercase())==null){
+                                cache.completeDeck(listOf(name)){}
+                                if(cache.dao.lookup("",name.lowercase())==null)
+                                    model.status="Couldn’t load $name. Check your connection and reselect the card."
+                            }
+                        }finally{model.resolving=false}
+                    }
+                }
+                    .heightIn(min=48.dp).padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("@",color=Gold)
+                    Text(name,Modifier.padding(start=8.dp),fontWeight=FontWeight.SemiBold)
+                }
+                HorizontalDivider(color=Foreground.copy(.1f))
+            }
+        }
+    }else{
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom=12.dp)){
+        if(model.previous.isEmpty() && model.result==null && !model.busy && model.status.isBlank()){
+            Intro("Rules companion","Ask the AI judge.","Describe the situation. Type @ and a card name to include its Oracle text.")
+            CategoryLabel("Try one")
+            for(example in listOf("Can I respond to a mana ability?","How do trample and deathtouch work together?",
+                "Does blinking my commander increase commander tax?")){
+                HubRow(R.drawable.web_gavel,example,""){model.draft=TextFieldValue(example,TextRange(example.length))}
+            }
+        }
         if(model.status.isNotEmpty())Text(model.status,Modifier.padding(vertical=8.dp),color=Gold)
         val uncertain=!model.busy && model.result?.confident==false && model.rules.isNotEmpty()
         @Composable fun sources(){
@@ -190,15 +278,47 @@ fun Judge(account:AccountModel,cache:OfflineCards,close:()->Unit,model:JudgeMode
                 Text(it.t,Modifier.padding(bottom=10.dp),fontSize=14.sp)
             }
         }
-        if(uncertain)sources()
-        model.result?.let{result->
+        if(uncertain)Frame{sources()}
+        model.result?.let{result->Frame("Ruling"){
             if(uncertain && !result.answer.isNullOrBlank())Text("AI interpretation",color=Gold)
             if(model.asked!=model.question.trim())Text(model.asked,color=Mint)
             result.answer?.let{Text(it,fontWeight=FontWeight.Bold)}
             result.reasoning?.let{Text(it,Modifier.padding(vertical=8.dp))}
+            if(!model.busy && !result.answer.isNullOrBlank())TextButton(onClick={model.followUp()}){Text("Follow up")}
             result.left?.let{Text("$it remaining today",fontSize=12.sp,color=Mint)}
+        }}
+        if(!uncertain && !model.busy && model.rules.isNotEmpty())Frame{sources()}
+    }
+    }
+    if(model.previous.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically){
+        Text("Following up on: "+model.previous.last(),Modifier.weight(1f),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,fontSize=12.sp)
+        TextButton(enabled=!model.busy,onClick={model.previous=emptyList();model.cards=emptyList()}){Text("New topic")}
+    }
+    HorizontalDivider(color=Foreground.copy(.13f))
+    if(model.cards.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState())){
+        model.cards.forEach{card->InputChip(true,{model.cards=model.cards-card},{Text(card.name+" ×")},enabled=!model.busy)}
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        OutlinedTextField(model.draft,{if(it.text.length<=500)model.draft=it},Modifier.weight(1f).onFocusChanged{focused=it.isFocused},
+            shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),enabled=!model.busy,
+            placeholder={Text("Ask a question… @card")},minLines=1,maxLines=if(typing)3 else 5,
+            leadingIcon={IconButton(enabled=!model.busy && model.cards.size<5,onClick={picker=true}){
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_plus),"Attach card",tint=Gold)
+            }})
+        Column(horizontalAlignment=Alignment.CenterHorizontally){
+            Box(contentAlignment=Alignment.Center){
+                FilledIconButton(modifier=Modifier.size(52.dp),enabled=model.busy || (!model.resolving && model.wait==0 && model.question.trim().length>=4),
+                    colors=IconButtonDefaults.filledIconButtonColors(containerColor=ButtonGold,contentColor=androidx.compose.ui.graphics.Color.Black),
+                    onClick={if(model.busy)model.stop() else {focus.clearFocus();model.ask(account.sessionCookie(),cache.dao)}}){
+                    if(model.busy)Icon(androidx.compose.material.icons.Icons.Default.Close,"Stop")
+                    else Icon(androidx.compose.ui.res.painterResource(R.drawable.web_gavel),"Ask")
+                }
+                if(model.busy || model.wait>0)CircularProgressIndicator(Modifier.size(52.dp),strokeWidth=2.dp)
+            }
+            Text(if(model.wait>0)"${model.wait}s" else "${model.question.length}/500",fontSize=11.sp,color=Muted)
         }
-        if(!uncertain && !model.busy && model.rules.isNotEmpty())sources()
+    }
     }
     if(picker){
         var query by remember{mutableStateOf("")}

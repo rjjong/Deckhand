@@ -1,0 +1,5 @@
+<!-- Adapted from src/ui/icons.js -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+<group android:rotation="-10" android:pivotX="8.5" android:pivotY="13">    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5,6.5 h6.0 q1.5,0 1.5,1.5 v10.0 q0,1.5 -1.5,1.5 h-6.0 q-1.5,0 -1.5,-1.5 v-10.0 q0,-1.5 1.5,-1.5Z" /></group>
+<group android:rotation="10" android:pivotX="15.5" android:pivotY="11">    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12.5,4.5 h6.0 q1.5,0 1.5,1.5 v10.0 q0,1.5 -1.5,1.5 h-6.0 q-1.5,0 -1.5,-1.5 v-10.0 q0,-1.5 1.5,-1.5Z" /></group>
+</vector>

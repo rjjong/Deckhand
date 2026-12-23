@@ -13,7 +13,7 @@ function accountErrorMessage(error) {
       credentials: 'The email or password is incorrect.',
       email: 'Enter a valid email address.',
       password: 'Use a password with 15–128 characters.',
-      username: 'Enter a username of up to 40 characters without an @ sign.',
+      username: 'To create an account, choose Sign up and enter a username of up to 40 characters without @.',
       email_unverified:
         'Verify your email before signing in. You can request another verification email below.',
       email_not_configured:
@@ -70,7 +70,7 @@ function openAccountSheet(mode, token, startup = false) {
   const saveUsername = () => {
     rememberUsername();
     const username = usernameDraft.normalize('NFC').trim();
-    if (originalUsername === undefined || originalUsername === username)
+    if (!username || originalUsername === undefined || originalUsername === username)
       return accountUsernameWrite?.task;
     originalUsername = username;
     return saveAccountUsername(username);
@@ -128,6 +128,8 @@ function openAccountSheet(mode, token, startup = false) {
           ${accountSession.user.googleLinked ? '<small>Google linked</small>' : '<button type="button" class="account-google" id="accountGoogle" hidden><img src="./assets/images/google-g.svg" width="16" height="16" alt="" />Link Google account</button>'}</div>
           <input id="accountEmail" type="email" value="${escapeHtml(accountSession.user.email).replaceAll('"', '&quot;')}" readonly />
           ${accountUsernameHtml(usernameDraft, false)}
+          <label for="pgHandle">Playgroup nickname</label>
+          <input readonly id="pgHandle" value="${groupStatus?.me?.handle || ''}" />
         </div>`
             : `${['login', 'register'].includes(mode) ? '' : `<p>${mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
       <form id="accountForm" class="account-form">
@@ -161,6 +163,7 @@ function openAccountSheet(mode, token, startup = false) {
     root.querySelectorAll('[data-account-mode]').forEach((button) => {
       button.onclick = () => draw(button.dataset.accountMode);
     });
+    if(profile) void refreshPlaygroup();
     const googleButton = root.querySelector('#accountGoogle');
     if (googleButton)
       accountRefresh().then(() => {
@@ -297,9 +300,9 @@ function openAccountSheet(mode, token, startup = false) {
 }
 
 function accountUsernameHtml(username = '', showHint = true) {
-  return `<label for="accountUsername">Username (optional)</label>
+  return `<label for="accountUsername">Username</label>
     <input id="accountUsername" name="username" type="text" autocomplete="nickname"
-      maxlength="40"${showHint ? ' aria-describedby="accountUsernameHint"' : ''}
+      maxlength="40"${showHint ? ' required' : ''}${showHint ? ' aria-describedby="accountUsernameHint"' : ''}
       value="${escapeHtml(username).replace(/"/g, '&quot;')}" />
-    ${showHint ? '<small id="accountUsernameHint">Shown on decks you share. Leave blank to share anonymously.</small>' : ''}`;
+    ${showHint ? '<small id="accountUsernameHint">Shown on decks you share.</small>' : ''}`;
 }

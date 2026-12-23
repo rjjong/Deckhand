@@ -9,9 +9,9 @@ function menuNoticesHtml() {
 function menuFooterHtml() {
   return `<section class="hub-actions menu-settings" aria-label="Install app">
       ${pwaInstallCardHtml()}
-      <a class="hub-card" href="/android/Deckhand-preview.apk" download="Deckhand-0.16.0.apk" style="text-decoration:none">
+      <a class="hub-card" href="/android/Deckhand-preview.apk" download="Deckhand-0.33.0.apk" style="text-decoration:none">
         <span class="hub-icon">${ICONS.phone}</span>
-        <span class="hub-copy"><strong>Download for Android</strong><small class="l2">Preview 0.16.0 · ARM64 APK · Account sync available</small></span>
+        <span class="hub-copy"><strong>Download for Android</strong><small class="l2">Preview 0.33.0 · ARM64 APK · Account sync available</small></span>
         <span class="hub-arrow" aria-hidden="true">↓</span>
       </a>
     </section>
@@ -47,6 +47,7 @@ function menuPageHtml() {
 
 function wireMenuPage() {
   document.getElementById('landRow')?.addEventListener('click', () => openLandCalculator());
+  document.getElementById('pgRow')?.addEventListener('click', () => openPlaygroup());
   document.getElementById('tradeRow')?.addEventListener('click', () => switchPage('trade'));
   document.getElementById('menuSettings')?.addEventListener('click', () => switchPage('settings'));
   wireMenuExtras();

@@ -866,7 +866,6 @@ function navHtml() {
         >
           <span id="brandTitleInner">${capInner}</span>
           ${target ? `<span class="search-deck-subtitle">Adding for ${escapeHtml(target.name)}</span>` : ''}
-          ${deck && !desktop ? `<span id="deckTitleColors" class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(deckDisplayColors(deck), 'sm')}</span>` : ''}
         </${desktop ? 'div' : 'button'}>
         <div class="cap-tools">
           ${netChipHtml()}

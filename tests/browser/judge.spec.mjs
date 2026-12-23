@@ -8,6 +8,7 @@ async function prepareStream(page) {
     window.judgeTransport = { aborted: false, cancelled: false };
     window.fetch = (url, options) => {
       if (String(url) !== '/api/judge') return original(url, options);
+      window.judgeTransport.payload = JSON.parse(options.body);
       window.judgeTransport.accept = new Headers(options.headers).get('accept');
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
@@ -153,6 +154,16 @@ test('Judge text appears before completion, stays escaped, and finishes with rea
   await expect(page.locator('.cja-why')).toBeVisible();
   await expect(page.locator('[data-cjwhy]')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.cr-rule')).toContainText('704.5f');
+  await page.getByText('Follow up', { exact: true }).click();
+  await expect(page.locator('#crContext')).toContainText('zero toughness');
+  await page.locator('#crQ').fill('What if it has indestructible?');
+  await page.locator('#crJudge').click();
+  await expect
+    .poll(() => page.evaluate(() => window.judgeTransport.payload.previous))
+    .toEqual(['Does a creature with zero toughness die?']);
+  await page.evaluate(() => window.endJudgeStream());
+  await page.getByText('New topic', { exact: true }).click();
+  await expect(page.locator('#crContext')).toBeHidden();
   await expect(page.locator('#crJudge')).toBeEnabled();
 });
 

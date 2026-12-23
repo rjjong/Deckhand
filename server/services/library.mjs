@@ -1,3 +1,4 @@
+import { autoBinder, configureBinder } from './library-binders.mjs';
 import { gameList, saveGame } from './library-games.mjs';
 import { editTrade, tradeSnapshot } from './library-trade.mjs';
 import { randomUUID } from 'node:crypto';
@@ -47,6 +48,41 @@ function* slots(deck) {
         yield [card, 'Companion'];
       } else yield [card, section];
     }
+}
+
+function timestamp(value) {
+  const ms = typeof value === 'string' && !Number.isFinite(Number(value)) ? Date.parse(value) : Number(value);
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : 0;
+}
+
+// Android edits mutate slots in place. Snapshot only the affected deck before
+// the transaction and record its net changes, including bulk board transfers.
+function slotCounts(deck) {
+  const counts = new Map();
+  for (const [card, board] of slots(deck)) {
+    if (!card?.name) continue;
+    const key = JSON.stringify([card.name, card.id, board, !!card.proxy, !!card._foilPick]);
+    const entry = counts.get(key) || { name: card.name, id: card.id, board, qty: 0 };
+    entry.qty++;
+    counts.set(key, entry);
+  }
+  return counts;
+}
+
+function recordChanges(deck, before) {
+  const after = slotCounts(deck);
+  const changes = [];
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const delta = (after.get(key)?.qty || 0) - (before.get(key)?.qty || 0);
+    if (!delta) continue;
+    const { name, id, board } = after.get(key) || before.get(key);
+    const verb = delta > 0 ? 'Added' : 'Removed';
+    const where = board ? (delta > 0 ? ' to ' : ' from ') + board : '';
+    // A summary is not a reversible web edit. Use the existing bulk journal type.
+    changes.push({ type: 'bulk', ts: Date.now(), id: randomUUID(), card: { name, id },
+      name: verb + ' ' + Math.abs(delta) + ' × ' + name + where });
+  }
+  if (changes.length) deck.changelog = changes.concat(Array.isArray(deck.changelog) ? deck.changelog : []).slice(0, 300);
 }
 
 function wantKey(name) {
@@ -104,13 +140,24 @@ function project(rows) {
     shelves.push({
       id: key,
       name: row.name || 'Untitled',
+      coverId: String(row.coverArt?.image || row.coverArt?.key || '').match(uuid)?.[0],
+      binderSettings: deck ? undefined : {glyphs:row.glyphs || [],view:row.view || {},rules:row.rules || {}},
       format: deck ? row.format || 'commander' : '',
       companion: deck && typeof row.companion === 'string' ? row.companion : undefined,
       description: deck && typeof row.description==='string' ? row.description : undefined,
+      journal: deck ? (Array.isArray(row.changelog) ? row.changelog : []).slice(0, 300).filter(e=>e && timestamp(e.ts)).map(e=>({
+        deck:key, ts:timestamp(e.ts), type:String(e.type || ''), name:String(e.name || e.card?.name || ''),
+        printing:e.card?.id || undefined, undone:!!e.undone, to:String(e.to || ''),
+      })).concat(timestamp(row.createdAt) ? [{deck:key,ts:timestamp(row.createdAt),type:'created',name:row.name}] : []) : undefined,
       playLog: deck && Array.isArray(row.playLog) ? row.playLog.filter(g=>g && Number.isSafeInteger(g.t)).map(g=>({
         t:g.t,res:g.res==='W'?'W':'L',note:String(g.note||''),opp:String(g.opp||''),mana:String(g.mana||'ok'),
         play:String(g.play||''),pod:Number(g.pod)||2,turns:Number(g.turns)||null,mull:Number(g.mull)||0,
       })) : undefined,
+      shareType: deck && ['friends','public'].includes(row.shareType) ? row.shareType : 'private',
+      bracket: deck ? row.bracket : undefined,
+      createdAt: timestamp(row.createdAt) ||
+        (!deck && /^bnd_[a-z0-9]{8,9}$/.test(row.id) ? parseInt(row.id.slice(4),36) : 0),
+      updatedAt: deck ? timestamp(row.updatedAt || row.createdAt) : 0,
       fav: deck && !!row.fav,
       virtual: deck && !!row.virtual,
       houseRules: deck ? records.normalizeDeckHouseRules(row.houseRules) : undefined,
@@ -132,7 +179,9 @@ function project(rows) {
         section,
       };
       const id = JSON.stringify(copy);
-      if (!stacks.has(id)) stacks.set(id, { ...copy, qty: 0 });
+      if (!stacks.has(id)) stacks.set(id, {
+        ...copy, qty: 0, eur: Number(card.prices?.[copy.foil ? 'eur_foil' : 'eur']) || null,
+      });
       stacks.get(id).qty++;
     }
     cards.push(...stacks.values());
@@ -143,6 +192,7 @@ function project(rows) {
       used.set(item, (used.get(item) || 0) + 1);
     for (const row of items) {
       const copy = {
+        addedAt: Number(row.addedAt) || 0,
         record: records.syncItemKey(row),
         edition: [row.set, row.cn].filter(Boolean).join(" #"),
         eur: Number(row.eur) || null,
@@ -200,7 +250,7 @@ function project(rows) {
     }
   }
   trends.sort((a,b) => a.day.localeCompare(b.day));
-  return { shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
+  return { shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
 }
 
 function addCards(rows, input, printings, save) {
@@ -248,7 +298,10 @@ function addCards(rows, input, printings, save) {
     let slot;
     if (deck) {
       slot = { ...card, proxy, _foilPick: foil };
-      deck.cards.push(slot);
+      const board = input.board ?? '';
+      check(['', 'Maybeboard', 'Sideboard'].includes(board));
+      const key = board ? board.toLowerCase() : 'cards';
+      (deck[key] ??= []).push(slot);
       if (basic(card) || proxy) continue;
       count(card, -1);
       if (balance.get(keyOf(card.name)) >= 0) continue;
@@ -260,7 +313,9 @@ function addCards(rows, input, printings, save) {
       cn: card.collector_number,
       foil,
       cond: 'NM',
-      binder: deck ? null : target?.id || null,
+      binder: deck ? null : target?.id || autoBinder(rows, {
+        ...card, foil, cc:card.colors, eur: Number(card.prices?.[foil ? 'eur_foil' : 'eur']) || null,
+      }),
     };
     const key = records.syncItemKey(identity);
     const item = rows.get(key) || {
@@ -294,9 +349,13 @@ export async function libraryRequest(sync, hash, input, scryfall) {
         'create',
         'add',
         'rename',
+        'duplicate',
+        'cover',
         'delete',
         'edit',
         'bulk',
+        'removeCollection',
+        'clearLifeHistory',
         'saveGame',
         'logGame',
         'tag',
@@ -333,7 +392,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
     check(typeof input.proxy === 'boolean' && formats.has(input.format), 'format', 422);
     input = { ...input, target: 'import' };
   }
-  const incoming = op === 'trade' && input.action === 'add' && input.side === 'a';
+  const incoming = op === 'trade' && ['add','printing'].includes(input.action) && input.side === 'a';
   if (incoming) input = { ...input, ids: [input.value], target: 'trade' };
   if (op === 'edit' && input.field === 'printing' && input.delta === 0)
     input = { ...input, ids: [input.value] };
@@ -368,6 +427,8 @@ export async function libraryRequest(sync, hash, input, scryfall) {
       ? null
       : (rows) => {
           const changes = new Map();
+          const before = ['add','edit','bulk'].includes(op) && typeof input.target === 'string' &&
+            input.target.startsWith('deck:') && rows.has(input.target) ? slotCounts(rows.get(input.target)) : null;
           function save(key, row) {
             if (row === null) rows.delete(key);
             else rows.set(key, row);
@@ -391,7 +452,11 @@ export async function libraryRequest(sync, hash, input, scryfall) {
                 createdAt: now,
                 updatedAt: now,
               }));
-            else save('binder:' + id, { id, name });
+            else {
+              const binder = {id,name,createdAt:now};
+              save('binder:' + id,binder);
+              configureBinder(rows,binder,input.binderSettings,save,mergeStack,check);
+            }
             if (op === 'import') {
               const target = 'deck:' + id;
               addCards(rows, { target, ids: input.ids, proxy: input.proxy }, printings, save);
@@ -412,8 +477,31 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               save(target, deck);
             }
           } else if (op === 'add') addCards(rows, input, printings, save);
+          else if (op === 'clearLifeHistory') {
+            for (const [key, game] of rows) {
+              if (key.startsWith('saved-game:') && game?.d?.history?.length)
+                save(key, { ...game, d: { ...game.d, history: [] } });
+            }
+          }
           else if (op === 'saveGame') saveGame(input, save);
           else if (op === 'logGame') editLog(rows, input, save);
+          else if (op === 'removeCollection') {
+            const { selection } = input;
+            check(Array.isArray(selection) && selection.length > 0);
+            const used = new Map(project(rows).cards.filter(c => c.shelf === 'playing').map(c => [c.record, c.qty]));
+            const seen = new Set();
+            for (const entry of selection) {
+              const { record, qty } = entry || {};
+              check(typeof record === 'string' && record.startsWith('collection-item:') && !seen.has(record));
+              check(Number.isSafeInteger(qty) && qty > 0);
+              seen.add(record);
+              const row = rows.get(record);
+              check(row && Number(row.qty ?? 1) >= qty, 'missing', 422);
+              const remaining = Number(row.qty ?? 1) - qty;
+              check(remaining >= (used.get(record) || 0), 'playing', 422);
+              save(record, remaining ? { ...row, qty: remaining } : null);
+            }
+          }
           else if (op === 'bulk') {
             const { target, selection, action } = input;
             check(typeof target === 'string' && target.startsWith('deck:'));
@@ -441,10 +529,16 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               basic,
             });
           else editLibrary(rows, input, save, printings.get(input.value));
+          if (before && changes.get(input.target)) recordChanges(changes.get(input.target), before);
           return changes;
         },
     requestId,
   );
+  // Only a confirmed trade mutates inventory. A draft can advance the
+  // reviewed revision without downloading every deck and collection record.
+  if (op === 'trade' && input.tradeOnly === true && input.action !== 'confirm' &&
+      result.rows && result.rev === rev + 1)
+    return { rev: result.rev, trade: tradeSnapshot(result.rows) };
   return { rev: result.rev, ...(result.rows ? project(result.rows) : {}) };
 }
 
@@ -511,6 +605,15 @@ function editLog(rows, input, save) {
 }
 
 function deckOptions(input, item) {
+  if (input.shareType !== undefined) {
+    check(['private','friends','public'].includes(input.shareType),'shareType',422);
+    item.shareType=input.shareType;
+  }
+  if (input.bracket !== undefined) {
+    check(Number.isInteger(input.bracket) && input.bracket >= 0 && input.bracket <= 5, 'bracket', 422);
+    if (input.bracket) item.bracket = input.bracket;
+    else delete item.bracket;
+  }
   if (input.description !== undefined) {
     check(typeof input.description==='string' && input.description.length<=10000);
     item.description=input.description;
@@ -548,11 +651,38 @@ function editLibrary(rows, input, save, printing) {
   const item = rows.get(target);
   check(item, 'missing', 422);
   const deck = target.startsWith('deck:');
+  if (op === 'cover') {
+    check(deck || target.startsWith('binder:'));
+    const {printing, name} = input;
+    if (printing === '') delete item.coverArt;
+    else {
+      check(typeof printing === 'string' && printing.length === 36 && uuid.test(printing));
+      check(typeof name === 'string' && name.trim() && name.length <= 512);
+      item.coverArt = {
+        key: printing, name,
+        image: 'https://cards.scryfall.io/art_crop/front/' + printing[0] + '/' + printing[1] + '/' + printing + '.jpg',
+      };
+    }
+    delete item.cover;
+    if (deck) item.updatedAt = Date.now();
+    save(target, item);
+    return;
+  }
+  if (op === 'duplicate') {
+    check(deck && typeof input.name === 'string' && input.name.trim() && input.name.length <= 99);
+    const id = randomUUID();
+    const now = Date.now();
+    const copy = { ...item, id, name: input.name.trim(), fav: false, createdAt: now, updatedAt: now };
+    for (const key of ['playLog', 'creation', '_saveStatus', 'history', 'changelog', 'versions']) delete copy[key];
+    save('deck:' + id, copy);
+    return;
+  }
   if (op === 'rename' || op === 'delete') {
     check(deck || target.startsWith('binder:'));
     if (op === 'rename') {
       check(typeof input.name === 'string' && input.name.trim() && input.name.length <= 99);
       item.name = input.name.trim();
+      if (!deck) configureBinder(rows,item,input.binderSettings,save,mergeStack,check);
       if (deck) {
         check(
           typeof input.format === 'string' && formats.has(input.format.toLowerCase()),

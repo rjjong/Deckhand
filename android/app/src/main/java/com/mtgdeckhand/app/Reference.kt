@@ -1,5 +1,7 @@
 package com.mtgdeckhand.app
 
+import androidx.compose.material.icons.filled.Star
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.*
@@ -22,39 +24,13 @@ data class Article(val t:String,val u:String,val src:String,val img:String?,val 
 data class NewsFeed(val items:List<Article>)
 
 @Composable
-fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,openTool:(String)->Unit,back:()->Unit) {
+fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit) {
     val context=LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    Header(page){TextButton(onClick=back){Text("Back")}}
-    if(page=="Tools"){
-        val labels=listOf("News","Judge","Comprehensive rules","Formats & bans","Draft","Lands","Scanner settings","Notifications")
-        var settings by remember{mutableStateOf(false)}
-        var notifications by remember{mutableStateOf(false)}
-        if(notifications) NotificationSettings{notifications=false}
-        if(settings) ScanSettings(context.scanOptions(),{settings=false}){settings=false}
-        val launchPages=listOf("Decks","Collection","Scan","Search","Life")
-        val prefs=context.getSharedPreferences("navigation",0)
-        var start by remember{mutableIntStateOf(prefs.getInt("start",2))}
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            items(labels){label->
-                Surface(onClick={if(label=="Scanner settings")settings=true else if(label=="Notifications")notifications=true else openTool(label)},
-                    color=Glass,shape=RoundedCornerShape(14.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text(when(label){"Lands"->"Land calculator";"Judge"->"Ask AI Judge";else->label},Modifier.weight(1f))
-                        Text("›",color=Gold)
-                    }
-                }
-            }
-            item{ Updates() }
-            item { Choice("Startup page",launchPages,launchPages[start]){
-                start=launchPages.indexOf(it)
-                prefs.edit().putInt("start",start).apply()
-            }}
-        }
-        return
-    }
+    MobileBar(page,back)
+    Spacer(Modifier.height(SearchGap))
     if(failed){
         TextButton(onClick={failed=false;retry++}){Text("Couldn’t load. Try again")}
     }
@@ -69,6 +45,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,openTool:(Stri
             if(articles==null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(articles?.isEmpty()==true) Text("No news available.")
             LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                item{Hero()}
                 items(articles.orEmpty()){article->
                     Surface(onClick={
                         val link=Uri.parse(article.u)
@@ -95,8 +72,8 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,openTool:(Stri
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
             }
+            SearchPill(query,{query=it},"Number or rule text…"){}
             if(rules==null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Number or rule text")})
             val matches=remember(query,rules){rules.orEmpty().filter{it.n.startsWith(query)||it.t.contains(query,true)}}
             key(query){LazyColumn{
                 items(matches){r->
@@ -107,16 +84,19 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,openTool:(Stri
                 if(matches.isEmpty() && rules!=null)item{Text("No matching rules.")}
             }}
         }
-        "Formats & bans"->{
+        "Format rules"->LazyColumn{
+            items(summaries.keys.toList()){id->Frame(deckFormats[id]?:id.replaceFirstChar{it.uppercase()}){Text(summaries.getValue(id))}}
+        }
+        "Ban lists"->{
             var format by rememberSaveable{mutableStateOf("commander")}
+            SearchPill(query,{query=it},"Card name…"){}
             Choice("Format",summaries.keys.map{deckFormats[it]?:it},deckFormats[format]?:format){label->
                 format=summaries.keys.first{(deckFormats[it]?:it)==label}
             }
-            Text(summaries.getValue(format),Modifier.padding(vertical=10.dp))
+
             val slot=legalityOrder.indexOf(format)+1
             val banned by remember(slot){cache.dao.banned(slot)}.collectAsStateWithLifecycle(emptyList())
             Text("Banned & restricted · offline catalog",color=Gold)
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Card name")})
             key(format,query){LazyColumn{
                 val filtered=banned.filter{it.name.contains(query,true)}
                 if(filtered.isEmpty())item{Text("No matching entries in the downloaded catalog.")}

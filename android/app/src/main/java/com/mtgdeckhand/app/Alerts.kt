@@ -19,16 +19,12 @@ import kotlinx.coroutines.*
 
 data class SpoilerId(val id:String?,val name:String?)
 data class SpoilerFeed(val cards:List<SpoilerId>?)
-data class PreviewRelease(val code:Long,val version:String,val bytes:Long)
+data class PreviewRelease(val code:Long,val version:String,val bytes:Long,val sha256:String)
 private const val JOB=1390
 private const val CHANNEL="deckhand_daily"
-private fun Context.alertPrefs()=getSharedPreferences("alerts",0)
-private fun Context.releaseCode()=packageManager.getPackageInfo(packageName,0).longVersionCode
+internal fun Context.alertPrefs()=getSharedPreferences("alerts",0)
+internal fun Context.releaseCode()=packageManager.getPackageInfo(packageName,0).longVersionCode
 private fun Context.canNotify()=getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-private fun Context.download(){
-    startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://mtgdeckhand.com/android/Deckhand-preview.apk")))
-}
-
 internal fun nextCheck(now:ZonedDateTime):Long{
     val today=now.toLocalDate().atTime(13,0).atZone(now.zone)
     return Duration.between(now,if(today>now)today else today.plusDays(1)).toMillis()
@@ -55,8 +51,7 @@ class DailyAlerts:JobService(){
             manager.createNotificationChannel(NotificationChannel(CHANNEL,"Daily updates",NotificationManager.IMPORTANCE_DEFAULT))
             fun post(id:Int,text:String,update:Boolean=false){
                 if(!canNotify())return
-                val intent=if(update)Intent(Intent.ACTION_VIEW,Uri.parse("https://mtgdeckhand.com/android/Deckhand-preview.apk"))
-                    else Intent(this@DailyAlerts,MainActivity::class.java).putExtra("screen",id)
+                val intent=Intent(this@DailyAlerts,MainActivity::class.java).putExtra("screen",id).putExtra("update",update)
                 val tap=PendingIntent.getActivity(this@DailyAlerts,id,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 manager.notify(id,Notification.Builder(this@DailyAlerts,CHANNEL)
                     .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Deckhand").setContentText(text)
@@ -134,25 +129,4 @@ fun NotificationSettings(close:()->Unit){
         else if(Build.VERSION.SDK_INT>=33)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         else denied=true
     }){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
-}
-
-@Composable
-fun Updates(){
-    val context=LocalContext.current
-    val scope=rememberCoroutineScope()
-    var update by remember{mutableStateOf<PreviewRelease?>(null)}
-    var label by remember{mutableStateOf("Check for updates")}
-    TextButton(onClick={
-        if(update!=null)context.download()
-        else scope.launch {
-            label="Checking…"
-            try{
-                val release=api.release()
-                label=if(release.code>context.releaseCode()){
-                    update=release
-                    "Download ${release.version} · ${release.bytes/1000000} MB"
-                }else "Up to date · ${release.version}"
-            }catch(e:CancellationException){throw e}catch(_:Exception){label="Check failed · try again"}
-        }
-    }){Text(label)}
 }

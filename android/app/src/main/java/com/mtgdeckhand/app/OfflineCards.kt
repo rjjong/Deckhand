@@ -19,12 +19,17 @@ data class OracleRow(@PrimaryKey val id:String, val name:String,val normalized:S
     val type:String,val rules:String,val edition:String,val number:String,
     val mv:Double?=null, val identity:String?=null, val mana:String?=null,
     val commander:String?=null,val legality:String?=null,val rarity:String?=null,
-    val produces:String?=null,val layout:String?=null,val oracleId:String?=null)
+    val produces:String?=null,val layout:String?=null,val oracleId:String?=null,val eur:Double?=null,val foilEur:Double?=null,
+    val power:String?=null,val toughness:String?=null,val loyalty:String?=null,val artist:String?=null,
+    val flavor:String?=null,val setCode:String?=null,val colors:String?=null,val keywords:String?=null)
 @Entity
 data class Edition(@PrimaryKey val key:Int=1,val digest:String,val count:Int,val built:String)
 
+data class SearchHit(val id:String,val oracleId:String?)
 @Dao
 interface OracleDao {
+    @RawQuery suspend fun filteredIds(query:androidx.sqlite.db.SupportSQLiteQuery):List<SearchHit>
+    @Query("SELECT * FROM OracleRow WHERE id IN (:ids)") suspend fun byIds(ids:List<String>):List<OracleRow>
     @Query("SELECT * FROM OracleRow WHERE (:slot=0 AND commander='banned') OR (:slot>0 AND substr(legality,:slot,1) IN ('b','r')) ORDER BY normalized")
     fun banned(slot:Int):kotlinx.coroutines.flow.Flow<List<OracleRow>>
     @Query("SELECT * FROM OracleRow WHERE commander='legal' AND id!=:previous ORDER BY RANDOM() LIMIT 1")
@@ -45,7 +50,9 @@ interface OracleDao {
     suspend fun browse(text:String,kind:String,color:String,cost:Int,rarity:String,rules:String,format:String,slot:Int,offset:Int):List<OracleRow>
     @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC LIMIT 1")
     suspend fun lookup(id:String,name:String):OracleRow?
+    @Query("SELECT normalized,identity,eur,foilEur FROM OracleRow WHERE normalized IN (:names)") suspend fun metadata(names:List<String>):List<PriceIdentity>
     @Query("SELECT * FROM OracleRow WHERE normalized IN (:names)") suspend fun facts(names:List<String>):List<OracleRow>
+    @Query("SELECT EXISTS(SELECT 1 FROM OracleRow WHERE eur IS NOT NULL)") suspend fun priced():Boolean
     @Query("SELECT count(*) FROM OracleRow WHERE oracleId IS NOT NULL") suspend fun enriched():Int
     @Insert suspend fun insert(rows:List<OracleRow>)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun setVersion(value:Edition)
@@ -54,14 +61,15 @@ interface OracleDao {
     @Query("DELETE FROM OracleRow") suspend fun reset()
 }
 
-@Database(entities=[OracleRow::class,Edition::class],version=3,autoMigrations=[AutoMigration(from=1,to=2),AutoMigration(from=2,to=3)])
+@Database(entities=[OracleRow::class,Edition::class],version=5,autoMigrations=[AutoMigration(from=4,to=5),AutoMigration(from=1,to=2),AutoMigration(from=2,to=3),AutoMigration(from=3,to=4)])
 abstract class OracleDb:RoomDatabase() {
     abstract fun cards():OracleDao
 }
 
 private data class Face(val name:String?,val ot:String?)
 private data class Slim(val id:String,val n:String,val tl:String?,val ot:String?,val sn:String?,val cn:String?,val f:List<Face>?,
-    val mv:Double?,val ci:String?,val mc:String?,val lg:String?,val lx:String?,val r:String?,val pm:String?,val ly:String?,val o:String?)
+    val mv:Double?,val ci:String?,val mc:String?,val lg:String?,val lx:String?,val r:String?,val pm:String?,val ly:String?,val o:String?,val eur:Double?,val eurf:Double?,
+    val pw:String?,val tg:String?,val lo:String?,val ar:String?,val ft:String?,val st:String?,val c:String?,val kw:List<String>?)
 private data class ManifestData(val oracle:CardVersion)
 private data class CardVersion(val sha256:String,val count:Int,val built:String)
 
@@ -77,20 +85,31 @@ class OfflineCards(app:Application):AndroidViewModel(app) {
     private val http=OkHttpClient.Builder().callTimeout(120,TimeUnit.SECONDS).build()
     init { update() }
 
-    fun rememberResults(cards:List<CardData>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if(cards.isEmpty()) return@launch
-            try {
-                val unique=cards.distinctBy { it.name.lowercase() }
-                val known=dao.known(unique.map { it.name.lowercase() }).toSet()
-                val missing=unique.filterNot { it.name.lowercase() in known }
-                dao.supplement(missing.map { c ->
-                    val rules=c.oracle_text ?: c.card_faces.orEmpty().joinToString("\n\n"){it.name+"\n"+it.oracle_text.orEmpty()}
-                    OracleRow(c.id,c.name,c.name.lowercase(),c.type_line.orEmpty(),rules,c.set_name.orEmpty(),c.collector_number.orEmpty(),
-                        c.cmc,c.color_identity?.joinToString(""),c.mana_cost,c.legalities?.get("commander"),
-                        c.legalities?.let { values -> legalityOrder.joinToString("") { values[it]?.take(1) ?: "n" } },c.rarity)
-                })
-            } catch(_:android.database.sqlite.SQLiteException) { /* Online results remain available. */ }
+    // Supplement only missing deck entries. Keep offline search independent of the network.
+    private val attempted=mutableMapOf<String,Long>()
+    var supplements by mutableIntStateOf(0)
+        private set
+    suspend fun completeDeck(names:List<String>,publish:(OracleRow)->Unit){
+        if(edition==null || loading)return
+        for(name in names.distinctBy{it.lowercase()}){
+            val key=name.lowercase()
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(now-(attempted[key]?:-60000L)<60000L)continue
+            attempted[key]=now
+            try{
+                val card=api.named(name)
+                if(!card.name.equals(name,true) || card.cmc==null || card.legalities==null)continue
+                val row=card.catalogRow()
+                dao.supplement(listOf(row))
+                supplements++
+                publish(row)
+            }catch(e:CancellationException){
+                attempted.remove(key)
+                throw e
+            }catch(e:retrofit2.HttpException){
+                if(e.code()!=404)break
+            }catch(_:java.io.IOException){break}
+            delay(300)
         }
     }
 
@@ -109,7 +128,7 @@ class OfflineCards(app:Application):AndroidViewModel(app) {
                         check(it.isSuccessful)
                         gson.fromJson(it.body!!.charStream(),ManifestData::class.java).oracle
                     }
-                    if(previous?.digest==meta.sha256 && dao.enriched()>0) return@withContext previous
+                    if(previous?.digest==meta.sha256 && dao.enriched()>0 && dao.priced()) return@withContext previous
                     require(meta.count in 1000..200000)
                     val next=Edition(digest=meta.sha256,count=meta.count,built=meta.built)
                     get("oracle-slim.jsonl.gz").use { response ->
@@ -131,7 +150,8 @@ class OfflineCards(app:Application):AndroidViewModel(app) {
                                         listOfNotNull(face.name,face.ot).joinToString("\n")
                                     }
                                     batch.add(OracleRow(c.id,c.n,c.n.lowercase(),c.tl.orEmpty(),rules,c.sn.orEmpty(),c.cn.orEmpty(),
-                                        c.mv,c.ci.orEmpty(),c.mc,c.lg,c.lx ?: "nnnnnnnnn",c.r,c.pm,c.ly,c.o))
+                                        c.mv,c.ci.orEmpty(),c.mc,c.lg,c.lx ?: "nnnnnnnnn",c.r,c.pm,c.ly,c.o,c.eur,c.eurf,
+                                        c.pw,c.tg,c.lo,c.ar,c.ft,c.st,c.c.orEmpty(),c.kw?.joinToString(", ")))
                                     if(batch.size==500) { dao.insert(batch);batch.clear() }
                                 }
                                 if(batch.isNotEmpty()) dao.insert(batch)
@@ -151,4 +171,12 @@ class OfflineCards(app:Application):AndroidViewModel(app) {
         http.dispatcher.cancelAll()
         db.close()
     }
+}
+
+internal fun CardData.catalogRow():OracleRow{
+    val rules=oracle_text ?: card_faces.orEmpty().joinToString("\n\n"){it.name+"\n"+it.oracle_text.orEmpty()}
+    return OracleRow(id,name,name.lowercase(),type_line.orEmpty(),rules,set_name.orEmpty(),collector_number.orEmpty(),
+        cmc,color_identity?.joinToString(""),mana_cost,legalities?.get("commander"),
+        legalities?.let{data->legalityOrder.joinToString(""){data[it]?.take(1)?:"?"}},rarity,
+        layout=layout,oracleId=oracle_id,eur=prices?.get("eur")?.toDoubleOrNull(),foilEur=prices?.get("eur_foil")?.toDoubleOrNull())
 }

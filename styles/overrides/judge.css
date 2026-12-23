@@ -371,3 +371,37 @@ html #crOverlay > .app-navigation {
     grid-template-columns: 1fr;
   }
 }
+
+html #crOverlay.cr-keyboard {
+  top: var(--judge-top) !important;
+  height: var(--judge-height) !important;
+  padding-bottom: 0 !important;
+}
+html #crOverlay.cr-keyboard > .app-navigation {
+  display: none !important;
+}
+html #crOverlay.cr-keyboard .cr-tagpop {
+  max-height: max(48px, calc(var(--judge-height) - 232px));
+  overflow-y: auto;
+}
+#crContext:not([hidden]) {
+  display: flex;
+  align-items: center;
+  width: min(100%, 680px);
+  align-self: center;
+  padding: 4px 16px;
+  color: var(--sub-text);
+  font-size: 13px;
+}
+#crContext span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#crContext button {
+  padding: 8px;
+  background: none;
+  color: var(--ink-text);
+  border: none;
+}

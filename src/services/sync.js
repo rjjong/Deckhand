@@ -555,6 +555,8 @@ function syncUnlink() {
 
 async function syncStart() {
   await accountRefresh();
+  if (groupInvite && !accountSession) openAccountSheet('login');
+  void refreshPlaygroup();
   if (accountSession?.user?.id === ACCOUNT_OWNER) {
     await accountBindSync();
     return syncRun('start');

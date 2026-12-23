@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 const dungeons = { lmp:'Lost Mine of Phandelver', toa:'Tomb of Annihilation', dmm:'Dungeon of the Mad Mage', uc:'Undercity' };
 const counters = { commander:'Tax', energy:'Energy', experience:'XP', storm:'Storm',
   manaW:'W', manaU:'U', manaB:'B', manaR:'R', manaG:'G', manaC:'C' };
+const alternateLayouts = new Set(['4m','6e','6m','7m','8e']);
+function tableLayout(count, id) {
+  return alternateLayouts.has(id) && Number(id[0]) === count ? id : layouts[count];
+}
 const layouts = [null,null,'2f','3t','4q','5q','6q','7q','8q'];
 const kinds = { life:'Life', damage:'Commander', poison:'Poison', monarch:'Monarch', initiative:'Initiative', dungeon:'Dungeon' };
 const keyFor = (map, value) => Object.keys(map).find(key=>map[key]===value);
@@ -55,8 +59,8 @@ function restore({t,d}) {
     .map(([key,label])=>[label,integer(p.counters[key].value)*(key==='commander'?2:1)])));
   const start=integer(d.androidStart) || (initial.every(p=>p.life===initial[0].life) ? initial[0].life : 40);
   return {names:d.players.map((p,i)=>String(p.name||'Player '+(i+1)).slice(0,48)),initial,start,
-    started:t,events:events.reverse(),counters:{...enabled},active:seat(d.turnIdx)?d.turnIdx:0,
-    turnSince:0, elapsed:d.settings?.turnTimer ? Math.max(1,Number(d.turnElapsedMs)||0) : 0,
+    layout:tableLayout(count,d.layout),started:t,events:events.reverse(),counters:{...enabled},active:seat(d.turnIdx)?d.turnIdx:0,
+    turnNum:Math.max(1,integer(d.turnNum)),turnSince:0, elapsed:d.settings?.turnTimer ? Math.max(1,Number(d.turnElapsedMs)||0) : 0,
     format:typeof d.androidFormat==='string' ? d.androidFormat : null};
 }
 export function gameList(rows) {
@@ -102,7 +106,7 @@ export function saveGame(input,save) {
   });
   const id='g'+randomUUID();
   const elapsed=Math.max(0,Math.min(86400000,Number(input.elapsed)||0));
-  save('saved-game:'+id,{id,t:Date.now(),d:{count,layout:layouts[count],players:clean,history,
-    androidStart:start,androidFormat:String(input.format||'').slice(0,48),turnIdx:active,turnNum:1,
+  save('saved-game:'+id,{id,t:Date.now(),d:{count,layout:tableLayout(count,input.layout),players:clean,history,
+    androidStart:start,androidFormat:String(input.format||'').slice(0,48),turnIdx:active,turnNum:Math.max(1,integer(input.turnNum)),
     startIdx:0,turnElapsedMs:elapsed,settings:{turnTimer:!!input.timer}}});
 }

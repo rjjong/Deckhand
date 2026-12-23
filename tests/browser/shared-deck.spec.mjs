@@ -109,7 +109,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
-  await expect(view.getByRole('heading', { name: info.project.name === 'desktop' ? 'Shared fixture' : 'Cards' })).toBeVisible();
+  await expect(view.locator('.deck-banner')).toBeVisible();
   await expect(view).toContainText('Loading card images');
   await expect(view.locator('#sharedCommandZone')).toBeHidden();
   await expect(view.locator('.shared-deck-card, .shared-deck-placeholder')).toHaveCount(0);
@@ -187,7 +187,10 @@ test('a shared link downloads the default decklist before loading and shows alig
       await expect(view.locator('input[type=search]')).toBeFocused();
     } else {
       await expect(view.getByRole('tab')).toHaveText(['Decklist','Stats']);
-      expect(searchBar.y).toBeGreaterThan(title.y + title.height + 40);
+      const banner = await view.locator('#sharedDeckCards .deck-banner').boundingBox();
+      expect(banner.y).toBeCloseTo(title.y,0);
+      expect(banner.width).toBeCloseTo(width,0);
+      expect(searchBar.y).toBeGreaterThan(banner.y + banner.height);
       await expect(view.locator('.app-titlebar')).toHaveCSS('border-bottom-width', '0px');
       await page.evaluate(width => {
         state.guild = 'golgari';
@@ -240,7 +243,7 @@ test('a shared link downloads the default decklist before loading and shows alig
     await expect(view.locator('#sharedDeckGroups [data-shared-card]')).toHaveCount(4);
     expect(decklist.y).toBeCloseTo(title.y, 0);
     await expect
-      .poll(async () => (await view.locator(width >= 1000 ? '#sharedLayout' : '#sharedDeckCards').boundingBox()).y)
+      .poll(async () => (await view.locator('#sharedLayout').boundingBox()).y)
       .toBeGreaterThanOrEqual(searchBar.y + searchBar.height);
     if (width < 1000) expect(searchBar.width).toBeGreaterThan(width - 24);
     expect(await view.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(

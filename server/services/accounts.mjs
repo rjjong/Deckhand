@@ -241,13 +241,13 @@ export function createAccountService({
         if (db.byEmail(email)) return error(409, 'google_existing');
         // Third-party addresses need independent proof of current mailbox ownership.
         if (!email.endsWith('@gmail.com') && !hd) return error(403, 'google_verify');
-        const username = normalizeUsername(body.username);
-        if (username === undefined) return error(400, 'username');
+        const username = normalizeUsername(claims.name) || normalizeUsername(body.username);
+        if (!username) return error(400, 'username');
         if (limited('google-register:global', 40, day)) return error(429, 'rate_limited');
         const user = db.create(email, '', now, username, sub);
         return user ? finishGoogle(user) : error(409, 'google_existing');
       }
-      if (['logout', 'migrate', 'username', 'feedback'].includes(op)) {
+      if (['logout', 'delete-account', 'migrate', 'username', 'feedback'].includes(op)) {
         const auth = this.authorize(req);
         if (auth.failure) return auth.failure;
         if (op === 'feedback') {
@@ -282,6 +282,11 @@ export function createAccountService({
             return result(201, { ok: true, emailed: false });
           }
         }
+        if (op === 'delete-account') {
+          if (body.confirmation !== 'DELETE') return error(400, 'confirmation');
+          if (!db.deleteAccount(auth.user.id)) return error(401, 'session');
+          return result(200, { ok: true }, { 'set-cookie': cookie('', 0) });
+        }
         if (op === 'logout') {
           const raw = readCookie(req);
           if (raw) db.removeSession(tokenHash(raw));
@@ -289,7 +294,7 @@ export function createAccountService({
         }
         if (op === 'username') {
           const username = normalizeUsername(body.username);
-          if (username === undefined || !Object.hasOwn(body, 'username'))
+          if (!username)
             return error(400, 'username');
           return result(200, {
             ok: true,
@@ -344,7 +349,7 @@ export function createAccountService({
       let user = db.byEmail(email);
       if (op === 'register') {
         const username = normalizeUsername(body.username);
-        if (username === undefined) return error(400, 'username');
+        if (!username) return error(400, 'username');
         if (!validPassword(body.password)) return error(400, 'password');
         if (limited('register:global', 40, day)) return error(429, 'rate_limited');
         const hash = await hashPassword(body.password);

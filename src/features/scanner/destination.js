@@ -109,7 +109,7 @@ function openScannerDestinationPicker(batch, { signal, returnFocus, onChoose, on
       if (!current()) return;
       el.inert = false;
       if (!name?.trim()) return;
-      const binder = { id: 'bnd_' + crypto.randomUUID(), name: name.trim() };
+      const binder = { id: 'bnd_' + crypto.randomUUID(), createdAt: Date.now(), name: name.trim() };
       state.collection.binders.push(binder);
       choose({ type: 'binder', id: binder.id });
     });

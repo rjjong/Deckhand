@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -16,7 +17,7 @@ private val identities=mapOf("White" to "W","Blue" to "U","Black" to "B","Red" t
 private val types=listOf("Creature","Instant","Sorcery","Artifact","Enchantment","Planeswalker","Land","Battle")
 
 data class Criteria(val type:String="Any",val color:String="Any",val cost:String="Any",
-    val rarity:String="Any",val format:String="Any",val text:String="") : java.io.Serializable {
+    val rarity:String="Any",val format:String="Any",val text:String="",val extra:SearchExtras=SearchExtras()) : java.io.Serializable {
     val active get()=this!=Criteria()
     val symbol get()=identities[color].orEmpty()
     val mv get()=cost.take(1).toIntOrNull()?:-1
@@ -35,17 +36,61 @@ data class Criteria(val type:String="Any",val color:String="Any",val cost:String
 @Composable
 fun SearchOptions(current:Criteria,close:()->Unit,apply:(Criteria)->Unit){
     var draft by remember { mutableStateOf(current) }
-    AlertDialog(onDismissRequest=close,title={Text("Advanced search")},text={
-        Column(Modifier.verticalScroll(rememberScrollState())){
-            OutlinedTextField(draft.text,{draft=draft.copy(text=it)},label={Text("Oracle text")},singleLine=true)
-            Choice("Type",listOf("Any")+types,draft.type){draft=draft.copy(type=it)}
-            Choice("Identity",listOf("Any")+identities.keys,draft.color){draft=draft.copy(color=it)}
-            Choice("Mana value",listOf("Any","0","1","2","3","4","5","6","7+"),draft.cost){draft=draft.copy(cost=it)}
-            Choice("Rarity",listOf("Any","Common","Uncommon","Rare","Mythic"),draft.rarity){draft=draft.copy(rarity=it)}
-            Choice("Legal in",listOf("Any")+deckFormats.values,draft.format){draft=draft.copy(format=it)}
+    ToolPage("Advanced search",close,{draft=Criteria()},{apply(draft.copy(text=draft.text.trim()))}){
+        CriteriaFields(draft,advanced=true){draft=it}
+    }
+}
+
+@Composable
+internal fun ManaOptions(color:String,mv:String,onColor:(String)->Unit,onMana:(String)->Unit){
+    @Composable fun options(title:String,options:Map<String,String>,selected:String,choose:(String)->Unit){
+        CategoryLabel(title)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            for((name,symbol) in options){
+                val active=selected==name
+                val shape=RoundedCornerShape(9.dp)
+                Box(Modifier.weight(1f).height(42.dp).background(if(active)Accent.copy(.23f) else Foreground.copy(.05f),shape)
+                    .border(1.dp,if(active)Accent else Foreground.copy(.12f),shape)
+                    .clickable(onClickLabel=name){choose(if(active)"Any" else name)},contentAlignment=Alignment.Center){
+                    if(name=="7+")Text(name,fontSize=12.sp) else ManaSymbol(symbol,Modifier.size(21.dp))
+                }
+            }
         }
-    },confirmButton={Button(onClick={apply(draft.copy(text=draft.text.trim()))}){Text("Apply")}},
-        dismissButton={TextButton(onClick={draft=Criteria()}){Text("Reset")}})
+    }
+    options("Color identity",identities,color,onColor)
+    options("Mana value",listOf("0","1","2","3","4","5","6","7+").associateWith{it},mv,onMana)
+}
+
+@Composable
+internal fun CriteriaFields(draft:Criteria,advanced:Boolean=false,change:(Criteria)->Unit){
+    Frame("Card properties"){
+        OutlinedTextField(draft.text,{change(draft.copy(text=it))},Modifier.fillMaxWidth(),
+            shape=RoundedCornerShape(14.dp),label={Text("Oracle text")},singleLine=true)
+        Choice("Type",listOf("Any")+types,draft.type){change(draft.copy(type=it))}
+        if(advanced)AdvancedProperties(draft,change)
+        else ManaOptions(draft.color,draft.cost,{change(draft.copy(color=it))},{change(draft.copy(cost=it))})
+    }
+    Frame("Printing & format"){
+        CategoryLabel("Rarity")
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+            raritySymbols.keys.forEach{label->
+                val active=draft.rarity==label
+                FilterChip(active,{change(draft.copy(rarity=if(active)"Any" else label))},{BinderIcon(label)})
+            }
+        }
+        Choice("Legal in",listOf("Any")+deckFormats.values,draft.format){change(draft.copy(format=it))}
+        if(advanced)PrintingFields(draft.extra){change(draft.copy(extra=it))}
+    }
+}
+
+internal fun Criteria.matches(row:OracleRow?):Boolean{
+    if(!active)return true
+    if(row==null)return false
+    return (type=="Any" || type in row.type) && (symbol.isEmpty() ||
+        if(symbol=="C")row.identity=="" else symbol in row.identity.orEmpty()) &&
+        (mv<0 || row.mv==mv.toDouble() || mv==7 && (row.mv?:0.0)>=7) &&
+        (rarity=="Any" || rarity.equals(row.rarity,true)) && row.rules.contains(text.trim(),true) &&
+        (legal.isEmpty() || row.verdict(legal) in listOf('l','r'))
 }
 
 fun arrange(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<String>>,term:String,
@@ -56,17 +101,23 @@ fun arrange(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<Str
             (c.name.contains(term,true) || tags[c.name].orEmpty().any{it.contains(term,true)})
     }
     val byName=compareBy<Copy>{it.name.lowercase()}
+    fun price(c:Copy)=c.eur?:row(c)?.let{if(c.foil)it.foilEur else it.eur}
     val sort=when(order){
+        "Creation date","Newest first"->compareByDescending<Copy>{it.addedAt}
+        "Oldest first"->compareBy<Copy>{it.addedAt}
+        "Highest mana value"->compareByDescending<Copy>{row(it)?.mv}
         "Name Z–A"->byName.reversed()
         "Most copies"->compareByDescending<Copy>{it.qty}
-        "Highest price"->compareByDescending<Copy>{it.eur}
-        "Lowest price"->compareBy<Copy>{it.eur?:Double.MAX_VALUE}
+        "Highest price"->compareByDescending<Copy>{price(it)}
+        "Lowest price"->compareBy<Copy>{price(it)?:Double.MAX_VALUE}
         "Mana value"->compareBy<Copy>{row(it)?.mv?:Double.MAX_VALUE}
         else->byName
     }
     return filtered.sortedWith(sort.then(byName)).groupBy{c->
         when(group){
             "Type"->types.firstOrNull{row(c)?.frontType()?.contains(it)==true}?:"Other"
+            "Rarity"->row(c)?.rarity?.replaceFirstChar{it.uppercase()}?:"Unknown"
+            "Colors"->row(c)?.cardColors()?.let{cs->identities.filterValues{it in cs}.keys.joinToString(" · ").ifEmpty{"Colorless"}}?:"Unknown"
             "Color identity"->row(c)?.identity?.let{ci->identities.filterValues{it in ci}.keys.joinToString(" · ").ifEmpty{"Colorless"}}?:"Unknown"
             "Finish"->if(c.foil)"Foil" else "Regular"
             "Mana value"->row(c)?.mv?.toInt()?.let{"Mana value $it"}?:"Unknown"
@@ -76,45 +127,92 @@ fun arrange(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<Str
 }
 
 @Composable
-fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,open:(Copy)->Unit){
+fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:(List<Copy>)->Unit,header:@Composable ()->Unit,open:(Copy)->Unit){
     val prefs=LocalContext.current.getSharedPreferences("collection-view",0)
     var term by rememberSaveable(id){mutableStateOf("")}
     var show by remember {mutableStateOf(false)}
-    var order by remember(id){mutableStateOf(prefs.getString("$id-order","Name")!!)}
-    var group by remember(id){mutableStateOf(prefs.getString("$id-group","None")!!)}
+    var order by remember(id,binderView){mutableStateOf(binderView?.order()?:prefs.getString("$id-order","Name")?.takeUnless{
+        it in listOf("Creation date","Newest first","Oldest first")
+    }?:"Name")}
+    val groupKey=if(binderView==null || binderView.group=="none")"$id-group" else "$id-group-${binderView.group}"
+    var group by remember(id,binderView){mutableStateOf(prefs.getString(groupKey,null)?.takeIf{it in collectionGroups}?:binderGroups[binderView?.group]?:"Type")}
     var finish by rememberSaveable(id){mutableStateOf("Any")}
     val rows by produceState<Map<String,OracleRow>>(emptyMap(),cards,cache.edition){
         value=withContext(Dispatchers.IO){
             cards.map{it.name.lowercase()}.distinct().chunked(500).flatMap{cache.dao.facts(it)}.associateBy{it.normalized}
         }
     }
-    val groups by produceState<Map<String,List<Copy>>>(emptyMap(),cards,rows,tags,term,order,group,finish){
-        value=withContext(Dispatchers.Default){arrange(cards,rows,tags.orEmpty(),term.trim(),order,group,finish)}
+    var criteria by rememberSaveable(id){mutableStateOf(Criteria())}
+    val result by produceState<Map<String,List<Copy>>?>(null,cards,rows,tags,term,order,group,finish,criteria){
+        value=withContext(Dispatchers.Default){arrange(cards.filter{criteria.matches(rows[it.name.lowercase()])},rows,tags.orEmpty(),term.trim(),order,group,finish)}
     }
-    if(tags!=null && id!="wants"){
-        val prices=remember(groups){
-            val visible=groups.values.flatten()
-            val priced=visible.filter{it.eur!=null}
-            if(priced.isEmpty()) "" else "€%.2f · saved prices for %d of %d copies".format(
-                priced.sumOf{it.eur!!*it.qty},priced.sumOf{it.qty},visible.sumOf{it.qty})
-        }
-        if(prices.isNotEmpty())Text(prices,color=Gold,fontSize=13.sp)
-    }
-    OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(24.dp),
-        placeholder={Text(if(tags!=null)"Name or tag…" else "Card name…")},
-        trailingIcon={TextButton(onClick={show=true}){Text("Sort & group")}})
-    if(show) AlertDialog(onDismissRequest={show=false},title={Text("Collection view")},text={
-        Column(Modifier.verticalScroll(rememberScrollState())){
-            val options=listOf("Name","Name Z–A","Most copies","Mana value")
-            Choice("Sort",if(tags==null||id=="wants")options else options+listOf("Highest price","Lowest price"),order){
-                order=it;prefs.edit().putString("$id-order",it).apply()
+    val groups=result.orEmpty()
+    var sortMenu by remember{mutableStateOf(false)}
+    var list by remember(id){mutableStateOf(prefs.getBoolean("$id-list",false))}
+    val prices=LocalContext.current.getSharedPreferences("navigation",0).getBoolean("showPrices",true)
+    GlassPage(header={
+        header()
+        Spacer(Modifier.height(SearchGap))
+        SearchPill(term,{term=it},if(tags!=null)"Name or tag…" else "Card name…"){
+            IconButton(onClick={show=true}){
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Collection filters",Modifier.size(25.dp),
+                    tint=Foreground)
             }
-            Choice("Group",listOf("None","Type","Color identity","Mana value","Finish"),group){
-                group=it;prefs.edit().putString("$id-group",it).apply()
+            Box{
+                IconButton(onClick={sortMenu=true}){SortGlyph()}
+                AnchoredMenu(sortMenu,{sortMenu=false}){
+                    val options=listOf("Name","Name Z–A","Most copies","Mana value")+
+                        if(tags==null||id=="wants")emptyList() else listOf("Highest price","Lowest price")
+                    options.forEach{option->
+                        DropdownMenuItem(text={Text(option,color=if(order==option)Gold else Foreground)},onClick={
+                            order=option;prefs.edit().putString("$id-order",option).apply();sortMenu=false
+                        })
+                    }
+                }
+            }
+            GroupButton(collectionGroups,group){group=it;prefs.edit().putString(groupKey,it).apply()}
+        }
+        Spacer(Modifier.height(9.dp))
+    }){inset->
+        if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=inset))
+        else if(groups.isEmpty())Text(if(cards.isEmpty())"No cards yet." else "No matches",Modifier.padding(top=inset+12.dp))
+        else key(order,group,term,finish){CardGrid(emptyList(),inset=inset,groups=groups,selection=selection,select=select,deckStyle=false,open=open,list=list,bottomSpace=true,showPrices=prices)}
+    }
+    if(show)ToolPage("Collection filters",{show=false},reset={
+        criteria=Criteria();finish="Any";group=binderGroups[binderView?.group]?:"Type";list=false
+        prefs.edit().remove("$id-list").remove(groupKey).apply()
+    },apply={show=false}){
+        Frame("Display"){
+            Choice("View",listOf("Tiles","List"),if(list)"List" else "Tiles"){
+                list=it=="List";prefs.edit().putBoolean("$id-list",list).apply()
+            }
+            Choice("Group",collectionGroups,group){
+                group=it;prefs.edit().putString(groupKey,it).apply()
             }
             Choice("Finish",listOf("Any","Foil","Regular"),finish){finish=it}
         }
-    },confirmButton={TextButton(onClick={show=false}){Text("Done")}})
-    if(groups.isEmpty()) Text(if(cards.isEmpty())"No cards yet." else "No matches",Modifier.padding(12.dp))
-    key(order,group,term,finish){CardGrid(emptyList(),groups=groups,open=open)}
+        CriteriaFields(criteria){criteria=it}
+    }
+}
+
+@Composable
+internal fun buildingTags(group:String,rows:Map<String,OracleRow>):Map<String,List<String>>{
+    if(group!="Building tags" || rows.isEmpty())return emptyMap()
+    val dir=LocalContext.current.cacheDir
+    val labels by produceState<Map<String,List<String>>>(emptyMap(),rows){
+        delay(150)
+        value=try{withContext(Dispatchers.IO){loadTags(dir,rows.values.mapNotNull{it.oracleId}.toSet())}}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){emptyMap()}
+    }
+    return labels
+}
+
+internal fun byBuildingTag(cards:List<Copy>,rows:Map<String,OracleRow>,labels:Map<String,List<String>>):Map<String,List<Copy>>{
+    val groups=sortedMapOf<String,MutableList<Copy>>()
+    for(card in cards){
+        val tags=labels[rows[card.name.lowercase()]?.oracleId].orEmpty()
+        for(tag in tags.ifEmpty{listOf("Untagged")})groups.getOrPut("Tag · $tag"){mutableListOf()}.add(card)
+    }
+    return groups
 }

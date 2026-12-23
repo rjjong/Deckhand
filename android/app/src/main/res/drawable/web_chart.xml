@@ -1,0 +1,4 @@
+<!-- Adapted from src/ui/icons.js -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4 19.5h16 M5 15.3l4.4-4.4 3.4 3.1L18.6 8M14.8 8h3.8v3.8" />
+</vector>

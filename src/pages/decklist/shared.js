@@ -137,9 +137,9 @@ function sharedDeckGroupsHtml(deck, query, mode, sort, renderCard, descending = 
     const order = sortIdxs(
       entries.map((_, index) => index),
       entries.map(({ card }) => card),
-      sort,
+      sort, descending,
     );
-    if (descending) order.reverse();
+    if (descending && !sort.includes('price')) order.reverse();
     const tiles = order.map((index) => {
       const { card, qty } = entries[index];
       return renderCard(card, qty, mode);
@@ -235,7 +235,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
   });
 }
 
-function openSharedDeck(payload, trigger = null) {
+function openSharedDeck(payload, trigger = null, target = null) {
   const source = trigger?.closest('.inspiration-detail');
   if (source) source.inert = true;
   const el = document.createElement('div');
@@ -279,9 +279,10 @@ function openSharedDeck(payload, trigger = null) {
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
     ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>`, subtitle, { inlineSubtitle: true })}
     <div class="deck-controls">
-      <div class="builder-tabs" role="tablist" aria-label="Deck pages" style="--tab-count:2">
+      <div class="builder-tabs" role="tablist" aria-label="Deck pages" style="--tab-count:${target?3:2}">
         <button class="b-tab active" role="tab" aria-selected="true" aria-controls="sharedList">Decklist</button>
         <button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedStats">Stats</button>
+        ${target?'<button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedComments">Comments</button>':''}
       </div>
     </div>
     <main class="tab-viewport">
@@ -311,6 +312,7 @@ function openSharedDeck(payload, trigger = null) {
         </div>
       </div>
       <div id="sharedStats" hidden></div>
+      ${target?'<section class="pg-comments" id="sharedComments" hidden></section>':''}
     </main>
     <button
       type="button"
@@ -329,7 +331,7 @@ function openSharedDeck(payload, trigger = null) {
   const buttons = [...tabs.querySelectorAll('[role=tab]')];
   const panels = buttons.map(button => el.querySelector('#' + button.getAttribute('aria-controls')));
   const stats = panels[1];
-  const scroll = [0, 0];
+  const scroll = [0, 0, 0];
   let pageIndex = 0;
   let wide = false;
   const showPage = (index, focus = false) => {
@@ -346,13 +348,14 @@ function openSharedDeck(payload, trigger = null) {
       if (wide) panels[i].removeAttribute('role');
       else panels[i].setAttribute('role', 'tabpanel');
     });
+    if(target && (wide || index===2))wireGroupComments(panels[2],target);
     if (focus) buttons[index].focus({preventScroll:true});
     main.scrollTop = scroll[index];
   };
   buttons.forEach((button, i) => {
     button.onclick = () => showPage(i);
     button.onkeydown = event => {
-      const index = { ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:1 }[event.key];
+      const index = { ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:buttons.length-1 }[event.key];
       if (index == null) return;
       event.preventDefault();
       showPage(index, true);
@@ -463,16 +466,14 @@ function openSharedDeck(payload, trigger = null) {
   };
   const renderSummary = () => {
     cardsPanel.classList.toggle('deck-overview-banner', wide);
-    if (wide) {
-      cardsPanel.innerHTML = deckBannerHtml(deck, { readOnly: true, loading });
-      const image = cardsPanel.querySelector('.deck-banner-image');
-      image.onerror = () => { image.hidden = true; };
-      refreshDeckBannerArt(deck, image);
-      wireBracketDetails(cardsPanel, deck, true);
-    } else {
-      cardsPanel.innerHTML = deckListToolsHtml(deck, { readOnly: true, mode });
-      wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), changeMode);
-    }
+    cardsPanel.innerHTML = wide
+      ? deckBannerHtml(deck, { readOnly: true, loading })
+      : mobileDeckOverviewHtml(deck, mode, true);
+    const image = cardsPanel.querySelector('.deck-banner-image');
+    image.onerror = () => { image.hidden = true; };
+    refreshDeckBannerArt(deck, image);
+    wireBracketDetails(cardsPanel, deck, true);
+    if (!wide) wireDeckDisplayPicker(cardsPanel.querySelector('.deck-view-picker'), changeMode);
   };
   const renderDeck = () => {
     renderSummary();
@@ -532,7 +533,7 @@ function openSharedDeck(payload, trigger = null) {
   el.querySelector('.app-titlebar').append(order);
   const refreshOrder = () => {
     const grouped = sort.startsWith('type-');
-    const key = sort.includes('cmc') ? 'cmc' : 'name';
+    const key = sort.includes('price') ? 'price' : sort.includes('cmc') ? 'cmc' : 'name';
     order.innerHTML =
       headerOrderHtml(
         'sharedOrder',
@@ -549,7 +550,7 @@ function openSharedDeck(payload, trigger = null) {
         'Group shared deck',
       );
     const apply = (type, field, dir) => {
-      sort = (type ? 'type-' : '') + (field === 'cmc' ? 'cmc-name' : 'name');
+      sort = (type ? 'type-' : '') + (field === 'cmc' ? 'cmc-name' : field);
       direction = dir;
       refreshOrder();
       renderGroups();
@@ -567,6 +568,8 @@ function openSharedDeck(payload, trigger = null) {
           ['name', 'desc', 'Name Z → A'],
           ['cmc', 'asc', 'Mana value: low → high'],
           ['cmc', 'desc', 'Mana value: high → low'],
+          ['price', 'asc', 'Price · Ascending'],
+          ['price', 'desc', 'Price · Descending'],
         ],
         key,
         direction,
@@ -598,7 +601,7 @@ function openSharedDeck(payload, trigger = null) {
       'asc',
       (key) => {
         sort = key;
-        direction = 'asc';
+        direction = key === 'price-desc' ? 'desc' : 'asc';
         refreshOrder();
         sortButton.classList.toggle('active', key !== SORT_MODES[0].key);
         renderGroups();
@@ -710,8 +713,7 @@ function openSharedDeck(payload, trigger = null) {
     if (desktop) toolbar.before(cardsPanel, status);
     else {
       expandList();
-      panels[0].before(status);
-      clearFilter.after(cardsPanel);
+      toolbar.before(cardsPanel, status);
     }
     showPage(pageIndex);
     renderSummary();

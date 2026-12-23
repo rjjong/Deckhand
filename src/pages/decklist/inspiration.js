@@ -77,7 +77,7 @@ function syncDeckInspirationHeader(d) {
         currentTarget,
         [
           ['', 'asc', 'Recommended'],
-          ...Object.entries(desktopDeckSorts).flatMap(([key, label]) => [
+          ...Object.entries(desktopDeckSorts).filter(([key])=>key!=='price').flatMap(([key, label]) => [
             [key, 'asc', label + ' · Ascending'],
             [key, 'desc', label + ' · Descending'],
           ]),

@@ -426,7 +426,8 @@ function listTabHtml(d) {
     </section>
     <div id="dlPanelBox" class="${dlBoxClass()}">${dlPanelHtml(d)}</div>
     <div id="decklistBox">${categorizedListHtml(d)}</div>
-    ${cardPanelEnabled() ? '<section id="desktopDeckStats" aria-label="Deck stats"></section>' : ''}`;
+    ${cardPanelEnabled() ? '<section id="desktopDeckStats" aria-label="Deck stats"></section>' : ''}
+    ${cardPanelEnabled() && groupSharing(d)?'<section class="pg-comments"></section>':''}`;
 }
 
 const DECK_COPY_FILTERS = [
@@ -820,7 +821,16 @@ function downloadDeckExport(deck, format = 'plain') {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-function sortIdxs(idxs, cards, mode) {
+function sortIdxs(idxs, cards, mode, descending = false) {
+  if (mode?.includes('price')) {
+    const direction = descending || mode.endsWith('-desc') ? -1 : 1;
+    const price = card => printEur(card) ?? state.priceCache[card.name]?.v;
+    return idxs.sort((a,b) => {
+      const x = price(cards[a]), y = price(cards[b]);
+      if (Number.isFinite(x) !== Number.isFinite(y)) return Number.isFinite(x) ? -1 : 1;
+      return direction * (x-y) || cards[a].name.localeCompare(cards[b].name);
+    });
+  }
   const byNameOnly = mode === 'type-name' || mode === 'name';
   return idxs.sort((a, b) =>
     byNameOnly
@@ -882,8 +892,12 @@ function deckGrouping() {
 }
 
 function sortDeckIndices(indices, cards, mobileMode) {
-  if (!cardPanelEnabled()) return sortIdxs(indices, cards, mobileMode);
+  if (!cardPanelEnabled()) {
+    const mode = state.sortMode?.startsWith('price-') ? state.sortMode : mobileMode;
+    return sortIdxs(indices, cards, mode);
+  }
   const { sort, direction } = state.desktopDeckOrder;
+  if (sort === 'price') return sortIdxs(indices, cards, sort, direction === 'desc');
   const ordered = sortIdxs(indices, cards, sort);
   return direction === 'desc' ? ordered.reverse() : ordered;
 }

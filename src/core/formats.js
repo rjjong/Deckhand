@@ -398,6 +398,8 @@ const SORT_MODES = [
   { key: 'type-name', label: 'Type → Name' },
   { key: 'cmc-name', label: 'Mana Value → Name' },
   { key: 'name', label: 'Name only' },
+  { key: 'price-asc', label: 'Price · Ascending' },
+  { key: 'price-desc', label: 'Price · Descending' },
   { key: 'tags', label: 'Tags → Mana Value → Name' },
   { key: 'userTags', label: 'User Tags → Mana Value → Name' },
 ];

@@ -237,7 +237,7 @@ async function priceHistoryMoversHtml(key, active) {
   };
   const group = (title, items) =>
     items.length
-      ? `<div class="panel-h">${title}</div><div class="ph-movers">${items.slice(0, 20).map(row).join('')}</div>`
+      ? `<div class="panel-h">${title}</div><div class="ph-movers">${items.slice(0, 5).map(row).join('')}</div>`
       : '';
   return deltas.length
     ? `<div style="max-width:520px;margin:14px auto 0;">

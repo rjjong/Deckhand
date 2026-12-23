@@ -28,8 +28,8 @@ interface History {
     @Query("DELETE FROM Scan") suspend fun clear()
 }
 
-@Database(entities = [Scan::class, Shelf::class, Copy::class], version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2),AutoMigration(from = 2, to = 3),AutoMigration(from = 3, to = 4)])
+@Database(entities = [Scan::class, Shelf::class, Copy::class, DeckChange::class], version = 11,
+    autoMigrations = [AutoMigration(from = 1, to = 2),AutoMigration(from = 2, to = 3),AutoMigration(from = 3, to = 4),AutoMigration(from = 4, to = 5),AutoMigration(from = 5, to = 6),AutoMigration(from = 6, to = 7),AutoMigration(from = 7, to = 8),AutoMigration(from = 8, to = 9),AutoMigration(from = 9, to = 10),AutoMigration(from = 10, to = 11)])
 abstract class ScannerDb : RoomDatabase() {
     abstract fun history(): History
     abstract fun library(): Library

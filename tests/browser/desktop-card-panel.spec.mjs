@@ -1639,7 +1639,7 @@ test('deck library groups by colors and estimated or chosen Commander brackets',
   await expect(page.locator('#deckTitleColors svg')).toHaveCount(2);
 });
 
-test('deck colors stay beside long titles and clear the actions button', async ({ page }, info) => {
+test('deck colors stay beside the format and clear long titles', async ({ page }, info) => {
   await page.evaluate(() => {
     const d = getDeck('panel-deck');
     d.name = 'A very long deck name with multiple words and colors';
@@ -1659,8 +1659,11 @@ test('deck colors stay beside long titles and clear the actions button', async (
       expect(colors.y).toBeGreaterThan(title.y + title.height);
       expect(colors.x + colors.width).toBeLessThanOrEqual((await page.locator('#deckBannerChange').boundingBox()).x);
     } else {
-      expect(colors.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
-      expect(colors.x + colors.width).toBeLessThanOrEqual(menu.x);
+      const format=await page.locator('#deckFormatValue').boundingBox();
+      expect(colors.x).toBeGreaterThanOrEqual(format.x + format.width);
+      expect(colors.y + colors.height/2).toBeCloseTo(format.y + format.height/2,0);
+      expect(colors.x + colors.width).toBeLessThan(width);
+      expect(title.x + title.width).toBeLessThanOrEqual(menu.x);
     }
   }
 });

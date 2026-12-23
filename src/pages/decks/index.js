@@ -469,6 +469,7 @@ function homeHtml() {
         ${SORT_ICON}
       </button>
     </div>
+    ${ACCOUNT_OWNER ? '<button class="ghost-btn" id="pgFolder">'+groupIcon+'Shared With Me</button>' : ''}
     <button class="deck-fab" id="deckFab" title="New">${ICONS.plus}</button>
     ${
       !state.homeLoaded
@@ -640,6 +641,7 @@ function wireHome() {
   document
     .querySelector('[data-opencollection]')
     ?.addEventListener('click', () => switchPage('collection'));
+  document.getElementById('pgFolder')?.addEventListener('click',()=>openPlaygroup(true));
   const fab = document.getElementById('deckFab');
   if (fab) {
     fab.addEventListener('click', (e) => {
@@ -991,6 +993,7 @@ function openPasteListSheet(opts) {
           maxlength="${MAX_DECK_NAME_LENGTH}"
           autocomplete="off"
         />
+        ${visibilityHtml()}
         <label class="transfer-label" for="pasteDeckText">Card list</label>
         <textarea
           id="pasteDeckText"
@@ -1050,8 +1053,9 @@ function openPasteListSheet(opts) {
     document.getElementById('pasteCreateBtn').addEventListener('click', () => {
       const nm = (document.getElementById('pasteDeckName').value || '').trim() || 'Untitled deck';
       const listText = document.getElementById('pasteDeckText').value || '';
+      const shareType = el.querySelector('#deckShareType')?.value || 'private';
       closeOverlayThen(() => {
-        createNewDeck(nm);
+        createNewDeck(nm, undefined, null, null, {shareType});
         const d = getDeck(state.activeDeckId);
         if (!d) return;
         if (!listText.trim()) {
@@ -1086,10 +1090,11 @@ function createNewDeck(
   fmt,
   cmd,
   partner,
-  { open = true, persist = true, virtual = false } = {},
+  { open = true, persist = true, virtual = false, shareType = groupAccount() ? "friends" : "private" } = {},
 ) {
   const d = {
     id: uid(),
+    shareType,
     name: normalizeDeckName(name),
     admiral: null,
     cards: [],

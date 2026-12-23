@@ -52,6 +52,7 @@ function decklistPageHtml() {
       ${needDeckHtml('No deck open yet. Choose or create one from My Stuff.')}
     </main>`;
   const desktop = cardPanelEnabled();
+  if(state.builderTab==='comments' && (desktop || !groupSharing(d)))state.builderTab='list';
   if (desktop && state.builderTab === 'stats') state.builderTab = 'list';
   return /* HTML */ ` <main class="has-dock deck-workspace">
     ${deckMeterHtml()}
@@ -63,7 +64,7 @@ function decklistPageHtml() {
       class="builder-tabs"
       role="tablist"
       aria-label="Deck pages"
-      style="--deck-tab-index:${DECK_TABS.indexOf(state.builderTab)}"
+      style="--tab-count:${groupSharing(d)?4:3};--deck-tab-index:${DECK_TABS.indexOf(state.builderTab)}"
     >
       <button
         class="b-tab ${state.builderTab === 'list' ? 'active' : ''}"
@@ -98,6 +99,7 @@ function decklistPageHtml() {
       >
         Inspiration
       </button>
+      ${groupSharing(d)?`<button class="b-tab ${state.builderTab==='comments'?'active':''}" role="tab" id="deckTab-comments" data-btab="comments" aria-controls="builderBody" aria-selected="${state.builderTab==='comments'}" tabindex="${state.builderTab==='comments'?0:-1}">Comments</button>`:''}
     </div>
     <div id="builderBody" role="tabpanel" aria-labelledby="deckTab-${state.builderTab}"></div>`
     }

@@ -35,27 +35,37 @@ fun ScanSettings(initial:ScanOptions,close:()->Unit,save:(ScanOptions)->Unit){
         context.scannerPrefs().edit().putString("options",Gson().toJson(updated)).apply()
         save(updated)
     }
-    AlertDialog(onDismissRequest=close,title={Text("Card scanner")},text={
-        Column(Modifier.verticalScroll(rememberScrollState())){
+    androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.padding(6.dp).widthIn(max=680.dp).fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(22.dp)){
+        Column(Modifier.padding(10.dp)){
+            CategoryLabel("Card scanner")
+            Column(Modifier.weight(1f,false).fillMaxWidth().verticalScroll(rememberScrollState())){
+            Frame("Recognition"){
             ToggleScan("Match on this device",opts.local){opts=opts.copy(local=it)}
             if(opts.local) Text("Downloads the latest catalog on save. Offline scans stay on your phone. Save again to check for updates.")
             ToggleScan("Ignore repeat printings this session",opts.unique){opts=opts.copy(unique=it)}
             ToggleScan("Vibrate on scan",opts.vibrate){opts=opts.copy(vibrate=it)}
             ToggleScan("Scan debugging",opts.debug){opts=opts.copy(debug=it)}
+            }
+            Frame("Sensitivity"){
             Text("Match threshold  %.2f".format(opts.threshold))
-            Slider(opts.threshold,{opts=opts.copy(threshold=it)},valueRange=.4f.. .99f)
+            CompactSlider(opts.threshold,{opts=opts.copy(threshold=it)},valueRange=.4f.. .99f)
             Text("Corner threshold  %.3f".format(opts.corner))
-            Slider(opts.corner,{opts=opts.copy(corner=it)},valueRange=.005f.. .2f)
+            CompactSlider(opts.corner,{opts=opts.copy(corner=it)},valueRange=.005f.. .2f)
             Text("Scan interval  ${opts.interval} ms")
-            Slider(opts.interval.toFloat(),{opts=opts.copy(interval=it.roundToInt())},valueRange=0f..1000f,steps=39)
+            CompactSlider(opts.interval.toFloat(),{opts=opts.copy(interval=it.roundToInt())},valueRange=0f..1000f,steps=39)
+            }
+            Frame("Set filters"){
             ToggleScan("Exclude The List",opts.filters.excludeTheList){opts=opts.copy(filters=opts.filters.copy(excludeTheList=it))}
             ToggleScan("Exclude promo sets",opts.filters.excludePromoSets){opts=opts.copy(filters=opts.filters.copy(excludePromoSets=it))}
-            OutlinedTextField(sets,{sets=it},label={Text("Exclude set codes")},placeholder={Text("e.g. m20, uds")},isError=!valid)
+            OutlinedTextField(sets,{sets=it},modifier=Modifier.fillMaxWidth(),label={Text("Exclude set codes")},placeholder={Text("e.g. m20, uds")},isError=!valid)
+            }
             TextButton(onClick={opts=ScanOptions();sets=""}){Text("Restore defaults")}
         }
-    },confirmButton={
-        Column {
-            if(status.isNotBlank()) Text(status)
+        if(status.isNotBlank()) Text(status)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+            TextButton(onClick=close){Text("Cancel")}
+
             Button(enabled=valid && !busy,onClick={
                 if(!opts.local) apply()
                 else {
@@ -72,5 +82,20 @@ fun ScanSettings(initial:ScanOptions,close:()->Unit,save:(ScanOptions)->Unit){
                 }
             }){Text("Save")}
         }
-    },dismissButton={TextButton(onClick=close){Text("Cancel")}})
+        }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CompactSlider(value:Float,change:(Float)->Unit,valueRange:ClosedFloatingPointRange<Float> = 0f..1f,steps:Int=0){
+    Slider(value,change,valueRange=valueRange,steps=steps,modifier=Modifier.height(34.dp),
+        thumb={Box(Modifier.size(16.dp).background(Gold,androidx.compose.foundation.shape.CircleShape))},
+        track={state->
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Muted.copy(.3f),androidx.compose.foundation.shape.CircleShape)){
+                val fraction=((state.value-valueRange.start)/(valueRange.endInclusive-valueRange.start)).coerceIn(0f,1f)
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Gold,androidx.compose.foundation.shape.CircleShape))
+            }
+        })
 }

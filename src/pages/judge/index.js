@@ -588,6 +588,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
   el.innerHTML = `
     ${header}
     <div id="crBody"></div>
+    <div id="crContext" hidden><span></span><button type="button">New topic</button></div>
     <div class="cr-bar">
       <div class="cr-qwrap"><div class="cr-qmirror" id="crQMirror" aria-hidden="true"></div><textarea id="crQ" rows="3" maxlength="500" enterkeyhint="send" autocomplete="off" spellcheck="false" tabindex="0"></textarea></div>
       <div class="cr-side"><button type="button" class="primary-btn cr-judge" id="crJudge" title="${'Ask the judge'}" aria-label="${'Ask the judge'}"><svg class="judge-button-progress" viewBox="0 0 56 56" aria-hidden="true"><circle class="judge-progress-track" cx="28" cy="28" r="25"/><circle class="judge-progress-arc" cx="28" cy="28" r="25" pathLength="1"/></svg><span class="judge-button-icon">${ICONS.gavel}</span><span class="judge-button-timer" aria-hidden="true"></span></button><span class="cr-count" id="crCount">0/500</span></div>
@@ -614,6 +615,30 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
     availability.refresh();
   };
   const q = el.querySelector('#crQ');
+  const context = el.querySelector('#crContext');
+  let previous = [],
+    carried = [];
+  function newTopic() {
+    previous = [];
+    carried = [];
+    context.hidden = true;
+  }
+  context.querySelector('button').onclick = newTopic;
+  const viewport = window.visualViewport;
+  const keyboardLayout = () => {
+    const open =
+      viewport &&
+      !el.classList.contains('desktop-tool-panel') &&
+      viewport.scale === 1 &&
+      window.innerHeight - viewport.height > 100;
+    el.classList.toggle('cr-keyboard', !!open);
+    if (open) {
+      el.style.setProperty('--judge-height', viewport.height + 'px');
+      el.style.setProperty('--judge-top', viewport.offsetTop + 'px');
+    }
+  };
+  viewport?.addEventListener('resize', keyboardLayout);
+  viewport?.addEventListener('scroll', keyboardLayout);
   const count = el.querySelector('#crCount');
   const mirror = el.querySelector('#crQMirror');
   // the count only shows near the limit (500 characters per question)
@@ -639,6 +664,8 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
     },
   });
   el._cancelJudge = () => {
+    viewport?.removeEventListener('resize', keyboardLayout);
+    viewport?.removeEventListener('scroll', keyboardLayout);
     availability.stop();
     cancelJudge();
   };
@@ -649,6 +676,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
   // pushes a clear-entry on top. Back pops one level at a time.
   state._crqArmed = false;
   function crClearStep() {
+    newTopic();
     cancelJudge();
     state._crqArmed = false;
     if (!document.getElementById('crOverlay')) return;
@@ -738,6 +766,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
       </div>`;
   };
   const setMode = (m) => {
+    newTopic();
     mode = m;
     cancelJudge();
     availability.refresh();
@@ -1047,7 +1076,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
       q.blur();
     } catch (e) {}
     // 1.36: only tagged cards go to the judge
-    const tagged = judgeTagsIn(query, picked).slice(0, 5);
+    const tagged = [...new Set([...judgeTagsIn(query, picked), ...carried])].slice(0, 5);
     body.innerHTML = /* HTML */ `<div class="status" style="margin:16px 0;">
       <div class="spinner"></div>
       ${'The judge is reading the rules…'}
@@ -1062,6 +1091,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
       res = await judgeAsk(
         {
           q: query,
+          previous,
           lang: 'en',
           cards: g.cards,
           rules: g.rules.map((r) => ({ n: r.n, t: r.t })),
@@ -1100,11 +1130,26 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
     setCount();
     if (res && res.ok) {
       res._cards = g.cards.map((k) => k.name);
-      res._read = res.readRules
-        ? g.rules.filter((rule) => res.readRules.includes(rule.n))
-        : g.rules;
+      res._read =
+        res.sources ||
+        (res.readRules ? g.rules.filter((rule) => res.readRules.includes(rule.n)) : g.rules);
       const scroll = streamed ? body.scrollTop : 0;
-      body.innerHTML = judgeAnswerHtml(res, rules, query);
+      body.innerHTML = judgeAnswerHtml(res, res.sources || rules, query);
+      const follow = document.createElement('button');
+      follow.className = 'cja-whyt';
+      follow.textContent = 'Follow up';
+      follow.onclick = () => {
+        previous = [...previous, query].slice(-2);
+        carried = tagged;
+        context.querySelector('span').textContent = 'Following up on ' + query;
+        context.hidden = false;
+        q.value = '';
+        paintQ(null);
+        setCount();
+        follow.remove();
+        q.focus();
+      };
+      body.querySelector('.cja').append(follow);
       if (streamed && res.reasoning) body.querySelector('[data-cjwhy]')?.click();
       body.scrollTop = scroll;
       return;

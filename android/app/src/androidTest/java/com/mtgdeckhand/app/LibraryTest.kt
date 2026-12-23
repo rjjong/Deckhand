@@ -10,6 +10,61 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
+    @Test fun removeSelectedCopies() = runBlocking {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()
+        try{
+            val lib=db.library()
+            val one=Copy("unsorted","id","Card",qty=3)
+            val foil=one.copy(foil=true)
+            lib.addBatch(listOf(one,foil))
+            assertTrue(runCatching{lib.removeCollection(listOf(one,foil.copy(qty=7)))}.isFailure)
+            assertEquals(6,lib.allCopies().sumOf{it.qty})
+            lib.removeCollection(listOf(one))
+            assertEquals(listOf(foil),lib.allCopies())
+            assertNotEquals(one.copy(record="a"),one.copy(record="b"))
+        }finally{db.close()}
+    }
+    @Test fun binderRules() = runBlocking {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()
+        try {
+            val lib=db.library()
+            val rules=BinderRules(finish=listOf("foil"))
+            val binder=Shelf(name="Shiny",binderSettings=BinderSettings(listOf("foil"),rules=rules))
+            val card=Copy(unsorted.id,"printing","Sample",foil=true,qty=3)
+            lib.add(card)
+            lib.add(card.copy(foil=false))
+            lib.configureBinder(binder,true,emptyMap())
+            assertEquals(rules,lib.shelves().first().single().binderSettings?.rules)
+            assertEquals(3,lib.cards(listOf(binder.id)).first().single().qty)
+            assertEquals(3,lib.cards(listOf(unsorted.id)).first().single().qty)
+            lib.delete(binder)
+            assertEquals(6,lib.cards(listOf(unsorted.id)).first().sumOf{it.qty})
+        } finally { db.close() }
+    }
+
+    @Test fun duplicateDeck() = runBlocking {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()
+        try {
+            val lib=db.library()
+            val source=Shelf(name="Original",format="Commander",fav=true,description="Keep this",bracket=4)
+            lib.create(source)
+            val card=Copy(source.id,"id","Card","Maybeboard",proxy=true,qty=3)
+            lib.add(card)
+            assertEquals("Added 3 × Card · Maybeboard",lib.journal(source.id).first().single().name)
+            lib.duplicate(source.id,"Variant")
+            val copy=lib.shelves().first().single{it.name=="Variant"}
+            assertFalse(copy.fav)
+            assertEquals(source.description,copy.description)
+            assertEquals(4,copy.bracket)
+            assertEquals(card.copy(shelf=copy.id),lib.cards(listOf(copy.id)).first().single())
+            lib.delete(copy)
+            assertEquals(card,lib.cards(listOf(source.id)).first().single())
+        } finally { db.close() }
+    }
+
     @Test fun upgradeAndMove() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val file="upgrade-test.db"
@@ -48,16 +103,22 @@ class LibraryTest {
                 val deck=batch.shelves.first{it.deck}
                 val options=deck.copy(virtual=true,fav=true,houseRules=mapOf("allowBannedDeckCards" to true))
                 lib.rename(options)
-                assertEquals(options,lib.shelves().first().first{it.deck})
+                val edited=lib.shelves().first().first{it.deck}
+                assertTrue(edited.updatedAt>0)
+                assertEquals(options,edited.copy(updatedAt=options.updatedAt))
                 lib.add(card.copy(shelf=deck.id))
                 val virtual=lib.cards(listOf(deck.id)).first()
                 assertEquals(3,virtual.sumOf{it.qty})
                 assertTrue(virtual.all{it.proxy && !it.foil})
                 val backup=ByteArrayOutputStream()
                 writeLibrary(backup,lib.shelves().first(),lib.allCopies(),false)
-                val restored=readBackup(backup.toByteArray().inputStream())
+                val bytesSaved=backup.toByteArray()
+                assertEquals(31, bytesSaved.first().toInt())
+                val restored=readBackup(bytesSaved.inputStream())
+                bytesSaved[bytesSaved.lastIndex]=(bytesSaved.last().toInt() xor 1).toByte()
+                assertTrue(runCatching{readBackup(bytesSaved.inputStream())}.isFailure)
                 assertEquals(7,restored.cards.sumOf{it.qty})
-                assertEquals(options.copy(id=restored.shelves.first{it.deck}.id),restored.shelves.first{it.deck})
+                assertEquals(options.copy(id=restored.shelves.first{it.deck}.id),restored.shelves.first{it.deck}.copy(updatedAt=options.updatedAt))
                 assertFalse(restored.shelves.any{it.id==deck.id})
                 lib.rename(options.copy(virtual=false))
                 assertEquals(virtual,lib.cards(listOf(deck.id)).first())

@@ -1,5 +1,6 @@
 import { createNotifications } from './services/notifications.mjs';
 import { spoilerSnapshot } from './services/spoilers.mjs';
+import { tradePrices } from './services/trade-prices.mjs';
 import { createCardmarketGuide } from './services/cardmarket.mjs';
 import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
@@ -14,6 +15,7 @@ import { createScryfallClient } from './scryfall.mjs';
 import { libraryRequest } from './services/library.mjs';
 import { handle as sync } from './services/sync.mjs';
 import { handle as judge } from './services/judge.mjs';
+import { judgeSources } from './services/judge-sources.mjs';
 import { judgeStatus } from './services/judge-limits.mjs';
 import { handle as news } from './services/news.mjs';
 import { scannerAssets } from '../scripts/scanner-assets.mjs';
@@ -27,7 +29,7 @@ const STATIC = new Map([
   ['/android/Deckhand-preview.apk', 'assets/android/Deckhand-preview.apk'],
   ['/android/source.zip', 'assets/android/source.zip'],
   ['/android/release.json', 'assets/android/release.json'],
-  ['/', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
+  ['/', 'public/index.html'], ['/share', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
   ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/google-g.svg', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
   ['/assets/pdf-lib.min.js', 'node_modules/pdf-lib/dist/pdf-lib.min.js'],
@@ -115,6 +117,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   dataDirectory = resolve('./var/data-sample'), env = process.env, fetchImpl = fetch, mailer, googleKeys, scanner = null } = {}) {
   const storage = openStorage(databasePath);
   const accounts = createAccountService({ storage, env, keys: googleKeys, mailer: mailer || createMailer(env, fetchImpl) });
+  const prepareJudge = env.JUDGE_SOURCES === '1' ? judgeSources(dataDirectory, fetchImpl) : null;
   const cache = createDataCache({ directory: dataDirectory });
   const marketGuide = createCardmarketGuide(fetchImpl, storage.store('cardmarket-guide'));
   const inspiration = createInspiration(fetchImpl);
@@ -139,6 +142,11 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         if (api === 'login' && req.method === 'GET') {
           res.writeHead(302, { location: '/', 'cache-control': 'no-store' });
           return res.end();
+        }
+        if (api === 'trade-prices') {
+          if (req.method !== 'POST') return json(res,405,{error:'method'});
+          const result = await tradePrices((await readBody(req, 16384))?.items,scryfall,marketGuide);
+          return json(res,result.status,result.json);
         }
         const product = /^cardmarket\/([1-9]\d{0,8})\/(foil|nonfoil)$/.exec(api);
         if (product) {
@@ -204,6 +212,15 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           });
           return await pipeline(createReadStream(new URL('./google-login.html', import.meta.url)), res);
         }
+        if (api === 'playgroup') {
+          if (req.method !== 'POST') return json(res,405,{error:'method'});
+          const auth=accounts.authorize(req);
+          if(auth.failure)return json(res,auth.failure.status,auth.failure.json);
+          const input=await readBody(req,16384);
+          if(!input || typeof input.op!=='string')return json(res,400,{error:'op'});
+          const result=storage.playgroup.handle(auth.user,input,storage.accounts);
+          return json(res,result.status,result.json);
+        }
         if (api === 'library') {
           if (req.method !== 'POST') return json(res, 405, { error: 'method' });
           const auth = accounts.authorize(req);
@@ -265,7 +282,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         const judgeUser = api === 'judge' ? accounts.session(req) : null;
         const deps = api === 'sync' ? { sync: storage.sync, accountScope: auth.user.sync_space }
           : { store: storage.store, env, fetch: fetchImpl, ip: req.socket.remoteAddress || '',
-              accountId: judgeUser?.verified_at ? judgeUser.id : null };
+              prepareJudge, accountId: judgeUser?.verified_at ? judgeUser.id : null };
         if (api === 'judge' && String(req.headers.accept || '').includes('text/event-stream'))
           return await streamResult(res, hooks => judge(body, { ...deps, ...hooks }));
         const controller = new AbortController();
@@ -281,6 +298,16 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         return json(res, 405, { ok: false, error: 'method' }, { allow: 'GET, HEAD' });
+      }
+      if (path === '/.well-known/assetlinks.json') {
+        return json(res, 200, [{
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.mtgdeckhand.app.preview',
+            sha256_cert_fingerprints: ['FB:B3:80:45:CF:A8:A7:8E:0B:AE:B0:2A:28:F2:F0:73:28:9A:30:26:A5:7E:26:47:15:47:A0:26:64:A9:0A:A5'],
+          },
+        }], { 'cache-control': 'public, max-age=3600' });
       }
       if (path === '/runtime-config.js') {
         const dataFiles = [];

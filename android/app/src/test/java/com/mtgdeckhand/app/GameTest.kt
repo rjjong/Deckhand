@@ -6,6 +6,66 @@ import com.google.gson.Gson
 import kotlin.random.Random
 
 class GameTest{
+    @Test fun timerAndTurn(){
+        val g=Match(listOf("A","B","C","D"),40,turnSince=1000)
+        val stopped=g.pause(5000)
+        assertEquals(4000L,stopped.pause(9000).elapsed)
+        val resumed=stopped.resume(15000)
+        assertEquals(11000L,resumed.turnSince)
+        assertEquals(2,resumed.pass(18000).checkpoint(19000)["turnNum"])
+        assertEquals(225f,nearestTurnAngle(135f,-135f),.001f)
+        assertEquals(405f,nearestTurnAngle(315f,45f),.001f)
+        assertEquals(0L,g.copy(turnSince=0).pause(1).resume(3).turnSince)
+    }
+    @Test fun timelineOnlyGroupsAdjacentTaps(){
+        val hit=TurnEvent(0,"Life",-1,at=1000,turn=1)
+        val taps=listOf(hit,hit.copy(at=2500),hit.copy(at=4000),hit.copy(at=6000),
+            hit.copy(amount=1,at=6100),hit.copy(player=1,at=6400),hit.copy(turn=2,at=6500))
+        assertEquals(listOf(-3,-1,1,-1,-1),taps.timeline().map{it.amount})
+        assertEquals(-2,game.copy(events=taps.take(3)).undo().events.timeline().single().amount)
+        val damage=TurnEvent(0,"Commander",1,1,at=100)
+        val two=game.change(damage).change(damage.copy(at=200,from=2))
+        assertEquals(2,two.events.timeline().size)
+        assertNull(two.scores()[0].damageLeader())
+        assertEquals(1,two.undo().scores()[0].damageLeader())
+    }
+    @Test fun dungeonMapAndLeave(){
+        assertEquals(dungeons.keys,dungeonPrints.keys)
+        assertEquals(dungeons.values.flatMap{it.keys}.toSet(),roomCenters.keys)
+        val entered=game.venture(0,"Undercity","Secret Entrance")
+        val left=entered.change(TurnEvent(0,"Dungeon",dungeon="Undercity"))
+        assertNull(left.scores()[0].room)
+        assertEquals(0,left.scores()[0].completed)
+        assertEquals("Secret Entrance",left.undo().scores()[0].room)
+    }
+    @Test fun passFollowsTableEdges(){
+        val table=Match(listOf("A","B","C","D"),40,layout="4q")
+        assertEquals(listOf(0,1,3,2,0),generateSequence(table){it.pass(10)}.take(5).map{it.active}.toList())
+        assertEquals(3,table.pass(10,setOf(1)).active)
+        assertEquals(table,table.pass(10,setOf(1,2,3)))
+        for(plan in seatLayouts){
+            val game=Match(plan.angles.indices.map{it.toString()},40,layout=plan.id)
+            assertEquals(game.names.indices.toSet(),generateSequence(game){it.pass(10)}.take(game.names.size).map{it.active}.toSet())
+        }
+    }
+    @Test fun clearEventsPreservesGames(){
+        val game=Match(listOf("A","B"),40).change(TurnEvent(0,"Life",-2))
+            .change(TurnEvent(0,"Commander",3,1)).counter(0,"U",4)
+        val clean=Games(game,listOf(game)).withoutHistory()
+        for(table in listOf(clean.current!!,clean.previous.single())){
+            assertTrue(table.events.isEmpty())
+            assertEquals(game.scores(),table.scores())
+            assertEquals(4,table.counts(0)["U"])
+            assertEquals(36,table.change(TurnEvent(0,"Life",1)).scores()[0].life)
+        }
+    }
+    @Test fun tableShapes(){
+        assertEquals(12,seatLayouts.size)
+        seatLayouts.forEach{
+            assertEquals(it.angles.indices.toList(),it.rows.flatMap{row->row.toList()})
+            assertEquals(it.angles.size,it.id.first().digitToInt())
+        }
+    }
     val game=Match(listOf("Alice","Bob","Charlie"),40)
     @Test fun commanderDamageAndUndo(){
         val g=game.change(TurnEvent(0,"Commander",1,1)).change(TurnEvent(0,"Commander",1,2))

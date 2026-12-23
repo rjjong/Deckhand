@@ -1,3 +1,4 @@
+import { askLocal } from './services/local-ai.mjs';
 import { fork } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { createApp } from './app.mjs';
@@ -25,11 +26,18 @@ app.server.listen(port, host, () => {
   console.log(`Deckhand: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
   console.log(`SQLite: ${databasePath}`);
 });
-// Parse and compress the daily tag catalog off the HTTP event loop.
+// Run one token to initialize GPU kernels as well as loading the model.
+if (process.env.JUDGE_PRELOAD === '1') {
+  askLocal({...process.env, OLLAMA_TIMEOUT_MS:'85000'}, fetch, 'Return JSON.', 'Return {}.', {maxTokens: 1})
+    .then(({error}) => {
+      if (error && error !== 'shape') console.warn('Judge preload:', error);
+    });
+}
+// Parse and compress the daily Oracle and tag catalogs off the HTTP event loop.
 if (process.env.NODE_ENV === 'production' && process.env.DATA_DIR) {
   const refresh = () => {
-    const job = fork(new URL('../scripts/oracle-tags.mjs', import.meta.url));
-    job.on('error', err => console.error('Oracle tag worker:', err.message));
+    const job = fork(new URL('../scripts/refresh-catalogs.mjs', import.meta.url));
+    job.on('error', err => console.error('Catalog worker:', err.message));
     job.once('close', () => setTimeout(refresh, 6 * 3600000).unref());
   };
   refresh();

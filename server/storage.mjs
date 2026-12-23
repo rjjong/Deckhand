@@ -1,3 +1,4 @@
+import { createPlaygroup } from './services/playgroup.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -58,6 +59,6 @@ export function openStorage(path) {
     };
   }
   const sync = createSyncStorage(db);
-  return { store, sync, accounts: createAccountsStorage(db), deckShares: createDeckShareStorage(db),
+  return { store, sync, accounts: createAccountsStorage(db), playgroup:createPlaygroup(db), deckShares: createDeckShareStorage(db),
     close: () => db.close(), healthy: () => db.prepare('SELECT 1').get() };
 }

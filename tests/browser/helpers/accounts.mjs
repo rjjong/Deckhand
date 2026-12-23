@@ -55,7 +55,7 @@ export async function ensureUser(email) {
   const response = await fetch(accountServer.base + '/api/account', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ op: 'register', email, password: PASSWORD }),
+    body: JSON.stringify({ op: 'register', email, username:'Player', password: PASSWORD }),
   });
   expect(response.status).toBe(202);
   await expect

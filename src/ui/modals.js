@@ -231,6 +231,7 @@ function renderModal() {
             />
             <div id="ndCmd2Pop" class="otag-pop" hidden></div>
           </div>
+          ${visibilityHtml()}
           ${playingProxyOptionHtml('newDeckVirtual', false, 'Virtual deck · All cards are proxies')}
         </div>
         <div class="modal-actions nd-actions">
@@ -419,10 +420,11 @@ function renderModal() {
       const fmt = window._ndFmt || 'commander';
       const cmd = window._ndPick,
         p2 = window._ndPick2;
+      const shareType = document.getElementById('deckShareType')?.value || 'private';
       const virtual = document.getElementById('newDeckVirtual').checked;
       closeModal();
-      if (m.onCreate) m.onCreate({ name, format: fmt, commander: cmd, partner: p2, virtual });
-      else createNewDeck(name, fmt, cmd, p2, { virtual });
+      if (m.onCreate) m.onCreate({ name, format: fmt, commander: cmd, partner: p2, virtual, shareType });
+      else createNewDeck(name, fmt, cmd, p2, { virtual, shareType });
     });
   } else if (m.type === 'delete') {
     const d = getDeck(state.activeDeckId);

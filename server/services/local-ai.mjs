@@ -78,7 +78,7 @@ export async function askLocal(
         model: config.model,
         stream: !!onToken,
         think: false,
-        keep_alive: '30m',
+        keep_alive: env.JUDGE_PRELOAD === '1' ? -1 : '30m',
         format: schema,
         messages: [
           { role: 'system', content: sys },

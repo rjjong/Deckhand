@@ -1,0 +1,4 @@
+<!-- Deckhand web card type symbols from Mana by Andrew Gioia, SIL OFL 1.1 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FCEABC" android:pathData="M12,12L5.526,3.107A11,11 0,0 1,18.458,3.095Z"/><path android:fillColor="#62B7E9" android:pathData="M12,12L18.458,3.095A11,11 0,0 1,22.465,15.390Z"/><path android:fillColor="#968AA3" android:pathData="M12,12L22.465,15.390A11,11 0,0 1,12.010,23.000Z"/><path android:fillColor="#EC695B" android:pathData="M12,12L12.010,23.000A11,11 0,0 1,1.541,15.408Z"/><path android:fillColor="#5CC485" android:pathData="M12,12L1.541,15.408A11,11 0,0 1,5.526,3.107Z"/>
+</vector>

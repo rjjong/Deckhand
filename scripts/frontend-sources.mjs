@@ -112,6 +112,7 @@ export const scripts = [
   'shared/sync-records.cjs',
   'src/services/sync.js',
   'src/services/accounts.js',
+  'src/features/playgroup.js',
   'src/pages/settings/account.js',
   'src/pages/settings/backup.js',
   'src/pages/draft/index.js',
