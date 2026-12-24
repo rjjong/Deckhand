@@ -1,14 +1,15 @@
 # Deckhand Android
 
-This native Android preview lives alongside the desktop and mobile web app. Scans are stored in the app's local Room database. Share card list exports quantities and names for text import into Deckhand. Printing IDs are kept in history, but plain text does not preserve editions. Uninstalling clears history. Scans are only transferred to a destination when explicitly saved.
+This native Android app lives alongside the desktop and mobile web app. Scans are stored in the app's local Room database. Share card list exports quantities and names for text import into Deckhand. Printing IDs are kept in history, but plain text does not preserve editions. Uninstalling clears history. Scans are only transferred to a destination when explicitly saved.
 
 The camera preview uses CameraX, separate from a 720p analysis stream. Tap to focus. The analyzer drops stale frames and runs CollectorVision Fastweb and Milo on a single worker using ONNX Runtime. Only a normalized vector goes to the existing HTTPS catalog lookup. Thumbnails load from Scryfall. The reported local time covers image conversion and inference, and lookup covers the network round trip. Neither includes camera startup or waiting for the first usable frame.
 
 ## Build
 
-Use JDK 21, Android SDK platform 36 and build tools 35.0.0. Set ANDROID_HOME or create an ignored android/local.properties with sdk.dir. From the repository root run these commands.
+Use Node.js 24, JDK 21, Android SDK platform 36 and build tools 35.0.0. Set ANDROID_HOME or create an ignored android/local.properties with sdk.dir. From the repository root run these commands.
 
 ```sh
+npm ci
 node scripts/prepare-scanner-assets.mjs
 cd android
 ./gradlew :recognition:test :app:assembleDebug
@@ -17,11 +18,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The JVM test runs both models against the sample photograph and the existing Scrying Glass fixture. Test the live preview, focus, upside-down recognition, moving cards, torch, thermal behavior and scan-to-result latency on physical hardware. Use the same lighting and cards when comparing with the PWA.
 
-## Preview distribution
+## Android releases
 
-Use a separate signing identity for the preview. Keep the signing key and password out of the repo and back them up securely. The package is com.mtgdeckhand.app.preview. Increase versionCode for each update and retain this package and signature. The debug build has its own .debug suffix. A new APK must be installed over the existing preview for native updates. Server and desktop updates are independent.
+Run `python3 scripts/server/deploy.py` from the repository root to package, sign and publish both apps. The first stable Android version is 1.0.0. Each deployment increases the build number. To change the major or minor version, edit only `series` in `android/version.json` before deploying. A new series starts at build zero. Local Gradle builds and `android/package-preview.sh` reuse the current number.
 
-Run android/package-preview.sh from the repository root with JAVA_HOME and ANDROID_HOME set. This creates only the signed ARM64 preview and the corresponding source archive in assets/android. The usual server deployment includes these generated files. No device keys are shipped. The download paths are /android/Deckhand-preview.apk and /android/source.zip. Rebuild the preview before deploying from a clean checkout.
+Keep the application ID `com.mtgdeckhand.app.preview` and signing identity for upgrades. The public download is `/android/Deckhand.apk`. Older updaters use the same file via `/android/Deckhand-preview.apk`. Source is at `/android/source.zip`. Never distribute signing keys.
+
+Add a concise `android` array of bullet points to the newest entry in `src/features/releases.js` if Android changes differ from the shared `en` notes. The deployment script records these in the Android version history.
 
 ## Credits
 

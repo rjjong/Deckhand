@@ -287,6 +287,9 @@ test('statistics compares costs and sources, swaps stacks and ranks subtypes wit
   await expect(token).toHaveCount(1);
   await expect(token).toContainText('Blue device, Mana prism');
   await token.getByRole('button', { name: 'Preview Treasure' }).click();
+  const treasure = page.locator('#cardSheetOverlay #ciImg');
+  await expect(treasure).toHaveAttribute('alt', 'Treasure');
+  await treasure.click();
   await expect.poll(() => page.evaluate(() => state.preview?.src)).toBe('/icon-192.png');
 });
 
@@ -1275,7 +1278,9 @@ test('deck category tabs meet the header, span the screen and support bounded ke
   const search = page.locator('#deckMeterRow');
   const banner = await page.locator('.mobile-overview').boundingBox();
   expect((await search.boundingBox()).y - (banner.y + banner.height)).toBeCloseTo(8, 0);
-  await expect(tabs.getByRole('tab')).toHaveText(['Decklist', 'Stats', 'Inspiration']);
+  await expect(tabs.getByRole('tab')).toHaveText(['', '', '']);
+  for (const name of ['Decklist','Stats','Inspiration'])
+    await expect(tabs.getByRole('tab',{name}).locator('svg')).toBeVisible();
   const list = tabs.getByRole('tab', { name: 'Decklist', exact: true });
   await list.focus();
   await page.keyboard.press('ArrowLeft');
@@ -1314,7 +1319,7 @@ test('decklist spacing joins translucent tabs, banner and search above the comma
   await expect(page.locator('.bracket-details')).toContainText('Bracket');
   const body = page.locator('.deck-workspace > .page-content');
   const header = page.locator('.app-header');
-  await expect(header).toHaveCSS('border-bottom-width', '0px');
+  await expect(header).toHaveCSS('border-bottom-width', '1px');
   const tabsBefore = await controls.boundingBox();
   expect(tabsBefore.y).toBeCloseTo((await header.boundingBox()).height, 1);
   const search = page.locator('#deckQuickSearch');
@@ -1361,12 +1366,12 @@ test('deck swipes move one category without wrapping or capturing vertical scrol
   for (const [dx, name] of [[140, 'Decklist'], [-140, 'Stats'], [-140, 'Inspiration'],
     [-140, 'Inspiration'], [140, 'Stats'], [140, 'Decklist'], [140, 'Decklist']]) {
     expect(await swipeDeck(page, { dx })).toBe(true);
-    await expect(active).toHaveText(name);
+    await expect(active).toHaveAccessibleName(name);
   }
   expect(await swipeDeck(page, { dx: 5, dy: 120 })).toBe(false);
-  await expect(active).toHaveText('Decklist');
+  await expect(active).toHaveAccessibleName('Decklist');
   expect(await swipeDeck(page, { dx: -140, selector: '#deckQuickSearch' })).toBe(false);
-  await expect(active).toHaveText('Decklist');
+  await expect(active).toHaveAccessibleName('Decklist');
   await page.evaluate(() => {
     const strip = document.createElement('div');
     strip.id = 'deckTestHorizontal';
@@ -1375,10 +1380,11 @@ test('deck swipes move one category without wrapping or capturing vertical scrol
     document.getElementById('builderBody').appendChild(strip);
   });
   expect(await swipeDeck(page, { dx: -140, selector: '#deckTestHorizontal' })).toBe(false);
-  await expect(active).toHaveText('Decklist');
+  await expect(active).toHaveAccessibleName('Decklist');
   await page.getByRole('button', { name: 'Filter deck cards', exact: true }).click();
   expect(await swipeDeck(page, { dx: -140, selector: '.deck-editor-body' })).toBe(false);
-  await expect(active).toHaveText('Decklist');
+  // The dialog makes background tabs inert until it closes.
+  await expect(active).toHaveAttribute('aria-label','Decklist');
 });
 
 test('a native mobile touch swipe changes only the deck category', async ({ page, context }, info) => {
@@ -2211,13 +2217,24 @@ test('Stats owns the card-type counts and opens matching cards independently of 
   await page.getByRole('button',{name:'Deck actions',exact:true}).click();
   const menu=page.getByRole('dialog',{name:'Deck actions',exact:true});
   await expect(menu.locator('#deckBulkEdit, [data-deck-type]')).toHaveCount(0);
+  if(info.project.name==='desktop'){
+    const theme=await menu.locator('#mShare .hub-icon').evaluate(el=>{
+      const sample=document.createElement('span');
+      sample.style.color='var(--scheme-accent)';
+      el.appendChild(sample);
+      const result=[getComputedStyle(el).color,getComputedStyle(sample).color];
+      sample.remove();
+      return result;
+    });
+    expect(theme[0]).toBe(theme[1]);
+  }
   const groups=await menu.locator('.deck-menu-group:has(> h2)').evaluateAll(groups=>groups.map(group=>({
     title:group.querySelector('h2').textContent,buttons:[...group.querySelectorAll('.hub-card')].map(button=>button.id),
   })));
   expect(groups).toEqual([
     {title:'Deck building',buttons:['deckLands']},
-    {title:'Share & export',buttons:['mShare','mExport','printProxies']},
-    {title:'Deck settings',buttons:['mDeckSettings','mFormat','mVirtual']},
+    {title:'Share & export',buttons:['mExport','mShare']},
+    {title:'Deck settings',buttons:['mDeckArtwork','mDeckSettings','mFormat','mVirtual']},
   ]);
   await menu.getByRole('button',{name:'Back to deck',exact:true}).click();
   await expect(menu).toHaveCount(0);
@@ -2275,6 +2292,15 @@ for (const [format,label] of [['commander','Maybeboard'],['modern','Sideboard']]
   });
 }
 
+async function showFullHistory(history) {
+  const full = history.getByRole('button',{name:'Full history'});
+  if (await full.isVisible()) {
+    await expect(history.locator('.history-preview')).toBeVisible();
+    await full.click();
+    await expect(history.locator('.history-preview')).toBeHidden();
+  }
+}
+
 test('Deck history shows one row per local day, hides round trips and undoes only the selected printing', async ({page},info) => {
   await page.evaluate(() => {
     const d = workspaceDeck;
@@ -2282,8 +2308,9 @@ test('Deck history shows one row per local day, hides round trips and undoes onl
     const [regular, temp, old] = d.cards;
     d.cards.splice(2, 1);
     const foil = {...regular, _foilPick:true, proxy:false};
-    ensurePlayingOwnership(d, [foil]);
+    // Ownership is computed from cards already on the board, as in the add-card flow.
     d.cards.push(foil);
+    ensurePlayingOwnership(d, [foil]);
     const record = (type, card, extra = {}) => logDeckChange(d, {type, card, name:card.name, ...extra});
     record('add', old);
     d.changelog[0].ts = new Date(2025, 1, 4, 23, 55).getTime();
@@ -2306,6 +2333,7 @@ test('Deck history shows one row per local day, hides round trips and undoes onl
   });
   await openDeckSection(page, 'Stats');
   const history = page.locator('.stats-history');
+  await showFullHistory(history);
   const days = history.locator('.hist-day');
   await expect(days).toHaveCount(4);
   await expect(history.locator('summary span').allTextContents()).resolves.toEqual([
@@ -2369,6 +2397,7 @@ test('Deck history keeps the original commander and lets players edit and clear 
   });
   await openDeckSection(page, 'Stats');
   const history = page.locator('.stats-history');
+  await showFullHistory(history);
   await history.locator('summary').click();
   const creation = history.locator('.hist-row').last();
   await expect(creation.locator('.ht-n')).toHaveText('Deck created with Archive 00');
@@ -2423,6 +2452,7 @@ test('Deck history groups repeated additions and removals, edits all reasons and
   });
   await openDeckSection(page, 'Stats');
   const history = page.locator('.stats-history');
+  await showFullHistory(history);
   await history.locator('summary').click();
   await expect(history.locator('.ht-n')).toHaveText(['Removed x4 Island','Added x4 Plains']);
   await expect(history.locator('.ht-s')).toHaveText(['08:20–08:23','08:15']);
@@ -2516,6 +2546,10 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await page.screenshot({ path: `var/previews/deck-summary-columns-${info.project.name}.png` });
   await openDeckSection(page, 'Stats');
   const recent = page.getByRole('region', { name: 'Deck history', exact: true });
+  if (info.project.name === 'desktop') {
+    await expect(recent.locator('.recent-change:visible')).toHaveCount(4);
+  }
+  await showFullHistory(recent);
   const day = recent.locator('.hist-day summary');
   await expect(day).toHaveCount(1);
   await expect(day).toContainText(/^\d{2}\/\d{2}\/\d{4}\s*22 changes/);
@@ -2541,7 +2575,7 @@ test('Recent Changes previews card images and desktop Stats panels sit side by s
   await expect(thumb.locator('img')).toHaveJSProperty('naturalWidth', 192);
   await expect(recent.locator('.hist-row')).toHaveCount(22);
   expect(await recent.locator('.stats-scroll').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
-  await expect(recent.locator('.hist-thumbnail')).toHaveCount(1);
+  await expect(recent.locator('.hist-row .hist-thumbnail')).toHaveCount(1);
   await page.screenshot({ path: `var/previews/deck-stats-columns-${info.project.name}.png` });
   await thumb.click();
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
@@ -3313,13 +3347,16 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   const mobile=info.project.name==='mobile';
   const posts=[];
   await page.route('**/api/playgroup',route=>{
-    const {op,handle,message}=route.request().postDataJSON();
-    if(op==='comment')posts.push({handle,message});
+    const {op,handle,message,replyTo,comment,threaded}=route.request().postDataJSON();
+    if(op==='edit-comment')Object.assign(posts.find(p=>p.id===comment),{message,edited:Date.now()});
+    if(op==='delete-comment')posts.splice(posts.findIndex(p=>p.id===comment),1);
+    if(op==='comment')posts.unshift({handle,message,replyTo,id:posts.length+1});
     return route.fulfill({json:{
       me:{handle:'mage-aaaaaaaaaaaa'},pending:0,notices:[],incoming:[],outgoing:[],
       friends:[{name:'Alex',handle:'mage-bbbbbbbbbbbb',decks:[{id:'deck:test',name:'Blue deck',format:'modern'}]}],
-      comments:posts.map(p=>({name:'Tester',posted:123,message:p.message})),
-      payload:{n:'Blue deck',f:'modern',by:'Alex',c:['Island'],m:[],s:[]}
+      comments:(threaded==='1' ? posts.flatMap(p=>p.replyTo?[]:[p,...posts.filter(r=>r.replyTo===p.id)]) : posts)
+        .map(p=>({...p,branches:p.replyTo?[false]:[],hasReplies:posts.some(r=>r.replyTo===p.id),name:'Tester',mine:true,canDelete:true,posted:Date.now()-60000,replyName:'Tester',replyMessage:posts.find(parent=>parent.id===p.replyTo)?.message})),
+      payload:{n:'Blue deck',f:'modern',by:'Alex',c:['Island'],m:[],s:[],journal:[{type:'add',name:'Island',ts:Date.now()}]}
     }});
   });
   await page.evaluate(()=>{
@@ -3330,16 +3367,109 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   if(mobile)await page.locator('#deckTab-comments').click();
   const post=async(parent,message)=>{
     await parent.scrollIntoViewIfNeeded();
-    await parent.getByPlaceholder('Add a comment…').fill(message);
-    await parent.getByText('Post',{exact:true}).click();
-    await expect(parent.locator('article p').last()).toHaveText(message);
+    const field=parent.getByPlaceholder('Add a comment…');
+    expect((await field.boundingBox()).width).toBeGreaterThan(155);
+    const send=parent.getByRole('button',{name:'Post comment'});
+    const height=(await send.boundingBox()).height;
+    expect((await field.boundingBox()).height).toBe(height);
+    await field.fill('Testing long comments '.repeat(15));
+    expect((await field.boundingBox()).height).toBeGreaterThan(height);
+    await field.fill(message);
+    if (!mobile) {
+      const header = parent.getByRole('button',{name:'Comments',exact:true});
+      await header.click();
+      await expect(field).toBeHidden();
+      await header.click();
+      await expect(field).toHaveValue(message);
+      expect(await parent.evaluate(el=>el.offsetWidth)).toBeGreaterThan(860);
+    }
+    await send.click();
+    await expect(parent.locator('article p').filter({hasText:message}).first()).toBeVisible();
+    expect((await field.boundingBox()).height).toBe(height);
   };
   await post(page.locator('#builderBody .pg-comments'),'First post');
   await page.evaluate(()=>openPlaygroup(true));
-  await page.getByText('Blue deck · modern').click();
+  const toggle=page.locator('#pgSheet .pg-toggle');
+  if (!mobile) {
+    await expect(page.locator('#pgSheet [role=dialog]')).toHaveCount(0);
+    await expect(page.locator('#pgSheet .app-titlebar')).toContainText('Shared With Me');
+    const title = page.locator('#pgSheet .app-titlebar h1');
+    expect((await title.boundingBox()).height).toBeLessThan(32);
+    await page.screenshot({path:'var/previews/shared-with-me.png'});
+  }
+  await expect(toggle).toContainText('Alex');
+  await expect(toggle).not.toContainText('mage-');
+  await toggle.click();
+  await expect(page.locator('#pgSheet .library-tile')).toBeHidden();
+  await toggle.click();
+  await page.getByRole('button',{name:'Blue deck · modern'}).click();
+  if(mobile)await page.locator('#sharedDeck [aria-controls=sharedStats]').click();
+  const recent=page.locator('#sharedStats .stats-history');
+  if (!mobile) await expect(recent.locator('.recent-change:visible').first()).toContainText('Island');
+  await showFullHistory(recent);
+  await recent.locator('summary').first().click();
+  await expect(recent.locator('.hist-row').first()).toContainText('Island');
+  await expect(recent.locator('[data-undo], [data-history-reason]')).toHaveCount(0);
   if(mobile)await page.locator('#sharedDeck [aria-controls=sharedComments]').click();
+  if(mobile)await expect(page.locator('#sharedDeckActions')).toBeHidden();
   await post(page.locator('#sharedComments'),'Friend reply');
-  expect(posts[1].handle).toBe('mage-bbbbbbbbbbbb');
+  expect(posts[0].handle).toBe('mage-bbbbbbbbbbbb');
+  const first=page.locator('#sharedComments article').first();
+  let latest=first;
+  await expect(latest.locator('button')).toHaveCount(0);
+  await expect(latest.locator('.pg-avatar')).toHaveText('T');
+  await expect(latest.locator('.pg-byline')).toContainText('@Tester');
+  const menu=async()=>{
+    if(!mobile)return latest.click({button:'right'});
+    await latest.scrollIntoViewIfNeeded();
+    const box=await latest.boundingBox();
+    const touch=await page.context().newCDPSession(page);
+    const point={x:box.x+box.width/2,y:box.y+box.height/2};
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    const pop = page.locator('#tileMenuPop');
+    await expect(pop).toBeVisible();
+    const pos = await pop.evaluate(el => [parseFloat(el.style.left), parseFloat(el.style.top), el.offsetHeight]);
+    expect(Math.abs(pos[0] - point.x)).toBeLessThan(30);
+    expect(Math.min(Math.abs(pos[1]-point.y), Math.abs(pos[1]+pos[2]-point.y))).toBeLessThan(10);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await touch.detach();
+  };
+  await menu();
+  await page.locator('#tileMenuPop').getByRole('button',{name:'Reply'}).click();
+  await post(page.locator('#sharedComments'),'Quoted reply');
+  expect(posts[0].replyTo).toBe(2);
+  await expect(first.locator('p')).toHaveText('Friend reply');
+  latest=page.locator('#sharedComments article').nth(1);
+  await expect(latest.locator('p')).toHaveText('Quoted reply');
+  const box=await first.locator('.pg-avatar').boundingBox();
+  const child=await latest.locator('.pg-avatar').boundingBox();
+  expect(child.x).toBeGreaterThan(box.x+15);
+  expect(child.y).toBeGreaterThan(box.y);
+  await menu();
+  await page.locator('#tileMenuPop').getByText('Edit comment').click();
+  await expect(page.locator('#iapInput')).toHaveValue('Quoted reply');
+  await page.locator('#iapInput').fill('Edited reply');
+  await page.locator('#iapOk').click();
+  await expect(latest.locator('p')).toHaveText('Edited reply');
+  await expect(latest.locator('time')).toContainText('edited');
+  await expect(latest.locator('.pg-guide.elbow')).toBeVisible();
+  await mkdir('var/previews',{recursive:true});
+  await page.screenshot({path:`var/previews/deck-comments-${info.project.name}.png`});
+  await menu();
+  await page.locator('#tileMenuPop').getByText('Delete comment').click();
+  await page.locator('#iacOk').click();
+  await expect(page.locator('#sharedComments article')).toHaveCount(2);
+  await expect(first.locator('p')).toHaveText('Friend reply');
+  if(!mobile){
+    await first.hover();
+    await expect(first).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await page.locator('#sharedDeckBack').click();
+    await expect(page.locator('#sharedDeck')).toHaveCount(0);
+    await toggle.click();
+    await expect(page.locator('#pgSheet .library-tile')).toBeHidden();
+    await page.locator('#pgClose').click();
+    await expect(page.locator('#pgSheet')).toHaveCount(0);
+  }
 });
 
 test('card price sorting uses unit prices and puts unknown cards last',async({page})=>{

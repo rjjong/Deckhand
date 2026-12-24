@@ -83,7 +83,7 @@ internal fun DungeonSheet(game:Match,initial:Int,scores:List<Score>,store:GameSt
             Column(Modifier.padding(horizontal=12.dp,vertical=6.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(current!=null)IconButton(onClick={view=null}){
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack,"All dungeons",tint=Gold)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack,"All dungeons",tint=Foreground)
                     }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick=close){Icon(Icons.Default.Close,"Close")}

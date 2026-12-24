@@ -1,4 +1,5 @@
 import records from '../shared/sync-records.cjs';
+import { personalTradeCount } from './services/library-trade.mjs';
 
 const PAGE_BYTES = 3_500_000;
 const SPACE_BYTES = 60_000_000;
@@ -47,6 +48,8 @@ export function createSyncStorage(db) {
     WHERE code_hash = ? AND value IS NOT NULL AND
     (record_key IN ('globalTags','trade') OR record_key GLOB 'saved-game:*' OR record_key GLOB 'collection-trend:*:__col%3Aall' OR record_key GLOB 'want:*' OR record_key GLOB 'want-exclude:*' OR record_key GLOB 'deck:*' OR record_key GLOB 'binder:*' OR record_key GLOB 'collection-item:*')`);
   const transaction = (run) => {
+    // Paired Playgroup exchanges wrap both library edits in one transaction.
+    if (db.isTransaction) return run();
     db.exec('BEGIN IMMEDIATE');
     try {
       const value = run();
@@ -58,8 +61,14 @@ export function createSyncStorage(db) {
     }
   };
   return {
+    transaction,
     create(hash) {
       return create.run(hash, Date.now()).changes > 0;
+    },
+    tradeRooms(hash) {
+      return db.prepare(`SELECT count(*) AS n FROM friend_trades t JOIN accounts a
+        ON a.id=t.first OR a.id=t.second WHERE a.sync_space=?
+        AND json_extract(t.data,'$.state') IN ('pending','active')`).get(hash).n;
     },
     probe(hash) {
       return link.get(hash)?.revision ?? null;
@@ -133,6 +142,13 @@ export function createSyncStorage(db) {
           if (old && change.t <= old.t) {
             rejected[key] = old.v === null ? { t: old.t, del: 1 } : { t: old.t, v: old.v };
             continue;
+          }
+          if (key === 'trade' && !change.del) {
+            let draft;
+            try { draft = JSON.parse(change.v); }
+            catch { throw Object.assign(new Error('trade'), { status: 400 }); }
+            if ((draft?.drafts?.length || 0) > 3 || personalTradeCount(draft) + this.tradeRooms(hash) > 4)
+              throw Object.assign(new Error('limit'), { status: 423 });
           }
           put.run(hash, key, change.t, found.revision + 1, change.del ? null : change.v);
           rev = found.revision + 1;

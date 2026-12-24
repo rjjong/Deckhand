@@ -11,7 +11,8 @@ export function createAccountsStorage(db) {
       id INTEGER PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       kind TEXT NOT NULL CHECK(kind IN ('bug', 'feedback')),
-      message TEXT NOT NULL, version TEXT NOT NULL, created_at INTEGER NOT NULL
+      message TEXT NOT NULL, version TEXT NOT NULL, created_at INTEGER NOT NULL,
+      title TEXT NOT NULL DEFAULT '', image BLOB
     ) STRICT;
     CREATE TABLE IF NOT EXISTS account_sessions (
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -48,8 +49,12 @@ export function createAccountsStorage(db) {
   transaction(() => {
     if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'google_sub'))
       db.exec('ALTER TABLE accounts ADD COLUMN google_sub TEXT');
+    if (!db.prepare('PRAGMA table_info(feedback)').all().some(column => column.name === 'image'))
+      db.exec('ALTER TABLE feedback ADD COLUMN image BLOB');
     if (!db.prepare('PRAGMA table_info(feedback)').all().some(column => column.name === 'title'))
       db.exec("ALTER TABLE feedback ADD COLUMN title TEXT NOT NULL DEFAULT ''");
+    if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'google_picture'))
+      db.exec('ALTER TABLE accounts ADD COLUMN google_picture TEXT');
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS account_google ON accounts(google_sub)');
   });
   const byGoogle = db.prepare('SELECT * FROM accounts WHERE google_sub = ?');
@@ -62,6 +67,10 @@ export function createAccountsStorage(db) {
     byEmail: (email) => byEmail.get(email) || null,
     byId: (id) => byId.get(id) || null,
     byGoogle: (sub) => byGoogle.get(sub) || null,
+    saveGooglePicture(id, sub, picture) {
+      db.prepare('UPDATE accounts SET google_picture=? WHERE id=? AND google_sub=? AND google_picture IS NOT ?')
+        .run(picture, id, sub, picture);
+    },
     linkGoogle(id, sub) {
       return db.prepare('UPDATE OR IGNORE accounts SET google_sub = ? WHERE id = ? AND google_sub IS NULL').run(sub, id).changes === 1;
     },
@@ -156,9 +165,9 @@ export function createAccountsStorage(db) {
         return true;
       });
     },
-    addFeedback(accountId, {kind, title, message, version}) {
-      db.prepare('INSERT INTO feedback (account_id, kind, title, message, version, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(accountId, kind, title, message, version, Date.now());
+    addFeedback(accountId, {kind, title, message, version, image = null}) {
+      db.prepare('INSERT INTO feedback (account_id, kind, title, message, version, created_at, image) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(accountId, kind, title, message, version, Date.now(), image);
     },
     limit(key, maximum, windowMs, now) {
       clean.run(now);

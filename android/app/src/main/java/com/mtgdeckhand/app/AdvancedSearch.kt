@@ -4,6 +4,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -19,14 +26,31 @@ data class SearchExtras(
 ):java.io.Serializable
 
 @Composable
-private fun Field(title:String,value:String,modifier:Modifier=Modifier.fillMaxWidth(),numeric:Boolean=false,set:(String)->Unit){
-    OutlinedTextField(value,{if(!numeric || it.matches(Regex("""[<>=]*-?[0-9.,*]*""")))set(it)},
-        modifier,singleLine=true,label={Text(title)},shape=RoundedCornerShape(14.dp))
+internal fun FilterLabel(title:String,modifier:Modifier=Modifier){
+    Text(title,modifier,fontSize=14.sp,fontWeight=FontWeight.Medium)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FilterField(title:String,value:String,modifier:Modifier=Modifier.fillMaxWidth(),numeric:Boolean=false,set:(String)->Unit){
+    val interaction=remember{MutableInteractionSource()}
+    val shape=RoundedCornerShape(12.dp)
+    val colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Accent,focusedLabelColor=Foreground)
+    BasicTextField(value,{if(!numeric || it.matches(Regex("""[<>=]*-?[0-9.,*]*""")))set(it)},
+        modifier.heightIn(min=48.dp).padding(top=6.dp),singleLine=true,interactionSource=interaction,
+        textStyle=MaterialTheme.typography.bodyMedium.copy(color=Foreground),cursorBrush=SolidColor(Accent)
+    ){input->
+        OutlinedTextFieldDefaults.DecorationBox(value,input,enabled=true,singleLine=true,
+            visualTransformation=VisualTransformation.None,interactionSource=interaction,colors=colors,
+            label={Text(title,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)},
+            contentPadding=PaddingValues(horizontal=12.dp,vertical=9.dp),
+            container={OutlinedTextFieldDefaults.Container(true,false,interaction,colors=colors,shape=shape)})
+    }
 }
 
 @Composable
 private fun Symbols(title:String,selection:String,mode:String?=null,match:(String)->Unit={},choose:(String)->Unit){
-    if(mode!=null)Choice(title,listOf("Includes","Exactly","Within"),mode,match) else CategoryLabel(title)
+    if(mode!=null)Choice(title,listOf("Includes","Exactly","Within"),mode,match) else FilterLabel(title,Modifier.padding(start=3.dp,top=6.dp))
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
         "WUBRGC".forEach{c->
             val shape=RoundedCornerShape(12.dp)
@@ -48,34 +72,34 @@ private fun Symbols(title:String,selection:String,mode:String?=null,match:(Strin
 internal fun AdvancedProperties(draft:Criteria,change:(Criteria)->Unit){
     val x=draft.extra
     fun edit(next:SearchExtras)=change(draft.copy(extra=next))
-    Field("Type line · Dragon, Equipment…",x.subtype){edit(x.copy(subtype=it))}
-    Field("Keyword ability",x.keywords){edit(x.copy(keywords=it))}
-    Field("Scryfall tags · ramp, removal…",x.tags){edit(x.copy(tags=it))}
+    FilterField("Type line · Dragon, Equipment…",x.subtype){edit(x.copy(subtype=it))}
+    FilterField("Keyword ability",x.keywords){edit(x.copy(keywords=it))}
+    FilterField("Scryfall tags · ramp, removal…",x.tags){edit(x.copy(tags=it))}
     Symbols("Colors",x.colors,x.colorMatch,{edit(x.copy(colorMatch=it))}){edit(x.copy(colors=it))}
     Symbols("Color identity",x.identity,x.identityMatch,{edit(x.copy(identityMatch=it))}){edit(x.copy(identity=it))}
     Symbols("Produces mana",x.produces){edit(x.copy(produces=it))}
-    Field("Mana cost · {2}{G}",x.mana){edit(x.copy(mana=it))}
-    CategoryLabel("Values · use =, <, >, <= or >=")
+    FilterField("Mana cost · {2}{G}",x.mana){edit(x.copy(mana=it))}
+    FilterLabel("Values · use =, <, >, <= or >=",Modifier.padding(start=3.dp,top=6.dp))
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Field("Mana value",x.value,Modifier.weight(1f),true){edit(x.copy(value=it))}
-        Field("Loyalty",x.loyalty,Modifier.weight(1f),true){edit(x.copy(loyalty=it))}
+        FilterField("Mana value",x.value,Modifier.weight(1f),true){edit(x.copy(value=it))}
+        FilterField("Loyalty",x.loyalty,Modifier.weight(1f),true){edit(x.copy(loyalty=it))}
     }
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Field("Power",x.power,Modifier.weight(1f),true){edit(x.copy(power=it))}
-        Field("Toughness",x.toughness,Modifier.weight(1f),true){edit(x.copy(toughness=it))}
+        FilterField("Power",x.power,Modifier.weight(1f),true){edit(x.copy(power=it))}
+        FilterField("Toughness",x.toughness,Modifier.weight(1f),true){edit(x.copy(toughness=it))}
     }
 }
 
 @Composable
 internal fun PrintingFields(x:SearchExtras,edit:(SearchExtras)->Unit){
-    Field("Set name or code",x.set){edit(x.copy(set=it))}
-    Field("Collector number",x.number){edit(x.copy(number=it))}
-    Field("Artist",x.artist){edit(x.copy(artist=it))}
-    Field("Flavor text",x.flavor){edit(x.copy(flavor=it))}
+    FilterField("Set name or code",x.set){edit(x.copy(set=it))}
+    FilterField("Collector number",x.number){edit(x.copy(number=it))}
+    FilterField("Artist",x.artist){edit(x.copy(artist=it))}
+    FilterField("Flavor text",x.flavor){edit(x.copy(flavor=it))}
     Choice("Layout",listOf("Any","Normal","Transform","Modal DFC","Split","Adventure","Meld","Saga","Class","Flip"),x.layout){edit(x.copy(layout=it))}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Field("Min €",x.min,Modifier.weight(1f),true){edit(x.copy(min=it))}
-        Field("Max €",x.max,Modifier.weight(1f),true){edit(x.copy(max=it))}
+        FilterField("Min €",x.min,Modifier.weight(1f),true){edit(x.copy(min=it))}
+        FilterField("Max €",x.max,Modifier.weight(1f),true){edit(x.copy(max=it))}
     }
 }
 

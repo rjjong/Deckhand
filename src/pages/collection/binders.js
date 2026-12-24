@@ -454,7 +454,9 @@ function brGlyphHtml(k, px) {
   px = px || 14;
   if ('WUBRGC'.indexOf(k) >= 0 && k.length === 1) return manaIconSvg(k, px);
   if (k === 'multi') return multiIconSvg(px);
-  if (/^r[CURM]$/.test(k)) return /* HTML */ `<span class="rar-dot rar-${k[1]}"></span>`;
+  if (/^r[CURM]$/.test(k)) return `<svg class="binder-rarity rar-${k[1]}" aria-hidden="true" viewBox="-2 -2 58 104" preserveAspectRatio="none">
+    <use href="/assets/images/oracle-symbols.svg#pip-PW" width="54" height="100"/>
+  </svg>`;
   if (k === 'token') return /* HTML */ `<span class="tok-ico">${ICONS.token}</span>`;
   if (k === 'foil') return '<span style="color:var(--ink-text);">✦</span>';
   return (typeof DOCK_TYPE_ICONS !== 'undefined' && DOCK_TYPE_ICONS[k]) || '';
@@ -981,7 +983,7 @@ function binderGlyphsHtml(name) {
     if (toks.has(w) && !dots.includes(rar[w])) dots.push(rar[w]);
   }
   ['C', 'U', 'R', 'M'].forEach((r) => {
-    if (dots.includes(r)) out.push(`<span class="rar-dot rar-${r}"></span>`);
+    if (dots.includes(r)) out.push(brGlyphHtml('r' + r));
   });
   // TYPES wear the dock's icons; token and foil ride along. ALL categories
   // STACK — "Colorless Lands Foils" earns its three glyphs side by side.
@@ -1063,7 +1065,7 @@ function multiIconSvg(px) {
   return `<svg class="mana-ic" width="${px}" height="${px}" viewBox="0 0 32 32" aria-label="multicolor">${[0, 1, 2, 3, 4].map(wedge).join('')}<circle cx="16" cy="16" r="15" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1"/></svg>`;
 }
 
-function openBindersPop(anchorEl, onPick, includeAll) {
+function openBindersPop(anchorEl, onPick, includeAll, source) {
   document.getElementById('bindersPop')?.remove();
   const pop = document.createElement('div');
   pop.id = 'bindersPop';
@@ -1083,6 +1085,9 @@ function openBindersPop(anchorEl, onPick, includeAll) {
   );
   rows.push(`<button data-newb="1" style="color:var(--ink-text);">＋ New binder</button>`);
   pop.innerHTML = rows.join('');
+  for (const button of pop.querySelectorAll('button[data-pick]')) {
+    if (button.dataset.pick === source) button.disabled = true;
+  }
   document.body.appendChild(pop);
   const r = anchorEl.getBoundingClientRect();
   // Fixed positioning in viewport coordinates: the pop must sit ABOVE full

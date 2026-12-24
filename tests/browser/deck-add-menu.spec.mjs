@@ -148,6 +148,30 @@ test('add actions animate separately, close cleanly, and match the other floatin
   await expectAlignedActionCircles(page, page.locator('#colFab'));
 });
 
+test('binder destination excludes a single source and allows mixed locations',async ({page})=>{
+  await page.evaluate(()=>{
+    state.collection.binders=[{id:'bound',name:'Trade binder'}];
+    state.collection.items.push({...state.collection.items[0],name:'Another card',qty:2,binder:'bound',foil:true});
+    switchPage('collection');
+    openBinderIn('__all__');
+  });
+  const tile=page.locator('.col-tile').first();
+  await tile.dispatchEvent('pointerdown',{pointerType:'touch'});
+  await expect(page.locator('#colSelFab')).toBeVisible();
+  await tile.dispatchEvent('pointerup');
+  const choose=async()=>{
+    await page.locator('#colSelFab').click();
+    await page.locator('#fabMenu').getByText('Add to binder…').click();
+  };
+  await choose();
+  await expect(page.locator('#bindersPop button[data-pick]:disabled')).toHaveCount(1);
+  await page.evaluate(()=>{document.body.click();state.colSel=new Set([0,1]);render()});
+  await choose();
+  await expect(page.locator('#bindersPop button[data-pick]:disabled')).toHaveCount(0);
+  await page.locator('#bindersPop [data-pick="bound"]').click();
+  expect(await page.evaluate(()=>state.collection.items.map(i=>[i.binder,i.qty,!!i.foil]).sort())).toEqual([['bound',1,false],['bound',2,true]]);
+});
+
 test('Collection multiselect shares the circular animated actions and preserves selection on close', async ({
   page,
 }, info) => {
@@ -166,7 +190,8 @@ test('Collection multiselect shares the circular animated actions and preserves 
     'Deselect all',
     'Remove from collection',
     'Add to trade',
-    'Move to binder…',
+    'Add to deck…',
+    'Add to binder…',
     'Select all',
   ]);
   expect(

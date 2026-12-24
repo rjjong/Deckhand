@@ -115,20 +115,34 @@ html .library-tile .edited:has(> span:only-child:empty) {
 }
 
 /* Anchor to the footer so the symbols follow its top edge as the price changes. */
-.deck-grid:not(.as-list) .deck-tile[data-id] .library-tile-details {
+.deck-grid:not(.as-list) .deck-tile:is([data-id], .public-deck) .library-tile-details {
   position: relative;
 }
 
-.deck-grid:not(.as-list) .deck-tile[data-id] .library-tile-details .meta {
+.deck-grid:not(.as-list) .deck-tile:is([data-id], .public-deck) .library-tile-details .meta {
   position: absolute;
   right: 9px;
   bottom: calc(100% + 6px);
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.9));
 }
 
-.deck-grid:not(.as-list) .deck-tile[data-id] .pips-mini svg {
+.deck-grid:not(.as-list) .deck-tile:is([data-id], .public-deck) .pips-mini svg {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+html .deck-tile.public-deck .edited {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.public-deck[aria-busy] {
+  cursor: progress;
+  opacity: 0.75;
 }
 
 html .deck-tile[data-id] .edited {

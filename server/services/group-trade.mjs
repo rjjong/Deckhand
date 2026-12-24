@@ -1,0 +1,173 @@
+import { randomUUID } from 'node:crypto';
+import { project, mergeStack, basic } from './library.mjs';
+import playing from '../../shared/playing.cjs';
+import { editTrade, personalTradeCount } from './library-trade.mjs';
+
+function requireState(ok, message = 'refresh') {
+  if (!ok) throw Object.assign(new Error(message), { status: message === 'limit' ? 423 : message === 'stock' ? 422 : 409 });
+}
+
+export function stock(rows) {
+  const cards = project(rows).cards;
+  const used = new Map(cards.filter(c => c.shelf === 'playing').map(c => [c.record,c.qty]));
+  const available = new Map();
+  for (const c of cards) {
+    if (c.shelf !== 'all') continue;
+    const qty = c.qty - (used.get(c.record) || 0);
+    const item = rows.get(c.record);
+    if (!item || basic(item) || !Number.isSafeInteger(qty) || qty <= 0) continue;
+    const {name,set,cn,foil,eur,cond,img} = item;
+    available.set(c.record, {
+      record:c.record, name, set:String(set || ''), cn:String(cn || ''), qty,
+      foil:!!foil, condition:cond || 'NM', eur:Number(eur) || null,
+      img:typeof img === 'string' && img.startsWith('https://cards.scryfall.io/') ? img : null,
+    });
+  }
+  return available;
+}
+
+// Materialize the exact stacks again before committing. A saved offer never
+// grants permission to replace a different printing or use cards in decks.
+function materialize(rows, offer) {
+  const available = stock(rows);
+  return offer.map(c => {
+    if (c.external) {
+      const {record,...card} = c;
+      return card;
+    }
+    const current = available.get(c.record);
+    requireState(current && current.qty >= c.qty && current.name === c.name &&
+      current.set === c.set && current.cn === c.cn && current.foil === c.foil &&
+      current.condition === c.condition && current.img === c.img, 'stock');
+    const item = rows.get(c.record);
+    const {record, ...card} = c;
+    return {...card, wb:item.border_color === 'white' ? 1 : 0,
+      set_name:item.set_name, type_line:item.type_line, colors:item.colors, rarity:item.rarity,
+      source:{binder:item.binder || null, condition:c.condition}};
+  });
+}
+
+function finish(sync, user, partner, give, receive) {
+  sync.library(user.sync_space, sync.probe(user.sync_space), rows => {
+    const original = rows.get('trade') || {a:[], b:[]};
+    const changes = new Map();
+    const save = (key, value) => {
+      if (key === 'trade') value = {...original,history:value.history};
+      if (value === null) rows.delete(key);
+      else rows.set(key,value);
+      changes.set(key,value);
+    };
+    rows.set('trade', {partnerName:partner.username || partner.handle, history:original.history,
+      b:give, a:receive.map(({source,...card}) => card)});
+    editTrade(rows, {action:'confirm'}, save, null, {project,mergeStack,basic,paired:true});
+    return changes;
+  });
+}
+
+export function groupTrade(db, sync, me, friend, body, notify, printing) {
+  const pair = [me.id,friend.id].sort();
+  const side = me.id === pair[0] ? 0 : 1;
+  const action = body.action || 'view';
+  return sync.transaction(() => {
+    const row = db.prepare('SELECT * FROM friend_trades WHERE first=? AND second=?').get(...pair);
+    let room = row && JSON.parse(row.data);
+    const result = () => ({
+      id:room.id, revision:room.revision, state:room.state, incoming:side !== room.sender,
+      confirmed:room.confirmed[side], partnerConfirmed:room.confirmed[1-side],
+      requested:room.requests?.[side] || [], asked:room.requests?.[1-side] || [],
+      give:room.offers[side], receive:room.offers[1-side].map(({record,...c})=>c),
+    });
+    if (action === 'request') {
+      const existing = room && ['pending','active'].includes(room.state);
+      if (!existing) {
+        for (const user of [me,friend]) {
+          const drafts = db.prepare("SELECT value FROM sync_records WHERE code_hash=? AND record_key='trade'").get(user.sync_space);
+          requireState(sync.tradeRooms(user.sync_space) + personalTradeCount(JSON.parse(drafts?.value || 'null')) < 4,'limit');
+        }
+        room = {id:randomUUID(),revision:0,state:'pending',sender:side,confirmed:[false,false],offers:[[],[]]};
+      }
+      if (body.want) {
+        // Asking for a card never edits the other player's offer. They select
+        // the actual printing from their own stock before either may confirm.
+        requireState(typeof body.want === 'string');
+        const key = playing.playingNameKey(body.want);
+        const wanted = project(sync.library(me.sync_space,-1).rows).cards
+          .find(c=>c.shelf==='wants' && playing.playingNameKey(c.name)===key);
+        requireState(wanted && [...stock(sync.library(friend.sync_space,-1).rows).values()]
+          .some(c=>playing.playingNameKey(c.name)===key),'stock');
+        room.requests ||= [[],[]];
+        const mine = room.requests[side];
+        if (mine.includes(wanted.name) || room.offers[1-side].some(c=>playing.playingNameKey(c.name)===key))
+          return {room:result()};
+        requireState(mine.length < 200);
+        mine.push(wanted.name);
+        room.confirmed=[false,false];
+      } else if (existing) return {room:result()};
+    } else {
+      requireState(room && room.id === body.room);
+      if (action === 'view') return {room:result()};
+      requireState(['pending','active'].includes(room.state));
+      if (action === 'stock' && room.state === 'active')
+        return {room:result(),stock:[...stock(sync.library(me.sync_space,-1).rows).values()]};
+      requireState(Number(body.revision) === room.revision);
+      if (action === 'dismiss') {
+        const list=room.requests?.[body.direction==='asked'?1-side:side];
+        requireState(list?.includes(body.name));
+        list.splice(list.indexOf(body.name),1);
+        room.confirmed=[false,false];
+      } else if (action === 'cancel') room.state='cancelled';
+      else if (action === 'accept') {
+        requireState(room.state==='pending' && room.sender!==side);
+        room.state='active';
+      } else {
+        requireState(room.state==='active');
+        const own=room.offers[side];
+        if (action === 'add' || action === 'remove') {
+          const index=own.findIndex(c=>c.record===body.record);
+          if (action === 'remove') {
+            requireState(index>=0);
+            if (--own[index].qty===0) own.splice(index,1);
+          } else {
+            let item;
+            if (printing) {
+              const foil = body.foil === 'true' || body.foil === true;
+              requireState(!basic(printing) && (!printing.finishes?.length ||
+                printing.finishes.includes(foil ? 'foil' : 'nonfoil')), 'stock');
+              item = {external:true,record:'external:'+randomUUID(),name:printing.name,set:printing.set,
+                cn:printing.collector_number,foil,condition:'NM',set_name:printing.set_name,
+                type_line:printing.type_line,colors:printing.colors,rarity:printing.rarity,
+                eur:Number(printing.prices?.[foil?'eur_foil':'eur']) || null,
+                img:printing.image_uris?.normal || printing.card_faces?.[0]?.image_uris?.normal};
+              requireState(index<0);
+            } else if (own[index]?.external) item = own[index];
+            else item=stock(sync.library(me.sync_space,-1).rows).get(body.record);
+            const qty=(own[index]?.qty || 0)+1;
+            requireState(item && (item.external || qty<=item.qty) && qty<=10000 && (index>=0 || own.length<200),'stock');
+            if (index<0) own.push({...item,qty});
+            else own[index]={...item,qty};
+            if (room.requests) room.requests[1-side]=room.requests[1-side].filter(name=>
+              playing.playingNameKey(name)!==playing.playingNameKey(item.name));
+          }
+          room.confirmed=[false,false];
+        } else if (action === 'withdraw') room.confirmed[side]=false;
+        else {
+          requireState(action==='confirm' && room.offers.some(list=>list.length) &&
+            !room.requests?.some(list=>list.length));
+          room.confirmed[side]=true;
+          if (room.confirmed[1-side]) {
+            const give=materialize(sync.library(me.sync_space,-1).rows,own);
+            const take=materialize(sync.library(friend.sync_space,-1).rows,room.offers[1-side]);
+            finish(sync,me,friend,give,take);
+            finish(sync,friend,me,take,give);
+            room.state='completed';
+          }
+        }
+      }
+    }
+    room.revision++;
+    db.prepare('INSERT OR REPLACE INTO friend_trades(first,second,data) VALUES(?,?,?)')
+      .run(...pair,JSON.stringify(room));
+    if (action==='request') notify(friend.id,'trades');
+    return {room:result()};
+  });
+}

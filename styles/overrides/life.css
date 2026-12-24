@@ -468,18 +468,12 @@ html :is(#lifeMenuShield, #diceShield, #lifePanelShield) {
 }
 
 .life-popup .toggle-switch {
-  --switch-width: 44px;
-  --switch-knob: 18px;
+  --switch-width: 36px;
+  --switch-knob: 14px;
   --switch-inset: 3px;
   width: var(--switch-width);
   height: calc(var(--switch-knob) + var(--switch-inset) + var(--switch-inset));
   border-radius: 999px;
-}
-
-.life-popup .toggle-switch input {
-  width: 100%;
-  height: 100%;
-  z-index: 1;
 }
 
 .life-popup .toggle-switch .track {
@@ -622,7 +616,7 @@ html #setLifePopup #setLifeInput {
   grid-template-columns: minmax(0, 1fr) var(--life-name-width) minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   pointer-events: none;
 }
 .life-player-footer:has(.life-extra-counters > :nth-child(1)) {
@@ -721,15 +715,15 @@ html #setLifePopup #setLifeInput {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 40px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 40px;
   padding: 5px 7px;
   border: 1px solid rgb(255 255 255 / 0.4);
-  border-radius: 20px;
-  background: rgb(0 0 0 / 0.3);
+  border-radius: 22px;
+  background: rgb(0 0 0 / 0.5);
   color: #fff;
   font:
-    600 12px/1.3 'Inter',
+    600 14px/1.3 'Inter',
     system-ui,
     sans-serif;
   white-space: nowrap;
@@ -747,37 +741,61 @@ html #setLifePopup #setLifeInput {
   flex: none;
 }
 .life-counter-chip svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 .life-counter-chip:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -3px;
 }
-html .life-face.front.life-total-face {
-  padding: min(40px, 20cqh) 14px min(104px, 55cqh);
+/* Keep the score, action row and player name aligned when changing modes. */
+.life-card-v2 {
+  --life-options-bottom: 54px;
+  --life-option-size: clamp(36px, 13cqw, 50px);
+  --life-done-width: min(36cqw, 164px, calc(100cqw - 4 * var(--life-option-size) - 38px));
+  --life-done-height: clamp(44px, calc(50cqh - 34px), 68px);
 }
-html .life-total-face .lval2 {
-  font-size: clamp(32px, 27cqmin, 100px);
+html .life-face.front:is(.life-total-face,.pz-face) {
+  padding: min(30px, 12cqh) 8px calc(var(--life-options-bottom) + var(--life-done-height));
+}
+html .life-card-v2 .life-face.front .lval2,
+html .life-card-v2 .dmg-ov-val {
+  font:700 clamp(36px, 30cqmin, 110px)/1.08 'Cinzel',serif;
+}
+html .life-total-face button.lval2 {
+  color:white;
+  background:none;
+  border:none;
+  min-height:44px;
+  touch-action:manipulation;
+}
+.life-card-v2 :is(.pz-val,.dmg-ov-val) {
+  display:flex;
+  align-items:center;
+  gap:.14em;
+}
+.life-card-v2 :is(.pz-val,.dmg-ov-val) svg {
+  width:.58em !important;
+  height:.58em !important;
 }
 .life-total-face .ldungeon {
   top: 8px;
   max-width: calc(100% - 32px);
 }
 html .life-face.front.life-total-face > .submenu-toggle.lbadge {
-  bottom: 52px;
-  height: 44px;
-  min-width: 132px;
-  padding: 0 18px;
+  bottom:var(--life-options-bottom);
+  height:min(48px,var(--life-done-height));
+  min-width: min(146px, 85cqw);
+  padding: 0 12px;
   gap: 12px;
+  background:rgb(0 0 0 / .48);
 }
-
-/* Done has its own centered anchor, independent of the side tools. */
-.life-card-v2 {
-  --life-options-bottom: 10px;
-  --life-option-size: clamp(34px, 12cqw, 52px);
-  --life-done-width: clamp(88px, 32cqw, 152px);
-  --life-done-height: clamp(44px, 32cqh, 64px);
+html .life-total-face > .submenu-toggle.lbadge .lb-grp {
+  font-size:23px;
+}
+html .life-face.front > .submenu-toggle.lbadge .lb-grp svg {
+  width:22px !important;
+  height:22px !important;
 }
 html .life-face .lf-extras {
   bottom: var(--life-options-bottom);
@@ -789,7 +807,7 @@ html .life-face .lf-extras {
 }
 .life-role-actions {
   position: absolute;
-  bottom: calc((var(--life-done-height) - var(--life-option-size)) / 2);
+  bottom: calc(-26px - var(--life-option-size) / 2);
   left: 0;
   display: flex;
   gap: 5px;
@@ -798,6 +816,7 @@ html .lf-extras .lf-x {
   flex: none;
   width: var(--life-option-size);
   height: var(--life-option-size);
+  background:rgb(0 0 0 / .52);
   border-width: 1px;
 }
 html .lf-extras .lf-x svg {
@@ -815,7 +834,7 @@ html .lf-extras [data-lcounters] {
   position: absolute;
   left: auto;
   right: 0;
-  bottom: calc((var(--life-done-height) - var(--life-option-size)) / 2);
+  bottom: calc(-26px - var(--life-option-size) / 2);
   color: #ffda76;
   border-color: currentColor;
 }
@@ -826,6 +845,9 @@ html .lf-extras .submenu-toggle.done {
   transform: translateX(-50%);
   min-width: 0;
   width: var(--life-done-width);
+  background:#eac15e;
+  color:#201708;
+  border-radius:999px;
   height: var(--life-done-height);
   padding: 0 10px;
   border-width: 1px;
@@ -836,20 +858,14 @@ html .lf-extras .submenu-toggle.done {
   gap: 5px;
   pointer-events: auto;
 }
-@container (max-width: 260px) {
-  .life-role-actions {
-    bottom: calc(var(--life-done-height) + 4px);
+@container (max-width: 269px) {
+  html .life-face .lf-extras {
+    --life-option-size: clamp(18px, 14cqw, 40px);
+    --life-done-width: min(90px, calc(100cqw - 2 * var(--life-option-size) - 28px));
   }
-}
-@container (max-width: 220px) {
-  html .lf-extras [data-lcounters] {
-    bottom: calc(var(--life-done-height) + 4px);
-  }
-  html .life-counter-picker {
-    bottom: calc(
-      var(--life-options-bottom) + var(--life-done-height) + var(--life-option-size) + 12px
-    );
-  }
+  .life-role-actions { gap:3px; }
+  html .lf-extras .submenu-toggle.done { padding:0 3px; font-size:15px; }
+  .life-card-v2 .ldelta { width:32px; font-size:18px; }
 }
 @container (max-width: 300px) {
   .life-player-footer:has(.commander-casts) .life-role-corner {
@@ -857,20 +873,14 @@ html .lf-extras .submenu-toggle.done {
   }
 }
 .life-bottom-notch {
-  --life-options-bottom: 68px;
+  --life-options-bottom: 116px;
 }
 .life-bottom-notch .life-player-footer {
   bottom: 68px;
 }
-html .life-bottom-notch .life-face.front.life-total-face > .submenu-toggle.lbadge {
-  bottom: 112px;
-}
-.life-bottom-corner {
-  --life-options-bottom: max(10px, calc(76px - 50cqw + var(--life-done-width) / 2));
-}
-.life-card-v2[data-life-cut='corner-3'] .life-role-actions {
-  bottom: max(60px, calc(var(--life-done-height) + 4px));
-}
+/* Keep the controls on the inside of a corner cut. */
+.life-card-v2[data-life-cut='corner-3'] .life-role-actions { left:12px; }
+.life-card-v2[data-life-cut='corner-2'] .lf-extras [data-lcounters] { right:12px; }
 
 /* Symbol pickers belong to the player's rotated card. */
 .life-counter-picker {
@@ -878,18 +888,26 @@ html .life-bottom-notch .life-face.front.life-total-face > .submenu-toggle.lbadg
   z-index: 7;
   left: auto;
   right: 8px;
-  bottom: calc(var(--life-options-bottom) + var(--life-done-height) + 8px);
+  --choice-size: clamp(40px, 13cqw, 52px);
+  bottom: min(calc(var(--life-options-bottom) + var(--life-done-height) + 6px),
+              calc(100cqh - var(--choice-size) - 15px));
   transform-origin: right bottom;
   width: max-content;
   max-width: calc(100% - 16px);
-  padding: 5px;
-  border: 1px solid rgb(255 255 255 / 0.45);
-  border-radius: 28px;
-  background: rgb(0 0 0 / 0.72);
-  backdrop-filter: blur(12px);
   box-sizing: border-box;
 }
+/* Keep the animation anchored to #, but inset the buttons past the hub cut. */
+.life-card-v2[data-life-cut="corner-1"] .life-counter-picker {
+  padding-right: clamp(0px, calc(238px - 100cqh), 42px);
+}
+.life-card-v2[data-life-cut="corner-0"] .life-counter-picker {
+  padding-left: clamp(0px, calc(238px - 100cqh), 42px);
+}
 .life-counter-picker-scroll {
+  padding: 5px;
+  border: 1px solid rgb(255 255 255 / 0.45);
+  border-radius: 32px;
+  background: rgb(12 14 17 / 0.96);
   display: flex;
   gap: 5px;
   overflow-x: auto;
@@ -901,14 +919,14 @@ html .life-bottom-notch .life-face.front.life-total-face > .submenu-toggle.lbadg
   flex: none;
   align-items: center;
   justify-content: center;
-  width: clamp(34px, 12cqw, 48px);
-  height: clamp(34px, 12cqw, 48px);
+  width: var(--choice-size);
+  height: var(--choice-size);
   min-height: 0;
   margin: 0;
   padding: 4px;
   border: 1px solid rgb(255 255 255 / 0.45);
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.04);
+  background: rgb(0 0 0 / .55);
   color: #fff;
   cursor: pointer;
 }
@@ -924,12 +942,6 @@ html .life-bottom-notch .life-face.front.life-total-face > .submenu-toggle.lbadg
 .life-counter-choice:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -3px;
-}
-.life-focus-name {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
 }
 .life-name-text {
   min-width: 0;

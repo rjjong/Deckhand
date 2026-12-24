@@ -26,7 +26,7 @@ window.addEventListener('hashchange', () => {
 });
 
 async function accountCall(body) {
-  const response = await fetch('/api/account', {
+  const response = await fetch(body?.op === 'feedback' && body.image ? '/api/feedback' : '/api/account', {
     method: body ? 'POST' : 'GET',
     credentials: 'same-origin',
     cache: 'no-store',

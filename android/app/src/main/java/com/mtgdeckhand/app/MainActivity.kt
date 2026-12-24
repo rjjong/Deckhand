@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
     private fun receiveAlert(intent:Intent){
         if(intent.getBooleanExtra("update",false))updateRequest++
         intent.removeExtra("update")
-        screen=intent.getIntExtra("screen",0).takeIf{it==1 || it==3}?:0
+        screen=intent.getIntExtra("screen",0).takeIf{it==1 || it==3 || it==7}?:0
         intent.removeExtra("screen")
     }
     private val account by viewModels<AccountModel>()
@@ -84,7 +85,7 @@ class MainActivity : ComponentActivity() {
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext)
             .okHttpClient { okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent","DeckhandAndroid/0.33.0 (+https://mtgdeckhand.com)")
+                    .header("User-Agent","DeckhandAndroid/${BuildConfig.VERSION_NAME} (+https://mtgdeckhand.com)")
                     .header("Accept","image/*").build()
                 chain.proceed(request)
             }.build() }.build())
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,deckName:String?,reset:()->Unit, transfer: (List<Scan>) -> Unit) {
+fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfer: (List<Scan>) -> Unit) {
     val context = LocalContext.current
     var options by remember { mutableStateOf(context.scanOptions()) }
     var settings by remember { mutableStateOf(false) }
@@ -144,9 +145,9 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,deckName
     BackHandler(history) { history = false }
     Column(Modifier.safeDrawingPadding()) {
         val dispatcher=androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-        MobileBar(if(history)"Scan history" else "Scan cards",{dispatcher?.onBackPressed()},subtitle=deckName){
+        MobileBar(if(history)"Scan history" else "Scan cards",{dispatcher?.onBackPressed()},subtitle=destination){
             IconButton(onClick={settings=true;torch=false}){
-                Icon(Icons.Default.Settings,"Scanner settings",tint=Gold)
+                Icon(Icons.Default.Settings,"Scanner settings",tint=Foreground)
             }
         }
         AnimatedContent(history, modifier = Modifier.weight(1f), label = "History",
@@ -156,7 +157,7 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,deckName
                     slideOutVertically { -direction*it/3 } + fadeOut()
             }) { showLog ->
             if(settings) Box(Modifier.fillMaxSize())
-            else if (showLog) HistoryPage(scans, model, options.debug, photos, owned, destination, reset, {history=false}, transfer)
+            else if (showLog) HistoryPage(scans, model, options.debug, photos, owned, destination, {history=false}, transfer)
             else if (!granted) {
                 Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
                     TextButton(onClick={history=true}){Text("Scan history · ${scans.size}")}
@@ -184,6 +185,11 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,deckName
                                 photos[id]=photo
                             }
                         }
+                    }
+                }
+                if(frame.message=="Preparing scanner…"){
+                    Surface(Modifier.align(Alignment.Center).padding(horizontal=32.dp),shape=RoundedCornerShape(18.dp),color=Glass){
+                        Loading()
                     }
                 }
                 if(options.debug) Text((if(options.local) "Device" else "Server")+" · ${frame.fps} fps",
@@ -219,7 +225,7 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?,deckName
                         Surface(shape=RoundedCornerShape(18.dp),color=Glass.copy(.76f),border=BorderStroke(1.dp,Foreground.copy(.22f))) { ScanRow(scan,options.debug,owned=owned[scan.name]?:0) }
                         Spacer(Modifier.height(12.dp))
                     }
-                    if(ignored!=null || options.debug || frame.message !in setOf("Ready","Scanned · move to the next card","Reading card…","Looking for a match…"))
+                    if(ignored!=null || options.debug || frame.message !in setOf("Preparing scanner…","Ready","Scanned · move to the next card","Reading card…","Looking for a match…"))
                     Surface(shape = RoundedCornerShape(22.dp),color = Glass) {
                         Text(if(ignored!=null) "Already scanned this printing" else frame.message,Modifier.padding(horizontal=16.dp,vertical=10.dp),fontSize=14.sp)
                     }
@@ -245,16 +251,19 @@ private fun ScanRow(scan: Scan, debug:Boolean, image:android.graphics.Bitmap?=nu
             if(debug) Text("${scan.inferenceMs} ms local  ·  ${scan.lookupMs} ms lookup",fontSize=12.sp,color=Muted)
         }
         if(printing!=null)IconButton(onClick=printing){
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Review scan",Modifier.size(20.dp),tint=Gold)
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Review scan",Modifier.size(20.dp),tint=Accent)
         }
     }
 }
 
 @Composable
-private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, photos:Map<Long,android.graphics.Bitmap>, owned:Map<String,Int>, destination:String?,reset:()->Unit, camera:()->Unit, transfer: (List<Scan>) -> Unit) {
-    val context = LocalContext.current
+private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, photos:Map<Long,android.graphics.Bitmap>, owned:Map<String,Int>, destination:String?, camera:()->Unit, transfer: (List<Scan>) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
+    LaunchedEffect(scans){
+        // Successful saves consume scans asynchronously, including cloud saves.
+        selected=selected.intersect(scans.map{it.id}.toSet())
+    }
     var review by remember { mutableStateOf<Scan?>(null) }
     val scope=rememberCoroutineScope()
     review?.let { scan ->
@@ -268,7 +277,7 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
                 }
                 TextButton(onClick={choose=true}){Text("Change printing")}
                 if(debug)Text("Original match %.3f".format(scan.score))
-                Text(destination?.let{"Save to $it"}?:"Choose foil and proxy options when saving.")
+                destination?.let{Text("Save to $it")}
             }
         },confirmButton={TextButton(onClick={
             if(printing!=scan.printing)model.correct(scan.copy(printing=printing))
@@ -298,20 +307,13 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
     Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {
         if (scans.isEmpty()) {
             Column(Modifier.fillMaxSize().then(swipe),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_camera),null,Modifier.size(44.dp),tint=Gold)
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_camera),null,Modifier.size(44.dp),tint=Accent)
                 Text("No scans yet",Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
                 TextButton(onClick=camera){Text("Open camera")}
             }
             return@Column
         }
-        if(destination!=null)Row(verticalAlignment=Alignment.CenterVertically){
-            Text("Save to $destination",Modifier.weight(1f),maxLines=2,color=Mint)
-            TextButton(onClick=reset){Text("Change")}
-        }
         val all=picked.size==scans.size
-        TextButton(onClick={selected=if(all) emptySet() else scans.map{it.id}.toSet()}){
-            Text(if(all) "Deselect all" else "Select all · ${scans.size}")
-        }
         LazyColumn(Modifier.weight(1f).then(swipe),state=scroll,verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(scans,key={it.id}) { scan ->
                 fun toggle(){selected=if(scan.id in selected)selected-scan.id else selected+scan.id}
@@ -323,16 +325,25 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(enabled=picked.isNotEmpty(),onClick={confirm=true}) { Text("Remove") }
-            IconButton(onClick={
-                val list = picked.ifEmpty { scans }.groupingBy { it.name }.eachCount().entries.joinToString("\n") { "${it.value} ${it.key}" }
-                val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,list)
-                context.startActivity(Intent.createChooser(intent,"Share card list"))
-            }){Icon(androidx.compose.ui.res.painterResource(R.drawable.web_share),"Share",tint=Gold)}
-            FilledIconButton(enabled=picked.isNotEmpty(),onClick={transfer(picked)},
+        Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            val active=picked.isNotEmpty()
+            val removeTint=IssueRed.copy(alpha=if(active)1f else .45f)
+            OutlinedIconButton(enabled=active,onClick={confirm=true},modifier=Modifier.size(48.dp),
+                border=BorderStroke(1.dp,removeTint)){
+                Icon(painterResource(R.drawable.web_trash),"Remove selected scans",Modifier.size(25.dp),tint=removeTint)
+            }
+            Text(if(active)"${picked.size} selected" else if(scans.size==1)"1 scan" else "${scans.size} scans",Modifier.weight(1f),
+                fontSize=13.sp,color=Muted)
+            OutlinedIconToggleButton(checked=all,onCheckedChange={check->
+                selected=if(check)scans.map{it.id}.toSet() else emptySet()
+            },modifier=Modifier.size(48.dp),border=BorderStroke(1.dp,if(all)Gold else Foreground.copy(.5f)),
+                colors=IconButtonDefaults.outlinedIconToggleButtonColors(checkedContainerColor=Gold.copy(.12f),checkedContentColor=Gold)){
+                Icon(painterResource(R.drawable.web_select_all),if(all)"Deselect all" else "Select all",Modifier.size(23.dp))
+            }
+            FilledIconButton(enabled=active,onClick={transfer(picked)},modifier=Modifier.size(48.dp),
                 colors=IconButtonDefaults.filledIconButtonColors(containerColor=ButtonGold,contentColor=Ink)){
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.web_plus),"Save ${picked.size}")
+                Icon(painterResource(R.drawable.web_plus),destination?.let{"Add ${picked.size} to $it"}?:"Save ${picked.size} scans")
             }
         }
     }

@@ -704,6 +704,11 @@
   flex-direction: column;
 }
 
+#bindersPop button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
 #bindersPop button {
   background: none;
   border: none;
@@ -844,26 +849,19 @@ html :is(.vg-card.dl-msel, .col-tile.csel, .want-tile.csel, .sr-tile.selected, .
   height: 14px;
 }
 
-.rar-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  display: inline-block;
-  border: 1px solid rgba(0, 0, 0, 0.45);
+.binder-glyphs svg.binder-rarity {
+  width: 10px;
+  height: 21px;
 }
-
-.rar-C {
-  background: #6b665c;
+svg.binder-rarity {
+  stroke: #fff;
+  stroke-width: 1;
+  stroke-linejoin: round;
 }
-.rar-U {
-  background: #9aa6ae;
-}
-.rar-R {
-  background: #c9a24b;
-}
-.rar-M {
-  background: #d4602a;
-}
+.rar-C { fill: #383737; }
+.rar-U { fill: #b7c8d2; }
+.rar-R { fill: #d9b24c; }
+.rar-M { fill: #ed6b24; }
 
 .ac-prints {
   max-height: 200px;

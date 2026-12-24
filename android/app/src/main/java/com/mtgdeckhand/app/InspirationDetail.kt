@@ -96,7 +96,7 @@ internal fun CommanderDecks(cache:OfflineCards,card:Copy,inset:Dp,open:(Copy)->U
             horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             item(span={GridItemSpan(maxLineSpan)}){IdeaHero(card){selected=it}}
             item(span={GridItemSpan(maxLineSpan)}){CategoryLabel("Recent decks · EDHREC")}
-            if(decks==null)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+            if(decks==null)item(span={GridItemSpan(maxLineSpan)}){Loading()}
             else if(decks.isNullOrEmpty())item{TextButton(onClick={attempt++}){Text("No decks available · Retry")}}
             itemsIndexed(decks.orEmpty().take(limit)){i,deck->
                 val id=deck.urlhash!!
@@ -116,7 +116,7 @@ internal fun CommanderDecks(cache:OfflineCards,card:Copy,inset:Dp,open:(Copy)->U
             }
             if(limit<decks.orEmpty().size)item(span={GridItemSpan(maxLineSpan)}){
                 LaunchedEffect(limit){limit+=10}
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Loading(compact=true)
             }
         }
         BackToTop(scroll)
@@ -150,7 +150,7 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
         Column(Modifier.statusBarsPadding()){
             MobileBar("Shared deck",back)
             if(error)TextButton(onClick={attempt++}){Text("Couldn’t load the deck · Retry")}
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            else Loading()
         }
         return
     }
@@ -168,8 +168,8 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
     }
     val ready=cards
     if(ready==null){
-        Column(Modifier.statusBarsPadding()){MobileBar(data.n,back);LinearProgressIndicator(Modifier.fillMaxWidth())}
-    }else DeckTools(shelf,ready,cache,emptyMap(),null,emptyList(),{_,_->},back,
+        Column(Modifier.statusBarsPadding()){MobileBar(data.n,back);Loading()}
+    }else DeckTools(shelf,ready,cache,emptyMap(),null,remember(data){data.journal.orEmpty().map{it.preview()}},{_,_->},back,
         {if(it=="Import deck")importing=true},{_,_->},readOnly=true,canImport=importer!=null,thread=thread,open=open)
     if(importing && importer!=null)ImportDeck(cache,importer.cloud,{importing=false},initial=data,save=importer.save)
 }

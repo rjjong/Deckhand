@@ -446,32 +446,4 @@ function wireMenuTools() {
         ensureCmdrBans(true);
     });
   });
-  document.getElementById('apkBtn')?.addEventListener('click', async () => {
-    const note = document.getElementById('apkNote');
-    if (note && note.textContent && /\u2026$/.test(note.textContent)) return; // already checking
-
-    if (note) note.textContent = 'Checking the file is there\u2026';
-    let ok = false,
-      ct = '';
-    try {
-      const r = await fetch('./Deckhand.apk', { method: 'HEAD', cache: 'no-store' });
-      ok = r.ok;
-      ct = r.headers.get('content-type') || '';
-    } catch (e) {}
-    if (!ok || /text\/html/i.test(ct)) {
-      if (note)
-        note.textContent =
-          '\u26a0 The APK is not on the site yet \u2014 put Deckhand.apk in the repo root.';
-      return;
-    }
-    if (note)
-      note.textContent =
-        'Download started \u2014 open the file and allow \u201cunknown apps\u201d once.';
-    const a = document.createElement('a');
-    a.href = './Deckhand.apk';
-    a.download = 'Deckhand.apk';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  });
 }

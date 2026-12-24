@@ -256,17 +256,17 @@ function deckTileHtml(d) {
     ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
     ${deckTileBodyHtml(d.name || 'Untitled deck',
       fmtLabelOf(format) + (format === 'commander' ? ' · ' + deckBracketLabel(d) : ''),
-      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, sharing + virtual + warning)}
+      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, sharing + virtual, warning)}
   </div>`;
 }
 
-function deckTileBodyHtml(name, format, identity, meta, warning = '') {
+function deckTileBodyHtml(name, format, identity, meta, badges = '', warning = '') {
   return `<div class="body library-tile-body">
       <div class="library-tile-heading">
-        <div class="nm">${escapeHtml(name)}</div>
+        <div class="deck-tile-title"><div class="nm">${escapeHtml(name)}</div>${warning}</div>
         <div class="library-tile-format">
           ${escapeHtml(format)}
-          ${warning}
+          ${badges}
         </div>
       </div>
       <div class="library-tile-details">
@@ -717,7 +717,10 @@ function openDeckTileMenu(id, anchorEl) {
     },
     { label: mIco('copy') + 'Duplicate', fn: () => openDeckTileEdit(d, 'duplicate') },
     { label: mIco('share') + 'Share', separator: true, fn: () => shareDeck(d) },
-    { label: mIco('swap') + 'Change format', fn: () => openDeckTileEdit(d, 'format') },
+    ...(groupAccount() ? [{
+      label: mIco('share') + 'Share type', fn: () => openDeckTileEdit(d, 'visibility'),
+    }] : []),
+    { label: mIco('swap') + 'Format', fn: () => openDeckTileEdit(d, 'format') },
     {
       label: mIco('trash') + 'Delete',
       danger: true,
@@ -737,8 +740,8 @@ function openDeckTileEdit(deck, mode = 'format') {
   dialog.className = 'deckpick-scrim card-transfer-backdrop';
   const format = deckFormat(deck);
   const duplicate = mode === 'duplicate';
-  const title = { rename: 'Rename deck', duplicate: 'Duplicate deck', format: 'Change format' }[mode];
-  const fields = mode === 'format'
+  const title = { rename: 'Rename deck', duplicate: 'Duplicate deck', format: 'Format', visibility: 'Share type' }[mode];
+  const fields = mode === 'visibility' ? visibilityHtml(deck.shareType || 'private') : mode === 'format'
     ? `<label for="deckTileFormat">Format</label>
       <select class="col-filter-input" id="deckTileFormat" data-nsel="native">${FMT_ORDER.map((key) => `<option value="${key}"${key === format ? ' selected' : ''}>${escapeHtml(fmtLabelOf(key))}</option>`).join('')}</select>
       <label for="deckTileBracket">Commander bracket</label>
@@ -817,6 +820,8 @@ function openDeckTileEdit(deck, mode = 'format') {
     const nextName = name && normalizeDeckName(name.value);
     closeOverlayThen(() => {
       if (duplicate) return duplicateDeck(deck, nextName);
+      const visibility = dialog.querySelector('#deckShareType');
+      if (visibility) deck.shareType = visibility.value;
       if (name) deck.name = nextName;
       if (formatField) {
         if (formatField.value === 'commander' && bracket.value) deck.bracket = Number(bracket.value);

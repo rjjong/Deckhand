@@ -27,6 +27,7 @@ test('CLI builds, Docker builds and deployment packaging assign one consistent v
     ...media,
     'scripts/build-frontend.mjs',
     'scripts/app-version.mjs',
+    'scripts/android-version.mjs',
     'scripts/frontend-sources.mjs',
     'scripts/scanner-assets.mjs',
     'scripts/build-docker.mjs',
@@ -89,6 +90,19 @@ test('CLI builds, Docker builds and deployment packaging assign one consistent v
   await node('scripts/build-docker.mjs', [], env);
   await builtVersion('2.1.1');
 
+  // Use the real Android version reservation, with a stub for Gradle and signing.
+  await mkdir(join(root, 'android'));
+  await writeFile(join(root,'android/version.json'), JSON.stringify({
+    series:'1.0', code:59, published:true, history:[{version:'1.0.0',notes:['First release']}],
+  }));
+  await writeFile(join(root,'android/package-preview.sh'), `#!/bin/sh
+set -e
+mkdir -p assets/android
+"$DECKHAND_TEST_NODE" -e 'const state=require("./android/version.json");
+  console.log(JSON.stringify({version:state.history[0].version,code:state.code}))' > assets/android/release.json
+echo signed > assets/android/deckhand-release.apk
+echo obsolete > assets/android/Deckhand-preview.apk
+`, {mode:0o755});
   // Exercise the actual deployment archive without connecting to any server.
   await writeFile(join(bin, 'scp'), '#!/bin/sh\ncp "$2" "$DECKHAND_TEST_UPLOAD"\n', {
     mode: 0o755,
@@ -100,6 +114,13 @@ test('CLI builds, Docker builds and deployment packaging assign one consistent v
     'import json,sys,tarfile; t=tarfile.open(sys.argv[1]); print(json.dumps(json.load(t.extractfile("version.json"))))',
     env.DECKHAND_TEST_UPLOAD,
   ]);
+  const apk = await run('python3', [
+    '-c',
+    'import sys,tarfile; t=tarfile.open(sys.argv[1]); assert "assets/android/Deckhand-preview.apk" not in t.getnames(); assert t.extractfile("assets/android/deckhand-release.apk").read().strip()==b"signed"; print(t.extractfile("assets/android/release.json").read().decode())',
+    env.DECKHAND_TEST_UPLOAD,
+  ]);
+  assert.deepEqual(JSON.parse(apk.stdout),{version:'1.0.1',code:60});
+  assert.equal((await json('android/version.json')).history[0].version,'1.0.1');
   const packaged = JSON.parse(stdout);
   assert.equal(packaged.version, '2.1.2');
   assert.equal(packaged.lastBuiltVersion, '2.1.2');

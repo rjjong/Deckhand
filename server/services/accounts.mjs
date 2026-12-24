@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import sharp from 'sharp';
 import { isIP } from 'node:net';
 import { hashPassword, validPassword, verifyPassword } from '../passwords.mjs';
 import { createMailer } from '../mail.mjs';
@@ -218,14 +219,19 @@ export function createAccountService({
           (claims.azp && claims.azp !== clientId)
         )
           return error(401, 'google_invalid');
+        // Only use a photo supplied by the verified identity, never a URL from the form.
+        const photo = typeof claims.picture === 'string' && claims.picture.length <= 2048 &&
+          /^https:\/\/lh[0-9]+\.googleusercontent\.com\//i.test(claims.picture) ? claims.picture : null;
         if (op === 'google-link') {
           const auth = this.authorize(req);
           if (auth.failure) return auth.failure;
           if (auth.user.email !== email) return error(409, 'google_email');
           if (!db.linkGoogle(auth.user.id, sub)) return error(409, 'google_linked');
+          db.saveGooglePicture(auth.user.id, sub, photo);
           return result(200, { ok: true, user: publicUser(db.byId(auth.user.id)) });
         }
         function finishGoogle(user) {
+          db.saveGooglePicture(user.id, sub, photo);
           if (!challenge.android) return signIn(req, user);
           for (const [key, ticket] of mobileCodes)
             if (ticket.expires <= Date.now()) mobileCodes.delete(key);
@@ -266,7 +272,24 @@ export function createAccountService({
           )
             return error(400, 'invalid_feedback');
           if (limited('feedback:' + auth.user.id, 10, hour)) return error(429, 'rate_limited');
+          let image = null;
+          if (body.image !== undefined) {
+            const data = body.image;
+            if (typeof data !== 'string' || data.length > 2 * 1024 * 1024 || !data.startsWith('/9j/'))
+              return error(400, 'invalid_feedback_image');
+            const buffer = Buffer.from(data, 'base64');
+            if (buffer.toString('base64') !== data) return error(400, 'invalid_feedback_image');
+            try {
+              // Only forward re-encoded pixels. Discard metadata and any trailing data.
+              image = await sharp(buffer, { limitInputPixels: 2048 * 2048, failOn: 'warning' })
+                .rotate().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
+                .jpeg({ quality: 86 }).toBuffer();
+            } catch {
+              return error(400, 'invalid_feedback_image');
+            }
+          }
           const report = {
+            image,
             kind,
             title: title.trim(),
             message: message.trim(),

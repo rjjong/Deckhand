@@ -59,6 +59,6 @@ export function openStorage(path) {
     };
   }
   const sync = createSyncStorage(db);
-  return { store, sync, accounts: createAccountsStorage(db), playgroup:createPlaygroup(db), deckShares: createDeckShareStorage(db),
+  return { store, sync, accounts: createAccountsStorage(db), playgroup:createPlaygroup(db, sync), deckShares: createDeckShareStorage(db),
     close: () => db.close(), healthy: () => db.prepare('SELECT 1').get() };
 }

@@ -75,6 +75,7 @@ test('a shared link downloads the default decklist before loading and shows alig
           maybeboard: [cards[4], cards[5]],
           companion: cards[4].name,
           description: 'A shared snapshot',
+          changelog: [{type:'add',name:cards[2].name,ts:Date.now(),reason:'Private note',card:cards[2]}],
           coverArt: {name: cards[2].name},
           bracket: 5,
         }),
@@ -186,12 +187,14 @@ test('a shared link downloads the default decklist before loading and shows alig
       await page.keyboard.press('Control+f');
       await expect(view.locator('input[type=search]')).toBeFocused();
     } else {
-      await expect(view.getByRole('tab')).toHaveText(['Decklist','Stats']);
+      await expect(view.getByRole('tab')).toHaveCount(2);
+      for(const name of ['Decklist','Stats'])
+        await expect(view.getByRole('tab',{name}).locator('svg')).toBeVisible();
       const banner = await view.locator('#sharedDeckCards .deck-banner').boundingBox();
       expect(banner.y).toBeCloseTo(title.y,0);
       expect(banner.width).toBeCloseTo(width,0);
       expect(searchBar.y).toBeGreaterThan(banner.y + banner.height);
-      await expect(view.locator('.app-titlebar')).toHaveCSS('border-bottom-width', '0px');
+      await expect(view.locator('.app-titlebar')).toHaveCSS('border-bottom-width', '1px');
       await page.evaluate(width => {
         state.guild = 'golgari';
         state.theme = width === 320 ? 'light' : 'dark';
@@ -227,6 +230,9 @@ test('a shared link downloads the default decklist before loading and shows alig
       await expect(view.locator('.deck-search-field')).toBeHidden();
     } else {
       await expect(view.getByRole('tab')).toHaveCount(0);
+      await expect(stats.locator('.recent-change:visible')).toContainText(cards[2].name);
+      await expect(stats.locator('.stats-history')).not.toContainText('Private note');
+      await expect(stats.locator('[data-undo], [data-history-reason]')).toHaveCount(0);
       const toggle = stats.getByRole('button', { name: 'Stats', exact: true });
       await toggle.click();
       await expect(stats.locator('.deck-stats-layout')).toBeHidden();

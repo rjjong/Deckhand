@@ -114,9 +114,9 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
     }
     Column(Modifier.pageInsets().padding(horizontal=8.dp)) {
         GlassPage(header={
-            PageBar("Search",menu,deckName?.let{"Adding to $it"}){
+            PageBar("Search",menu,deckName?.let{"Adding to $it"},linked=true){
                 IconButton(onClick={navigate("Spoilers")}){
-                    Icon(androidx.compose.ui.res.painterResource(R.drawable.web_spoilers),"Spoilers",tint=Gold)
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.web_spoilers),"Spoilers",tint=Foreground)
                 }
             }
             if(showFilters) SearchOptions(filters,{showFilters=false}){filters=it;showFilters=false;runSearch()}
@@ -129,7 +129,7 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
 
             }
             if(cache.error)TextButton(onClick=cache::update){Text("Retry download")}
-            if(cache.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(cache.loading) Loading(compact=true)
             if(status.isNotEmpty()) Text(status,Modifier.padding(10.dp))
             Spacer(Modifier.height(6.dp))
         }){inset->
@@ -141,7 +141,7 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
 
 @Composable
 fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<String,List<Copy>> = mapOf("" to cards),autoLoad:Boolean=false,
-    selection:Set<Copy> = emptySet(),select:((List<Copy>)->Unit)?=null,deckStyle:Boolean=select!=null,list:Boolean=false,stack:Boolean=false,inset:androidx.compose.ui.unit.Dp=0.dp,top:(@Composable ()->Unit)?=null,bottomSpace:Boolean=false,showPrices:Boolean=true,captions:Boolean=true,state:LazyGridState=rememberLazyGridState(),gutter:androidx.compose.ui.unit.Dp=0.dp,facts:Map<String,OracleRow> = emptyMap(),open:(Copy)->Unit) {
+    selection:Set<Copy> = emptySet(),select:((List<Copy>)->Unit)?=null,deckStyle:Boolean=select!=null,list:Boolean=false,stack:Boolean=false,inset:androidx.compose.ui.unit.Dp=0.dp,top:(@Composable ()->Unit)?=null,bottomSpace:Boolean=false,showPrices:Boolean=true,captions:Boolean=true,state:LazyGridState=rememberLazyGridState(),gutter:androidx.compose.ui.unit.Dp=0.dp,facts:Map<String,OracleRow> = emptyMap(),spareNames:Set<String> = emptySet(),friendNames:Set<String> = emptySet(),open:(Copy)->Unit) {
     val gallery=LocalGallery.current
     var collapsed by remember { mutableStateOf(setOf<String>()) }
     fun tap(c:Copy){
@@ -192,12 +192,18 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
             Surface(modifier=wrap.then(tile),shape=RoundedCornerShape(12.dp),color=if(selected)MaterialTheme.colorScheme.secondaryContainer else Glass,
                 border=if(selected)BorderStroke(2.dp,Gold) else BorderStroke(.7.dp,Accent.copy(.34f))) {
                 if(list && title!="Commander" && title!="Companion")Row(Modifier.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
-                    AsyncImage(photo(c.printing),null,Modifier.size(38.dp,53.dp).foil(c))
+                    Box{
+                        AsyncImage(photo(c.printing),null,Modifier.size(38.dp,53.dp).foil(c))
+                        TradeBadge(c.name in spareNames,c.name in friendNames,true)
+                    }
                     Text("${c.qty} × ${c.name}",Modifier.weight(1f).padding(horizontal=8.dp))
                     if(c.proxy)ProxyIcon()
                 }else
                 Column {
-                    CardArt(c,false,deckStyle)
+                    Box {
+                        CardArt(c,false,deckStyle)
+                        TradeBadge(c.name in spareNames,c.name in friendNames)
+                    }
                     if(!deckStyle && captions){
                         CardCaption(c,showPrices)
                     }
@@ -214,7 +220,8 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,sideboard:Boolean,editable:Boolean,localCount:Int,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit) {
+fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,sideboard:Boolean,editable:Boolean,localCount:Int,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit,tradeFriends:List<GroupMember> = emptyList(),
+    startTrade:(TradeInvite)->Unit={}) {
     val destinations=binders.filterNot{it.id==(c.location?:c.shelf)}
     // Prefetch neighboring catalog rows only. Fetch full printing details for the settled card.
     val nearby=remember{mutableStateMapOf<String,OracleRow>()}
@@ -253,7 +260,9 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
     var back by remember(c.printing){mutableStateOf(false)}
     CardCarousel(gallery,c,info,back,slide,close){
                 var menu by remember{mutableStateOf("")}
-                val quantity=editable && c.shelf.isNotEmpty()
+                val history=c.shelf=="trade-history"
+                val friendWants=c.shelf=="friend-wants"
+                val quantity=editable && !friendWants && c.shelf.isNotEmpty()
                 val context=LocalContext.current
                 val tags=account?.snapshot?.tags?.get(c.name).orEmpty()
                 val give=c.record?.startsWith("collection-item:")==true && !c.inUse && c.shelf!="playing"
@@ -261,11 +270,11 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                 var incomingFoil by remember(c.printing){mutableStateOf(c.foil)}
                 val doubleSided=(info?.layout?:oracle?.layout) in listOf("transform","modal_dfc","reversible_card","double_faced_token","art_series")
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Box{
+                    if(history)Spacer(Modifier.size(38.dp)) else Box{
                         IconButton(onClick={menu="actions"},modifier=Modifier.size(38.dp)){Icon(Icons.Default.MoreVert,"Card options")}
                         AnchoredMenu(menu=="actions",{menu=""},alignEnd=false){
                             @Composable fun option(title:String,icon:Int,action:()->Unit){
-                                DropdownMenuItem(text={Text(title)},leadingIcon={Icon(painterResource(icon),null,Modifier.size(20.dp),tint=Gold)},
+                                DropdownMenuItem(text={Text(title)},leadingIcon={Icon(painterResource(icon),null,Modifier.size(20.dp),tint=Accent)},
                                     onClick={menu="";action()})
                             }
                             if(quantity)option("Add to…",R.drawable.web_plus,add)
@@ -289,7 +298,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                                     }){change(c.copy(section=section))}
                                 }
                             }
-                            if(account!=null){
+                            if(account!=null && !friendWants){
                                 if(give || receive)option(if(give)"Trade · give" else "Trade · receive",R.drawable.web_trade){
                                     if(receive)menu="receive"
                                     else{account.trade("add",mapOf("side" to "b","target" to requireNotNull(c.record)));close()}
@@ -311,10 +320,11 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                         IconButton(enabled=!c.inUse,onClick={adjust(-1)},modifier=Modifier.size(38.dp)){Text("−",fontSize=22.sp)}
                         Text(c.qty.toString(),fontWeight=FontWeight.Bold)
                         IconButton(enabled=c.section!="Commander" && c.section!="Companion",onClick={adjust(1)},modifier=Modifier.size(38.dp)){Text("+",fontSize=22.sp)}
-                    }else IconButton(onClick=add,modifier=Modifier.size(38.dp)){Icon(Icons.Default.Add,"Add to…",tint=Gold)}
+                    }else if(friendWants || history)Spacer(Modifier.size(38.dp))
+                    else IconButton(onClick=add,modifier=Modifier.size(38.dp)){Icon(Icons.Default.Add,"Add to…",tint=Gold)}
                 }
                 HorizontalDivider(color=Accent.copy(.32f))
-                Row(Modifier.fillMaxWidth().heightIn(min=42.dp),verticalAlignment=Alignment.CenterVertically){
+                if(!history)Row(Modifier.fillMaxWidth().heightIn(min=42.dp),verticalAlignment=Alignment.CenterVertically){
                     if(account!=null)Locations(c,account,locate)
                     else Text("In collection  $localCount",fontSize=13.sp)
                     Spacer(Modifier.weight(1f))
@@ -325,7 +335,10 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                         }
                     }
                 }
-                HorizontalDivider(color=Foreground.copy(.12f))
+                if(account!=null && c.shelf=="wants" && tradeFriends.isNotEmpty()){
+                    key(c.name){WantedTradeOptions(account,c.name,tradeFriends,startTrade)}
+                }
+                if(!history)HorizontalDivider(color=Foreground.copy(.12f))
                 val price=info?.prices?.get(if(c.foil)"eur_foil" else "eur")?.toDoubleOrNull()?:c.eur?:
                     oracle?.takeIf{it.id==c.printing}?.let{if(c.foil)it.foilEur else it.eur}
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -356,8 +369,8 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     menu=""
                     if(c.printing!=id) change(c.copy(printing=id))
                 }
-                if(menu=="move") AlertDialog(onDismissRequest={menu=""},title={Text("Move one copy")},
-                    text={ LazyColumn { items(destinations) { b->
+                if(menu=="move") AlertDialog(onDismissRequest={menu=""},title={Text("Move Cards To")},
+                    text={ LazyColumn { item{Text("1 × ${c.name}",color=Muted)}; items(destinations) { b->
                         TextButton(onClick={change(c.copy(shelf=b.id))}){Text(b.name)}
                     } } },confirmButton={TextButton(onClick={menu=""}){Text("Cancel")}})
                 var tag by remember {mutableStateOf("")}
@@ -376,9 +389,9 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                                 tags.sorted().forEach{t->InputChip(true,{tag=t;menu="remove"},{Text(t)},
                                     trailingIcon={Icon(Icons.Default.Close,"Remove $t",Modifier.size(15.dp))})}
                             }
-                        }else Text("Sign in to add custom tags.",color=Muted)
+                        }else if(!history)Text("Sign in to add custom tags.",color=Muted)
                         Frame("Scryfall"){
-                            if(labels==null && id!=null)LinearProgressIndicator()
+                            if(labels==null && id!=null)Loading()
                             else if(labels.isNullOrEmpty())Text("No tags available",color=Muted)
                             else FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                                 labels.orEmpty().distinct().sorted().forEach{label->
@@ -425,7 +438,7 @@ fun Printings(copy:Copy,close:()->Unit,onPrinting:((CardData)->Unit)?=null,pick:
     ToolPage("Change printing",close){
         Frame(copy.name){
             if(failed)TextButton(onClick={retry++}){Text("Couldn’t load printings. Retry")}
-            else if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if(result==null)Loading()
             else key(page){
                 val list=result!!.data.filter{it.name==copy.name}
                 if(list.isEmpty())Text("No matching paper printings.")
@@ -504,7 +517,7 @@ private fun PrintingTrend(id:String,foil:Boolean,close:()->Unit){
             val series=points
             when{
                 failed->Text("Couldn’t load price history.")
-                series==null->CircularProgressIndicator()
+                series==null->Loading()
                 series.isEmpty()->Text("No recorded prices for this printing and finish yet.")
                 else->{
                     ValueChart(series,true)

@@ -218,7 +218,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     readOnly: opts.readOnly,
     art,
     quantity: '',
-    summary: quantity,
+    summary: quantity + (opts.wantName ? '<div class="want-trade-friends" hidden></div>' : ''),
     addButton,
     options: move + printing + trade + share + similar + reco + wants,
     rules,
@@ -226,6 +226,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     panel,
   });
   wireCompactCard(el, carousel.neighbors, carousel.open, { opening });
+  if (opts.wantName) wireWantFriends(el.querySelector('.want-trade-friends'),opts.wantName);
   if (scrollTop != null) el.querySelector('main').scrollTop = scrollTop;
   focusCompactCard(el, focusedId);
   wireCardDetailsNav(el, card);
@@ -391,7 +392,8 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     }
     openFabMenu(choices.reverse(), currentTarget, { startAtTop: true });
   });
-  wireCompactCardTags(el.querySelector('#ciTags'), null, card);
+  if (opts.readOnly) el.querySelector('#ciTags')?.remove();
+  else wireCompactCardTags(el.querySelector('#ciTags'), null, card);
   loadRulings(card);
   loadCardPrice(card);
 }

@@ -532,14 +532,13 @@ function populateDeckActions(root, d) {
           ['deckLands', LAND_ICON, 'Suggest basic lands' + landWarning, 'Calculate the mana base for this deck'],
         ])}
         ${group('Share & export', [
-          ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
           ['mExport', ICONS.exp, 'Export deck', 'Copy or download your deck list'],
-          ['printProxies', ICONS.proxy, 'Print proxies', 'Download a print-ready PDF of proxy cards'],
+          ['mShare', ICONS.share, 'Share deck', 'Create a link to this deck'],
         ])}
         ${group('Deck settings', [
-          ...(!cardPanelEnabled() ? [['mDeckArtwork', ICONS.image, 'Change artwork', 'Choose a card for the banner']] : []),
+          ['mDeckArtwork', ICONS.image, 'Cover art', 'Choose a card for the banner'],
           ['mDeckSettings', ICONS.settings, 'Deck settings', 'House rules and sideboard'],
-          ['mFormat', ICONS.shield, 'Change format', fmtLabelOf(deckFormat(d))],
+          ['mFormat', ICONS.shield, 'Format', fmtLabelOf(deckFormat(d))],
           [
             'mVirtual',
             d.virtual ? ICONS.decks : ICONS.virtualDeck,
@@ -549,6 +548,9 @@ function populateDeckActions(root, d) {
               : 'Use proxies for every card',
           ],
         ])}
+        <section class="deck-menu-group">
+          ${menuCardHtml('printProxies', ICONS.proxy, 'Print proxies', 'Download a print-ready PDF of proxy cards')}
+        </section>
         <section class="deck-menu-group deck-danger-group">
           ${menuCardHtml('mDelete', ICONS.trash, 'Delete deck', 'Permanently remove this deck')}
         </section>
@@ -564,7 +566,7 @@ function populateDeckActions(root, d) {
     button.addEventListener('click', run);
   };
   action('deckActionsClose', closeTopOverlay);
-  if (!cardPanelEnabled()) action('mDeckArtwork', event => changeDeckBannerArt(d, event.currentTarget));
+  action('mDeckArtwork', event => changeDeckBannerArt(d, event.currentTarget));
   action('mDeckSettings', (event) => openDeckSettings(d.id, event.currentTarget));
   action('renameDeckBtn', () => {
     openDeckNamePrompt('Rename this deck', d.name, (name) => {

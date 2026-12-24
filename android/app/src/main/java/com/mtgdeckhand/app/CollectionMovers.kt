@@ -77,7 +77,7 @@ internal fun CollectionMovers(cards:List<Copy>){
     }
     val data=result?.getOrNull()
     if(data==null){
-        if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(result==null)Loading()
         else TextButton(onClick={retry++}){Text("Couldn’t load price changes. Retry")}
         return
     }

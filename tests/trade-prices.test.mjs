@@ -18,3 +18,19 @@ test('Trade matches set, collector number and finish, preferring dated guide pri
   assert.equal((await read())[1].eur,null);
   assert.equal((await tradePrices([{...items[0],set:123}],source,guide)).status,400);
 });
+
+test('Trade falls back by printing ID and finish without confusing an average for a Trend',async()=>{
+  const id='0000419b-0bba-4488-8f7a-6194544ce91e';
+  const card={id,set:'xln',collector_number:'32a',cardmarket_id:12,finishes:['nonfoil','foil']};
+  const source={request:async(_,params)=>{
+    assert.deepEqual(params.body.identifiers,[{id},{set:'xln',collector_number:'32A'}]);
+    return {status:200,json:{data:[card]}};
+  }};
+  const result=await tradePrices([{id,foil:true},{set:'XLN',cn:'32A',foil:false}],source,
+    async(_,foil)=>({json:foil?{avg7:4.7}:{trend:3.1,date:'2026-12-22'}}));
+  assert.deepEqual(result.json.quotes,[{eur:4.7,estimate:'avg7',product:12},{eur:3.1,date:'2026-12-22',product:12}]);
+  card.finishes=['nonfoil'];
+  const finish=await tradePrices([{id,foil:true},{set:'XLN',cn:'32A',foil:false}],source,async()=>({json:{}}));
+  assert.equal(finish.json.quotes[0].unsupported,true);
+  assert.equal(finish.json.quotes[0].eur,null);
+});

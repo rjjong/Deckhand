@@ -133,7 +133,9 @@ function collectionValueKey() {
 function collectionHeaderActionHtml() {
   const id = state.colFilter.binder;
   const action =
-    id === '__all__'
+    id === '__wants__'
+      ? `<button type="button" id="wantsExport" class="header-filter" aria-label="Export to Cardmarket" title="Export to Cardmarket">${ICONS.copy}</button>`
+      : id === '__all__'
       ? `<button type="button" id="collectionStatsBtn" class="header-filter" aria-label="Collection stats" title="Collection value & history">${ICONS.chart}</button>`
       : state.collection.binders.some((b) => b.id === id)
         ? `<button type="button" id="binderSettingsBtn" class="header-filter" aria-label="Edit binder settings" title="Binder settings">${ICONS.edit}</button>`
@@ -306,6 +308,29 @@ function collectionAdvancedPanelHtml() {
   </div>`;
 }
 
+function wantsTileHtml(it, showAlerts, readOnly = false) {
+  const name = escapeHtml(it.name);
+  const selected = !readOnly && state.wantSel?.has(playingNameKey(it.name));
+  const tag = readOnly ? 'button' : 'div';
+  const attrs = readOnly ? 'type="button"' : `data-wn="${name}" tabindex="0" role="group"`;
+  const available = readOnly && it.available;
+  const detail = readOnly ? (it.foil ? 'Foil' : '') :
+    (it.eur != null ? `<span class="wi-eur">€${it.eur.toFixed(2)}</span>` : '') + wantInLabel(it);
+  return `<${tag} class="sr-tile col-tile want-tile${selected ? ' csel' : ''}" ${attrs}
+    aria-label="${name}${selected ? ', selected' : ''}${available ? ', spare copy in your collection' : ''}">
+    <div class="want-img">
+      <img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" ${it.img ? `src="${escapeHtml(it.img)}"` : ''} alt="${name}">
+      ${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}
+      ${showAlerts ? pwPillHtml(it.name) : ''}
+      ${available ? '<span class="pg-spare" aria-hidden="true">✓</span>' : ''}
+    </div>
+    <div class="col-tile-info"><div class="l1">${name}</div>
+      ${detail ? `<div class="l2 want-in">${detail}</div>` : ''}
+    </div>
+    ${selected ? '<span class="csel-mark">✓</span>' : ''}
+  </${tag}>`;
+}
+
 function collectionPageHtml() {
   const f = state.colFilter;
   const wantsMode = f.binder === '__wants__';
@@ -388,15 +413,7 @@ function collectionPageHtml() {
               (it) => {
                 const art = it._collectionItem || it;
                 return wantsMode
-                  ? `
-      <div class="sr-tile col-tile want-tile${state.wantSel?.has(playingNameKey(it.name)) ? ' csel' : ''}" data-wn="${escapeHtml(it.name)}" tabindex="0" role="group" aria-label="${escapeHtml(it.name)}${state.wantSel?.has(playingNameKey(it.name)) ? ', selected' : ''}">
-        <div class="want-img"><img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" src="${it.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${showAlerts ? pwPillHtml(it.name) : ''}</div>
-        <div class="col-tile-info">
-          <div class="l1">${escapeHtml(it.name)}</div>
-          <div class="l2 want-in">${it.eur != null ? `<span class="wi-eur">€${it.eur.toFixed(2)}</span>` : ''}${wantInLabel(it)}</div>
-        </div>
-        ${state.wantSel?.has(playingNameKey(it.name)) ? '<span class="csel-mark">✓</span>' : ''}
-      </div>`
+                  ? wantsTileHtml(it, showAlerts)
                   : `
       <button class="sr-tile col-tile ${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? 'csel' : ''}" ${playingMode ? 'data-playing-ci' : 'data-ci'}="${itemIndex(it)}">
         <img loading="lazy" decoding="async" class="${art.border_color === 'white' ? 'wb-card' : ''}" src="${art.img}" alt="${escapeHtml(it.name)}">${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}${it.foil ? foilGlareHtml(it.id || [it.name, it.set, it.cn].join('|')) : ''}${!playingMode && state.colSel && state.colSel.has(itemIndex(it)) ? '<span class="csel-mark">✓</span>' : ''}
@@ -454,6 +471,7 @@ function wireCollectionPage() {
   });
   document.getElementById('colBackBtn')?.addEventListener('click', () => history.back());
   document.getElementById('tradeBtn')?.addEventListener('click', () => switchPage('trade'));
+  document.getElementById('wantsExport')?.addEventListener('click', openCardmarketExport);
   document.getElementById('collectionStatsBtn')?.addEventListener('click', openCollectionStats);
   document.getElementById('binderSettingsBtn')?.addEventListener('click', () => {
     const binder = state.collection.binders.find((b) => b.id === state.colFilter.binder);
@@ -496,6 +514,7 @@ function wireCollectionPage() {
           `<span class="ib">${ICONS.search}</span>${trS('Add card')}`,
           openCollectionCardSearch,
         ],
+        ...(bid === '__wants__' ? [['bfCardmarket', ICONS.copy + 'Export to Cardmarket', openCardmarketExport]] : []),
         ['bfImport', mIco('file') + trS('Import'), () => openCollectionImport(bid)],
       ],
       e.currentTarget,
@@ -738,8 +757,9 @@ function wireCollectionPage() {
           },
         },
         {
-          label: mIco('folder') + trS('Move to binder…'),
+          label: mIco('folder') + trS('Add to binder…'),
           fn: () => {
+            const locations = new Set(collectionSelectedRows().map(({item}) => item.binder || ''));
             openBindersPop(
               anchor,
               (bid) => {
@@ -752,7 +772,24 @@ function wireCollectionPage() {
                 render();
               },
               false,
+              locations.size === 1 ? [...locations][0] : undefined,
             );
+          },
+        },
+        {
+          label: ICONS.decks + trS('Add to deck…'),
+          fn: async () => {
+            const selection = state.colSel;
+            const cards = await Promise.all(collectionSelectedRows().map(async ({item}) => {
+              const card = await bulkCardByName(item.name).catch(() => null);
+              return {
+                ...card, ...colSlimCard(item),
+                type_line: card?.type_line || item.type_line,
+                color_identity: card?.color_identity ?? item.colors,
+                legalities: card?.legalities || { commander:item.legal_cmd, standard:item.legal_std },
+              };
+            }));
+            if (state.colSel === selection && cards.length) openMultiDeckChooser(cards, colSelClear);
           },
         },
         {

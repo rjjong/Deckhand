@@ -290,6 +290,7 @@ function openWantsSelectionMenu(anchor) {
     [
       { label: ICONS.trash + 'Remove from Wants', fn: remove, danger: true },
       { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
+      { label: ICONS.copy + 'Export to Cardmarket', fn: openCardmarketExport },
       ...(root.querySelector('.want-tile:not(.csel)')
         ? [{ label: ICONS.selectAll + 'Select all', fn: selectAll }]
         : []),
@@ -315,9 +316,65 @@ function openWantsSelectionMenu(anchor) {
   );
 }
 
+// Keep a short-lived, account-scoped result. The server intersects saved
+// wants with spare copies and never exposes a friend's full collection.
+let wantedTrades;
+function getWantMatches() {
+  if (!groupAccount()) return Promise.resolve(new Map());
+  const owner = accountSession.user.id;
+  if (wantedTrades?.owner !== owner || Date.now() >= wantedTrades.until) {
+    const entry = { owner, until: Date.now() + 20000 };
+    entry.result = groupCall('trade-matches').then(({available}) => {
+      if (!groupAccount() || accountSession.user.id !== owner) return new Map();
+      return new Map(available.map(({name,friends}) => [playingNameKey(name), friends]));
+    }).catch(() => {
+      entry.until = 0;
+      return new Map();
+    });
+    wantedTrades = entry;
+  }
+  return wantedTrades.result;
+}
+
+async function wireWantFriends(box,name) {
+  const friends = (await getWantMatches()).get(playingNameKey(name));
+  if (!box?.isConnected || !friends?.length) return;
+  box.hidden = false;
+  box.textContent = 'Available for trade';
+  for (const friend of friends) {
+    const button = document.createElement('button');
+    button.className = 'ghost-btn';
+    button.innerHTML = groupIcon;
+    button.append(friend.name || friend.handle);
+    button.onclick = () => {
+      const existing = groupStatus?.trades?.some(t => t.handle === friend.handle);
+      const label = existing ? 'Add to trade' : 'Request trade';
+      openInAppConfirm('Ask '+(friend.name || friend.handle)+' for '+name+'? They choose the printing. Both players must confirm.', async yes => {
+        if (!yes || !box.isConnected) return;
+        button.disabled = true;
+        try {
+          const {room} = await groupCall('trade',{action:'request',handle:friend.handle,want:name});
+          if (box.isConnected) openPlaygroup(false,'',false,{player:friend,invite:room});
+        } catch(e) { toast(e.message); }
+        finally { button.disabled = false; }
+      }, {title:label,ok:label});
+    };
+    box.append(button);
+  }
+}
+
 function wireWantsSelection() {
   const root = document.querySelector('.wants-page');
   if (!root) return;
+  if (groupAccount()) getWantMatches().then(matches => {
+    if (!root.isConnected) return;
+    for (const tile of root.querySelectorAll('[data-wn]')) {
+      if (!matches.has(playingNameKey(tile.dataset.wn))) continue;
+      const image = tile.querySelector('.want-img');
+      if (image && !image.querySelector('.pg-friend'))
+        image.insertAdjacentHTML('beforeend',`<span class="pg-spare pg-friend" role="img" aria-label="A friend has a spare copy">${groupIcon}</span>`);
+    }
+  });
   root.addEventListener('click', (event) => {
     const bell = event.target.closest('[data-wantbell]');
     if (bell) openPriceWatchSheet(bell.dataset.wantbell);
@@ -340,4 +397,70 @@ function wireWantsSelection() {
     );
   });
   paintWantsSelection();
+}
+
+function cardmarketWantsBatches(rows, withSets) {
+  const lines = [...rows].sort((a,b) => a.name.localeCompare(b.name)).map(row => {
+    const set = withSets && row.set_name?.trim();
+    return `${row.qty} ${row.name.trim()}${set ? ' (' + set + ')' : ''}`.replace(/[\r\n]+/g,' ');
+  });
+  const batches = [];
+  for (let i=0; i<lines.length; i+=150) batches.push(lines.slice(i,i+150));
+  return batches;
+}
+
+function openCardmarketExport() {
+  const selected = !!state.wantSel?.size;
+  const rows = selected ? selectedWantedRows() : computeWants();
+  if (!rows.length) return toast('No cards to export.');
+  const dialog = document.createElement('div');
+  dialog.id = 'cardmarketExport';
+  dialog.className = 'deckpick-scrim card-transfer-backdrop';
+  dialog.innerHTML = cardTransferDialogHtml(
+    'Export to Cardmarket', selected ? 'Selected Wants' : 'All Wants',
+    `<p>Paste each batch into a separate Cardmarket Wants list and press Add. Set foil and condition there.</p>
+    <label><input type="checkbox"> Include expansions</label>
+    <small hidden>Cards without a known expansion accept any printing.</small>
+    <div class="market-pages"><button type="button" class="ghost-btn">Prev</button><span></span><button type="button" class="ghost-btn">Next</button></div>
+    <textarea readonly aria-label="Cardmarket list" rows="7"></textarea>
+    <div role="status"></div>`,
+    '<button type="button" class="ghost-btn dialog-secondary" id="marketCopy">Copy</button><button type="button" class="primary-btn" id="marketOpen">Copy &amp; open</button>',
+  );
+  brSheetOpen(dialog, 'cardmarket-export');
+  wireCardTransferDialog(dialog);
+  const check=dialog.querySelector('input');
+  const text=dialog.querySelector('textarea');
+  const status=dialog.querySelector('[role=status]');
+  const [prev,next]=dialog.querySelectorAll('.market-pages button');
+  let index=0;
+  function show() {
+    const lists=cardmarketWantsBatches(rows,check.checked);
+    dialog.querySelector('small').hidden=!check.checked || rows.every(row=>row.set_name?.trim());
+    dialog.querySelector('.market-pages span').textContent=`List ${index+1}/${lists.length} · ${lists[index].length} entries`;
+    prev.hidden=next.hidden=lists.length===1;
+    prev.disabled=!index;
+    next.disabled=index===lists.length-1;
+    text.value=lists[index].join('\n');
+    text.scrollTop=0;
+    status.textContent='';
+  }
+  prev.onclick=()=>{index--;show()};
+  next.onclick=()=>{index++;show()};
+  check.onchange=show;
+  show();
+  async function copy(open) {
+    try {
+      await navigator.clipboard.writeText(text.value);
+    } catch {
+      text.focus();
+      text.select();
+      status.textContent='Copy the selected list manually.';
+      return;
+    }
+    status.textContent='Copied. Open My Wants on Cardmarket.';
+    const url='https://www.cardmarket.com/en/Magic/Wants';
+    if(open) window.open(url,'_blank','noopener,noreferrer');
+  }
+  dialog.querySelector('#marketCopy').onclick=()=>copy(false);
+  dialog.querySelector('#marketOpen').onclick=()=>copy(true);
 }

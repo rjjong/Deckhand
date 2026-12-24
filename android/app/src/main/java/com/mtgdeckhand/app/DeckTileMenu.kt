@@ -19,7 +19,7 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
     close:()->Unit, rename:()->Unit, save:(Shelf)->Unit, duplicate:(String)->Unit, delete:()->Unit) {
     var page by remember(deck.id){mutableStateOf("Options")}
     when(page){
-        "Change cover art" -> CoverPicker(deck,cards,fallback,close){close();cover(it)}
+        "Cover art" -> CoverPicker(deck,cards,fallback,close){close();cover(it)}
         "Share" -> ExportDeck(deck,cards,account,cache,true,close)
         "Options" -> Popup(popupPositionProvider=remember(at){object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset {
@@ -32,18 +32,19 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
                 border=androidx.compose.foundation.BorderStroke(1.dp,Foreground.copy(.15f))){
             Column(Modifier.width(IntrinsicSize.Max).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical=4.dp)){
                 @Composable fun action(label:String,icon:Int,click:()->Unit) {
-                    val tint=if(label=="Delete")MaterialTheme.colorScheme.error else Gold
+                    val tint=if(label=="Delete")MaterialTheme.colorScheme.error else Accent
                     DropdownMenuItem(text={Text(label,color=if(label=="Delete")tint else Foreground)},
                         leadingIcon={Icon(painterResource(icon),null,Modifier.size(22.dp),tint=tint)},onClick=click)
                 }
                 action("Rename",R.drawable.web_edit){if(deck.deck){close();rename()}else page="Rename binder"}
-                action("Change cover art",R.drawable.web_library){page="Change cover art"}
+                action("Cover art",R.drawable.web_library){page="Cover art"}
                 if(deck.deck){
                 action(if(deck.fav)"Remove from favorites" else "Favorite",R.drawable.web_heart){close();save(deck.copy(fav=!deck.fav))}
                 action("Duplicate",R.drawable.web_decks){page="Duplicate deck"}
                 HorizontalDivider()
                 action("Share",R.drawable.web_share){page="Share"}
-                action("Change format",R.drawable.web_library){page="Change format"}
+                if(account.active)action("Share type",R.drawable.web_settings){page="Share type"}
+                action("Format",R.drawable.web_library){page="Format"}
                 }else action("Edit binder",R.drawable.web_settings){close();binderEdit()}
                 HorizontalDivider()
                 action("Delete",R.drawable.web_trash){page=if(deck.deck)"Delete deck" else "Delete binder"}
@@ -53,11 +54,14 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
         else -> {
             var name by remember{mutableStateOf(if(deck.deck)deck.name.take(92)+" (copy)" else deck.name)}
             var format by remember{mutableStateOf(deck.format.lowercase())}
+            val visibility=page=="Share type"
+            var sharing by remember{mutableStateOf(deck.shareType?:"private")}
             val deleting=page.startsWith("Delete ")
             val copying=page=="Duplicate deck"
             val renaming=page=="Rename binder"
             AlertDialog(onDismissRequest=close,title={Text(page)},text={
                 when {
+                    visibility -> Column { ShareChoice(sharing){sharing=it} }
                     deleting -> Text("Delete “${deck.name}”? "+if(!deck.deck)"Its cards will move to Unsorted." else if(account.active)"Owned cards stay in your collection." else "This also deletes its deck list.")
                     renaming -> OutlinedTextField(name,{name=it.take(99)},label={Text("Binder name")},singleLine=true)
                     copying -> OutlinedTextField(name,{name=it.take(99)},label={Text("New deck name")},singleLine=true)
@@ -66,9 +70,10 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
                     }
                 }
             },confirmButton={
-                TextButton(enabled=if(copying || renaming)name.isNotBlank() else deleting || format in deckFormats,onClick={
+                TextButton(enabled=if(copying || renaming)name.isNotBlank() else deleting || visibility || format in deckFormats,onClick={
                     close()
                     when {
+                        visibility -> save(deck.copy(shareType=sharing))
                         deleting -> delete()
                         renaming -> save(deck.copy(name=name.trim()))
                         copying -> duplicate(name.trim())
@@ -94,7 +99,7 @@ internal fun CoverPicker(shelf:Shelf,cards:List<Copy>,fallback:()->List<Copy>,cl
     Dialog(onDismissRequest=close){
         Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp)){
             Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                MobileBar("Cover art",close,shelf.name)
+                MobileBar("Cover art",close,shelf.name,linked=true)
                 SearchPill(query,{query=it},"Search cards…"){}
                 TextButton(onClick={pick(null)}){Text("Use automatic cover")}
                 if(choices.isEmpty())Text(if(pool.isEmpty())"Add cards to choose a cover." else "No matching cards.")

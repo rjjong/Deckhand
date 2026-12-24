@@ -1,6 +1,6 @@
 import { autoBinder, configureBinder } from './library-binders.mjs';
 import { gameList, saveGame } from './library-games.mjs';
-import { editTrade, tradeSnapshot } from './library-trade.mjs';
+import { editTrade, tradeSnapshot, personalTradeCount } from './library-trade.mjs';
 import { randomUUID } from 'node:crypto';
 import playing from '../../shared/playing.cjs';
 import records from '../../shared/sync-records.cjs';
@@ -21,7 +21,7 @@ function check(condition, message = 'request', status = 400) {
   if (!condition) throw Object.assign(new Error(message), { status });
 }
 const { playingNameKey: keyOf, allocatePlayingCopies } = playing;
-const basic = (card) =>
+export const basic = (card) =>
   /\bBasic\b.*\bLand\b/.test(card.type_line || '') ||
   /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i.test(card.name);
 
@@ -92,7 +92,7 @@ function tagsFor(rows) {
   const tags = rows.get('globalTags');
   return tags && typeof tags === 'object' && !Array.isArray(tags) ? tags : {};
 }
-function project(rows) {
+export function project(rows) {
   const wants = new Map(),
     excluded = new Set(),
     proxies = new Map();
@@ -101,6 +101,7 @@ function project(rows) {
     const k = keyOf(card.name);
     const copy = wants.get(k) || {
       shelf: 'wants',
+      expansion: card.set_name || null,
       name: card.name,
       printing: card.id || String(card.img).match(uuid)?.[0] || 'name:' + card.name,
       foil: !!(card._foilPick || (card.foil === true && !card.id)),
@@ -251,7 +252,7 @@ function project(rows) {
     }
   }
   trends.sort((a,b) => a.day.localeCompare(b.day));
-  return { landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
+  return { wantsMetadata: true, landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
 }
 
 function addCards(rows, input, printings, save) {
@@ -356,6 +357,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
         'edit',
         'bulk',
         'removeCollection',
+        'moveCollection',
         'clearLifeHistory',
         'saveGame',
         'logGame',
@@ -393,7 +395,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
     check(typeof input.proxy === 'boolean' && formats.has(input.format), 'format', 422);
     input = { ...input, target: 'import' };
   }
-  const incoming = op === 'trade' && ['add','printing'].includes(input.action) && input.side === 'a';
+  const incoming = op === 'trade' && ['add','printing'].includes(input.action) && (input.side === 'a' || (input.side === 'b' && input.external === true));
   if (incoming) input = { ...input, ids: [input.value], target: 'trade' };
   if (op === 'edit' && input.field === 'printing' && input.delta === 0)
     input = { ...input, ids: [input.value] };
@@ -486,8 +488,12 @@ export async function libraryRequest(sync, hash, input, scryfall) {
           }
           else if (op === 'saveGame') saveGame(input, save);
           else if (op === 'logGame') editLog(rows, input, save);
-          else if (op === 'removeCollection') {
-            const { selection } = input;
+          else if (op === 'removeCollection' || op === 'moveCollection') {
+            const { selection, target } = input;
+            const moving = op === 'moveCollection';
+            if (moving) check(target === 'unsorted' ||
+              (typeof target === 'string' && target.startsWith('binder:') && rows.has(target)), 'missing', 422);
+            const binder = moving && target !== 'unsorted' ? rows.get(target).id : null;
             check(Array.isArray(selection) && selection.length > 0);
             const used = new Map(project(rows).cards.filter(c => c.shelf === 'playing').map(c => [c.record, c.qty]));
             const seen = new Set();
@@ -498,9 +504,11 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               seen.add(record);
               const row = rows.get(record);
               check(row && Number(row.qty ?? 1) >= qty, 'missing', 422);
+              if (moving && (row.binder || null) === binder) continue;
               const remaining = Number(row.qty ?? 1) - qty;
               check(remaining >= (used.get(record) || 0), 'playing', 422);
               save(record, remaining ? { ...row, qty: remaining } : null);
+              if (moving) mergeStack(rows, save, { ...row, binder, qty });
             }
           }
           else if (op === 'bulk') {
@@ -523,13 +531,17 @@ export async function libraryRequest(sync, hash, input, scryfall) {
             }
           }
           else if (op === 'tag' || op === 'want') annotate(rows, input, save);
-          else if (op === 'trade')
+          else if (op === 'trade') {
+            const count = personalTradeCount(rows.get('trade'));
             editTrade(rows, input, save, printings.get(input.value), {
               project,
               mergeStack,
               basic,
             });
-          else editLibrary(rows, input, save, printings.get(input.value));
+            const next = personalTradeCount(rows.get('trade'));
+            if (next > count || input.action === 'new')
+              check(next + Number(input.action === 'new' && next === count) + sync.tradeRooms(hash) <= 4, 'limit', 422);
+          } else editLibrary(rows, input, save, printings.get(input.value));
           if (before && changes.get(input.target)) recordChanges(changes.get(input.target), before);
           return changes;
         },
@@ -840,7 +852,7 @@ function editLibrary(rows, input, save, printing) {
   save(target, { ...item, updatedAt: Date.now() });
 }
 
-function mergeStack(rows, save, row) {
+export function mergeStack(rows, save, row) {
   const key = records.syncItemKey(row);
   const old = rows.get(key);
   save(key, old ? { ...old, qty: Number(old.qty ?? 1) + Number(row.qty ?? 1) } : row);

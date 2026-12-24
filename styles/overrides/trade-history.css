@@ -205,6 +205,13 @@ html .trade-history-details h2 {
 }
 
 .trade-history-row {
+  width: 100%;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -292,6 +299,12 @@ html #tradeHistoryRemove {
   color: var(--main-text);
   font-size: 13px;
   text-align: right;
+}
+
+/* Preserve the expanded entry and scroll position under a read-only card. */
+html #tradeHistoryOverlay:has(~ #cardSheetOverlay) {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 html #tradeHistoryOverlay.leaving {

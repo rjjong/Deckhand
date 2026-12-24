@@ -151,7 +151,7 @@ let state = {
     turnElapsedMs: 0,
     turnStartedAt: null,
     history: [],
-    settings: { autoKill: true, admiralDamage: true, poison: true, salty: true },
+    settings: { autoKill: true, admiralDamage: true, poison: true },
   },
 };
 

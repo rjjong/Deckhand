@@ -96,6 +96,20 @@ function sharedCardSnapshot(payload, resolved) {
     partner: find(payload.a2),
     companion: find(payload.cp)?.name || null,
     cards: payload.c.map(find),
+    changelog: sharedDeckChanges(payload.journal).map(entry => {
+      const name = entry.type === 'bulk' ? entry.name.split(' × ').at(-1).split(' · ')[0]
+        .replace(/ (to|from) (Sideboard|Maybeboard|Commander|Companion)$/, '') : entry.name;
+      const card = resolved.get(norm(name));
+      // Removed cards no longer have a slot in the shared list. Use the
+      // validated printing in the journal to keep its original artwork.
+      const id = entry.printing;
+      if (id && id !== card?.id) {
+        const path = `front/${id[0]}/${id[1]}/${id}.jpg`;
+        const normal = 'https://cards.scryfall.io/normal/' + path;
+        return { ...entry, card: { id, name, image_uris: { normal, small: 'https://cards.scryfall.io/small/' + path } } };
+      }
+      return card ? { ...entry, card } : entry;
+    }),
     maybeboard: (payload.m || []).map(find),
     sideboard: payload.s?.map(find),
     houseRules: normalizeDeckHouseRules(payload.houseRules),
@@ -236,7 +250,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
 }
 
 function openSharedDeck(payload, trigger = null, target = null) {
-  const source = trigger?.closest('.inspiration-detail');
+  const source = trigger?.closest('.inspiration-detail, .shared-with-me, .inspiration-page');
   if (source) source.inert = true;
   const el = document.createElement('div');
   el.className = 'overlay';
@@ -280,9 +294,9 @@ function openSharedDeck(payload, trigger = null, target = null) {
     ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>`, subtitle, { inlineSubtitle: true })}
     <div class="deck-controls">
       <div class="builder-tabs" role="tablist" aria-label="Deck pages" style="--tab-count:${target?3:2}">
-        <button class="b-tab active" role="tab" aria-selected="true" aria-controls="sharedList">Decklist</button>
-        <button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedStats">Stats</button>
-        ${target?'<button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedComments">Comments</button>':''}
+        <button class="b-tab active" role="tab" aria-selected="true" aria-controls="sharedList" aria-label="Decklist" title="Decklist">${ICONS.decks}</button>
+        <button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedStats" aria-label="Stats" title="Stats">${ICONS.chart}</button>
+        ${target?`<button class="b-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="sharedComments" aria-label="Comments" title="Comments">${ICONS.comments}</button>`:''}
       </div>
     </div>
     <main class="tab-viewport">
@@ -348,6 +362,7 @@ function openSharedDeck(payload, trigger = null, target = null) {
       if (wide) panels[i].removeAttribute('role');
       else panels[i].setAttribute('role', 'tabpanel');
     });
+    saveOptions.hidden = !wide && index === 2;
     if(target && (wide || index===2))wireGroupComments(panels[2],target);
     if (focus) buttons[index].focus({preventScroll:true});
     main.scrollTop = scroll[index];

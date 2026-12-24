@@ -10,6 +10,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
+    @Test fun scanTransfersConsumeOnlySelectedScansOnce() = runBlocking {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()
+        try {
+            val lib=db.library()
+            val history=db.history()
+            val sample=Scan(printing="0000419b-0bba-4488-8f7a-6194544ce91e",name="Island",score=.94,inferenceMs=10,lookupMs=30)
+            repeat(5){history.add(sample)}
+            val scans=history.observe().first()
+            val targets=listOf(Shelf("test-deck","Deck","Commander"),Shelf("test-binder","Binder"),
+                Shelf("test-virtual","Virtual","Commander",virtual=true))
+            for((index,target) in targets.withIndex()){
+                lib.create(target)
+                val selected=if(index==0)scans.take(2) else listOf(scans[index+1])
+                repeat(2){lib.move(selected,target,target.virtual,false)}
+                val saved=lib.cards(listOf(target.id)).first().single()
+                assertEquals(selected.size,saved.qty)
+                assertEquals(target.virtual,saved.proxy)
+            }
+            assertEquals(listOf(scans.last()),history.observe().first())
+            assertTrue(runCatching{lib.move(listOf(scans.last()),Shelf("missing","Deleted"),false,false)}.isFailure)
+            assertEquals(listOf(scans.last()),history.observe().first())
+        } finally { db.close() }
+    }
+
+    @Test fun moveSelectedCopies() = runBlocking {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()
+        try{
+            val lib=db.library()
+            val binder=Shelf(name="Trade")
+            lib.create(binder)
+            val foil=Copy(unsorted.id,"printing","Sample",foil=true,qty=3)
+            val existing=foil.copy(shelf=binder.id,qty=1)
+            val normal=foil.copy(foil=false)
+            lib.addBatch(listOf(foil,normal,existing))
+            assertTrue(runCatching{lib.moveCollection(listOf(foil,normal.copy(qty=9)),binder.id)}.isFailure)
+            assertEquals(setOf(foil,normal,existing),lib.allCopies().toSet())
+            lib.moveCollection(listOf(foil,existing),binder.id)
+            assertEquals(setOf(normal,existing.copy(qty=4)),lib.allCopies().toSet())
+        }finally{db.close()}
+    }
+
     @Test fun removeSelectedCopies() = runBlocking {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()

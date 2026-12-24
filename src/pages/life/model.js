@@ -12,7 +12,6 @@ function ensureLifePlayers() {
       poison: 0,
       dmg: [],
       defeated: false,
-      defeatMsg: '',
       monarch: false,
       initiative: false,
     });
@@ -568,9 +567,6 @@ function checkDefeat(p, idx) {
     cause = 'admiral';
   if (cause) {
     p.defeated = true;
-    p.defeatMsg = L.settings.salty
-      ? SALTY_MESSAGES[Math.floor(Math.random() * SALTY_MESSAGES.length)]
-      : 'Defeated.';
     const detail =
       cause === 'life'
         ? '0 life'
@@ -730,15 +726,15 @@ async function animatedHighRoll(mode) {
   const winner = Math.floor(Math.random() * n);
   const extraLoops = 2 + Math.floor(Math.random() * 2); // 2-3 full loops before landing
   const totalSteps = n * extraLoops + winner + 1;
-  let delay = 70;
+  let delay = 84;
   for (let step = 0; step < totalSteps; step++) {
     setSpinHighlight(step % n);
     await new Promise((r) => setTimeout(r, delay));
     if (state.life.players !== players) return;
     const remaining = totalSteps - step;
     if (remaining <= n)
-      delay = Math.min(480, delay * 1.35); // decelerate hard on the final loop
-    else delay = Math.min(140, delay * 1.06);
+      delay = Math.min(576, delay * 1.35); // decelerate hard on the final loop
+    else delay = Math.min(168, delay * 1.06);
   }
   setSpinHighlight(null);
   if (mode === 'high') {

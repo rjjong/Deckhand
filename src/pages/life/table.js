@@ -193,7 +193,10 @@ function lifeRolesHtml(p) {
 }
 
 function lifePlayerNameHtml(p, idx, editable = true) {
-  return `<div class="life-player-name">
+  if (editable && p.defeated)
+    return `<div class="life-player-name is-out"><button type="button" class="pname-input revive-btn"
+      data-idx="${idx}" title="Revive" aria-label="Revive ${escapeHtml(p.name).replaceAll('"', '&quot;')}">${escapeHtml(p.name)}</button></div>`;
+  return `<div class="life-player-name${p.defeated ? ' is-out' : ''}">
     ${editable ? `<button type="button" class="pname-input" data-idx="${idx}" title="Hold to change name" aria-haspopup="dialog">${escapeHtml(p.name)}</button>` : `<span class="life-name-text">${escapeHtml(p.name)}</span>`}
   </div>`;
 }
@@ -351,25 +354,22 @@ function lifeCardHtml(p, idx, count) {
   const style = `transform:translate(-50%,-50%) rotate(${rot}deg); background:linear-gradient(160deg, ${col.base}, ${col.dark});`;
 
   // Damage-entry mode: one player is tallying what they've taken, so every
-  // *other* player's card becomes a tappable counter laid over their life total.
+  // *other* player's card becomes a tappable commander damage counter.
   if (focus !== null && !open) {
     const fp = players[focus];
     const taken = (fp.dmg && fp.dmg[idx]) || 0;
     return /* HTML */ `<div class="life-cell">
       <div class="life-card-v2" data-idx="${idx}" data-rot="${rot}" style="${style}">
-        <div class="life-face front">
-          <div class="lval2 ghosted">${p.life}</div>
-        </div>
         <div
           class="dmg-overlay ${lethalDmg() && taken >= lethalDmg() ? 'lethal' : ''}"
           data-dmgfrom="${idx}"
         >
-          ${lifePlayerNameHtml(p, idx, false)}
+          <div class="life-player-footer">${lifePlayerNameHtml(p, idx, false)}</div>
           ${lifeTapZoneHtml('minus', 'data-dmgside="minus"', 'Remove commander damage')}
           ${lifeTapZoneHtml('plus', 'data-dmgside="plus"', 'Add commander damage')}
           <div class="lval-row">
             ${ldeltaHtml((fp._dmgDelta || {})[idx], !!(fp._dmgFresh || {})[idx])}
-            <div class="dmg-ov-val">${taken}</div>
+            <div class="dmg-ov-val">${cmdrDmgSvg(26)}${taken}</div>
             ${ldeltaHtml((fp._dmgDelta || {})[idx], !!(fp._dmgFresh || {})[idx], true)}
           </div>
         </div>
@@ -392,13 +392,10 @@ function lifeCardHtml(p, idx, count) {
                  ${lifeTapZoneHtml('plus', `data-poison="${idx}" data-side="plus"`, 'Add poison')}`
               : ''
           }
-          <div class="focus-name life-focus-name">
-            <span class="life-name-text">${escapeHtml(p.name)}</span>
-          </div>
+          <div class="life-player-footer">${lifePlayerNameHtml(p, idx, false)}</div>
           ${
             pz
-              ? `<div class="pz-label">${phyrexianSvg(15)}<span>Poison</span></div>
-        <div class="lval-row">${ldeltaHtml(p._pzDelta, p._pzFresh)}<div class="lval2 pz-val ${p.poison >= 10 ? 'danger' : ''}">${p.poison}</div>${ldeltaHtml(p._pzDelta, p._pzFresh, true)}</div>`
+              ? `<div class="lval-row">${ldeltaHtml(p._pzDelta, p._pzFresh)}<div class="lval2 pz-val ${p.poison >= 10 ? 'danger' : ''}" aria-label="Poison ${p.poison}">${phyrexianSvg(26)}${p.poison}</div>${ldeltaHtml(p._pzDelta, p._pzFresh, true)}</div>`
               : `<div class="pz-label" style="max-width:80%;white-space:normal;text-transform:none;">${trS('Tap another player to count the damage you took from them.')}</div>`
           }
           ${lifeCounterPickerHtml(p, idx)}
@@ -435,7 +432,7 @@ function lifeCardHtml(p, idx, count) {
               <span class="life-hash" aria-hidden="true">#</span>
             </button>
             <button class="submenu-toggle done" data-idx="${idx}" aria-label="Done">
-              ✓ <span>Done</span>
+              <span>Done</span>
             </button>
           </div>
         </div>
@@ -464,7 +461,7 @@ function lifeCardHtml(p, idx, count) {
             class="ldelta minus ${p._delta < 0 ? 'show' : ''} ${p._delta < 0 && p._deltaFresh ? 'pop' : ''}"
             >${p._delta < 0 ? '−' + Math.abs(p._delta) : ''}</span
           >
-          <div class="lval2" data-setlife="${idx}" title="Tap to set life">${p.life}</div>
+          <button type="button" class="lval2" data-setlife="${idx}" title="Tap for options · Hold to set life">${p.life}</button>
           <span
             class="ldelta plus ${p._delta > 0 ? 'show' : ''} ${p._delta > 0 && p._deltaFresh ? 'pop' : ''}"
             >${p._delta > 0 ? '+' + p._delta : ''}</span
@@ -478,7 +475,6 @@ function lifeCardHtml(p, idx, count) {
         >
           ${lifeBadgeHtml(p, idx)}
         </button>
-        ${p.defeated ? `<div class="defeat-banner"><div class="dtxt">${escapeHtml(p.defeatMsg)}</div><button class="revive-btn" data-idx="${idx}">Revive</button></div>` : ''}
       </div>
     </div>
   </div>`;
@@ -629,8 +625,8 @@ function layoutLifeCards() {
         gy = hub ? hub.y : gr.top + gr.height / 2;
       const dx = cr.left + cr.width / 2 - gx;
       const dy = cr.top + cr.height / 2 - gy;
-      const C = 70,
-        D = 58; // 1.29: deeper cuts for the bigger logo button
+      const C = state.lifeTurnTimer ? 80 : 70,
+        D = state.lifeTurnTimer ? 65 : 58;
       let clip = '';
       const steps = Math.round((((rot % 360) + 360) % 360) / 90) % 4;
       // 1.39: only a card that TOUCHES the cog gets a cut -- the nearest
@@ -691,73 +687,58 @@ window.addEventListener('resize', () => {
   if (state.lifeOpen) layoutLifeCards();
 });
 
-function wireTapHold(el, onTap, onHold, holdMs, repeatMs) {
-  holdMs = holdMs || 550;
-  let timer = null,
-    rep = null,
-    moved = false,
-    startX = 0,
-    startY = 0,
-    held = false;
-  const clear = () => {
-    if (timer) {
+function wireTapHold(el, onTap, onHold, holdMs = 550, repeatMs = 0) {
+  // A score change replaces the tapped element. Track the original pointer on
+  // window until release, even when the new score has already been painted.
+  let tracking = false;
+  let suppressClick = false;
+  el.addEventListener('pointerdown', (down) => {
+    if (tracking || down.button !== 0) return;
+    tracking = true;
+    suppressClick = false;
+    const table = state.life;
+    const seats = table?.players;
+    const focus = table?.expandedIdx;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal, capture: true };
+    const stop = (event) => {
+      if (event?.pointerId != null && event.pointerId !== down.pointerId) return;
       clearTimeout(timer);
-      timer = null;
-    }
-    if (rep) {
-      clearInterval(rep);
-      rep = null;
-    }
-  };
-  el.addEventListener(
-    'touchstart',
-    (e) => {
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      moved = false;
-      held = false;
-      if (onHold)
-        timer = setTimeout(() => {
-          held = true;
-          onHold();
-          if (navigator.vibrate) navigator.vibrate(25);
-          // Keep the finger down and the action repeats on an interval — one
-          // long press can walk life up or down as far as needed.
-          if (repeatMs)
-            rep = setInterval(() => {
-              onHold();
-              if (navigator.vibrate) navigator.vibrate(12);
-            }, repeatMs);
-        }, holdMs);
-    },
-    { passive: true },
-  );
-  el.addEventListener(
-    'touchmove',
-    (e) => {
-      const dx = e.touches[0].clientX - startX,
-        dy = e.touches[0].clientY - startY;
-      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-        moved = true;
-        clear();
+      listeners.abort();
+      tracking = false;
+      if (event?.type !== 'pointerup') suppressClick = true;
+      // Touch browsers can deliver the synthetic click to a *new* score button.
+      if (suppressClick && event?.type === 'pointerup' && down.pointerType === 'touch') {
+        const cancel = (click) => {
+          if (click.detail && Math.hypot(click.clientX-event.clientX, click.clientY-event.clientY)<12) {
+            click.preventDefault();
+            click.stopImmediatePropagation();
+          }
+        };
+        window.addEventListener('click', cancel, {capture:true, once:true});
+        setTimeout(() => window.removeEventListener('click', cancel, true), 100);
       }
-    },
-    { passive: true },
-  );
-  el.addEventListener(
-    'touchend',
-    (event) => {
-      // This gesture already handles touch, including holds. Suppress the
-      // compatibility click so a single tap changes the counter only once.
-      if (event.cancelable) event.preventDefault();
-      clear();
-      if (!moved && !held) onTap();
-    },
-    { passive: false },
-  );
-  el.addEventListener('click', () => onTap());
-  el.addEventListener('touchcancel', clear);
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
+    };
+    const repeat = () => {
+      if (repeatMs && (!state.lifeOpen || state.life !== table || table.players !== seats ||
+          table.expandedIdx !== focus || document.hidden)) return stop();
+      suppressClick = true;
+      onHold();
+      navigator.vibrate?.(15);
+      if (repeatMs) timer = setTimeout(repeat, repeatMs);
+    };
+    let timer = setTimeout(repeat, holdMs);
+    window.addEventListener('pointermove', (event) => {
+      if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 12) stop(event);
+    }, options);
+    window.addEventListener('blur', stop, { signal: listeners.signal });
+    for (const type of ['pointerup', 'pointercancel', 'pagehide', 'visibilitychange'])
+      window.addEventListener(type, stop, options);
+  });
+  el.addEventListener('click', event => {
+    if (!suppressClick || !event.detail) onTap();
+  });
+  el.addEventListener('contextmenu', event => event.preventDefault());
 }
 
 function wireLifeGrid() {
@@ -771,12 +752,28 @@ function wireLifeGrid() {
       ),
     );
   });
-  document.querySelectorAll('.pname-input').forEach(wireLifeName);
-  document.querySelectorAll('.lval2[data-setlife]').forEach((v) => {
-    v.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openSetLifePopup(+v.dataset.setlife);
-    });
+  document.querySelectorAll('.pname-input:not(.revive-btn)').forEach(wireLifeName);
+  document.querySelectorAll('.lval2[data-setlife]').forEach((value) => {
+    const idx = +value.dataset.setlife;
+    let timer, held = false;
+    const stop = () => clearTimeout(timer);
+    value.onpointerdown = (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      held = false;
+      value.setPointerCapture(event.pointerId);
+      timer = setTimeout(() => {
+        if (!value.isConnected) return;
+        held = true;
+        openSetLifePopup(idx);
+      }, 550);
+    };
+    value.onpointerup = value.onpointercancel = value.onlostpointercapture = stop;
+    value.onclick = (event) => {
+      event.stopPropagation();
+      if (held && event.detail) return;
+      if (event.shiftKey) openSetLifePopup(idx);
+      else value.closest('.life-total-face').querySelector('.lbadge').click();
+    };
   });
   // Table roles and dungeons share the player's counter controls.
   document.querySelectorAll('[data-lmonarch]').forEach((b) => {
@@ -819,7 +816,6 @@ function wireLifeGrid() {
       const idx = +b.dataset.idx;
       const p = ensureLifePlayers()[idx];
       p.defeated = false;
-      p.defeatMsg = '';
       lifeLog({ type: 'revive', player: idx, label: 'Revived' });
       renderLifeGrid();
     });
@@ -853,7 +849,7 @@ function wireLifeGrid() {
       () => adjustLifeField(idx, 'life', side === 'minus' ? -1 : 1),
       () => adjustLifeField(idx, 'life', side === 'minus' ? -10 : 10),
       550,
-      700, // held finger: another ±10 every 0.7s
+      500,
     );
   });
   document.querySelectorAll('.tap-zone[data-poison]').forEach((zone) => {
@@ -864,7 +860,7 @@ function wireLifeGrid() {
       () => adjustLifeField(idx, 'poison', sign),
       () => adjustLifeField(idx, 'poison', sign * 10),
       550,
-      700,
+      500,
     );
   });
   document.querySelectorAll('.dmg-overlay').forEach((ov) => {
@@ -880,7 +876,7 @@ function wireLifeGrid() {
         () => adjustLifeField(focus, 'dmg', sign, from),
         () => adjustLifeField(focus, 'dmg', sign * 10, from),
         550,
-        700,
+        500,
       );
     });
   });

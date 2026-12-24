@@ -1,0 +1,66 @@
+package com.mtgdeckhand.app
+
+import android.content.Intent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Surface
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import org.junit.Assert.*
+import org.junit.Test
+
+class DeckStatsUiTest {
+    @Test fun bracketAndStats(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val app=inst.targetContext
+        val activity=inst.startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val ui=inst.uiAutomation
+        fun nodes(root:AccessibilityNodeInfo?):List<AccessibilityNodeInfo>{
+            if(root==null)return emptyList()
+            return listOf(root)+(0 until root.childCount).flatMap{nodes(root.getChild(it))}
+        }
+        fun waitFor(label:String):AccessibilityNodeInfo{
+            repeat(80){
+                nodes(ui.rootInActiveWindow).find{it.text?.toString()==label || it.contentDescription?.toString()==label}?.let{return it}
+                Thread.sleep(100)
+            }
+            error("Missing $label")
+        }
+        fun click(label:String){
+            var action=waitFor(label)
+            while(!action.isClickable)action=requireNotNull(action.parent)
+            assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            Thread.sleep(450)
+        }
+        val deck=Shelf("1","Demo","Commander")
+        val cards=listOf(Copy("1","name:Ancient Tomb","Ancient Tomb"),Copy("1","name:Wizard","Wizard"))
+        val rows=mapOf("wizard" to OracleRow("wizard","wizard","Wizard","Creature — Elf Wizard","","","",2.0,"U",null,"legal","llllrllll","common").copy(mana="{1}{U}"))
+        try{
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    DeckBanner(0.dp,deck,cards,2,ShelfMetrics(null,false,"U"),rows,false,{}){}
+                }}}
+            }
+            click("Bracket 4")
+            waitFor("Estimated bracket 4")
+            waitFor("• Ancient Tomb · Fast mana")
+            click("Close")
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{Column{
+                    ManaCurve(analyze(deck,cards,rows),cards,rows){}
+                    TopSubtypes(cards,rows)
+                }}}}
+            }
+            waitFor("Blue")
+            waitFor("Elf")
+            fun creatureLabels()=nodes(ui.rootInActiveWindow).count{it.text?.toString()=="Creature"}
+            val before=creatureLabels()
+            click("Type")
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()=="Blue"})
+            assertEquals(before+1,creatureLabels())
+            click("Color")
+            waitFor("Blue")
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+}

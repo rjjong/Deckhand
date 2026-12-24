@@ -30,10 +30,10 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     var format by rememberSaveable{mutableStateOf("commander")}
-    MobileBar(page,back,if(page=="Ban lists")deckFormats[format] else null){
+    MobileBar(page,back,if(page=="Ban lists")deckFormats[format] else null,linked=page=="Ban lists" || page=="Comprehensive Rules"){
         if(page=="Ban lists")Box{
             var show by remember{mutableStateOf(false)}
-            IconButton(onClick={show=true}){Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Change format",tint=Gold)}
+            IconButton(onClick={show=true}){Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Change format",tint=Foreground)}
             AnchoredMenu(show,{show=false}){
                 summaries.keys.forEach{id->DropdownMenuItem(text={Text(deckFormats[id]?:id,color=if(format==id)Gold else Foreground)},onClick={format=id;show=false})}
             }
@@ -51,7 +51,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){failed=true}
             }
-            if(articles==null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(articles==null && !failed) Loading()
             if(articles?.isEmpty()==true) Text("No news available.")
             LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)){
                 item{Hero()}
@@ -82,7 +82,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
                 catch(_:Exception){failed=true}
             }
             SearchPill(query,{query=it},"Number or rule text…"){}
-            if(rules==null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(rules==null && !failed) Loading()
             val matches=remember(query,rules){rules.orEmpty().filter{it.n.startsWith(query)||it.t.contains(query,true)}}
             key(query){LazyColumn{
                 items(matches){r->

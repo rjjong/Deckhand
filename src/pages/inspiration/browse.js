@@ -139,8 +139,15 @@ function browseFiltersHtml() {
 }
 
 function browsePageHtml() {
+  const tabs = cardPanelEnabled() ? inspirationTabsHtml() : `<section class="deck-controls">${inspirationTabsHtml()}</section>`;
+  if (_inspTab === 'decks') return `<main class="inspiration-page">${tabs}
+    <div id="inspFeed" role="tabpanel" aria-labelledby="insp-decks">
+      <div class="deck-grid"></div>
+      <div data-more aria-live="polite"></div>
+    </div>
+  </main>`;
   return /* HTML */ ` <main class="inspiration-page">
-    ${cardPanelEnabled() ? inspirationTabsHtml() : `<section class="deck-controls">${inspirationTabsHtml()}</section>`}
+    ${tabs}
     <div class="searchbar page-searchbar">
       <input
         id="bsName"
@@ -161,7 +168,12 @@ function browsePageHtml() {
 
 const _inspFeed = { data: {} };
 let _inspFeedWin = 'week';
+const inspirationTabs = { commander: 'Commanders', trending: 'Trending', decks: 'Decks' };
+const inspirationKeys = Object.keys(inspirationTabs);
 let _inspTab = 'commander';
+function adjacentInspirationTab(direction) {
+  return inspirationKeys[inspirationKeys.indexOf(_inspTab) + direction];
+}
 let _inspObserver;
 let _inspRetryT;
 let _inspRetryN = 0;
@@ -173,11 +185,8 @@ function _inspCancelRetry() {
 }
 
 function inspirationTabsHtml() {
-  return `<div class="builder-tabs inspiration-tabs" role="tablist" aria-label="Inspiration" style="--deck-tab-index:${_inspTab === 'commander' ? 0 : 1}">
-    ${[
-      ['commander', 'Top Commanders'],
-      ['trending', 'Trending Cards'],
-    ]
+  return `<div class="builder-tabs inspiration-tabs" role="tablist" aria-label="Inspiration" style="--deck-tab-index:${inspirationKeys.indexOf(_inspTab)}">
+    ${Object.entries(inspirationTabs)
       .map(
         ([key, title]) =>
           `<button type="button" class="b-tab ${key === _inspTab ? 'active' : ''}" id="insp-${key}" role="tab" data-insp-tab="${key}" aria-controls="inspFeed" aria-selected="${key === _inspTab}" tabindex="${key === _inspTab ? 0 : -1}">${title}</button>`,
@@ -246,7 +255,7 @@ async function inspirationBatch(feed, trending) {
 
 function loadInspFeed() {
   const box = document.getElementById('inspFeed');
-  if (!box || state.browseNameQ || (_inspTab === 'commander' && browseReady())) return;
+  if (!box || _inspTab === 'decks' || state.browseNameQ || (_inspTab === 'commander' && browseReady())) return;
   _inspCancelRetry();
   const win = _inspFeedWin;
   const trending = _inspTab === 'trending';
@@ -419,7 +428,7 @@ function wireBrowsePage() {
   const trending = _inspTab === 'trending';
   const tabs = document.querySelector('.inspiration-tabs');
   const selectTab = (key) => {
-    if (key === _inspTab) return;
+    if (!key || key === _inspTab) return;
     _inspTab = key;
     _inspRetryN = 0;
     state.browseNameQ = '';
@@ -430,8 +439,8 @@ function wireBrowsePage() {
   };
   if (!cardPanelEnabled())
     wireTabSwipe(document.querySelector('.inspiration-page'), (direction) => {
-      const key = direction > 0 ? 'trending' : 'commander';
-      if (key === _inspTab) return;
+      const key = adjacentInspirationTab(direction);
+      if (!key) return;
       selectTab(key);
       animateTabContent(pageScroller(), direction);
     });
@@ -442,9 +451,15 @@ function wireBrowsePage() {
   tabs.onkeydown = (event) => {
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
-      selectTab(['ArrowLeft', 'Home'].includes(event.key) ? 'commander' : 'trending');
+      selectTab(event.key === 'Home' ? inspirationKeys[0] : event.key === 'End' ? inspirationKeys.at(-1)
+        : adjacentInspirationTab(event.key === 'ArrowLeft' ? -1 : 1));
     }
   };
+  if (_inspTab === 'decks') {
+    state._crossLanded = false;
+    wirePublicDecks();
+    return;
+  }
   wireBrowseFilters();
   if (!trending) ensureEdhrecTags();
   loadInspFeed();
@@ -956,7 +971,7 @@ function renderBrowseResults(key, keepScroll) {
   const box = document.getElementById('browseResults');
   if (!box) return;
   const pool = state.browseCache[key] || []; // live array — background waves keep growing it
-  if (_inspTab === 'trending' || key !== browseKey()) return;
+  if (_inspTab !== 'commander' || key !== browseKey()) return;
   if (browseColorOnly() && state.browseSel.group) {
     const staples = state.browseCache[colorStaplesKey(key)];
     if (staples && !staples.then) renderBrowseGrid(box, key, staples[state.browseSel.group] || []);
@@ -1025,4 +1040,85 @@ function renderBrowseResults(key, keepScroll) {
   });
   if (note) box.insertAdjacentHTML('beforeend', note);
   pairNote();
+}
+
+function wirePublicDecks() {
+  const box = document.getElementById('inspFeed');
+  const grid = box.querySelector('.deck-grid');
+  const more = box.querySelector('[data-more]');
+  const seen = new Set();
+  let cursor = '';
+  let opening = null;
+  const observer = (_inspObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) load();
+    },
+    { root: box.closest('.tab-viewport'), rootMargin: '0px 0px 300px' },
+  ));
+
+  async function open(deck, tile) {
+    if (opening) return;
+    opening = tile;
+    tile.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch('/api/public-decks/' + encodeURIComponent(deck.id));
+      if (!response.ok) {
+        if (tile.isConnected && response.status === 404) {
+          tile.remove();
+          seen.delete(deck.id);
+          if (!seen.size && !cursor) more.textContent = 'No public decks yet.';
+          toast('This deck is no longer public.');
+          return;
+        }
+        throw new Error('Unavailable');
+      }
+      const { payload } = await response.json();
+      if (tile.isConnected && !state.overlayStack.length) openSharedDeck(payload, tile);
+    } catch {
+      if (tile.isConnected) toast('Could not open this deck. Try again.');
+    } finally {
+      tile.removeAttribute('aria-busy');
+      opening = null;
+    }
+  }
+
+  async function load() {
+    if (!more.isConnected || cursor === null || more.hasAttribute('aria-busy')) return;
+    observer.unobserve(more);
+    more.setAttribute('aria-busy', 'true');
+    more.innerHTML =
+      '<div class="status" role="status" aria-label="Loading decks"><div class="spinner"></div></div>';
+    try {
+      const response = await fetch(
+        '/api/public-decks' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
+      );
+      if (!response.ok) throw new Error('Unavailable');
+      const page = await response.json();
+      if (!more.isConnected) return;
+      for (const deck of page.decks) {
+        if (seen.has(deck.id)) continue;
+        seen.add(deck.id);
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'deck-tile library-tile public-deck';
+        fillSharedDeckTile(
+          tile,
+          deck,
+          (deck.id.startsWith('mx-') ? 'Moxfield · ' : '') + deck.author,
+        );
+        tile.onclick = () => open(deck, tile);
+        grid.append(tile);
+      }
+      cursor = page.next;
+      more.textContent = !cursor && !seen.size ? 'No public decks yet.' : '';
+      if (cursor) observer.observe(more);
+    } catch {
+      more.innerHTML =
+        '<button type="button" class="ghost-btn edh-more">Could not load decks. Retry</button>';
+      more.querySelector('button').onclick = load;
+    } finally {
+      more.removeAttribute('aria-busy');
+    }
+  }
+  load();
 }

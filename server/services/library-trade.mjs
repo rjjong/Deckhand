@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import playing from '../../shared/playing.cjs';
+import records from '../../shared/sync-records.cjs';
+
+const { tradeOccupied, selectTradeDraft } = records;
 
 function requireTrade(ok, message = 'trade') {
   if (!ok) throw Object.assign(new Error(message), { status: 422 });
@@ -22,9 +25,15 @@ function valid(cards) {
   );
 }
 
+export function personalTradeCount(t) {
+  return Number(tradeOccupied(t)) + (Array.isArray(t?.drafts) ? t.drafts.length : 0);
+}
+
 function readTrade(rows) {
   const draft = rows.has('trade') ? rows.get('trade') : { a: [], b: [] };
   if (!valid(draft?.a) || !valid(draft.b)) return null;
+  if (draft.drafts != null && (!Array.isArray(draft.drafts) || draft.drafts.length > 3 ||
+    !draft.drafts.every(t => valid(t?.a) && valid(t.b)))) return null;
   return { ...draft, history: Array.isArray(draft.history) ? draft.history : [] };
 }
 
@@ -35,6 +44,7 @@ export function tradeSnapshot(rows) {
   function item(c) {
     return {
       name: c.name,
+      ...(c.external === true ? {external:true} : {}),
       qty: c.qty,
       foil: !!c.foil,
       set: String(c.set || ''),
@@ -44,30 +54,31 @@ export function tradeSnapshot(rows) {
       eur: c.eur != null && Number.isFinite(Number(c.eur)) ? Number(c.eur) : null,
     };
   }
-  function entry(t) {
+  function outgoing(c) {
+    const row = item(c);
+    if (c.source) for (const [key, copy] of rows) {
+      if (key.startsWith('collection-item:') && matches(copy,c)) {
+        row.record = key;
+        break;
+      }
+    }
+    return row;
+  }
+  function entry(t,active=false) {
     return {
       partnerName: String(t.partnerName || ''),
       at: Number.isSafeInteger(t.at) ? t.at : 0,
       a: t.a.map(item),
-      b: t.b.map(item),
+      b: t.b.map(active ? outgoing : item),
     };
   }
   return {
-    ...entry(draft),
-    b: draft.b.map(c => {
-      const row = item(c);
-      if (c.source) for (const [key, copy] of rows) {
-        if (key.startsWith('collection-item:') && matches(copy,c)) {
-          row.record = key;
-          break;
-        }
-      }
-      return row;
-    }),
+    ...entry(draft,true),
+    ...(draft.drafts?.length ? {activeTab:draft.activeTab || 0, drafts: draft.drafts.map(t => entry(t,true))} : {}),
     history: draft.history
       .filter((t) => valid(t?.a) && valid(t.b))
       .slice(0, 100)
-      .map(entry),
+      .map(t => entry(t)),
   };
 }
 
@@ -80,6 +91,7 @@ function reserve(rows, outgoing, projected) {
     if (c.shelf === 'playing') available.set(c.record, available.get(c.record) - c.qty);
   const used = new Map();
   for (const card of [...outgoing].sort((a, b) => Number(!!b.source) - Number(!!a.source))) {
+    if (card.external === true) continue;
     let need = card.qty;
     for (const [key, qty] of available) {
       if (!qty || !matches(rows.get(key), card)) continue;
@@ -94,11 +106,17 @@ function reserve(rows, outgoing, projected) {
   return used;
 }
 
-export function editTrade(rows, input, save, printing, { project, mergeStack, basic }) {
+export function editTrade(rows, input, save, printing, { project, mergeStack, basic, paired = false }) {
   const draft = readTrade(rows);
   requireTrade(draft);
   const { action, side, index, delta } = input;
-  if (action === 'historyName' || action === 'historyRemove') {
+  if (action === 'new' || action === 'switch') {
+    if (action === 'new') {
+      requireTrade(tradeOccupied(draft) && (draft.drafts?.length || 0) < 3, 'limit');
+      requireTrade(input.name == null || (typeof input.name === 'string' && input.name.length <= 99));
+    } else requireTrade(Number.isSafeInteger(index) && draft.drafts?.[index]);
+    Object.assign(draft, selectTradeDraft(draft, action === 'new' ? -1 : index, action === 'new' ? input.name?.trim() || '' : ''));
+  } else if (action === 'historyName' || action === 'historyRemove') {
     const entries = draft.history.filter(t => valid(t?.a) && valid(t.b)).slice(0, 100);
     requireTrade(Number.isSafeInteger(index) && entries[index] && entries[index].at === input.at);
     const entry = entries[index];
@@ -146,7 +164,7 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
         foil: !!foil,
         qty,
         border_color: card.wb ? 'white' : '',
-        cond: 'NM',
+        cond: paired ? card.condition : 'NM',
         binder: null,
         addedAt: now,
       });
@@ -175,7 +193,8 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
       requireTrade(action === 'add' || (replace && Number.isSafeInteger(index) && list[index]));
       const original = replace ? list[index] : null;
       let item;
-      if (side === 'b') {
+      const external = side === 'b' && input.external === true;
+      if (side === 'b' && !external) {
         requireTrade(
           typeof input.target === 'string' && input.target.startsWith('collection-item:'),
         );
@@ -194,12 +213,13 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
       }
       requireTrade(item?.name && !basic(item), 'basic');
       if (replace) requireTrade(playing.playingNameKey(original.name) === playing.playingNameKey(item.name));
-      const existing = !replace && list.find((c) => !!c.source === (side === 'b') && matches(item, c));
+      const existing = !replace && list.find((c) => !!c.external === external &&
+        !!c.source === (side === 'b' && !external) && matches(item, c));
       if (existing) existing.qty++;
       else {
         const { name, set, set_name, cn, img, type_line, colors, rarity, eur, foil } = item;
         const source =
-          side === 'b' ? { binder: item.binder || null, condition: item.cond || 'NM' } : undefined;
+          side === 'b' && !external ? { binder: item.binder || null, condition: item.cond || 'NM' } : undefined;
         const next = {
           name,
           set,
@@ -213,13 +233,18 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
           foil: !!foil,
           qty: original?.qty ?? 1,
           source,
+          ...(external ? {external:true} : {}),
           wb: item.border_color === 'white' ? 1 : 0,
         };
         if (replace) list[index] = next;
         else list.push(next);
       }
     }
-    if (side === 'b' && delta !== -1) reserve(rows, list, project(rows).cards);
+    if (side === 'b' && delta !== -1)
+      reserve(rows, list.concat((draft.drafts || []).flatMap(t => t.b)), project(rows).cards);
+  }
+  if (['clear','confirm'].includes(action) && draft.drafts?.length) {
+    Object.assign(draft, selectTradeDraft(draft, 0));
   }
   save('trade', draft);
 }

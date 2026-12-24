@@ -160,6 +160,23 @@ function openAccountSheet(mode, token, startup = false) {
         <p id="syncLastLine">${escapeHtml(syncLastLabel())}</p>`
       : '';
     wireAccountBackup(root, saveUsername);
+    root.querySelectorAll('#accountPassword, #accountConfirm').forEach(input => {
+      const row = document.createElement('div');
+      row.className = 'password-row';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-controls', input.id);
+      function reveal(visible) {
+        input.type = visible ? 'text' : 'password';
+        toggle.textContent = visible ? 'Hide' : 'Show';
+        toggle.setAttribute('aria-label', toggle.textContent +
+          (input.id === 'accountConfirm' ? ' password confirmation' : ' password'));
+      }
+      reveal(false);
+      toggle.onclick = () => reveal(input.type === 'password');
+      input.replaceWith(row);
+      row.append(input, toggle);
+    });
     root.querySelectorAll('[data-account-mode]').forEach((button) => {
       button.onclick = () => draw(button.dataset.accountMode);
     });
@@ -251,7 +268,7 @@ function openAccountSheet(mode, token, startup = false) {
           username,
           token,
         });
-        root.querySelectorAll('input[type="password"]').forEach((input) => {
+        root.querySelectorAll('#accountPassword, #accountConfirm').forEach((input) => {
           input.value = '';
         });
         if (mode === 'login') {

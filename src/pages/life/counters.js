@@ -95,13 +95,15 @@ function openLifeCounters(idx) {
   };
   if (open) {
     const picker = document.getElementById('lifeCounterPicker-' + idx);
-    fadeDialog(picker, () => {
-      if (picker?.isConnected) redraw();
-    });
+    const closing = animateLifeCounterPicker(idx, true);
+    if (closing) closing.onfinish = () => {
+      if (picker.isConnected && !state.life.counterPicker) redraw();
+    };
+    else redraw();
   } else redraw();
 }
 
-function animateLifeCounterPicker(idx) {
+function animateLifeCounterPicker(idx, closing = false) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const card = document.querySelector(`.life-card-v2[data-idx="${idx}"]`);
   const picker = card?.querySelector('.life-counter-picker');
@@ -125,13 +127,18 @@ function animateLifeCounterPicker(idx) {
     picker.offsetTop -
     picker.offsetHeight +
     (picker.offsetHeight * scale) / 2;
-  picker.animate(
-    [
-      { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0 },
-      { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
-    ],
-    { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' },
-  );
+  const frames = [
+    { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0 },
+    { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+  ];
+  if (!closing) frames.splice(1, 0, {
+    transform: 'translate(0, 0) scale(1.015)', opacity: 1, offset: .78,
+  });
+  return picker.animate(frames, {
+    direction: closing ? 'reverse' : 'normal',
+    duration: closing ? 150 : 260,
+    easing: 'cubic-bezier(.24,.68,.26,1)',
+  });
 }
 
 function lifeCounterPickerHtml(player, idx) {

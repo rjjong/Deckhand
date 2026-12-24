@@ -6,16 +6,20 @@ function menuNoticesHtml() {
     <div id="backupNoticeSlot" ${reminder ? '' : 'hidden'}>${reminder}</div>`;
 }
 
-function menuFooterHtml() {
-  return `<section class="hub-actions menu-settings" aria-label="Install app">
-      ${pwaInstallCardHtml()}
-      <a class="hub-card" href="/android/Deckhand-preview.apk" download="Deckhand-0.33.0.apk" style="text-decoration:none">
+function menuDownloadHtml() {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return ios ? '' : `<section class="hub-actions menu-download" aria-label="Android download">
+      <a class="hub-card" href="/android/Deckhand.apk" download="Deckhand.apk" style="text-decoration:none">
         <span class="hub-icon">${ICONS.phone}</span>
-        <span class="hub-copy"><strong>Download for Android</strong><small class="l2">Preview 0.33.0 · ARM64 APK · Account sync available</small></span>
+        <span class="hub-copy"><strong>Download for Android</strong><small class="l2">ARM64 APK · Account sync available</small></span>
         <span class="hub-arrow" aria-hidden="true">↓</span>
       </a>
-    </section>
-    <p class="hint" id="appFootNote" style="text-align:center;line-height:1.45;font-size:11px;">
+    </section>`;
+}
+
+function menuFooterHtml() {
+  return `<p class="hint" id="appFootNote" style="text-align:center;line-height:1.45;font-size:11px;">
         Deckhand v${APP_VERSION} · ${'cards'}
         <a href="https://scryfall.com" target="_blank" rel="noopener" style="color:var(--ink-text);"
           >Scryfall</a
@@ -31,7 +35,6 @@ function menuFooterHtml() {
 
 function wireMenuExtras() {
   wireMenuNotice();
-  document.getElementById('menuInstallApp')?.addEventListener('click', installPwa);
   const credits = document.getElementById('appFootNote');
   if (credits) wireTapHold(credits, () => {}, () => copyDiagnostics(), 900);
 }
@@ -39,6 +42,7 @@ function wireMenuExtras() {
 function menuPageHtml() {
   return /* HTML */ `<main class="hub-page menu-page">
     ${deckhandBrandingHtml('menuModeLogo')}
+    ${menuDownloadHtml()}
     ${menuNoticesHtml()}
     ${menuToolsHtml()}
     ${menuFooterHtml()}

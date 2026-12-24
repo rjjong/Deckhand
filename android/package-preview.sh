@@ -6,13 +6,13 @@ cd "$(dirname "$0")/.."
 keys="$HOME/.config/deckhand/android-preview"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 if [[ ! -e "$keys/signing.p12" || ! -e "$keys/password" ]]; then
-    echo "Missing preview signing identity in $keys" >&2
+    echo "Missing Android signing identity in $keys" >&2
     exit 1
 fi
 node scripts/prepare-scanner-assets.mjs
 (cd android && "${GRADLE:-./gradlew}" :recognition:test :app:assembleRelease)
 mkdir -p assets/android
-out=assets/android/Deckhand-preview.apk
+out=assets/android/deckhand-release.apk
 "$tools/apksigner" sign --ks "$keys/signing.p12" --ks-pass "file:$keys/password" \
     --out "$out" android/app/build/outputs/apk/release/app-release-unsigned.apk
 "$tools/apksigner" verify --verbose "$out"
@@ -27,7 +27,9 @@ apk.with_name('release.json').write_text(json.dumps(dict(code=int(code), version
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 with ZipFile('assets/android/source.zip','w',ZIP_DEFLATED) as out:
-    paths = ['LICENSE','android/README.md','android/FEATURE_PARITY.md','android/package-preview.sh','android/render-symbols.py','assets/images/oracle-symbols.svg','android/gradlew','android/gradlew.bat',
+    paths = ['package.json','package-lock.json','android/app/table-assets.mjs','android/app/src/main/assets/roll.html',
+             'src/features/releases.js','src/core/preferences.js','src/ui/card-helpers.js','src/pages/life/roll-scene.mjs',
+             'LICENSE','android/version.json','android/README.md','android/FEATURE_PARITY.md','android/package-preview.sh','android/render-symbols.py','assets/images/oracle-symbols.svg','android/gradlew','android/gradlew.bat',
              'android/gradle.properties','android/gradle/wrapper/*','android/*.gradle','android/*/build.gradle',
              'android/*/src/**/*.kt','android/*/src/**/*.xml','android/*/src/**/*.png','android/*/src/**/*.webp','android/app/src/main/res/font/*.ttf','android/app/src/main/res/raw/cinzel_license.txt','android/app/schemas/**/*.json',
              'assets/scanner/collectorvision/LICENSE','assets/scanner/collectorvision/NOTICE.txt',

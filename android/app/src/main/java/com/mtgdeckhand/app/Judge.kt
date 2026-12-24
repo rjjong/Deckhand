@@ -209,7 +209,7 @@ fun Judge(account:AccountModel,cache:OfflineCards,close:()->Unit,model:JudgeMode
     }
     MobileBar("Ask AI Judge",close){
         IconButton(onClick={reference=true}){
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_library),"Comprehensive rules",tint=Gold)
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_library),"Comprehensive rules",tint=Foreground)
         }
     }
     var focused by remember{mutableStateOf(false)}

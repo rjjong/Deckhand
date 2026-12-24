@@ -83,7 +83,7 @@ internal class AppUpdate(app:Application):AndroidViewModel(app){
             try{
                 withContext(Dispatchers.IO){
                     file.parentFile!!.mkdirs()
-                    val request=Request.Builder().url("https://mtgdeckhand.com/android/Deckhand-preview.apk").build()
+                    val request=Request.Builder().url("https://mtgdeckhand.com/android/Deckhand.apk").build()
                     client.newCall(request).execute().use{response->
                         check(response.isSuccessful)
                         verifyDownload(response.body!!.byteStream(),file,release){p->ensureActive();progress=p}

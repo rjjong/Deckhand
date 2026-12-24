@@ -1,0 +1,25 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{position:fixed;inset:0;margin:0;width:100vw;height:100vh;overflow:hidden}</style>
+<script src="dice.js"></script>
+<body>
+<script>
+  (async () => {
+    try {
+      const [sides, value, style] = location.hash.slice(1).split(',').map(Number);
+      const theme = Object.values(LIFE_DICE_THEMES)[style] || LIFE_DICE_THEMES.obsidian;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      // Percentage heights can resolve to zero during WebView's first layout.
+      const stage = document.createElement('div');
+      stage.style.width = innerWidth + 'px';
+      stage.style.height = innerHeight + 'px';
+      document.body.appendChild(stage);
+      const scene = TableRoll.createLifeRollScene(stage, { sides, value, theme });
+      window.addEventListener('pagehide', () => scene.destroy(), {once:true});
+      await scene.finished;
+      document.title = 'settled';
+    } catch {
+      document.title = 'fallback';
+    }
+  })();
+</script>

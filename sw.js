@@ -141,15 +141,20 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('push', event => {
   const data = event.data?.json();
-  if (!['spoilers', 'wants'].includes(data?.kind) || typeof data.body !== 'string') return;
+  if (!['spoilers', 'wants', 'friends', 'comments', 'trades'].includes(data?.kind) || typeof data.body !== 'string') return;
   event.waitUntil(self.registration.showNotification(
-    data.kind === 'spoilers' ? 'Deckhand · Spoilers' : 'Deckhand · Wants',
+    data.kind === 'spoilers' ? 'Deckhand · Spoilers' : data.kind === 'wants' ? 'Deckhand · Wants' : 'Deckhand · Playgroup',
     { body: data.body, tag: 'deckhand-' + data.kind, icon: './icon-192.png' },
   ));
 });
 
 self.addEventListener('notificationclick', (event) => {
   const tag = event.notification.tag;
+  if (['deckhand-friends','deckhand-comments','deckhand-trades'].includes(tag)) {
+    event.notification.close();
+    event.waitUntil(self.clients.openWindow('./?go=playgroup'));
+    return;
+  }
   if (tag !== 'deckhand-wants' && tag !== 'deckhand-spoilers') return;
   event.notification.close();
   event.waitUntil(self.clients.openWindow(tag === 'deckhand-spoilers' ? './?go=spoilers' : './?go=wants'));

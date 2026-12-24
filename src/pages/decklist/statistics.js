@@ -442,14 +442,7 @@ function statsTabHtml(d, shared = false) {
       ${statsPieHtml('Mana production', production, 'mprod')}
       ${statsTypesHtml(all, prefix)}
       ${openingHandHtml(prefix)}
-      ${
-        shared
-          ? ''
-          : `<section class="panel-card stats-table stats-history" aria-label="Deck history">
-        <div class="panel-h">Deck history</div>
-        <div class="stats-scroll">${deckHistoryHtml(d)}</div>
-      </section>`
-      }
+      ${deckHistoryPanelHtml(d, shared)}
       <section class="panel-card stats-table ${shared ? 'stats-wide' : ''}" aria-label="Tokens">
         <div class="panel-h">Tokens</div><div class="stats-scroll stats-tokens" id="${prefix}statsTokens"><div class="empty-note">Finding tokens…</div></div>
       </section>
@@ -463,12 +456,16 @@ function statsTabHtml(d, shared = false) {
     </div>`;
 }
 
+function deckSectionHeading(title, className, contentId, expanded = true) {
+  return `<h2><button class="${className}" type="button" aria-expanded="${expanded}" aria-controls="${contentId}">
+    ${title} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button></h2>`;
+}
+
 function renderDeckStatsSection(section, deck, sharedFilter = null) {
   const expanded = section.querySelector('.deck-stats-toggle')?.ariaExpanded !== 'false';
   const contentId = section.id + 'Content';
-  section.innerHTML = `<h2><button class="deck-stats-toggle" type="button" aria-expanded="${expanded}" aria-controls="${contentId}">
-    Stats <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-  </button></h2>` + statsTabHtml(deck, !!sharedFilter);
+  section.innerHTML = deckSectionHeading('Stats', 'deck-stats-toggle', contentId, expanded) + statsTabHtml(deck, !!sharedFilter);
   const layout = section.querySelector('.deck-stats-layout');
   layout.id = contentId;
   const toggle = section.querySelector('.deck-stats-toggle');
@@ -536,7 +533,14 @@ function wireStatsTab(
         }),
       );
   }
-  wireHistImages(root);
+  wireHistImages(root, !!sharedFilter);
+  const historyToggle = root.querySelector('.history-toggle');
+  if (historyToggle) historyToggle.onclick = () => {
+    const full = historyToggle.ariaExpanded !== 'true';
+    historyToggle.ariaExpanded = String(full);
+    historyToggle.textContent = full ? 'Show latest' : 'Full history';
+    root.querySelector('.stats-history .stats-scroll').scrollTop = 0;
+  };
   root.querySelectorAll('[data-history-reason]').forEach(button =>
     button.addEventListener('click', () => editHistoryReason(d, button)),
   );
@@ -544,6 +548,7 @@ function wireStatsTab(
     button.addEventListener('click', () => {
       const history = button.closest('.stats-scroll');
       const expanded = new Set([...history.querySelectorAll('.hist-day[open]')].map(day => day.dataset.day));
+      const full = historyToggle?.ariaExpanded === 'true';
       const offset = history.scrollTop;
       if (!undoDeckChange(d, historyRowIds(button))) return;
       if (state.builderTab === 'list') refreshDecklistBox(d);
@@ -553,6 +558,7 @@ function wireStatsTab(
       }
       const updated = document.querySelector('#builderBody .stats-history .stats-scroll');
       if (!updated) return;
+      if (full) updated.closest('.stats-history').querySelector('.history-toggle')?.click();
       for (const day of updated.querySelectorAll('.hist-day')) day.open = expanded.has(day.dataset.day);
       updated.scrollTop = offset;
     }),

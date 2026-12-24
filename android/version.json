@@ -1,0 +1,161 @@
+{
+  "series": "1.0",
+  "code": 62,
+  "published": true,
+  "history": [
+    {
+      "version": "1.0.3",
+      "date": "2026-12-24",
+      "notes": [
+        "Browse public decks in Inspiration, newest first. Tap a deck box for the shared list and stats.",
+        "Choose Public in deck settings to appear in Inspiration.",
+        "Top commanders and Trending cards are now Commanders and Trending."
+      ]
+    },
+    {
+      "version": "1.0.2",
+      "date": "2026-12-24",
+      "notes": [
+        "Tap a friend in a wanted card’s details to start a trade or add a request to an existing one.",
+        "Trade tabs, catalog suggestions and a bottom confirmation bar make it easier to manage four offers.",
+        "Reversible lands keep their exact printing and appear in Lands.",
+        "Deck tabs use icons. Clear history buttons are centered beneath a divider."
+      ]
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-12-24",
+      "notes": [
+        "Switch the mana curve between Color and Type. Tap a bar to see its cards.",
+        "Explore the five most common subtypes for each card type in Stats.",
+        "Tap a color-coded Commander bracket to see the estimate, the cards behind it and any manual override.",
+        "Deck options now use the shorter labels Cover art, Share type and Format."
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Show or hide your password while signing in or creating an account.",
+        "Attach a screenshot or photo to a bug report.",
+        "Expand a release to read its changes.",
+        "Find Clear history in Life Tracker settings and a simpler list of notification options.",
+        "Settings sliders use your theme color. Rarity symbols are larger and slimmer."
+      ]
+    },
+    {
+      "version": "0.56.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Separate Add and Move menus, deck colors and a Proxy option.",
+        "Stacked decks follow your swipe."
+      ]
+    },
+    {
+      "version": "0.55.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Export Wants to Cardmarket.",
+        "View cards and rename traders in Trade History."
+      ]
+    },
+    {
+      "version": "0.54.0",
+      "date": "2026-12-23",
+      "notes": [
+        "New menu icons and compact search filters.",
+        "Hold + or − to change life by ten repeatedly."
+      ]
+    },
+    {
+      "version": "0.53.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Add scans directly to the current binder or deck.",
+        "New loading animation and clearer scan history controls."
+      ]
+    },
+    {
+      "version": "0.52.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Roll 3D dice or flip a coin in Life Tracker.",
+        "See recent changes on shared decks."
+      ]
+    },
+    {
+      "version": "0.51.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Tap a life total to open larger player controls."
+      ]
+    },
+    {
+      "version": "0.50.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Report bugs from Settings.",
+        "Move selected cards between binders."
+      ]
+    },
+    {
+      "version": "0.49.0",
+      "date": "2026-12-23",
+      "notes": [
+        "View friend activity and use trade shortcuts."
+      ]
+    },
+    {
+      "version": "0.48.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Check spare copies against friends’ Wants.",
+        "Follow threaded replies to deck comments."
+      ]
+    },
+    {
+      "version": "0.47.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Edit comments and change deck visibility."
+      ]
+    },
+    {
+      "version": "0.46.0",
+      "date": "2026-12-23",
+      "notes": [
+        "See profile pictures and timestamps on comments."
+      ]
+    },
+    {
+      "version": "0.45.0",
+      "date": "2026-12-23",
+      "notes": [
+        "Trade with friends and choose which alerts you receive."
+      ]
+    },
+    {
+      "version": "0.44.0",
+      "date": "2026-12-23",
+      "notes": [
+        "New installs open on News.",
+        "Reply to comments on shared decks."
+      ]
+    },
+    {
+      "version": "0.43.1",
+      "date": "2026-12-23",
+      "notes": [
+        "Fixed a startup crash with hybrid mana house rules."
+      ]
+    },
+    {
+      "version": "0.43.0",
+      "date": "2026-12-23",
+      "notes": [
+        "View recent price trends from card details.",
+        "Save land adjustments per deck."
+      ]
+    }
+  ]
+}

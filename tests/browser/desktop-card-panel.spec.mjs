@@ -1036,7 +1036,8 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
     if (screen !== 'browse') {
       const symbols = filters.locator('.rarity-row .rpill svg');
       await expect(symbols).toHaveCount(4);
-      await expect(symbols.first()).toHaveCSS('width','26px');
+      await expect(symbols.first()).toHaveCSS('width','19px');
+      await expect(symbols.first()).toHaveCSS('height','38px');
       await page.evaluate(()=>{state.theme='dark';applyTheme()});
       for (const symbol of await symbols.all()) await expect(symbol).toHaveCSS('stroke','rgb(255, 255, 255)');
       const fills = await symbols.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fill));

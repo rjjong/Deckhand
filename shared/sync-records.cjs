@@ -12,6 +12,25 @@ function normalizeDeckHouseRules(rules) {
   );
 }
 
+// Shared decks include card changes only, never raw deck logs, reasons or undo data.
+function sharedDeckChanges(entries) {
+  if (!Array.isArray(entries)) return [];
+  const types = ['add', 'remove', 'addMaybe', 'removeMaybe', 'addSide', 'removeSide',
+    'moveBoard', 'toMaybe', 'toMain', 'admiral', 'admiralOff', 'companion', 'bulk'];
+  return entries.filter(e => types.includes(e?.type) && Number.isSafeInteger(e.ts) &&
+    e.ts > 0 && e.ts < 8640000000000000 && typeof (e.name || e.card?.name) === 'string')
+    .sort((a,b) => b.ts - a.ts).slice(0, 30).map(e => {
+      const printing = e.printing || e.card?.id;
+      return {
+        ts: e.ts, type: e.type, name: (e.name || e.card.name).slice(0, 240),
+        ...(typeof printing === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(printing)
+          ? { printing } : {}),
+        ...(e.undone === true ? { undone: true } : {}),
+        ...(['main','side','maybe'].includes(e.to) ? { to: e.to } : {}),
+      };
+    });
+}
+
 const SYNC_SCALARS = [
   'globalTags',
   'printPrefs',
@@ -232,6 +251,28 @@ function syncRestoreStorage(source, records, previous) {
   return JSON.stringify(out);
 }
 
+// The active offer stays in a/b for older clients. Keep the remaining
+// offers in display order, with only the active tab omitted.
+function tradeOccupied(t) {
+  return !!(t?.a?.length || t?.b?.length || t?.partnerName?.trim?.());
+}
+
+function selectTradeDraft(trade, index, name = '') {
+  const drafts = [...(trade.drafts || [])];
+  const active = Number.isInteger(trade.activeTab) && trade.activeTab >= 0 && trade.activeTab <= drafts.length
+    ? trade.activeTab : 0;
+  let activeTab = index;
+  if (tradeOccupied(trade)) {
+    const {a,b,partnerName = ''} = trade;
+    drafts.splice(active, 0, {a,b,partnerName});
+    if (index >= active) activeTab++;
+  }
+  if (index < 0) return {a:[], b:[], partnerName:name, activeTab:drafts.length, drafts};
+  const [next] = drafts.splice(activeTab, 1);
+  if (!next) return null;
+  return {a:next.a, b:next.b, partnerName:next.partnerName || '', activeTab, drafts};
+}
+
 function syncRecordValid(key, raw) {
   if (!syncRecordAllowed(key) || typeof raw !== 'string') return false;
   if (SYNC_SCALARS.includes(key)) return true;
@@ -325,6 +366,7 @@ if (typeof module !== 'undefined' && module.exports)
     SYNC_SETTING_FIELDS,
     LEGACY_DECK_HOUSE_RULES,
     normalizeDeckHouseRules,
+    sharedDeckChanges,
     collectionTrendRecordKey,
     syncItemKey,
     syncRecordSource,
@@ -332,4 +374,6 @@ if (typeof module !== 'undefined' && module.exports)
     syncProjectStorage,
     syncRestoreStorage,
     syncRecordValid,
+    tradeOccupied,
+    selectTradeDraft,
   };

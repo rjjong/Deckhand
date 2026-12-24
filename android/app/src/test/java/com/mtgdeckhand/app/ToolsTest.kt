@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolsTest{
+    @Test fun shareOnlyRecentCardChanges(){
+        val log=(1L..40L).map{DeckChange("private",it,"add","Island",null)}
+        val recent=(log+DeckChange("private",41,"created","Deck",null)).sharedChanges()
+        assertEquals(30,recent.size)
+        assertEquals(40L,recent.first().ts)
+        assertEquals(11L,recent.last().ts)
+        val gson=com.google.gson.Gson()
+        val share=gson.toJson(SharedList("Deck","modern",null,null,null,listOf("Island"),null,emptyList(),journal=recent))
+        assertFalse(share.contains("private"))
+        assertEquals("preview",gson.fromJson(share,SharedList::class.java).journal!!.first().preview().deck)
+    }
     @Test fun listRoundTrip(){
         val cards=listOf(Copy("a","1","Leader","Commander"),Copy("a","2","Island",qty=9),
             Copy("a","3","Other","Companion"),Copy("a","4","Maybe","Maybeboard"),Copy("a","5","Side","Sideboard"))

@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
-import kotlinx.coroutines.delay
 
 @Composable
 fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=viewModel()){
@@ -27,13 +26,26 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
     var selected by rememberSaveable {mutableIntStateOf(0)}
     val games=store.games
     val game=games.current?.takeIf{store.tableOpen}
+    if(game!=null){
+        val activity=androidx.activity.compose.LocalActivity.current
+        val view=androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(activity,view){
+            val previousOrientation=activity?.requestedOrientation
+            val previousAwake=view.keepScreenOn
+            view.keepScreenOn=true
+            activity?.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            onDispose{
+                view.keepScreenOn=previousAwake
+                if(activity!=null && previousOrientation!=null)activity.requestedOrientation=previousOrientation
+            }
+        }
+    }
     val scores=remember(game){game?.scores().orEmpty()}
     val close={panel=""}
     val prefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("navigation",0)
     var poison by remember{mutableStateOf(prefs.getBoolean("trackPoison",true))}
     var damage by remember{mutableStateOf(prefs.getBoolean("trackDamage",true))}
     var auto by remember{mutableStateOf(prefs.getBoolean("autoKill",true))}
-    var flavor by remember{mutableStateOf(prefs.getBoolean("defeatText",true))}
     BackHandler(game!=null && panel.isEmpty()){store.tableOpen=false}
     BackHandler(panel.isNotEmpty(),onBack=close)
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=if(game==null)8.dp else 2.dp)){
@@ -61,25 +73,39 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                 transition{it.resume(System.currentTimeMillis())}
                 onStopOrDispose{transition{it.pause(System.currentTimeMillis())}}
             }
-            LifeTable(game,scores,store,poison,damage,auto,flavor,
-                {index,action->selected=index;panel=action},{selected=it;panel="Name"},{panel=it})
+            var roll by remember(game.started){mutableStateOf(
+                if(store.opening==game.started)TableRoll(0,game.active,true) else null)}
+            var highlight by remember(game.started){mutableStateOf<Int?>(null)}
+            Box(Modifier.fillMaxSize()){
+                LifeTable(game,scores,store,poison,damage,auto,
+                    {index,action->selected=index;panel=action},{selected=it;panel="Name"},{panel=it},highlight,roll?.seatRoll==true)
+                roll?.let{attempt->
+                    key(attempt){
+                        TableRollOverlay(game,attempt,{highlight=it},{
+                            if(attempt.first){
+                                store.opening=null
+                                if(game.turnSince>0)store.play(game.copy(turnSince=System.currentTimeMillis()))
+                            }
+                        },{roll=drawRoll(attempt.sides,game.names.size)},{roll=null})
+                    }
+                }
+            }
             when(panel){
                 "Settings"->AlertDialog(onDismissRequest=close,title={Text("Game settings")},text={
                     Column(Modifier.verticalScroll(rememberScrollState())){
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Text("Turn timer",Modifier.weight(1f))
-                            Switch(game.turnSince>0,{store.play(game.copy(turnSince=if(it)System.currentTimeMillis() else 0))})
+                            CompactSwitch(game.turnSince>0,{store.play(game.copy(turnSince=if(it)System.currentTimeMillis() else 0))})
                         }
                         @Composable fun toggle(key:String,title:String,value:Boolean,change:(Boolean)->Unit){
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 Text(title,Modifier.weight(1f))
-                                Switch(value,{change(it);prefs.edit().putBoolean(key,it).apply()})
+                                CompactSwitch(value,{change(it);prefs.edit().putBoolean(key,it).apply()})
                             }
                         }
                         toggle("autoKill","Auto-kill",auto){auto=it}
                         if(game.format?.contains("Commander")==true)toggle("trackDamage","Commander damage",damage){damage=it}
                         toggle("trackPoison","Track poison",poison){poison=it}
-                        toggle("defeatText","Defeat messages",flavor){flavor=it}
                         if(game.turnSince>0){
                             Text("Hold the timer to pass the turn.",color=Muted,fontSize=13.sp)
                             TextButton(onClick={store.play(game.pass(System.currentTimeMillis(),defeatedSeats(scores,auto,poison,damage && game.format?.contains("Commander")==true)));close()}){Text("Pass turn")}
@@ -93,14 +119,14 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                     text={Text("Save this table, player names and recent history to ${account.email}. The current game stays on this device.")},
                     confirmButton={TextButton(enabled=account.active && !account.busy,onClick={account.saveGame(game);close()}){Text("Save")}},
                     dismissButton={TextButton(onClick=close){Text("Cancel")}})
-                "Dice"->Dice(game.names,close)
+                "Dice"->Dice(close){close();roll=drawRoll(it,game.names.size)}
                 "Name"->if(selected in scores.indices)PlayerName(game,selected,store,close)
                 "Dungeon"->if(selected in scores.indices)DungeonSheet(game,selected,scores,store,close)
                 "End","Restart"->AlertDialog(onDismissRequest=close,title={Text("$panel game?")},
                     text={Text("This game will be saved on this device.")},
                     confirmButton={Button(onClick={
-                        val next=games.finish()
-                        store.save(if(panel=="End")next else next.copy(current=Match(game.names,game.start,format=game.format,layout=game.layout,turnSince=if(game.turnSince>0)System.currentTimeMillis() else 0)))
+                        if(panel=="End")store.save(games.finish())
+                        else store.start(Match(game.names,game.start,format=game.format,layout=game.layout,turnSince=if(game.turnSince>0)System.currentTimeMillis() else 0))
                         close()
                     }){Text(panel)}},dismissButton={TextButton(onClick=close){Text("Resume")}})
             }
@@ -124,12 +150,12 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
     if(settings)AlertDialog(onDismissRequest={settings=false},title={Text("Life Tracker")},text={
         Row(verticalAlignment=Alignment.CenterVertically){
             Text("Turn timer for new games",Modifier.weight(1f))
-            Switch(timer,{timer=it;prefs.edit().putBoolean("timer",it).apply()})
+            CompactSwitch(timer,{timer=it;prefs.edit().putBoolean("timer",it).apply()})
         }
     },confirmButton={TextButton(onClick={settings=false}){Text("Done")}})
     if(section.isEmpty()){
         PageBar("Life tracker",menu){
-            IconButton(onClick={settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Gold)}
+            IconButton(onClick={settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Foreground)}
         }
         Column(Modifier.verticalScroll(rememberScrollState())){
             Intro("Ready when you are","Gather your table.","Choose your seats, track every turn, and keep your focus on the game.")
@@ -184,16 +210,20 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
                 Choice("Starting life",listOf("20","25","30","40"),start.toString()){start=it.toInt()}
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Turn timer",Modifier.weight(1f))
-                    Switch(timer,{timer=it})
+                    CompactSwitch(timer,{timer=it})
                 }
             }
         }
-        HubRow(R.drawable.die_6,"Start game","${if(duel)2 else players} players · $start life"){
-            store.save(games.finish())
-            store.tableOpen=true
-            store.play(Match(List(if(duel)2 else players){"Player ${it+1}"},start,format=mode,layout=if(duel)"2f" else layout,
+        Button(modifier=Modifier.fillMaxWidth().padding(vertical=7.dp).heightIn(min=56.dp),
+            colors=ButtonDefaults.buttonColors(containerColor=ButtonGold,contentColor=Ink),
+            shape=RoundedCornerShape(16.dp),onClick={
+            store.start(Match(List(if(duel)2 else players){"Player ${it+1}"},start,format=mode,layout=if(duel)"2f" else layout,
                 turnSince=if(timer)System.currentTimeMillis() else 0))
             section=""
+        }){
+            Icon(painterResource(R.drawable.die_6),null,Modifier.size(25.dp))
+            Text("Start game",Modifier.padding(horizontal=10.dp),fontWeight=FontWeight.Bold,fontSize=18.sp)
+            Text("${if(duel)2 else players} players · $start life",fontSize=13.sp)
         }
         return
     }
@@ -205,7 +235,7 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
         if(games.previous.isNotEmpty()){
             item{Row(verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.weight(1f)){CategoryLabel("On this device")}
-                IconButton(onClick={clear=true}){Icon(painterResource(R.drawable.web_trash),"Clear local history",tint=Gold)}
+                IconButton(onClick={clear=true}){Icon(painterResource(R.drawable.web_trash),"Clear local history",tint=Foreground)}
             }}
             items(games.previous){match->SavedTable(match){
                 store.save(games.finish().restore(match));store.tableOpen=true;section=""
@@ -311,28 +341,16 @@ private fun Timeline(game:Match,undo:()->Unit,close:()->Unit){
 }
 
 @Composable
-private fun Dice(names:List<String>,close:()->Unit){
-    var sides by remember{mutableIntStateOf(6)}
-    var result by remember{mutableStateOf("")}
-    var attempt by remember{mutableIntStateOf(0)}
-    var rolling by remember{mutableStateOf(false)}
-    LaunchedEffect(attempt){
-        if(attempt>0){
-            rolling=true
-            repeat(8){result=roll(if(sides==0)20 else sides,names);delay(55)}
-            result=roll(sides,names)
-            rolling=false
-        }
-    }
+private fun Dice(close:()->Unit,choose:(Int)->Unit){
     AlertDialog(onDismissRequest=close,title={Text("Dice & coins")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             val dice=linkedMapOf(4 to R.drawable.die_4,6 to R.drawable.die_6,8 to R.drawable.die_8,10 to R.drawable.die_10,
                 12 to R.drawable.die_12,20 to R.drawable.die_20,2 to R.drawable.die_coin,0 to R.drawable.die_bottle)
             for(row in dice.keys.chunked(2)){
                 Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                    for(n in row)Surface(enabled=!rolling,onClick={sides=n;attempt++},modifier=Modifier.weight(1f),
+                    for(n in row)Surface(onClick={choose(n)},modifier=Modifier.weight(1f),
                         shape=RoundedCornerShape(13.dp),color=Glass,
-                        border=BorderStroke(1.dp,if(n==sides)Gold else Foreground.copy(.15f))){
+                        border=BorderStroke(1.dp,Foreground.copy(.15f))){
                         Row(Modifier.padding(9.dp).heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){
                             Icon(painterResource(dice.getValue(n)),null,Modifier.size(24.dp),tint=Gold)
                             Text(when(n){0->"Highest roll";2->"Coin";else->"D$n"},Modifier.padding(start=6.dp),
@@ -341,9 +359,6 @@ private fun Dice(names:List<String>,close:()->Unit){
                     }
                 }
             }
-            if(result.isNotBlank()) Text(result,Modifier.fillMaxWidth().padding(top=10.dp),
-                textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=if(sides==0)18.sp else 32.sp,color=Gold)
         }
-    },confirmButton={TextButton(enabled=!rolling,onClick={attempt++}){Text("Roll again")}},
-        dismissButton={TextButton(onClick=close){Text("Done")}})
+    },confirmButton={TextButton(onClick=close){Text("Done")}})
 }

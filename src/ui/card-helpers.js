@@ -488,7 +488,7 @@ function historyClock(ts) {
   return Number.isFinite(when.getTime()) ? when.toTimeString().slice(0, 5) : '';
 }
 
-function histRowHtml(e) {
+function histRowHtml(e, readOnly = false) {
   const { thumbnail } = histImageHtml(e);
   const l = histLabel(e);
   const classes = `hist-row ${e.undone ? 'undone' : ''}`;
@@ -500,7 +500,7 @@ function histRowHtml(e) {
     ? ` data-members="${escapeHtml(JSON.stringify(e.members.map(item => item.id))).replaceAll('"', '&quot;')}"`
     : '';
   const key = e.type === 'created' ? 'created' : e.id;
-  const label = key
+  const label = key && !readOnly
     ? `<button type="button" class="ht-n card-link" title="Edit reason for change"
          data-history-reason="${escapeHtml(String(key)).replaceAll('"', '&quot;')}">${l.html}</button>`
     : `<span class="ht-n">${l.html}</span>`;
@@ -509,20 +509,46 @@ function histRowHtml(e) {
     <span class="ht-s">${[time, status].filter(Boolean).join(' · ')}</span>
     <span class="hist-reason">${escapeHtml(e.reason || '')}</span>
   </span>`;
-  const undo = canUndo(e) && e.id
+  const undo = !readOnly && canUndo(e) && e.id
     ? `<button type="button" class="undo-btn" data-undo="${escapeHtml(String(e.id)).replaceAll('"', '&quot;')}">${trS('Undo')}</button>`
     : '';
   return `<tr class="${classes}"${members}><td>${thumbnail}</td><td>${description}</td><td>${undo}</td></tr>`;
 }
 
-function deckHistoryHtml(deck) {
+function deckHistoryPanelHtml(deck, shared) {
   const days = deckHistoryDays(deck);
+  const full = deckHistoryHtml(days, shared);
+  const entries = days.flatMap(day => day.changes).slice(0, 4);
+  if (!entries.length) return `<section class="panel-card stats-table stats-history" aria-label="Deck history">
+    <div class="panel-h">${shared ? 'Recent changes' : 'Deck history'}</div>
+    <div class="stats-scroll">${shared && !deck.changelog?.length ? '<div class="empty-note">No changes included in this shared deck.</div>' : full}</div>
+  </section>`;
+  const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  let previous;
+  const recent = entries.map(entry => {
+    const day = histWhen(entry.ts) ? date.format(new Date(entry.ts)) : 'Unknown date';
+    const heading = day === previous ? '' : `<div class="recent-date">${day}</div>`;
+    previous = day;
+    const { thumbnail } = histImageHtml(entry);
+    return `${heading}<div class="recent-change${entry.undone ? ' undone' : ''}">
+      ${thumbnail}<span>${histLabel(entry).html}${entry.undone ? ' · Undone' : ''}</span>
+      <time>${historyClock(entry.ts)}</time></div>`;
+  }).join('');
+  return `<section class="panel-card stats-table stats-history" aria-label="Deck history">
+    <div class="panel-h">${shared ? 'Recent changes' : 'Deck history'}
+      <button class="history-toggle" type="button" aria-expanded="false">Full history</button>
+    </div>
+    <div class="stats-scroll"><div class="history-preview">${recent}</div><div class="history-days">${full}</div></div>
+  </section>`;
+}
+
+function deckHistoryHtml(days, readOnly = false) {
   if (!days.length) return '<div class="empty-note">No changes logged yet</div>';
   return days.map(({ date, changes }) => `<details class="hist-day" data-day="${date}">
     <summary><span>${date}</span><small>${changes.length} ${changes.length === 1 ? 'change' : 'changes'}</small>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </summary>
-    <table aria-label="Deck changes on ${date}"><tbody>${changes.map(histRowHtml).join('')}</tbody></table>
+    <table aria-label="Deck changes on ${date}"><tbody>${changes.map(entry => histRowHtml(entry, readOnly)).join('')}</tbody></table>
   </details>`).join('');
 }
 
@@ -549,11 +575,11 @@ function editHistoryReason(deck, button) {
   }, { maxLength: 500, confirmLabel: 'Save' });
 }
 
-function wireHistImages(root) {
-  (root || document).querySelectorAll('.hist-row [data-himg]').forEach((n) => {
+function wireHistImages(root, readOnly = false) {
+  (root || document).querySelectorAll(':is(.hist-row, .recent-change) [data-himg]').forEach((n) => {
     if (n.dataset.w) return;
     n.dataset.w = '1';
-    n.addEventListener('click', () => openCardInfo(JSON.parse(n.dataset.historyCard), { _ppApplied: true }));
+    n.addEventListener('click', () => openCardInfo(JSON.parse(n.dataset.historyCard), { _ppApplied: true, readOnly }));
   });
 }
 

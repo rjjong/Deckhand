@@ -166,7 +166,9 @@ function syncDesktopToolPanels() {
     ...document.querySelectorAll(
       'body > .overlay:not(.swipe-leaving, .dialog-leaving):not(.leaving)',
     ),
-  ];
+  ].filter(el => !wide || !el.matches(
+    '[id^="cardSheetOverlay_bg"], [id^="cardRecoBackground"], .card-details-panel:has(~ .inspiration-detail)',
+  ));
   const lastOverlay = overlays.at(-1);
   const left = tools
     .filter((el) =>
@@ -244,9 +246,7 @@ function syncDesktopToolPanels() {
   const right =
     wide &&
     (tools.some((el) => el.dataset.panelSide === 'right') ||
-      !!document.querySelector(
-        'body > :is(.card-details-panel,.card-printing-panel):not(.dialog-leaving)',
-      ));
+      overlays.some(el => el.matches('.card-details-panel, .card-printing-panel')));
   const main = document.querySelector('.app > main');
   if (main) {
     main.classList.toggle('card-panel-source', !!(wide && (left || right)));

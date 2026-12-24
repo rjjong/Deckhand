@@ -238,9 +238,9 @@ test('deck cover choices survive reload and can return to Automatic', async ({
   await expect(page.locator('[data-id="display"] .nm')).toHaveText('Stormbound projects');
   const tile = page.locator('[data-id="display"]');
   await tile.dispatchEvent('pointerdown', { pointerType: 'touch' });
-  await page.locator('#tileMenuPop').getByText('Change format').click();
+  await page.locator('#tileMenuPop').getByText('Format').click();
   await tile.dispatchEvent('pointerup');
-  const format = page.getByRole('dialog', { name: 'Change format' });
+  const format = page.getByRole('dialog', { name: 'Format' });
   await format.getByLabel('Format', { exact: true }).selectOption('modern');
   await format.getByRole('button', { name: 'Save' }).click();
   await expect(tile.locator('.library-tile-format')).toHaveText('Modern');

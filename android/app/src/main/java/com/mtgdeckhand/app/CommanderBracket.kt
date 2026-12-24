@@ -142,30 +142,65 @@ private val wipe=Regex("""(destroy|exile|return) all (other |nonbasic |basic |ta
 private val replacement=Regex("search .*librar.*land|return .*land.*to the battlefield",RegexOption.IGNORE_CASE)
 private val extraTurn=Regex("""(?:^|[.,:] |\n|\byou |\btarget player )takes? (an|two|three|X) extra turns?""",RegexOption.IGNORE_CASE)
 
+internal data class BracketReport(
+    val changers:List<String>, val fast:List<String>, val denialCards:List<String>,
+    val turnCards:List<String>,val multipleTurns:Boolean, val missing:Int,
+    val changerCount:Int,val fastCount:Int
+){
+    val estimate=when{
+        denialCards.isNotEmpty() || fastCount>3 || changerCount>6 -> 5
+        multipleTurns || fast.isNotEmpty() || changerCount>3 -> 4
+        changers.isNotEmpty() -> 3
+        else -> 2
+    }
+    fun reasons()=buildList{
+        if(denialCards.isNotEmpty())add("Mass land denial puts this deck in bracket 5.")
+        if(changerCount>6)add("More than six Game Changers put this deck in bracket 5.")
+        if(fastCount>3)add("More than three permanent fast mana cards put this deck in bracket 5.")
+        if(estimate==4 && fast.isNotEmpty())add("Permanent fast mana starts at bracket 4.")
+        if(estimate==4 && changerCount>3)add("Four to six Game Changers put this deck in bracket 4.")
+        if(multipleTurns)add("Multiple extra turns suggest bracket 4 or higher.")
+        if(estimate==3)add("One to three Game Changers without permanent fast mana fit bracket 3.")
+        if(estimate==2)add("No higher bracket conditions detected. Exhibition decks can be set to bracket 1 manually.")
+    }
+}
+
 internal fun bracket(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Int? {
     if(deck.format.lowercase()!="commander")return null
-    deck.bracket?.takeIf{it in 1..5}?.let{return it}
-    var changers=0
-    var fast=0
-    var turns=0
+    return deck.bracket?.takeIf{it in 1..5}?:bracketReport(cards,rows).estimate
+}
+
+internal fun bracketReport(cards:List<Copy>,rows:Map<String,OracleRow>):BracketReport {
+    val changers=mutableListOf<String>()
+    val fast=mutableListOf<String>()
+    val denied=mutableListOf<String>()
+    val turns=mutableListOf<String>()
+    var changerCount=0
+    var fastCount=0
+    var multiple=false
+    var missing=0
     for(card in cards.filter{it.inDeck()}){
         val name=card.name.substringBefore(" // ")
-        if(name in PERMANENT_FAST_MANA)fast+=card.qty
-        if(name in PERMANENT_FAST_MANA || name in GAME_CHANGERS)changers+=card.qty
-        val text=rows[card.name.lowercase()]?.rules.orEmpty().replace(Regex("(?m)^[−-]\\d+:.*$"),"")
+        if(name in PERMANENT_FAST_MANA || name in GAME_CHANGERS){
+            changerCount+=card.qty
+            changers.add(card.name)
+            if(name in PERMANENT_FAST_MANA){
+                fast.add(card.name)
+                fastCount+=card.qty
+            }
+        }
+        val row=rows[card.name.lowercase()]
+        if(row==null)missing++
+        val text=row?.rules.orEmpty().replace(Regex("(?m)^[−-]\\d+:.*$"),"")
         if(name in BRACKET_LAND_DENIAL || card.name=="Boom // Bust" || denial.containsMatchIn(text) ||
-            wipe.containsMatchIn(text) && !replacement.containsMatchIn(text))return 5
+            wipe.containsMatchIn(text) && !replacement.containsMatchIn(text))denied.add(card.name)
         val turn=extraTurn.find(text)
         if(name in BRACKET_EXTRA_TURNS || turn!=null){
-            turns+=card.qty
+            turns.add(card.name)
+            if(card.qty>1)multiple=true
             if(turn!=null && !turn.groupValues[1].equals("an",true) ||
-                name in setOf("Time Stretch","Expropriate","Lighthouse Chronologist"))turns++
+                name in setOf("Time Stretch","Expropriate","Lighthouse Chronologist"))multiple=true
         }
     }
-    return when{
-        fast>3 || changers>6->5
-        turns>1 || fast>0 || changers>3->4
-        changers>0->3
-        else->2
-    }
+    return BracketReport(changers,fast,denied,turns,multiple || turns.size>1,missing,changerCount,fastCount)
 }

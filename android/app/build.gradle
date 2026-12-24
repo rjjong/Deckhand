@@ -5,6 +5,8 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+def releaseInfo = new groovy.json.JsonSlurper().parse(rootProject.file('version.json'))
+
 android {
     namespace 'com.mtgdeckhand.app'
     compileSdk 36
@@ -13,14 +15,14 @@ android {
         minSdk 28
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 44
-        versionName '0.43.0'
+        versionCode releaseInfo.code
+        versionName releaseInfo.history[0].version
     }
     buildTypes {
         debug { applicationIdSuffix '.debug' }
         release { ndk { abiFilters 'arm64-v8a' } }
     }
-    buildFeatures { compose true }
+    buildFeatures { compose true; buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -29,6 +31,7 @@ android {
     androidResources { noCompress += 'onnx' }
     sourceSets.androidTest.assets.srcDir '../../assets/scanner/generated/6138910aedad/assets/samples'
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('scanner')
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('tableAssets')
     packaging.resources.excludes += ['META-INF/AL2.0', 'META-INF/LGPL2.1']
 }
 
@@ -53,7 +56,14 @@ tasks.register('scannerAssets', Sync) {
         }
     }
 }
-preBuild.dependsOn scannerAssets
+tasks.register('tableAssets', Exec) {
+    workingDir file('../..')
+    def target = layout.buildDirectory.dir('tableAssets').get().asFile
+    inputs.files('table-assets.mjs', '../../src/pages/life/roll-scene.mjs', '../version.json', '../../src/core/preferences.js', '../../src/ui/card-helpers.js', '../../package-lock.json')
+    outputs.dir(target)
+    commandLine 'node', 'android/app/table-assets.mjs', target
+}
+preBuild.dependsOn scannerAssets, tableAssets
 ksp { arg('room.schemaLocation', file('schemas').path) }
 dependencies {
     implementation project(':recognition')

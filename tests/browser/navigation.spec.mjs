@@ -164,11 +164,11 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
     state.life.history=Array.from({length:40},(_,i)=>`Game event ${40-i}`);
     openLifeOverlay();
   });
-  await page.locator('[data-setlife="0"]').click();
+  await page.locator('[data-setlife="0"]').click({delay:620});
   await page.locator('#setLifeInput').fill('37');
   await page.locator('#setLifeOk').click();
   expect(await page.evaluate(()=>state.life.players[0].life)).toBe(37);
-  await page.locator('[data-setlife="0"]').click();
+  await page.locator('[data-setlife="0"]').click({delay:620});
   await page.locator('#setLifeInput').fill('5');
   await page.keyboard.press('Escape');
   expect(await page.evaluate(()=>state.life.players[0].life)).toBe(37);
@@ -741,7 +741,7 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   await page.route('**/api/scryfall/cards/named*',route=>route.fulfill({json:card}));
   await openTool(page, 'formatrules');
   await expect(workspaceTitle(page)).toHaveText(/FORMAT RULES/i);
-  if (info.project.name !== 'desktop') await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
+  if (info.project.name !== 'desktop') await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','0px');
   await expect(page.locator('.app-header')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.format-rules-page [data-fmtrule]')).toHaveCount(10);
   await page.locator('[data-fmtrule="commander"] .l1').click();
@@ -758,7 +758,7 @@ test('Format Rules and Ban Lists are standalone pages with working details and p
   if (info.project.name !== 'desktop') await expect(workspaceTitle(page)).toHaveText(/MENU/i);
   await openTool(page, 'banlists');
   await expect(workspaceTitle(page)).toHaveText(/BAN LISTS/i);
-  if (info.project.name !== 'desktop') await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','1px');
+  if (info.project.name !== 'desktop') await expect(page.locator('.app-header')).toHaveCSS('border-bottom-width','0px');
   await expect(page.locator('.app-header')).toHaveCSS('box-shadow','none');
   await expect(page.locator('.ban-lists-page [data-banfmt]')).toHaveCount(10);
   await page.locator('[data-banfmt="commander"] .l1').click();
@@ -939,7 +939,7 @@ test('Ask AI Judge keeps its question above navigation and reads answers from th
   const header=overlay.locator('.app-overlay-header');
   const nav=overlay.locator('.app-navigation');
   const icon=header.getByRole('button',{name:'Read the Comprehensive Rules'});
-  await expect(header).toHaveCSS('border-bottom-width','1px');
+  await expect(header).toHaveCSS('border-bottom-width','0px');
   await expect(header).toHaveCSS('box-shadow','none');
   if(info.project.name==='desktop')await expect(icon).toBeHidden();
   else{
@@ -1065,7 +1065,7 @@ test('Comprehensive Rules opens from the judge header and lists sections and mat
   if(info.project.name==='desktop')await expect(overlay).toHaveClass(/desktop-tool-panel/);
   await expect(overlay.locator('.ov-title')).toHaveText('Comprehensive Rules');
   const header=overlay.locator('.app-overlay-header');
-  await expect(header).toHaveCSS('border-bottom-width','1px');
+  await expect(header).toHaveCSS('border-bottom-width','0px');
   await expect(header).toHaveCSS('box-shadow','none');
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:480}]){
@@ -1698,7 +1698,7 @@ test('Dimir Draft keeps button labels, timers and match results readable', async
   await checkContrast('.dr-p.win, #drClock, [data-dr="rt-go"], [data-dr="rt-plus"]');
 });
 
-test('Trade pins a confirmation bar below its title and keeps its dialogs working', async ({page},info)=>{
+test('Trade pins tabs below the title and confirmation at the bottom and keeps its dialogs working', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await expect.poll(()=>page.evaluate(()=>state.homeLoaded)).toBe(true);
@@ -1716,6 +1716,7 @@ test('Trade pins a confirmation bar below its title and keeps its dialogs workin
   await expect(main.locator('.trade-total')).toHaveText(['€7.00','€5.00']);
   await expect(main.locator('.trade-verdict')).toHaveText('I add €2.00');
   const toolbar=main.locator('.trade-toolbar');
+  const tabs=main.locator(':scope > .trade-tabs');
   const shell=main.locator(':scope > .trade-toolbar-shell.page-controls');
   const viewport=main.locator('.page-content');
   await expect(toolbar.getByRole('button',{name:'Confirm trade',exact:true})).toBeVisible();
@@ -1735,7 +1736,7 @@ test('Trade pins a confirmation bar below its title and keeps its dialogs workin
   if (desktop) expect(await toolbar.evaluate(surfaceStyle)).toEqual(await main.locator('.trade-side').first().evaluate(surfaceStyle));
   else {
     await expect(toolbar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    expect(await shell.evaluate(el => getComputedStyle(el, '::before').backdropFilter)).toContain('blur');
+    expect(await tabs.evaluate(el => getComputedStyle(el, '::before').backdropFilter)).toContain('blur');
   }
   const original=page.viewportSize();
   for(const size of [original,{width:320,height:700}]){
@@ -1747,10 +1748,13 @@ test('Trade pins a confirmation bar below its title and keeps its dialogs workin
     const side=await main.locator('.trade-side').first().boundingBox();
     const confirm=await page.locator('#tradeConfirm').boundingBox();
     const verdict=await main.locator('.trade-verdict').boundingBox();
-    expect(bar.y-header.y-header.height).toBeCloseTo(desktop ? 16 : 0,0);
+    const strip=await tabs.boundingBox();
+    expect(strip.y).toBeCloseTo(header.y+header.height,0);
+    const scroller=await viewport.boundingBox();
+    expect(bar.y).toBeGreaterThanOrEqual(scroller.y + scroller.height - 1);
     expect(bar.x).toBeCloseTo(side.x,0);
     expect(bar.width).toBeCloseTo(side.width,0);
-    expect(side.y-bar.y-bar.height).toBeCloseTo(16,0);
+    expect(side.y).toBeGreaterThanOrEqual(strip.y + strip.height - 1);
     expect(confirm.x+confirm.width).toBeLessThanOrEqual(verdict.x);
     expect(verdict.x+verdict.width).toBeLessThan(bar.x+bar.width);
     expect(await viewport.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
@@ -1772,11 +1776,13 @@ test('Trade pins a confirmation bar below its title and keeps its dialogs workin
   const pinned=await toolbar.boundingBox();
   const shellBounds=await shell.boundingBox();
   const contentBounds=await viewport.boundingBox();
+  const strip=await tabs.boundingBox();
+  expect(contentBounds.y+contentBounds.height).toBeCloseTo(shellBounds.y,0);
   if (await page.locator('#desktopTradePanel').count())
-    expect(contentBounds.y).toBeCloseTo(shellBounds.y+shellBounds.height,0);
+    expect(contentBounds.y).toBeCloseTo(strip.y+strip.height,0);
   else {
     expect(contentBounds.y).toBeCloseTo(0,0);
-    expect(await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(shellBounds.y+shellBounds.height+16,0);
+    expect(await viewport.evaluate(el=>parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(strip.y+strip.height+16,0);
   }
   await page.mouse.move(contentBounds.x+contentBounds.width/2,contentBounds.y+contentBounds.height/2);
   await page.mouse.wheel(0,450);
@@ -2037,7 +2043,7 @@ test('Inspiration period filters live in advanced filters and the cards sit clos
     const cards=await page.locator('#inspFeed .if-tile').first().boundingBox();
     const desktop = info.project.name === 'desktop';
     const tabs = page.locator(desktop ? '.app-header .inspiration-tabs' : '.inspiration-page .inspiration-tabs');
-    await expect(tabs.getByRole('tab')).toHaveText(['Top Commanders','Trending Cards']);
+    await expect(tabs.getByRole('tab')).toHaveText(['Commanders','Trending','Decks']);
     const bottom = bar;
     expect(title.y).toBeGreaterThanOrEqual(bottom.y+bottom.height);
     expect(cards.y-title.y-title.height).toBeCloseTo(8,0);
@@ -2085,7 +2091,9 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   const button=await toggle.boundingBox();
   const header = await page.locator('.app-header').boundingBox();
   expect(button.x+button.width).toBeGreaterThan(header.x+header.width-36);
-  expect(button.y+button.height/2).toBeCloseTo(header.y+header.height/2,0);
+  // On mobile the divider above the tabs is outside the header's content area.
+  const divider = await page.locator('.app-header').evaluate(el=>parseFloat(getComputedStyle(el).borderBottomWidth));
+  expect(button.y+button.height/2).toBeCloseTo(header.y+(header.height-divider)/2,0);
   expect(button.width).toBe(44);
   await expect(toggle.locator('svg path')).toHaveAttribute('d','M4 4h16l-6 7v7l-4 2v-9z');
   await input.fill('Elf');
@@ -3269,100 +3277,43 @@ test('PWA metadata is explicit and rejected service-worker updates are handled',
   expect(errors).toEqual([]);
 });
 
-test('menu install waits for a click, consumes each browser offer once and hides after installation', async ({page})=>{
-  expect(await page.evaluate(()=>{
-    window.installCalls=0;
-    const event=new Event('beforeinstallprompt',{cancelable:true});
-    event.prompt=()=>{window.installCalls++;return Promise.resolve({outcome:'dismissed'});};
-    event.userChoice=Promise.resolve({outcome:'dismissed'});
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  })).toBe(true);
-  expect(await page.evaluate(()=>window.installCalls)).toBe(0);
-  await openPreferencesEntry(page);
-  const install=page.locator('#menuInstallApp');
-  await expect(install).toHaveClass(/hub-card/);
-  await expect(page.locator('#menuSettings, #settingsAccount')).toBeVisible();
-  await expect(page.locator('.menu-page #menuSettings')).toHaveCount(0);
-  await install.click();
-  await expect(install).toBeEnabled();
-  expect(await page.evaluate(()=>window.installCalls)).toBe(1);
-  await install.click();
-  await expect(page.getByRole('dialog',{name:'Install Deckhand'})).toBeVisible();
-  expect(await page.evaluate(()=>window.installCalls)).toBe(1);
-  await page.getByRole('button',{name:'Got it',exact:true}).click();
-  await expect(install).toBeFocused();
+test('life screen keeps the current orientation and releases both locks on exit', async ({page})=>{
   await page.evaluate(()=>{
-    const event=new Event('beforeinstallprompt',{cancelable:true});
-    event.prompt=()=>{window.installCalls++;return Promise.resolve({outcome:'accepted'});};
-    event.userChoice=Promise.resolve({outcome:'accepted'});
-    window.dispatchEvent(event);
+    window.locks=[];
+    Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{async request(type){
+      locks.push(type);
+      return {addEventListener(){},release(){locks.push('released')}};
+    }}});
+    Object.defineProperty(screen,'orientation',{configurable:true,value:{
+      type:'landscape-secondary', async lock(type){locks.push(type)},unlock(){locks.push('unlocked')}
+    }});
+    Object.assign(state.life,{count:2,layout:'2f',setupDone:true});
+    openLifeOverlay();
   });
-  await install.click();
-  expect(await page.evaluate(()=>window.installCalls)).toBe(2);
-  await page.evaluate(()=>window.dispatchEvent(new Event('appinstalled')));
-  await expect(install).toHaveCount(0);
-  await page.locator('#menuSettings, #settings-panel [data-tool-back]').click();
-  await openPreferencesEntry(page);
-  await expect(install).toHaveCount(0);
+  await expect(page.locator('#lifeOverlay')).toBeVisible();
+  expect(await page.evaluate(()=>window.locks)).toEqual(['screen','landscape-secondary']);
+  await page.evaluate(()=>closeTopOverlay());
+  await expect(page.locator('#lifeOverlay')).toHaveCount(0);
+  expect(await page.evaluate(()=>window.locks)).toEqual(['screen','landscape-secondary','released','unlocked']);
 });
 
-test('menu install prevents duplicate prompts and handles a rejected browser prompt', async ({page})=>{
-  const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
-  await page.evaluate(()=>{
-    window.installCalls=0;
-    const event=new Event('beforeinstallprompt',{cancelable:true});
-    event.prompt=()=>{window.installCalls++;return new Promise(resolve=>{window.finishInstall=resolve;});};
-    event.userChoice=Promise.resolve({outcome:'dismissed'});
-    window.dispatchEvent(event);
-  });
-  await openPreferencesEntry(page);
-  await page.locator('#menuInstallApp').click();
-  await expect(page.locator('#menuInstallApp')).toBeDisabled();
-  await page.evaluate(()=>document.getElementById('menuInstallApp').click());
-  expect(await page.evaluate(()=>window.installCalls)).toBe(1);
-  await page.evaluate(()=>window.finishInstall({outcome:'dismissed'}));
-  await expect(page.locator('#menuInstallApp')).toBeEnabled();
-  await page.evaluate(()=>{
-    const event=new Event('beforeinstallprompt',{cancelable:true});
-    event.prompt=()=>Promise.reject(new Error('Installation unavailable'));
-    window.dispatchEvent(event);
-  });
-  await page.locator('#menuInstallApp').click();
-  await expect(page.getByRole('dialog',{name:'Install Deckhand'})).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#modalRoot')).toHaveCount(0);
-  await expect(page.locator('#menuInstallApp')).toBeFocused();
-  expect(errors).toEqual([]);
-});
-
-test('menu install gives themed Safari instructions and phone Back closes them', async ({page},info)=>{
-  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile Safari/604.1',configurable:true}));
-  await openPreferencesEntry(page);
-  await page.locator('#menuInstallApp').click();
-  const help=page.getByRole('dialog',{name:'Install Deckhand'});
-  await expect(help).toHaveClass(/app-dialog/);
-  await expect(help.locator('ol')).toContainText('Add to Home Screen');
-  await expect(help.locator('ol')).toContainText('Open as Web App');
-  await expect(help).toContainText('Safari');
-  await mkdir('var/previews',{recursive:true});
-  await page.screenshot({path:`var/previews/install-app-${info.project.name}.png`});
-  await page.goBack();
-  await expect(help).toHaveCount(0);
-  await expect(page.locator('.menu-page, .settings-page')).toBeVisible();
-});
-
-test('menu install explains insecure addresses and is hidden inside installed apps', async ({page})=>{
-  await openPreferencesEntry(page);
-  await page.evaluate(()=>Object.defineProperty(window,'isSecureContext',{value:false,configurable:true}));
-  await page.locator('#menuInstallApp').click();
-  await expect(page.getByRole('dialog',{name:'HTTPS needed'})).toContainText('secure HTTPS address');
-  await page.getByRole('button',{name:'Got it',exact:true}).click();
-  await page.evaluate(()=>Object.defineProperty(navigator,'standalone',{value:true,configurable:true}));
-  await page.locator('#menuSettings, #settings-panel [data-tool-back]').click();
+test('menu offers only the Android download and suppresses web installation', async ({page})=>{
+  expect(await page.evaluate(()=>!window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true})))).toBe(true);
   await openPreferencesEntry(page);
   await expect(page.locator('#menuInstallApp')).toHaveCount(0);
+  const download=page.getByRole('link',{name:/Download for Android/});
+  await expect(download).toHaveAttribute('href','/android/Deckhand.apk');
+  await expect(page.locator('main.hub-page .hub-card').first()).toHaveAttribute('download','Deckhand.apk');
+  const box=await download.boundingBox();
+  const next=await page.locator('main.hub-page .menu-tools .hub-card').first().boundingBox();
+  expect(next.y-box.y-box.height).toBeGreaterThan(12);
+});
+
+test('menu on iOS stays in the browser', async ({page})=>{
+  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{value:'iPhone Safari',configurable:true}));
+  await openPreferencesEntry(page);
+  await expect(page.locator('#appFootNote')).toBeVisible();
+  await expect(page.locator('#menuInstallApp,a[download$=".apk"]')).toHaveCount(0);
 });
 
 test('a stopped local server pauses API calls and recovers through the health endpoint', async ({ page }) => {
@@ -3532,7 +3483,7 @@ test('Inspiration appends EDHREC pages on scroll and keeps rising cards separate
   const tiles=page.locator('#inspFeed .if-tile');
   for(const kind of ['commanders','top']){
     if(kind==='top') {
-      const trending = page.getByRole('tab',{name:'Trending Cards'});
+      const trending = page.getByRole('tab',{name:'Trending'});
       await expect(trending).toBeInViewport({ratio:0.99});
       await trending.click();
       await expect(trending).toHaveAttribute('aria-selected','true');
@@ -3560,7 +3511,7 @@ test('Inspiration stops automatic pagination after consecutive empty trend pages
   });
   await page.evaluate(()=>{ _inspFeed.data['commander|week']={cards:[{name:'Test',image_uris:{normal:'/icon-192.png'}}]}; });
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
-  await page.getByRole('tab',{name:'Trending Cards'}).click();
+  await page.getByRole('tab',{name:'Trending'}).click();
   await expect.poll(()=>pages).toBeGreaterThanOrEqual(3);
   await expect(page.locator('#inspFeed [data-more]')).toContainText('No more matches');
   await expect(page.locator('#inspFeed .edh-more')).toHaveCount(0);
@@ -3580,7 +3531,7 @@ test('Inspiration uses one result group and filters rising cards by identity',as
   await page.route('https://json.edhrec.com/pages/top/*.json',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{cardviews:cards.map(c=>({name:c.name,trend_zscore:1}))}}));
   await page.route('**/api/scryfall/cards/collection',route=>route.fulfill({json:{data:cards}}));
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
-  await page.getByRole('tab',{name:'Trending Cards'}).click();
+  await page.getByRole('tab',{name:'Trending'}).click();
   await page.locator('#bsChev').click();
   await page.locator('[data-cs=bsCount]').click();
   await page.locator('[data-csopt=bsCount][data-val="1"]').click();
@@ -3596,7 +3547,7 @@ test('Inspiration uses one result group and filters rising cards by identity',as
     state.browseCache[pairsCacheKey(key)]=[];
     state.browseCache[edhrecDeckCountsKey(key)]={};
   });
-  await page.getByRole('tab',{name:'Top Commanders'}).click();
+  await page.getByRole('tab',{name:'Commanders'}).click();
   await expect(page.locator('#browseResults .sr-tile img').first()).toHaveAttribute('alt','Blue pick');
   await page.locator('#bsChev').click();
   await page.locator('[data-cs=bsGroup]').click();
@@ -3658,6 +3609,10 @@ test('Dimir trending requests the scoped month list and merges its sections',asy
     await swipe(80,270);
     await expect(page.locator('#insp-commander')).toHaveAttribute('aria-selected','true');
     await swipe(270,80);
+    await expect(page.locator('#insp-trending')).toHaveAttribute('aria-selected','true');
+    await swipe(270,80);
+    await expect(page.locator('#insp-decks')).toHaveAttribute('aria-selected','true');
+    await swipe(80,270);
     await expect(page.locator('#insp-trending')).toHaveAttribute('aria-selected','true');
   }
 });
@@ -3743,7 +3698,8 @@ test('Inspiration selects feed and Similar cards with single-card mobile shortcu
       const glass=await overlay.locator('.detail-tabs').evaluate(el=>getComputedStyle(el,'::before').backdropFilter);
       expect(glass).toContain('blur');
       const inset=await overlay.locator('main').evaluate(el=>parseFloat(getComputedStyle(el).marginTop));
-      expect(inset).toBeLessThan(-100);
+      const height=await overlay.locator('.app-titlebar, .detail-tabs').evaluateAll(nodes=>nodes.reduce((sum,n)=>sum+n.offsetHeight,0));
+      expect(Math.abs(inset + height)).toBeLessThan(2);
     }
     await hold(overlay.locator('[role=tabpanel]:visible .sr-tile').first());
     const plus=overlay.locator('.ov-pick-fab');
@@ -3850,10 +3806,10 @@ test('desktop Inspiration tabs stay rounded when hovered in either state', async
   test.skip(info.project.name !== 'desktop');
   await page.locator('.app-navigation').getByRole('button', {name:'Inspiration',exact:true}).click();
   const tabs = page.locator('.app-header .inspiration-tabs');
-  for (const active of ['Top Commanders', 'Trending Cards']) {
+  for (const active of ['Commanders', 'Trending', 'Decks']) {
     await tabs.getByRole('tab', {name:active}).click();
     await expect(tabs.getByRole('tab', {name:active})).toHaveAttribute('aria-selected', 'true');
-    for (const name of ['Top Commanders', 'Trending Cards']) {
+    for (const name of ['Commanders', 'Trending', 'Decks']) {
       const tab = tabs.getByRole('tab', {name});
       await page.mouse.move(1,1);
       await expect(tab).toHaveCSS('border-radius','24px');
@@ -3861,4 +3817,121 @@ test('desktop Inspiration tabs stay rounded when hovered in either state', async
       await expect(tab).toHaveCSS('border-radius','24px');
     }
   }
+});
+
+test('desktop Played with keeps the sidebar usable when card details were open',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.evaluate(()=>{
+    const card=name=>({id:name,name,type_line:'Artifact',color_identity:[],colors:[],layout:'normal',
+      legalities:{commander:'legal'},image_uris:{normal:'/icon-192.png',large:'/icon-192.png',small:'/icon-192.png'}});
+    const cards=[card('Sol Ring'),card('Arcane Signet')];
+    _inspTab='trending';
+    _inspFeed.data['trending|week']={cards};
+    edhrecFetchJson=async()=>({container:{json_dict:{cardlists:[]}}});
+    switchPage('browse');
+    openCardInfo(cards[0],{pool:cards});
+  });
+  await expect(page.locator('.card-details-panel')).toBeVisible();
+  await page.locator('#inspFeed .if-tile').nth(1).click({button:'right'});
+  await page.locator('#tileMenuPop').getByText('Played with').click();
+  await expect(page.locator('#cardRecoOverlay .app-titlebar')).toContainText('Arcane Signet');
+  await expect(page.locator('.card-details-panel:visible')).toHaveCount(0);
+  await page.locator('#crImg').click();
+  await expect(page.locator('#cardSheetOverlay.card-details-panel')).toBeVisible();
+  await expect(page.locator('.card-details-panel:visible')).toHaveCount(1);
+  await page.locator('.app > .app-navigation').getByRole('button',{name:'Decks',exact:true}).click();
+  await expect(page.locator('#cardRecoOverlay')).toHaveCount(0);
+  await expect(page.locator('#brandTitle')).toHaveText('MY DECKS');
+  expect(errors).toEqual([]);
+});
+
+test('Inspiration browses public deck boxes, loads more and opens the shared deck view', async ({
+  page,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const deck = (i) => ({
+    id: 'deck' + i,
+    name: 'Deck ' + i,
+    format: 'commander',
+    author: 'Mage <3',
+    colors: 'UR',
+    coverId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+  });
+  const calls = [];
+  await page.route('**/api/public-decks**', (route) => {
+    const url = new URL(route.request().url());
+    calls.push(url.pathname + url.search);
+    if (url.pathname.endsWith('/deck1'))
+      return route.fulfill({
+        json: {
+          payload: { n: 'Deck 1', by: 'Mage <3', f: 'commander', c: ['Island'], m: [], s: [] },
+        },
+      });
+    if (url.search)
+      return route.fulfill({
+        json: { decks: [deck(36), { ...deck(37), id: 'mx-test' }], next: null },
+      });
+    return route.fulfill({
+      json: { decks: Array.from({ length: 36 }, (_, i) => deck(i + 1)), next: '42' },
+    });
+  });
+  await page
+    .locator('.app-navigation')
+    .getByRole('button', { name: 'Inspiration', exact: true })
+    .click();
+  await expect(page.locator('.inspiration-tabs .b-tab')).toHaveText([
+    'Commanders',
+    'Trending',
+    'Decks',
+  ]);
+  await page.locator('#insp-commander').press('End');
+  await expect(page.locator('#bsName,#bsChev')).toHaveCount(0);
+  const tiles = page.locator('#inspFeed .deck-grid .deck-tile.library-tile');
+  await expect(tiles).toHaveCount(36);
+  await expect(tiles.first()).toContainText('Mage <3');
+  await expect(tiles.first().locator('.pips-mini svg')).toHaveCount(2);
+  await expect(tiles.first().locator('.library-tile-art')).toHaveAttribute('src', /art_crop/);
+  await expect(tiles.first()).toBeInViewport({ ratio: 0.99 });
+  await tiles.first().click();
+  await expect(page.locator('#sharedDeck')).toBeVisible();
+  await expect(page.locator('#sharedDeck')).toContainText('Deck 1');
+  await expect(page.locator('#sharedComments')).toHaveCount(0);
+  await page.locator('#sharedDeckBack').click();
+  await expect(page.locator('#sharedDeck')).toHaveCount(0);
+  await expect(page.locator('#insp-decks')).toHaveAttribute('aria-selected', 'true');
+  await page
+    .locator('.inspiration-page .tab-viewport')
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(tiles).toHaveCount(37);
+  await expect(tiles.last()).toContainText('Moxfield');
+  expect(calls).toEqual([
+    '/api/public-decks',
+    '/api/public-decks/deck1',
+    '/api/public-decks?cursor=42',
+  ]);
+  await page.locator('#insp-decks').press('ArrowLeft');
+  await expect(page.locator('#insp-trending')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#bsName')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Inspiration public deck feed retries and handles an empty library', async ({ page }) => {
+  let failed = false;
+  await page.route('**/api/public-decks', (route) => {
+    if (!failed) {
+      failed = true;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({ json: { decks: [], next: null } });
+  });
+  await page
+    .locator('.app-navigation')
+    .getByRole('button', { name: 'Inspiration', exact: true })
+    .click();
+  await page.locator('#insp-decks').click();
+  await page.getByRole('button', { name: 'Could not load decks. Retry' }).click();
+  await expect(page.locator('#inspFeed')).toHaveText('No public decks yet.');
 });

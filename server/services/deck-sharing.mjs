@@ -30,7 +30,9 @@ export async function publishDeckShare(body, req, { storage, accounts, env }) {
   if (!['http:', 'https:'].includes(origin.protocol))
     return { status: 400, json: { ok: false, error: 'origin' } };
   const houseRules = syncRecords.normalizeDeckHouseRules(body.houseRules);
+  const journal = syncRecords.sharedDeckChanges(body.journal);
   const record = {
+    ...(journal.length ? { journal } : {}),
     n,
     a: a ?? null,
     a2: a2 ?? null,

@@ -385,7 +385,7 @@ html :where(.cat-head, .detail-h, .sp-shelf, .chip-label) {
 }
 
 html .app .inspiration-page .inspiration-tabs {
-  --tab-count: 2;
+  --tab-count: 3;
   flex: none;
   margin-bottom: 12px;
 }

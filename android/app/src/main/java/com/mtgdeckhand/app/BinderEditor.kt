@@ -29,7 +29,7 @@ internal fun BinderIcon(id:String,size:androidx.compose.ui.unit.Dp=18.dp){
             "rR"->0xffefc65e
             else->0xffed6827
         }
-        Icon(painterResource(R.drawable.rarity),rarity.key,Modifier.size(size*.6f,size),tint=androidx.compose.ui.graphics.Color(tint))
+        Icon(painterResource(R.drawable.rarity),rarity.key,Modifier.size(size*.62f,size*1.35f),tint=androidx.compose.ui.graphics.Color(tint))
     }else if(id.length==1 && id in "WUBRGC")ManaSymbol(id,Modifier.size(size))
     else {
         val image=when(id){
@@ -94,7 +94,7 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=8.dp)){
                 MobileBar(if(binder.name.isEmpty())"New binder" else "Binder settings",close){
                     if(binder.name.isNotEmpty())IconButton(onClick={confirm=true}){
-                        Icon(painterResource(R.drawable.web_trash),"Delete binder",tint=MaterialTheme.colorScheme.error)
+                        Icon(painterResource(R.drawable.web_trash),"Delete binder",tint=Foreground)
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
@@ -122,7 +122,7 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
                         chips("Finish",listOf("foil","nonfoil"),rules.finish){rules=rules.copy(finish=it)}
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Text("Price per card",Modifier.weight(1f))
-                            Switch(priced,{rules=rules.copy(price=if(it)PriceBand() else null)})
+                            CompactSwitch(priced,{rules=rules.copy(price=if(it)PriceBand() else null)})
                         }
                         if(priced)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             for(lower in listOf(true,false))OutlinedTextField(if(lower)min else max,

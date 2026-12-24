@@ -107,13 +107,13 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
   >
     <span class="hub-icon dialog-icon" aria-hidden="true">${ICONS.edit || inlIco('edit', 24)}</span>
     <h2 id="iapTitle">${escapeHtml(trS(title))}</h2>
-    <input
+    ${options.multiline ? `<textarea id="iapInput" rows="4" aria-labelledby="iapTitle" placeholder="${escapeHtml(trS(placeholder || ''))}"></textarea>` : `<input
       id="iapInput"
       aria-labelledby="iapTitle"
       enterkeyhint="done"
       placeholder="${escapeHtml(trS(placeholder || ''))}"
       value="${escapeHtml(initial || '').replaceAll('"', '&quot;')}"
-    />
+    />`}
     <div class="dialog-actions">
       <button type="button" class="dp-cancel dialog-secondary" id="iapCancel">
         ${escapeHtml(trS('Cancel'))}</button
@@ -140,10 +140,11 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
   });
   wireAppDialogKeys(el, close);
   const inp = document.getElementById('iapInput');
+  if (options.multiline) inp.value = initial || '';
   if (Number.isInteger(options.maxLength)) inp.maxLength = options.maxLength;
   options.setup?.(inp, finish);
   inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (!options.multiline && e.key === 'Enter') {
       e.preventDefault();
       ok();
     }
@@ -211,11 +212,15 @@ function openInAppConfirm(msg, onResult, o) {
   el.querySelector('#iacCancel').focus({ preventScroll: true });
 }
 
-function wireLibraryTile(t, onOpen, onTap) {
+function wireLibraryTile(t, onOpen, onTap, allowMouseHold = false) {
   let lpT = null,
     lpFired = false;
   const arm = (event) => {
-    if (event.pointerType === 'mouse' && pcFinePointer()) return;
+    if (event.pointerType === 'mouse' && (event.button !== 0 || (!allowMouseHold && pcFinePointer()))) return;
+    if (lpFired) {
+      const menu = document.getElementById('tileMenuPop');
+      if (menu?.holdTarget === t) delete menu.holdTarget;
+    }
     lpFired = false;
     clearTimeout(lpT);
     lpT = setTimeout(() => {
@@ -223,7 +228,10 @@ function wireLibraryTile(t, onOpen, onTap) {
       try {
         navigator.vibrate && navigator.vibrate(8);
       } catch (err) {}
-      onOpen();
+      onOpen(event);
+      // The release can synthesize a click on the held row after the menu is visible.
+      const menu = document.getElementById('tileMenuPop');
+      if (menu) menu.holdTarget = t;
     }, 480);
   };
   const disarm = () => clearTimeout(lpT);
@@ -234,7 +242,7 @@ function wireLibraryTile(t, onOpen, onTap) {
     if (pcFinePointer() && e.pointerType !== 'touch') {
       disarm();
       e.stopPropagation();
-      onOpen();
+      onOpen(e);
     }
   });
   t.addEventListener('click', (e) => {
@@ -326,7 +334,9 @@ function openTileMenu(anchorEl, items, pointer) {
   pop.scrollTop = 0;
   pop.style.left =
     Math.max(left, Math.min(r.left, right - pop.getBoundingClientRect().width)) + 'px';
-  pop.style.zIndex = 200;
+  const overlay = anchorEl.closest('.deckpick-scrim');
+  const overlayLevel = overlay ? Number(getComputedStyle(overlay).zIndex) || 0 : 0;
+  pop.style.zIndex = Math.max(200, overlayLevel + 1);
   if (pointer) {
     pop.querySelector('button').focus({ preventScroll: true });
     pop.addEventListener('keydown', (event) => {

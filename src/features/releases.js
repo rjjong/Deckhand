@@ -8,6 +8,187 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.116",
+    d: "2026-12-24",
+    en: [
+      "Explore public decks in Inspiration on the web and Android 1.0.3. The newest publications appear first.",
+      "Open a deck box to see the shared list and stats. Choose Public in deck settings to share yours.",
+      "The other Inspiration tabs now read Commanders and Trending.",
+    ],
+    android: [
+      "Browse public decks in Inspiration, newest first. Tap a deck box for the shared list and stats.",
+      "Choose Public in deck settings to appear in Inspiration.",
+      "Top commanders and Trending cards are now Commanders and Trending.",
+    ],
+  },
+  {
+    v: "2.4.115",
+    d: "2026-12-24",
+    en: [
+      "See spare copies on friends’ Wants and ask friends for cards from your own Wants.",
+      "Keep up to four trades open, switch between tabs and confirm from the bottom bar.",
+      "Find cards outside your collection when you have no spare copy to give.",
+      "Deck tabs now use icons. Standalone titles and history settings have cleaner dividers.",
+      "Android 1.0.2 recognizes reversible printings such as Blood Crypt in deck checks.",
+    ],
+    android: [
+      "Tap a friend in a wanted card’s details to start a trade or add a request to an existing one.",
+      "Trade tabs, catalog suggestions and a bottom confirmation bar make it easier to manage four offers.",
+      "Reversible lands keep their exact printing and appear in Lands.",
+      "Deck tabs use icons. Clear history buttons are centered beneath a divider.",
+    ],
+  },
+  {
+    v: "2.4.114",
+    d: "2026-12-24",
+    en: [
+      "Android 1.0.1 adds a Color or Type switch for the mana curve, Top subtypes and a breakdown of each Commander bracket.",
+      "Desktop deck stats now preview recent changes, including edits shared by friends and in new share links.",
+      "Expand full-width comments below Stats and hover to highlight a comment.",
+      "Shared With Me opens as a page. Desktop navigation and deck action icons follow your color scheme.",
+      "Opening Played With from Card Details keeps the desktop sidebar accessible.",
+    ],
+    android: [
+      "Switch the mana curve between Color and Type. Tap a bar to see its cards.",
+      "Explore the five most common subtypes for each card type in Stats.",
+      "Tap a color-coded Commander bracket to see the estimate, the cards behind it and any manual override.",
+      "Deck options now use the shorter labels Cover art, Share type and Format.",
+    ],
+  },
+  {
+    v: "2.4.113",
+    d: "2026-12-24",
+    en: [
+      "Deckhand for Android 1.0.0 is here. Browse release notes by date and version in Settings.",
+      "Show or hide your password during sign-in and account creation.",
+      "Find Clear history in Life Tracker settings and a simpler list of notification options.",
+      "Attach a photo or screenshot to a bug report or suggestion.",
+      "Sliders follow your theme. Larger, slimmer rarity symbols appear in binders and filters.",
+    ],
+  },
+  {
+    v: "2.4.112",
+    d: "2026-12-23",
+    en: [
+      "Android preview 0.56.0 distinguishes moving cards from adding them. Choose Proxy at the top when adding cards, and spot decks by their mana symbols.",
+      "Stacked decks on Android now follow your swipe and settle on a full card when you stop scrolling.",
+    ],
+  },
+  {
+    v: "2.4.111",
+    d: "2026-12-23",
+    en: [
+      "Export all or selected Wants to Cardmarket in batches of 150 entries, with optional expansion names.",
+      "Open a card in Trade History to view its details without editing it. Missing prices no longer count as a fair trade.",
+      "Android preview 0.55.0 adds a pencil beside each trader’s name, keeps history steady during background updates and moves bulk clearing to Settings.",
+    ],
+  },
+  {
+    v: "2.4.110",
+    d: "2026-12-23",
+    en: [
+      "Android preview 0.54.0 brings guild-colored menu icons, clearer title bars, and more compact search filters. The menu logo and its glow now move together.",
+      "Find the Android download at the top of the web menu or desktop Settings.",
+      "Highest roll and starting player animations run a little slower on Android and the web.",
+      "Life Tracker keeps + and − centered in player options. Hold either to change the score by 10 every half second."
+    ],
+  },
+  {
+    v: "2.4.109",
+    d: "2026-12-23",
+    en: [
+      "Android preview 0.53.0 shows the deck or binder name while scanning. Tap + to save selected scans straight there.",
+      "Scan history has outlined selection and removal buttons. The general scanner has a simpler destination picker.",
+      "Android now uses the web app’s loading animation and Magic messages, with new icons for News, Playgroup, Personalization and feedback."
+    ],
+  },
+  {
+    v: "2.4.108",
+    d: "2026-12-23",
+    en: [
+      "Android preview 0.52.0 brings 3D dice and coin tosses to the table. Pick a dice theme in Life Tracker settings. Watch the highlight land on the starting player or Highest Roll winner.",
+      "Life Tracker has a brighter Start game button, more space around the timer and player controls beside each name. Defeated names are crossed out. Hold + or − to repeat changes of ten every second.",
+      "View recent changes in Stats for Playgroup decks and newly shared links. Find Version & changelog in Android Settings."
+    ],
+  },
+  {
+    v: "2.4.107",
+    d: "2026-12-23",
+    en: [
+      "Tap a life total to open player options. On the web, hold it to enter an exact value.",
+      "Life Tracker on web and Android preview 0.51.0 has larger totals, darker counter buttons, a smoother counter menu and a wider Done button above the player name.",
+      "Android shows a shorter defeat message."
+    ],
+  },
+  {
+    v: "2.4.106",
+    d: "2026-12-23",
+    en: [
+      "Friend profiles have full-width commander art and show how long ago friends were online.",
+      "Hold collection cards to add them to a deck or move them to a binder without creating extra copies.",
+      "Life Tracker keeps the screen awake and holds its orientation during games on supported devices.",
+      "Android preview 0.50.0 adds bug reports and feedback in Settings. The web menu now offers only the Android download.",
+    ],
+  },
+  {
+    v: "2.4.105",
+    d: "2026-12-23",
+    en: [
+      "Web and Android preview 0.49.0 show commander art, online status, activity and shared decks on friend profiles.",
+      "Hold a Playgroup friend or right-click their name to trade, view Wants or remove them.",
+    ],
+  },
+  {
+    v: "2.4.104",
+    d: "2026-12-23",
+    en: [
+      "Web and Android preview 0.48.0 show friends’ Wants as read-only tiles. A checkmark means you have a spare copy.",
+      "Replies now sit under the original comment. Hold a comment to open its menu there and use the paper airplane to send.",
+      "Tap Other person in Trade to invite a Playgroup friend or reopen a shared trade.",
+    ],
+  },
+  {
+    v: "2.4.103",
+    d: "2026-12-23",
+    en: [
+      "Web and Android preview 0.47.0 have smaller switches and a reordered Deck Actions menu. Hold a deck to change who can see it.",
+      "Hold your own comment or right-click it to edit the text and keep its replies.",
+      "Playgroup alerts start enabled for friend requests, comments and trades. Saved preferences are preserved.",
+    ],
+  },
+  {
+    v: "2.4.102",
+    d: "2026-12-23",
+    en: [
+      "Web and Android preview 0.46.0 show comments with usernames, timestamps and Google photos or initials.",
+      "Hold a comment or right-click it to reply or delete your own comment. Deck owners can also moderate their threads.",
+      "Google sign-in now shows a single button to return to the Android app.",
+    ],
+  },
+  {
+    v: "2.4.101",
+    d: "2026-12-23",
+    en: [
+      "Web and Android preview 0.45.0 show usernames first. Open a friend’s profile to see their activity, Wants and shared decks.",
+      "Trade spare cards with a friend. Both players see the offer and must confirm before either collection changes.",
+      "React to deck comments and choose device notifications for friend requests, comment activity and trade requests in Settings.",
+    ],
+  },
+  {
+    v: "2.4.100",
+    d: "2026-12-23",
+    en: [
+      "Android preview 0.44.0 opens News by default and respects your saved startup page.",
+      "Browse shared decks by nickname, collapse a friend’s decks, and invite new players using the plus button in Playgroup.",
+      "Reply to individual comments in deck conversations. Deck warnings now sit beside the deck name.",
+    ],
+  },
+  {
+    v: "2.4.99",
+    d: "2026-12-23",
+    en: ["Android preview 0.43.1 fixes a launch crash while checking decks with matching hybrid colors enabled. Install the update over your current app to keep your data."],
+  },
+  {
     v: "2.4.98",
     d: "2026-12-23",
     en: [

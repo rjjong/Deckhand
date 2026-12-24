@@ -71,6 +71,8 @@ internal fun Feed.picks(path:String,ideas:Boolean=false):Picks {
 internal data class RecentDeck(val urlhash:String?,val tags:List<String>?,val savedate:String?,val price:String?,val bracket:String?)
 internal data class RecentDecks(val decks:List<RecentDeck>)
 internal interface DiscoveryApi {
+    @GET("api/public-decks") suspend fun publicDecks(@Query("cursor") cursor:String?):PublicDeckPage
+    @GET("api/public-decks/{id}") suspend fun publicDeck(@Path("id") id:String):SharedReply
     @GET("api/inspiration?tab=decks") suspend fun decks(@Query("leader") leader:String):RecentDecks
     @GET("api/inspiration") suspend fun preview(@Query("deck") deck:String):SharedList
     @GET("https://json.edhrec.com/pages/{path}") suspend fun page(@Path(value="path",encoded=true) path:String):Feed
@@ -145,7 +147,7 @@ fun RandomPick(cache:OfflineCards,open:(Copy)->Unit){
         finally{busy=false}
     }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        if(pick==null && !failed)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(pick==null && !failed)Loading(Modifier.weight(1f))
         pick?.let{card->
             Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer{
                 translationY=pull+70.dp.toPx()*bounce.value
@@ -212,23 +214,23 @@ fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},
     Column(Modifier.pageInsets().padding(horizontal=8.dp)){
         var filters by remember{mutableStateOf(false)}
         var options by rememberSaveable{mutableStateOf(InspirationOptions())}
-        var trending by remember{mutableStateOf(false)}
+        var ranking by remember{mutableIntStateOf(0)}
         var setNames by remember{mutableStateOf(emptyList<String>())}
         val spoilers=page=="Spoilers"
-        if(filters)FeedFilters(options,spoilers,trending,setNames,{filters=false}){options=it;filters=false}
+        if(filters)FeedFilters(options,spoilers,ranking==1,setNames,{filters=false}){options=it;filters=false}
         state.SaveableStateProvider(trail.size){
             Inspiration(cache,spoilers,listOfNotNull(commander),emptyList(),{visit(it,false)},open,
                 options=if(commander==null)options else InspirationOptions(),played=played,onPlayed={visit(it,true)},
                 focus=step?.let{Copy("",it.printing,it.name)},
-                tabChanged={trending=it},sets={setNames=it},add={items,dest->add(items,dest=="Deck")}){
+                tabChanged={ranking=it},sets={setNames=it},add={items,dest->add(items,dest=="Deck")}){
                 @Composable fun filterButton(){
                     IconButton(onClick={filters=true}){
                         Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Filters",Modifier.size(25.dp),tint=Foreground)
                     }
                 }
-                if(inspiration && commander==null)PageBar("Inspiration",menu){filterButton()}
+                if(inspiration && commander==null)PageBar("Inspiration",menu,linked=true){if(ranking!=2)filterButton()}
                 else if(spoilers)MobileBar("Spoilers",::back){filterButton()}
-                else MobileBar(if(played)"Played With" else "As Commander",::back,commander)
+                else MobileBar(if(played)"Played With" else "As Commander",::back,commander,linked=true)
             }
         }
     }
@@ -259,7 +261,7 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
         AlertDialog(onDismissRequest={kind=""},title={Text(if(kind=="typal")"Kindred" else "Theme")},text={
             Column{
                 SearchPill(q,{q=it},"Filter choices…"){}
-                if(rows==null)LinearProgressIndicator()
+                if(rows==null)Loading()
                 else if(rows.isNullOrEmpty())Text("Couldn’t load choices. Reopen to retry.")
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=340.dp)){
                     rows.orEmpty().filterKeys{it.contains(q,true)}.forEach{(label,path)->
@@ -324,31 +326,35 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:List<Copy>,ideasFor:(Copy)->Unit,open:(Copy)->Unit,options:InspirationOptions=InspirationOptions(),played:Boolean=false,onPlayed:(Copy)->Unit={},tabChanged:(Boolean)->Unit={},sets:(List<String>)->Unit={},add:(List<Copy>,String)->Unit,sourceDeck:Shelf?=null,focus:Copy?=null,header:@Composable ()->Unit={}){
+fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:List<Copy>,ideasFor:(Copy)->Unit,open:(Copy)->Unit,options:InspirationOptions=InspirationOptions(),played:Boolean=false,onPlayed:(Copy)->Unit={},tabChanged:(Int)->Unit={},sets:(List<String>)->Unit={},add:(List<Copy>,String)->Unit,sourceDeck:Shelf?=null,focus:Copy?=null,header:@Composable ()->Unit={}){
     val ideas=leaders.isNotEmpty()
     val tabs=when{
         focus!=null && played->listOf("Recommended","Similar")
         focus!=null->listOf("Recommended","Similar","Decks")
-        !ideas && !spoilers->listOf("Top commanders","Trending cards")
+        !ideas && !spoilers && sourceDeck==null->listOf("Commanders","Trending","Decks")
         else->emptyList()
     }
     val pager=rememberPagerState(pageCount={tabs.size.coerceAtLeast(1)})
     var preview by rememberSaveable{mutableStateOf<String?>(null)}
+    val publicFeed=remember{PublicDeckFeed()}
+    val publicScroll=androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val deckId=preview
     val tabState=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if(deckId!=null){
         BackHandler{preview=null}
         var selected by remember{mutableStateOf<Copy?>(null)}
         Column{
-            SharedPreview(cache,{DiscoveryData.preview(deckId)},{preview=null},{selected=it})
+            SharedPreview(cache,{
+                if(focus==null)DiscoveryData.api.publicDeck(deckId).payload else DiscoveryData.preview(deckId)
+            },{preview=null},{selected=it})
         }
         selected?.let{IdeaChoices(cache,it,it.name==focus?.name,{selected=null},open,ideasFor,onPlayed)}
         return
     }
     val scope=rememberCoroutineScope()
-    LaunchedEffect(pager.currentPage){if(!ideas)tabChanged(pager.currentPage==1)}
+    LaunchedEffect(pager.currentPage){if(!ideas)tabChanged(pager.currentPage)}
     GlassPage(header={
-        CompositionLocalProvider(LocalBarHeight provides if(tabs.isEmpty())50.dp else 43.dp){header()}
+        header()
         if(tabs.isNotEmpty()){
             PrimaryTabRow(pager.currentPage,containerColor=androidx.compose.ui.graphics.Color.Transparent,
                 indicator={TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(pager.currentPage),width=androidx.compose.ui.unit.Dp.Unspecified,color=Accent)}){
@@ -365,6 +371,7 @@ fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:Li
             if(page==2 && focus!=null)tabState.SaveableStateProvider("recent"){
                 CommanderDecks(cache,focus,inset,open,ideasFor,onPlayed){preview=it}
             }
+            else if(page==2)PublicDeckGrid(publicFeed,publicScroll,inset){preview=it}
             else InspirationFeed(cache,false,leaders,deck,ideasFor,open,options,played,onPlayed,sets,!ideas && page==1,
                 inset,sourceDeck,add,pager.currentPage==page,focus,ideas && page==1)
         }else InspirationFeed(cache,spoilers,leaders,deck,ideasFor,open,options,played,onPlayed,sets,false,inset,sourceDeck,add,true)
@@ -471,7 +478,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
                     else->"This "+period.lowercase()
                 }+" · EDHREC",Modifier.padding(vertical=8.dp),
                     fontFamily=Cinzel,letterSpacing=1.sp,fontSize=13.sp)
-                if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(loading)Loading(compact=true)
                 if(error)TextButton(onClick={attempt++}){Text("Couldn’t load cards · Retry")}
                 if(solo)Text("Showing ideas for ${leaders.first()} only.",color=Gold,fontSize=13.sp)
                 if(!loading && !error && visible.isEmpty() && next==null)Text(when{

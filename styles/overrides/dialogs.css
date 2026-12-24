@@ -300,6 +300,7 @@ html .app-dialog .iac-msg {
   margin-top: 8px;
 }
 
+html .app-dialog textarea#iapInput,
 html .app-dialog input:not([type='checkbox'], [type='radio']) {
   width: 100%;
   min-width: 0;
@@ -316,6 +317,7 @@ html .app-dialog input:not([type='checkbox'], [type='radio']) {
     sans-serif;
 }
 
+html .app-dialog textarea#iapInput:focus,
 html .app-dialog input:focus {
   outline: 2px solid var(--scheme-accent);
   outline-offset: 2px;

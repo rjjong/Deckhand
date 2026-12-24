@@ -12,6 +12,7 @@ services:
       DATABASE_PATH: /app/var/deckhand.sqlite
       DATA_DIR: ${CONTAINER_DATA_DIR:-/app/var/data-sample}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      MOXFIELD_USER_AGENT: ${MOXFIELD_USER_AGENT:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       TRUST_CLOUDFLARE_PROXY: ${TRUST_CLOUDFLARE_PROXY:-0}

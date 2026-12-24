@@ -284,7 +284,6 @@ function lifeSettingsPanelHtml(title) {
       label: 'Track Poison',
       sub: '10 poison counters is lethal',
     },
-    { key: 'salty', label: 'Salty Defeat Messages', sub: 'Show a flavor message on defeat' },
   ];
   return /* HTML */ `<section
     class="life-panel life-popup dialog-fade"

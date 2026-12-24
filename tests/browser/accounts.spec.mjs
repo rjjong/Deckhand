@@ -1,5 +1,5 @@
 import { SignJWT } from 'jose';
-import { openPreferencesEntry } from './helpers/navigation.mjs';
+import { openPreferencesEntry, openTool } from './helpers/navigation.mjs';
 import { test, expect, PASSWORD, prepare, seed, link, syncNow } from './helpers/accounts.mjs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
@@ -65,6 +65,11 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await page.getByLabel('Username').fill('Tidewalker');
   await page.locator('#accountPassword').fill(PASSWORD);
   await page.locator('#accountConfirm').fill(PASSWORD);
+  await page.getByRole('button', {name:'Show password', exact:true}).click();
+  await expect(page.locator('#accountPassword')).toHaveAttribute('type','text');
+  await expect(page.locator('#accountConfirm')).toHaveAttribute('type','password');
+  await page.getByRole('button', {name:'Hide password', exact:true}).click();
+  await expect(page.locator('#accountPassword')).toHaveAttribute('type','password');
   await page.locator('#accountSubmit').click();
   await expect(page.locator('#accountStatus')).toContainText('check your inbox');
   await expect.poll(() => accountServer.messages.length).toBe(1);
@@ -409,9 +414,7 @@ test('a changed session token refreshes automatically and resumes pending sync',
   expect(saved).toBe('Saved after session refresh');
 });
 
-test('Google signup preserves guest cards and uses an isolated popup', async ({page,context,accountServer}) => {
-  await prepare(page);
-  await seed(page, 'Google');
+async function stubGoogle(context,accountServer) {
   await context.exposeFunction('testCredential', (nonce) =>
     new SignJWT({ nonce, name: 'Google player', email: 'tester@gmail.com', email_verified: true })
       .setProtectedHeader({ alg: 'RS256' }).setSubject('test-id').setIssuedAt()
@@ -427,6 +430,24 @@ test('Google signup preserves guest cards and uses an isolated popup', async ({p
       }
     } } }`,
   }));
+}
+
+test('Google Android handoff shows only the return button after sign-in', async ({page,context,accountServer})=>{
+  await stubGoogle(context,accountServer);
+  await page.goto(accountServer.base+'/api/google-login#android-'+'a'.repeat(64)+'-'+'b'.repeat(64));
+  await expect(page.locator('#return')).toBeHidden();
+  await page.getByText('Choose test account').click();
+  await expect(page.locator('#return')).toBeVisible();
+  await expect(page.locator('#return')).toHaveAttribute('href',/^com\.mtgdeckhand\.app\.preview:\/\/login\/google/);
+  await expect(page.locator('#google')).toBeHidden();
+  await expect(page.locator('#username')).toBeHidden();
+  await expect(page.locator('#cancel')).toBeHidden();
+});
+
+test('Google signup preserves guest cards and uses an isolated popup', async ({page,context,accountServer}) => {
+  await prepare(page);
+  await seed(page, 'Google');
+  await stubGoogle(context,accountServer);
   await page.locator('[data-account-open]').click();
   await expect(page.locator('#accountGoogle')).toBeVisible();
   await page.locator('[data-account-mode="register"]').click();
@@ -508,7 +529,13 @@ test('signed-in feedback sits above changelog and submits from settings', async 
   await expect(page.locator('#feedbackTitle')).toBeFocused();
   await page.locator('#feedbackTitle').fill('Test title');
   await page.locator('#settingsCategoryDialog').screenshot({path:'var/previews/feedback-' + test.info().project.name + '.png'});
-  const response = page.waitForResponse(r => r.url().endsWith('/api/account') && r.request().postDataJSON()?.op === 'feedback');
+  await page.locator('#feedbackImage').setInputFiles('icon-192.png');
+  await expect(page.locator('#feedbackPreview img')).toBeVisible();
+  await page.getByRole('button',{name:'Remove image'}).click();
+  await expect(page.locator('#feedbackPreview')).toBeHidden();
+  await page.locator('#feedbackImage').setInputFiles('icon-192.png');
+  await expect(page.locator('#feedbackPreview img')).toBeVisible();
+  const response = page.waitForResponse(r => r.url().endsWith('/api/feedback') && r.request().postDataJSON()?.image);
   await page.getByRole('button', {name:'Send',exact:true}).click();
   expect((await response).status()).toBe(201);
   await expect(page.locator('#feedbackForm')).toHaveCount(0);
@@ -552,20 +579,82 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
   try {
     await prepare(visitor);
     await link(visitor,'visitor@example.test');
+    await visitor.evaluate(()=>openPlaygroup(true));
+    await visitor.getByRole('button',{name:'Go to Playgroup'}).click();
+    await expect(visitor.locator('#pgSheet form input')).toBeVisible();
+    await visitor.locator('#pgClose').click();
     await visitor.goto(accountServer.base+'/share?invite='+handle);
     await visitor.locator('#pgSheet').getByText('Add',{exact:true}).click();
     await expect(visitor.locator('#pgSheet')).toContainText('Sent requests');
     await page.evaluate(()=>openPlaygroup());
     await page.locator('#pgSheet').getByText('Accept',{exact:true}).click();
-    await expect(page.locator('#pgSheet')).toContainText('Remove friend');
+    await expect(page.locator('#pgSheet .pg-person')).toBeVisible();
+    await page.locator('#pgAdd').click();
+    await expect(page.locator('.pg-add-dialog input')).toBeVisible();
+    await page.locator('.pg-add-dialog').getByText('Close',{exact:true}).click();
+    await page.locator('#pgSheet .pg-toggle').click();
+    await expect(page.locator('.pg-profile')).toContainText('Joined');
+    await expect(page.locator('.pg-banner .pg-presence.online')).toBeVisible();
+    await expect(page.locator('.pg-profile')).toContainText('No shared decks yet');
+    await page.getByRole('button',{name:'Wants',exact:true}).last().click();
+    await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
+    await page.getByText('‹ Back to profile').click();
+    await page.getByRole('button',{name:'Request trade',exact:true}).click();
+    await visitor.locator('#pgClose').click();
+    await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
+    await visitor.evaluate(()=>openPlaygroup());
+    await visitor.locator('#pgSheet').getByText(/Trade request/).click();
+    await visitor.getByRole('button',{name:'Accept trade request'}).click();
+    await expect(page.locator('#pgSheet')).toContainText('+ My cards',{timeout:7000});
+    await page.locator('#pgSheet').getByText('+ My cards').click();
+    await expect(page.locator('#pgSheet input')).toBeVisible();
+    await visitor.getByRole('button',{name:'Cancel trade',exact:true}).click();
+    await expect(visitor.locator('#pgSheet')).toContainText('Trade cancelled');
     await visitor.locator('#pgClose').click();
     await visitor.evaluate(()=>switchPage('decks'));
     await visitor.locator('#pgFolder').click();
     await expect(visitor.locator('#pgSheet')).toContainText('The Harbor');
     await page.locator('#pgClose').click();
-    await page.evaluate(()=>openDeckSettings(state.activeDeckId));
-    await page.locator('#deckShareType').selectOption('private');
+    await page.evaluate(()=>switchPage('decks'));
+    await page.locator('.deck-tile[data-id]').first().evaluate(tile=>openDeckTileMenu(tile.dataset.id,tile));
+    await page.locator('#tileMenuPop').getByText('Share type').click();
+    await expect(page.locator('#deckTileEdit #deckShareType')).toHaveValue('friends');
+    await page.locator('#deckTileEdit #deckShareType').selectOption('private');
+    await page.locator('#deckTileEdit button[type=submit]').click();
+    await expect(page.locator('#deckTileEdit')).toHaveCount(0);
     await syncNow(page);
     expect(await visitor.evaluate(async ()=>(await groupCall('list')).friends[0].decks)).toEqual([]);
   } finally {await visitor.close();}
+});
+
+test('Playgroup notifications register personal preferences and detach after the last opt-out',async ({page})=>{
+  await prepare(page);
+  await link(page);
+  await page.evaluate(()=>{
+    let subscription;
+    Object.defineProperty(window,'Notification',{value:{
+      permission:'default', async requestPermission(){return this.permission='granted';},
+    },configurable:true});
+    Object.defineProperty(window,'PushManager',{value:class {}, configurable:true});
+    const reg={active:true,pushManager:{
+      getSubscription:async()=>subscription,
+      subscribe:async options=>{
+        const endpoint='https://fcm.googleapis.com/fcm/send/'+crypto.randomUUID();
+        const keys={auth:'a'.repeat(22),p256dh:'b'.repeat(87)};
+        return subscription={options,toJSON:()=>({endpoint,keys}),unsubscribe:async()=>{subscription=null;}};
+      },
+    }};
+    Object.defineProperty(navigator,'serviceWorker',{value:{getRegistration:async()=>reg},configurable:true});
+  });
+  await openTool(page,'settings');
+  await page.locator('#notificationsRow').click();
+  const choice=key=>page.locator('[data-pg-notice="'+key+'"]');
+  const keys=['friends','comments','trades'];
+  for(const key of keys)await expect(choice(key)).toBeChecked();
+  await page.locator('#pgEnableDevice').click();
+  await expect(page.locator('#pgEnableDevice')).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(registeredPayload||'{}').social||[])).toEqual(keys);
+  for(const key of ['friends','comments','trades'])await choice(key).uncheck();
+  expect(await page.evaluate(()=>enabledSocialNotices())).toEqual([]);
+  await expect.poll(()=>page.evaluate(()=>registeredPayload)).toEqual('');
 });

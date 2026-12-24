@@ -128,3 +128,17 @@ test('service worker displays daily push without an open app', async () => {
     ['Deckhand · Wants', 'deckhand-wants', 'Today'],
   ]);
 });
+
+test('Playgroup push is opt-in and limited to the authenticated recipient and selected events', async t=>{
+  const f=fixture(t), service=f.start();
+  const data={subscription:f.sub,wants:0,spoilers:null,social:['friends','comments']};
+  await assert.rejects(service.register(data),{status:400});
+  await service.register(data,'a');
+  await service.social('b','friends');
+  await service.social('a','trades');
+  await service.social('a','comments');
+  await service.social('a','friends');
+  await service.register({...data,social:[]});
+  await service.social('a','friends');
+  assert.deepEqual(f.notices.map(m=>m.kind),['comments','friends']);
+});

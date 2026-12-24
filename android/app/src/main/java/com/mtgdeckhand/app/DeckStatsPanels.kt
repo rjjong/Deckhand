@@ -17,16 +17,57 @@ import java.util.*
 import kotlin.math.*
 
 internal val curvePalette=listOf(0xfff2db99,0xff65b4eb,0xff9889ab,0xffed7667,0xff67ba89,0xffdcad52,0xffacb7bd).map{Color(it)}
+internal val curveTypes=linkedMapOf(
+    "Creature" to Color(0xff53b897), "Instant" to Color(0xff62acf1),
+    "Sorcery" to Color(0xffec7a68), "Artifact" to Color(0xff96a8c1),
+    "Enchantment" to Color(0xffb589ed), "Planeswalker" to Color(0xffefb958),
+    "Battle" to Color(0xffdb73a5), "Land" to Color(0xffae926d), "Other" to Color(0xff85918c)
+)
 private const val colors="WUBRG"
+private val subtypePattern=Regex("""Time Lord\b|\S+""")
 
-internal fun curveColors(cards:List<Copy>,rows:Map<String,OracleRow>):List<IntArray>{
-    val bars=List(8){IntArray(7)}
+internal fun topSubtypes(cards:List<Copy>,rows:Map<String,OracleRow>,type:String):List<Pair<String,Int>>{
+    val counts=mutableMapOf<String,Int>()
+    for(card in cards){
+        if(!card.inDeck())continue
+        val line=rows[card.name.lowercase()]?.frontType()?:continue
+        if(type !in line.substringBefore('—').split(' '))continue
+        for(match in subtypePattern.findAll(line.substringAfter('—',""))){
+            counts[match.value]=counts.getOrDefault(match.value,0)+card.qty
+        }
+    }
+    return counts.toList().sortedWith(compareByDescending<Pair<String,Int>>{it.second}.thenBy{it.first}).take(5)
+}
+
+@Composable
+internal fun TopSubtypes(cards:List<Copy>,rows:Map<String,OracleRow>){
+    var type by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf("Creature")}
+    val groups=remember(cards,rows,type){topSubtypes(cards,rows,type)}
+    Frame("Top subtypes"){
+        Choice("Card type",curveTypes.keys.filter{it!="Other"},type){type=it}
+        if(groups.isEmpty())Text("No subtypes for this type",color=Muted,fontSize=13.sp)
+        for((name,n) in groups){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Text(name,fontSize=14.sp)
+                Text(n.toString(),fontSize=14.sp)
+            }
+            LinearProgressIndicator(progress={n.toFloat()/groups.first().second},
+                modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),color=curveTypes.getValue(type),
+                trackColor=Muted.copy(.16f),drawStopIndicator={})
+        }
+    }
+}
+
+internal fun curveColors(cards:List<Copy>,rows:Map<String,OracleRow>,byType:Boolean=false):List<IntArray>{
+    val bars=List(8){IntArray(if(byType)curveTypes.size else 7)}
     for(card in cards.filter{it.inDeck()}){
         val row=rows[card.name.lowercase()]?:continue
         val mv=row.mv?:continue
         if(row.land())continue
-        val pips=colors.filter{it in row.mana.orEmpty().substringBefore("//")}
-        val index=when(pips.length){0->6;1->colors.indexOf(pips.first());else->5}
+        val index=if(byType)curveTypes.keys.indexOf(row.statsType()) else {
+            val pips=colors.filter{it in row.mana.orEmpty().substringBefore("//")}
+            when(pips.length){0->6;1->colors.indexOf(pips.first());else->5}
+        }
         bars[mv.toInt().coerceIn(0,7)][index]+=card.qty
     }
     return bars
@@ -218,7 +259,7 @@ internal fun TokenPanel(cards:List<Copy>,rows:Map<String,OracleRow>){
         tokens=result.groupBy{it.first.name}.toSortedMap()
     }
     Frame("Tokens"){
-        if(tokens==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(tokens==null)Loading()
         else if(tokens.isNullOrEmpty() && !failed)Text("No tokens found.",color=Muted)
         for((name,entries) in tokens.orEmpty()){
             Row(verticalAlignment=Alignment.CenterVertically){

@@ -411,7 +411,7 @@ test('Wants combines several deck destinations and only fills slots in the chose
   await selectAllWants(page);
   await page.locator('#binderFab').click();
   const actions = page.locator('#fabMenu .fab-action-label');
-  await expect(actions).toHaveText(['Add to deck…','Add to binder…','Add to trade','Deselect all','Remove from Wants']);
+  await expect(actions).toHaveText(['Add to deck…','Add to binder…','Add to trade','Export to Cardmarket','Deselect all','Remove from Wants']);
   await actions.first().click();
   const dialog=page.locator('#wantedDeckDialog');
   await expect(dialog.locator('.dp-row')).toHaveCount(2);
@@ -496,4 +496,52 @@ test('Wants bells request permission on the first saved target and settings clea
   await expect(bells).toHaveCount(3);
   await expect(page.locator('.want-bell.on')).toHaveCount(0);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(PW_KEY)))).toEqual({});
+});
+
+test('Cardmarket exports all Wants or a selection with exact quantities and splits large lists',async({page})=>{
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
+    window.open=url=>{window.opened=url};
+    state.collection.wantsManual[0].set_name='Modern Masters';
+  });
+  await page.locator('#binderFab').click();
+  await page.locator('#bfCardmarket').click();
+  const dialog=page.locator('#cardmarketExport');
+  await expect(dialog.locator('textarea')).toHaveValue('2 Alpha Adept\n3 Beta Mage\n1 Gamma Sage');
+  await dialog.getByRole('checkbox').check();
+  await dialog.locator('#marketOpen').click();
+  expect(await page.evaluate(()=>[window.copied,window.opened])).toEqual(['2 Alpha Adept\n3 Beta Mage (Modern Masters)\n1 Gamma Sage','https://www.cardmarket.com/en/Magic/Wants']);
+  await dialog.locator('.card-transfer-close').click();
+  await selectAllWants(page);
+  await page.locator('.want-tile').filter({hasText:'Gamma Sage'}).click();
+  await chooseWantsAction(page,'Export to Cardmarket');
+  await expect(dialog.locator('textarea')).toHaveValue('2 Alpha Adept\n3 Beta Mage');
+  expect(await page.evaluate(()=>cardmarketWantsBatches(Array.from({length:301},(_,i)=>({name:'Card '+i,qty:2})),false).map(b=>b.length))).toEqual([150,150,1]);
+});
+
+test('Wants marks spare copies and lets a player ask a friend for a card',async({page})=>{
+  await page.evaluate(()=>{
+    groupAccount=()=>true;
+    accountSession={user:{id:'local'}};
+    groupStatus={trades:[]};
+    groupCall=async(op,options)=>{
+      if(op==='trade-matches')return {available:[{name:'Beta Mage',friends:[{name:'Taylor',handle:'friend'}]}]};
+      if(op==='trade'){
+        if(options.action==='request')window.requested=options;
+        return {room:{id:'abc',revision:1,state:'pending',requested:['Beta Mage'],incoming:false}};
+      }
+      return {pending:0,notices:[],me:{handle:'local'}};
+    };
+    render();
+  });
+  const tile=page.locator('[data-wn="Beta Mage"]');
+  await expect(tile.locator('.pg-friend')).toBeVisible();
+  await expect(page.locator('.pg-friend')).toHaveCount(1);
+  await tile.locator('img').click();
+  const friend=page.locator('.want-trade-friends button');
+  await expect(friend).toHaveText('Taylor');
+  await friend.click();
+  await page.locator('#iacOk').click();
+  await expect.poll(()=>page.evaluate(()=>window.requested)).toEqual({action:'request',handle:'friend',want:'Beta Mage'});
+  await expect(page.locator('#pgSheet')).toContainText('You requested Beta Mage');
 });

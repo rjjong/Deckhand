@@ -9,6 +9,8 @@ async function setup() {
   let id = 0;
   const context = vm.createContext({
     state: {},
+    selectTradeDraft: syncRecords.selectTradeDraft,
+    tradeOccupied: syncRecords.tradeOccupied,
     LS_PREFIX: 'test:',
     uid: () => 'trade-' + ++id,
     toast() {},
@@ -144,4 +146,21 @@ test('an incoming draft is preserved when the already-confirmed trade finishes',
   assert.equal(context.state.trade.history[0].partnerName, 'First trader');
   assert.equal(context.normalizeTradePartnerName('  Riley  '), 'Riley');
   assert.ok(context.normalizeTradePartnerName('a'.repeat(98) + '🙂').length <= 99);
+});
+
+test('switching or closing one of four draft tabs preserves the other offers in order',async()=>{
+  const {context}=await setup();
+  const names=['Sam','Alex','Jules','Liu'];
+  let draft={a:[],b:[],partnerName:'Sam'};
+  for (const name of names.slice(1)) draft=syncRecords.selectTradeDraft(draft,-1,name);
+  for (const position of [2,0,1,3,0,2]) {
+    const index=position>draft.activeTab ? position-1 : position;
+    draft=syncRecords.selectTradeDraft(draft,index);
+    assert.equal(draft.partnerName,names[position]);
+    assert.deepEqual(draft.drafts.map(t=>t.partnerName),names.filter((_,i)=>i!==position));
+  }
+  context.state.trade=draft;
+  context.resetCurrentTrade();
+  assert.equal(context.state.trade.partnerName,'Sam');
+  assert.deepEqual(context.state.trade.drafts.map(t=>t.partnerName),['Alex','Liu']);
 });

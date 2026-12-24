@@ -58,7 +58,28 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
     finished;
   let adds = 0,
     windowStart = 0;
-  async function register({ subscription, spoilers, wants, remove }) {
+  const messages = {
+    friends: 'You have a new friend request.',
+    comments: 'New deck comment, reply or reaction.',
+    trades: 'A friend requested a trade.',
+  };
+  async function social(recipient, kind) {
+    if (!recipient || !Object.hasOwn(messages, kind)) return;
+    const vapidDetails = { subject: 'https://mtgdeckhand.com', ...(await keys) };
+    for (const { key } of (await devices.list()).blobs) {
+      const device = await devices.get(key);
+      if (device?.recipient !== recipient || !device.social?.includes(kind)) continue;
+      try {
+        await send(device.sub, JSON.stringify({ kind, body: messages[kind] }), {
+          vapidDetails, TTL: 3600, topic: kind, timeout: 10000,
+        });
+      } catch (error) {
+        if ([404,410].includes(error.statusCode)) await devices.delete(key);
+      }
+    }
+  }
+  async function register({ subscription, spoilers, wants, remove, social = [] }, recipient = null) {
+    if (!Array.isArray(social) || social.length > 3 || social.some(k => !recipient || typeof k !== 'string' || !Object.hasOwn(messages,k))) invalid();
     const id = subscriptionId(subscription);
     if (remove === true) return devices.delete(id);
     if (
@@ -92,7 +113,7 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
         endpoint: subscription.endpoint,
         keys: { auth: subscription.keys.auth, p256dh: subscription.keys.p256dh },
       },
-      wants,
+      wants, social, recipient,
       session: spoilers?.session || null,
       known,
       updated: Date.now(),
@@ -193,5 +214,5 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
     });
     return busy;
   }
-  return { register, tick, publicKey: async () => (await keys).publicKey, flush: () => busy };
+  return { register, social, tick, publicKey: async () => (await keys).publicKey, flush: () => busy };
 }

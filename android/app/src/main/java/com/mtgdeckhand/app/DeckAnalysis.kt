@@ -32,6 +32,8 @@ data class Analysis(val count:Int,val lands:Int,val spells:Int,val average:Doubl
 internal fun OracleRow.verdict(format:String)=if(format=="commander") commander?.firstOrNull()
     else legality?.getOrNull(legalityOrder.indexOf(format))?.takeUnless{it=='?'}
 
+private val manaSymbolPattern=Regex("""\{([^}]+)\}""")
+
 fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     val format=deck.format.lowercase()
     val singleton=commanderFormat(format)
@@ -57,9 +59,9 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     if(side>15) issues.add("Sideboard exceeds 15 cards")
     issues.addAll(companionIssues(deck,cards,rows))
     val active=cards.filter { it.inDeck() || it.section=="Sideboard" || it.section=="Companion" }
-    for((key,group) in active.groupBy { it.name.lowercase() }) {
+    for((key,group) in active.groupBy { oracleName(it.name.lowercase()) }) {
         val name=group.first().name
-        val row=rows[key]
+        val row=rows[key]?:rows[name.lowercase()]
         if(row?.mv==null) {unchecked.add(name);continue}
         val isLeader=group.any { it.section=="Commander" }
         val pdh=isLeader && format=="paupercommander"
@@ -105,10 +107,9 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
 internal fun manaDistribution(cards:List<Copy>,rows:Map<String,OracleRow>):Pair<Map<String,Int>,Map<String,Int>>{
     val costs="WUBRGC".associate{it.toString() to 0}.toMutableMap()
     val production=costs.toMutableMap()
-    val pip=Regex("""\{([^}]+)\}""")
     for(card in cards.filter{it.inDeck()}){
         val row=rows[card.name.lowercase()]?:continue
-        for(match in pip.findAll(row.mana.orEmpty())){
+        for(match in manaSymbolPattern.findAll(row.mana.orEmpty())){
             for(color in match.groupValues[1].split('/').distinct()){
                 if(color in costs)costs[color]=costs.getValue(color)+card.qty
             }
@@ -120,7 +121,7 @@ internal fun manaDistribution(cards:List<Copy>,rows:Map<String,OracleRow>):Pair<
     return costs to production
 }
 
-private fun OracleRow.statsType()=listOf("Land","Creature","Planeswalker","Instant","Sorcery","Artifact","Enchantment","Battle")
+internal fun OracleRow.statsType()=listOf("Land","Creature","Planeswalker","Instant","Sorcery","Artifact","Enchantment","Battle")
     .firstOrNull{it in frontType()}?:"Other"
 
 internal fun matchesChart(row:OracleRow,chart:String):Boolean{
@@ -161,7 +162,7 @@ internal fun deckPriceOrder(rows:Map<String,OracleRow>,descending:Boolean):Compa
 internal fun hybridFits(row:OracleRow,colors:Set<Char>):Boolean{
     val relaxed=mutableSetOf<Char>()
     val text=row.mana.orEmpty()+" "+row.rules.replace(Regex("""\([^()]*\)"""),"")
-    for(match in Regex("""\{([^}]+)}""").findAll(text)){
+    for(match in manaSymbolPattern.findAll(text)){
         val cost=match.groupValues[1]
         val pips=cost.filter{it in "WUBRG"}
         if(cost.matches(Regex("[WUBRG]/[WUBRG](/P)?"))){

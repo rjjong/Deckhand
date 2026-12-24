@@ -23,13 +23,23 @@ function queueDailyPush() {
   pushTimer = setTimeout(syncDailyPush, 400);
 }
 
+const playgroupNotices = {
+  friends: 'Friend requests',
+  comments: 'Deck comments, replies and reactions',
+  trades: 'Trade requests',
+};
+function enabledSocialNotices() {
+  if (!groupAccount()) return [];
+  return Object.keys(playgroupNotices).filter(k => localStorage.getItem('pg-notice:'+ACCOUNT_OWNER+':'+k) !== '0');
+}
 async function postDailyPush(payload) {
+  const personal = JSON.parse(payload).social?.length;
   const response = await fetch('/api/notifications', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(personal ? {'x-csrf-token':accountSession.csrf} : {}) },
     body: payload,
     cache: 'no-store',
-    credentials: 'omit',
+    credentials: personal ? 'same-origin' : 'omit',
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('Push registration failed');
@@ -78,7 +88,8 @@ function syncDailyPush() {
         allowed && settings.enabled && settings.system && Object.keys(pwAll()).length
           ? watchedWants().reduce((sum, row) => sum + row.qty, 0)
           : 0;
-      if (!wants && !spoilers) {
+      const social = allowed ? enabledSocialNotices() : [];
+      if (!wants && !spoilers && !social.length) {
         if (preview && !preview.checked) return;
         return removeDailyPush(subscription);
       }
@@ -104,7 +115,7 @@ function syncDailyPush() {
           applicationServerKey: key,
         });
       }
-      const payload = JSON.stringify({ subscription, wants, spoilers });
+      const payload = JSON.stringify({ subscription, wants, spoilers, ...(social.length ? {social} : {}) });
       if (payload !== registeredPayload) {
         await postDailyPush(payload);
         registeredPayload = payload;

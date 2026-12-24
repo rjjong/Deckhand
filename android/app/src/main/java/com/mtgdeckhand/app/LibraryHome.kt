@@ -70,8 +70,8 @@ fun TabBar(tab:Int,go:(Int)->Unit){
 }
 
 @Composable
-fun PageBar(title:String,menu:()->Unit,subtitle:String?=null,action:@Composable ()->Unit={}){
-    Row(Modifier.fillMaxWidth().height(LocalBarHeight.current),verticalAlignment=Alignment.CenterVertically){
+fun PageBar(title:String,menu:()->Unit,subtitle:String?=null,linked:Boolean=false,action:@Composable ()->Unit={}){
+    Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(
             role=androidx.compose.ui.semantics.Role.Button,onClick=menu),contentAlignment=Alignment.Center){
             Image(painterResource(R.drawable.deckhand),"Main menu",Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black).graphicsLayer{scaleX=1.52f;scaleY=1.52f})
@@ -84,7 +84,7 @@ fun PageBar(title:String,menu:()->Unit,subtitle:String?=null,action:@Composable 
         }
         Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){action()}
     }
-    HorizontalDivider(color=hairline,thickness=.5.dp)
+    if(linked)HorizontalDivider(color=hairline,thickness=.5.dp)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,7 +126,7 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
                 .padding(horizontal=6.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(painterResource(icon),visibility,Modifier.size(15.dp),tint=Color.White)
                 if(s.format.equals("commander",true))(s.bracket?:metrics?.bracket)?.let{
-                    Text("  B$it",fontSize=12.sp,lineHeight=14.sp,color=Color.White)
+                    Text("  B$it",fontSize=12.sp,lineHeight=14.sp,color=bracketInk(it,false))
                 }
             }
         }
@@ -134,14 +134,14 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
             horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
             val icons=if(s.deck)metrics?.colors.orEmpty().map{it.toString()} else s.binderSettings?.glyphs.orEmpty()
             DeckGlyphs(icons)
-            if(metrics?.warning==true || metrics?.landAdvice!=null)
-                Icon(Icons.Default.Warning,if(metrics?.warning==true)"Deck issues" else metrics?.landAdvice,
-                    Modifier.size(17.dp),tint=if(metrics?.warning==true)IssueRed else WarningYellow)
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{footer=it.height}
             .background(shade).padding(horizontal=9.dp,vertical=6.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Text(s.name,Modifier.weight(1f),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Foreground)
+                Text(s.name,Modifier.weight(1f,fill=false),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Foreground)
+                if(metrics?.warning==true || metrics?.landAdvice!=null)
+                    Icon(Icons.Default.Warning,if(metrics?.warning==true)"Deck issues" else metrics?.landAdvice,
+                        Modifier.padding(start=5.dp).size(17.dp),tint=if(metrics?.warning==true)IssueRed else WarningYellow)
             }
             val n=total?.total?:0
             val count="$n "+if(n==1)"card" else "cards"
@@ -208,7 +208,7 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
             val trading=!decks && account.active
             IconButton(onClick=if(trading)trade else scan){
                 Icon(painterResource(if(trading)R.drawable.web_trade else R.drawable.web_camera),
-                    if(trading)"Trade" else "Scan cards",tint=if(trading)Foreground else Gold)
+                    if(trading)"Trade" else "Scan cards",tint=Foreground)
             }
         }
     }){inset->
@@ -233,14 +233,14 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                 }
                 if(!account.active)item(span={GridItemSpan(maxLineSpan)}){LocalReminder(account,backup)}
                 if(busy || (account.busy && account.snapshot.rev<0))item(span={GridItemSpan(maxLineSpan)}){
-                    LinearProgressIndicator(Modifier.fillMaxWidth(),color=Accent)
+                    Loading()
                 }
                 if(account.conflict.isNotEmpty() || account.offline)item(span={GridItemSpan(maxLineSpan)}){
                     TextButton(onClick=menu){Text(if(account.conflict.isNotEmpty())"Review sync conflict" else "Offline")}
                 }
                 if(groups.isEmpty() && (decks || unfiled.isEmpty()))item(span={GridItemSpan(maxLineSpan)}){
                     Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                        Icon(painterResource(R.drawable.web_decks),null,Modifier.size(42.dp),tint=Gold)
+                        Icon(painterResource(R.drawable.web_decks),null,Modifier.size(42.dp),tint=Accent)
                         Text(if(query.isBlank())"Create or import your first deck" else "No matches",Modifier.padding(12.dp))
                         if(query.isBlank())Button(onClick=create){Text("New deck")}
                     }
@@ -291,7 +291,7 @@ fun SearchPill(query:String,change:(String)->Unit,hint:String,submit:(()->Unit)?
         .border(1.dp,hairline,CircleShape).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically){
         Icon(painterResource(R.drawable.web_search),null,Modifier.size(25.dp),tint=Muted)
         BasicTextField(query,change,Modifier.weight(1f).padding(horizontal=9.dp,vertical=12.dp),
-            singleLine=true,cursorBrush=SolidColor(Gold),textStyle=MaterialTheme.typography.bodyMedium.copy(color=Foreground),
+            singleLine=true,cursorBrush=SolidColor(Accent),textStyle=MaterialTheme.typography.bodyMedium.copy(color=Foreground),
             keyboardOptions=KeyboardOptions(imeAction=if(submit==null)ImeAction.Done else ImeAction.Search),
             keyboardActions=KeyboardActions(onSearch={submit?.invoke()}),
             decorationBox={field->
@@ -308,7 +308,7 @@ fun MenuEntry(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,
     Surface(onClick=click,modifier=Modifier.padding(vertical=4.dp).fillMaxWidth(),
         shape=RoundedCornerShape(14.dp),border=BorderStroke(.7.dp,hairline),color=Glass){
         Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(icon,null,Modifier.size(20.dp),tint=Gold)
+            Icon(icon,null,Modifier.size(20.dp),tint=Accent)
             Text(label,Modifier.weight(1f).padding(horizontal=12.dp),fontSize=14.sp)
             Text("›",color=Muted)
         }
@@ -331,17 +331,18 @@ internal fun CategoryLabel(label:String){
 
 @Composable
 internal fun BoxScope.CollectionSelection(selected:Set<Copy>,transfer:(List<Copy>,Boolean)->Unit,
-    playing:List<Copy>,remove:((List<Copy>)->Unit)?,clear:()->Unit){
+    playing:List<Copy>,remove:((List<Copy>)->Unit)?,export:(()->Unit)?=null,clear:()->Unit){
     var confirm by remember(selected){mutableStateOf(false)}
-    if(confirm && remove!=null){
-        val removable=remember(selected,playing){
-            val used=playing.associate{it.record to it.qty}
-            selected.mapNotNull{card->
-                // Unsorted has already been reduced by the number in Playing.
-                val reserved=if(card.shelf=="unsorted" || card.record==null)0 else used[card.record]?:0
-                card.copy(qty=card.qty-reserved).takeIf{it.qty>0}
-            }
+    val available=remember(selected,playing){
+        val used=playing.associate{it.record to it.qty}
+        selected.mapNotNull{card->
+            // Unsorted has already been reduced by the number in Playing.
+            val reserved=if(card.shelf=="unsorted" || card.record==null)0 else used[card.record]?:0
+            if(reserved==0)card else card.copy(qty=card.qty-reserved).apply{location=card.location}.takeIf{it.qty>0}
         }
+    }
+    if(confirm && remove!=null){
+        val removable=available
         val count=removable.sumOf{it.qty}
         val kept=selected.sumOf{it.qty}-count
         AlertDialog(onDismissRequest={confirm=false},title={Text("Remove from collection?")},
@@ -353,21 +354,24 @@ internal fun BoxScope.CollectionSelection(selected:Set<Copy>,transfer:(List<Copy
             dismissButton={TextButton(onClick={confirm=false}){Text(if(count>0)"Cancel" else "Close")}})
     }
     fun choose(deck:Boolean){
-        transfer(selected.map{it.copy(qty=1)},deck)
+        transfer(if(deck || remove==null)selected.map{it.copy(qty=1)} else available,deck)
         clear()
     }
-    AddMenu(listOf(
-        Triple("Deselect all",R.drawable.web_close,clear),
-        Triple("Add copies to collection",R.drawable.web_binder,{choose(false)}),
-        Triple("Add to deck",R.drawable.web_decks,{choose(true)})
-    )+if(remove==null)emptyList() else listOf(Triple("Remove from collection",R.drawable.web_trash,{confirm=true})),selected.size)
+    AddMenu(buildList{
+        add(Triple("Deselect all",R.drawable.web_close,clear))
+        if(export!=null)add(Triple("Export to Cardmarket",R.drawable.web_export,export))
+        add(Triple("Add to deck",R.drawable.web_decks,{choose(true)}))
+        if(available.isNotEmpty() && selected.none{it.shelf=="playing"})
+            add(Triple("Add to binder",R.drawable.web_binder,{choose(false)}))
+        if(remove!=null)add(Triple("Remove from collection",R.drawable.web_trash,{confirm=true}))
+    },selected.size)
 }
 
 @Composable
 internal fun DeckGlyphs(icons:List<String>){
     Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
             icons.forEach{glyph->
-                Box(Modifier.size(16.dp).graphicsLayer{shape=CircleShape;shadowElevation=5.dp.toPx()}
+                Box(Modifier.size(if(glyph in raritySymbols.values)21.dp else 16.dp).graphicsLayer{shape=CircleShape;shadowElevation=5.dp.toPx()}
                     .background(Color.Black.copy(.76f),CircleShape),contentAlignment=Alignment.Center){
                     BinderIcon(glyph,14.dp)
                 }

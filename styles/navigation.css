@@ -333,8 +333,8 @@ html .app > main.hub-page::before {
 .menu-page .hub-actions {
   gap: 12px;
 }
-.menu-page .menu-tools + .menu-settings {
-  margin-top: -16px;
+.menu-download {
+  margin-bottom: 8px;
 }
 .menu-tools > .settings-section {
   display: flex;

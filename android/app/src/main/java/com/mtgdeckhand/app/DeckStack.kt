@@ -12,15 +12,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-internal fun stackIndex(top:Int,available:Int,height:Int,step:Int,last:Int):Int {
+// Ease through each card boundary while keeping the stack anchored to the finger.
+internal fun stackPosition(top:Int,available:Int,height:Int,step:Int,last:Int):Float {
     val line=(available-height).coerceAtLeast(0)*.82f
-    return ((line-top)/step).roundToInt().coerceIn(0,last)
+    val position=((line-top)/step).coerceIn(0f,last.toFloat())
+    val index=position.toInt()
+    val t=position-index
+    return index+t*t*(3-2*t)
 }
+
+internal fun stackEdge(i:Int,focus:Float,height:Int,step:Int)=
+    i*step+((i-focus).coerceIn(0f,1f)*(height-step)).roundToInt()
 
 @Composable
 internal fun DeckStack(state:LazyGridState,id:String,cards:List<Copy>,selection:Set<Copy>,
@@ -33,29 +41,43 @@ internal fun DeckStack(state:LazyGridState,id:String,cards:List<Copy>,selection:
         val step=with(density){(width/6f).roundToPx().coerceAtLeast(1)}
         val readingSpace=space-with(density){56.dp.roundToPx()}
         val last=cards.lastIndex
-        val window by remember(state,id,space,readingSpace,height,step,last){derivedStateOf{
-            val layout=state.layoutInfo
-            val top=layout.visibleItemsInfo.firstOrNull{it.key==id}?.offset?.y ?: space
-            val active=stackIndex(top,readingSpace,height,step,last)
-            val first=((layout.viewportStartOffset-top-height)/step-2).coerceAtLeast(0)
-            val end=((space-top)/step+2).coerceAtMost(last)
-            active to (first..end)
+        val top=remember(state,id,space){derivedStateOf{
+            state.layoutInfo.visibleItemsInfo.firstOrNull{it.key==id}?.offset?.y ?: space
         }}
-        // Share one expansion between adjacent cards. The grid never changes
-        // height when focus moves, even when scrolling back up the stack.
-        val focus by animateFloatAsState(window.first.toFloat(),tween(125),label="Stack focus")
-        val extra=height-step
-        fun y(i:Int)=i*step+((i-focus).coerceIn(0f,1f)*extra).roundToInt()
+        val window by remember(state,top,space,height,step,last){derivedStateOf{
+            val first=((state.layoutInfo.viewportStartOffset-top.value-height)/step-2).coerceAtLeast(0)
+            val end=((space-top.value)/step+2).coerceAtMost(last)
+            first..end
+        }}
+        val position=remember(top,readingSpace,height,step,last){derivedStateOf{
+            stackPosition(top.value,readingSpace,height,step,last)
+        }}
+        // Only animate the final fraction when scrolling stops. Retargeting an
+        // animation at every card made the reveal lag behind quick swipes.
+        val settle=animateFloatAsState(
+            if(state.isScrollInProgress)0f else position.value.let{it.roundToInt()-it},
+            tween(155),label="Settle stack")
+        val focus=remember(position,settle,last){derivedStateOf{
+            (position.value+settle.value).coerceIn(0f,last.toFloat())
+        }}
         Box(Modifier.width(width).height(with(density){(height+last*step).toDp()})){
-            for(i in window.second)key(i){
+            for(i in window)key(i){
                 val card=cards[i]
-                val strip=with(density){(y(i+1)-y(i)).toDp()}
-                Surface(modifier=Modifier.offset{IntOffset(0,y(i))}.height(strip).selectionShade(card in selection)
+                // Adjacent strips share their exact pixel edge. Read motion in
+                // layout so the art and gestures don't recompose on every frame.
+                val start=remember(focus,height,step){derivedStateOf{stackEdge(i,focus.value,height,step)}}
+                val strip=remember(start){derivedStateOf{stackEdge(i+1,focus.value,height,step)-start.value}}
+                Surface(modifier=Modifier.offset{IntOffset(0,start.value)}
+                    .layout{measurable,constraints->
+                        val h=strip.value
+                        val child=measurable.measure(constraints.copy(minHeight=h,maxHeight=h))
+                        layout(child.width,h){child.place(0,0)}
+                    }.selectionShade(card in selection)
                     .combinedClickable(onClick={tap(card)},onLongClick=select?.let{pick->{pick(listOf(card))}}),
-                    shape=RoundedCornerShape(if(i==window.first)14.dp else 8.dp),color=Glass,
+                    shape=RoundedCornerShape(8.dp),color=Glass,
                     border=if(card in selection)BorderStroke(2.dp,Gold) else BorderStroke(.7.dp,Accent.copy(.34f))){
                     Box(Modifier.clipToBounds().wrapContentHeight(Alignment.Top,unbounded=true)){
-                        CardArt(card,i!=window.first,true)
+                        CardArt(card,compact=true,deck=true)
                     }
                 }
             }

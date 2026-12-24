@@ -127,10 +127,21 @@ class GameTest{
     }
     @Test fun dice(){
         val rng=Random(81)
-        for(sides in listOf(4,6,8,10,12,20,100))repeat(100){assertTrue(roll(sides,game.names,rng).toInt() in 1..sides)}
-        assertTrue(roll(2,game.names,rng) in listOf("Heads","Tails"))
-        val high=roll(0,game.names,rng)
-        assertTrue(game.names.all{it in high})
+        for(sides in listOf(4,6,8,10,12,20,100))repeat(100){assertTrue(drawRoll(sides,4,rng).value in 1..sides)}
+        repeat(50){assertTrue(drawRoll(2,4,rng).value in 1..2)}
+        for(plan in seatLayouts){
+            val seats=plan.angles.indices
+            val table=Match(seats.map{"Player $it"},40,layout=plan.id)
+            for(seat in seats){
+                val frames=table.spinSteps(seat,2)
+                assertEquals(seat,frames.last().first)
+                assertEquals(84L,frames.first().second)
+                assertTrue(frames.all{it.second<=576L})
+                assertEquals(seats.toSet(),frames.take(seats.count()).map{it.first}.toSet())
+                assertTrue(frames.last().second>frames.first().second)
+                assertTrue(drawRoll(0,seats.count(),rng).value in seats)
+            }
+        }
     }
     @Test fun judgeStream(){
         val lines="""event: progress

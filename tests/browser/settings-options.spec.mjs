@@ -162,7 +162,7 @@ test('clearing Life Tracker history removes events from active and saved games b
   await expect(page.locator('#clearLifeHistoryRow')).toHaveCount(0);
   const openLifeSettings = page.locator('#lifeTrackerSettingsRow');
   const life = page.getByRole('dialog', { name: 'Life Tracker', exact: true });
-  const clear = life.getByRole('button', { name: /^Clear Life Tracker history/ });
+  const clear = life.getByRole('button', { name: /^Clear history/ });
   await openLifeSettings.click();
   await clear.click();
   await expect(page.locator('#settingsCategoryDialog')).toHaveAttribute('inert', '');
@@ -302,9 +302,17 @@ test('Settings displays the current major changelog and keeps older history out 
     all.versions.filter((version) => version.split('.')[0] === all.current.split('.')[0]),
   );
   expect(versions.length).toBeLessThan(all.versions.length);
+  await expect(page.locator('#settingsCategoryDialog')).toHaveCount(0);
+  const rows = page.locator('#settingsChangelogBody [data-clv]');
+  await expect(rows.nth(1)).toHaveAttribute('aria-expanded','false');
+  await rows.nth(1).click();
+  await expect(rows.nth(1)).toHaveAttribute('aria-expanded','true');
   await expect(
     page.locator('#settingsChangelogBody .cl-entry').first().locator('.cl-notes'),
   ).toBeVisible();
+  await page.getByRole('button',{name:'Back to settings'}).click();
+  await expect(page.locator('#settingsReleases')).toHaveCount(0);
+  await expect(page.locator('#settingsChangelogRow')).toBeVisible();
 });
 
 test('new settings controls remain readable across themes on small screens', async ({ page }) => {

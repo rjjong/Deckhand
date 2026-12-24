@@ -15,6 +15,7 @@ html
     #csAddSheet,
     #binderConflict,
     #wantedDeckDialog,
+    #cardmarketExport,
     #collectionCardMove,
     #cardCollectionLocations,
     #deckTileEdit,
@@ -301,3 +302,23 @@ html .card-transfer-dialog .card-transfer-cancel {
     backdrop-filter: none;
   }
 }
+
+#cardmarketExport .market-pages {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  font-size:13px;
+}
+#cardmarketExport textarea {
+  flex:none;
+  width:100%;
+  box-sizing:border-box;
+  background:var(--ink-2);
+  color:var(--main-text);
+  border:1px solid var(--transfer-line);
+  border-radius:12px;
+  padding:12px;
+  font-size:14px;
+}
+#cardmarketExport [role=status]:empty { display:none; }

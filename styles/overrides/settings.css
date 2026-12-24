@@ -117,3 +117,75 @@
   color: var(--main-sub);
   line-height: 1.5;
 }
+
+#settingsCategoryDialog :is(#clearLifeHistoryRow,#clearTradeHistoryRow) {
+  border: 1px solid var(--danger);
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 10px 18px;
+}
+#settingsCategoryDialog :is(#clearLifeHistoryRow,#clearTradeHistoryRow) .hub-arrow { display:none; }
+#settingsCategoryDialog section:has(:is(#clearLifeHistoryRow,#clearTradeHistoryRow)) {
+  border-top:1px solid var(--line);
+  padding-top:14px;
+}
+:is(#clearLifeHistoryRow,#clearTradeHistoryRow) :is(.hub-icon, strong) {
+  color: var(--danger);
+}
+#feedbackPreview img {
+  display: block;
+  max-width: 100%;
+  max-height: 145px;
+  margin: 8px auto;
+  border-radius: 8px;
+}
+#feedbackPreview small {
+  display: block;
+}
+#feedbackImage {
+  width: 100%;
+  padding: 8px;
+}
+html body input[type='range'] {
+  accent-color: var(--scheme-accent);
+}
+.pr-slider {
+  --brass: var(--scheme-accent);
+}
+
+html #settingsReleases {
+  z-index: 1200;
+  inset: 0;
+  background: var(--ink);
+}
+#settingsReleases > .overlay-inner > main {
+  min-height: 0;
+  padding: 12px clamp(10px, 3vw, 36px) calc(24px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+#settingsReleases .header-filter {
+  grid-column: 1;
+  grid-row: 1;
+}
+#settingsChangelogBody {
+  max-width: 1000px;
+  margin: 0 auto;
+}
+#settingsChangelogBody .cl-entry {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  padding: 0 14px;
+  background: var(--ink-2);
+}
+#settingsChangelogBody .cl-head {
+  min-height: 52px;
+}
+#settingsChangelogBody .cl-notes {
+  margin-bottom: 16px;
+  list-style: disc;
+}
+#settingsChangelogBody li + li {
+  margin-top: 6px;
+}

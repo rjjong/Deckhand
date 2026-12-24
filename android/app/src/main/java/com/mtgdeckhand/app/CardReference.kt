@@ -63,7 +63,7 @@ fun CardReference(card:CardData,oracle:OracleRow?){
     }
     if(error) Text("Couldn’t load. Close and reopen this section to retry.")
     else if(panel=="Rulings"){
-        if(rules==null)LinearProgressIndicator() else {
+        if(rules==null)Loading() else {
             if(rules.isNullOrEmpty())Text("No rulings for this card.")
             for(rule in rules.orEmpty()){
                 Text(rule.d,color=Gold,modifier=Modifier.padding(top=10.dp))

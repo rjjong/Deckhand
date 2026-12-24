@@ -362,21 +362,6 @@ const PLAYER_COLORS = [
    and apple-touch-icon for the installed app. */
 const DECKHAND_BADGE = 'assets/images/deckhand-badge.webp';
 
-const SALTY_MESSAGES = [
-  'Top-decked into oblivion.',
-  'The stack resolved without you.',
-  'Should have kept that counterspell.',
-  'Mana screwed by fate itself.',
-  'Your graveyard sends its regards.',
-  'Exiled, face down, forever.',
-  'Wrathed and forgotten.',
-  'The table has spoken.',
-  'Out-drawn, out-played, out of luck.',
-  'No flashback for this one.',
-  'Scooped before the end step.',
-  'Better luck next shuffle.',
-];
-
 const CATS_CMDR = [
   'Creatures',
   'Planeswalkers',

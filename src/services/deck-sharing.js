@@ -23,6 +23,7 @@ function deckSharePayload(d) {
   const cover = d.coverArt?.name || d.cover;
   return {
     n: d.name,
+    journal: sharedDeckChanges(d.changelog),
     a: d.admiral ? d.admiral.name : null,
     a2: d.partner ? d.partner.name : null,
     c: d.cards.map((c) => c.name),

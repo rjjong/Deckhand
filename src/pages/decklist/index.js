@@ -74,9 +74,7 @@ function decklistPageHtml() {
         aria-controls="builderBody"
         aria-selected="${state.builderTab === 'list'}"
         tabindex="${state.builderTab === 'list' ? 0 : -1}"
-      >
-        Decklist
-      </button>
+        aria-label="Decklist" title="Decklist">${ICONS.decks}</button>
       <button
         class="b-tab ${state.builderTab === 'stats' ? 'active' : ''}"
         data-btab="stats"
@@ -85,9 +83,7 @@ function decklistPageHtml() {
         aria-controls="builderBody"
         aria-selected="${state.builderTab === 'stats'}"
         tabindex="${state.builderTab === 'stats' ? 0 : -1}"
-      >
-        Stats
-      </button>
+        aria-label="Stats" title="Stats">${ICONS.chart}</button>
       <button
         class="b-tab ${state.builderTab === 'inspiration' ? 'active' : ''}"
         data-btab="inspiration"
@@ -96,10 +92,8 @@ function decklistPageHtml() {
         aria-controls="builderBody"
         aria-selected="${state.builderTab === 'inspiration'}"
         tabindex="${state.builderTab === 'inspiration' ? 0 : -1}"
-      >
-        Inspiration
-      </button>
-      ${groupSharing(d)?`<button class="b-tab ${state.builderTab==='comments'?'active':''}" role="tab" id="deckTab-comments" data-btab="comments" aria-controls="builderBody" aria-selected="${state.builderTab==='comments'}" tabindex="${state.builderTab==='comments'?0:-1}">Comments</button>`:''}
+        aria-label="Inspiration" title="Inspiration">${ICONS.spark}</button>
+      ${groupSharing(d)?`<button class="b-tab ${state.builderTab==='comments'?'active':''}" role="tab" id="deckTab-comments" data-btab="comments" aria-controls="builderBody" aria-selected="${state.builderTab==='comments'}" tabindex="${state.builderTab==='comments'?0:-1}" aria-label="Comments" title="Comments">${ICONS.comments}</button>`:''}
     </div>
     <div id="builderBody" role="tabpanel" aria-labelledby="deckTab-${state.builderTab}"></div>`
     }

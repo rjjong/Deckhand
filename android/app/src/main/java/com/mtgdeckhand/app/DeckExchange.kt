@@ -15,12 +15,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
 
+data class SharedChange(val ts:Long,val type:String,val name:String,val printing:String?,val undone:Boolean,val to:String?){
+    fun preview()=DeckChange("preview",ts,type,name,printing,undone,to)
+}
+internal fun List<DeckChange>.sharedChanges()=filter{it.type!="created"}.sortedByDescending{it.ts}.take(30)
+    .map{SharedChange(it.ts,it.type,it.name,it.printing,it.undone,it.to)}
+
 data class SharedList(val n:String,val f:String,val a:String?,val a2:String?,val cp:String?,
-    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null)
+    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null,val journal:List<SharedChange>?=null)
 data class LinkReply(val url:String,val qrCode:String)
 data class SharedReply(val payload:SharedList)
 internal fun sharedDeckId(link:String)=Regex("""https://mtgdeckhand[.]com(?:/share|/)?[?]deck=s([a-zA-Z0-9_-]{22})""")
@@ -85,6 +92,7 @@ fun parseList(text:String):List<DeckLine>{
 @Composable
 fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCards,sharing:Boolean,close:()->Unit){
     val ctx=LocalContext.current
+    val library=androidx.lifecycle.viewmodel.compose.viewModel<ScanModel>().library
     val scope=rememberCoroutineScope()
     val list=remember(deck,cards){runCatching{sharedList(deck,cards)}.getOrNull()}
     var link by remember{mutableStateOf<LinkReply?>(null)}
@@ -128,7 +136,10 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
         if(!sharing || list==null)return@LaunchedEffect
         busy=true
         message=""
-        try{link=service.publish(account.sessionCookie(),list)}
+        try{
+            val history=if(account.active)deck.journal.orEmpty() else library.journal(deck.id).first()
+            link=service.publish(account.sessionCookie(),list.copy(journal=history.sharedChanges()))
+        }
         catch(e:CancellationException){throw e}
         catch(_:Exception){message="Couldn’t create the link."}
         finally{busy=false}
@@ -159,7 +170,7 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
                         Text(reply.url,Modifier.padding(12.dp),maxLines=1,softWrap=false,
                             overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                }else if(busy)CircularProgressIndicator()
+                }else if(busy)Loading(compact=true)
                 else TextButton(onClick={attempt++}){Text("Retry")}
             }else{
                 val text=remember(list){list.exportText()}

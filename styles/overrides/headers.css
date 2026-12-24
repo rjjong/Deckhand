@@ -36,7 +36,6 @@ html .app-titlebar {
   gap: 10px;
   box-sizing: border-box;
   border: 0;
-  border-bottom: 1px solid var(--app-titlebar-line) !important;
   background: var(--ink) !important;
   box-shadow: none !important;
   color: var(--main-text);

@@ -311,7 +311,7 @@ internal fun missingBasics(facts:LandFacts,counts:IntArray):Map<String,Int> =
 private fun AdjustmentSwitch(label:String,checked:Boolean,toggle:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text(label,Modifier.weight(1f),fontSize=13.sp)
-        Switch(checked,toggle)
+        CompactSwitch(checked,toggle)
     }
 }
 

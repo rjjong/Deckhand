@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 private fun ToggleScan(label:String,value:Boolean,change:(Boolean)->Unit) {
     Row(Modifier.fillMaxWidth().clickable{ change(!value) }.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
         Text(label,Modifier.weight(1f))
-        Switch(value,change)
+        CompactSwitch(value,change)
     }
 }
 
@@ -91,11 +91,11 @@ fun ScanSettings(initial:ScanOptions,close:()->Unit,save:(ScanOptions)->Unit){
 @Composable
 internal fun CompactSlider(value:Float,change:(Float)->Unit,valueRange:ClosedFloatingPointRange<Float> = 0f..1f,steps:Int=0){
     Slider(value,change,valueRange=valueRange,steps=steps,modifier=Modifier.height(34.dp),
-        thumb={Box(Modifier.size(16.dp).background(Gold,androidx.compose.foundation.shape.CircleShape))},
+        thumb={Box(Modifier.size(16.dp).background(Accent,androidx.compose.foundation.shape.CircleShape))},
         track={state->
             Box(Modifier.fillMaxWidth().height(5.dp).background(Muted.copy(.3f),androidx.compose.foundation.shape.CircleShape)){
                 val fraction=((state.value-valueRange.start)/(valueRange.endInclusive-valueRange.start)).coerceIn(0f,1f)
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Gold,androidx.compose.foundation.shape.CircleShape))
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Accent,androidx.compose.foundation.shape.CircleShape))
             }
         })
 }

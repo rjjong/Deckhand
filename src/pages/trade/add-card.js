@@ -158,6 +158,13 @@ function openTradePrints(side, card, original = null) {
         colors: chosen.colors || chosen.color_identity || [],
         rarity: chosen.rarity || '',
       };
+      if (side === 'b') {
+        const spare = collectionTrackedItems().filter(item => sameTradePrinting(item,next))
+          .reduce((n,item)=>n+(collectionMoveSources(item,false).find(s=>s.type==='binder')?.quantity || 0),0);
+        const held = [state.trade,...(state.trade.drafts || [])].flatMap(t=>t.b)
+          .reduce((n,row)=>n+(row!==original && !row.external && sameTradePrinting(row,next) ? row.qty : 0),0);
+        if (spare - held < next.qty) next.external = true;
+      }
       if (original) {
         const index = state.trade[side].indexOf(original);
         if (index < 0 || tradeConfirmBusy || playingNameKey(original.name) !== playingNameKey(next.name)) return;

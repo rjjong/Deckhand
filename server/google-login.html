@@ -23,11 +23,16 @@
       letter-spacing: 0.06em;
       color: #e7c16e;
     }
+    [hidden] {
+      display: none !important;
+    }
     #google {
       display: flex;
       justify-content: center;
     }
     #return {
+      display: inline-block;
+      margin-top: 6px;
       color: #161310;
       background: #ffcf70;
       border-radius: 2rem;
@@ -50,7 +55,7 @@
     <input id="username" hidden maxlength="40" autocomplete="nickname" placeholder="Username" aria-label="Username">
     <div id="google"></div>
     <a hidden id="return">Return to Deckhand</a>
-    <button onclick="window.close()">Cancel</button>
+    <button id="cancel" onclick="window.close()">Cancel</button>
   </main>
   <script>
     const id = location.hash.slice(1);
@@ -58,21 +63,24 @@
     const label = document.querySelector('#status');
     const mobile = /^android-([a-f0-9]{64})-([a-f0-9]{64})$/.exec(id);
     async function finishMobile(credential) {
-      document.querySelector('#google').hidden = true;
+      const provider = document.querySelector('#google');
+      const username = document.querySelector('#username');
+      provider.hidden = true;
+      provider.replaceChildren();
+      username.hidden = true;
       label.textContent = 'Signing in…';
       try {
         const response = await fetch('/api/account', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ op: 'google-android', credential, username: document.querySelector('#username').value || undefined }),
+          body: JSON.stringify({ op: 'google-android', credential, username: username.value || undefined }),
           signal: AbortSignal.timeout(20000),
         });
         const result = await response.json();
         if (result.error === 'username') {
-          const field = document.querySelector('#username');
-          field.hidden = false;
-          field.focus();
-          document.querySelector('#google').hidden = false;
+          username.hidden = false;
+          username.focus();
+          provider.hidden = false;
           await start();
           label.textContent = 'New account. Enter a username without @ and continue with Google.';
           return;
@@ -87,7 +95,8 @@
         link.href = 'com.mtgdeckhand.app.preview://login/google?state=' + mobile[2] + '&code=' + result.code;
         link.hidden = false;
         label.textContent = 'Continue in the Android app within two minutes.';
-        document.querySelector('button').hidden = true;
+        document.querySelector('#cancel').hidden = true;
+        link.focus();
       } catch {
         label.textContent = 'Connection interrupted. Start again in Deckhand.';
       }
@@ -120,6 +129,7 @@
         nonce: data.nonce,
         callback({ credential }) {
           if (mobile) return finishMobile(credential);
+          document.querySelector('#google').hidden = true;
           channel.postMessage({ credential });
           label.textContent = 'Return to Deckhand to finish signing in.';
           window.close();

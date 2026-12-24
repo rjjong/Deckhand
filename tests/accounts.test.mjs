@@ -109,6 +109,7 @@ test('deck shares are short, carry only their snapshot and use the account usern
     s: ['Negate'],
     houseRules: { allowIllegalDeckCards: true, allowBannedDeckCards: false, extra: true },
     ds: 'A detailed deck description. '.repeat(220),
+    journal: [{type:'remove',ts:52,name:'Plains',reason:'private',deck:'private'}],
     by: 'Old name',
     email: 'private@example.test',
   };
@@ -132,6 +133,7 @@ test('deck shares are short, carry only their snapshot and use the account usern
   assert.deepEqual(saved.s, deck.s);
   assert.deepEqual(saved.houseRules, { allowIllegalDeckCards: true });
   assert.equal(saved.ds, deck.ds);
+  assert.deepEqual(saved.journal,[{type:'remove',ts:52,name:'Plains'}]);
   assert.equal(saved.cover, deck.cover);
   assert.equal(saved.bracket, 4);
   const invalid = await publish({ ...deck, cover: 'Not in this deck', bracket: 9 });
@@ -428,12 +430,13 @@ test('mail delivery uses the configured sender and never exposes provider respon
   assert.deepEqual(body.to, ['person@example.test']);
   assert.match(body.text, /30 minutes/);
   assert.match(body.html, /#account-reset=test-token/);
-  await mailer.send({kind:'feedback', report:{kind:'bug',title:'Review issue',message:'Example',email:'reporter@example.test',version:'2.4.26'}});
+  await mailer.send({kind:'feedback', report:{kind:'bug',title:'Review issue',message:'Example',image:Buffer.from('test attachment'),email:'reporter@example.test',version:'2.4.26'}});
   const report = JSON.parse(requests[1].options.body);
   assert.deepEqual(report.to,['support@mtgdeckhand.com']);
   assert.equal(report.reply_to,'reporter@example.test');
   assert.match(report.subject,/Review issue/);
   assert.match(report.text,/Example/);
+  assert.deepEqual(report.attachments,[{filename:'screenshot.jpg',content:Buffer.from('test attachment').toString('base64')}]);
   const failed = createMailer(env, async () =>
     Response.json({ message: 'Private provider error' }, { status: 403 }),
   );
@@ -475,7 +478,11 @@ test('Google verifies signed one-time credentials and requires explicit linking'
   assert.equal((await attempt()).error, 'google_existing');
   assert.equal((await attempt({}, {...session, csrf:'bad'})).error, 'csrf');
   assert.equal((await attempt({email:'other@gmail.com'}, session)).error, 'google_email');
-  assert.equal((await attempt({}, session)).user.googleLinked, true);
+  const picture='https://lh3.googleusercontent.com/a/example=s96-c';
+  assert.equal((await attempt({picture}, session)).user.googleLinked, true);
+  assert.equal(f.app.storage.accounts.byId(session.user.id).google_picture,picture);
+  await attempt({picture:'https://lh3.googleusercontent.com.example.org/test'});
+  assert.equal(f.app.storage.accounts.byId(session.user.id).google_picture,null);
   assert.equal((await attempt({sub:'new'}, session)).error, 'google_linked');
   assert.equal((await attempt()).user.id, session.user.id);
   const req = {method:'POST', headers:{origin}, socket:{remoteAddress:'127.0.0.1'}};
@@ -483,12 +490,13 @@ test('Google verifies signed one-time credentials and requires explicit linking'
   const start = await service.handle(req,{op:'google-start',android:digest(verifier)});
   req.headers.cookie = start.headers['set-cookie'].split(';')[0];
   const credential = await new SignJWT({
-    nonce:start.json.nonce, email, email_verified:true, sub:'subject',
+    nonce:start.json.nonce, email, email_verified:true, sub:'subject', picture,
     iss:'https://accounts.google.com', aud:start.json.clientId, exp:Math.floor(Date.now()/1000)+60,
   }).setProtectedHeader({alg:'RS256'}).setIssuedAt().sign(privateKey);
   assert.equal((await service.handle(req,{op:'google-login',credential})).status,401);
   const ticket = await service.handle(req,{op:'google-android',credential,username:'Tester'});
   assert.equal(ticket.status,200);
+  assert.equal(f.app.storage.accounts.byId(session.user.id).google_picture,picture);
   assert.equal(ticket.headers['set-cookie'],undefined);
   const redeem = {op:'google-redeem',code:ticket.json.code,verifier};
   req.headers = {};
@@ -517,6 +525,22 @@ test('feedback requires a verified session and stays bound to its sender', async
   assert.equal(rows[0].message, 'Test report');
   assert.equal(rows[0].title, 'Test title');
   assert.equal(f.messages.at(-1).report.email, 'reporter@example.test');
+  assert.equal(rows[0].image, null);
+  const post = (image, user) => f.call({...body, image}, user, '/api/feedback');
+  const sharp = (await import('sharp')).default;
+  const jpeg = await sharp({create:{width:72,height:90,channels:3,background:'red'}})
+    .withMetadata().jpeg().toBuffer();
+  const encoded = jpeg.toString('base64');
+  assert.equal((await post(encoded, null)).status,401);
+  assert.equal((await post(encoded, {...session,csrf:'no'})).status,403);
+  for (const bad of [12, 'broken', '/9j/AAAA', encoded+'!', '/9j/'+'A'.repeat(2*1024*1024)])
+    assert.equal((await post(bad, session)).status,400);
+  assert.equal((await post(encoded, session)).status,201);
+  const image = f.messages.at(-1).report.image;
+  const metadata = await sharp(image).metadata();
+  assert.equal(metadata.width,72);
+  assert.equal(metadata.exif,undefined);
+  assert.deepEqual(Buffer.from(db.prepare('SELECT image FROM feedback WHERE image IS NOT NULL').get().image),image);
 });
 
 test('Android library shares account records with web sync and rejects stale or partial transfers', async t=>{
@@ -624,6 +648,13 @@ test('Android collection edits preserve stacks, web tags and proxy demand',async
   await send({op:'create',name:'Foils'});
   const binder=snap.shelves.find(s=>!s.format).id;
   await send({op:'edit',target:get('all').record,delta:1});
+  const move = qty => ({op:'moveCollection',target:binder,selection:[{record:get('unsorted').record,qty}]});
+  assert.equal((await f.call({...move(2),rev:snap.rev},user,'/api/library')).status,422);
+  await send(move(1));
+  assert.equal(get('playing').qty,1);
+  assert.equal(get(binder).qty,1);
+  await send({op:'moveCollection',target:'unsorted',selection:[{record:get(binder).record,qty:1}]});
+  assert.equal(get('all').qty,2);
   await send({op:'edit',target:get('unsorted').record,delta:0,field:'binder',value:binder});
   assert.equal(get(binder).qty,1);
   await send({op:'edit',target:get(binder).record,delta:0,field:'printing',value:alt});
@@ -925,24 +956,85 @@ test('Playgroup requires acceptance and checks current deck visibility for every
   const target={handle,deck:'deck:one'};
   assert.equal((await pg(a,'request',{handle})).status,404);
   assert.equal((await pg(a,'search',{query:handle})).body.matches.length,0);
-  const save=(shareType,t)=>f.call({op:'sync',changes:{'deck:one':{t,v:JSON.stringify({id:'one',name:'Sample',cards:[{name:'Island'}],shareType,updatedAt:123,secret:'hidden'})}}},a,'/api/sync');
+  const save=(shareType,t)=>f.call({op:'sync',changes:{'deck:one':{t,v:JSON.stringify({id:'one',name:'Sample',admiral:{name:'A',id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'},coverArt:{key:'0000419b-0bba-4488-8f7a-6194544ce91e'},cards:[{name:'Island',id:'0000419b-0bba-4488-8f7a-6194544ce91e'}],shareType,updatedAt:123,secret:'hidden',
+    changelog:[{ts:42,type:'add',name:'Island',reason:'hidden',card:{name:'Island',notes:'hidden'}},
+      {ts:99,type:'remove',name:'Plains',id:'hidden',prev:{secret:'hidden'}}]})}}},a,'/api/sync');
   await save('friends',1);
   assert.equal((await pg(b,'search',{query:handle})).body.matches[0].name,'Alpha');
   await pg(b,'request',{handle});
+  const presence=async()=> (await pg(b,'status',{presence:'1'})).body.presence;
+  assert.deepEqual(await presence(),{});
   assert.equal((await pg(b,'accept',{handle})).status,403);
   assert.equal((await pg(b,'deck',target)).status,404);
   assert.equal((await pg(a,'accept',{handle:friend})).body.friends.length,1);
   const list=(await pg(b,'list')).body;
+  assert.deepEqual(await presence(),{[handle]:list.friends[0].seen});
   assert.equal(list.friends[0].decks[0].name,'Sample');
+  assert.equal(list.friends[0].decks[0].commanderId,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+  assert.equal(list.friends[0].decks[0].coverId,'0000419b-0bba-4488-8f7a-6194544ce91e');
+  assert.equal(list.friends[0].name,'Alpha');
+  assert.ok(list.friends[0].joined>0);
   assert.ok(!JSON.stringify(list).includes('@example.test'));
   const detail=(await pg(b,'deck',target)).body.payload;
   assert.deepEqual(detail.c,['Island']);
   assert.equal(detail.secret,undefined);
+  assert.deepEqual(detail.journal,[{ts:99,type:'remove',name:'Plains'},{ts:42,type:'add',name:'Island'}]);
   assert.equal((await pg(c,'comment',{...target,message:'Hi'})).status,404);
   assert.equal((await pg(b,'comment',{...target,message:'Hi'})).body.comments[0].message,'Hi');
   assert.equal((await pg(a,'status')).body.notices[0].count,1);
-  await pg(a,'comments',{deck:target.deck});
+  const [parent]=(await pg(a,'comments',{deck:target.deck})).body.comments;
+  assert.equal(parent.mine,false);
+  assert.equal((await pg(a,'comment',{deck:target.deck,message:'Bad',replyTo:parent.id+1})).status,400);
+  const [reply]=(await pg(a,'comment',{deck:target.deck,message:'Hello',replyTo:String(parent.id)})).body.comments;
+  assert.equal(reply.replyMessage,'Hi');
+  assert.equal(reply.replyName,'Bravo');
+  assert.equal((await pg(b,'status')).body.notices[0].handle,handle);
+  const reaction=await pg(a,'react',{deck:target.deck,comment:parent.id,like:'yes'});
+  assert.equal(reaction.body.comments[1].likes,1);
+  assert.equal(reaction.body.comments[1].liked,true);
+  assert.ok((await pg(b,'alerts')).body.events.comments>0);
+  assert.equal(reply.mine,true);
+  assert.equal((await pg(b,'comments',target)).body.comments[0].replyTo,parent.id);
   assert.deepEqual((await pg(a,'status')).body.notices,[]);
+  const edit=(user,post,message)=>pg(user,'edit-comment',{deck:target.deck,handle:user===a?'':handle,
+    comment:post.id,posted:post.posted,message});
+  assert.equal((await edit(a,parent,'Changed by owner')).status,404);
+  assert.equal((await edit(b,reply,'Changed by friend')).status,404);
+  assert.equal((await edit(b,parent,'   ')).status,400);
+  assert.equal((await edit(b,{...parent,posted:parent.posted-1},'Wrong post')).status,404);
+  const updated=(await edit(b,parent,'Edited message')).body.comments;
+  assert.equal(updated[1].id,parent.id);
+  assert.equal(updated[1].message,'Edited message');
+  assert.ok(updated[1].edited>=parent.posted);
+  assert.equal(updated[0].replyTo,parent.id);
+  assert.equal(updated[0].replyMessage,'Edited message');
+  assert.deepEqual((await pg(a,'status')).body.notices,[]);
+  assert.equal(parent.canDelete,true);
+  assert.equal(parent.avatar,null);
+  assert.equal((await pg(b,'comments',target)).body.comments[0].canDelete,false);
+  const remove=(user,post)=>pg(user,'delete-comment',{deck:target.deck,handle:user===a?'':handle,
+    comment:String(post.id),posted:String(post.posted)});
+  assert.equal((await remove(b,reply)).status,404);
+  assert.equal((await remove(c,parent)).status,404);
+  assert.equal((await remove(a,{...parent,posted:parent.posted-1})).status,404);
+  const moderated=await remove(a,parent);
+  assert.equal(moderated.body.comments.length,1);
+  assert.equal(moderated.body.comments[0].replyTo,null);
+  assert.equal(moderated.body.comments[0].replyMessage,null);
+  const own=(await pg(b,'comment',{...target,message:'My own post'})).body.comments[0];
+  assert.equal(own.canDelete,true);
+  assert.equal((await remove(b,own)).body.comments.length,1);
+  const post=async(message,replyTo)=> (await pg(a,'comment',{deck:target.deck,message,replyTo})).body.comments[0];
+  const root=await post('Parent');
+  const first=await post('First',root.id);
+  await post('Second',root.id);
+  await post('Nested',first.id);
+  await post('New thread');
+  const tree=(await pg(b,'comments',{...target,threaded:'1'})).body.comments;
+  assert.deepEqual(tree.slice(0,5).map(c=>[c.message,c.branches,c.hasReplies]),[
+    ['New thread',[],false],['Parent',[],true],['First',[true],true],
+    ['Nested',[true,false],false],['Second',[false],false],
+  ]);
   await save('private',2);
   assert.equal((await pg(b,'list')).body.friends[0].decks.length,0);
   assert.equal((await pg(b,'comments',target)).status,404);
@@ -950,5 +1042,298 @@ test('Playgroup requires acceptance and checks current deck visibility for every
   assert.equal((await pg(c,'deck',target)).status,404);
   assert.equal((await pg(b,'deck',target)).status,200);
   await pg(a,'remove',{handle:friend});
+  assert.deepEqual(await presence(),{});
   assert.equal((await pg(b,'deck',target)).status,404);
+});
+
+test('Playgroup Wants marks only spare copies across printings and keeps inventory private',async t=>{
+  const f=await fixture(t);
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  const ah=(await pg(a,'status')).body.me.handle,bh=(await pg(b,'status')).body.me.handle;
+  await pg(a,'request',{handle:bh});
+  await pg(b,'accept',{handle:ah});
+  const name='Lotus Petal',id='7286819f-6c57-4503-898c-528786ad86ea';
+  const save=(user,entries,t)=>f.call({op:'sync',changes:Object.fromEntries(entries.map(([k,v])=>[k,{t,v:JSON.stringify(v)}]))},user,'/api/sync');
+  const wants=async()=> (await pg(a,'wants',{handle:bh})).body.wants;
+  await save(b,[['want:Lotus%20Petal',{name,id,qty:2,foil:false}]],1);
+  assert.deepEqual(await wants(),[{name,qty:2,printing:id,foil:false,available:false}]);
+  const card={name,set:'tmp',cn:'294',binder:null,cond:'NM',foil:false,qty:1};
+  const key=syncRecords.syncItemKey(card);
+  await save(a,[[key,card],['deck:a',{id:'a',name:'Deck',cards:[{name,proxy:false}]}]],1);
+  assert.equal((await wants())[0].available,false);
+  await save(a,[[key,{...card,qty:2}]],2);
+  assert.deepEqual(await wants(),[{name,qty:2,printing:id,foil:false,available:true}]);
+  assert.deepEqual((await pg(b,'wants',{handle:ah})).body.wants,[]);
+});
+
+test('Playgroup trades require both players to approve the same offer and exchange spare cards once',async t=>{
+  const one='7286819f-6c57-4503-898c-528786ad86e9',two='7286819f-6c57-4503-898c-528786ad86ea';
+  const cards=[one,two].map((id,i)=>({id,name:['Scrying Glass','Lotus Petal'][i],type_line:'Artifact',set:'uds',collector_number:String(137+i),prices:{eur:'1.21'},image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}}));
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  const ah=(await pg(a,'status')).body.me.handle,bh=(await pg(b,'status')).body.me.handle;
+  const trade=(user,action,room={},extra={})=>pg(user,'trade',{handle:user===a?bh:ah,action,room:room.id,revision:room.revision,...extra});
+  assert.equal((await trade(a,'request')).status,403);
+  assert.equal((await pg(b,'wants',{handle:ah})).status,403);
+  await pg(a,'request',{handle:bh});
+  assert.ok((await pg(b,'alerts')).body.events.friends);
+  await pg(b,'accept',{handle:ah});
+  const library=(user,op='read',extra={})=>f.call({op,rev:-1,...extra},user,'/api/library');
+  const add=async(user,id)=>library(user,'add',{ids:[id],target:'unsorted',rev:(await library(user)).body.rev});
+  await add(a,one);await add(b,two);
+  let r=(await trade(a,'request')).body.room;
+  assert.equal(r.state,'pending');
+  assert.ok((await pg(b,'status')).body.trades[0].incoming);
+  assert.ok((await pg(b,'alerts')).body.events.trades);
+  assert.equal((await trade(a,'accept',r)).status,409);
+  r=(await trade(b,'accept',r)).body.room;
+  const first=(await trade(a,'stock',r)).body.stock[0].record;
+  const second=(await trade(b,'stock',r)).body.stock[0].record;
+  assert.equal((await trade(a,'add',r,{record:second})).status,422);
+  r=(await trade(a,'add',r,{record:first})).body.room;
+  const seen=(await trade(b,'view',r)).body.room;
+  assert.equal(seen.receive[0].name,'Scrying Glass');
+  assert.equal(seen.receive[0].record,undefined);
+  r=(await trade(a,'confirm',r)).body.room;
+  assert.equal((await trade(b,'confirm',seen)).status,409);
+  r=(await trade(b,'add',r,{record:second})).body.room;
+  assert.equal(r.partnerConfirmed,false);
+  r=(await trade(b,'confirm',r)).body.room;
+  assert.equal((await trade(a,'confirm',r)).body.room.state,'completed');
+  assert.equal((await trade(a,'confirm',r)).status,409);
+  for(const [player,received] of [[a,'Lotus Petal'],[b,'Scrying Glass']]){
+    const snapshot=(await library(player)).body;
+    assert.deepEqual(snapshot.cards.filter(c=>c.shelf==='all').map(c=>c.name),[received]);
+    assert.equal(snapshot.trade.history.length,1);
+    assert.equal(snapshot.trade.history[0].partnerName,player===a?'Bravo':'Alpha');
+  }
+  r=(await trade(a,'request')).body.room;
+  await pg(a,'remove',{handle:bh});
+  assert.equal((await trade(b,'accept',r)).status,403);
+});
+
+test('Wants trade matches, adding to an active trade and the shared four-trade limit',async t=>{
+  const one='7286819f-6c57-4503-898c-528786ad86e9',two='7286819f-6c57-4503-898c-528786ad86ea';
+  const cards=[one,two].map((id,i)=>({id,name:['Scrying Glass','Lotus Petal'][i],type_line:'Artifact',set:'uds',collector_number:String(137+i),prices:{eur:'1.21'},image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}}));
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  const ah=(await pg(a,'status')).body.me.handle,bh=(await pg(b,'status')).body.me.handle;
+  const trade=(user,action,room={},extra={})=>pg(user,'trade',{handle:user===a?bh:ah,action,room:room.id,revision:room.revision,...extra});
+  assert.equal((await trade(a,'request')).status,403);
+  assert.equal((await pg(b,'wants',{handle:ah})).status,403);
+  await pg(a,'request',{handle:bh});
+  assert.ok((await pg(b,'alerts')).body.events.friends);
+  await pg(b,'accept',{handle:ah});
+  const library=(user,op='read',extra={})=>f.call({op,rev:-1,...extra},user,'/api/library');
+  const add=async(user,id)=>library(user,'add',{ids:[id],target:'unsorted',rev:(await library(user)).body.rev});
+  await add(a,one);await add(b,two);
+
+  const matches=async()=> (await pg(a,'trade-matches')).body.available;
+  assert.deepEqual(await matches(),[]);
+  await library(a,'want',{rev:(await library(a)).body.rev,name:'Lotus Petal',printing:two});
+  const found=await matches();
+  assert.equal(found.length,1);
+  assert.equal(found[0].name,'Lotus Petal');
+  assert.equal(found[0].friends[0].handle,bh);
+  assert.equal((await trade(a,'request',{}, {want:'Not wanted'})).status,422);
+  let r=(await trade(a,'request',{}, {want:'Lotus Petal'})).body.room;
+  assert.deepEqual(r.requested,['Lotus Petal']);
+  r=(await trade(b,'accept',r)).body.room;
+  assert.deepEqual(r.asked,['Lotus Petal']);
+  r=(await trade(b,'dismiss',r,{direction:'asked',name:'Lotus Petal'})).body.room;
+  const again=(await trade(a,'request',{}, {want:'Lotus Petal'})).body.room;
+  assert.equal(again.id,r.id);
+  const rec=(await trade(b,'stock',again)).body.stock[0].record;
+  r=(await trade(b,'add',again,{record:rec})).body.room;
+  assert.deepEqual(r.asked,[]);
+  const edit=async(action,opts={})=>library(a,'trade',{rev:(await library(a)).body.rev,action,...opts});
+  for(const name of ['First','Second','Third']){
+    if(name!=='First')assert.equal((await edit('new')).status,200);
+    assert.equal((await edit('name',{name})).status,200);
+  }
+  assert.equal((await edit('new')).status,422);
+  assert.equal((await edit('switch',{index:0})).body.trade.partnerName,'First');
+  r=(await trade(b,'confirm',r)).body.room;
+  assert.equal((await trade(a,'confirm',r)).body.room.state,'completed');
+  assert.deepEqual(await matches(),[]);
+  assert.equal((await edit('new')).status,200);
+  const added=await edit('add',{side:'b',external:true,value:one});
+  assert.equal(added.body.trade.b[0].external,true);
+  assert.equal((await trade(a,'request')).status,423);
+  assert.equal((await edit('new')).status,422);
+  const done=await edit('confirm',{requestId:one});
+  assert.equal(done.body.trade.drafts.length,2);
+  assert.equal(done.body.trade.history.length,2);
+  assert.ok((await library(a)).body.cards.some(c=>c.shelf==='all' && c.name==='Scrying Glass'));
+  assert.equal((await edit('clear')).body.trade.drafts.length,1);
+});
+
+test('Trade offers from outside the collection and web sync both respect the active room',async t=>{
+  const one='7286819f-6c57-4503-898c-528786ad86e9',two='7286819f-6c57-4503-898c-528786ad86ea';
+  const cards=[one,two].map((id,i)=>({id,name:['Scrying Glass','Lotus Petal'][i],type_line:'Artifact',set:'uds',collector_number:String(137+i),prices:{eur:'1.21'},image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}}));
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  const ah=(await pg(a,'status')).body.me.handle,bh=(await pg(b,'status')).body.me.handle;
+  const trade=(user,action,room={},extra={})=>pg(user,'trade',{handle:user===a?bh:ah,action,room:room.id,revision:room.revision,...extra});
+  assert.equal((await trade(a,'request')).status,403);
+  assert.equal((await pg(b,'wants',{handle:ah})).status,403);
+  await pg(a,'request',{handle:bh});
+  assert.ok((await pg(b,'alerts')).body.events.friends);
+  await pg(b,'accept',{handle:ah});
+  const library=(user,op='read',extra={})=>f.call({op,rev:-1,...extra},user,'/api/library');
+  const add=async(user,id)=>library(user,'add',{ids:[id],target:'unsorted',rev:(await library(user)).body.rev});
+  await add(a,one);await add(b,two);
+
+  let r=(await trade(a,'request')).body.room;
+  r=(await trade(b,'accept',r)).body.room;
+  const full={a:[],b:[],partnerName:'Local',drafts:['A','B','C'].map(partnerName=>({partnerName,a:[],b:[]}))};
+  const raw=await f.call({op:'sync',changes:{trade:{t:Date.now(),v:JSON.stringify(full)}}},a,'/api/sync');
+  assert.equal(raw.status,423);
+  r=(await trade(a,'add',r,{externalId:two})).body.room;
+  assert.equal(r.give[0].external,true);
+  r=(await trade(b,'confirm',r)).body.room;
+  assert.equal((await trade(a,'confirm',r)).body.room.state,'completed');
+  assert.equal((await library(a)).body.cards.find(c=>c.shelf==='all').name,'Scrying Glass');
+  assert.equal((await library(b)).body.cards.find(c=>c.shelf==='all').qty,2);
+});
+
+test('Inspiration lists only published decks, newest first, and revokes access immediately', async (t) => {
+  const f = await fixture(t);
+  const a = await f.register('public@example.test', 'Alpha');
+  const b = await f.register('other@example.test', 'Bravo');
+  const save = async (session, id, shareType, t, name = id) => {
+    const v =
+      shareType === null
+        ? null
+        : JSON.stringify({
+            id,
+            name,
+            shareType,
+            secret: 'hidden',
+            admiral: {
+              name: 'A',
+              id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+              color_identity: ['B', 'U'],
+            },
+            cards: [{ name: 'Island', notes: 'hidden' }],
+          });
+    const result = await f.call(
+      { op: 'sync', changes: { ['deck:' + id]: v === null ? { t, del: 1 } : { t, v } } },
+      session,
+      '/api/sync',
+    );
+    assert.equal(result.status, 200);
+  };
+  const get = (path = '') => f.call(null, null, '/api/public-decks' + path);
+  for (const type of ['private', 'friends', undefined]) await save(a, 'own', type, Date.now());
+  assert.deepEqual((await get()).body, { decks: [], next: null });
+  for (let i = 1; i <= 13; i++) await save(a, 'deck' + i, 'public', i);
+  await save(b, 'another', 'public', 1);
+  await save(a, 'deck1', 'public', 50, 'Revised');
+  const first = await get();
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  assert.equal(first.body.decks.length, 12);
+  const deck = first.body.decks[0];
+  assert.equal(deck.author, 'Bravo');
+  assert.equal(deck.colors, 'UB');
+  assert.equal(deck.name, 'another');
+  assert.equal(deck.coverId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+  assert.doesNotMatch(JSON.stringify(first.body), /hidden|example.test|deck:/);
+  await save(a, 'later', 'public', 60);
+  const next = await get('?cursor=' + first.body.next);
+  assert.deepEqual(
+    next.body.decks.map((d) => d.name),
+    ['deck2', 'Revised'],
+  );
+  assert.equal(next.body.next, null);
+  const opened = await get('/' + deck.id);
+  assert.deepEqual(opened.body.payload.c, ['Island']);
+  assert.equal(opened.body.payload.by, 'Bravo');
+  assert.doesNotMatch(JSON.stringify(opened.body), /hidden|example.test/);
+  await save(b, 'another', 'friends', 2);
+  assert.equal((await get('/' + deck.id)).status, 404);
+  await save(b, 'another', 'public', 3);
+  assert.equal((await get('/' + deck.id)).status, 404);
+  const again = (await get()).body.decks[0].id;
+  await save(b, 'another', null, 4);
+  assert.equal((await get('/' + again)).status, 404);
+  assert.equal((await get('?cursor=bad')).status, 400);
+  assert.equal((await get('/mx-anything')).status, 404);
+});
+
+test('Optional Moxfield continuation uses public search and opens a shared deck snapshot', async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    env: { MOXFIELD_USER_AGENT: 'test-access' },
+    fetchImpl: async (url, init) => {
+      requests.push(url);
+      assert.equal(init.headers['User-Agent'], 'test-access');
+      const deck = {
+        publicId: 'example',
+        name: 'Example',
+        format: 'modern',
+        createdByUser: { userName: 'Mage' },
+        visibility: 'public',
+      };
+      if (url.includes('search?'))
+        return Response.json({ data: [deck, { ...deck, visibility: 'private' }], totalPages: 2 });
+      const cards = { a: { card: { name: 'Island' }, quantity: 2 } };
+      return Response.json({
+        ...deck,
+        visibility: url.endsWith('/example') ? 'public' : 'unlisted',
+        boards: { mainboard: { cards } },
+      });
+    },
+  });
+  const get = (path = '') => f.call(null, null, '/api/public-decks' + path);
+  assert.equal((await get()).body.next, 'm1');
+  assert.equal(requests.length, 0);
+  const { decks, next } = (await get('?cursor=m1')).body;
+  assert.equal(decks.length, 1);
+  assert.equal(next, 'm2');
+  assert.match(requests[0], /sortType=Created&sortDirection=Descending/);
+  assert.deepEqual((await get('/' + decks[0].id)).body.payload.c, ['Island', 'Island']);
+  assert.equal((await get('/mx-hidden')).status, 404);
+});
+
+test('The public feed backfills previously published decks once in creation order', async (t) => {
+  const f = await fixture(t);
+  const a = await f.register('upgrade@example.test', 'Alpha');
+  const changes = {};
+  for (const [id, createdAt, shareType] of [
+    ['new', 90, 'public'],
+    ['hidden', 100, 'friends'],
+    ['old', 80, 'public'],
+  ]) {
+    changes['deck:' + id] = {
+      t: 100,
+      v: JSON.stringify({ name: id, id, createdAt, shareType, cards: [] }),
+    };
+  }
+  assert.equal((await f.call({ op: 'sync', changes }, a, '/api/sync')).status, 200);
+  await f.app.close();
+  const path = join(f.directory, 'app.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec(
+    'DROP TRIGGER publish_deck; DROP TRIGGER change_deck_visibility; DROP TABLE public_decks',
+  );
+  old.close();
+  const reopen = () => {
+    const store = openStorage(path);
+    try {
+      return store.playgroup.publicDecks.list(Number.MAX_SAFE_INTEGER);
+    } finally {
+      store.close();
+    }
+  };
+  const page = reopen();
+  assert.deepEqual(
+    page.decks.map((d) => d.name),
+    ['new', 'old'],
+  );
+  assert.deepEqual(reopen(), page);
 });

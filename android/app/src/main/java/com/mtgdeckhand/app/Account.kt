@@ -33,18 +33,20 @@ import java.util.concurrent.TimeUnit
 
 data class AccountReply(val csrf:String?, val user:Identity?)
 data class Identity(val id:String,val email:String,val username:String?=null)
-data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false)
+data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false)
 interface AccountApi {
     @POST("api/playgroup") suspend fun group(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):GroupReply
     @POST("api/account") suspend fun login(@Body credentials:Map<String,String>):Response<AccountReply>
+    @POST("api/feedback") suspend fun sendFeedback(@Header("Cookie") cookie:String,
+        @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
     @POST("api/account") suspend fun manage(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
     @POST("api/library") suspend fun exchange(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,@JvmSuppressWildcards Any>):Snapshot
 }
 
-private val accountApi by lazy {
+internal val accountApi by lazy {
     Retrofit.Builder().baseUrl("https://mtgdeckhand.com/")
         .client(OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(true)
             .callTimeout(90,TimeUnit.SECONDS).build())
@@ -62,14 +64,25 @@ class AccountModel internal constructor(
     private val gson=com.google.gson.Gson()
     private var session by mutableStateOf<Session?>(null)
     private var workspace by mutableStateOf(Workspace())
+    internal val accountId get()=session?.owner
     val email get()=session?.email.orEmpty()
     internal fun sessionCookie()=session?.cookie
     val username get()=session?.username.orEmpty()
+    internal var viewingPlaygroup=false
     var social by mutableStateOf<GroupReply?>(null)
         private set
+    suspend fun feedback(kind:String,title:String,message:String,version:String,image:ByteArray?):Int{
+        val current=requireNotNull(session)
+        val body=mutableMapOf("kind" to kind, "title" to title.trim(),"message" to message.trim(),"version" to version)
+        if(image!=null)body["image"]=android.util.Base64.encodeToString(image,android.util.Base64.NO_WRAP)
+        return accountApi.sendFeedback(current.cookie,current.csrf,body).code()
+    }
+
     suspend fun group(op:String,vararg fields:Pair<String,String>):GroupReply {
         val s=requireNotNull(session)
-        val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to op,*fields))
+        val params=mutableMapOf("op" to op,*fields)
+        if(op=="status" && viewingPlaygroup)params["presence"]="1"
+        val reply=accountApi.group(s.cookie,s.csrf,params)
         check(s.owner==session?.owner)
         if(reply.me!=null)social=reply
         return reply
@@ -124,7 +137,7 @@ class AccountModel internal constructor(
     }
     private suspend fun exchange(data:Map<String,Any>):Snapshot {
         val s=requireNotNull(session)
-        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
+        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
         offline=false
         if(result.shelves!=null)return result
         if(data["tradeOnly"]==true){
@@ -360,9 +373,11 @@ class AccountModel internal constructor(
         } catch(e:HttpException){
             if(e.code() !in listOf(400,409,413,422)) throw e
             if(e.code()==409)sync()
+            val reason=e.response()?.errorBody()?.string().orEmpty()
             message=when{
                 e.code()==409 -> "Library changed. Review the refreshed trade."
-                "stock" in e.response()?.errorBody()?.string().orEmpty() -> "Not enough spare copies in the original location."
+                "limit" in reason -> "Finish a trade first. You can have four open trades."
+                "stock" in reason -> "Not enough spare copies in the original location."
                 else -> "Check the selected printing and trade quantities."
             }
         } catch(_:java.io.IOException){
@@ -374,6 +389,8 @@ class AccountModel internal constructor(
         "op" to "tag","name" to c.name,"value" to value,"remove" to remove))
     fun want(c:Copy,remove:Boolean)=queue("Wants · ${c.name}",mapOf(
         "op" to "want","name" to c.name,"printing" to c.printing,"remove" to remove))
+    fun moveCollection(cards:List<Copy>,target:Shelf)=queue("Move to ${target.name}",mapOf(
+        "op" to "moveCollection","target" to target.id,"selection" to cards.map{mapOf("record" to it.record,"qty" to it.qty)}))
     fun removeCollection(cards:List<Copy>)=queue("Remove from collection",mapOf(
         "op" to "removeCollection","selection" to cards.map{mapOf("record" to it.record,"qty" to it.qty)}))
     fun clearLifeHistory()=queue("Clear life tracker history",mapOf("op" to "clearLifeHistory"))
@@ -474,9 +491,9 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
     LaunchedEffect(account.active){if(account.active) close()}
     if(!account.active)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         if(!compact)Text("Local library",Modifier.weight(1f),color=Mint)
-        TextButton(enabled=!account.busy,onClick={dialog=true}){Text("Sign in")}
+        OutlinedButton(border=BorderStroke(1.dp,Foreground),enabled=!account.busy,onClick={dialog=true}){Text("Sign in",color=Foreground)}
     }
-    if(account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(account.busy) Loading(compact=true)
     if(account.active && account.offline) Text("Offline · showing last saved library",color=Gold)
     if(account.pending.isNotEmpty()) {
         val review=account.conflict.isNotEmpty()
@@ -494,6 +511,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
         }
     }
     if(dialog){
+        var reveal by remember(mode){mutableStateOf(false)}
         val title=when(mode){"register"->"Create account";"forgot"->"Reset password";else->"Sign in"}
         val valid=when(mode){"register"->password.codePointCount(0,password.length) in 15..128 && username.isNotBlank() && '@' !in username;"login"->password.isNotEmpty();else->true}
         AlertDialog(onDismissRequest={close()},title={Text(title)},
@@ -509,7 +527,9 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
                 OutlinedTextField(email,{email=it},modifier=Modifier.fillMaxWidth(),label={Text("Email")},singleLine=true)
                 if(mode=="register")OutlinedTextField(username,{username=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Username")},singleLine=true)
                 if(mode=="login" || mode=="register")OutlinedTextField(password,{password=it},modifier=Modifier.fillMaxWidth(),label={Text("Password")},singleLine=true,
-                    visualTransformation=PasswordVisualTransformation())
+                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),
+                    visualTransformation=if(reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon={TextButton(onClick={reveal=!reveal}){Text(if(reveal)"Hide" else "Show")}})
                 if(mode=="register")Text("15–128 characters",fontSize=13.sp)
                 if(mode=="login"){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -522,7 +542,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
                     }
                 }else TextButton(onClick={mode="login";password=""}){Text("Back to sign in")}
             }},
-            confirmButton={TextButton(enabled=email.isNotBlank() && valid && !account.busy,onClick={
+            confirmButton={OutlinedButton(border=BorderStroke(1.dp,Foreground),enabled=email.isNotBlank() && valid && !account.busy,onClick={
                 if(mode=="login")account.login(email,password) else account.requestMail(mode,email,password,username)
                 close()
             }){Text(title)}},dismissButton={TextButton(onClick={close()}){Text("Cancel")}})

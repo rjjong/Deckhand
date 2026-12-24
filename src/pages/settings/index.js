@@ -8,7 +8,7 @@ function settingsPageHtml() {
       <h1>Make it yours.</h1>
       <p>Manage your account, backups, and app preferences.</p>
     </section>
-    ${desktop ? menuNoticesHtml() : ''} ${menuToolsHtml(true)} ${desktop ? menuFooterHtml() : ''}
+    ${desktop ? menuDownloadHtml() + menuNoticesHtml() : ''} ${menuToolsHtml(true)} ${desktop ? menuFooterHtml() : ''}
   </main>`;
 }
 
@@ -40,7 +40,7 @@ function wireSettingsPage() {
       settingsGroupHtml('Turn timer', lifeTurnSettingsFieldsHtml()) +
       settingsGroupHtml(
         'History',
-        menuCardHtml('clearLifeHistoryRow', ICONS.history, 'Clear Life Tracker history', ''),
+        menuCardHtml('clearLifeHistoryRow', ICONS.trash, 'Clear history', ''),
       ),
     (dialog) => {
       wireLifeDiceTheme(dialog);
@@ -71,6 +71,11 @@ function wireSettingsPage() {
         <p>Daily at 13:00 · Amsterdam time</p>
         ${spoilerNoticeFieldsHtml()}
         ${wantsNoticeFieldsHtml()}
+        ${groupAccount() ?
+          (window.Notification?.permission === 'granted' ? '' : '<button type="button" class="ghost-btn" id="pgEnableDevice">Enable device notifications</button>') +
+          Object.entries(playgroupNotices).map(([key,label]) =>
+          `<label class="scanner-setting-toggle"><span>${label}</span>
+          <input type="checkbox" data-pg-notice="${key}" ${enabledSocialNotices().includes(key)?'checked':''}></label>`).join('') : ''}
       </div>`,
     (dialog) => {
       dialog.querySelector('#showUpdateNotices').addEventListener('change', (event) => {
@@ -81,15 +86,31 @@ function wireSettingsPage() {
       });
       wireSpoilerNoticeSettings(dialog);
       wireWantsNoticeSettings(dialog);
+      dialog.querySelector('#pgEnableDevice')?.addEventListener('click', async () => {
+        if (!window.PushManager || !await requestDeviceNotificationPermission())
+          return toast('Enable device notifications for Deckhand first.');
+        await syncDailyPush();
+        if (enabledSocialNotices().length && !registeredPayload)
+          return toast('Could not register this device. Check your connection.');
+        dialog.querySelector('#pgEnableDevice')?.remove();
+      });
+      dialog.querySelectorAll('[data-pg-notice]').forEach(input => {
+        input.onchange = async () => {
+          if (input.checked && (!window.PushManager || !await requestDeviceNotificationPermission())) {
+            input.checked = false;
+            return toast('Enable device notifications for Deckhand first.');
+          }
+          if (!groupAccount()) return;
+          if (input.checked) dialog.querySelector('#pgEnableDevice')?.remove();
+          localStorage.setItem('pg-notice:'+ACCOUNT_OWNER+':'+input.dataset.pgNotice,input.checked?'1':'0');
+          await syncDailyPush();
+          if (input.checked && !registeredPayload) toast('Could not register this device. Check your connection.');
+        };
+      });
     },
   );
   wireSettingsCategory('settingsFeedbackRow', 'Bug report & feedback', feedbackHtml, wireFeedback);
-  wireSettingsCategory(
-    'settingsChangelogRow',
-    'Version & changelog',
-    settingsChangelogFieldsHtml,
-    wireSettingsChangelog,
-  );
+  document.getElementById('settingsChangelogRow')?.addEventListener('click', openSettingsChangelog);
 }
 
 function canSendFeedback() {
@@ -106,7 +127,14 @@ function feedbackHtml() {
     <label for="feedbackTitle">Title</label>
     <input id="feedbackTitle" name="title" type="text" required maxlength="120" placeholder="Brief summary" />
     <label for="feedbackMessage">Message</label>
-    <textarea id="feedbackMessage" name="message" rows="6" required maxlength="2000"></textarea>
+    <textarea id="feedbackMessage" name="message" rows="4" required maxlength="2000"></textarea>
+    <label for="feedbackImage">Screenshot or photo (optional)</label>
+    <input id="feedbackImage" type="file" accept="image/*">
+    <div id="feedbackPreview" hidden>
+      <img alt="Attached image">
+      <button type="button" class="ghost-btn">Remove image</button>
+      <small>Check the image for private information before sending it to support.</small>
+    </div>
     <small>Emailed to support@mtgdeckhand.com with your account email and app version ${escapeHtml(APP_VERSION)}. Leave out passwords and private information.</small>
     <div role="status"></div>
   </form>`;
@@ -126,6 +154,48 @@ function wireFeedback(dialog) {
   send.className = 'primary-btn dialog-primary';
   send.textContent = 'Send';
   cancel.after(send);
+  const picker = form.querySelector('#feedbackImage');
+  const preview = form.querySelector('#feedbackPreview');
+  const image = preview.querySelector('img');
+  function clearImage() {
+    picker.value = '';
+    image.removeAttribute('src');
+    preview.hidden = true;
+  }
+  preview.querySelector('button').onclick = clearImage;
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    if (!file) return clearImage();
+    picker.disabled = send.disabled = true;
+    status.textContent = 'Preparing image…';
+    preview.hidden = true;
+    let bitmap;
+    try {
+      if (file.size > 25 * 1024 * 1024) throw Error();
+      bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      for (const quality of [.86, .7, .55]) {
+        const url = canvas.toDataURL('image/jpeg', quality);
+        if (url.startsWith('data:image/jpeg;base64,') && url.length <= 2097152 + 23) {
+          image.src = url;
+          preview.hidden = false;
+          status.textContent = '';
+          return;
+        }
+      }
+      throw Error();
+    } catch {
+      clearImage();
+      status.textContent = 'Could not attach this image. Try a smaller screenshot or photo.';
+    } finally {
+      bitmap?.close();
+      picker.disabled = send.disabled = false;
+    }
+  };
   kind.onchange = () => {
     message.placeholder =
       kind.value === 'bug'
@@ -146,12 +216,14 @@ function wireFeedback(dialog) {
       message.focus();
       return;
     }
+    picker.disabled = preview.querySelector('button').disabled = true;
     send.disabled = kindButton.disabled = kind.disabled = title.disabled = message.disabled = true;
     status.textContent = 'Sending…';
     try {
       if (!canSendFeedback()) throw new Error('signin_required');
       const result = await accountCall({
         op: 'feedback',
+        ...(!preview.hidden ? {image: image.src.split(',')[1]} : {}),
         title: title.value.trim(),
         kind: kind.value,
         message: message.value.trim(),
@@ -162,6 +234,7 @@ function wireFeedback(dialog) {
         return toast('Report saved on Deckhand, but the support email could not be sent.');
       toast(kind.value === 'bug' ? 'Bug report sent. Thank you!' : 'Feedback sent. Thank you!');
     } catch (error) {
+      picker.disabled = preview.querySelector('button').disabled = false;
       send.disabled = kindButton.disabled = kind.disabled = title.disabled = message.disabled = false;
       status.textContent = ['signin_required', 'csrf', 'rate_limited'].includes(error.message)
         ? accountErrorMessage(error)
@@ -642,10 +715,8 @@ function menuToolsHtml(preferences = false) {
     crRow: 'Look up rules and ask a question',
     fmtRulesRow: 'Read the rules for each format',
     banListsRow: 'Check banned and restricted cards',
-    apkBtn: 'Get the Android app',
   };
   const tile = (id, ico, title, extra) => menuCardHtml(id, ico, title, hints[id], extra);
-  const browser = !(window.matchMedia('(display-mode: standalone)').matches || inAndroidApp());
   if (preferences)
     return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Preferences">
       <div class="settings-section">
@@ -678,7 +749,6 @@ function menuToolsHtml(preferences = false) {
     <div class="settings-section">${tile('crRow', ICONS.gavel, 'Ask AI judge')}</div>
     <div class="settings-section">${tile('fmtRulesRow', ICONS.library, 'Format rules')}</div>
     <div class="settings-section">${tile('banListsRow', ICONS.ban, 'Ban lists')}</div>
-    ${browser && !window.DECKHAND_CONFIG?.selfHosted && /Android/i.test(navigator.userAgent) ? `<div class="settings-section" id="apkRow">${tile('apkBtn', ICONS.phone, 'Android app', '<div class="l2" id="apkNote"></div>')}</div>` : ''}
   </section>`;
 }
 

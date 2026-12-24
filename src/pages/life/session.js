@@ -4,14 +4,31 @@
    Needs a secure context (https:// or localhost), so it quietly no-ops when the
    file is opened directly from disk. */
 let _wakeLock = null;
+let wakeGeneration = 0;
+let lifeOrientation = null;
+
+async function lockLifeOrientation() {
+  const orientation = screen.orientation;
+  if (!orientation?.lock || !orientation.type) return;
+  lifeOrientation ??= orientation.type;
+  try {
+    await orientation.lock(lifeOrientation);
+    if (!lifeOrientation) orientation.unlock();
+  } catch {
+    // Some browsers require fullscreen or don't support orientation locking.
+  }
+}
 
 async function acquireWakeLock() {
   if (_wakeLock) return;
   try {
     if ('wakeLock' in navigator) {
-      _wakeLock = await navigator.wakeLock.request('screen');
-      _wakeLock.addEventListener('release', () => {
-        _wakeLock = null;
+      const generation = wakeGeneration;
+      const lock = await navigator.wakeLock.request('screen');
+      if (wakeGeneration !== generation || _wakeLock) return await lock.release();
+      _wakeLock = lock;
+      lock.addEventListener('release', () => {
+        if (_wakeLock === lock) _wakeLock = null;
       });
     }
   } catch (e) {
@@ -20,6 +37,7 @@ async function acquireWakeLock() {
 }
 
 function releaseWakeLock() {
+  wakeGeneration++;
   try {
     if (_wakeLock) _wakeLock.release();
   } catch (e) {}
@@ -83,7 +101,10 @@ try {
 
 document.addEventListener('visibilitychange', () => {
   // Browsers drop the lock when the tab is backgrounded — take it again on return
-  if (document.visibilityState === 'visible' && state.lifeOpen && !_wakeLock) acquireWakeLock();
+  if (document.visibilityState === 'visible' && state.lifeOpen) {
+    acquireWakeLock();
+    lockLifeOrientation();
+  }
 });
 
 window.addEventListener('pagehide', () => {
@@ -93,6 +114,7 @@ window.addEventListener('pagehide', () => {
 function openLifeOverlay() {
   state.lifeOpen = true;
   acquireWakeLock();
+  lockLifeOrientation();
   nativeTableMode(true);
   pushOverlay('life', () => {
     state.lifeOpen = false;
@@ -103,6 +125,10 @@ function openLifeOverlay() {
       (key) => (state.life[key] = false),
     );
     releaseWakeLock();
+    if (lifeOrientation) {
+      lifeOrientation = null;
+      try { screen.orientation.unlock(); } catch {}
+    }
     nativeTableMode(false);
     // Setup modal isn't its own history entry, so tear it down with the overlay
     if (state.modal && state.modal.type === 'lifeSetup') closeModal();

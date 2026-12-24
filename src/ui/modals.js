@@ -170,8 +170,6 @@ function renderModal() {
   const m = state.modal;
   if (m.type === 'lifeSetup') {
     renderLifeSetup(el, m);
-  } else if (m.type === 'installApp') {
-    renderPwaInstallHelp(el);
   } else if (m.type === 'newdeck') {
     el.innerHTML = /* HTML */ `<div class="modal-backdrop new-deck-backdrop" id="mbd">
       <div

@@ -69,7 +69,7 @@ fun DraftTools(close:()->Unit){
     val d=draft
     MobileBar("Draft tools",close){
         if(d!=null || names.isNotEmpty())IconButton(onClick={reset=true}){
-            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"Reset draft",tint=Gold)
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"Reset draft",tint=Foreground)
         }
     }
     val done=d!=null && d.rounds.size==d.maxRounds && d.rounds.lastOrNull()?.all{it.result.isNotBlank()}==true

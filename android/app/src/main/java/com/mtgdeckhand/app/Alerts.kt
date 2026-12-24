@@ -1,6 +1,8 @@
 package com.mtgdeckhand.app
 
 import android.Manifest
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.app.*
 import android.app.job.*
 import android.content.*
@@ -30,7 +32,40 @@ internal fun nextCheck(now:ZonedDateTime):Long{
     return Duration.between(now,if(today>now)today else today.plusDays(1)).toMillis()
 }
 
+private fun Context.scheduleSocialAlerts(){
+    val jobs=getSystemService(JobScheduler::class.java)
+    val prefs=alertPrefs()
+    if(canNotify() && socialTypes.keys.any{prefs.getBoolean(it,true)}){
+        if(jobs.getPendingJob(1391)!=null)return
+        jobs.schedule(JobInfo.Builder(1391,ComponentName(this,SocialAlerts::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(900000L).build())
+    }else jobs.cancel(1391)
+}
+
+@Composable
+internal fun PlaygroupNotifications(active:Boolean){
+    val context=LocalContext.current
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){
+        if(it)context.scheduleSocialAlerts()
+    }
+    LaunchedEffect(active){
+        if(!active)return@LaunchedEffect
+        val prefs=context.alertPrefs()
+        val fresh=socialTypes.keys.filterNot{prefs.contains(it)}
+        if(fresh.isNotEmpty()){
+            val editor=prefs.edit()
+            val now=System.currentTimeMillis()
+            fresh.forEach{editor.putBoolean(it,true).putLong("since:$it",now)}
+            editor.apply()
+            if(!context.canNotify() && Build.VERSION.SDK_INT>=33)
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        context.scheduleSocialAlerts()
+    }
+}
+
 private fun Context.scheduleAlerts(){
+    scheduleSocialAlerts()
     val jobs=getSystemService(JobScheduler::class.java)
     val prefs=alertPrefs()
     if(listOf("spoilers","wants","updates").none{prefs.getBoolean(it,false)}){
@@ -101,22 +136,24 @@ fun RememberWants(account:AccountModel){
 fun NotificationSettings(close:()->Unit){
     val context=LocalContext.current
     val prefs=context.alertPrefs()
-    val choices=mapOf("updates" to "Android updates","spoilers" to "Unseen spoilers","wants" to "Wants reminders")
-    var enabled by remember{mutableStateOf(choices.keys.filter{prefs.getBoolean(it,false)}.toSet())}
+    val choices=mapOf("updates" to "Android updates","spoilers" to "Unseen spoilers","wants" to "Wants reminders")+socialTypes
+    var enabled by remember{mutableStateOf(choices.keys.filter{prefs.getBoolean(it,it in socialTypes)}.toSet())}
     var denied by remember{mutableStateOf(false)}
     fun save(){
-        prefs.edit().also{editor->choices.keys.forEach{editor.putBoolean(it,it in enabled)}}.apply()
+        prefs.edit().also{editor->choices.keys.forEach{key->
+            if(key in enabled && !prefs.getBoolean(key,false))editor.putLong("since:$key",System.currentTimeMillis())
+            editor.putBoolean(key,key in enabled)}}.apply()
         context.scheduleAlerts()
         close()
     }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){if(it)save() else denied=true}
     AlertDialog(onDismissRequest=close,title={Text("Notifications")},text={
-        Column{
+        Column(Modifier.verticalScroll(rememberScrollState())){
             Text("Daily check around 13:00 Amsterdam time. Android may delay delivery. Wants uses your last synced list.")
             choices.forEach{(key,label)->
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(label,Modifier.weight(1f))
-                    Switch(key in enabled,{enabled=if(it)enabled+key else enabled-key})
+                    CompactSwitch(key in enabled,{enabled=if(it)enabled+key else enabled-key})
                 }
             }
             if(denied)TextButton(onClick={
@@ -129,4 +166,50 @@ fun NotificationSettings(close:()->Unit){
         else if(Build.VERSION.SDK_INT>=33)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         else denied=true
     }){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+private val socialTypes=mapOf("friends" to "Friend requests","comments" to "Deck comments, replies and reactions","trades" to "Trade requests")
+
+@Synchronized
+internal fun Context.socialAlerts(owner:String,events:Map<String,Long>){
+    val prefs=alertPrefs()
+    val manager=getSystemService(NotificationManager::class.java)
+    socialTypes.keys.forEachIndexed{i,kind->
+        val stamp=events[kind]?:return@forEachIndexed
+        val key="seen:$owner:$kind"
+        if(stamp<=prefs.getLong(key,0))return@forEachIndexed
+        if(prefs.getBoolean(kind,true) && stamp>prefs.getLong("since:$kind",0) && canNotify()){
+            val channel="playgroup_$kind"
+            manager.createNotificationChannel(NotificationChannel(channel,socialTypes.getValue(kind),NotificationManager.IMPORTANCE_DEFAULT))
+            val intent=Intent(this,MainActivity::class.java).putExtra("screen",7)
+            val tap=PendingIntent.getActivity(this,70+i,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val message=when(kind){
+                "friends"->"You have a new friend request."
+                "trades"->"A friend requested a trade."
+                else->"New deck comment, reply or reaction."
+            }
+            manager.notify(70+i,Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Deckhand · Playgroup").setContentText(message).setContentIntent(tap).setAutoCancel(true).build())
+        }
+        prefs.edit().putLong(key,stamp).apply()
+    }
+}
+
+class SocialAlerts:JobService(){
+    private var running:Job?=null
+    override fun onStartJob(params:JobParameters):Boolean{
+        running=CoroutineScope(Dispatchers.IO).launch{
+            try{
+                val store=WorkspaceStore(applicationContext)
+                store.session()?.let{s->
+                    val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to "alerts"))
+                    ensureActive()
+                    if(store.session()?.owner==s.owner)socialAlerts(s.owner,reply.events.orEmpty())
+                }
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            if(isActive)jobFinished(params,false)
+        }
+        return true
+    }
+    override fun onStopJob(params:JobParameters):Boolean{running?.cancel();return true}
 }

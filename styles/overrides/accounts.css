@@ -228,3 +228,23 @@ html .account-backup-actions button {
   #accountProfile label[for="pgHandle"] { grid-row: 3; grid-column: 2; }
   #accountSheet #accountProfile input { padding: 6px; min-height: 34px; }
 }
+
+#accountSheet .password-row {
+  position: relative;
+}
+#accountSheet .password-row input {
+  padding-inline-end: 72px;
+}
+#accountSheet .password-row button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  min-width: 64px;
+  background: transparent;
+  color: var(--ink-text);
+  border: none;
+  font-weight: 600;
+}
+.account-warning [data-account-open],
+#accountSheet #accountSubmit {
+  border: 1px solid var(--ink-text);
+}

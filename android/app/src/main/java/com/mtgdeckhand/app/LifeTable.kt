@@ -20,7 +20,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
@@ -61,7 +66,7 @@ internal fun LayoutPreview(plan:SeatLayout,modifier:Modifier){
 }
 
 @Composable
-fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damageEnabled:Boolean,auto:Boolean,flavor:Boolean,player:(Int,String)->Unit,rename:(Int)->Unit,show:(String)->Unit){
+fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damageEnabled:Boolean,auto:Boolean,player:(Int,String)->Unit,rename:(Int)->Unit,show:(String)->Unit,highlight:Int?,spinning:Boolean){
     var expanded by remember(game.started){mutableStateOf(false)}
     var focus by remember(game.started){mutableIntStateOf(-1)}
     BackHandler(focus>=0){focus=-1}
@@ -82,14 +87,14 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                     val sideways=abs(angle)==90
                     val roomy=if(sideways)!narrow else rowHeight>220.dp
                     val score=scores[i]
-                    val active=timed && i==game.active
+                    val active=if(spinning)highlight==i else timed && i==game.active
                     val base=Color(seatColors[i])
                     val defeated=i in out
                     val shape=if(plan.id=="4q"){
-                        val cut=55.dp
+                        val cut=if(timed)68.dp else 58.dp
                         CutCornerShape(if(i==3)cut else 0.dp,if(i==2)cut else 0.dp,if(i==0)cut else 0.dp,if(i==1)cut else 0.dp)
                     }else RoundedCornerShape(15.dp)
-                    val shade by animateFloatAsState(if(focus>=0 && focus!=i).56f else 0f,tween(160),label="Seat shade")
+                    val shade by animateFloatAsState(if(spinning && !active).45f else if(focus>=0 && focus!=i).56f else 0f,tween(if(spinning)45 else 160),label="Seat shade")
                     Box(Modifier.weight(1f).fillMaxHeight().padding(3.dp).clip(shape)
                         .background(Brush.linearGradient(listOf(base,lerp(base,Color.Black,if(defeated).86f else .42f))))
                         .background(Color.Black.copy(shade))
@@ -104,6 +109,10 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                             }
                             else->Modifier
                         })){
+                        val compact=if(sideways)this@BoxWithConstraints.maxWidth<355.dp else rowHeight<182.dp
+                        val size=when{compact->46;roomy->72;else->60}
+                        val barHeight=if(compact)39.dp else 46.dp
+                        val footerHeight=if(compact)38.dp else 46.dp
                         val target=if(focus<0)i else focus
                         val kind=when{focus<0->"Life";focus==i->"Poison";else->"Commander"}
                         val taken=when(kind){
@@ -125,7 +134,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                                     }
                                     Box(Modifier.weight(1f).fillMaxHeight()
                                         .semantics{contentDescription=game.names[i]+(if(sign>0)" gain " else " lose ")+kind.lowercase()}
-                                        .combinedClickable(onClick={change(sign)},onLongClick={change(10*sign)})
+                                        .repeatScore(focus,sign,::change)
                                         .padding(horizontal=if(sideways && rows<=2)24.dp else 16.dp),
                                         contentAlignment=if(sign<0)Alignment.CenterStart else Alignment.CenterEnd){
                                         Text(if(deltaShown*sign>0)"%+d".format(deltaShown) else if(sign<0)"−" else "+",
@@ -139,66 +148,70 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                             top=if(sideways)24.dp else 0.dp,start=if(!sideways && i%2==1)22.dp else 0.dp,end=if(!sideways && i%2==0)22.dp else 0.dp) else Modifier),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
 
+                        @Composable fun seatName(){
+                            Text(game.names[i].uppercase(),Modifier.fillMaxWidth(.385f)
+                                .combinedClickable(onClick={focus=if(focus==i)-1 else i},onLongClick={rename(i)},onLongClickLabel="Rename player")
+                                .padding(vertical=7.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+                                textDecoration=if(defeated)androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                maxLines=1,overflow=TextOverflow.Ellipsis,letterSpacing=1.sp,fontSize=12.sp,lineHeight=16.sp,
+                                color=if(active)ButtonGold else Color.White)
+                        }
                         if(focus==i){
-                            FocusedSeat(game,i,score,store,poison,commander,{player(i,it)},{focus=-1})
+                            FocusedSeat(game,i,score,store,poison,commander,size,barHeight,footerHeight,plan.id=="4q",
+                                {player(i,it)},{focus=-1}){seatName()}
                         }else if(focus>=0){
-                            Text(game.names[i].uppercase(),color=Color.White,maxLines=1,fontSize=13.sp)
-                            if(commander)Row(verticalAlignment=Alignment.CenterVertically){
-                                Icon(painterResource(R.drawable.life_damage),null,Modifier.size(28.dp),tint=Color.White)
-                                Text(" $taken",fontFamily=Cinzel,fontSize=38.sp,color=if(taken>=21)ButtonGold else Color.White)
+                            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                                if(commander)SeatTotal(taken,size,"Commander",taken>=21)
                             }
                         }else{
-                        val compact=if(sideways)this@BoxWithConstraints.maxWidth<355.dp else rowHeight<182.dp
-                        if(defeated)Text(if(flavor)"Defeated · Out of mana" else "Defeated",fontSize=12.sp,color=ButtonGold)
-                        score.room?.let{Text(it,color=Color.White,fontSize=11.sp,lineHeight=12.sp,maxLines=1)}
-                        val size=when{compact && score.room!=null->32;compact->42;roomy->68;else->56}
-                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-                            Text(score.life.toString(),fontFamily=Cinzel,
-                                fontSize=(if(abs(score.life)>=100)size*2/3 else size).sp,lineHeight=size.sp,
-                                fontWeight=FontWeight.Bold,maxLines=1,color=Color.White)
-                        }
-                        val damage=score.damage.values.maxOrNull()?:0
-                        if(poison || commander)Row(Modifier.clip(CircleShape).background(Color.Black.copy(.28f))
-                            .border(.8.dp,Color.White.copy(.32f),CircleShape).clickable{focus=i}
-                            .padding(horizontal=16.dp,vertical=if(compact)3.dp else 7.dp),
-                            horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
-                            if(poison)Text("Φ  ${score.poison}",color=if(score.poison>=10)ButtonGold else Color.White,
-                                fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.semantics{contentDescription="Poison ${score.poison}"})
-                            if(commander){
-                                val color=score.damageLeader()?.let{seatColors.getOrNull(it)}?.let{lerp(Color(it),Color.White,.42f)}?:Color.White
-                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                    Icon(painterResource(R.drawable.life_damage),null,Modifier.size(20.dp),tint=color)
-                                    Text("$damage",color=color,fontSize=17.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold,
-                                        modifier=Modifier.semantics{contentDescription="Commander damage $damage"})
+                            score.room?.let{Text(it,color=Color.White,fontSize=11.sp,lineHeight=12.sp,maxLines=1)}
+                            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                                SeatTotal(score.life,size,"Life",false,Modifier.clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClickLabel="More options for ${game.names[i]}"){focus=i}
+                                    .padding(horizontal=10.dp))
+                            }
+                            val damage=score.damage.values.maxOrNull()?:0
+                            if(poison || commander)Row(Modifier.height(barHeight).clip(CircleShape).background(Color.Black.copy(.48f))
+                                .border(1.dp,Color.White.copy(.35f),CircleShape).clickable{focus=i}
+                                .padding(horizontal=if(compact)12.dp else 18.dp),
+                                horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
+                                if(poison)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                    val tint=if(score.poison>=10)ButtonGold else Color.White
+                                    PoisonGlyph(21.dp,tint)
+                                    Text("${score.poison}",color=tint,fontSize=20.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,
+                                        modifier=Modifier.semantics{contentDescription="Poison ${score.poison}"})
+                                }
+                                if(commander){
+                                    val color=score.damageLeader()?.let{seatColors.getOrNull(it)}?.let{lerp(Color(it),Color.White,.42f)}?:Color.White
+                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                        Icon(painterResource(R.drawable.life_damage),null,Modifier.size(23.dp),tint=color)
+                                        Text("$damage",color=color,fontSize=20.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,
+                                            modifier=Modifier.semantics{contentDescription="Commander damage $damage"})
+                                    }
                                 }
                             }
                         }
                         val counts=game.counts(i)
                         @Composable fun chip(key:String,value:Int){
-                            Row(Modifier.clip(CircleShape).background(Color.Black.copy(.25f))
+                            Row(Modifier.clip(CircleShape).background(Color.Black.copy(.5f))
                                 .border(.7.dp,Color.White.copy(.35f),CircleShape)
                                 .combinedClickable(onClick={store.play(game.counter(i,key,value+if(key=="Tax")2 else 1))},
                                     onLongClick={store.play(game.counter(i,key,0))})
-                                .padding(horizontal=7.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
-                                CounterGlyph(key,Modifier.size(16.dp),ButtonGold)
-                                Text("  $value",fontSize=12.sp,lineHeight=15.sp,color=Color.White)
+                                .height(if(compact)32.dp else 38.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+                                CounterGlyph(key,Modifier.size(19.dp),ButtonGold)
+                                Text(" $value",fontSize=15.sp,lineHeight=18.sp,color=Color.White)
                             }
                         }
-                        Row(Modifier.fillMaxWidth().height(if(compact)34.dp else 42.dp),verticalAlignment=Alignment.CenterVertically){
+                        if(focus!=i)Row(Modifier.fillMaxWidth().height(footerHeight),verticalAlignment=Alignment.CenterVertically){
                             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-                                if(score.monarch)Icon(painterResource(R.drawable.life_crown),"Monarch",Modifier.size(20.dp),tint=ButtonGold)
-                                if(score.initiative)Icon(painterResource(R.drawable.life_initiative),"Initiative",Modifier.size(20.dp),tint=ButtonGold)
-                                counts["Tax"]?.let{chip("Tax",it)}
+                                if(focus<0 && score.monarch)Icon(painterResource(R.drawable.life_crown),"Monarch",Modifier.size(20.dp),tint=ButtonGold)
+                                if(focus<0 && score.initiative)Icon(painterResource(R.drawable.life_initiative),"Initiative",Modifier.size(20.dp),tint=ButtonGold)
+                                if(focus<0)counts["Tax"]?.let{chip("Tax",it)}
                             }
-                            Text(game.names[i].uppercase(),Modifier.weight(1.25f)
-                                .combinedClickable(onClick={focus=i},onLongClick={rename(i)},onLongClickLabel="Rename player")
-                                .padding(vertical=7.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
-                                maxLines=1,overflow=TextOverflow.Ellipsis,letterSpacing=1.sp,fontSize=12.sp,lineHeight=16.sp,
-                                color=if(active)ButtonGold else Color.White)
+                            seatName()
                             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                counts.forEach{(key,value)->if(key!="Tax")chip(key,value)}
+                                if(focus<0)counts.forEach{(key,value)->if(key!="Tax")chip(key,value)}
                             }
-                        }
                         }
                         }
                     }
@@ -233,7 +246,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                 onLongClickLabel=if(timed)"Pass turn" else "End game")
             .semantics{contentDescription=if(expanded)"End game" else "Table menu"},contentAlignment=Alignment.Center){
             if(expanded)Text("×",fontSize=30.sp,color=Color.White)
-            else if(timed){
+            else if(timed && !(spinning && store.opening==game.started)){
                 var now by remember(game.turnSince){mutableLongStateOf(System.currentTimeMillis())}
                 LaunchedEffect(game.turnSince){while(true){delay(1000);now=System.currentTimeMillis()}}
                 val seconds=((now-game.turnSince)/1000).coerceAtLeast(0)
@@ -258,61 +271,100 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
 }
 
 @Composable
+private fun PoisonGlyph(size:Dp,tint:Color){
+    Canvas(Modifier.size(size)){
+        val stroke=this.size.width*.09f
+        drawCircle(tint,this.size.width*.31f,style=androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        drawLine(tint,center.copy(y=stroke/2),center.copy(y=this.size.height-stroke/2),stroke,StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun SeatTotal(value:Int,size:Int,kind:String,lethal:Boolean,modifier:Modifier=Modifier){
+    val tint=if(lethal)ButtonGold else Color.White
+    val scaled=if(abs(value)>=100)size*2/3 else size
+    Row(modifier.semantics(mergeDescendants=true){contentDescription="$kind $value"},
+        horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
+        if(kind=="Poison")PoisonGlyph((scaled*.55f).dp,tint)
+        if(kind=="Commander")Icon(painterResource(R.drawable.life_damage),null,Modifier.size((scaled*.55f).dp),tint=tint)
+        Text(value.toString(),fontFamily=Cinzel,fontSize=scaled.sp,lineHeight=scaled.sp,
+            fontWeight=FontWeight.Bold,maxLines=1,color=tint)
+    }
+}
+
+@Composable
 private fun ColumnScope.FocusedSeat(game:Match,index:Int,score:Score,store:GameStore,poison:Boolean,commander:Boolean,
-    open:(String)->Unit,done:()->Unit){
-    val fade=remember{Animatable(0f)}
-    LaunchedEffect(Unit){fade.animateTo(1f,tween(150))}
+    size:Int,barHeight:Dp,footerHeight:Dp,cutCorner:Boolean,open:(String)->Unit,done:()->Unit,name:@Composable ()->Unit){
     var counters by remember{mutableStateOf(false)}
     var mana by remember{mutableStateOf(false)}
-    Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer{alpha=fade.value},
-        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-        Text(game.names[index].uppercase(),color=Color.White,fontWeight=FontWeight.Bold,maxLines=1,fontSize=12.sp,lineHeight=14.sp)
-        if(poison){
-            Text("Φ  Poison",fontSize=12.sp,lineHeight=14.sp,color=Color.White)
-            Text("${score.poison}",color=if(score.poison>=10)ButtonGold else Color.White,fontSize=32.sp,lineHeight=36.sp,fontFamily=Cinzel)
-        }else if(commander)Text("Tap another player to count damage.",color=Color.White,fontSize=12.sp)
-    }
-    AnimatedVisibility(counters,modifier=Modifier.align(Alignment.End),enter=fadeIn()+expandHorizontally(expandFrom=Alignment.End),exit=fadeOut()+shrinkHorizontally(shrinkTowards=Alignment.End)){
-        val options=if(mana)listOf("W","U","B","R","G","C") else listOf("Tax","Mana","Storm","Energy","XP")
-        Row(Modifier.height(43.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-            if(mana)SeatButton("Back to counters",false,{mana=false}){
-                Text("‹",color=it,fontSize=23.sp,lineHeight=24.sp)
+    val fade=remember{Animatable(0f)}
+    LaunchedEffect(Unit){fade.animateTo(1f,tween(150))}
+    BackHandler(counters){if(mana)mana=false else counters=false}
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().graphicsLayer{alpha=fade.value}){
+        val gap=if(maxWidth<220.dp)3.dp else 6.dp
+        val buttonSize=minOf(footerHeight,(maxWidth*.307f-gap)/2)
+        Box(Modifier.fillMaxSize().padding(bottom=barHeight+footerHeight),contentAlignment=Alignment.Center){
+            if(poison)SeatTotal(score.poison,size,"Poison",score.poison>=10)
+            else if(commander)Text("Tap another player to count damage.",color=Color.White,fontSize=12.sp)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=footerHeight).size(110.dp,barHeight)
+            .clip(CircleShape).background(ButtonGold).clickable(onClick=done),contentAlignment=Alignment.Center){
+            Text("Done",fontWeight=FontWeight.Bold,fontSize=17.sp,color=Ink,maxLines=1)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight),contentAlignment=Alignment.Center){
+            name()
+            Row(Modifier.align(Alignment.CenterStart),horizontalArrangement=Arrangement.spacedBy(gap)){
+                SeatButton("Monarch",score.monarch,{store.change(TurnEvent(index,"Monarch",if(score.monarch)-1 else 1))},buttonSize){
+                    Icon(painterResource(R.drawable.life_crown),null,Modifier.size(23.dp),tint=it)
+                }
+                SeatButton("Dungeon",score.initiative || score.room!=null,{open("Dungeon")},buttonSize){
+                    Icon(painterResource(R.drawable.life_dungeon),null,Modifier.size(21.dp),tint=it)
+                }
             }
-            options.forEach{key->
-                val counts=game.counts(index)
-                val on=if(key=="Mana")counts.keys.any{it.length==1 && it in "WUBRGC"} else key in counts
-                SeatButton(when(key){"Tax"->"Commander tax";"XP"->"Experience";else->key},on,{
-                    if(key=="Mana")mana=true else store.play(game.counter(index,key,if(on)null else 0))
-                }){CounterGlyph(key,Modifier.size(22.dp),it)}
+            Box(Modifier.align(Alignment.CenterEnd)){
+                SeatButton("Player counters",counters,{if(!counters)mana=false;counters=!counters},buttonSize){
+                    Icon(painterResource(R.drawable.life_hash),null,Modifier.size(24.dp),tint=it)
+                }
             }
         }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp).graphicsLayer{alpha=fade.value},contentAlignment=Alignment.Center){
-        val buttonSize=minOf(37.dp,(maxWidth-54.dp)/4)
-        Row(Modifier.align(Alignment.CenterStart),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            SeatButton("Monarch",score.monarch,{store.change(TurnEvent(index,"Monarch",if(score.monarch)-1 else 1))},buttonSize){
-                Icon(painterResource(R.drawable.life_crown),null,Modifier.size(23.dp),tint=it)
-            }
-            SeatButton("Dungeon",score.initiative || score.room!=null,{open("Dungeon")},buttonSize){
-                Icon(painterResource(R.drawable.life_dungeon),null,Modifier.size(21.dp),tint=it)
-            }
-        }
-        SeatButton("Done",false,done,43.dp){
-            Text("Done",fontWeight=FontWeight.Bold,fontSize=12.sp,color=it,maxLines=1)
-        }
-        Box(Modifier.align(Alignment.CenterEnd)){
-            SeatButton("Player counters",counters,{counters=!counters;mana=false},buttonSize){
-                Icon(painterResource(R.drawable.life_hash),null,Modifier.size(21.dp),tint=it)
+        // Animate a layer above the controls so opening the picker never reflows the score or name.
+        val inset=footerHeight+4.dp
+        // The clipped corner faces the timer after seat rotation. Keep the end buttons clear of it.
+        val clearance=if(cutCorner)(inset+108.dp-maxHeight).coerceIn(0.dp,38.dp) else 0.dp
+        val end=if(index==0 || index==3)clearance else 0.dp
+        val choiceSize=((maxWidth-clearance-30.dp)/5).coerceIn(38.dp,44.dp)
+        val origin=TransformOrigin(1f,1f)
+        val grow=scaleIn(tween(225,easing=FastOutSlowInEasing),initialScale=.15f,transformOrigin=origin)
+        val shrink=scaleOut(tween(155),targetScale=.15f,transformOrigin=origin)
+        val distance=with(androidx.compose.ui.platform.LocalDensity.current){(barHeight/2+4.dp).roundToPx()}
+        val shift=with(androidx.compose.ui.platform.LocalDensity.current){end.roundToPx()}-distance/2
+        androidx.compose.animation.AnimatedVisibility(counters,modifier=Modifier.align(Alignment.BottomEnd)
+            .padding(bottom=inset,start=clearance-end,end=end),
+            enter=fadeIn(tween(130))+grow+slideIn(tween(225)){androidx.compose.ui.unit.IntOffset(shift,distance)},
+            exit=fadeOut(tween(145))+shrink+slideOut(tween(155)){androidx.compose.ui.unit.IntOffset(shift,distance)}){
+            val counts=game.counts(index)
+            val options=if(mana)listOf("W","U","B","R","G","C") else listOf("Tax","Mana","Storm","Energy","XP")
+            Row(Modifier.clip(CircleShape).background(Color(0xff111316))
+                .border(1.dp,Color.White.copy(.34f),CircleShape).horizontalScroll(rememberScrollState()).padding(4.dp),
+                horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                if(mana)SeatButton("Back to counters",false,{mana=false},choiceSize){
+                    Text("‹",color=it,fontSize=23.sp,lineHeight=24.sp)
+                }
+                options.forEach{key->
+                    val on=if(key=="Mana")counts.keys.any{it.length==1 && it in "WUBRGC"} else key in counts
+                    SeatButton(when(key){"Tax"->"Commander tax";"XP"->"Experience";else->key},on,{
+                        if(key=="Mana")mana=true else store.play(game.counter(index,key,if(on)null else 0))
+                    },choiceSize){CounterGlyph(key,Modifier.size(24.dp),it)}
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SeatButton(label:String,on:Boolean,click:()->Unit,size:androidx.compose.ui.unit.Dp=37.dp,content:@Composable (Color)->Unit){
+private fun SeatButton(label:String,on:Boolean,click:()->Unit,size:Dp,content:@Composable (Color)->Unit){
     val tint=if(on)ButtonGold else Color.White
-    Box(Modifier.size(size).clip(CircleShape).border(if(on)2.dp else 1.dp,tint.copy(if(on)1f else .65f),CircleShape)
+    Box(Modifier.size(size).clip(CircleShape).background(if(on)Color(0xff493718) else Color.Black.copy(.52f)).border(if(on)2.dp else 1.dp,tint.copy(if(on)1f else .65f),CircleShape)
         .semantics{contentDescription=label;selected=on}.clickable(onClick=click),contentAlignment=Alignment.Center){
         content(tint)
     }
@@ -329,4 +381,30 @@ private fun CounterGlyph(key:String,modifier:Modifier,tint:Color){
         else->null
     }
     if(icon==null)ManaSymbol(key,modifier) else Icon(painterResource(icon),null,modifier,tint=tint)
+}
+
+// Keep one gesture alive across score recompositions, but use the latest count for clamping.
+@Composable
+private fun Modifier.repeatScore(focus:Int,sign:Int,change:(Int)->Unit):Modifier {
+    val update by rememberUpdatedState(change)
+    return semantics{
+        onClick{update(sign);true}
+        onLongClick{update(sign*10);true}
+    }.pointerInput(focus,sign){
+        detectTapGestures(onPress={
+            coroutineScope{
+                var repeated=false
+                val repeat=launch{
+                    delay(viewConfiguration.longPressTimeoutMillis)
+                    repeated=true
+                    while(true){
+                        update(sign*10)
+                        delay(500)
+                    }
+                }
+                val released=try{tryAwaitRelease()}finally{repeat.cancel()}
+                if(released && !repeated)update(sign)
+            }
+        })
+    }
 }

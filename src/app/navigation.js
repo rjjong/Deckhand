@@ -157,9 +157,10 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
         } // vertical intent: scrolling wins
         inspirationSwipe = false;
         if (Math.abs(dx) <= 26 || Math.abs(dx) <= 1.6 * Math.abs(dy)) return;
-        // An inward swipe selects the other ranking. Outward swipes keep page navigation.
-        if (state.screen === 'browse' && (_inspTab === 'commander' ? dx < 0 : dx > 0)) {
-          inspirationSwipe = Math.abs(dx) > Math.min(95, window.innerWidth * 0.2);
+        // Remember the destination so a swipe handled by the page won't advance twice.
+        const tab = state.screen === 'browse' && adjacentInspirationTab(dx < 0 ? 1 : -1);
+        if (tab) {
+          inspirationSwipe = Math.abs(dx) > Math.min(95, window.innerWidth * 0.2) && tab;
           e.preventDefault();
           return;
         }
@@ -171,7 +172,8 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
     { passive: false },
   );
   const end = () => {
-    if (inspirationSwipe && ok && !engaged) document.querySelector('.inspiration-tabs [aria-selected="false"]')?.click();
+    if (inspirationSwipe && ok && !engaged && _inspTab !== inspirationSwipe)
+      document.getElementById('insp-' + inspirationSwipe)?.click();
     inspirationSwipe = false;
     if (!engaged) {
       ok = false;
@@ -488,9 +490,9 @@ ${msg}</pre>
   }
 }
 
-// The deck tabs and trade toolbar can change height without a full render.
+// Only controls above the viewport contribute to its top inset.
 function measurePinnedControls(page) {
-  const height = [...page.querySelectorAll(':scope > .page-controls')].reduce(
+  const height = [...page.querySelectorAll(':scope > .page-controls:not(.trade-toolbar-shell)')].reduce(
     (total, bar) => total + bar.getBoundingClientRect().height,
     0,
   );
@@ -526,7 +528,7 @@ function layoutPageViewport(page) {
   content.className = 'page-content tab-viewport';
   content.dataset.screen = state.screen;
   const bars =
-    '.searchbar, .browse-selects, .reco-themes, .deck-controls, .trade-toolbar-shell, .adv-toggle, #colAdvBox, #spAdvBox';
+    '.searchbar, .browse-selects, .reco-themes, .deck-controls, .trade-tabs, .trade-toolbar-shell, .adv-toggle, #colAdvBox, #spAdvBox';
   for (const child of [...page.children]) {
     const controls =
       (!child.classList.contains('page-searchbar') && child.matches(bars)) ||
@@ -538,6 +540,8 @@ function layoutPageViewport(page) {
     else if (!floating) content.appendChild(child);
   }
   page.appendChild(content);
+  const footer = page.querySelector(':scope > .trade-toolbar-shell');
+  if (footer) page.appendChild(footer);
 }
 
 function renderInner() {
@@ -585,7 +589,7 @@ function renderInner() {
     }
     const order = header?.querySelector('.page-order');
     if (order) order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
-    else if (['spoilers', 'browse'].includes(state.screen)) {
+    else if (state.screen === 'spoilers' || (state.screen === 'browse' && _inspTab !== 'decks')) {
       header?.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
     }
   }
@@ -757,6 +761,7 @@ function wireOverlayNav(el) {
    selection itself — mana symbols of the chosen combination plus the theme
    and kindred words, in the cap's own gold. */
 function browseCapSelHtml() {
+  if (_inspTab === 'decks') return '';
   try {
     const sel = _inspTab === 'trending' ? {combo:state.browseSel.combo} : state.browseSel || {};
     if (!(sel.combo || sel.theme || sel.tribe)) return '';
@@ -873,7 +878,7 @@ function navHtml() {
           ${workspaceHeaderActions(state.screen)}
           ${target ? `<button type="button" class="header-filter" id="unpinBtn" aria-label="Back to deck" title="Back to deck">${ICONS.back}</button>` : ''}
           ${!desktop && state.screen === 'lands' && state.landDeckId ? `<button type="button" class="header-filter" id="landDeckBack" aria-label="Back to deck">${ICONS.back}</button>` : ''}
-          ${state.screen === 'browse' ? browseFilterButtonHtml() : ''}
+          ${state.screen === 'browse' && _inspTab !== 'decks' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !target && !desktop ? `<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">${ICONS.spoilers}</button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}

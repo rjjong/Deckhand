@@ -49,9 +49,9 @@ interface OracleDao {
         ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
     suspend fun browse(text:String,kind:String,color:String,cost:Int,rarity:String,rules:String,format:String,slot:Int,offset:Int):List<OracleRow>
     @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC LIMIT 1")
-    suspend fun lookup(id:String,name:String):OracleRow?
-    @Query("SELECT normalized,identity,eur,foilEur FROM OracleRow WHERE normalized IN (:names)") suspend fun metadata(names:List<String>):List<PriceIdentity>
-    @Query("SELECT * FROM OracleRow WHERE normalized IN (:names)") suspend fun facts(names:List<String>):List<OracleRow>
+    suspend fun lookupExact(id:String,name:String):OracleRow?
+    @Query("SELECT normalized,identity,eur,foilEur FROM OracleRow WHERE normalized IN (:names)") suspend fun exactMetadata(names:List<String>):List<PriceIdentity>
+    @Query("SELECT * FROM OracleRow WHERE normalized IN (:names)") suspend fun exactFacts(names:List<String>):List<OracleRow>
     @Query("SELECT EXISTS(SELECT 1 FROM OracleRow WHERE eur IS NOT NULL)") suspend fun priced():Boolean
     @Query("SELECT count(*) FROM OracleRow WHERE oracleId IS NOT NULL") suspend fun enriched():Int
     @Insert suspend fun insert(rows:List<OracleRow>)
@@ -59,6 +59,30 @@ interface OracleDao {
     @Query("SELECT normalized FROM OracleRow WHERE normalized IN (:names)") suspend fun known(names:List<String>):List<String>
     @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun supplement(rows:List<OracleRow>)
     @Query("DELETE FROM OracleRow") suspend fun reset()
+}
+
+// Reversible printings repeat the same name on both faces. Resolve the
+// catalog facts by that single name, but keep the printing and sync keys.
+internal fun oracleName(name:String):String {
+    val first=name.substringBefore(" // ")
+    return if(first!=name && first.equals(name.substringAfter(" // "),true))first else name
+}
+
+internal fun catalogFacts(names:List<String>,rows:List<OracleRow>):List<OracleRow>{
+    if(names.none{oracleName(it)!=it})return rows
+    val canonical=rows.associateBy{it.normalized}
+    return names.mapNotNull{name->
+        canonical[oracleName(name)]?.let{if(name==it.normalized)it else it.copy(normalized=name)}
+    }
+}
+
+suspend fun OracleDao.lookup(id:String,name:String)=lookupExact(id,oracleName(name))
+suspend fun OracleDao.facts(names:List<String>)=catalogFacts(names,exactFacts(names.map(::oracleName)))
+suspend fun OracleDao.metadata(names:List<String>):List<PriceIdentity>{
+    val rows=exactMetadata(names.map(::oracleName))
+    if(names.none{oracleName(it)!=it})return rows
+    val canonical=rows.associateBy{it.normalized}
+    return names.mapNotNull{name->canonical[oracleName(name)]?.copy(normalized=name)}
 }
 
 @Database(entities=[OracleRow::class,Edition::class],version=5,autoMigrations=[AutoMigration(from=4,to=5),AutoMigration(from=1,to=2),AutoMigration(from=2,to=3),AutoMigration(from=3,to=4)])
@@ -97,12 +121,13 @@ class OfflineCards(app:Application):AndroidViewModel(app) {
             if(now-(attempted[key]?:-60000L)<60000L)continue
             attempted[key]=now
             try{
-                val card=api.named(name)
-                if(!card.name.equals(name,true) || card.cmc==null || card.legalities==null)continue
+                val canonical=oracleName(name)
+                val card=api.named(canonical)
+                if(!card.name.equals(canonical,true) || card.cmc==null || card.legalities==null)continue
                 val row=card.catalogRow()
                 dao.supplement(listOf(row))
                 supplements++
-                publish(row)
+                publish(row.copy(normalized=key))
             }catch(e:CancellationException){
                 attempted.remove(key)
                 throw e

@@ -333,3 +333,193 @@ test('Change printing preserves quantity and reserves only available collection 
   await page.locator('[data-tprint="a:0"]').click();
   await expect(page.locator('#printOverlay')).toBeVisible();
 });
+
+test('Playgroup invitation opens a shared trade from the partner prompt and preserves the personal draft', async ({page})=>{
+  const requests=[];
+  await page.route('**/api/playgroup',route=>{
+    const body=route.request().postDataJSON();
+    if(body.action==='request')requests.push(body.handle);
+    const printing='7286819f-6c57-4503-898c-528786ad86ea';
+    return route.fulfill({json:{
+      me:{handle:'mage-a'},pending:0,notices:[],incoming:[],outgoing:[],trades:[],
+      friends:[{name:'Alex',handle:'mage-b',decks:[]}],
+      wants:[{name:'Lotus Petal',qty:2,printing,available:true},{name:'Scrying Glass',qty:1,printing,available:false}],
+      room:{id:'pair',revision:1,state:'pending',incoming:false,give:[],receive:[]}
+    }});
+  });
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    openPlaygroup();
+  });
+  await page.locator('#pgSheet .pg-toggle').click();
+  await page.locator('#pgSheet').getByText('Wants',{exact:true}).click();
+  const grid=page.locator('.pg-want-grid');
+  await expect(grid.locator('.want-tile')).toHaveCount(2);
+  await expect(grid.locator('.pg-spare')).toBeVisible();
+  const tiles = await grid.locator('.want-tile').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect()));
+  expect(tiles[0].top).toBe(tiles[1].top);
+  expect(tiles[1].left).toBeGreaterThan(tiles[0].left);
+  await expect(grid.locator('.want-tile').first()).toContainText('Lotus Petal');
+  await expect(grid.locator('[data-wn]')).toHaveCount(0);
+  await page.getByPlaceholder('Search Wants…').fill('glass');
+  await expect(grid.locator('.want-tile:visible')).toHaveCount(1);
+  await expect(grid.locator('.pg-spare')).toBeHidden();
+  await page.locator('#pgClose').click();
+  await page.locator('#tradePartnerName').click();
+  await page.getByText('Invite a friend',{exact:true}).click();
+  await page.getByText('Alex · Invite').click();
+  await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
+  expect(requests).toEqual(['mage-b']);
+  await page.locator('#pgClose').click();
+  await expect(page.locator('#tradePartnerName')).toHaveText('Other person');
+  expect(await page.evaluate(()=>state.trade.b.length)).toBe(1);
+});
+
+test('Playgroup friend banner, activity, shared decks and hold shortcuts',async({page},info)=>{
+  let seen=Date.now();
+  const actions=[];
+  const id='0000419b-0bba-4488-8f7a-6194544ce91e';
+  const commander='7286819f-6c57-4503-898c-528786ad86ea';
+  await page.route('https://cards.scryfall.io/**',route=>route.fulfill({path:'icon-512.png'}));
+  await page.route('**/api/playgroup',route=>{
+    const {op,action}=route.request().postDataJSON();
+    actions.push(action||op);
+    return route.fulfill({json:{
+      me:{handle:'mage-a'},pending:0,notices:[],incoming:[],outgoing:[],trades:[],wants:[],
+      presence:{'mage-b':seen},
+      friends:[{name:'Alex',handle:'mage-b',joined:new Date(2025,0,9,12).getTime(),seen,decks:[
+        {id:'deck:1',name:'Steel Lantern',format:'modern',edited:4,coverId:id},
+        {id:'deck:2',name:'The Harbor',format:'commander',edited:3,coverId:id,commanderId:commander},
+      ]}],
+      room:{id:'pair',revision:1,state:'pending',incoming:false,give:[],receive:[]}
+    }});
+  });
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    openPlaygroup();
+  });
+  const row=page.locator('.pg-person');
+  await row.click();
+  const profile=page.locator('.pg-profile');
+  await expect(profile.locator('.pg-banner > img')).toHaveAttribute('src',new RegExp(commander));
+  await expect(profile.locator('dd').first()).toHaveText('09 January 2025');
+  await expect(profile.locator('dd').last()).toHaveText('Steel Lantern');
+  await expect(profile.locator('.pg-presence.online')).toBeVisible();
+  await expect(profile.locator('.pg-seen')).toHaveText('just now');
+  const heading=await page.locator('#pgSheet .transfer-heading').boundingBox();
+  const banner=await profile.locator('.pg-banner').boundingBox();
+  expect(Math.abs(banner.y-heading.y)).toBeLessThan(2);
+  expect(Math.abs(banner.width-heading.width)).toBeLessThan(2);
+  await expect(profile.locator('.deck-tile')).toHaveCount(2);
+  await expect(profile.locator('.deck-grid')).toBeVisible();
+  const bounds = await profile.evaluate(el=>[...el.children].map(c=>c.getBoundingClientRect()));
+  expect(bounds[1].top).toBeGreaterThanOrEqual(bounds[0].bottom);
+  expect(bounds[2].top).toBeGreaterThanOrEqual(bounds[1].bottom);
+  expect(await profile.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  await mkdir('var/previews',{recursive:true});
+  await page.locator('#pgSheet .transfer-dialog').screenshot({path:'var/previews/friend-'+info.project.name+'.png',animations:'disabled'});
+  seen=Date.now()-4*86400000;
+  await page.evaluate(()=>refreshPlaygroup());
+  await expect(profile.locator('.pg-presence')).toHaveAttribute('aria-label','Offline');
+  await expect(profile.locator('.pg-seen')).toHaveText('4 days ago');
+  await profile.locator('.pg-toggle').click();
+  await expect(profile.locator('.deck-grid')).toBeHidden();
+  await page.getByRole('button',{name:'Back to Playgroup'}).click();
+  async function choose(label){
+    await row.scrollIntoViewIfNeeded();
+    if(info.project.name==='desktop')await row.click({button:'right'});
+    else {
+      const touch=await page.context().newCDPSession(page);
+      const b=await row.boundingBox();
+      await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+      await expect(page.locator('#tileMenuPop')).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await touch.detach();
+    }
+    await page.locator('#tileMenuPop').getByText(label).click();
+  }
+  await choose('View Wants');
+  await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
+  await page.getByText('‹ Back to Playgroup').click();
+  await choose('Remove friend');
+  await page.locator('#iacCancel').click();
+  expect(actions).not.toContain('remove');
+  await choose('Request trade');
+  await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
+  expect(actions.filter(a=>a==='request')).toHaveLength(1);
+});
+
+test('Trade history opens read-only details and returns to the expanded trade',async({page})=>{
+  await page.evaluate(()=>{
+    state.trade.history=[captureTradeHistory(state.trade)];
+    saveTrade();
+  });
+  await page.locator('#tradeHistory').click();
+  await page.locator('.trade-history-entry summary').click();
+  await page.locator('.trade-history-row').first().click();
+  await expect(page.locator('#ciImg')).toBeVisible();
+  await expect(page.locator('#ciImg')).toHaveAttribute('alt','Incoming Mage');
+  await expect(page.locator('#ciAdd,#ciPrint,#ciMove,#ciTrade')).toHaveCount(0);
+  await expect.poll(()=>page.locator('#ciImg').evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return !!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('#cardSheetOverlay');
+  })).toBe(true);
+  await page.evaluate(()=>closeTopOverlay());
+  await expect(page.locator('.trade-history-row').first()).toBeVisible();
+});
+
+test('missing quotes preserve saved prices and an unpriced trade has no balance verdict',async({page})=>{
+  await page.route('**/api/trade-prices',route=>route.fulfill({json:{quotes:[{eur:null},{eur:null}]}}));
+  await page.evaluate(async()=>{
+    state.trade.a[0].pt=state.trade.b[0].pt=0;
+    state.trade.b[0].eur=null;
+    await refreshTradePrices();
+  });
+  expect(await page.evaluate(()=>state.trade.a[0].eur)).toBe(3.5);
+  await expect(page.locator('.trade-verdict')).toHaveText('Price missing');
+});
+
+test('four independent trade tabs keep offers across reload with confirmation below the cards',async({page})=>{
+  await renamePartner(page,'Alex');
+  for(const name of ['Bea','Chris','Drew']){
+    await page.getByRole('button',{name:'New trade'}).click();
+    await page.locator('#iapInput').fill(name);
+    await page.locator('#iapOk').click();
+    await expect(page.locator('#tradePartnerName')).toHaveText(name);
+    await expect(page.locator('.trade-row')).toHaveCount(0);
+  }
+  await expect(page.locator('.trade-tabs button')).toHaveCount(4);
+  await expect(page.getByRole('button',{name:'New trade'})).toHaveCount(0);
+  await page.reload();
+  await page.evaluate(()=>switchPage('trade'));
+  const names = page.locator('.trade-tabs button');
+  await expect(names).toHaveText(['Alex','Bea','Chris','Drew']);
+  await page.locator('.trade-tabs').getByText('Bea').click();
+  await expect(names).toHaveText(['Alex','Bea','Chris','Drew']);
+  await page.locator('.trade-tabs').getByText('Alex').click();
+  await expect(names).toHaveText(['Alex','Bea','Chris','Drew']);
+  await expect(page.locator('.trade-row')).toHaveCount(2);
+  const footer=await page.locator('.trade-toolbar').boundingBox();
+  const viewport=await page.locator('main.trade-page .page-content').boundingBox();
+  expect(footer.y).toBeGreaterThanOrEqual(viewport.y+viewport.height-1);
+  await page.locator('#tradeClear').click();
+  await page.locator('#iacOk').click();
+  await expect(page.locator('.trade-tabs button[aria-pressed]')).toHaveCount(3);
+  await expect(page.locator('.trade-tabs').getByText('Alex')).toHaveCount(0);
+});
+
+test('a shared offer opens inside the trade tabs and preserves the personal draft',async({page})=>{
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    const other={name:'Taylor',handle:'friend',id:'room',state:'active'};
+    groupStatus={pending:0,notices:[],me:{handle:'me'},trades:[other]};
+    groupCall=async op=>op==='trade'?{room:{...other,give:[],receive:[{name:'Sol Ring',qty:1}],revision:1}}:groupStatus;
+    paintTradeTabs();
+  });
+  const tabs=page.locator('.trade-tabs');
+  await tabs.getByText('Taylor').click();
+  await expect(page.locator('.trade-page .pg-row')).toContainText('Sol Ring');
+  await expect(page.locator('.trade-toolbar-shell')).toContainText('Confirm trade');
+  await tabs.getByText('My trade').click();
+  await expect(page.locator('.trade-row')).toHaveCount(2);
+});

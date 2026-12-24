@@ -309,6 +309,12 @@ test('symbol pickers stay within the player panel and readable in every theme', 
     .evaluate((picker) =>
       Promise.all(picker.getAnimations().map((animation) => animation.finished)),
     );
+  const lastButton = player(page).locator('[data-counter-enable="experience"]');
+  await expect(lastButton).toBeVisible();
+  expect(await lastButton.evaluate(button=>{
+    const rect=button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  })).toBe(true);
   for (const theme of ['dark', 'light'])
     for (const guild of [
       'azorius',
@@ -685,7 +691,20 @@ test('life, poison and commander damage buttons step once with mouse or touch', 
   await expect(life).toHaveText('41');
   await press(first.getByRole('button', { name: 'Remove life from Player 1', exact: true }));
   await expect(life).toHaveText('40');
-  await first.locator('.lbadge').click();
+  const lifeSize = await life.evaluate(el=>getComputedStyle(el).fontSize);
+  const nameBox = await first.locator('.life-player-name').boundingBox();
+  if (info.project.name==='mobile') await life.tap();
+  else await life.click();
+  await expect(first.locator('.pz-val')).toHaveCSS('font-size',lifeSize);
+  await expect(player(page, 1).locator('.dmg-ov-val')).toHaveCSS('font-size',lifeSize);
+  const optionsName = await first.locator('.life-player-name').boundingBox();
+  expect(Math.abs(nameBox.y+nameBox.height/2-optionsName.y-optionsName.height/2)).toBeLessThan(1);
+  await expect(first.locator('.pz-val svg')).toBeVisible();
+  for (const zone of await first.locator('[data-poison]').all()) {
+    const area=await zone.boundingBox();
+    const glyph=await zone.locator('.tap-glyph').boundingBox();
+    expect(Math.abs(glyph.y+glyph.height/2-area.y-area.height/2)).toBeLessThan(1);
+  }
   await press(first.getByRole('button', { name: 'Add poison', exact: true }));
   await expect(first.locator('.pz-val')).toHaveText('1');
   await press(first.getByRole('button', { name: 'Remove poison', exact: true }));
@@ -735,4 +754,32 @@ test('player name requires a hold and remembers ranked, removable choices', asyn
   await names.last().click();
   await expect(name).toHaveText('Bob');
   expect(await page.evaluate(()=>lifeNameHistory().entries.map(e=>e.name))).toEqual(['Bob','Chris']);
+});
+
+test('holding a life zone repeats tens every half second until release and crosses out the defeated name',async ({page},info)=>{
+  const first=player(page);
+  await page.evaluate(()=>{ensureLifePlayers()[0].life=20;state.life.settings.autoKill=true;renderLifeGrid()});
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+2000));
+  const rect=await first.locator('.tap-zone.left .tap-glyph').boundingBox();
+  const point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+  const mobile=info.project.name==='mobile';
+  const client=await page.context().newCDPSession(page);
+  if(mobile)await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  else {await page.mouse.move(point.x,point.y);await page.mouse.down()}
+  const score=first.locator('[data-setlife]');
+  await page.clock.runFor(550);
+  await expect(score).toHaveText('10');
+  await page.clock.runFor(499);
+  await expect(score).toHaveText('10');
+  await page.clock.runFor(1);
+  await expect(score).toHaveText('0');
+  if(mobile)await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  else await page.mouse.up();
+  await expect(first.locator('.pname-input')).toHaveCSS('text-decoration-line','line-through');
+  await page.clock.runFor(1100);
+  await expect(score).toHaveText('0');
+  await page.clock.resume();
+  await first.locator('.revive-btn').click();
+  await expect(first.locator('.pname-input')).toHaveCSS('text-decoration-line','none');
 });

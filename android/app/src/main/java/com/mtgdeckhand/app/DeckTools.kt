@@ -36,7 +36,7 @@ fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Uni
     Box {
         Row(Modifier.fillMaxWidth().clickable{menu=true}.heightIn(min=44.dp).padding(horizontal=3.dp),
             verticalAlignment=Alignment.CenterVertically){
-            Text(label,Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Medium)
+            FilterLabel(label,Modifier.weight(1f))
             Text(selected,Modifier.widthIn(max=140.dp),color=if(selected=="Any")Muted else Foreground,fontSize=13.sp)
             Icon(Icons.Default.KeyboardArrowDown,null,Modifier.size(20.dp),tint=Muted)
         }
@@ -140,26 +140,33 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     var sorting by remember{mutableStateOf(false)}
     BackHandler(pager.currentPage!=0){scope.launch{pager.animateScrollToPage(0)}}
     GlassPage(modifier=Modifier.deckBleed(),header={
-        Row(Modifier.fillMaxWidth().height(43.dp),verticalAlignment=Alignment.CenterVertically){
-            IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks",tint=Gold)}
+        Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
+            IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks",tint=Foreground)}
             Text(deck.name,Modifier.weight(1f),fontFamily=Cinzel,
                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
                 letterSpacing=1.4.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
             if(readOnly)Spacer(Modifier.width(48.dp)) else Box{
                 IconButton(onClick={actions=true}){
                     when{
-                        stats.issues.isNotEmpty()->Icon(Icons.Default.Warning,"Deck actions · ${stats.issues.size} issues",tint=IssueRed)
-                        landAdvice!=null->Icon(Icons.Default.Warning,"Deck actions · $landAdvice",tint=WarningYellow)
-                        else->Icon(Icons.Default.MoreVert,"Deck actions",tint=Gold)
+                        stats.issues.isNotEmpty() || landAdvice!=null->{
+                            val issues=stats.issues.isNotEmpty()
+                            val warning=if(issues)"${stats.issues.size} issues" else landAdvice
+                            val color=if(issues)IssueRed else WarningYellow
+                            Icon(Icons.Default.Warning,"Deck actions · $warning",
+                                Modifier.size(36.dp).background(color.copy(.20f),RoundedCornerShape(12.dp))
+                                    .border(1.dp,color,RoundedCornerShape(12.dp)).padding(6.dp),tint=Foreground)
+                        }
+                        else->Icon(Icons.Default.MoreVert,"Deck actions",tint=Foreground)
                     }
                 }
             }
         }
+        HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
         if(actions)ToolPage("Deck actions",{actions=false}){
             Row(Modifier.fillMaxWidth().padding(start=12.dp,top=12.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
                 Text(deck.name,Modifier.weight(1f),fontFamily=Cinzel,fontSize=20.sp,fontWeight=FontWeight.Bold)
                 IconButton(onClick={actions=false;command("Edit")}){
-                    Icon(painterResource(R.drawable.web_edit),"Edit name and description",tint=Gold)
+                    Icon(painterResource(R.drawable.web_edit),"Edit name and description",tint=Accent)
                 }
             }
             deck.description?.takeIf{it.isNotBlank()}?.let{Text(it,color=Muted,fontSize=14.sp)}
@@ -173,13 +180,13 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                     }
                 }
             }
-            HubRow(R.drawable.web_artwork,"Change artwork","Choose a card for the banner"){actions=false;command("Artwork")}
-            HubRow(R.drawable.web_settings,"Deck settings","House rules and deck options"){actions=false;command("Settings")}
             HubRow(R.drawable.web_lands,"Suggest basic lands",landAdvice?:"Balance your mana sources"){actions=false;command("Lands")}
             if(cards.isNotEmpty()){
-                HubRow(R.drawable.web_share,"Share","Create a public link and QR code"){actions=false;command("Share")}
                 HubRow(R.drawable.web_export,"Export","Copy or save the decklist"){actions=false;command("Export")}
+                HubRow(R.drawable.web_share,"Share","Create a public link and QR code"){actions=false;command("Share")}
             }
+            HubRow(R.drawable.web_artwork,"Change artwork","Choose a card for the banner"){actions=false;command("Artwork")}
+            HubRow(R.drawable.web_settings,"Deck settings","House rules and deck options"){actions=false;command("Settings")}
             TextButton(onClick={actions=false;command("Delete")},modifier=Modifier.fillMaxWidth()){
                 Icon(painterResource(R.drawable.web_trash),null,Modifier.size(20.dp),tint=IssueRed)
                 Text("Delete deck",Modifier.padding(start=8.dp),color=IssueRed)
@@ -190,7 +197,15 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
             tabs.forEachIndexed{i,title->
                 Tab(modifier=Modifier.height(37.dp),selected=pager.currentPage==i,onClick={scope.launch{pager.animateScrollToPage(i)}},
                     selectedContentColor=Foreground,unselectedContentColor=Muted,
-                    text={Text(title,fontSize=if(tabs.size>3)11.sp else 13.sp,maxLines=1)})
+                    icon={
+                        val icon=when(title){
+                            "Decklist"->R.drawable.web_decks
+                            "Stats"->R.drawable.web_chart
+                            "Inspiration"->R.drawable.web_spark
+                            else->R.drawable.web_comments
+                        }
+                        Icon(painterResource(icon),title,Modifier.size(22.dp))
+                    })
             }
         }
     }){inset->
@@ -215,7 +230,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             selection=if(selection.containsAll(chosen))selection-chosen.toSet() else selection+chosen
                         },list=view=="List",facts=rows,stack=view=="Stacks",open=open,top={
                             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                DeckBanner(inset,deck,cards,stats.count,summary,bracket(deck,cards,rows),readOnly,command){
+                                DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command){
                                     Box{
                                         var choosing by remember{mutableStateOf(false)}
                                         TextButton(onClick={choosing=true}){
@@ -311,56 +326,77 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
 }
 
 @Composable
+internal fun ManaCurve(stats:Analysis,cards:List<Copy>,rows:Map<String,OracleRow>,filter:(String)->Unit){
+    var byType by rememberSaveable{mutableStateOf(false)}
+    val bars=remember(cards,rows,byType){curveColors(cards,rows,byType)}
+    val palette=if(byType)curveTypes.values.toList() else curvePalette
+    val labels=if(byType)curveTypes.keys.toList() else listOf("White","Blue","Black","Red","Green","Multi","Colorless")
+    Frame{
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.weight(1f)){CategoryLabel("Mana curve")}
+            SingleChoiceSegmentedButtonRow{
+                listOf("Color","Type").forEachIndexed{i,label->
+                    SegmentedButton(selected=byType==(i==1),onClick={byType=i==1},icon={},
+                        shape=SegmentedButtonDefaults.itemShape(i,2)){
+                        Text(label,fontSize=12.sp)
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color=Accent.copy(.4f))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            Text("Average mana value",color=Muted,fontSize=13.sp)
+            Text("%.2f".format(stats.average),fontWeight=FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Bottom){
+            val peak=stats.curve.max().coerceAtLeast(1)
+            stats.curve.forEachIndexed{i,n->
+                Column(Modifier.weight(1f).clickable(enabled=n>0){filter(if(i==7)"7+" else i.toString())}.padding(vertical=6.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally){
+                    Text(n.toString(),fontSize=12.sp,color=if(n==0)Muted else Foreground)
+                    Column(Modifier.fillMaxWidth(.8f).height((2+94*n/peak).dp)
+                        .then(Modifier.background(Muted.copy(.25f),RoundedCornerShape(4.dp)))){
+                        bars[i].forEachIndexed{index,count->
+                            if(count>0)Spacer(Modifier.fillMaxWidth().weight(count.toFloat()).background(palette[index]))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if(i==7)Box(Modifier.size(20.dp).background(Color(0xffcac5bd),androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment=Alignment.Center){Text("7+",color=Ink,fontSize=11.sp,lineHeight=13.sp,fontWeight=FontWeight.Bold)}
+                    else ManaSymbol(i.toString(),Modifier.size(20.dp))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            labels.forEachIndexed{i,label->
+                if(bars.any{it[i]>0})Row(verticalAlignment=Alignment.CenterVertically){
+                    Spacer(Modifier.size(9.dp).background(palette[i],androidx.compose.foundation.shape.CircleShape))
+                    Text(label,Modifier.padding(start=4.dp),fontSize=11.sp,color=Muted)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            listOf("Cards" to stats.count,"Spells" to stats.spells,"Lands" to stats.lands,"Proxies" to stats.proxies).forEach{(label,n)->
+                Column(horizontalAlignment=Alignment.CenterHorizontally){
+                    Text(n.toString(),fontWeight=FontWeight.Bold)
+                    Text(label,fontSize=12.sp,color=Muted)
+                }
+            }
+        }
+        if(stats.unchecked.isNotEmpty())Text("Missing card data is excluded from the curve.",fontSize=12.sp,color=Muted)
+    }
+}
+
+@Composable
 private fun DeckStatistics(stats:Analysis,inset:androidx.compose.ui.unit.Dp,cards:List<Copy>,
                            rows:Map<String,OracleRow>,history:List<DeckChange>,open:(Copy)->Unit,filter:(String)->Unit){
     val distribution=remember(cards,rows){manaDistribution(cards,rows)}
     Column(Modifier.verticalScroll(rememberScrollState()).padding(top=inset+8.dp,bottom=20.dp)){
-        val bars=remember(cards,rows){curveColors(cards,rows)}
-        Frame("Mana curve"){
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                Text("Average mana value",color=Muted,fontSize=13.sp)
-                Text("%.2f".format(stats.average),fontWeight=FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Bottom){
-                val peak=stats.curve.max().coerceAtLeast(1)
-                stats.curve.forEachIndexed{i,n->
-                    Column(Modifier.weight(1f).clickable(enabled=n>0){filter(if(i==7)"7+" else i.toString())}.padding(vertical=6.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally){
-                        Text(n.toString(),fontSize=12.sp,color=if(n==0)Muted else Foreground)
-                        Column(Modifier.fillMaxWidth(.8f).height((2+94*n/peak).dp)
-                            .then(Modifier.background(Muted.copy(.25f),RoundedCornerShape(4.dp)))){
-                            bars[i].forEachIndexed{index,count->
-                                if(count>0)Spacer(Modifier.fillMaxWidth().weight(count.toFloat()).background(curvePalette[index]))
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        if(i==7)Box(Modifier.size(20.dp).background(Color(0xffcac5bd),androidx.compose.foundation.shape.CircleShape),
-                            contentAlignment=Alignment.Center){Text("7+",color=Ink,fontSize=11.sp,lineHeight=13.sp,fontWeight=FontWeight.Bold)}
-                        else ManaSymbol(i.toString(),Modifier.size(20.dp))
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                listOf("White","Blue","Black","Red","Green","Multi","Colorless").forEachIndexed{i,label->
-                    if(bars.any{it[i]>0})Row(verticalAlignment=Alignment.CenterVertically){
-                        Spacer(Modifier.size(9.dp).background(curvePalette[i],androidx.compose.foundation.shape.CircleShape))
-                        Text(label,Modifier.padding(start=4.dp),fontSize=11.sp,color=Muted)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                listOf("Cards" to stats.count,"Spells" to stats.spells,"Lands" to stats.lands,"Proxies" to stats.proxies).forEach{(label,n)->
-                    Column(horizontalAlignment=Alignment.CenterHorizontally){
-                        Text(n.toString(),fontWeight=FontWeight.Bold)
-                        Text(label,fontSize=12.sp,color=Muted)
-                    }
-                }
-            }
-            if(stats.unchecked.isNotEmpty())Text("Missing card data is excluded from the curve.",fontSize=12.sp,color=Muted)
-        }
+        ManaCurve(stats,cards,rows,filter)
         DistributionChart("Mana costs",distribution.first,true,filter)
         DistributionChart("Mana production",distribution.second,true,filter)
         DistributionChart("Card types",stats.types.toList().sortedByDescending{it.second}.toMap(),false,filter)
+        TopSubtypes(cards,rows)
         HandTester(cards,open)
         StatsHistory(history,cards,open)
         TokenPanel(cards,rows)

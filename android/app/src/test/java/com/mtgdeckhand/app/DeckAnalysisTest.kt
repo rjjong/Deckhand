@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeckAnalysisTest {
+    @Test fun reversibleBloodCryptUsesLandFactsAndSharesTheNormalCopyLimit(){
+        val name="Blood Crypt // Blood Crypt"
+        val land=copy(name).copy(printing="ecl-349")
+        val facts=row("Blood Crypt","Land — Swamp Mountain",0.0,"BR").copy(normalized="blood crypt",commander="legal")
+        val rows=catalogFacts(listOf(name.lowercase()),listOf(facts)).associateBy{it.normalized}
+        val cards=listOf(land)
+        assertEquals(cards,deckTypeGroups(cards,rows)["Lands"])
+        val deck=Shelf("1","Demo","Commander")
+        assertTrue(analyze(deck,cards,rows).unchecked.isEmpty())
+        assertTrue(analyze(deck,cards+copy("Blood Crypt"),rows).issues.any{"maximum 1" in it})
+        assertEquals("Fire // Ice",oracleName("Fire // Ice"))
+    }
     @Test fun matchingHybridRespectsOtherManaRequirements(){
         val blue=setOf('U')
         val hybrid=row("Hybrid","Creature",2.0,"WU").copy(mana="{1}{W/U}")
@@ -48,6 +60,26 @@ class DeckAnalysisTest {
         facts.owned[0]=23
         facts.owned[1]=17
         assertNull(landWarning("commander",facts))
+    }
+    @Test fun typeCurveAndTopSubtypesUseMainDeckAndCommanders(){
+        val cards=listOf(copy("wizard",3),copy("captain",1,"Commander"),copy("wizard",5,"Maybeboard"),copy("bolt"),copy("snow"))
+        val facts=rows+mapOf("wizard" to row("wizard","Artifact Creature — Human Wizard",3.0,"U"),
+            "captain" to row("captain","Legendary Creature — Time Lord Wizard // Creature — Elf",3.0,"U"))
+        val bars=curveColors(cards,facts,true)
+        assertEquals(4,bars[3][curveTypes.keys.indexOf("Creature")])
+        assertEquals(curveColors(cards,facts).map{it.sum()},bars.map{it.sum()})
+        assertEquals(listOf("Wizard" to 4,"Human" to 3,"Time Lord" to 1),topSubtypes(cards,facts,"Creature"))
+        assertEquals(listOf("Human" to 3,"Wizard" to 3),topSubtypes(cards,facts,"Artifact"))
+    }
+    @Test fun automaticBracketExplainsOverrides(){
+        val cards=listOf(copy("Ancient Tomb"),copy("Time Stretch"),copy("Winter Orb",1,"Sideboard"))
+        val report=bracketReport(cards,emptyMap())
+        assertEquals(4,report.estimate)
+        assertEquals(listOf("Ancient Tomb"),report.fast)
+        assertTrue(report.multipleTurns)
+        assertTrue(report.denialCards.isEmpty())
+        assertEquals(1,bracket(deck.copy(bracket=1),cards,emptyMap()))
+        assertEquals(5,bracketReport(cards+copy("Winter Orb"),emptyMap()).estimate)
     }
     @Test fun coloredCurveAndDrawOdds(){
         val cards=listOf(copy("bolt"),copy("snow",9),copy("bolt",3,"Maybeboard"))

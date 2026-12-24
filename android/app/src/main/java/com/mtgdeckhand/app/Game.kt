@@ -46,10 +46,23 @@ data class Match(val names:List<String>,val start:Int,val started:Long=System.cu
             "dungeon" to s.dungeon,"room" to s.room,"finished" to s.finished
         )})
 
-    fun pass(now:Long,defeated:Set<Int> = emptySet()):Match{
+    private fun seatOrder():List<Int>{
         val rows=(seatLayouts.find{it.id==layout && it.angles.size==names.size}
-            ?:seatLayouts.firstOrNull{it.angles.size==names.size}?:return this).rows
-        val order=(rows.map{it.last}+rows.asReversed().map{it.first}).distinct()
+            ?:seatLayouts.firstOrNull{it.angles.size==names.size}?:return names.indices.toList()).rows
+        return (rows.map{it.last}+rows.asReversed().map{it.first}).distinct()
+    }
+    fun spinSteps(winner:Int,loops:Int):List<Pair<Int,Long>>{
+        val order=seatOrder()
+        val steps=order.size*loops+order.indexOf(winner)+1
+        var ms=84.0
+        return List(steps){step->
+            val frame=order[step%order.size] to ms.toLong()
+            ms=if(steps-step<=order.size)minOf(576.0,ms*1.35) else minOf(168.0,ms*1.06)
+            frame
+        }
+    }
+    fun pass(now:Long,defeated:Set<Int> = emptySet()):Match{
+        val order=seatOrder()
         val current=order.indexOf(active)
         val next=(1 until order.size).map{order[(current+it)%order.size]}.firstOrNull{it !in defeated}?:return this
         return copy(active=next,turnSince=now,elapsed=0,turnNum=turn+1)
@@ -125,6 +138,13 @@ data class Games(val current:Match?=null,val previous:List<Match> = emptyList())
 class GameStore(app:Application):AndroidViewModel(app){
     private val prefs=app.getSharedPreferences("players",0)
     var tableOpen by mutableStateOf(false)
+    var opening:Long?=null
+    fun start(match:Match){
+        val newGame=match.copy(active=Random.nextInt(match.names.size))
+        opening=newGame.started
+        save(games.finish().copy(current=newGame))
+        tableOpen=true
+    }
     var known by mutableStateOf(savedNames())
         private set
     private fun savedNames()=prefs.all.keys.filter{it.startsWith("use:")}.map{it.drop(4)}
@@ -176,13 +196,5 @@ class GameStore(app:Application):AndroidViewModel(app){
     }}
 }
 
-fun roll(sides:Int,players:List<String>,random:Random=Random.Default):String {
-    if(sides==2)return if(random.nextBoolean())"Heads" else "Tails"
-    if(sides==0){
-        val results=players.map{random.nextInt(1,21)}
-        val winners=players.indices.filter{results[it]==results.max()}
-        return (if(winners.size>1)"Tie" else players[winners.single()]+" wins")+"\n"+
-            results.mapIndexed{i,n->players[i]+" · "+n}.joinToString("\n")
-    }
-    return random.nextInt(1,sides+1).toString()
-}
+internal fun drawRoll(sides:Int,players:Int,random:Random=Random.Default):TableRoll =
+    TableRoll(sides,if(sides==0)random.nextInt(players) else random.nextInt(1,sides+1))

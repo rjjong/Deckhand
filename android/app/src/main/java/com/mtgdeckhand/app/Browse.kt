@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
 
+internal fun manaColorLabel(colors:String)=identities.filterValues{it in colors}.keys.joinToString(", ")
 private val identities=mapOf("White" to "W","Blue" to "U","Black" to "B","Red" to "R","Green" to "G","Colorless" to "C")
 private val types=listOf("Creature","Instant","Sorcery","Artifact","Enchantment","Planeswalker","Land","Battle")
 
@@ -44,7 +45,7 @@ fun SearchOptions(current:Criteria,close:()->Unit,apply:(Criteria)->Unit){
 @Composable
 internal fun ManaOptions(color:String,mv:String,onColor:(String)->Unit,onMana:(String)->Unit){
     @Composable fun options(title:String,options:Map<String,String>,selected:String,choose:(String)->Unit){
-        CategoryLabel(title)
+        FilterLabel(title,Modifier.padding(start=3.dp,top=6.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
             for((name,symbol) in options){
                 val active=selected==name
@@ -64,14 +65,13 @@ internal fun ManaOptions(color:String,mv:String,onColor:(String)->Unit,onMana:(S
 @Composable
 internal fun CriteriaFields(draft:Criteria,advanced:Boolean=false,change:(Criteria)->Unit){
     Frame("Card properties"){
-        OutlinedTextField(draft.text,{change(draft.copy(text=it))},Modifier.fillMaxWidth(),
-            shape=RoundedCornerShape(14.dp),label={Text("Oracle text")},singleLine=true)
+        FilterField("Oracle text",draft.text){change(draft.copy(text=it))}
         Choice("Type",listOf("Any")+types,draft.type){change(draft.copy(type=it))}
         if(advanced)AdvancedProperties(draft,change)
         else ManaOptions(draft.color,draft.cost,{change(draft.copy(color=it))},{change(draft.copy(cost=it))})
     }
     Frame("Printing & format"){
-        CategoryLabel("Rarity")
+        FilterLabel("Rarity",Modifier.padding(start=3.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             raritySymbols.keys.forEach{label->
                 val active=draft.rarity==label
@@ -127,7 +127,7 @@ fun arrange(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<Str
 }
 
 @Composable
-fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:(List<Copy>)->Unit,header:@Composable ()->Unit,open:(Copy)->Unit){
+fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:(List<Copy>)->Unit,friendNames:Set<String> = emptySet(),header:@Composable ()->Unit,open:(Copy)->Unit){
     val prefs=LocalContext.current.getSharedPreferences("collection-view",0)
     var term by rememberSaveable(id){mutableStateOf("")}
     var show by remember {mutableStateOf(false)}
@@ -174,9 +174,9 @@ fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String
         }
         Spacer(Modifier.height(9.dp))
     }){inset->
-        if(result==null)LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=inset))
+        if(result==null)Loading(Modifier.fillMaxSize().padding(top=inset))
         else if(groups.isEmpty())Text(if(cards.isEmpty())"No cards yet." else "No matches",Modifier.padding(top=inset+12.dp))
-        else key(order,group,term,finish){CardGrid(emptyList(),inset=inset,groups=groups,selection=selection,select=select,deckStyle=false,open=open,list=list,bottomSpace=true,showPrices=prices)}
+        else key(order,group,term,finish){CardGrid(emptyList(),inset=inset,groups=groups,selection=selection,select=select,deckStyle=false,friendNames=friendNames,open=open,list=list,bottomSpace=true,showPrices=prices)}
     }
     if(show)ToolPage("Collection filters",{show=false},reset={
         criteria=Criteria();finish="Any";group=binderGroups[binderView?.group]?:"Type";list=false

@@ -109,7 +109,7 @@ internal fun CardArt(c:Copy,compact:Boolean,deck:Boolean){
             val badge=Modifier.padding(5.dp).background(Color.Black.copy(.82f),RoundedCornerShape(8.dp))
                 .padding(horizontal=6.dp,vertical=2.dp)
             if(c.qty>1)Text("×${c.qty}",Modifier.align(Alignment.TopEnd).then(badge),color=Color.White,fontSize=12.sp)
-            if(c.proxy && !compact)ProxyIcon(Modifier.align(Alignment.BottomStart).then(badge))
+            if(c.proxy)ProxyIcon(Modifier.align(Alignment.BottomStart).then(badge))
         }
     }
 }

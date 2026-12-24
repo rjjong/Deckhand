@@ -24,6 +24,9 @@ export function createMailer(env, fetchImpl = fetch) {
         return deliver({
           to: ['support@mtgdeckhand.com'],
           reply_to: report.email,
+          ...(report.image ? { attachments: [
+            { filename: 'screenshot.jpg', content: report.image.toString('base64') },
+          ] } : {}),
           subject: `[Deckhand] ${category} — ${report.title}`,
           text: `${category} from ${report.email}
 Deckhand ${report.version}

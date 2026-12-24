@@ -398,3 +398,38 @@ html .trade-page :is(.trade-verdict, .trade-verdict .tr-eur) {
     margin-left: 58px;
   }
 }
+
+.trade-page .trade-tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  min-height: 48px;
+  align-items: center;
+}
+.trade-tabs button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: color-mix(in srgb, var(--main-text) 6%, transparent);
+  color: var(--main-text);
+  height: 36px;
+  padding-inline: 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.trade-tabs button[aria-pressed=true] { border-color: var(--scheme-accent); background: color-mix(in srgb, var(--scheme-accent) 15%, transparent); }
+.trade-tabs button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trade-tabs button svg { width: 18px; height: 18px; flex: none; }
+.trade-tabs button:last-child:not([aria-pressed]) { flex: none; color:var(--main-brass); margin-left:auto; }
+.trade-page .trade-room-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.trade-page .trade-room-actions button { min-height:40px; }
+.trade-page .trade-tabs button { font-family:inherit; font-size:13px; font-weight:600; }
+.trade-page .trade-tabs button:not([aria-pressed]) { gap:0; }
+html body :is(.app, #desktopTradePanel) main.trade-page > .trade-toolbar-shell {
+  flex: none;
+  order: 2;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}

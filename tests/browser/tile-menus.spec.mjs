@@ -158,7 +158,7 @@ test('deck options group actions and wait for a name before duplicating', async 
   await holdDeck(page, tile);
   const menu = page.locator('#tileMenuPop');
   await expect(menu.locator('button')).toHaveText([
-    'Rename', 'Favorite', 'Duplicate', 'Share', 'Change format', 'Delete',
+    'Rename', 'Favorite', 'Duplicate', 'Share', 'Format', 'Delete',
   ]);
   await expect(menu.locator('hr + button')).toHaveText(['Share', 'Delete']);
   await expect(menu.getByRole('button', { name: 'Favorite', pressed: false }).locator('svg')).toHaveCSS('width', '22px');

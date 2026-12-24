@@ -2,6 +2,7 @@ package com.mtgdeckhand.app
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class DeckDisplayTest {
     @Test fun buildingTagsRespectAllLabelsAndKeepUntaggedCards(){
@@ -24,9 +25,25 @@ class DeckDisplayTest {
     }
 
     @Test fun stackProgress(){
-        assertEquals(0,stackIndex(580,620,400,48,20))
-        assertEquals((0..20).toList(),(0..20).map{stackIndex(180-it*48,620,400,48,20)})
-        assertEquals(20,stackIndex(-1200,620,400,48,20))
+        fun index(top:Int)=stackPosition(top,620,400,48,20).roundToInt()
+        assertEquals(0,index(580))
+        assertEquals((0..20).toList(),(0..20).map{index(180-it*48)})
+        assertEquals(20,index(-1200))
+    }
+
+    @Test fun stackSharesExpansionContinuouslyWithoutGaps(){
+        val focus=(0..480).map{stackPosition(164-it,600,400,48,10)}
+        assertEquals(.5f,focus[24],.0001f)
+        assertTrue(focus.zipWithNext().all{(a,b)->b>=a && b-a<.032f})
+        for(f in focus){
+            val edges=(0..11).map{stackEdge(it,f,400,48)}
+            val heights=edges.zipWithNext{a,b->b-a}
+            assertEquals(0,edges.first())
+            assertEquals(400+10*48,edges.last())
+            assertTrue(heights.all{it in 48..400})
+            assertTrue(heights.count{it>48} in 1..2)
+            if(f%1f==0f)assertEquals(400,heights[f.toInt()])
+        }
     }
 
     @Test fun relativeTime(){

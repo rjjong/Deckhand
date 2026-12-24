@@ -23,13 +23,43 @@ import java.text.DateFormat
 import java.util.Date
 
 data class TradeItem(val name:String,val set:String?,val cn:String?,val foil:Boolean,
-    val qty:Int,val eur:Double?,val img:String?,val record:String?=null)
-data class TradeKey(val set:String,val cn:String,val foil:Boolean)
-data class TradeQuote(val eur:Double?,val date:String?)
+    val qty:Int,val eur:Double?,val img:String?,val record:String?=null,val condition:String?=null,val external:Boolean=false)
+data class TradeKey(val set:String,val cn:String,val foil:Boolean,val id:String?=null)
+data class TradeQuote(val eur:Double?,val date:String?,val unsupported:Boolean=false)
 data class TradeQuotes(val quotes:List<TradeQuote?>)
-private fun TradeItem.key()=TradeKey(set.orEmpty().lowercase(),cn.orEmpty(),foil)
+private val tradeImageId=Regex("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}",RegexOption.IGNORE_CASE)
+private fun TradeItem.printingId()=tradeImageId.find(img.orEmpty())?.value
+internal fun TradeItem.key():TradeKey?{
+    val code=set.orEmpty().trim().lowercase()
+    val number=cn.orEmpty().trim()
+    if(code.matches(Regex("[a-z0-9]{2,12}")) && number.length in 1..40)return TradeKey(code,number,foil)
+    return printingId()?.let{TradeKey("","",foil,it)}
+}
+
+internal fun TradeItem.priced(quote:TradeQuote?)=when{
+    quote?.unsupported==true->copy(eur=null)
+    quote?.eur!=null && quote.eur>0->copy(eur=quote.eur)
+    else->this
+}
+
+@Composable
+private fun tradeQuotes(keys:List<TradeKey>,offline:Boolean=false):Map<TradeKey,TradeQuote>{
+    val quotes=remember{mutableStateMapOf<TradeKey,TradeQuote>()}
+    LaunchedEffect(keys,offline){
+        if(!offline)for(batch in keys.filterNot{it in quotes}.chunked(75)){
+            for(attempt in 0..1)try{
+                batch.zip(api.tradePrices(mapOf("items" to batch)).quotes).forEach{(key,q)->
+                    if(q!=null)quotes[key]=q
+                }
+                break
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){if(attempt==0)delay(1200)}
+        }
+    }
+    return quotes
+}
 data class Trade(val a:List<TradeItem>,val b:List<TradeItem>,val partnerName:String?,
-    val at:Long=0,val history:List<Trade>?=null)
+    val at:Long=0,val history:List<Trade>?=null,val drafts:List<Trade>?=null,val activeTab:Int=0)
 
 // Keep pending edits separate from the durable, revision-checked account snapshot.
 internal fun Trade.previewEdit(action:String,fields:Map<String,Any>,card:Copy?):Trade?{
@@ -53,24 +83,48 @@ internal fun Trade.previewEdit(action:String,fields:Map<String,Any>,card:Copy?):
 }
 
 private fun List<TradeItem>.amount()=sumOf{(it.eur?:0.0)*it.qty}
+private fun List<TradeItem>.totalLabel()=when{
+    isEmpty() || none{it.eur==null}->amount().money()
+    all{it.eur==null}->"—"
+    else->amount().money()+" (partial)"
+}
 private fun Double.money()="€%.2f".format(this)
 
 @Composable
-private fun TradeSummary(trade:Trade,edit:((String,Int,Int)->Unit)?=null){
-    val incomplete=(trade.a+trade.b).any{it.eur==null}
-    val difference=trade.a.amount()-trade.b.amount()
-    if(edit==null || incomplete)Text(if(incomplete)"Some prices unavailable" else "Receive − give  ·  ${difference.money()}",color=Gold)
-    for((side,cards) in listOf("a" to trade.a,"b" to trade.b)){
+internal fun TradeSummary(trade:Trade,giveOnly:Boolean=false,edit:((String,Int,Int)->Unit)?=null,
+                          inspect:((TradeItem)->Unit)?=null){
+    // Historical prices stay frozen. Fill gaps for display only, never write them to history.
+    val missing=(trade.a+trade.b).filter{it.eur==null}
+    val quotes=tradeQuotes(missing.mapNotNull{it.key()}.distinct())
+    fun price(c:TradeItem)=if(c.eur!=null)c else c.priced(quotes[c.key()])
+    val priced=trade.copy(a=trade.a.map(::price),b=trade.b.map(::price))
+    val unknown=(priced.a+priced.b).count{it.eur==null}
+    val difference=priced.a.amount()-priced.b.amount()
+    Text(when{
+        unknown>0->"Partial totals · $unknown unpriced ${if(unknown==1)"entry" else "entries"}"
+        else->"Receive − give  ·  ${difference.money()}"
+    },color=Gold)
+    if(unknown<missing.size)Text("≈ Current estimate where no price was recorded",fontSize=12.sp,color=Muted)
+    for((side,cards) in listOf("a" to priced.a,"b" to priced.b)){
         val label=if(side=="a")"Receive" else "Give"
-        Frame("$label · ${cards.sumOf{it.qty}} · ${cards.amount().money()}"){
+        Frame("$label · ${cards.sumOf{it.qty}} · ${cards.totalLabel()}"){
         cards.forEachIndexed{i,c->
-            Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+            val original=(if(side=="a")trade.a else trade.b)[i]
+            val value=when{
+                quotes[c.key()]?.unsupported==true->"Finish unavailable"
+                c.eur==null->"No price"
+                original.eur==null->"≈ "+c.eur.money()
+                else->c.eur.money()
+            }
+            Row(Modifier.fillMaxWidth().then(if(inspect!=null)Modifier.clickable{inspect(original)} else Modifier)
+                .padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
                 AsyncImage(c.img,null,Modifier.width(40.dp).aspectRatio(.715f))
                 Column(Modifier.weight(1f).padding(horizontal=8.dp)){
                     Text("${c.qty} × ${c.name}")
-                    Text(listOfNotNull(c.set?.uppercase(),c.cn,"Foil".takeIf{c.foil},c.eur?.money()).joinToString(" · "),color=Mint,fontSize=12.sp)
+                    if(c.external && side=="b")Text("Outside collection",fontSize=12.sp,color=Muted)
+                    Text(listOfNotNull(c.set?.uppercase(),c.cn,c.condition,"Foil".takeIf{c.foil},value).joinToString(" · "),color=Mint,fontSize=12.sp)
                 }
-                if(edit!=null)for(delta in listOf(-1,1)){
+                if(edit!=null && (!giveOnly || side=="b"))for(delta in listOf(-1,1)){
                     IconButton(onClick={edit(side,i,delta)}){Text(if(delta==1)"+" else "−",fontSize=22.sp)}
                 }
             }
@@ -80,30 +134,72 @@ private fun TradeSummary(trade:Trade,edit:((String,Int,Int)->Unit)?=null){
 }
 
 @Composable
-fun TradeWindow(account:AccountModel,cache:OfflineCards,close:()->Unit){
+fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,close:()->Unit){
     val raw=account.tradePreview?:account.snapshot.trade
-    val quotes=remember{mutableStateMapOf<TradeKey,TradeQuote>()}
-    val keys=account.snapshot.trade?.run{(a+b).map{it.key()}.distinct().filter{it.set.isNotBlank() && it.cn.isNotBlank()}}
-    LaunchedEffect(keys,account.offline){
-        if(!account.offline)for(batch in keys.orEmpty().filterNot{it in quotes}.chunked(75)){
-            try{
-                batch.zip(api.tradePrices(mapOf("items" to batch)).quotes).forEach{(key,q)->if(q!=null)quotes[key]=q}
-            }catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(_:Exception){ /* Retain saved estimates when offline. */ }
-        }
-    }
-    fun priced(c:TradeItem)=quotes[c.key()]?.let{c.copy(eur=it.eur)}?:c
+    val keys=account.snapshot.trade?.run{(a+b).mapNotNull{it.key()}.distinct()}.orEmpty()
+    val quotes=tradeQuotes(keys,account.offline)
+    fun priced(c:TradeItem)=c.priced(quotes[c.key()])
     val draft=raw?.copy(a=raw.a.map(::priced),b=raw.b.map(::priced))
+    var showCard by remember{mutableStateOf<TradeItem?>(null)}
+    showCard?.let{TradeHistoryCard(cache,it){showCard=null}}
     var reviewed by remember{mutableStateOf<List<Double?>>(emptyList())}
     var replacement by remember(account.snapshot.rev){mutableStateOf<Int?>(null)}
     var picker by remember{mutableStateOf("")}
+    var creating by remember{mutableStateOf(false)}
     var naming by remember{mutableStateOf(false)}
+    var inviting by remember{mutableStateOf(false)}
+    var room by remember{mutableStateOf(initial)}
+    var newFriend by remember{mutableStateOf<GroupMember?>(null)}
+    val rooms=account.social?.trades.orEmpty()
+    val ready=!account.busy && account.pending.isEmpty() && !account.offline
+    LaunchedEffect(account.email){
+        try{account.group("status")}catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){}
+    }
+    val current=room
+    val full=rooms.size+draft?.drafts.orEmpty().size>=4 && draft?.occupied()!=true
+    val fallback=if(full && current==null && newFriend==null)rooms.firstOrNull() else null
+    val activeRoom=current?:fallback
+    val player=newFriend?:activeRoom?.let{GroupMember(it.handle,it.name,0,0,null)}
+    @Composable fun tabs(){
+        val visible=if(activeRoom!=null && rooms.none{it.handle==activeRoom.handle})rooms+activeRoom else rooms
+        TradeTabs(draft,visible,activeRoom?.id,ready,
+            select={newFriend=null;room=it},
+            switch={if(ready){newFriend=null;room=null;account.trade("switch",mapOf("index" to it))}},
+            create={creating=true})
+    }
+    if(creating){
+        var name by remember{mutableStateOf("")}
+        AlertDialog(onDismissRequest={creating=false},title={Text("New trade")},text={Column{
+            OutlinedTextField(name,{name=it.take(99)},singleLine=true,label={Text("Trading partner")})
+            if(account.active)OutlinedButton(onClick={creating=false;inviting=true},
+                modifier=Modifier.padding(top=12.dp).fillMaxWidth()){
+                Icon(Icons.Default.Add,null)
+                Text("Invite a friend")
+            }
+        }},confirmButton={TextButton(enabled=ready && name.isNotBlank(),onClick={
+            creating=false;newFriend=null;room=null
+            account.trade(if(draft?.occupied()==true)"new" else "name",mapOf("name" to name.trim()))
+        }){Text("Start trade")}},dismissButton={TextButton(onClick={creating=false}){Text("Cancel")}})
+    }
+    if(inviting)TradeFriends(account,{inviting=false}){friend,invite->
+        inviting=false
+        room=invite
+        newFriend=friend.takeIf{invite==null}
+    }
+    if(player!=null){
+        Column(Modifier.fillMaxSize().pageInsets().statusBarsPadding().padding(horizontal=8.dp)){
+            key(player.handle){
+                FriendTrade(account,cache,player,activeRoom,close,selected={room=it;newFriend=null},tabs={tabs()})
+            }
+        }
+        return
+    }
     var history by remember { mutableStateOf(false) }
     var selected by remember(history,account.snapshot.rev){mutableStateOf<Int?>(null)}
     fun back(){if(picker.isNotEmpty()){picker="";replacement=null} else if(selected!=null)selected=null else if(history)history=false else close()}
     var prompt by remember(account.snapshot.rev) { mutableStateOf("") }
     var partner by remember(draft?.partnerName){ mutableStateOf(draft?.partnerName.orEmpty()) }
-    val ready=!account.busy && account.pending.isEmpty() && !account.offline
     BackHandler{back()}
     if(picker.isNotEmpty()){
         TradePicker(picker=="a",cache,account.snapshot,replacement,::back){fields,card->
@@ -118,55 +214,30 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,close:()->Unit){
     }
     Box(Modifier.pageInsets().padding(horizontal=8.dp)){
         GlassPage(header={
-            MobileBar(if(history)"Trade history" else "Trade",::back){
+            MobileBar(if(history)"Trade history" else "Trade",::back,linked=!history){
                 if(!history)IconButton(onClick={history=true}){
-                    Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"History",tint=Gold)
-                }else IconButton(enabled=ready && !draft?.history.isNullOrEmpty(),onClick={prompt="historyClear"}){
-                    Icon(painterResource(R.drawable.web_trash),"Clear history",tint=if(draft?.history.isNullOrEmpty())Muted else Gold)
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"History",tint=Foreground)
                 }
             }
-            if(!history && draft!=null){
-                val active=ready && (draft.a.isNotEmpty() || draft.b.isNotEmpty())
-                val diff=draft.a.amount()-draft.b.amount()
-                val missing=(draft.a+draft.b).any{it.eur==null}
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    TextButton(enabled=active,onClick={reviewed=(draft.a+draft.b).map{it.eur};prompt="confirm"},contentPadding=PaddingValues(3.dp)){
-                        Icon(Icons.Default.Check,null,Modifier.size(18.dp))
-                        Text(" Confirm trade",fontSize=13.sp)
-                    }
-                    IconButton(enabled=active,onClick={prompt="clear"},modifier=Modifier.size(38.dp)){
-                        Icon(painterResource(R.drawable.web_trash),"Clear trade",Modifier.size(19.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(when{
-                        missing->"Price missing"
-                        kotlin.math.abs(diff)<.005->"Even trade"
-                        diff>0->"I add "+diff.money()
-                        else->(draft.partnerName.orEmpty().ifBlank{"They"})+" add "+(-diff).money()
-                    },fontWeight=FontWeight.Bold,fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-                }
-                HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
-            }
-            if(account.busy && account.tradePreview==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(!history)tabs()
             if(account.message.isNotBlank())Text(account.message,color=Gold)
             if(!account.busy && (account.offline || draft==null))TextButton(onClick=account::refresh){Text("Refresh")}
         }){inset->
             Column(Modifier.fillMaxSize()){
-                if(draft==null)Text("Refresh your account library to load trades.",Modifier.padding(top=inset))
+                if(draft==null && account.busy)Loading(Modifier.fillMaxSize())
+                else if(draft==null)Text("Refresh your account library to load trades.",Modifier.padding(top=inset))
                 else if(history){
                     if(draft.history.isNullOrEmpty())Text("No previous trades.",Modifier.padding(top=inset))
                     val entries=draft.history.orEmpty()
                     val chosen=selected?.let{entries.getOrNull(it)}
-                    if(prompt=="historyClear" || prompt=="historyRemove" && chosen!=null){
-                        val clear=prompt=="historyClear"
+                    if(prompt=="historyRemove" && chosen!=null){
                         AlertDialog(onDismissRequest={prompt=""},
-                            title={Text(if(clear)"Clear all trade history?" else "Delete selected trade?")},
+                            title={Text("Delete selected trade?")},
                             text={Text("Your collection quantities will stay unchanged.")},
                             confirmButton={TextButton(enabled=ready,onClick={
-                                if(clear)account.trade("historyClear")
-                                else account.trade("historyRemove",mapOf("index" to requireNotNull(selected),"at" to requireNotNull(chosen).at))
+                                account.trade("historyRemove",mapOf("index" to requireNotNull(selected),"at" to chosen.at))
                                 prompt=""
-                            }){Text(if(clear)"Clear all" else "Delete")}},
+                            }){Text("Delete")}},
                             dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()){
@@ -183,24 +254,31 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,close:()->Unit){
                                             .background(if(picked)ButtonGold.copy(.12f) else androidx.compose.ui.graphics.Color.Transparent)
                                             .padding(14.dp),verticalAlignment=Alignment.CenterVertically){
                                             Column(Modifier.weight(1f)){
-                                                Text(trade.partnerName.orEmpty().ifBlank{"Other person"},fontWeight=FontWeight.Bold)
+                                                Row(verticalAlignment=Alignment.CenterVertically){
+                                                    Text(trade.partnerName.orEmpty().ifBlank{"Other person"},Modifier.weight(1f,false),
+                                                        fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                                    IconButton(onClick={prompt="rename:$index"},enabled=ready && selected==null,modifier=Modifier.size(38.dp)){
+                                                        Icon(painterResource(R.drawable.web_edit),"Rename trader",Modifier.size(18.dp),tint=Accent)
+                                                    }
+                                                }
                                                 Text(DateFormat.getDateInstance().format(Date(trade.at)),color=Muted,fontSize=12.sp)
                                             }
                                             if(picked)Icon(Icons.Default.Check,"Selected",tint=Gold)
                                             else Icon(Icons.Default.KeyboardArrowDown,if(expanded)"Collapse" else "Expand",
                                                 Modifier.rotate(if(expanded)180f else 0f))
                                         }
-                                        if(expanded)key(trade.at,account.snapshot.rev){
-                                            var name by remember{mutableStateOf(trade.partnerName.orEmpty())}
-                                            Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black.copy(.10f)).padding(12.dp)){
-                                                OutlinedTextField(name,{name=it.take(99)},Modifier.fillMaxWidth(),singleLine=true,
-                                                    label={Text("Trader")},trailingIcon={
-                                                        if(name!=trade.partnerName.orEmpty())TextButton(enabled=ready,onClick={
-                                                            account.trade("historyName",mapOf("index" to index,"at" to trade.at,"name" to name))
-                                                        }){Text("Save")}
-                                                    })
-                                                TradeSummary(trade)
-                                            }
+                                        if(prompt=="rename:$index"){
+                                            var name by remember(trade.at){mutableStateOf(trade.partnerName.orEmpty())}
+                                            AlertDialog(onDismissRequest={prompt=""},title={Text("Rename trader")},
+                                                text={OutlinedTextField(name,{name=it.take(99)},singleLine=true,label={Text("Name")})},
+                                                confirmButton={TextButton(enabled=ready,onClick={
+                                                    account.trade("historyName",mapOf("index" to index,"at" to trade.at,"name" to name))
+                                                    prompt=""
+                                                }){Text("Save")}},
+                                                dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
+                                        }
+                                        if(expanded)Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black.copy(.10f)).padding(12.dp)){
+                                            TradeSummary(trade,inspect={showCard=it})
                                         }
                                     }
                                 }
@@ -220,7 +298,7 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,close:()->Unit){
                     item{TradeSide(draft.b,false,"Me",ready,{},{picker="b"},{replacement=it;picker="b"}){i,d->
                         account.trade("adjust",mapOf("side" to "b","index" to i,"delta" to d))
                     }}
-                    if(!keys.isNullOrEmpty())item{
+                    if(keys.isNotEmpty())item{
                         val dates=keys.mapNotNull{quotes[it]?.date}
                         Text(when{
                             dates.isEmpty()->"Estimated prices"
@@ -228,12 +306,41 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,close:()->Unit){
                                 if(dates.size<keys.size)" · Some estimates or missing prices" else ""
                         },Modifier.padding(10.dp),fontSize=12.sp,color=Muted)
                     }
-                    if(!ready && !account.busy)item{Text("Sync your library before editing this trade.")}
+                    if(account.offline || account.pending.isNotEmpty())item{Text("Sync your library before editing this trade.")}
+                }
+                if(!history && draft!=null){
+                    val active=ready && (draft.a.isNotEmpty() || draft.b.isNotEmpty())
+                    val diff=draft.a.amount()-draft.b.amount()
+                    val missing=(draft.a+draft.b).any{it.eur==null}
+                    HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
+                    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+                        TextButton(enabled=active,onClick={reviewed=(draft.a+draft.b).map{it.eur};prompt="confirm"},contentPadding=PaddingValues(3.dp)){
+                            Icon(Icons.Default.Check,null,Modifier.size(18.dp))
+                            Text(" Confirm trade",fontSize=13.sp)
+                        }
+                        IconButton(enabled=ready && draft.occupied(),onClick={prompt="clear"},modifier=Modifier.size(38.dp)){
+                            Icon(painterResource(R.drawable.web_trash),"Clear trade",Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(when{
+                            missing->"Price missing"
+                            kotlin.math.abs(diff)<.005->"Even trade"
+                            diff>0->"I add "+diff.money()
+                            else->(draft.partnerName.orEmpty().ifBlank{"They"})+" add "+(-diff).money()
+                        },fontWeight=FontWeight.Bold,fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
         if(naming)AlertDialog(onDismissRequest={naming=false},title={Text("Trading with")},
-            text={OutlinedTextField(partner,{partner=it.take(99)},singleLine=true,label={Text("Name")})},
+            text={Column{
+                OutlinedTextField(partner,{partner=it.take(99)},singleLine=true,label={Text("Name")})
+                if(account.active)OutlinedButton(onClick={naming=false;inviting=true},
+                    modifier=Modifier.padding(top=12.dp).fillMaxWidth()){
+                    Icon(Icons.Default.Add,null)
+                    Text("Invite a friend")
+                }
+            }},
             confirmButton={TextButton(enabled=ready,onClick={
                 account.trade("name",mapOf("name" to partner));naming=false
             }){Text("Save")}},dismissButton={TextButton(onClick={naming=false}){Text("Cancel")}})
@@ -242,7 +349,7 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,close:()->Unit){
         if(prompt=="confirm" || prompt=="clear"){
             val confirm=prompt=="confirm"
             AlertDialog(onDismissRequest={prompt=""},title={Text(if(confirm)"Complete trade?" else "Clear this draft?")},
-                text={Text(if(confirm)"Remove the cards you give from your collection and add received cards to Unsorted." else "Your collection and trade history will stay unchanged.")},
+                text={Text(if(confirm)"Remove tracked cards you give and add received cards to Unsorted. Outside cards won’t be deducted." else "Your collection and trade history will stay unchanged.")},
                 confirmButton={Button(enabled=ready,onClick={account.trade(prompt,if(confirm)mapOf("reviewedPrices" to reviewed) else emptyMap());prompt=""}){Text(if(confirm)"Confirm" else "Clear")}},
                 dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
         }
@@ -262,13 +369,14 @@ internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:
                 }
                 Text(if(incoming)"Cards you receive" else "Cards you give",fontSize=12.sp,color=Muted)
             }
-            Text(cards.amount().money(),fontWeight=FontWeight.Bold)
+            Text(cards.totalLabel(),fontWeight=FontWeight.Bold)
         }
         HorizontalDivider(color=Accent.copy(.36f))
         cards.forEachIndexed{i,c->
             Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 AsyncImage(c.img,null,Modifier.width(42.dp).aspectRatio(.715f))
                 Column(Modifier.weight(1f).padding(horizontal=7.dp)){
+                    if(c.external)Text("Outside collection",fontSize=12.sp,color=Muted)
                     Text(c.name,fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
                     Text(listOfNotNull(c.set?.uppercase(),c.cn,"Foil".takeIf{c.foil}).joinToString(" "),fontSize=11.sp,color=Muted)
                     Text(c.eur?.let{(it*c.qty).money()}?:"—",fontSize=12.sp)
@@ -292,7 +400,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     var foil by remember{mutableStateOf(false)}
     var printing by remember{mutableStateOf(false)}
     var finishes by remember{mutableStateOf<List<String>?>(null)}
-    if(incoming && original!=null && selected==null){
+    if((incoming || original?.external==true) && original!=null && selected==null){
         Printings(Copy("","",original.name),close,{card->
             finishes=card.finishes
             foil=if(card.finishes?.contains("nonfoil")==false)true else original.foil && card.finishes?.contains("foil")!=false
@@ -302,7 +410,8 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     }
     val sources=remember(snapshot,incoming,replacement){
         val used=snapshot.cards.orEmpty().filter{it.shelf=="playing"}.associate{it.record to it.qty}
-        val reserved=snapshot.trade?.b.orEmpty().filterIndexed{i,_->i!=replacement}.groupBy{it.record}
+        val reserved=(snapshot.trade?.b.orEmpty().filterIndexed{i,_->i!=replacement}+
+            snapshot.trade?.drafts.orEmpty().flatMap{it.b}).groupBy{it.record}
 
         snapshot.cards.orEmpty().filter{
             if(incoming)it.shelf=="wants" else it.shelf=="all" && !it.inUse && it.record!=null &&
@@ -313,10 +422,16 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     val results by produceState<List<Copy>>(emptyList(),term,wants,sources,cache.edition){
         value=emptyList()
         val q=term.trim()
-        if(!incoming || wants)value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){
-            sources.filter{it.name.contains(q,true)}.sortedBy{it.name}
+        if(!incoming || wants){
+            val owned=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){
+                sources.filter{it.name.contains(q,true)}.sortedBy{it.name}
+            }
+            if(owned.isNotEmpty() || wants || original!=null){
+                value=owned
+                return@produceState
+            }
         }
-        else if(q.isNotBlank()){
+        if(q.isNotBlank()){
             delay(180)
             value=cache.dao.find(q.lowercase(),0).filterNot{it.type.contains("Basic Land")}.map{
                 Copy("",it.id,it.name).apply{edition=it.edition+" #"+it.number;eur=it.eur}
@@ -324,13 +439,15 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=8.dp)){
-        MobileBar(if(original!=null)"Change printing" else if(incoming)"Receive cards" else "Give cards",close)
+        MobileBar(if(original!=null)"Change printing" else if(incoming)"Receive cards" else "Give cards",close,linked=original==null)
         Spacer(Modifier.height(SearchGap))
         if(original!=null)Text(original.name) else SearchPill(term,{term=it},"Card name…"){}
         if(incoming && original==null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             FilterChip(!wants,{wants=false},{Text("Search")})
             FilterChip(wants,{wants=true},{Text("Wants")})
         }
+        if(!incoming && results.firstOrNull()?.record==null && results.isNotEmpty())
+            Text("Outside your collection · Won’t be deducted",color=Muted,fontSize=13.sp)
         if(results.isEmpty())Text(when{
             !incoming->"No spare copies match."
             wants->"No matching Wants."
@@ -341,14 +458,14 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
         LazyColumn(Modifier.fillMaxWidth().weight(1f),contentPadding=PaddingValues(bottom=12.dp)){
             items(results){c->
                 Row(Modifier.fillMaxWidth().clickable{
-                    if(incoming){selected=c;foil=c.foil;finishes=null}
+                    if(incoming || c.record==null){selected=c;foil=c.foil;finishes=null}
                     else add(mapOf("side" to "b","target" to requireNotNull(c.record)),c)
                 }.padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
                     PrintingArt(c.printing,c.name,Modifier.width(44.dp))
                     Column(Modifier.weight(1f).padding(horizontal=8.dp)){
                         Text(c.name,fontWeight=FontWeight.SemiBold)
                         Text(listOfNotNull(c.edition,c.section.ifBlank{null},"Foil".takeIf{c.foil},c.eur?.money()).joinToString(" · "),color=Muted,fontSize=12.sp)
-                        if(!incoming)Text(snapshot.shelves?.find{it.id==c.location}?.name?:"Unsorted",fontSize=12.sp,color=Muted)
+                        if(!incoming && c.record!=null)Text(snapshot.shelves?.find{it.id==c.location}?.name?:"Unsorted",fontSize=12.sp,color=Muted)
                     }
                     Icon(Icons.Default.Add,"Add",tint=Gold)
                 }
@@ -363,7 +480,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
                     FilterChip(foil,{foil=!foil},{Text(if(foil)"Foil" else "Nonfoil")},enabled=finishes?.containsAll(listOf("foil","nonfoil"))!=false)
                 }
             },confirmButton={TextButton(enabled=photo(c.printing)!=null,onClick={
-                add(mapOf("side" to "a","value" to c.printing,"foil" to foil),c)
+                add(mapOf("side" to if(incoming)"a" else "b","value" to c.printing,"foil" to foil,"external" to !incoming),c)
             }){Text(if(original==null)"Add to trade" else "Use printing")}},dismissButton={TextButton(onClick={selected=null}){Text("Cancel")}})
             if(printing)Printings(c,{printing=false},{card->
                 finishes=card.finishes
@@ -384,4 +501,22 @@ internal fun PrintingArt(id:String,name:String,modifier:Modifier){
             name,Modifier.fillMaxSize(),onError={attempt++})
         else Icon(painterResource(R.drawable.web_decks),name,tint=Muted)
     }
+}
+
+@Composable
+private fun TradeHistoryCard(cache:OfflineCards,item:TradeItem,close:()->Unit){
+    var id by remember(item){mutableStateOf(item.printingId())}
+    LaunchedEffect(item){
+        if(id==null && !item.set.isNullOrBlank() && !item.cn.isNullOrBlank())try{
+            val card=api.related(mapOf("identifiers" to listOf(mapOf("set" to item.set,"collector_number" to item.cn)))).data.singleOrNull()
+            if(card?.name==item.name)id=card.id
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){ /* Offline rules remain available by name. */ }
+    }
+    val card=remember(item,id){Copy("trade-history",id?:"name:"+item.name,item.name,foil=item.foil).apply{
+        edition=listOfNotNull(item.set?.uppercase(),item.cn).joinToString(" #")
+    }}
+    Details(cache,card,listOf(card),{},deck=false,leaders=false,virtual=false,hasCompanion=false,
+        sideboard=false,editable=false,localCount=0,binders=emptyList(),account=null,locate={},change={},
+        close=close,add={},adjust={})
 }

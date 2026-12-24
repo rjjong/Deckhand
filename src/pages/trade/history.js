@@ -36,7 +36,9 @@ function captureTradeHistory(trade) {
 }
 
 function resetCurrentTrade() {
-  state.trade = { ...loadTrade(), a: [], b: [], partnerName: '' };
+  const current = loadTrade();
+  const blank = { ...current, a:[], b:[], partnerName:'', activeTab:0 };
+  state.trade = { ...blank, ...selectTradeDraft(blank,0) };
 }
 
 function saveTradeHistory(previous, history) {
@@ -71,23 +73,20 @@ function completeTradeHistory(snapshot, original) {
     { ...snapshot, at: Date.now() },
     ...tradeHistoryRecords(current).filter((entry) => entry.id !== snapshot.id),
   ].slice(0, TRADE_HISTORY_LIMIT);
-  state.trade = {
-    ...current,
-    ...(current === original ? { a: [], b: [], partnerName: '' } : {}),
-    history,
-  };
+  if (current === original) resetCurrentTrade();
+  state.trade = { ...state.trade, history };
 }
 
-function tradeHistoryCardsHtml(cards) {
+function tradeHistoryCardsHtml(cards,side) {
   return (
     cards
       .map(
-        (card) => `<div class="trade-history-row">
+        (card,index) => `<button type="button" class="trade-history-row" data-side="${side}" data-index="${index}">
     ${card.img ? `<img src="${escapeHtml(card.img)}" alt="" loading="lazy">` : ''}
     <span><strong>${escapeHtml(card.name)}</strong><small>${escapeHtml(String(card.set || '').toUpperCase())}${card.cn ? ' #' + escapeHtml(card.cn) : ''}${card.foil ? ' · Foil' : ''}</small></span>
     <span class="trade-history-quantity">×${Number(card.qty) || 1}</span>
     <span class="trade-history-value">${card.eur == null ? '—' : fmtEur(Number(card.eur) * (Number(card.qty) || 1))}</span>
-  </div>`,
+  </button>`,
       )
       .join('') || '<p class="hint">No cards on this side.</p>'
   );
@@ -111,9 +110,11 @@ function tradeHistoryHtml() {
         <span class="trade-history-selected-mark" aria-hidden="true">✓</span>
       </summary>
       <div class="trade-history-details">
-        <section><h2>Received <span>${fmtEur(received)}</span></h2>${tradeHistoryCardsHtml(entry.a)}</section>
-        <section><h2>Given <span>${fmtEur(given)}</span></h2>${tradeHistoryCardsHtml(entry.b)}</section>
-        <p class="trade-history-difference">Difference <strong>${fmtEur(Math.abs(received - given))}</strong></p>
+        <section><h2>Received <span>${fmtEur(received)}</span></h2>${tradeHistoryCardsHtml(entry.a,'a')}</section>
+        <section><h2>Given <span>${fmtEur(given)}</span></h2>${tradeHistoryCardsHtml(entry.b,'b')}</section>
+        <p class="trade-history-difference">${[...entry.a,...entry.b].some(c=>c.eur==null)
+          ? 'Partial totals · Prices missing at confirmation'
+          : `Difference <strong>${fmtEur(Math.abs(received - given))}</strong>`}</p>
       </div>
     </details>`;
       })
@@ -251,6 +252,14 @@ function wireTradeHistoryActions(overlay) {
     (event) => {
       const row = event.target.closest('.trade-history-entry');
       if (!row) return;
+      const card = event.target.closest('.trade-history-row');
+      if (card && !selected.size) {
+        const entry = tradeHistoryRecords().find(t=>t.id===row.dataset.tradeId);
+        const pool = entry?.[card.dataset.side]?.map(colSlimCard);
+        const poolIdx = Number(card.dataset.index);
+        if (pool?.[poolIdx]) openCardInfo(pool[poolIdx], {pool,poolIdx,readOnly:true});
+        return;
+      }
       const button = event.target.closest('.trade-history-rename');
       if (button) {
         event.preventDefault();

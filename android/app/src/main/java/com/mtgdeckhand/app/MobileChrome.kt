@@ -23,21 +23,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val LocalBarHeight=staticCompositionLocalOf{50.dp}
+internal val TitleBarHeight=50.dp
 internal val SearchGap=10.dp
 
 @Composable
-fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,end:@Composable ()->Unit={}){
-    Row(Modifier.fillMaxWidth().height(LocalBarHeight.current),verticalAlignment=Alignment.CenterVertically){
-        IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back",tint=Gold)}
+fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,end:@Composable ()->Unit={}){
+    Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
+        IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back",tint=Foreground)}
         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(title,fontFamily=Cinzel,fontWeight=FontWeight.Bold,
             fontSize=18.sp,lineHeight=22.sp,letterSpacing=1.4.sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(subtitle!=null)Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted)
+            if(subtitle!=null)Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){end()}
     }
-    HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
+    if(linked)HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
 }
 
 @Composable
@@ -104,7 +104,7 @@ fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,apply:(()->Unit)
         Surface(Modifier.fillMaxSize()){
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=8.dp)){
                 MobileBar(title,close,subtitle){
-                    if(reset!=null)IconButton(onClick=reset){Icon(Icons.Default.Refresh,"Reset",tint=Gold)}
+                    if(reset!=null)IconButton(onClick=reset){Icon(Icons.Default.Refresh,"Reset",tint=Foreground)}
                 }
                 Box(Modifier.weight(1f)){
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=if(apply!=null)84.dp else 12.dp)){

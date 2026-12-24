@@ -382,6 +382,12 @@ document.addEventListener(
     }
     const tm = document.getElementById('tileMenuPop');
     if (tm) {
+      if (tm.holdTarget?.contains(e.target)) {
+        delete tm.holdTarget;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (!inside('#tileMenuPop')) {
         swallow();
         tm.remove();

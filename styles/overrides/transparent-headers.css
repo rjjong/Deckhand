@@ -2,7 +2,7 @@
 html .app-titlebar {
   isolation: isolate;
   background: transparent !important;
-  border-bottom-color: color-mix(in srgb, var(--main-text) 12%, transparent) !important;
+  border-bottom: 0 !important;
 }
 html {
   --glass-bg: color-mix(in srgb, var(--ink) 88%, transparent);
@@ -20,7 +20,7 @@ html {
     --glass-filter: none;
   }
 }
-html:not(.desk) .app > main.trade-page > .trade-toolbar-shell::before,
+html:not(.desk) .app > main.trade-page > .trade-tabs::before,
 html .app-titlebar::before,
 html .app > main .sticky-searchbar::before,
 html:not(.desk) #sharedDeck .deck-controls::before,
@@ -85,16 +85,8 @@ html .app > main.deck-workspace .deck-controls:has(> .builder-tabs) {
 /* One continuous backdrop avoids a seam between the fixed title and tabs. */
 html
   .app:has(> main .deck-controls > .builder-tabs, > main .tab-viewport > .sticky-searchbar)
-  > .app-header {
-  border-bottom: 0 !important;
-}
-html
-  .app:has(> main .deck-controls > .builder-tabs, > main .tab-viewport > .sticky-searchbar)
   > .app-header::before {
   content: none;
-}
-html:not(.desk) .inspiration-detail .app-titlebar {
-  border-bottom: 0 !important;
 }
 html:not(.desk) .inspiration-detail .app-titlebar::before {
   content: none;
@@ -220,20 +212,17 @@ html .overlay:not(.desktop-tool-panel) .app-titlebar + :is(.app-page-subtitle, .
   background-attachment: fixed;
 }
 
-html:not(.desk) .app:has(> main.trade-page) > .app-header {
-  border-bottom: 0 !important;
-}
 html:not(.desk) .app:has(> main.trade-page) > .app-header::before {
   content: none;
 }
-html:not(.desk) .app > main.trade-page > .trade-toolbar-shell {
+html:not(.desk) .app > main.trade-page > .trade-tabs {
   position: relative;
   isolation: isolate;
   overflow: visible;
   padding-block: 0;
   background: transparent;
 }
-html:not(.desk) .app > main.trade-page > .trade-toolbar-shell::before {
+html:not(.desk) .app > main.trade-page > .trade-tabs::before {
   top: calc(-1 * var(--app-header-h));
 }
 html:not(.desk) .app > main.trade-page .trade-toolbar {
@@ -302,9 +291,6 @@ html:not(.desk) #sharedDeck .deck-controls::before {
 }
 html:not(.desk) #sharedDeck .deck-inline-search .app-search-field {
   --search-field-fill: color-mix(in srgb, var(--main-text) 7%, var(--ink) 70%);
-}
-html:not(.desk) #sharedDeck .app-titlebar {
-  border-bottom: 0 !important;
 }
 #sharedDeck .page-order {
   display: none;
@@ -598,4 +584,11 @@ html .deck-reco-filters .cselect-btn {
 html #menuBtn[hidden],
 html #srSelFab[hidden] {
   display: none !important;
+}
+
+/* Only divide a title from a control attached immediately below it. */
+html body #root .app:has(> main .deck-controls > .builder-tabs, > main .tab-viewport > .sticky-searchbar, > main > .trade-tabs) > .app-header,
+html:not(.desk) #sharedDeck .app-titlebar,
+html body .overlay-inner > .app-titlebar:has(+ .builder-tabs, + main > .trade-tabs, + main > .sticky-searchbar) {
+  border-bottom: 1px solid color-mix(in srgb, var(--main-text) 12%, transparent) !important;
 }

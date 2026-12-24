@@ -45,6 +45,7 @@ data class Copy @Ignore constructor(val shelf: String, val printing: String, val
     @ColumnInfo(defaultValue="0") var addedAt:Long=0
     @Ignore @JvmField var wantedBy:List<String>?=null
     @Ignore @JvmField var edition:String?=null
+    @Ignore @JvmField var expansion:String?=null
     @Ignore @JvmField var eur:Double?=null
     @Ignore @JvmField var location:String?=null
     @Ignore @JvmField var inUse:Boolean=false
@@ -149,6 +150,13 @@ abstract class Library {
         if(insert(actual)==-1L) adjust(actual.shelf,actual.printing,actual.section,actual.foil,actual.proxy,actual.qty)
         record(actual,actual.qty)
         touch(card.shelf,System.currentTimeMillis())
+    }
+    @Transaction open suspend fun moveCollection(selection:List<Copy>,target:String){
+        require(target==unsorted.id || shelf(target)?.deck==false)
+        val moving=selection.filter{it.shelf!=target}
+        if(moving.isEmpty())return
+        removeCollection(moving)
+        addBatch(moving.map{card->card.copy(shelf=target).apply{addedAt=card.addedAt}})
     }
     @Transaction open suspend fun removeCollection(selection:List<Copy>){
         require(selection.isNotEmpty())

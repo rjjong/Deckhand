@@ -1143,9 +1143,9 @@ html .deck-tile[data-id]:is(:active, [aria-expanded="true"]) {
   height: 20px;
 }
 
-.br-gl .rar-dot {
+.br-gl svg.binder-rarity {
   width: 14px;
-  height: 14px;
+  height: 30px;
 }
 
 .br-h2 {

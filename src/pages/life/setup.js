@@ -106,7 +106,6 @@ function renderLifeSetup(el, m) {
       p.poison = 0;
       p.dmg = [];
       p.defeated = false;
-      p.defeatMsg = '';
       p.monarch = false;
       p.initiative = false;
       p.counters = lifeDefaultCounters();

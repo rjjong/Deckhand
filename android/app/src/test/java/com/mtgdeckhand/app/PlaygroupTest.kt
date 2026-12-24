@@ -1,0 +1,46 @@
+package com.mtgdeckhand.app
+
+import com.google.gson.Gson
+import org.junit.Assert.*
+import org.junit.Test
+
+class PlaygroupTest {
+    @Test fun profileUsesLatestCommanderInsteadOfLatestCover(){
+        val deck=GroupDeck("Modern","one","modern",500L,"cover","friends",null)
+        val decks=listOf(deck.copy(edited=100,commanderId="old"),deck,deck.copy(edited=300,commanderId="new"))
+        val player=GroupMember("handle","Alex",1000,1,decks)
+        assertEquals("new",player.bannerId())
+        assertEquals("cover",player.copy(decks=listOf(deck)).bannerId())
+        assertNull(player.copy(decks=emptyList()).bannerId())
+        assertTrue(player.isOnline(120999))
+        assertFalse(player.isOnline(121000))
+        assertEquals("01 January 1970",friendDate(1,java.time.ZoneOffset.UTC))
+        assertEquals("2 hours ago",lastSeen(1,7200001))
+        assertEquals("yesterday",lastSeen(1,86400001))
+        assertEquals("4 days ago",lastSeen(1,345600001))
+        assertEquals("1 week ago",lastSeen(1,604800001))
+    }
+    @Test fun threadGuidesAndSpareCopiesSurvivePlaygroupParsing(){
+        val payload="""{"comments":[{"id":11,"name":"A","message":"Hello","branches":[],"hasReplies":true},
+            {"id":14,"name":"B","message":"Reply","branches":[true,false],"hasReplies":false}],
+            "wants":[{"name":"Lotus Petal","qty":2,"available":true},{"name":"Scrying Glass","qty":1}]}"""
+        val response=Gson().fromJson(payload,GroupReply::class.java)
+        assertTrue(response.comments!!.first().hasReplies)
+        assertEquals(listOf(true,false),response.comments.last().branches)
+        assertEquals(listOf(true,false),response.wants!!.map{it.available})
+    }
+    @Test fun profileShowsUsernameAndFallsBackToInvitationHandle() {
+        val friend=GroupMember("mage-123","Alex",1,1,emptyList())
+        assertEquals("Alex",friend.displayName)
+        assertEquals("mage-123",friend.copy(name="").displayName)
+    }
+    @Test fun badgeCountsOnlyIncomingPendingTradesAlongsideCommentsAndRequests(){
+        val payload="""{"pending":1,"notices":[{"deck":"d","name":"Deck","count":2}],
+            "events":{"trades":1800000000000},
+            "trades":[{"state":"pending","incoming":true},{"state":"pending","incoming":false},
+            {"state":"active","incoming":true}]}"""
+        val response=Gson().fromJson(payload,GroupReply::class.java)
+        assertEquals(" (4)",response.badge())
+        assertEquals(1800000000000L,response.events?.get("trades"))
+    }
+}

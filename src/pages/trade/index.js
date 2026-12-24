@@ -42,6 +42,10 @@ function tradeSourceMatches(item, source) {
 function addInventoryToTrade(side, rows, open = () => switchPage('trade')) {
   if (!rows.length || tradeConfirmBusy) return false;
   const previous = loadTrade();
+  if (!tradeOccupied(previous) && (previous.drafts?.length || 0)+openTradeRooms().length >= 4) {
+    toast('Finish a trade first. You can have four open trades.');
+    return false;
+  }
   const next = previous[side].slice();
   let added = 0;
   for (const { item, qty } of rows) {
@@ -103,11 +107,25 @@ function addInventoryToTrade(side, rows, open = () => switchPage('trade')) {
 }
 
 /* Trade prices update in the background without blocking draft edits. */
+function tradeQuoteItem(card) {
+  const set=String(card.set || '').trim(), cn=String(card.cn ?? '').trim();
+  if (/^[a-z0-9]{2,12}$/i.test(set) && cn && cn.length<=40) return {set,cn,foil:!!card.foil};
+  const id=String(card.img || '').match(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i)?.[0];
+  return id ? {id,foil:!!card.foil} : null;
+}
+
+async function tradeQuoteBatch(batch) {
+  const items=batch.map(tradeQuoteItem);
+  const response=await fetch('/api/trade-prices',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({items}),signal:AbortSignal.timeout(35000)});
+  return response.ok ? (await response.json()).quotes : [];
+}
+
 const tradePricing = new WeakSet();
 let tradeConfirmBusy = false;
 async function refreshTradePrices() {
   const draft = loadTrade();
-  const stale = [...draft.a,...draft.b].filter(it=>it.set && it.cn && !tradePricing.has(it) &&
+  const stale = [...draft.a,...draft.b].filter(it=>tradeQuoteItem(it) && !tradePricing.has(it) &&
     !(it.pt && Date.now()-it.pt<600000));
   if(!stale.length || navigator.onLine===false)return;
   stale.forEach(it=>tradePricing.add(it));
@@ -115,15 +133,13 @@ async function refreshTradePrices() {
     let changed=false;
     for(let i=0;i<stale.length;i+=75){
       const batch=stale.slice(i,i+75);
-      const items=batch.map(it=>({set:it.set,cn:String(it.cn),foil:!!it.foil}));
-      const response=await fetch('/api/trade-prices',{method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({items}),signal:AbortSignal.timeout(35000)});
-      if(!response.ok)continue;
-      const {quotes}=await response.json();
+      const items=batch.map(tradeQuoteItem);
+      const quotes=await tradeQuoteBatch(batch);
       if(state.trade!==draft || tradeConfirmBusy)return;
       batch.forEach((it,j)=>{
         const quote=quotes[j];
         if(!quote || ![...draft.a,...draft.b].includes(it) || !!it.foil!==items[j].foil)return;
+        if (quote.eur==null && !quote.unsupported && it.eur>0) return;
         it.eur=quote.eur;
         it.guideDate=quote.date||null;
         if(quote.product)it.cardmarketUrl='https://www.cardmarket.com/en/Magic/Products?idProduct='+quote.product;
@@ -133,7 +149,7 @@ async function refreshTradePrices() {
     }
     if(changed && state.trade===draft && !tradeConfirmBusy){
       saveTrade();
-      if(tradeViewOpen())renderTradeView();
+      if(tradeViewOpen() && !document.querySelector('.trade-page[data-room]'))renderTradeView();
     }
   } catch { /* Keep saved prices while offline. */ }
   finally {stale.forEach(it=>tradePricing.delete(it));}
@@ -234,6 +250,7 @@ function tradeRowsHtml(key) {
               </a>
             </div>
             <button type="button" class="tr-market" data-tprint="${key}:${i}">Change printing</button>
+            ${it.external ? '<small class="trade-source">Outside collection</small>' : ''}
             ${it.source ? `<small class="trade-source">${escapeHtml((it.source.binder ? binderName(it.source.binder) || 'Binder' : 'Unsorted') + ' · ' + it.source.condition)}</small>` : ''}
           </div>
           <div class="tr-qty">
@@ -247,6 +264,81 @@ function tradeRowsHtml(key) {
     .join('');
 }
 
+function openTradeRooms() {
+  return groupAccount() ? groupStatus?.trades || [] : [];
+}
+function changeTradeTab(index, name = '') {
+  if (tradeConfirmBusy) return;
+  const previous = loadTrade();
+  const next = selectTradeDraft(previous,index,name);
+  if (!next) return;
+  if (index < 0 && next.drafts.length + openTradeRooms().length >= 4)
+    return toast('Finish a trade first. You can have four open trades.');
+  state.trade = {...previous,...next};
+  if (!saveTrade()) state.trade = previous;
+  renderTradeView();
+}
+
+function paintTradeTabs() {
+  const tabs = document.querySelector('.trade-page > .trade-tabs');
+  if (!tabs) return;
+  const current = loadTrade();
+  const saved = current.drafts || [], rooms = openTradeRooms();
+  const occupied = tradeOccupied(current);
+  const full = !occupied && rooms.length + saved.length >= 4;
+  const page = tabs.closest('main');
+  const selected = rooms.find(t=>t.id===page.dataset.room) || (full && rooms[0]);
+  if (!selected && page.dataset.room) return renderTradeView();
+  function openRoom(t) {
+    // Keep the tab strip and navigation mounted when changing shared offers.
+    const content=page.querySelector('.page-content');
+    const footer=page.querySelector('.trade-toolbar-shell');
+    page.dataset.room=t.id;
+    content.classList.add('pg-body');
+    content.scrollTop=0;
+    footer.replaceChildren();
+    footer.classList.add('trade-room-actions');
+    showFriendOffer(content,t,t,footer);
+  }
+  if (selected && page.dataset.room!==selected.id) openRoom(selected);
+  tabs.replaceChildren();
+  function tab(label,click,icon='') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-pressed',String(!click));
+    button.innerHTML = icon;
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.append(text);
+    if (click) button.onclick = click;
+    tabs.append(button);
+    return button;
+  }
+  const personal = saved.map((t,index)=>({name:t.partnerName, open:()=>changeTradeTab(index)}));
+  if (!full) personal.splice(current.activeTab || 0,0,{name:current.partnerName,open:selected ? renderTradeView : null});
+  personal.forEach(({name,open},i)=>tab(name || (i===0 ? 'My trade' : 'Trade '+(i+1)),open));
+  for (const t of rooms) tab(t.name || t.handle,selected===t ? null : ()=>{
+    if (tradeConfirmBusy) return;
+    openRoom(t);
+    paintTradeTabs();
+  },groupIcon);
+  if (saved.length + rooms.length + Number(occupied) < 4) {
+    const plus = tab('',()=>openInAppPrompt('New trade','Trading partner','',name=>{
+      if (name?.trim()) changeTradeTab(-1,normalizeTradePartnerName(name));
+    },{maxLength:99,setup(input,finish){
+      if (!groupAccount())return;
+      const invite=document.createElement('button');
+      invite.className='ghost-btn';
+      invite.type='button';
+      invite.textContent='Invite a friend';
+      invite.onclick=()=>{finish(null);openPlaygroup(false,'',true);};
+      input.after(invite);
+    }}),ICONS.plus);
+    plus.setAttribute('aria-label','New trade');
+    plus.removeAttribute('aria-pressed');
+  }
+}
+
 function tradePageHtml() {
   loadTrade();
 
@@ -258,7 +350,7 @@ function tradePageHtml() {
   const diff = totA - totB;
   const even = Math.abs(diff) < 0.005;
   const partner = state.trade.partnerName || 'Other person';
-  const verdict = even
+  const verdict = missing ? "Price missing" : even
     ? trS('Even trade.')
     : diff > 0
       ? `I add <span class="tr-eur">€${diff.toFixed(2)}</span>`
@@ -273,6 +365,7 @@ function tradePageHtml() {
     <button type="button" class="hub-card trade-add" data-tradeadd="${key}"><span class="hub-icon" aria-hidden="true">${ICONS.plus}</span><span class="hub-copy"><strong>${trS('Add card')}</strong><small>${'Choose the exact printing'}</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>
   </section>`;
   return /* HTML */ `<main class="hub-page tools-page trade-page">
+    <nav class="trade-tabs" aria-label="Open trades"></nav>
     <div class="trade-toolbar-shell">
       <div class="panel-card trade-toolbar" role="group" aria-label="Trade summary">
         <div class="trade-toolbar-actions">
@@ -301,7 +394,7 @@ function tradePageHtml() {
             class="trade-confirm trade-clear"
             aria-label="Clear trade"
             title="Clear trade"
-            ${!tradeConfirmBusy && (state.trade.a.length || state.trade.b.length) ? '' : ' disabled'}
+            ${!tradeConfirmBusy && tradeOccupied(state.trade) ? '' : ' disabled'}
           >
             ${ICONS.trash}
           </button>
@@ -318,7 +411,7 @@ function tradePageHtml() {
     <section class="hub-actions tool-sections" aria-label="${'Trade cards'}">
       ${sideCard('a', partner, totA)} ${sideCard('b', 'Me', totB)}
     </section>
-    ${missing ? `<p class="hint">${trS('Some cards have no listed price and count as €0.00.')}</p>` : ''}
+    ${missing ? `<p class="hint">${trS('Partial totals. Check the printing and finish of cards without a price.')}</p>` : ''}
     <p class="hub-footnote">
       ${dates.length ? 'Cardmarket Price Trend · '+escapeHtml(dates[0]) : 'Estimated prices'}${dates.length < allCards.length ? ' · Includes fallback or unavailable prices' : ''}
     </p>
@@ -363,6 +456,7 @@ function wireTradePage() {
   document.querySelectorAll('[data-tprint]').forEach(button =>
     button.addEventListener('click',()=>changeTradePrinting(button)));
   loadTrade();
+  paintTradeTabs();
   refreshTradePrices();
   document
     .querySelectorAll('[data-tradeadd]')
@@ -415,7 +509,18 @@ function wireTradePage() {
         saveTrade();
         renderTradeView();
       },
-      { maxLength: 99 },
+      {
+        maxLength: 99,
+        setup(input, finish) {
+          if (!groupAccount()) return;
+          const invite = document.createElement('button');
+          invite.type = 'button';
+          invite.className = 'ghost-btn';
+          invite.textContent = 'Invite a friend';
+          invite.onclick = () => { finish(null); openPlaygroup(false, '', true); };
+          input.after(invite);
+        },
+      },
     );
   });
   document.getElementById('tradeClear')?.addEventListener('click', () => {
@@ -437,14 +542,15 @@ function tradeCollectionRemovals(gives) {
   const removals = new Map();
   const ordered = gives.slice().sort((a, b) => Number(!!b.source) - Number(!!a.source));
   for (const card of ordered) {
-    if (isCollectionBasicLand(card)) continue;
+    if (card.external || isCollectionBasicLand(card)) continue;
     let remaining = card.qty;
     for (const item of state.collection.items) {
       if (!remaining) break;
       if (!sameTradePrinting(item, card) || (card.source && !tradeSourceMatches(item, card.source)))
         continue;
       const reserved = removals.get(item) || 0;
-      const count = Math.min(remaining, Math.max(0, Number(item.qty ?? 1) - reserved));
+      const spare = collectionMoveSources(item,false).find(s=>s.type==='binder')?.quantity || 0;
+      const count = Math.min(remaining, Math.max(0, spare - reserved));
       if (count > 0) removals.set(item, reserved + count);
       remaining -= count;
     }

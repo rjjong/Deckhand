@@ -11,6 +11,29 @@ function settingsChangelogHtml() {
   </div>`;
 }
 
+function openSettingsChangelog(event) {
+  if (reusableDialog('settingsReleases')) return;
+  const trigger = event.currentTarget;
+  const page = document.createElement('section');
+  page.id = 'settingsReleases';
+  page.className = 'overlay';
+  page.innerHTML = `<div class="overlay-inner">
+    ${appTitlebarHtml('topbar', `<button type="button" class="header-filter" aria-label="Back to settings">${ICONS.back}</button>
+      <h1 class="brand-txt">Version &amp; changelog</h1>`)}
+    <main>${settingsChangelogFieldsHtml()}</main>
+  </div>`;
+  const behind = [...document.querySelectorAll('#root, body > .workspace-tool-overlay')].filter(el => !el.inert);
+  behind.forEach(el => { el.inert = true; });
+  brSheetOpen(page, 'settings-releases', () => {
+    behind.forEach(el => { el.inert = false; });
+    trigger.focus({ preventScroll: true });
+  });
+  wireSettingsChangelog(page);
+  const back = page.querySelector('.header-filter');
+  back.onclick = () => closeTopOverlay();
+  back.focus({ preventScroll: true });
+}
+
 function settingsChangelogFieldsHtml() {
   return `<div id="settingsChangelogBody" class="settings-changelog">
     ${changelogListHtml(settingsChangelogEntries(), true)}

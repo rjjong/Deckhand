@@ -3,6 +3,7 @@ import { createNotifications } from './services/notifications.mjs';
 import { spoilerSnapshot } from './services/spoilers.mjs';
 import { tradePrices } from './services/trade-prices.mjs';
 import { createCardmarketGuide } from './services/cardmarket.mjs';
+import { createMoxfield } from './services/moxfield.mjs';
 import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -27,7 +28,9 @@ import { createMailer } from './mail.mjs';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
-  ['/android/Deckhand-preview.apk', 'assets/android/Deckhand-preview.apk'],
+  ['/android/Deckhand.apk', 'assets/android/deckhand-release.apk'],
+  // Older installations check this address when installing their first stable release.
+  ['/android/Deckhand-preview.apk', 'assets/android/deckhand-release.apk'],
   ['/android/source.zip', 'assets/android/source.zip'],
   ['/android/release.json', 'assets/android/release.json'],
   ['/', 'public/index.html'], ['/share', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
@@ -122,6 +125,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   const cache = createDataCache({ directory: dataDirectory });
   const marketGuide = createCardmarketGuide(fetchImpl, storage.store('cardmarket-guide'));
   const inspiration = createInspiration(fetchImpl);
+  const moxfield = createMoxfield(fetchImpl, env.MOXFIELD_USER_AGENT);
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
   const notifications = createNotifications(storage, scryfall);
   const daily = () => notifications.tick()?.catch(() => console.warn('Daily notification check failed'));
@@ -158,7 +162,14 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         if (api === 'notifications') {
           if (req.method === 'GET') return json(res, 200, {publicKey:await notifications.publicKey()});
           if (req.method !== 'POST') return json(res, 405, {error:'method'});
-          await notifications.register(await readBody(req, 256 * 1024));
+          const input=await readBody(req, 256 * 1024);
+          let recipient=null;
+          if(input?.social?.length){
+            const auth=accounts.authorize(req);
+            if(auth.failure)return json(res,auth.failure.status,auth.failure.json);
+            recipient=auth.user.id;
+          }
+          await notifications.register(input,recipient);
           return json(res, 200, {ok:true});
         }
         if (api.startsWith('printing-history/') && req.method === 'GET') {
@@ -218,13 +229,48 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           });
           return await pipeline(createReadStream(new URL('./google-login.html', import.meta.url)), res);
         }
+        if (api === 'public-decks' || api.startsWith('public-decks/')) {
+          if (req.method !== 'GET') return json(res,405,{error:'method'});
+          const id = api.slice('public-decks/'.length);
+          const cursor = new URL(req.url,'http://localhost').searchParams.get('cursor') || '';
+          if (moxfield && (id.startsWith('mx-') || (!id && /^m[1-9][0-9]{0,2}$/.test(cursor)))) {
+            try {
+              if (!id) return json(res,200,await moxfield.list(Number(cursor.slice(1))));
+              const payload = await moxfield.detail(id.slice(3));
+              return payload ? json(res,200,{payload}) : json(res,404,{error:'unavailable'});
+            } catch {
+              return json(res,503,{error:'moxfield_unavailable'});
+            }
+          }
+          if (id) {
+            const payload = storage.playgroup.publicDecks.get(id);
+            return payload ? json(res,200,{payload}) : json(res,404,{error:'unavailable'});
+          }
+          if (cursor && !/^[1-9][0-9]{0,14}$/.test(cursor)) return json(res,400,{error:'cursor'});
+          const page = storage.playgroup.publicDecks.list(Number(cursor) || Number.MAX_SAFE_INTEGER);
+          if (!page.next && moxfield) page.next = 'm1';
+          return json(res,200,page);
+        }
         if (api === 'playgroup') {
           if (req.method !== 'POST') return json(res,405,{error:'method'});
           const auth=accounts.authorize(req);
           if(auth.failure)return json(res,auth.failure.status,auth.failure.json);
           const input=await readBody(req,16384);
           if(!input || typeof input.op!=='string')return json(res,400,{error:'op'});
-          const result=storage.playgroup.handle(auth.user,input,storage.accounts);
+          let printing;
+          if(input.op==='trade' && input.action==='add' && input.externalId) {
+            const id=input.externalId;
+            if(typeof id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+              return json(res,400,{error:'printing'});
+            if(!storage.accounts.limit('trade-print:'+auth.user.id,40,60000,Date.now()))
+              return json(res,429,{error:'limit'});
+            const lookup=await scryfall.request('/cards/collection',{method:'POST',body:{identifiers:[{id}]}});
+            printing=lookup.json?.data?.find(card=>card.id===id);
+            if(!printing)return json(res,422,{error:'printing'});
+          }
+          const result=storage.playgroup.handle(auth.user,input,storage.accounts,(recipient,kind)=>{
+            notifications.social(recipient,kind).catch(()=>console.warn('Playgroup push failed'));
+          },printing);
           return json(res,result.status,result.json);
         }
         if (api === 'library') {
@@ -234,6 +280,15 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           const input = await readBody(req, 256 * 1024);
           const result = await libraryRequest(storage.sync, auth.user.sync_space, input, scryfall);
           return json(res, 200, result, { 'cache-control': 'no-store' });
+        }
+        if (api === 'feedback') {
+          if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });
+          // Check the session and CSRF before accepting a larger request body.
+          const auth = accounts.authorize(req);
+          if (auth.failure) return json(res, auth.failure.status, auth.failure.json);
+          const input = await readBody(req, 2 * 1024 * 1024 + 16384);
+          const result = await accounts.handle(req, { ...input, op: 'feedback' });
+          return json(res, result.status, result.json, result.headers);
         }
         if (api === 'account') {
           if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { ok: false, error: 'method' });

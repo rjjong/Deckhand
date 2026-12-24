@@ -37,15 +37,18 @@ fun Hero(){
         LaunchedEffect(Unit){swing.animateTo(0f,spring(.48f,110f))}
         val pulse by rememberInfiniteTransition(label="Deckhand").animateFloat(0f,1f,
             infiniteRepeatable(tween(1700,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="Glow")
-        val color=Gold
-        Box(Modifier.size(144.dp).background(Brush.radialGradient(listOf(color.copy(.18f+.24f*pulse),
-            color.copy(.1f+.15f*pulse),color.copy(0f)))),contentAlignment=Alignment.Center){
-            Image(painterResource(R.drawable.deckhand),"Deckhand",Modifier.size(112.dp).graphicsLayer{
-                rotationZ=swing.value;translationY=(4f-9f*pulse)*density;scaleX=.95f+.16f*pulse;scaleY=scaleX
-            }.clip(CircleShape))
+        val color=Accent
+        Box(Modifier.size(144.dp).graphicsLayer{
+            rotationZ=swing.value
+            translationY=(4f-9f*pulse)*density
+            scaleX=.95f+.16f*pulse
+            scaleY=scaleX
+        }.background(Brush.radialGradient(listOf(color.copy(.42f),color.copy(.25f),color.copy(0f)))),
+            contentAlignment=Alignment.Center){
+            Image(painterResource(R.drawable.deckhand),"Deckhand",Modifier.size(112.dp).clip(CircleShape))
         }
         Row(Modifier.fillMaxWidth(.7f),verticalAlignment=Alignment.CenterVertically){
-            HorizontalDivider(Modifier.weight(1f));Text("⚔",Modifier.padding(8.dp),color=Gold);HorizontalDivider(Modifier.weight(1f))
+            HorizontalDivider(Modifier.weight(1f));Text("⚔",Modifier.padding(8.dp),color=Accent);HorizontalDivider(Modifier.weight(1f))
         }
         Text("YOUR DECK BUILDER FOR COMMANDER & BEYOND",fontFamily=Cinzel,
             fontSize=10.sp,letterSpacing=1.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -57,7 +60,7 @@ fun HubRow(icon:Int,label:String,hint:String,click:()->Unit){
     Surface(onClick=click,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(18.dp),
         border=BorderStroke(.8.dp,Foreground.copy(.17f)),color=Glass){
         Row(Modifier.padding(14.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(painterResource(icon),null,Modifier.size(40.dp).background(ButtonGold.copy(.12f),RoundedCornerShape(11.dp)).padding(10.dp),tint=Gold)
+            Icon(painterResource(icon),null,Modifier.size(40.dp).background(Accent.copy(.12f),RoundedCornerShape(11.dp)).padding(10.dp),tint=Accent)
             Column(Modifier.weight(1f).padding(horizontal=12.dp)){
                 Text(label,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 if(hint.isNotBlank())Text(hint,color=Muted,fontSize=12.sp,lineHeight=18.sp)
@@ -86,24 +89,25 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
     var page by remember{mutableStateOf(initial)}
     var dialog by remember{mutableStateOf("")}
     val prefs=context.getSharedPreferences("navigation",0)
-    val launch=listOf("Decks","Collection","Scan","Search","Life","Inspiration")
-    var start by remember{mutableIntStateOf(prefs.getInt("start",2).coerceIn(launch.indices))}
-    fun back(){if(page==initial)close() else page="Menu"}
+    val launch=listOf("Decks","Collection","Scan","Search","Life","Inspiration","News")
+    var start by remember{mutableIntStateOf(prefs.getInt("start",6).coerceIn(launch.indices))}
+    val settingsScroll=rememberScrollState()
+    fun back(){if(page==initial)close() else page=if(page=="Version & changelog")"Settings" else "Menu"}
     BackHandler{back()}
-    Column(Modifier.fillMaxSize().then(if(page=="Menu" || page=="Settings")Modifier.pageInsets() else Modifier.safeDrawingPadding()).padding(horizontal=8.dp)){
+    Column(Modifier.fillMaxSize().then(if(page=="Menu" || page=="Settings" || page=="Version & changelog")Modifier.pageInsets() else Modifier.safeDrawingPadding()).padding(horizontal=8.dp)){
         when(page){
             "Menu"->GlassPage(header={
                 PageBar(page,close){
-                    IconButton(onClick={page="Settings"}){Icon(Icons.Default.Settings,"Settings",tint=Gold)}
+                    IconButton(onClick={page="Settings"}){Icon(Icons.Default.Settings,"Settings",tint=Foreground)}
                 }
             }){inset->
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(top=inset,bottom=18.dp)){
                     Hero()
                     if(!account.active)LocalReminder(account,backup)
                     val nav=LocalGroup.current
-                    if(account.active)HubRow(R.drawable.web_draft,"Playgroup"+account.social.badge(),"Friends, invitations and comments"){nav?.go("friends")}
+                    if(account.active)HubRow(R.drawable.web_friends,"Playgroup"+account.social.badge(),"Friends, trades and comments"){nav?.go("friends")}
                     HubRow(R.drawable.web_trade,"Trade","Compare cards and confirm a trade"){if(account.active)trade() else dialog="Account & Sync"}
-                    HubRow(R.drawable.web_history,"News","Latest Magic news"){page="News"}
+                    HubRow(R.drawable.web_news,"News","Latest Magic news"){page="News"}
                     HubRow(R.drawable.web_lands,"Land Calculator","Calculate basic lands from mana symbols"){page="Lands"}
                     HubRow(R.drawable.web_draft,"Draft tools","Seats, timers, pairings and standings"){page="Draft"}
                     HubRow(R.drawable.web_gavel,"Ask AI Judge","Look up rules and ask a question"){page="Judge"}
@@ -112,17 +116,19 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                 }
             }
             "Settings"->GlassPage(header={MobileBar(page,::back)}){inset->
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(top=inset)){
+                Column(Modifier.verticalScroll(settingsScroll).padding(top=inset)){
                     Intro("Your preferences","Make it yours.","Manage your account, backups and app preferences.")
                     HubRow(R.drawable.web_share,"Account & Sync",if(account.active)account.email else "Optional account for cloud saving"){dialog="Account & Sync"}
-                    HubRow(R.drawable.web_spark,"Personalization","${launch[start]} on launch · Color scheme"){dialog="Personalization"}
+                    HubRow(R.drawable.web_brush,"Personalization","${launch[start]} on launch · Color scheme"){dialog="Personalization"}
                     HubRow(R.drawable.web_camera,"Card scanner","Recognition, scan speed and repeat detection"){dialog="Scanner"}
                     HubRow(R.drawable.web_heart,"Life Tracker","Turn timer and saved games"){dialog="Life Tracker"}
                     HubRow(R.drawable.web_binder,"Collection","Card display and trade history"){dialog="Collection"}
-                    HubRow(R.drawable.web_bell,"Notifications","App updates, spoilers and Wants reminders"){dialog="Notifications"}
-                    Frame("Android preview "+context.packageManager.getPackageInfo(context.packageName,0).versionName){Updates()}
+                    HubRow(R.drawable.web_bell,"Notifications","Updates, spoilers, Wants and social alerts"){dialog="Notifications"}
+                    HubRow(R.drawable.web_bug,"Bug report & feedback","Report a problem or suggest an improvement"){dialog="Feedback"}
+                    HubRow(R.drawable.web_history,"Version & changelog","Android "+BuildConfig.VERSION_NAME){page="Version & changelog"}
                 }
             }
+            "Version & changelog"->ReleaseHistory(::back)
             "Judge"->Judge(account,cache,::back)
             "Draft"->DraftTools(::back)
             "Lands"->Lands(null,emptyList(),cache,emptyMap(),{},close=::back)
@@ -148,6 +154,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
     }
     when(dialog){
         "Account & Sync"->AccountSheet(account,backup){dialog=""}
+        "Feedback"->FeedbackDialog(account,{dialog=""},{dialog="Account & Sync"})
         "Scanner"->ScanSettings(context.scanOptions(),{dialog=""}){dialog=""}
         "Notifications"->NotificationSettings{dialog=""}
         "Color"->GuildPicker{dialog="Personalization"}
@@ -163,20 +170,33 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                         var timer by remember{mutableStateOf(prefs.getBoolean("timer",false))}
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Text("Turn timer for new games",Modifier.weight(1f))
-                            Switch(timer,{timer=it;prefs.edit().putBoolean("timer",it).apply()})
+                            CompactSwitch(timer,{timer=it;prefs.edit().putBoolean("timer",it).apply()})
                         }
-                        TextButton(enabled=cloudHistory || localHistory,onClick={confirm="life tracker"}){Text("Clear life tracker history")}
+                        var theme by remember{mutableStateOf(prefs.getString("lifeDiceTheme",null)?:diceThemes.first())}
+                        Choice("Dice theme",diceThemes,theme){theme=it;prefs.edit().putString("lifeDiceTheme",it).apply()}
+                        ClearHistoryButton("Clear history",cloudHistory || localHistory){confirm="life tracker"}
                     }
                     "Collection"->{
                         var prices by remember{mutableStateOf(prefs.getBoolean("showPrices",true))}
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Text("Show collection prices",Modifier.weight(1f))
-                            Switch(prices,{prices=it;prefs.edit().putBoolean("showPrices",it).apply()})
+                            CompactSwitch(prices,{prices=it;prefs.edit().putBoolean("showPrices",it).apply()})
                         }
-                        TextButton(enabled=account.active && !account.snapshot.trade?.history.isNullOrEmpty(),onClick={confirm="trade"}){Text("Clear trade history")}
+                        ClearHistoryButton("Clear trade history",account.active && !account.snapshot.trade?.history.isNullOrEmpty()){confirm="trade"}
                     }
                 }
             }
         },confirmButton={TextButton(onClick={dialog=""}){Text("Done")}})
+    }
+}
+
+@Composable
+private fun ColumnScope.ClearHistoryButton(label:String,enabled:Boolean,click:()->Unit){
+    HorizontalDivider(Modifier.padding(vertical=12.dp),color=Foreground.copy(.14f))
+    OutlinedButton(enabled=enabled,onClick=click,modifier=Modifier.align(Alignment.CenterHorizontally),
+        border=BorderStroke(1.dp,IssueRed),colors=ButtonDefaults.outlinedButtonColors(contentColor=IssueRed,disabledContentColor=IssueRed.copy(.55f))){
+        Icon(painterResource(R.drawable.web_trash),null,Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label)
     }
 }
