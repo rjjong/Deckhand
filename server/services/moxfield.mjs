@@ -5,6 +5,7 @@ const isPublic = (deck) => deck?.visibility?.toLowerCase() === 'public';
 function summary(deck) {
   const author = deck.createdByUser?.userName || deck.createdByUser?.displayName;
   const image = deck.mainCard?.scryfall_id || deck.mainCardId;
+  const bracket = Number(deck.bracket);
   return {
     id: 'mx-' + deck.publicId,
     name: String(deck.name || 'Untitled deck').slice(0, 99),
@@ -13,6 +14,7 @@ function summary(deck) {
       .toLowerCase()
       .slice(0, 40),
     coverId: uuid.test(image) ? image : undefined,
+    ...(Number.isInteger(bracket) && bracket >= 1 && bracket <= 5 && {bracket}),
   };
 }
 

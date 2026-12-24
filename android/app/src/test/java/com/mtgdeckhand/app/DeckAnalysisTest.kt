@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeckAnalysisTest {
+    @Test fun oracleLimitsApplyAcrossPrintingsAndSideboards(){
+        for((name,phrase,limit) in listOf(Triple("Nazgûl","nine",9),Triple("Seven Dwarves","seven",7),Triple("Future","12",12))){
+            val facts=mapOf(name.lowercase() to row(name,"Creature",2.0,"","A deck can have up to $phrase cards named $name."))
+            val cards=listOf(copy(name,limit-1),copy(name).copy(printing="second"),copy(name,2,"Maybeboard"))
+            for(format in listOf("Commander","modern")){
+                val d=deck.copy(format=format)
+                val ok=analyze(d,cards,facts)
+                assertTrue(ok.issues.none{"maximum" in it})
+                assertTrue(ok.unchecked.isEmpty())
+                assertTrue(analyze(d,cards+copy(name,1,"Sideboard"),facts).issues.any{"maximum $limit" in it})
+            }
+        }
+        val slivers=listOf(copy("Muscle Sliver",2))
+        val swarm=mapOf("muscle sliver" to row("Muscle Sliver","Creature — Sliver",2.0,"G"))
+        val cheddar=copy("Mister Cheddar, Cheese Sliver",1,"Commander")
+        assertTrue(analyze(deck,slivers,swarm).issues.any{"maximum 1" in it})
+        assertFalse(analyze(deck,slivers+cheddar,swarm).issues.any{"maximum 1" in it})
+        assertEquals(Int.MAX_VALUE,row("Rat","Creature",2.0,"","A deck can have any number of cards named Rat.").explicitCopyLimit())
+    }
     @Test fun reversibleBloodCryptUsesLandFactsAndSharesTheNormalCopyLimit(){
         val name="Blood Crypt // Blood Crypt"
         val land=copy(name).copy(printing="ecl-349")

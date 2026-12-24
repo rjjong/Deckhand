@@ -37,7 +37,7 @@ class PublicDeckUiTest {
         }
         val calls=java.util.concurrent.atomic.AtomicInteger()
         val picked=java.util.concurrent.atomic.AtomicReference("")
-        val deck=PublicDeck("abc","Goblins","Mage","commander",likes=17)
+        val deck=PublicDeck("abc","Goblins","Mage","commander",bracket=4,likes=17)
         val feed=PublicDeckFeed{cursor->
             when(calls.incrementAndGet()){
                 1->error("Temporary failure")
@@ -66,6 +66,7 @@ class PublicDeckUiTest {
             click("Couldn’t load public decks · Retry")
             waitFor("Likes")
             waitFor("17")
+            waitFor("  B4")
             click("Goblins")
             assertEquals("abc",picked.get())
             click("Merfolk")

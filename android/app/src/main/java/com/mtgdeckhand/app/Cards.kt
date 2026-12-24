@@ -489,7 +489,32 @@ internal fun requiredFoil(finishes:List<String>?):Boolean?{
 }
 
 @Composable
-fun Printings(copy:Copy,close:()->Unit,onPrinting:((CardData)->Unit)?=null,
+internal fun PrintingRow(card:CardData,copy:Copy,allowFoil:Boolean,choose:(Boolean)->Unit){
+    val required=requiredFoil(card.finishes)
+    val foil=required==true
+    Surface(onClick={
+        choose(foil && !copy.proxy)
+    },shape=RoundedCornerShape(12.dp),
+        color=if(card.id==copy.printing)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface){
+        Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+            PrintingArt(card.id,card.name,Modifier.width(64.dp))
+            Column(Modifier.weight(1f).padding(start=12.dp)){
+                Text(card.set_name.orEmpty(),fontWeight=FontWeight.Bold)
+                Text("#${card.collector_number}",fontSize=13.sp,color=Muted)
+                (if(foil)card.prices?.get("eur_foil")?:card.prices?.get("eur_etched") else card.prices?.get("eur"))?.let{Text("€$it",color=Mint)}
+            }
+            if(allowFoil && !copy.proxy && required!=false){
+                OutlinedButton(onClick={choose(true)}){
+                    Text(if(required==true)"Foil only" else "Foil")
+                }
+            }
+            if(card.id==copy.printing)Text(" ✓",color=Gold)
+        }
+    }
+}
+
+@Composable
+fun Printings(copy:Copy,close:()->Unit,
               chooseFinish:((CardData,Boolean)->Unit)?=null,pick:(String)->Unit={}) {
     var page by remember { mutableIntStateOf(1) }
     var result by remember { mutableStateOf<Results?>(null) }
@@ -513,25 +538,8 @@ fun Printings(copy:Copy,close:()->Unit,onPrinting:((CardData)->Unit)?=null,
                 if(list.isEmpty())Text("No matching paper printings.")
                 LazyColumn(Modifier.heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     items(list,key={it.id}){card->
-                        val required=requiredFoil(card.finishes)
-                        var foil by rememberSaveable(card.id,copy.foil){mutableStateOf(required?:copy.foil)}
-                        Surface(onClick={
-                            if(chooseFinish!=null)chooseFinish(card,foil && !copy.proxy)
-                            else {onPrinting?.invoke(card);pick(card.id)}
-                        },shape=RoundedCornerShape(12.dp),
-                            color=if(card.id==copy.printing)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface){
-                            Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                PrintingArt(card.id,card.name,Modifier.width(64.dp))
-                                Column(Modifier.weight(1f).padding(start=12.dp)){
-                                    Text(card.set_name.orEmpty(),fontWeight=FontWeight.Bold)
-                                    Text("#${card.collector_number}",fontSize=13.sp,color=Muted)
-                                    (if(foil)card.prices?.get("eur_foil")?:card.prices?.get("eur_etched") else card.prices?.get("eur"))?.let{Text("€$it",color=Mint)}
-                                }
-                                if(chooseFinish!=null && !copy.proxy)FilterChip(
-                                    selected=foil,onClick={foil=!foil},enabled=required==null,
-                                    label={Text(if(foil)"✓ Foil" else "Foil")})
-                                if(card.id==copy.printing)Text(" ✓",color=Gold)
-                            }
+                        PrintingRow(card,copy,chooseFinish!=null){foil->
+                            if(chooseFinish!=null)chooseFinish(card,foil) else pick(card.id)
                         }
                     }
                 }

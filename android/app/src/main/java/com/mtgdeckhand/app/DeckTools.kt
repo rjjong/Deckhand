@@ -161,7 +161,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                         leadingIcon={Icon(painterResource(R.drawable.web_imp),null,tint=Accent)},
                         onClick={menu=false;command("Import deck")})
                     DropdownMenuItem(text={Text("Copy deck list")},
-                        leadingIcon={Icon(painterResource(R.drawable.web_export),null,tint=Accent)},
+                        leadingIcon={Icon(painterResource(R.drawable.web_copy),null,tint=Accent)},
                         onClick={menu=false;command("Copy deck list")})
                 }
             }else Box{
@@ -301,7 +301,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                 "Add to Wants","Add to want list"->label to R.drawable.web_heart
                                 "Add to binder"->label to R.drawable.web_binder
                                 "Add to deck"->label to R.drawable.web_decks
-                                "Copy selected"->label to R.drawable.web_export
+                                "Copy selected"->label to R.drawable.web_copy
                                 "Search"->"Search cards" to R.drawable.web_search
                                 "Scan"->"Scan cards" to R.drawable.web_camera
                                 "Proxies"->"Make proxies" to R.drawable.web_proxy

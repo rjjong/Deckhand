@@ -92,7 +92,7 @@ function tagsFor(rows) {
   const tags = rows.get('globalTags');
   return tags && typeof tags === 'object' && !Array.isArray(tags) ? tags : {};
 }
-export function project(rows) {
+export function project(rows, { sharedWantsOnly = false } = {}) {
   const wants = new Map(),
     excluded = new Set(),
     proxies = new Map();
@@ -127,7 +127,9 @@ export function project(rows) {
   }
   for (const [key, row] of rows) {
     if (key.startsWith('want-list:')) {
-      wantLists.push({id:row.id,name:row.name,createdAt:timestamp(row.createdAt)});
+      const shareType = row.shareType ?? 'friends';
+      if (!sharedWantsOnly || shareType === 'friends')
+        wantLists.push({id:row.id,name:row.name,createdAt:timestamp(row.createdAt),shareType});
       continue;
     }
     if (key.startsWith('collection-item:')) {
@@ -240,13 +242,19 @@ export function project(rows) {
     if (pending.length && wants.has(k)) wants.get(k).proxyQty = pending.length;
     if (wants.has(k)) wants.get(k).wantedBy = [...new Set(pending.filter(s=>!s.deck.virtual).map(s=>s.key))];
   }
+  // Filter private contributions before merging manual quantities with proxies.
+  const visibleLists = sharedWantsOnly && new Set(wantLists.map(list => list.id));
   for (const [key, row] of rows)
     if (
       key.startsWith('want:') &&
       !excluded.has(keyOf(row.name)) &&
       (row.extraCopy || !owned.has(keyOf(row.name)))
-    )
-      want(row, Number(row.qty) || 1, [], true);
+    ) {
+      if (visibleLists && row.listIds?.length) {
+        const listIds = row.listIds.filter(id => visibleLists.has(id));
+        if (listIds.length) want({ ...row, listIds }, Number(row.qty) || 1, [], true);
+      } else want(row, Number(row.qty) || 1, [], true);
+    }
   cards.push(...wants.values());
   const tags = Object.fromEntries(
     Object.entries(tagsFor(rows)).filter(
@@ -372,6 +380,8 @@ export async function libraryRequest(sync, hash, input, scryfall) {
         'tag',
         'want',
         'createWantList',
+        'editWantList',
+        'deleteWantList',
         'trade',
         'import',
       ].includes(input.op),
@@ -539,13 +549,8 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               }
             }
           }
-          else if (op === 'createWantList') {
-            const name = typeof input.name === 'string' && input.name.trim();
-            check(name && name.length <= 80 && !['all wants','proxies'].includes(name.toLowerCase()));
-            const id = randomUUID();
-            if (![...rows].some(([k,r])=>k.startsWith('want-list:') && r.name.toLowerCase()===name.toLowerCase()))
-              save('want-list:'+id,{id,name,createdAt:Date.now()});
-          }
+          else if (['createWantList','editWantList','deleteWantList'].includes(op))
+            editWantList(rows, input, save);
           else if (op === 'want' && Array.isArray(input.cards)) {
             check(input.cards.length > 0 && input.cards.length <= 300);
             for (const card of input.cards)
@@ -570,6 +575,34 @@ export async function libraryRequest(sync, hash, input, scryfall) {
       result.rows && result.rev === rev + 1)
     return { rev: result.rev, trade: tradeSnapshot(result.rows) };
   return { rev: result.rev, ...(result.rows ? project(result.rows) : {}) };
+}
+
+function editWantList(rows, input, save) {
+  const creating = input.op === 'createWantList';
+  const id = creating ? randomUUID() : input.listId;
+  check(typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id));
+  const key = 'want-list:' + id;
+  const previous = rows.get(key);
+  if (!creating) check(previous, 'missing', 422);
+  if (input.op === 'deleteWantList') {
+    for (const [k, row] of rows) {
+      if (!k.startsWith('want:')) continue;
+      const updated = records.withoutWantList(row, id);
+      if (updated !== row) save(k, updated);
+    }
+    save(key, null);
+    return;
+  }
+  const next = previous || { id, createdAt: Date.now(), shareType: 'friends' };
+  const name = input.name === undefined ? next.name : typeof input.name === 'string' && input.name.trim();
+  check(name && name.length <= 80 && !['all wants','proxies'].includes(name.toLowerCase()));
+  const shareType = input.shareType === undefined ? next.shareType ?? 'friends' : input.shareType;
+  check(['friends','private'].includes(shareType));
+  const duplicate = [...rows].some(([k, r]) => k !== key && k.startsWith('want-list:') &&
+    r.name.toLowerCase() === name.toLowerCase());
+  if (creating && duplicate) return;
+  check(!duplicate, 'duplicate', 422);
+  save(key, { ...next, name, shareType });
 }
 
 function annotate(rows, { op, name, value, remove, printing, listId }, save) {

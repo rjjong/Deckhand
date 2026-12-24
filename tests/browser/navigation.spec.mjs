@@ -3916,6 +3916,7 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
     name: 'Deck ' + i,
     format: 'commander',
     author: 'Mage <3',
+    bracket: 4,
     colors: 'UR',
     coverId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
   });
@@ -3955,6 +3956,7 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
   const tiles = page.locator('#inspFeed .deck-grid .deck-tile.library-tile');
   await expect(tiles).toHaveCount(36);
   await expect(tiles.first()).toContainText('Mage <3');
+  await expect(tiles.first().locator('.tile-bracket')).toHaveText('B4');
   await expect(tiles.first().locator('.pips-mini svg')).toHaveCount(2);
   await expect(tiles.first().locator('.library-tile-art')).toHaveAttribute('src', /art_crop/);
   await expect(tiles.first()).toBeInViewport({ ratio: 0.99 });

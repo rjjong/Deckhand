@@ -86,7 +86,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
         baseGroups+wantGroups(all,wantLists)
     }
     var creatingList by remember(account.email){mutableStateOf(false)}
-    if(creatingList)NewWantList(wantLists,{creatingList=false}){name->
+    if(creatingList)WantListName(wantLists,{creatingList=false}){name->
         if(cloud)account.createWantList(name)
         else guestWants=guestWants.copy(lists=wantLists+WantList(java.util.UUID.randomUUID().toString(),name,System.currentTimeMillis()))
     }
@@ -357,7 +357,20 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
         listOf(Accent.copy(.055f),androidx.compose.ui.graphics.Color.Transparent,Foreground.copy(.035f)))).imePadding()) {
         Box(Modifier.weight(1f).then(if(immersive)Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
-            GroupAlerts(account,snack,openComment)
+            GroupAlerts(account,snack,openComment,when{
+                trading -> "trade"
+                socialPage.isNotEmpty() || invitation!=null -> "group"
+                sharedId!=null -> "decks"
+                hub=="News" -> "news"
+                hub.isNotEmpty() -> "browse"
+                cardIdeas!=null || tab==5 -> "inspiration"
+                tab==0 -> if(current?.deck==true)"edit" else "decks"
+                tab==1 -> "collection"
+                tab==2 -> "scan"
+                tab==3 -> "search"
+                tab==4 -> "life"
+                else -> "browse"
+            })
             if(cloud)IncomingTrade(account,tradeRequest,consumeTrade){invite->
                 socialPage="";dismissShare();hub="";inspect=null;edit=null;pending=null
                 cardIdeas=null;tradeInvite=invite;trading=true
@@ -538,6 +551,15 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
             dismissButton={TextButton(onClick={batch=null}){Text("Cancel")}})
     }
     heldShelfId?.let { id ->
+        wantLists.find{it.id==id.wantListId()}?.let{list->
+            WantListMenu(list,wantLists,heldAt,close={heldShelfId=null},save={updated->
+                if(cloud)account.editWantList(updated)
+                else guestWants=guestWants.copy(lists=guestWants.lists.map{if(it.id==updated.id)updated else it})
+            },delete={
+                if(cloud)account.deleteWantList(list.id)
+                else guestWants=guestWants.delete(list.id)
+            })
+        }
         shelves.find{it.id==id}?.let { deck ->
             DeckTileMenu(deck,groups[id].orEmpty(),account,offlineCards,heldAt,
                 fallback={groups.values.flatten()},
@@ -616,7 +638,9 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
             })
     }
     pending?.let { transfer ->
-        Destination(transfer,shelves,prices,current?.takeIf{it.deck}?.id?:preferred,{pending=null},allowWants=true,wantLists=wantLists) { target,proxy,foil ->
+        Destination(transfer,shelves,prices,current?.takeIf{it.deck}?.id?:preferred,{pending=null},allowWants=true,wantLists=wantLists,
+            searchDeck=preferred.takeIf{tab==3 && !seeSpoilers && cardIdeas==null &&
+                (transfer.card!=null || transfer.decksOnly)}) { target,proxy,foil ->
             saveTransfer(transfer,target,proxy,foil)
         }
     }
@@ -624,8 +648,12 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
 
 @Composable
 internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<String,ShelfMetrics>,
-    preferred:String?,close:()->Unit,allowWants:Boolean=false,wantLists:List<WantList> = emptyList(),save:(Shelf,Boolean,Boolean)->Unit) {
-    val canWant=remember(transfer,allowWants){
+    preferred:String?,close:()->Unit,allowWants:Boolean=false,wantLists:List<WantList> = emptyList(),searchDeck:String?=null,save:(Shelf,Boolean,Boolean)->Unit) {
+    val pinned=shelves.find{it.deck && it.id==searchDeck}?.takeUnless{
+        transfer.wantsOnly || transfer.bindersOnly || transfer.moving || transfer.scans.isNotEmpty()
+    }
+    var expanded by remember(transfer,pinned?.id){mutableStateOf(false)}
+    val canWant=pinned==null && remember(transfer,allowWants){
         allowWants && !transfer.bindersOnly && !transfer.decksOnly && !transfer.moving && transfer.wantCards().isNotEmpty()
     }
     val acquiring=transfer.card?.shelf=="wants"
@@ -643,11 +671,9 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
             catch(_:Exception){ /* Offline, keep the selected finish. */ }
         }
     }
-    val fixed=requiredFoil(finishes)
-    var selectedFoil by remember(transfer){mutableStateOf(single?.foil==true)}
-    val foil=if(chooseFoil)fixed?:selectedFoil else transfer.card?.foil==true
+    val foil=if(chooseFoil)requiredFoil(finishes) ?: (single?.foil==true) else transfer.card?.foil==true
     // Proxies belong to decks. Never silently put a proxy into owned inventory.
-    val collection=!transfer.wantsOnly && !proxy && !transfer.decksOnly
+    val collection=pinned==null && !transfer.wantsOnly && !proxy && !transfer.decksOnly
     val binders=if(collection)shelves.filterNot{it.deck}.sortedByDescending{it.id==preferred} else emptyList()
     val decks=when{
         transfer.wantsOnly || transfer.bindersOnly->emptyList()
@@ -655,7 +681,7 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
         collection && transfer.picks.isNotEmpty()->emptyList()
         else->shelves.filter{it.deck}.sortedByDescending{it.id==preferred}
     }
-    val decksFirst=acquiring || decks.any{it.id==preferred}
+    val decksFirst=pinned!=null || acquiring || decks.any{it.id==preferred}
     val source=if(transfer.moving)transfer.picks.map{it.location?:it.shelf}.distinct().singleOrNull() else null
     val summary=remember(transfer){
         val names=listOfNotNull(transfer.card?.name)+transfer.picks.map{it.name}+transfer.scans.map{it.name}
@@ -673,19 +699,13 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
             Text("Proxy",Modifier.weight(1f).padding(start=8.dp))
             Checkbox(proxy,onCheckedChange=null)
         }
-        if(chooseFoil && !proxy)Row(Modifier.fillMaxWidth()
-            .toggleable(foil,enabled=fixed==null,role=Role.Checkbox){selectedFoil=it}.heightIn(min=44.dp),
-            verticalAlignment=Alignment.CenterVertically){
-            Text("Foil",Modifier.weight(1f),color=if(fixed==null)Foreground else Muted)
-            Checkbox(foil,onCheckedChange=null,enabled=fixed==null)
-        }
         if(transfer.moving && source==unsorted.id && binders.isEmpty())Text("Create a binder first.")
         if(!collection && !canWant && decks.isEmpty())Text("Create a deck first.")
         if(eligible.isNotEmpty())Text("Choose a deck to replace one proxy, or store the card separately.",fontSize=13.sp)
         LazyColumn(Modifier.heightIn(max=340.dp)) {
             fun LazyListScope.destinations(title:String,rows:List<Shelf>,icon:Int){
                 if(rows.isEmpty())return
-                item{Box(Modifier.padding(top=10.dp,bottom=6.dp)){CategoryLabel(title)}}
+                if(title.isNotEmpty())item{Box(Modifier.padding(top=10.dp,bottom=6.dp)){CategoryLabel(title)}}
                 items(rows,key={it.id}) { s ->
                     HorizontalDivider(color=Foreground.copy(.1f))
                     Row(Modifier.fillMaxWidth().clickable(enabled=s.id!=source){
@@ -706,7 +726,14 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
                     }
                 }
             }
-            if(decksFirst)destinations("Decks",decks,R.drawable.web_decks)
+            if(pinned!=null){
+                destinations("Decks",listOf(pinned),R.drawable.web_decks)
+                val others=decks.filterNot{it.id==pinned.id}
+                if(others.isNotEmpty()){
+                    item{CategoryTitle("Other decks",others.size,!expanded){expanded=!expanded}}
+                    if(expanded)destinations("",others,R.drawable.web_decks)
+                }
+            }else if(decksFirst)destinations("Decks",decks,R.drawable.web_decks)
             if(canWant){
                 val targets=wantLists.map{it.folder()}.sortedByDescending{it.id==preferred}
                 val general=if(transfer.wantsOnly)Shelf("wants","All wants") else wantsDestination

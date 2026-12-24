@@ -58,7 +58,7 @@ function setLibraryFolderCover(id, cover) {
   }
 }
 
-function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, refresh = true }) {
+function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, refresh = true, avatar = false, extras = [] }) {
   document.getElementById('tileCoverPicker')?.remove();
   const seen = new Set();
   // Empty folders can still choose a cover from cards elsewhere in the library.
@@ -67,7 +67,7 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, ref
     : (state.decksIndex || [])
         .flatMap((deck) => deckLeaders(deck).concat(deck.cards || []))
         .concat(collectionTrackedItems());
-  const pool = available.filter((card) => {
+  const pool = available.concat(extras).filter((card) => {
     const key = libraryCardKey(card);
     if (!card?.name || !libraryCardArt(card) || seen.has(key)) return false;
     seen.add(key);
@@ -78,12 +78,13 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, ref
   el.className = 'deckpick-scrim library-cover-picker';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', 'Cover art');
+  const heading = avatar ? 'Change avatar' : 'Cover art';
+  el.setAttribute('aria-label', heading);
   el.innerHTML = `<section class="deckpick library-cover-dialog">
-    <header><div><h2>Cover art</h2><p>${escapeHtml(title)}</p></div><button type="button" class="library-cover-close" aria-label="Close cover picker">${ICONS.close}</button></header>
+    <header><div><h2>${heading}</h2><p>${escapeHtml(title)}</p></div><button type="button" class="library-cover-close" aria-label="Close cover picker">${ICONS.close}</button></header>
     <div class="searchbar page-searchbar"><input id="tileCoverSearch" placeholder="Search cards…" aria-label="Search cover cards" autocomplete="off"></div>
     <div class="library-cover-results"><div class="cover-grid"></div><p class="library-cover-empty" hidden>No cards available. Add cards to choose their artwork.</p><button type="button" class="ghost-btn library-cover-more" hidden>Show more</button></div>
-    <footer><button type="button" class="ghost-btn" id="tileCoverAutomatic">Automatic</button><button type="button" class="dp-cancel" id="tileCoverCancel">Cancel</button></footer>
+    <footer><button type="button" class="ghost-btn" id="tileCoverAutomatic">${avatar ? 'Default avatar' : 'Automatic'}</button><button type="button" class="dp-cancel" id="tileCoverCancel">Cancel</button></footer>
   </section>`;
   brSheetOpen(el, 'tileCoverPicker', onClose);
   const close = () => brSheetClose('tileCoverPicker');

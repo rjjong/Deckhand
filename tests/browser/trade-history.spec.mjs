@@ -345,7 +345,8 @@ test('Playgroup invitation opens a shared trade from the partner prompt and pres
     return route.fulfill({json:{
       me:{handle:'mage-a'},pending:0,notices:[],incoming:[],outgoing:[],trades:[],
       friends:[{name:'Alex',handle:'mage-b',decks:[]}],
-      wants:[{name:'Lotus Petal',qty:2,printing,available:true},{name:'Scrying Glass',qty:1,printing,available:false}],
+      wantLists:[{id:'list',name:'Cube picks'}],
+      wants:[{name:'Lotus Petal',qty:2,printing,available:true,listIds:['list']},{name:'Scrying Glass',qty:1,printing,available:false}],
       room:{id:'pair',revision:1,state:'pending',incoming:false,give:[],receive:[]}
     }});
   });
@@ -364,7 +365,14 @@ test('Playgroup invitation opens a shared trade from the partner prompt and pres
   expect(tiles[1].left).toBeGreaterThan(tiles[0].left);
   await expect(grid.locator('.want-tile').first()).toContainText('Lotus Petal');
   await expect(grid.locator('[data-wn]')).toHaveCount(0);
-  await page.getByPlaceholder('Search Wants…').fill('glass');
+  const search = page.getByPlaceholder('Search Wants…');
+  const filter = page.getByRole('combobox',{name:'Want list'});
+  await expect(page.locator('.pg-want-search')).toHaveCSS('margin-top','12px');
+  await filter.selectOption('list');
+  await expect(grid.locator('.want-tile:visible')).toHaveCount(1);
+  await search.fill('glass');
+  await expect(grid.locator('.want-tile:visible')).toHaveCount(0);
+  await filter.selectOption('');
   await expect(grid.locator('.want-tile:visible')).toHaveCount(1);
   await expect(grid.locator('.pg-spare')).toBeHidden();
   await page.locator('#pgClose').click();
@@ -392,7 +400,7 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
       presence:{'mage-b':seen},
       friends:[{name:'Alex',handle:'mage-b',joined:new Date(2025,0,9,12).getTime(),seen,decks:[
         {id:'deck:1',name:'Steel Lantern',format:'modern',edited:4,coverId:id},
-        {id:'deck:2',name:'The Harbor',format:'commander',edited:3,coverId:id,commanderId:commander},
+        {id:'deck:2',name:'The Harbor',format:'commander',bracket:3,edited:3,coverId:id,commanderId:commander},
       ]}],
       room:{id:'pair',revision:1,state:'pending',incoming:false,give:[],receive:[]}
     }});
@@ -413,6 +421,11 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
   await page.locator('#tileCoverAutomatic').click();
   await expect(page.locator('.pg-profile')).toBeVisible();
   expect(actions).toContain('profile-art');
+  await page.locator('#pgActions').click();
+  await page.getByText('Change avatar',{exact:true}).click();
+  await page.locator('#tileCoverPicker .cover-opt').first().click();
+  await expect(page.locator('.pg-profile')).toBeVisible();
+  expect(actions).toContain('profile-avatar');
   await page.getByRole('button',{name:'Back to Playgroup'}).click();
   const row=page.locator('.pg-person');
   await row.click();
@@ -427,6 +440,7 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
   expect(Math.abs(banner.y-heading.y)).toBeLessThan(2);
   expect(Math.abs(banner.width-heading.width)).toBeLessThan(2);
   await expect(profile.locator('.deck-tile')).toHaveCount(2);
+  await expect(profile.locator('.tile-bracket')).toHaveText('B3');
   await expect(profile.locator('.deck-grid')).toBeVisible();
   const bounds = await profile.evaluate(el=>[...el.children].map(c=>c.getBoundingClientRect()));
   expect(bounds[1].top).toBeGreaterThanOrEqual(bounds[0].bottom);
@@ -454,6 +468,11 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
     }
     await page.locator('#tileMenuPop').getByText(label).click();
   }
+  await choose('Add nickname');
+  await page.locator('#iapInput').fill('Nickname');
+  await page.locator('#iapOk').click();
+  await expect.poll(()=>actions.includes('friend-nickname')).toBeTruthy();
+  await expect(page.locator('#inAppPrompt')).toHaveCount(0);
   await choose('View Wants');
   await expect(page.locator('.pg-wants > strong')).toHaveText('Wants');
   await expect(page.locator('.pg-wants > strong + small')).toHaveText('Alex');

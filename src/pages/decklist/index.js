@@ -171,14 +171,15 @@ function checkCommanderLegality(d) {
   deckLeaders(d).forEach((card) => checkCardFormat(card, true));
   const cards = sideboardEnabled(d) ? d.cards.concat(deckBoard(d, 'side')) : d.cards;
   cards.forEach((c) => {
-    if (!allowsDuplicates(c)) {
+    const limit = copyLimit(c, d);
+    if (limit !== Infinity) {
       const n = (seen.get(c.name) || 0) + 1;
       seen.set(c.name, n);
-      if (n === 2)
+      if (n === limit + 1)
         issues.push({
           level: 'error',
           affected: [c.name],
-          text: `${c.name} appears more than once — ${L} is singleton (basic lands excepted).`,
+          text: limit > 1 ? `${c.name} exceeds its ${limit}-copy limit.` : `${c.name} appears more than once — ${L} is singleton (basic lands excepted).`,
         });
     }
     // Name-based offline verdict in the deck's own format. 'preview' is no
@@ -191,7 +192,7 @@ function checkCommanderLegality(d) {
         affected: [c.name],
         text: `${c.name} is outside your Commanders' color identity.`,
       });
-    if (deckLeaders(d).some((L2) => L2.name === c.name))
+    if (limit === 1 && deckLeaders(d).some((L2) => L2.name === c.name))
       issues.push({ level: 'error', affected: [c.name], text: `${c.name} is both a Commander and in the deck.` });
   });
   if (unknown.length) queueFmtLegality(unknown);
@@ -225,7 +226,8 @@ function checkConstructedLegality(d) {
   counts.forEach((q, nm) => {
     const card = both.find((c) => c.name === nm);
     const lim = copyLimit(card, d);
-    if (q > lim) (lim === 1 ? restr : over).push(nm);
+    if (q > lim && lim > 4) add('error', `More than ${lim} copies`, [nm]);
+    else if (q > lim) (lim === 1 ? restr : over).push(nm);
     const v = fmtVerdict(card, fmt);
     if (v === 'banned') banned.push(nm);
     else if (v === 'not_legal' && deckFormatIssueLevel(card, d, v)) notLegal.push(nm);

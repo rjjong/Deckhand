@@ -1036,6 +1036,49 @@ test('Only accepted friends can see connections, with viewer-specific actions an
   assert.equal((await list()).status,403);
 });
 
+test('Avatar and foreground activity are shared with friends, aliases stay private',async t=>{
+  const f=await fixture(t);
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo'),c=await f.register('c@example.test','Charlie');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  const handle=(await pg(a,'status')).body.me.handle;
+  const friend=(await pg(b,'status')).body.me.handle;
+  const art='0000419b-0bba-4488-8f7a-6194544ce91e';
+  const presence=async who=>(await pg(who,'status',{presence:'1'})).body.activities;
+  const alias=nickname=>pg(b,'friend-nickname',{handle,nickname});
+  assert.equal((await pg(a,'profile-avatar',{printing:'https://example.test/'})).status,400);
+  assert.equal((await pg(b,'profile-avatar',{handle,printing:art})).status,403);
+  const picture=(await pg(a,'profile-avatar',{printing:art})).body.avatar;
+  assert.ok(picture.endsWith(art+'.jpg'));
+  await pg(a,'status',{screen:'edit'});
+  await pg(b,'request',{handle});
+  assert.deepEqual(await presence(b),{});
+  assert.equal((await alias('Alex')).status,403);
+  await pg(a,'accept',{handle:friend});
+  assert.equal((await alias('x'.repeat(41))).status,400);
+  assert.equal((await alias('  Alex  ')).body.nickname,'Alex');
+  const member=(await pg(b,'list')).body.friends[0];
+  assert.equal(member.nickname,'Alex');
+  assert.equal(member.name,'Alpha');
+  assert.equal(member.avatar,picture);
+  assert.equal(member.activityLabel,'Editing a deck');
+  assert.equal((await pg(a,'list')).body.friends[0].nickname,undefined);
+  assert.deepEqual(await presence(c),{});
+  assert.deepEqual((await pg(c,'search',{query:handle})).body.matches,[{name:'Alpha',handle}]);
+  await pg(a,'status',{screen:'search'});
+  await pg(a,'status',{screen:'my secret query'});
+  assert.deepEqual(await presence(b),{[handle]:'Searching cards'});
+  await alias('');
+  assert.equal((await pg(b,'list')).body.friends[0].nickname,undefined);
+  await alias('Old nickname');
+  await pg(a,'profile-avatar',{printing:''});
+  await pg(a,'remove',{handle:friend});
+  assert.deepEqual(await presence(b),{});
+  await pg(a,'request',{handle:friend});
+  const restored=(await pg(b,'accept',{handle})).body.friends[0];
+  assert.equal(restored.nickname,undefined);
+  assert.equal(restored.avatar,undefined);
+});
+
 test('Playgroup requires acceptance and checks current deck visibility for every operation',async t=>{
   const f=await fixture(t);
   const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo'),c=await f.register('c@example.test','Charlie');
@@ -1061,6 +1104,7 @@ test('Playgroup requires acceptance and checks current deck visibility for every
   const list=(await pg(b,'list')).body;
   assert.deepEqual(await presence(),{[handle]:list.friends[0].seen});
   assert.equal(list.friends[0].decks[0].name,'Sample');
+  assert.equal(list.friends[0].decks[0].bracket,2);
   assert.equal(list.friends[0].decks[0].colors,'UB');
   assert.equal(list.friends[0].decks[0].commanderId,'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
   assert.equal(list.friends[0].decks[0].coverId,'0000419b-0bba-4488-8f7a-6194544ce91e');
@@ -1193,6 +1237,62 @@ test('Playgroup Wants marks only spare copies across printings and keeps invento
   await save(a,[[key,{...card,qty:2}]],2);
   assert.deepEqual(await wants(),[{name,qty:2,printing:id,foil:false,available:true}]);
   assert.deepEqual((await pg(b,'wants',{handle:ah})).body.wants,[]);
+
+  // A private list never contributes names, artwork or quantities to friends.
+  // The same card can still appear independently as a proxy or on a shared list.
+  await save(b,[
+    ['want-list:hidden',{id:'hidden',name:'Surprise',shareType:'private'}],
+    ['want-list:cube',{id:'cube',name:'Cube'}],
+    ['want:Lotus%20Petal',{name,id,qty:2,listIds:['hidden','cube']}],
+    ['want:Secret',{name:'Secret',qty:1,listIds:['hidden']}],
+    ['want:Orphan',{name:'Orphan',qty:1,listIds:['missing']}],
+    ['want:Stone',{name:'Stone',qty:7,listIds:['hidden']}],
+    ['deck:proxy',{id:'proxy',name:'Build',cards:[{name:'Stone',proxy:true}]}],
+  ],2);
+  const shared=(await pg(a,'wants',{handle:bh})).body;
+  assert.deepEqual(shared.wantLists,[{id:'cube',name:'Cube'}]);
+  assert.equal(shared.wants.length,2);
+  assert.deepEqual(shared.wants.find(c=>c.name===name).listIds,['cube']);
+  assert.equal(shared.wants.find(c=>c.name==='Stone').qty,1);
+  assert.doesNotMatch(JSON.stringify(shared),/hidden|Secret|Surprise|Orphan/);
+  const mine=(await pg(b,'wants',{handle:bh})).body;
+  assert.equal(mine.wantLists.length,2);
+  assert.equal(mine.wants.find(c=>c.name==='Stone').qty,7);
+});
+
+test('want list ownership, sharing, rename and deletion sync with the account library',async t=>{
+  const f=await fixture(t);
+  const user=await f.register('lists@example.test');
+  let snap={rev:-1};
+  const send=async (op,body={},status=200)=>{
+    const reply=await f.call({op,rev:snap.rev,...body},user,'/api/library');
+    assert.equal(reply.status,status,JSON.stringify(reply.body));
+    if(status===200)snap=reply.body;
+  };
+  await send('read');
+  await send('createWantList',{name:'Draft'});
+  const first=snap.wantLists[0];
+  assert.equal(first.shareType,'friends');
+  await send('editWantList',{listId:first.id,name:'Picks',shareType:'private'});
+  assert.deepEqual(snap.wantLists[0],{...first,name:'Picks',shareType:'private'});
+  await send('editWantList',{listId:first.id,shareType:'public'},400);
+  await send('createWantList',{name:'Other'});
+  const second=snap.wantLists.find(l=>l.name==='Other');
+  await send('editWantList',{listId:first.id,name:'other'},422);
+  const card=name=>({name,printing:'name:'+name});
+  await send('want',{...card('Bolt')});
+  await send('want',{cards:[card('Bolt'),card('Brainstorm'),card('Island Sanctuary')],listId:first.id});
+  await send('want',{...card('Brainstorm'),listId:second.id});
+  await send('deleteWantList',{listId:first.id});
+  assert.deepEqual(snap.wantLists,[second]);
+  const wants=snap.cards.filter(c=>c.shelf==='wants');
+  assert.deepEqual(wants.map(c=>c.name),['Brainstorm']);
+  assert.deepEqual(wants[0].listIds,[second.id]);
+  const records=(await f.call({op:'sync',changes:{}},user,'/api/sync')).body.changes;
+  assert.equal(records['want-list:'+first.id].del,1);
+  assert.equal(records['want:Bolt'].del,1);
+  assert.equal(records['want:Island%20Sanctuary'].del,1);
+  assert.equal(JSON.parse(records['want-list:'+second.id].v).name,'Other');
 });
 
 test('Playgroup trades require both players to approve the same offer and exchange spare cards once',async t=>{
@@ -1382,13 +1482,14 @@ test('Inspiration lists only published decks, newest first, and revokes access i
             secret: 'hidden',
             createdAt: id === 'deck1' ? Date.now() : '2020-01-10T00:00:00Z',
             format: id === 'deck1' ? 'duel' : 'commander',
+            bracket: id === 'deck13' ? 1 : undefined,
             partner: id === 'deck1' ? {name: 'Sílās Renn'} : null,
             admiral: {
               name: 'A',
               id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
               color_identity: ['B', 'U'],
             },
-            cards: [{ name: 'Island', notes: 'hidden' }],
+            cards: [{ name: id === 'deck12' ? 'Ancient Tomb' : 'Island', notes: 'hidden' }],
           });
     const result = await f.call(
       { op: 'sync', changes: { ['deck:' + id]: v === null ? { t, del: 1 } : { t, v } } },
@@ -1405,6 +1506,9 @@ test('Inspiration lists only published decks, newest first, and revokes access i
   await save(a, 'deck1', 'public', 50, 'Revised');
   const first = await get();
   assert.equal(first.headers.get('cache-control'), 'no-store');
+  assert.equal(first.body.decks.find(d=>d.name==='deck13').bracket,1);
+  assert.equal(first.body.decks.find(d=>d.name==='deck12').bracket,4);
+  assert.equal(first.body.decks.find(d=>d.name==='another').bracket,2);
   for (const q of ['SILAS','revised']) {
     assert.deepEqual((await get('?q='+q)).body.decks.map(d=>d.name),['Revised']);
   }

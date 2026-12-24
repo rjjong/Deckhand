@@ -596,7 +596,7 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await page.evaluate(()=>switchPage('menu'));
     const trade = await page.locator('#tradeRow').boundingBox();
     const group = await page.locator('#pgRow').boundingBox();
-    expect(group.y - trade.y - trade.height).toBeGreaterThanOrEqual(10);
+    expect(trade.y - group.y - group.height).toBeGreaterThanOrEqual(10);
     await expect(page.locator('#menuSettings')).toHaveCSS('color','rgb(255, 255, 255)');
     for (const guild of ['rakdos','azorius']) {
       const expected = await page.evaluate(name=>{
@@ -644,6 +644,11 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await expect(page.locator('.pg-banner .pg-presence.online')).toBeVisible();
     await expect(page.locator('.pg-profile')).toContainText('No shared decks yet');
     await page.locator('#pgActions').click();
+    await page.getByRole('button',{name:'Add nickname',exact:true}).click();
+    await page.locator('#iapInput').fill('Tuesday friend');
+    await page.locator('#iapOk').click();
+    await expect(page.locator('.pg-profile-name')).toContainText('Tuesday friend');
+    await page.locator('#pgActions').click();
     await page.getByRole('button',{name:'View wants',exact:true}).click();
     await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
     await page.getByText('‹ Back to profile').click();
@@ -690,6 +695,7 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await visitor.evaluate(()=>switchPage('decks'));
     await visitor.locator('#pgFolder').click();
     await expect(visitor.locator('#pgSheet')).toContainText('The Harbor');
+    await expect(visitor.locator('#pgSheet .tile-bracket')).toHaveText('B2');
     if(await page.locator('#desktopTradePanel').count())await page.locator('#desktopTradeBack').click();
     await page.evaluate(()=>switchPage('decks'));
     await page.locator('.deck-tile[data-id]').first().evaluate(tile=>openDeckTileMenu(tile.dataset.id,tile));

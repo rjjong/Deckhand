@@ -762,8 +762,8 @@ function menuToolsHtml(preferences = false) {
       ${settingsChangelogHtml()}
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">
-    <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
     ${ACCOUNT_OWNER ? `<div class="settings-section">${tile('pgRow',groupIcon,'Playgroup'+groupBadge())}</div>` : ''}
+    <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
     <div class="settings-section">${tile('landRow', LAND_ICON, 'Land Calculator')}</div>
     <div class="settings-section">${tile('draftRow', ICONS.draft, 'Draft tools')}</div>
     <div class="settings-section">${tile('crRow', ICONS.gavel, 'Ask AI judge')}</div>

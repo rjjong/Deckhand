@@ -773,11 +773,13 @@ function openCollectionCoverPicker(id) {
 
 function collectionFolderTileHtml(id, glyph, binder) {
   const items = collectionFolderItems(id);
+  const list = wantListId(id) && namedWantLists().find(entry => entry.id === wantListId(id));
   const qty = items.reduce((total, item) => total + (item.qty || 1), 0);
   const eur = collectionTotalValue(items);
   const cover = binder ? binder.coverArt : libraryFolderCovers()['collection:' + id];
   return /* HTML */ `<div class="folder-tile binder-tile library-tile" data-binderopen="${id}">
     ${libraryTileArtHtml(items[0], cover, glyph)}
+    ${list ? `<span class="want-list-sharing">${deckSharingIcon(list.shareType ?? 'friends')}</span>` : ''}
     <div class="library-tile-body">
       <div class="library-tile-heading">
         <div class="folder-name">${escapeHtml(collectionFolderTitle(id))}</div>
@@ -837,6 +839,40 @@ function openBinderMenu(tile, id) {
   const items = [
     { label: mIco('image') + trS('Cover art…'), fn: () => openCollectionCoverPicker(id) },
   ];
+  const list = namedWantLists().find(entry => entry.id === wantListId(id));
+  if (list) {
+    items.push(
+      { label: mIco('edit') + 'Rename', fn: () => editWantListName(list) },
+      {
+        label: mIco('share') + 'Share type',
+        fn: () => openTileMenu(tile, ['friends', 'private'].map(value => ({
+          label: `<span class="ib">${deckSharingIcon(value)}</span>${value === 'friends' ? 'Friends' : 'Private'}`,
+          pressed: (list.shareType ?? 'friends') === value,
+          fn: () => {
+            list.shareType = value;
+            saveCollection();
+            render();
+          },
+        }))),
+      },
+      {
+        label: mIco('trash') + 'Delete want list', danger: true,
+        fn: () => openInAppConfirm(
+          `Delete “${list.name}” and remove its cards from All wants? Cards still needed by another list or deck will remain.`,
+          ok => {
+            if (!ok) return;
+            const collection = state.collection;
+            collection.wantsManual = collection.wantsManual.map(card => withoutWantList(card, list.id)).filter(Boolean);
+            collection.wantLists = collection.wantLists.filter(entry => entry.id !== list.id);
+            setLibraryFolderCover('collection:' + id, null);
+            saveCollection();
+            render();
+          },
+          { danger: true, ok: 'Delete', title: 'Delete want list' },
+        ),
+      },
+    );
+  }
   const binder = state.collection.binders.find(item => item.id === id);
   if (binder) {
     items.push(

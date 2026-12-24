@@ -51,6 +51,7 @@ class FriendProfileUiTest {
                     }
                 }}}
             }
+            waitFor("Nickname")
             click("3 friends")
             waitFor("You")
             click("Add friend")
@@ -60,6 +61,24 @@ class FriendProfileUiTest {
             click("Close")
             waitFor("3 friends")
             assertEquals(listOf("connectionsa","requestc","acceptd"),calls)
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    var editing by remember{mutableStateOf(false)}
+                    var player by remember{mutableStateOf(friend.copy(nickname="Friday pod",activityLabel="Searching cards"))}
+                    FriendRow(player,1,false,{},{},{},{},{editing=true})
+                    if(editing)FriendNicknameDialog(player,{editing=false}){value->
+                        player=player.copy(nickname=value)
+                        editing=false
+                    }
+                }}}
+            }
+            waitFor("Searching cards")
+            var row=waitFor("Friday pod")
+            while(!row.isLongClickable)row=requireNotNull(row.parent)
+            assertTrue(row.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+            click("Edit nickname")
+            click("Clear")
+            waitFor("Alex")
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

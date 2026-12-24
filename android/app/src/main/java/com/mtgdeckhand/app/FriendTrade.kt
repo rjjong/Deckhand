@@ -25,30 +25,35 @@ data class TradeInvite(val name:String,val handle:String,val id:String,val incom
 data class FriendRoom(val id:String,val revision:Int,val state:String,val incoming:Boolean,val confirmed:Boolean,
     val partnerConfirmed:Boolean,val give:List<TradeItem>,val receive:List<TradeItem>,
     val requested:List<String>?=null,val asked:List<String>?=null)
-data class FriendWant(val name:String,val printing:String?,val qty:Int,val foil:Boolean,val available:Boolean)
+data class FriendWant(val name:String,val printing:String?,val qty:Int,val foil:Boolean,val available:Boolean,val listIds:List<String>?=null)
 
 @Composable
 internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit,open:(ThreadKey)->Unit,
-                          trade:()->Unit,remove:()->Unit,directWants:Boolean,now:Long,hasTrade:Boolean,own:Boolean,onBanner:(String?)->Unit,updated:(GroupReply)->Unit){
+                          trade:()->Unit,remove:()->Unit,directWants:Boolean,now:Long,hasTrade:Boolean,own:Boolean,nickname:()->Unit,onProfile:(GroupMember)->Unit,updated:(GroupReply)->Unit){
     var friendsOpen by remember(player.handle){mutableStateOf(false)}
     var friendCount by remember(player.handle,player.friendCount){mutableIntStateOf(player.friendCount)}
     var tab by remember(player.handle){mutableStateOf(if(directWants)"Wants" else "")}
-    var wants by remember{mutableStateOf<List<FriendWant>?>(null)}
-    var search by remember{mutableStateOf("")}
+    var wants by remember(player.handle){mutableStateOf<List<FriendWant>?>(null)}
+    var lists by remember(player.handle){mutableStateOf(emptyList<WantList>())}
+    var listId by remember(player.handle){mutableStateOf<String?>(null)}
+    var search by remember(player.handle){mutableStateOf("")}
     var failed by remember{mutableStateOf(false)}
     var art by remember{mutableStateOf(false)}
+    var avatar by remember{mutableStateOf(false)}
     var saving by remember{mutableStateOf(false)}
     var artError by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     fun up(){if(tab=="" || directWants)back() else tab=""}
-    if(own && art)CoverPicker(Shelf(name="My Profile",coverId=player.banner),account.snapshot.cards.orEmpty(),{emptyList()},{art=false}){card->
+    if(own && art)CoverPicker(Shelf(name="My Profile",coverId=if(avatar)player.avatarId else player.banner),
+        account.snapshot.cards.orEmpty()+if(avatar)player.avatarOptions.orEmpty().map{Copy("",it.id,it.name)} else emptyList(),
+        {emptyList()},{art=false},avatar){card->
         art=false
         saving=true
         artError=false
         scope.launch{
             try{
-                account.group("profile-art","handle" to player.handle,"printing" to card?.printing.orEmpty())
-                onBanner(card?.printing)
+                val result=account.group(if(avatar)"profile-avatar" else "profile-art","handle" to player.handle,"printing" to card?.printing.orEmpty())
+                onProfile(if(avatar)player.copy(avatar=result.avatar,avatarId=card?.printing) else player.copy(banner=card?.printing))
                 tab=""
             }catch(e:CancellationException){throw e}
             catch(_:Exception){artError=true}
@@ -60,31 +65,43 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
         "Actions"->Column(Modifier.statusBarsPadding()){
             MobileBar("Profile actions",::up,player.displayName)
             if(saving)Loading(compact=true)
-            if(artError)Text("Couldn’t save the banner. Try again.",color=IssueRed)
-            ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},trade,remove,{if(!saving)art=true})
+            if(artError)Text("Couldn’t save artwork. Try again.",color=IssueRed)
+            ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},trade,remove,
+                art={if(!saving){avatar=false;art=true}},avatar={if(!saving){avatar=true;art=true}},nickname=nickname)
         }
         "Wants"->Column(Modifier.statusBarsPadding()){
             MobileBar("Wants",::up,subtitle=player.displayName,linked=true)
             LaunchedEffect(player.handle,failed){
                 if(!failed)try{
-                    val rows=account.group("wants","handle" to player.handle).wants.orEmpty()
+                    val reply=account.group("wants","handle" to player.handle)
+                    val rows=reply.wants.orEmpty()
+                    lists=reply.wantLists.orEmpty()
+                    if(lists.none{it.id==listId})listId=null
                     val missing=rows.filter{photo(it.printing.orEmpty())==null}.map{it.name.lowercase()}
                     val artwork=missing.chunked(400).flatMap{cache.dao.facts(it)}.associate{it.normalized to it.id}
                     wants=rows.map{if(photo(it.printing.orEmpty())==null)it.copy(printing=artwork[it.name.lowercase()]) else it}
                 }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
             }
-            SearchPill(search,{search=it},"Search Wants…"){}
+            Box(Modifier.padding(horizontal=6.dp,vertical=12.dp)){
+                SearchPill(search,{search=it},"Search Wants…"){}
+            }
+            if(lists.isNotEmpty()){
+                val selected=lists.find{it.id==listId}?.name?:"All wants"
+                Choice("Want list",listOf("All wants")+lists.map{it.name},selected){choice->
+                    listId=lists.find{it.name==choice}?.id
+                }
+            }
             if(failed)TextButton(onClick={failed=false}){Text("Couldn’t load Wants · Retry")}
             else if(wants==null)Loading()
             else if(wants.isNullOrEmpty())Text("No cards wanted",color=Muted)
             else {
                 val spare=remember(wants){wants.orEmpty().filter{it.available}.map{it.name}.toSet()}
-                val cards=remember(search,wants){
-                    wants.orEmpty().filter{it.name.contains(search,true)}.sortedBy{it.name.lowercase()}.map{
+                val cards=remember(search,wants,listId){
+                    wants.orEmpty().filter{it.name.contains(search,true) && (listId==null || listId in it.listIds.orEmpty())}.sortedBy{it.name.lowercase()}.map{
                         Copy("friend-wants",it.printing.orEmpty(),it.name,qty=it.qty,foil=it.foil)
                     }
                 }
-                if(!own)Text("✓  Spare copy in your collection",color=Muted,modifier=Modifier.padding(top=6.dp))
+                if(!own)Text("✓  Spare copy in your collection",color=Muted,modifier=Modifier.padding(horizontal=6.dp,vertical=6.dp))
                 if(cards.isEmpty())Text("No matching cards",color=Muted)
                 else CardGrid(cards,spareNames=spare,showPrices=false,open=inspect)
             }

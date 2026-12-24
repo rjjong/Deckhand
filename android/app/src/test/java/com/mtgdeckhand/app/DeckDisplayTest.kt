@@ -81,6 +81,13 @@ class DeckDisplayTest {
         val groups=wantGroups(local.cards(listOf(Shelf("d","Test","Modern")),mapOf("d" to listOf(card))),lists)
         for(id in listOf("wants","proxies","want-list:a","want-list:b")) assertEquals(2,groups.getValue(id).single().qty)
         assertEquals(setOf("b"),local.update(listOf(card),"a",true).manual.single().lists)
+        assertEquals("friends",a.folder().shareType)
+        assertEquals("private",a.copy(shareType="private").folder().shareType)
+        val ordinary=Copy("","name:Other","Other")
+        val removed=local.update(listOf(card,ordinary),null).update(listOf(ordinary),"a").delete("a")
+        assertEquals(listOf(b),removed.lists)
+        assertEquals(LocalWant("Gifts","1",setOf("b"),false),removed.manual.single())
+        assertEquals(emptyList<LocalWant>(),removed.delete("b").manual)
         val mixed=local.update(listOf(card),null).update(listOf(card),"a",true).update(listOf(card),"b",true)
         assertTrue(mixed.manual.single().unlisted)
     }

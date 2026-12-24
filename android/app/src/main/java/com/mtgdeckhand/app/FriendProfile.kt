@@ -52,9 +52,45 @@ internal fun GroupMember.bannerId():String? {
 }
 
 @Composable
+internal fun FriendNicknameDialog(player:GroupMember,close:()->Unit,save:suspend (String)->Unit){
+    var value by remember(player.handle){mutableStateOf(player.nickname.orEmpty())}
+    var saving by remember{mutableStateOf(false)}
+    var failed by remember{mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
+    fun submit(name:String){
+        saving=true
+        scope.launch{
+            try{save(name)}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){failed=true}
+            finally{saving=false}
+        }
+    }
+    AlertDialog(onDismissRequest=close,title={Text("Nickname for ${player.name}")},
+        text={OutlinedTextField(value,{value=it.take(40)},singleLine=true,enabled=!saving,
+            label={Text("Nickname")},placeholder={Text(player.name)},isError=failed,
+            supportingText={Text(if(failed)"Couldn’t save. Try again." else "Only visible to you.")})},
+        confirmButton={TextButton(enabled=!saving,onClick={submit(value.trim())}){Text("Save")}},
+        dismissButton={Row{
+            if(!player.nickname.isNullOrBlank())TextButton(enabled=!saving,onClick={submit("")}){Text("Clear")}
+            TextButton(onClick=close){Text("Cancel")}
+        }})
+}
+
+@Composable
+private fun PlayerAvatar(player:GroupMember){
+    Box(Modifier.size(42.dp).clip(CircleShape).background(Ink).background(Accent.copy(.14f)),contentAlignment=Alignment.Center){
+        val name=player.name.ifBlank{player.handle}
+        Text(name.take(Character.charCount(name.codePointAt(0))).uppercase(),fontWeight=FontWeight.Bold,color=Accent,fontSize=18.sp)
+        player.avatar?.let{AsyncImage(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}
+    }
+}
+
+@Composable
 private fun FriendName(player:GroupMember,now:Long,banner:Boolean){
     val online=player.isOnline(now)
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        if(banner)PlayerAvatar(player)
         Text(player.displayName,Modifier.weight(1f,fill=false),fontWeight=FontWeight.Bold,
             fontSize=if(banner)24.sp else 16.sp,lineHeight=if(banner)30.sp else 21.sp,
             color=if(banner)Color.White else Foreground,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -66,7 +102,7 @@ private fun FriendName(player:GroupMember,now:Long,banner:Boolean){
 
 @Composable
 internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Unit,
-                       trade:()->Unit,wants:()->Unit,remove:()->Unit){
+                       trade:()->Unit,wants:()->Unit,remove:()->Unit,nickname:()->Unit){
     var menu by remember{mutableStateOf(false)}
     var point by remember{mutableStateOf(IntOffset.Zero)}
     Box {
@@ -76,12 +112,10 @@ internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Uni
                 point=awaitFirstDown(false,PointerEventPass.Initial).position.round()
             }}.combinedClickable(onClick=open,onLongClickLabel="Friend options",onLongClick={menu=true})
             .padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.size(40.dp).background(ButtonGold.copy(.12f),CircleShape),contentAlignment=Alignment.Center){
-                Text(player.displayName.take(1).uppercase(),fontWeight=FontWeight.Bold,color=Gold,fontSize=18.sp)
-            }
+            PlayerAvatar(player)
             Column(Modifier.weight(1f).padding(horizontal=12.dp)){
                 FriendName(player,now,false)
-                Text(if(player.isOnline(now))"Online" else "Last online "+lastSeen(player.seen,now),
+                Text(if(player.isOnline(now))player.activityLabel?:"Online" else "Last online "+lastSeen(player.seen,now),
                     color=Muted,fontSize=12.sp,lineHeight=17.sp)
             }
             Text("›",fontSize=22.sp)
@@ -95,6 +129,7 @@ internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Uni
                 }
                 action(if(hasTrade)"Open trade" else "Request trade",R.drawable.web_trade,trade)
                 action("View Wants",R.drawable.web_heart,wants)
+                action(if(player.nickname.isNullOrBlank())"Add nickname" else "Edit nickname",R.drawable.web_edit,nickname)
                 HorizontalDivider()
                 action("Remove friend",R.drawable.web_trash,remove,true)
             }
@@ -122,6 +157,8 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long){
                         fontSize=13.sp,lineHeight=18.sp,textAlign=androidx.compose.ui.text.style.TextAlign.End)
                 }
             }
+            if(!player.nickname.isNullOrBlank())fact("Username",player.name)
+            if(player.isOnline(now))player.activityLabel?.let{fact("Online",it)}
             fact("Joined",friendDate(player.joined))
             fact("Last online",lastSeen(player.seen,now))
             fact("Last edited deck",latest?.name?:"—")
@@ -131,9 +168,11 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long){
 
 @Composable
 internal fun ProfileActions(own:Boolean,friendCount:Int,hasTrade:Boolean,showFriends:()->Unit,wants:()->Unit,
-                            trade:()->Unit,remove:()->Unit,art:()->Unit){
+                            trade:()->Unit,remove:()->Unit,art:()->Unit,avatar:()->Unit={},nickname:()->Unit={}){
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)){
+        if(own)HubRow(R.drawable.web_artwork,"Change avatar","Choose card art or restore your default avatar",avatar)
+        else HubRow(R.drawable.web_edit,"Nickname","Only visible to you",nickname)
         if(own)HubRow(R.drawable.web_artwork,"Change banner art","Choose artwork or restore the automatic banner",art)
         HubRow(R.drawable.web_heart,"View wants","Wanted cards",wants)
         if(!own)HubRow(R.drawable.web_trade,if(hasTrade)"Open trade" else "Request trade","Trade cards with this player",trade)

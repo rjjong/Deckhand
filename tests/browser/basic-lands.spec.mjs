@@ -269,3 +269,26 @@ test('singleton legality allows repeated snow basics, ordinary basics and unlimi
     await expect(page.locator('#deckIssueText')).toContainText('Ice Tunnel appears more than once');
   }
 });
+
+test('explicit deckbuilding limits allow different printings up to the exact maximum', async ({page})=>{
+  const results=await page.evaluate(()=>{
+    const deck={id:'copy',name:'Test',format:'commander',admiral:{...basicFixture,name:'Leader',
+      type_line:'Legendary Creature — Elf'},cards:[]};
+    const sliver={name:'Muscle Sliver',type_line:'Creature — Sliver'};
+    const cheddar={...deck,admiral:{name:'Mister Cheddar, Cheese Sliver'}};
+    if(copyLimit(sliver,deck)!==1 || copyLimit(sliver,cheddar)!==Infinity || copyLimit({name:'Other'},cheddar)!==1)
+      throw Error('Sliver exception must depend on both the commander and the card type');
+    return [['Nazgûl','nine',9],['Seven Dwarves','seven',7],['Future','12',12]].map(([name,n,limit])=>{
+      const card={...basicFixture,name,type_line:'Creature',oracle_text:'A deck can have up to '+n+' cards named '+name+'.'};
+      deck.cards=Array.from({length:limit-1},(_,i)=>({...card,id:String(i)}));
+      const allowed=!deckAddError(deck,card) && !deckBoardEntryError(deck,card,'main');
+      deck.cards.push(card);
+      const full=atCopyLimit(deck,card) && !!deckAddError(deck,card) && !!deckBoardEntryError(deck,card,'main');
+      const countErrors=()=>checkDeckLegality(deck).filter(issue=>issue.text?.includes('copy limit')).length;
+      const atLimit=countErrors();
+      deck.cards.push(card);
+      return [allowed,full,atLimit,countErrors(),copyLimit({...card,oracle_text:''},deck)];
+    });
+  });
+  expect(results).toEqual([[true,true,0,1,9],[true,true,0,1,7],[true,true,0,1,1]]);
+});

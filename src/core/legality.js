@@ -588,7 +588,12 @@ function deckBlockReason(card, d, options) {
 }
 
 function copyLimit(card, d) {
-  if (!card || allowsDuplicates(card)) return Infinity;
+  if (!card) return Infinity;
+  // This exception is granted by a commander, not by the Sliver itself.
+  if ((d?.admiral?.name === 'Mister Cheddar, Cheese Sliver' || d?.partner?.name === 'Mister Cheddar, Cheese Sliver') &&
+      (/\bSliver\b/.test(frontFace(card).type_line || '') || /^Changeling\b/im.test(oracleAllText(card)))) return Infinity;
+  const limit = explicitCopyLimit(card);
+  if (limit != null) return limit;
   if (deckIsConstructed(d)) {
     if (deckFormat(d) === 'vintage' && fmtVerdict(card, 'vintage') === 'restricted') return 1;
     return 4;
@@ -653,18 +658,29 @@ function isLegendary(card) {
   return (card.type_line || '').includes('Legendary');
 }
 
+// Compact collection records and older imports can omit Oracle text.
+const namedCopyLimits = new Map([
+  ['Nazgûl', 9], ['Nazgul', 9], ['Seven Dwarves', 7],
+  ...['Persistent Petitioners', 'Relentless Rats', 'Hare Apparent', "Dragon's Approach",
+    "Sphinx's Approach", 'Shadowborn Apostle', 'Tempest Hawk', 'Cid, Timeless Artificer',
+    'Slime Against Humanity', 'Rat Colony', 'Templar Knight'].map(name => [name, Infinity]),
+]);
+const copyWords = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+
+function explicitCopyLimit(card) {
+  if (/\bBasic\b/i.test(card.type_line || card.card_faces?.[0]?.type_line || '')) return Infinity;
+  const text = card.oracle_text || card.card_faces?.map(f => f.oracle_text || '').join(' ') || '';
+  const rule = text.match(/\b(?:a|your) deck (?:can|may) (?:have|contain) (any number of|(?:up to|only) (\w+)) (?:cards? named|cop(?:y|ies) of this card)\b/i);
+  if (rule) {
+    if (!rule[2]) return Infinity;
+    const count = Number(rule[2]) || copyWords.indexOf(rule[2].toLowerCase());
+    if (count > 0) return count;
+  }
+  return namedCopyLimits.get(card.name);
+}
+
 function allowsDuplicates(card) {
-  // Basic lands may always repeat (rule 903.5c) — their text doesn't say so.
-  const tl =
-    card.type_line ||
-    (card.card_faces && card.card_faces[0] ? card.card_faces[0].type_line : '') ||
-    '';
-  if (/\bBasic\b/i.test(tl)) return true;
-  const text =
-    card.oracle_text ||
-    (card.card_faces ? card.card_faces.map((f) => f.oracle_text || '').join(' ') : '') ||
-    '';
-  return /a deck can have any number of cards named/i.test(text);
+  return explicitCopyLimit(card) > 1;
 }
 
 /* ---- multi-leader (partner) mechanics ------------------------------------

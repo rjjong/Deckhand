@@ -14,6 +14,31 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 
 @Composable
+internal fun LibraryPopup(at:IntOffset,close:()->Unit,content:@Composable ColumnScope.()->Unit) {
+    Popup(popupPositionProvider=remember(at){object:PopupPositionProvider{
+        override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset {
+            val x=if(at.x+popupContentSize.width<=windowSize.width)at.x else at.x-popupContentSize.width
+            return IntOffset(x.coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0)),
+                at.y.coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
+        }
+    }},onDismissRequest=close,properties=PopupProperties(focusable=true)){
+        Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(14.dp),shadowElevation=10.dp,
+            border=androidx.compose.foundation.BorderStroke(1.dp,Foreground.copy(.15f))){
+            Column(Modifier.width(IntrinsicSize.Max).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical=4.dp)){
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TileAction(label:String,icon:Int,click:()->Unit) {
+    val tint=if(icon==R.drawable.web_trash)MaterialTheme.colorScheme.error else Accent
+    DropdownMenuItem(text={Text(label,color=if(icon==R.drawable.web_trash)tint else Foreground)},
+        leadingIcon={Icon(painterResource(icon),null,Modifier.size(22.dp),tint=tint)},onClick=click)
+}
+
+@Composable
 internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, cache:OfflineCards,at:IntOffset,
     fallback:()->List<Copy>, binderEdit:()->Unit,cover:(Copy?)->Unit,
     close:()->Unit, rename:()->Unit, save:(Shelf)->Unit, duplicate:(String)->Unit, delete:()->Unit) {
@@ -21,35 +46,19 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
     when(page){
         "Cover art" -> CoverPicker(deck,cards,fallback,close){close();cover(it)}
         "Share" -> ExportDeck(deck,cards,account,cache,true,close)
-        "Options" -> Popup(popupPositionProvider=remember(at){object:PopupPositionProvider{
-            override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset {
-                val x=if(at.x+popupContentSize.width<=windowSize.width)at.x else at.x-popupContentSize.width
-                return IntOffset(x.coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0)),
-                    at.y.coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
-            }
-        }},onDismissRequest=close,properties=PopupProperties(focusable=true)){
-            Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(14.dp),shadowElevation=10.dp,
-                border=androidx.compose.foundation.BorderStroke(1.dp,Foreground.copy(.15f))){
-            Column(Modifier.width(IntrinsicSize.Max).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical=4.dp)){
-                @Composable fun action(label:String,icon:Int,click:()->Unit) {
-                    val tint=if(label=="Delete")MaterialTheme.colorScheme.error else Accent
-                    DropdownMenuItem(text={Text(label,color=if(label=="Delete")tint else Foreground)},
-                        leadingIcon={Icon(painterResource(icon),null,Modifier.size(22.dp),tint=tint)},onClick=click)
-                }
-                action("Rename",R.drawable.web_edit){if(deck.deck){close();rename()}else page="Rename binder"}
-                action("Cover art",R.drawable.web_library){page="Cover art"}
-                if(deck.deck){
-                action(if(deck.fav)"Remove from favorites" else "Favorite",R.drawable.web_heart){close();save(deck.copy(fav=!deck.fav))}
-                action("Duplicate",R.drawable.web_decks){page="Duplicate deck"}
+        "Options" -> LibraryPopup(at,close){
+            TileAction("Rename",R.drawable.web_edit){if(deck.deck){close();rename()}else page="Rename binder"}
+            TileAction("Cover art",R.drawable.web_library){page="Cover art"}
+            if(deck.deck){
+                TileAction(if(deck.fav)"Remove from favorites" else "Favorite",R.drawable.web_heart){close();save(deck.copy(fav=!deck.fav))}
+                TileAction("Duplicate",R.drawable.web_decks){page="Duplicate deck"}
                 HorizontalDivider()
-                action("Share",R.drawable.web_share){page="Share"}
-                if(account.active)action("Share type",R.drawable.web_settings){page="Share type"}
-                action("Format",R.drawable.web_library){page="Format"}
-                }else action("Edit binder",R.drawable.web_settings){close();binderEdit()}
-                HorizontalDivider()
-                action("Delete",R.drawable.web_trash){page=if(deck.deck)"Delete deck" else "Delete binder"}
-            }
-            }
+                TileAction("Share",R.drawable.web_share){page="Share"}
+                if(account.active)TileAction("Share type",R.drawable.web_settings){page="Share type"}
+                TileAction("Format",R.drawable.web_library){page="Format"}
+            }else TileAction("Edit binder",R.drawable.web_settings){close();binderEdit()}
+            HorizontalDivider()
+            TileAction("Delete",R.drawable.web_trash){page=if(deck.deck)"Delete deck" else "Delete binder"}
         }
         else -> {
             var name by remember{mutableStateOf(if(deck.deck)deck.name.take(92)+" (copy)" else deck.name)}
@@ -89,7 +98,7 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
 }
 
 @Composable
-internal fun CoverPicker(shelf:Shelf,cards:List<Copy>,fallback:()->List<Copy>,close:()->Unit,pick:(Copy?)->Unit){
+internal fun CoverPicker(shelf:Shelf,cards:List<Copy>,fallback:()->List<Copy>,close:()->Unit,avatar:Boolean=false,pick:(Copy?)->Unit){
     var query by remember{mutableStateOf("")}
     val pool=remember(cards){
         cards.filter{photo(it.printing)!=null}.ifEmpty{fallback().filter{photo(it.printing)!=null}}
@@ -99,9 +108,9 @@ internal fun CoverPicker(shelf:Shelf,cards:List<Copy>,fallback:()->List<Copy>,cl
     Dialog(onDismissRequest=close){
         Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp)){
             Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                MobileBar("Cover art",close,shelf.name,linked=true)
+                MobileBar(if(avatar)"Avatar" else "Cover art",close,shelf.name,linked=true)
                 SearchPill(query,{query=it},"Search cards…"){}
-                TextButton(onClick={pick(null)}){Text("Use automatic cover")}
+                TextButton(onClick={pick(null)}){Text(if(avatar)"Use default avatar" else "Use automatic cover")}
                 if(choices.isEmpty())Text(if(pool.isEmpty())"Add cards to choose a cover." else "No matching cards.")
                 LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f,fill=false),
                     horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){

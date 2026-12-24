@@ -6,6 +6,14 @@ const LEGACY_DECK_HOUSE_RULES = [
 ];
 const DECK_HOUSE_RULES = [...LEGACY_DECK_HOUSE_RULES, 'allowIllegalDeckCards', 'suppressLandWarning'];
 
+// Removing a list clears its general wants too. Another named list can
+// still require the same card. Deck proxies are tracked independently.
+function withoutWantList(want, id) {
+  if (!want.listIds?.includes(id)) return want;
+  const listIds = want.listIds.filter(item => item !== id);
+  return listIds.length ? { ...want, listIds, unlisted: false } : null;
+}
+
 function normalizeDeckHouseRules(rules) {
   return Object.fromEntries(
     DECK_HOUSE_RULES.filter((key) => rules?.[key] === true).map((key) => [key, true]),
@@ -356,7 +364,8 @@ function syncRecordValid(key, raw) {
       );
     if (key.startsWith('want-list:')) return value.id === key.slice(10) &&
       /^[a-zA-Z0-9_-]{1,80}$/.test(value.id) && typeof value.name === 'string' &&
-      !!value.name.trim() && value.name.length <= 80;
+      !!value.name.trim() && value.name.length <= 80 &&
+      (value.shareType === undefined || ['friends', 'private'].includes(value.shareType));
     if (key.startsWith('binder:')) return value.id === key.slice(7);
     if (key.startsWith('folder:')) return value.id === key.slice(7);
     if (key.startsWith('collection-item:'))
@@ -376,6 +385,7 @@ if (typeof module !== 'undefined' && module.exports)
     SYNC_SETTING_FIELDS,
     LEGACY_DECK_HOUSE_RULES,
     normalizeDeckHouseRules,
+    withoutWantList,
     sharedDeckChanges,
     collectionTrendRecordKey,
     syncItemKey,

@@ -53,7 +53,10 @@ data class ThreadKey(val handle:String,val deck:String,val focus:Long?=null,val 
 data class CommentEvent(val token:String,val body:String,val handle:String,val deck:String,val comment:Long,val posted:Long,val stamp:Long){
     fun thread()=ThreadKey(handle,deck,comment,posted)
 }
-data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0,val banner:String?=null)
+data class AvatarOption(val name:String,val id:String)
+data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0,val banner:String?=null,
+    val avatar:String?=null,val avatarId:String?=null,val avatarOptions:List<AvatarOption>?=null,
+    val nickname:String?=null,val activityLabel:String?=null)
 data class FriendConnection(val handle:String,val name:String,val status:String)
 data class GroupDeck(val name:String,val id:String,val format:String,val edited:Long,val coverId:String?,val shareType:String?,val bracket:Int?,val commanderId:String?=null,val colors:String?=null)
 data class GroupNote(val handle:String?,val deck:String,val name:String,val count:Int,val target:CommentEvent?=null)
@@ -71,14 +74,16 @@ internal fun List<GroupComment>.visibleReplies(collapsed:Set<Long>):List<GroupCo
     }
 }
 
-internal val GroupMember.displayName get()=name.ifBlank{handle}
+internal val GroupMember.displayName get()=nickname?.takeIf{it.isNotBlank()} ?: name.ifBlank{handle}
 data class TradeCancellation(val room:String,val name:String,val declined:Boolean)
 data class GroupReply(val me:GroupMember?,val pending:Int,val notices:List<GroupNote>?,
     val friends:List<GroupMember>?,val incoming:List<GroupMember>?,val outgoing:List<GroupMember>?,
     val matches:List<GroupMember>?,val comments:List<GroupComment>?,val payload:SharedList?,
     val events:Map<String,Long>?,val trades:List<TradeInvite>?,val room:FriendRoom?,val stock:List<TradeItem>?,val wants:List<FriendWant>?,val presence:Map<String,Long>?=null,
     val available:List<TradeMatch>?=null,val likes:Int=0,val liked:Boolean=false,val mine:Boolean=false,
-    val activity:List<CommentEvent>?=null,val target:CommentEvent?=null,val connections:List<FriendConnection>?=null,val cancellation:TradeCancellation?=null)
+    val activity:List<CommentEvent>?=null,val target:CommentEvent?=null,val connections:List<FriendConnection>?=null,val cancellation:TradeCancellation?=null,
+    val wantLists:List<WantList>?=null,val activities:Map<String,String>?=null,
+    val avatar:String?=null,val nickname:String?=null)
 internal data class GroupNav(val account:AccountModel,val go:(String)->Unit)
 internal val LocalGroup=staticCompositionLocalOf<GroupNav?>{null}
 internal fun GroupReply?.badge()=this?.let{it.pending+it.trades.orEmpty().count{t->t.incoming && t.state=="pending"}+it.notices.orEmpty().sumOf{n->n.count}}
@@ -92,7 +97,8 @@ internal fun ShareChoice(value:String,change:(String)->Unit){
 }
 
 @Composable
-internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openComment:(String)->Unit){
+internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openComment:(String)->Unit,screen:String){
+    val currentScreen by rememberUpdatedState(screen)
     PlaygroupNotifications(account.active)
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -103,7 +109,7 @@ internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openCommen
                 val last=account.social?.events?.get("comments")?:0L
                 try{
                     val owner=account.accountId ?: break
-                    val status=account.group("status","since" to context.commentCursor(owner))
+                    val status=account.group("status","screen" to currentScreen,"since" to context.commentCursor(owner))
                     if(account.accountId==owner)context.socialAlerts(owner,status)
                     val badge=status.badge()
                     val latest=status.notices.orEmpty().mapNotNull{it.target}.maxByOrNull{it.stamp}
@@ -380,7 +386,17 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         account.viewingPlaygroup=true
         onDispose{account.viewingPlaygroup=false}
     }
+    var editing by remember{mutableStateOf<GroupMember?>(null)}
     var confirm by remember{mutableStateOf<GroupMember?>(null)}
+    editing?.let{player->
+        FriendNicknameDialog(player,{editing=null}){value->
+            val result=account.group("friend-nickname","handle" to player.handle,"nickname" to value)
+            fun renamed(p:GroupMember)=if(p.handle==player.handle)p.copy(nickname=result.nickname) else p
+            data=data?.copy(friends=data?.friends?.map(::renamed))
+            profile=profile?.let(::renamed)
+            editing=null
+        }
+    }
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf(false)}
     fun run(op:String="list",handle:String=""){
@@ -404,7 +420,8 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     val now by produceState(System.currentTimeMillis()){
         while(isActive){delay(15000);value=System.currentTimeMillis()}
     }
-    fun currentPlayer(p:GroupMember)=p.copy(seen=maxOf(p.seen,status?.presence?.get(p.handle)?:0L))
+    fun currentPlayer(p:GroupMember)=p.copy(seen=maxOf(p.seen,status?.presence?.get(p.handle)?:0L),
+        activityLabel=if(status?.activities!=null)status.activities[p.handle] else p.activityLabel)
     LaunchedEffect(status,adding,profile,target){
         val loaded=data
         if(loaded!=null && status!=null && !folder && !adding && profile==null && target==null &&
@@ -436,8 +453,8 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         if(playerInfo!=null){
             val inviteTrade=(status?:data)?.trades?.find{it.handle==playerInfo.handle}
             FriendProfile(account,playerInfo,cache,open,::back,{target=it},{trading=true},{confirm=playerInfo},directWants,now,inviteTrade!=null,
-                own=playerInfo.handle==data?.me?.handle,onBanner={id->
-                    profile=playerInfo.copy(banner=id)
+                own=playerInfo.handle==data?.me?.handle,nickname={editing=playerInfo},onProfile={updated->
+                    profile=updated
                     data=data?.copy(me=profile)
                 }){data=it}
             return@Column
@@ -474,17 +491,17 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             @Composable fun addFriends(){
                 val own=query.trim().removePrefix("@").equals(group.me?.handle,true)
                 fun search(){if(!own && query.isNotBlank())run("search")}
-                SearchPill(query,{query=it.take(50);matches=null},"Nickname or username",submit=::search){
+                SearchPill(query,{query=it.take(50);matches=null},"User id or username",submit=::search){
                     TextButton(enabled=!own && query.isNotBlank() && !busy,onClick=::search){Text("Find")}
                 }
-                if(own)Text("This is your nickname.",color=Muted)
+                if(own)Text("This is your User id.",color=Muted)
                 else if(matches?.isEmpty()==true)Text("No player found.",color=Muted)
                 matches?.filter{it.handle!=group.me?.handle}?.forEach{p->
                     if((group.incoming.orEmpty()+group.outgoing.orEmpty()+group.friends.orEmpty()).none{it.handle==p.handle})
                         player(p,"request","Add")
                     else Text(p.displayName+" is already connected or requested.")
                 }
-                Text("Your nickname · "+group.me?.handle,color=Muted,fontSize=13.sp)
+                Text("Your User id · "+group.me?.handle,color=Muted,fontSize=13.sp)
                 OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
                     val link="https://mtgdeckhand.com/share?invite="+group.me?.handle
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),"Invite a friend"))
@@ -516,7 +533,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             friends.forEach{p->key(p.handle){
                 FriendRow(currentPlayer(p),now,group.trades.orEmpty().any{it.handle==p.handle},
                     open={profile=p}, trade={profile=p;trading=true},
-                    wants={profile=p;directWants=true}, remove={confirm=p})
+                    wants={profile=p;directWants=true}, remove={confirm=p},nickname={editing=p})
             }}
         }
     }

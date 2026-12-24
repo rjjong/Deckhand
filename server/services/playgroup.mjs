@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { groupTrade, stock } from './group-trade.mjs';
 import playing from '../../shared/playing.cjs';
 import { project } from './library.mjs';
+import brackets from '../../shared/commander-bracket.cjs';
 import records from '../../shared/sync-records.cjs';
 
 // Roots are newest first. Replies are chronological within their own branch.
@@ -31,6 +32,17 @@ const title = (deck) => String(deck.name || 'Untitled deck').slice(0, 99);
 function sharedDeckColors(sources) {
   const identity = new Set(sources.flatMap(card => card?.color_identity || card?.colors || []));
   return [...'WUBRG'].filter(color => identity.has(color)).join('');
+}
+// Tiles can show an estimate without sending the deck's cards or fetching each deck.
+function tileBracket(deck) {
+  if (String(deck.format || 'commander').toLowerCase() !== 'commander') return undefined;
+  if (Number.isInteger(deck.bracket) && deck.bracket >= 1 && deck.bracket <= 5) return deck.bracket;
+  const cards = Array.isArray(deck.cards) ? deck.cards : [];
+  return brackets.bracketFromCards([deck.admiral, deck.partner, ...cards], card => ({
+    tags: [],
+    text: typeof card.oracle_text === 'string' ? card.oracle_text :
+      Array.isArray(card.card_faces) ? card.card_faces.map(face => face?.oracle_text || '').join('\n') : '',
+  })).estimate;
 }
 function snapshot(deck, by) {
   // Share the same limited projection as a deck link. Never expose the sync record.
@@ -159,7 +171,7 @@ function publicDeckIndex(db) {
           colors,
           name: title(deck),
           format: String(deck.format || 'commander').slice(0, 40),
-          bracket: Number.isInteger(deck.bracket) ? deck.bracket : undefined,
+          bracket: tileBracket(deck),
         };
       });
       const prefix = beforeLikes === null || rows.length <= 12 ? '' : rows[11].likes + '.';
@@ -256,11 +268,32 @@ export function createPlaygroup(db, sync) {
   db.exec(`CREATE TABLE IF NOT EXISTS profile_banners(
     account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     printing TEXT NOT NULL)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS player_profiles(
+    account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    avatar TEXT, activity TEXT, active_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS friend_aliases(
+    viewer TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    friend TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    nickname TEXT NOT NULL, PRIMARY KEY(viewer,friend)
+  )`);
+  // Only accept coarse screen identifiers. Never store search terms, deck names or a history.
+  const screens = new Map(Object.entries({
+    search:'Searching cards', edit:'Editing a deck', decks:'Browsing decks',
+    collection:'Browsing collection', inspiration:'Looking for inspiration',
+    trade:'Trading', scan:'Scanning cards', life:'Playing a game', news:'Reading news',
+    group:'Visiting Playgroup', browse:'Browsing Deckhand',
+  }));
+  const avatarUrl = (art, fallback) => art
+    ? `https://cards.scryfall.io/art_crop/front/${art[0]}/${art[1]}/${art}.jpg` : fallback;
+  const activeScreen = p => Date.now() - p.active_at < 120000 && Date.now() - p.seen < 120000
+    ? screens.get(p.activity) : undefined;
   const query = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
-  const player = `SELECT a.id,a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,
+  const profileColumns = `a.google_picture, pr.avatar, pr.activity, pr.active_at`;
+  const player = `SELECT a.id,a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,${profileColumns},
     (SELECT printing FROM profile_banners WHERE account=a.id) AS banner FROM accounts a
-    JOIN players p ON p.account=a.id WHERE a.verified_at IS NOT NULL`;
+    JOIN players p ON p.account=a.id LEFT JOIN player_profiles pr ON pr.account=a.id WHERE a.verified_at IS NOT NULL`;
   const label = (p) => p.username || p.handle;
   const person = (p) => ({ handle: p.handle, name: label(p) });
   const relation = (id, other) =>
@@ -280,11 +313,12 @@ export function createPlaygroup(db, sync) {
     return row?.value ? JSON.parse(row.value) : null;
   };
   // Only explicitly shared decks contribute to activity, including last edit.
+  db.function('tile_bracket', {deterministic:true}, value => tileBracket(JSON.parse(value)) ?? null);
   function library(p) {
     return query(
       `SELECT record_key AS id,json_extract(value,'$.name') AS name,
       json_extract(value,'$.format') AS format, json_extract(value,'$.updatedAt') AS edited,
-      json_extract(value,'$.shareType') AS sharing, json_extract(value,'$.bracket') AS bracket,
+      json_extract(value,'$.shareType') AS sharing, tile_bracket(value) AS bracket,
       CASE WHEN json_type(value,'$.admiral')='object' THEN json_extract(value,'$.admiral','$.partner')
         WHEN json_type(value,'$.cards')='array' THEN json_extract(value,'$.cards') ELSE '[]' END AS color_sources,
       coalesce(json_extract(value,'$.admiral.id'), json_extract(value,'$.admiral.image_uris.art_crop'),
@@ -395,10 +429,22 @@ export function createPlaygroup(db, sync) {
     if (body.op === 'alerts') return ok({...alerts(), trades:tradeList()});
     const me = query(player + ' AND a.id=?', id)[0];
     const op = body.op;
-    if (op === 'profile-art') {
+    if (op === 'status' && screens.has(body.screen)) {
+      const now = Date.now();
+      if (me.activity !== body.screen || now - me.active_at > 30000)
+        run(`INSERT INTO player_profiles(account,activity,active_at) VALUES (?,?,?)
+          ON CONFLICT(account) DO UPDATE SET activity=excluded.activity, active_at=excluded.active_at`,
+          id,body.screen,now);
+    }
+    if (op === 'profile-art' || op === 'profile-avatar') {
       if (body.handle && body.handle !== me.handle) return fail(403,'profile');
       const art = body.printing;
       if (typeof art !== 'string' || (art && printingId(art) !== art)) return fail(400,'printing');
+      if (op === 'profile-avatar') {
+        run(`INSERT INTO player_profiles(account,avatar) VALUES (?,?)
+          ON CONFLICT(account) DO UPDATE SET avatar=excluded.avatar`,id,art || null);
+        return ok({avatar:avatarUrl(art,me.google_picture) || null});
+      }
       if (art) run('INSERT OR REPLACE INTO profile_banners(account,printing) VALUES (?,?)',id,art);
       else run('DELETE FROM profile_banners WHERE account=?',id);
       return ok({banner:art || null});
@@ -421,6 +467,14 @@ export function createPlaygroup(db, sync) {
     const other =
       typeof body.handle === 'string' ? query(player + ' AND p.handle=?', body.handle)[0] : null;
     const edge = other && relation(id, other.id);
+    if (op === 'friend-nickname') {
+      if (!edge?.accepted || other.id === id) return fail(403,'friend');
+      if (typeof body.nickname !== 'string' || body.nickname.length > 40) return fail(400,'nickname');
+      const nickname = body.nickname.replace(/\s+/g,' ').trim();
+      if (nickname) run('INSERT OR REPLACE INTO friend_aliases(viewer,friend,nickname) VALUES (?,?,?)',id,other.id,nickname);
+      else run('DELETE FROM friend_aliases WHERE viewer=? AND friend=?',id,other.id);
+      return ok({nickname});
+    }
     if (op === 'deck-likes' || op === 'like-deck') {
       let owner, deck;
       if (typeof body.publicId === 'string') {
@@ -478,11 +532,17 @@ export function createPlaygroup(db, sync) {
       if (!other || (other.id === id ? op === 'trade' : !edge?.accepted)) return fail(403,'friend');
       if (op === 'wants') {
         if (!accounts.limit('pg-wants:'+id,30,60000,Date.now())) return fail(429,'limit');
-        const cards = project(sync.library(other.sync_space,-1).rows).cards;
+        const { cards, wantLists } = project(sync.library(other.sync_space, -1).rows, {
+          sharedWantsOnly: other.id !== id,
+        });
         const spare = other.id === id ? new Set() : spareNames(me.sync_space);
-        return ok({wants:cards.filter(c=>c.shelf==='wants').map(({name,qty,printing,foil})=>({
-          name,qty,printing,foil,available:spare.has(playing.playingNameKey(name)),
-        }))});
+        return ok({
+          wantLists: wantLists.map(({id, name}) => ({id, name})),
+          wants: cards.filter(c => c.shelf === 'wants').map(({name,qty,printing,foil,listIds}) => ({
+            name, qty, printing, foil, ...(listIds && {listIds}),
+            available: spare.has(playing.playingNameKey(name)),
+          })),
+        });
       }
       if (!accounts.limit('pg-trade:'+id,120,60000,Date.now()) ||
           (body.action==='request' && !accounts.limit('pg-invite:'+id,15,60000,Date.now()))) return fail(429,'limit');
@@ -504,6 +564,7 @@ export function createPlaygroup(db, sync) {
       if (op === 'remove' && edge) {
         run('DELETE FROM friend_trades WHERE first=? AND second=?', ...[id,other.id].sort());
         run('DELETE FROM trade_cancellations WHERE (recipient=? AND actor=?) OR (recipient=? AND actor=?)',id,other.id,other.id,id);
+        run('DELETE FROM friend_aliases WHERE (viewer=? AND friend=?) OR (viewer=? AND friend=?)',id,other.id,other.id,id);
         run('DELETE FROM friendships WHERE sender=? AND recipient=?', edge.sender, edge.recipient);
       }
     } else if (['deck', 'comments', 'comment', 'react', 'delete-comment', 'edit-comment'].includes(op)) {
@@ -574,7 +635,7 @@ export function createPlaygroup(db, sync) {
         run('UPDATE deck_comments SET unread=0 WHERE owner=? AND deck=?', id, key);
       run('DELETE FROM comment_alerts WHERE recipient=? AND comment IN (SELECT id FROM deck_comments WHERE owner=? AND deck=?)',id,owner.id,key);
       const comments = query(
-        `SELECT c.id,coalesce(nullif(a.username,''),p.handle) AS name,a.google_picture AS avatar,c.message,c.posted,c.edited,c.author=? AS mine,
+        `SELECT c.id,coalesce(nullif(a.username,''),p.handle) AS name,a.google_picture AS avatar,(SELECT avatar FROM player_profiles WHERE account=c.author) AS art,c.message,c.posted,c.edited,c.author=? AS mine,
           (SELECT count(*) FROM comment_likes WHERE comment=c.id) AS likes,
           EXISTS(SELECT 1 FROM comment_likes WHERE comment=c.id AND player=?) AS liked,
           r.id AS replyTo, coalesce(nullif(ra.username,''),rp.handle) AS replyName, substr(r.message,1,160) AS replyMessage
@@ -585,7 +646,7 @@ export function createPlaygroup(db, sync) {
           SELECT id FROM deck_comments WHERE owner=? AND deck=? ORDER BY id DESC LIMIT 100))
         ORDER BY c.id DESC`,
         id, id, owner.id, key, Number(body.focus) || 0, owner.id, key,
-      ).map(c => ({...c, mine: Boolean(c.mine), canDelete: Boolean(c.mine) || owner.id === id, liked: Boolean(c.liked)}));
+      ).map(({art,...c}) => ({...c, avatar:avatarUrl(art,c.avatar), mine: Boolean(c.mine), canDelete: Boolean(c.mine) || owner.id === id, liked: Boolean(c.liked)}));
       return ok({ comments: body.threaded === '1' ? threadComments(comments) : comments });
     } else if (!['list', 'status'].includes(op)) return fail(400, 'op');
     const pending = query(
@@ -626,19 +687,27 @@ export function createPlaygroup(db, sync) {
     if (cancellation) status.cancellation = {...cancellation,declined:Boolean(cancellation.declined)};
     if (op === 'status') {
       // Refresh presence with the foreground heartbeat, without loading every deck.
-      if (body.presence === '1') status.presence = Object.fromEntries(query(
-        `SELECT p.handle,p.seen FROM friendships f
-         JOIN players p ON p.account=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
-         WHERE f.accepted=1 AND (f.sender=? OR f.recipient=?)`,id,id,id
-      ).map(p=>[p.handle,p.seen]));
+      if (body.presence === '1') {
+        const online = query(
+          `SELECT p.handle,p.seen,pr.activity,pr.active_at FROM friendships f
+           JOIN players p ON p.account=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
+           LEFT JOIN player_profiles pr ON pr.account=p.account
+           WHERE f.accepted=1 AND (f.sender=? OR f.recipient=?)`,id,id,id
+        );
+        status.presence = Object.fromEntries(online.map(p=>[p.handle,p.seen]));
+        status.activities = Object.fromEntries(online.map(p=>[p.handle,activeScreen(p)]));
+      }
       return ok(status);
     }
     const friends = [],
       incoming = [],
       outgoing = [];
     const profile = (p,friendCount) => ({...person(p), joined:p.joined, seen:p.seen, friendCount,
+      ...(p.nickname && {nickname:p.nickname}), activityLabel:activeScreen(p),
+      avatar:avatarUrl(p.avatar,p.google_picture) || undefined, avatarId:p.avatar || undefined,
       ...(p.banner && {banner:p.banner}), decks:library(p)});
-    const members = query(`SELECT a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,
+    const members = query(`SELECT a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,${profileColumns},
+        (SELECT nickname FROM friend_aliases WHERE viewer=? AND friend=a.id) AS nickname,
         (SELECT printing FROM profile_banners WHERE account=a.id) AS banner,
         f.accepted,f.recipient,CASE WHEN f.accepted=1 THEN
           (SELECT count(*) FROM friendships c WHERE c.accepted=1 AND (c.sender=a.id OR c.recipient=a.id))
@@ -646,12 +715,20 @@ export function createPlaygroup(db, sync) {
       FROM friendships f
       JOIN accounts a ON a.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
       JOIN players p ON p.account=a.id
-      WHERE (f.sender=? OR f.recipient=?) AND a.verified_at IS NOT NULL`,id,id,id);
+      LEFT JOIN player_profiles pr ON pr.account=a.id
+      WHERE (f.sender=? OR f.recipient=?) AND a.verified_at IS NOT NULL`,id,id,id,id);
     for (const p of members) {
       if (p.accepted) friends.push(profile(p,p.friendCount));
       else (p.recipient === id ? incoming : outgoing).push(person(p));
     }
-    return ok({ ...status, me:profile(me,friends.length), friends, incoming, outgoing });
+    return ok({ ...status, me:{...profile(me,friends.length),avatarOptions:[
+      {name:'Serra Angel',id:'b8c5e74c-96e7-4a1f-93b7-14d776fe4b2d'},
+      {name:'Lord of Atlantis',id:'a9407b60-8921-4531-bdbe-9a82aaa38d28'},
+      {name:'Hypnotic Specter',id:'9695f390-f791-4d64-90b2-731d6d37df1c'},
+      {name:'Shivan Dragon',id:'702c4781-670b-49ae-b511-90ed119841b0'},
+      {name:'Llanowar Elves',id:'6a0b230b-d391-4998-a3f7-7b158a0ec2cd'},
+      {name:'Sol Ring',id:'fc817e07-c1f3-469f-9cf7-0945dea7400f'},
+    ]}, friends, incoming, outgoing });
   }
   return { handle, touch, publicDecks };
 }

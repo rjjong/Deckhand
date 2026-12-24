@@ -552,6 +552,8 @@ test('Collection separates proxy and named wants and lets search add to a list',
   await expect(page.locator('[data-binderopen="__proxies__"]')).toContainText('2 cards');
   await expect(page.locator('[data-binderopen="__wants__"]')).toContainText('6 cards');
   await page.locator('#colFab').click();
+  await expect(page.locator('#fabAddWantList')).toHaveText('New want list');
+  await expect(page.locator('#fabAddBinder + #fabAddWantList')).toHaveCount(1);
   await page.locator('#fabAddWantList').click();
   await page.locator('#iapInput').fill('Birthday gifts');
   await page.locator('#iapOk').click();
@@ -576,4 +578,38 @@ test('Collection separates proxy and named wants and lets search add to a list',
   await page.locator('#ciWantRm').click();
   await expect(page.locator('.want-tile')).toHaveCount(0);
   expect(await page.evaluate(()=>computeWants().some(row=>row.name==='Beta Mage'))).toBe(true);
+});
+
+test('hold a want list to rename, change sharing and confirm removal', async ({page}) => {
+  await page.evaluate(() => {
+    state.colFilter.binder=null;
+    state.collection.wantLists=[{name:'Birthday gifts',id:'a'},{name:'Other',id:'b'}];
+    state.collection.wantsManual[0].listIds=['a'];
+    state.collection.wantsManual[0].unlisted=true;
+    state.collection.wantsManual[1].listIds=['a','b'];
+    saveCollection();
+    render();
+  });
+  const tile=page.locator('[data-binderopen="want-list:a"]');
+  const menu=page.locator('#tileMenuPop');
+  const hold=async label=>{
+    await tile.click({delay:560});
+    await menu.getByRole('button',{name:label,exact:true}).click();
+  };
+  await hold('Rename');
+  await page.locator('#iapInput').fill('Holiday gifts');
+  await page.locator('#iapOk').click();
+  await expect(tile).toContainText('Holiday gifts');
+  await hold('Share type');
+  await expect(menu.locator('[aria-pressed=true]')).toHaveText('Friends');
+  await menu.getByText('Private').click();
+  await expect(tile.getByRole('img',{name:'private'})).toBeVisible();
+  await hold('Delete want list');
+  await page.locator('#iacCancel').click();
+  await expect(tile).toBeVisible();
+  await hold('Delete want list');
+  await page.locator('#iacOk').click();
+  await expect(tile).toHaveCount(0);
+  expect(await page.evaluate(()=>computeWants().map(c=>c.name).sort())).toEqual(['Alpha Adept','Gamma Sage']);
+  await expect(page.locator('[data-binderopen="want-list:b"]')).toContainText('1 card');
 });

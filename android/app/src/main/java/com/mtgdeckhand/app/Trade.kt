@@ -391,11 +391,11 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     var printing by remember{mutableStateOf(false)}
     var finishes by remember{mutableStateOf<List<String>?>(null)}
     if((incoming || original?.external==true) && original!=null && selected==null){
-        Printings(Copy("","",original.name),close,{card->
+        Printings(Copy("","",original.name),close,chooseFinish={card,isFoil->
             finishes=card.finishes
-            foil=if(card.finishes?.contains("nonfoil")==false)true else original.foil && card.finishes?.contains("foil")!=false
+            foil=isFoil
             selected=Copy("",card.id,card.name).apply{edition=listOfNotNull(card.set_name,card.collector_number).joinToString(" #")}
-        }){}
+        })
         return
     }
     val sources=remember(snapshot,incoming,replacement){
@@ -476,12 +476,12 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
             },confirmButton={TextButton(enabled=photo(c.printing)!=null,onClick={
                 add(mapOf("side" to if(incoming)"a" else "b","value" to c.printing,"foil" to foil,"external" to !incoming),c)
             }){Text(if(original==null)"Add to trade" else "Use printing")}},dismissButton={TextButton(onClick={selected=null}){Text("Cancel")}})
-            if(printing)Printings(c,{printing=false},{card->
+            if(printing)Printings(c,{printing=false},chooseFinish={card,isFoil->
+                printing=false
                 finishes=card.finishes
-                if(card.finishes?.contains("nonfoil")==false)foil=true
-                else if(card.finishes?.contains("foil")==false)foil=false
+                foil=isFoil
                 selected=c.copy(printing=card.id).apply{edition=listOfNotNull(card.set_name,card.collector_number).joinToString(" #")}
-            }){printing=false}
+            })
         }
     }
 }
@@ -528,11 +528,11 @@ internal fun TradeCardDetails(cache:OfflineCards,item:TradeItem,close:()->Unit,e
                         FilterChip(foil,{foil=!foil},{Text("Foil")},enabled=printingId!=null &&
                             finishes?.containsAll(listOf("foil","nonfoil"))!=false)
                     }
-                    if(selecting)Printings(card,{selecting=false},{next->
+                    if(selecting)Printings(card,{selecting=false},chooseFinish={next,isFoil->
                         chosen=next
-                        if(next.finishes?.contains("nonfoil")==false)foil=true
-                        else if(next.finishes?.contains("foil")==false)foil=false
-                    }){selecting=false}
+                        foil=isFoil
+                        selecting=false
+                    })
                     if(printingId!=null && (printingId!=id || item.foil!=foil)){
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             PrintingArt(printingId,item.name,Modifier.width(50.dp))

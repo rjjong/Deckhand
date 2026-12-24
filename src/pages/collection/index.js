@@ -198,20 +198,26 @@ function wantFolderTitle(folder) {
   return namedWantLists().find(list => list.id === wantListId(folder))?.name || 'All wants';
 }
 
-function createWantList() {
-  openInAppPrompt('Add want list', 'List name', '', value => {
+function editWantListName(list = null) {
+  openInAppPrompt(list ? 'Rename want list' : 'New want list', 'List name', list?.name || '', value => {
     const name = value?.trim();
     if (!name) return;
-    if (['Proxies', 'All wants', ...namedWantLists().map(list => list.name)]
+    if (['Proxies', 'All wants', ...namedWantLists().filter(other => other.id !== list?.id).map(other => other.name)]
         .some(other => other.toLowerCase() === name.toLowerCase())) {
       toast('A want list with that name already exists.');
       return;
     }
+    if (list) {
+      list.name = name;
+      saveCollection();
+      render();
+      return;
+    }
     const id = crypto.randomUUID();
-    (state.collection.wantLists ??= []).push({ id, name, createdAt: Date.now() });
+    (state.collection.wantLists ??= []).push({ id, name, shareType: 'friends', createdAt: Date.now() });
     saveCollection();
     openBinderIn('want-list:' + id);
-  }, { maxLength: 80, confirmLabel: 'Add' });
+  }, { maxLength: 80, confirmLabel: list ? 'Save' : 'Create' });
 }
 
 function wantListOptions() {
@@ -558,7 +564,7 @@ function wireCollectionPage() {
   });
   document.querySelectorAll('[data-binderopen]').forEach((t) => {
     const id = t.dataset.binderopen;
-    wireLibraryTile(t, () => openBinderMenu(t, id), () => openBinderIn(id));
+    wireLibraryTile(t, () => openBinderMenu(t, id), () => openBinderIn(id), !!wantListId(id));
   });
   document.getElementById('colBackBtn')?.addEventListener('click', () => history.back());
   document.getElementById('tradeBtn')?.addEventListener('click', () => switchPage('trade'));
@@ -627,6 +633,7 @@ function wireCollectionPage() {
           `<span class="ib">${ICONS.search}</span>${trS('Add card')}`,
           openCollectionCardSearch,
         ],
+        ['fabAddWantList', mIco('heart') + 'New want list', () => editWantListName()],
         [
           'fabAddBinder',
           `<span class="ib">${ICONS.collection}</span>${trS('New binder')}`,
@@ -642,7 +649,6 @@ function wireCollectionPage() {
             });
           },
         ],
-        ['fabAddWantList', mIco('heart') + 'Add want list', createWantList],
         ['fabImport', mIco('file') + trS('Import'), () => openCollectionImport()],
       ].concat(
         ruledBinders().length

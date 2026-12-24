@@ -1,13 +1,19 @@
 package com.mtgdeckhand.app
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.google.gson.Gson
 
-data class WantList(val id:String,val name:String,val createdAt:Long=0) {
-    fun folder()=Shelf("want-list:$id",name,createdAt=createdAt)
+data class WantList(val id:String,val name:String,val createdAt:Long=0,val shareType:String?=null) {
+    val visibility get()=shareType?:"friends"
+    fun folder()=Shelf("want-list:$id",name,createdAt=createdAt,shareType=visibility)
 }
 @Composable
 internal fun addToWantsAction():((List<Copy>)->Unit)? = LocalCardTransfer.current?.let{submit->
@@ -48,6 +54,11 @@ internal data class LocalWants(val lists:List<WantList> = emptyList(),val manual
         return copy(manual=byName.values.toList())
     }
 
+    fun delete(id:String)=copy(lists=lists.filterNot{it.id==id},manual=manual.mapNotNull{want->
+        if(id !in want.lists)want
+        else (want.lists-id).takeIf{it.isNotEmpty()}?.let{want.copy(lists=it,unlisted=false)}
+    })
+
     fun cards(shelves:List<Shelf>,groups:Map<String,List<Copy>>):List<Copy>{
         val byName=manual.associate{it.name.lowercase() to Copy("wants",it.printing,it.name).apply{listIds=it.lists.toList()}}.toMutableMap()
         for(deck in shelves.filter{it.deck})for(card in groups[deck.id].orEmpty()){
@@ -74,13 +85,49 @@ internal fun rememberLocalWants():MutableState<LocalWants>{
 }
 
 @Composable
-internal fun NewWantList(existing:List<WantList>,close:()->Unit,create:(String)->Unit){
-    var name by remember{mutableStateOf("")}
+internal fun WantListName(existing:List<WantList>,close:()->Unit,list:WantList?=null,save:(String)->Unit){
+    var name by remember(list?.id){mutableStateOf(list?.name.orEmpty())}
     val clean=name.trim()
-    val taken=existing.any{it.name.equals(clean,true)} || clean.lowercase() in listOf("all wants","proxies")
-    AlertDialog(onDismissRequest=close,title={Text("Add want list")},text={
+    val taken=existing.any{it.id!=list?.id && it.name.equals(clean,true)} || clean.lowercase() in listOf("all wants","proxies")
+    AlertDialog(onDismissRequest=close,title={Text(if(list==null)"New want list" else "Rename want list")},text={
         OutlinedTextField(name,{name=it.take(80)},Modifier.fillMaxWidth(),singleLine=true,
             label={Text("List name")},isError=taken,supportingText={if(taken)Text("Choose a different name")})
-    },confirmButton={TextButton(enabled=clean.isNotEmpty() && !taken,onClick={create(clean);close()}){Text("Add")}},
+    },confirmButton={TextButton(enabled=clean.isNotEmpty() && !taken,onClick={save(clean);close()}){Text(if(list==null)"Create" else "Save")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+@Composable
+internal fun WantListMenu(list:WantList,existing:List<WantList>,at:IntOffset,close:()->Unit,
+                          save:(WantList)->Unit,delete:()->Unit){
+    var page by remember(list.id){mutableStateOf("Options")}
+    when(page){
+        "Options"->LibraryPopup(at,close){
+            TileAction("Rename",R.drawable.web_edit){page="Rename"}
+            TileAction("Share type",R.drawable.web_share){page="Share type"}
+            HorizontalDivider()
+            TileAction("Delete want list",R.drawable.web_trash){page="Delete"}
+        }
+        "Rename"->WantListName(existing,close,list){save(list.copy(name=it))}
+        "Share type"->{
+            var value by remember{mutableStateOf(list.visibility)}
+            AlertDialog(onDismissRequest=close,title={Text("Share type")},text={
+                Column {
+                    Text(list.name,color=Muted)
+                    for(type in listOf("friends","private")){
+                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+                            .selectable(value==type,role=Role.RadioButton){value=type},
+                            verticalAlignment=Alignment.CenterVertically){
+                            RadioButton(selected=value==type,onClick=null)
+                            Text(if(type=="friends")"Friends" else "Private",Modifier.padding(start=12.dp))
+                        }
+                    }
+                }
+            },confirmButton={TextButton(onClick={save(list.copy(shareType=value));close()}){Text("Save")}},
+                dismissButton={TextButton(onClick=close){Text("Cancel")}})
+        }
+        "Delete"->AlertDialog(onDismissRequest=close,title={Text("Delete want list")},text={
+            Text("Delete “${list.name}” and remove its cards from All wants? Cards still needed by another list or deck will remain.")
+        },confirmButton={TextButton(onClick={delete();close()}){Text("Delete",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    }
 }

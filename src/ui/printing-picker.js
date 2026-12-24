@@ -308,7 +308,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
             <div class="st-price st-price-lg">${eur != null && !isNaN(eur) ? `€${eur.toFixed(2)}` : '<span class="nopr">No price</span>'}</div>
           </div>
         </button>
-        ${foilOnly ? `<span class="pp-foil" aria-disabled="true">✓ Foil${eur != null && !isNaN(eur) ? ` · €${eur.toFixed(2)}` : ''}</span>` : fins.includes('foil') ? `<button type="button" class="pp-foil" data-fi="${i}" aria-label="${escapeHtml('Choose foil ' + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">Foil${foilEur ? ` · €${foilEur.toFixed(2)}` : ''}</button>` : ''}
+        ${foilOnly ? `<span class="pp-foil" aria-disabled="true">✓ Foil${eur != null && !isNaN(eur) ? ` · €${eur.toFixed(2)}` : ''}</span>` : (fins.includes('foil') || fins.includes('etched')) ? `<button type="button" class="pp-foil" data-fi="${i}" aria-label="${escapeHtml('Choose foil ' + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">Foil${foilEur ? ` · €${foilEur.toFixed(2)}` : ''}</button>` : ''}
       </div>`;
             })()
           );
@@ -349,7 +349,8 @@ async function openPrintingGrid(card, onPick, gOpts) {
         const p = prints[+btn.dataset.i];
         const chosen = gOpts?.proxy
           ? { ...p, _foilPick: false }
-          : !scanner && btn.dataset.foilonly === '1' ? asFoil(p) : p;
+          : scanner ? { ...p, _foilPick: btn.dataset.foilonly === '1' }
+          : btn.dataset.foilonly === '1' ? asFoil(p) : { ...p, _foilPick: false };
         finish(() => onPick(chosen));
       });
     });
@@ -768,7 +769,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
         return;
       }
     }
-    if (leaderNames.has(c.name)) {
+    if (leaderNames.has(c.name) && !allowsDuplicates(c)) {
       report.push({ name: c.name, status: 'ok', msg: 'Kept as ' + fmtName(d) });
       return;
     }
@@ -779,7 +780,7 @@ async function applyTextToDeck(d, raw, reportElId, { append = false, proxy = fal
     if (
       copiesIn(newDeck, c.name) +
         (append && sideboardEnabled(d) ? copiesIn(deckBoard(d, 'side'), c.name) : 0) >=
-      copyLimit(c, d)
+      copyLimit(c, effLead)
     ) {
       report.push({
         name: c.name,

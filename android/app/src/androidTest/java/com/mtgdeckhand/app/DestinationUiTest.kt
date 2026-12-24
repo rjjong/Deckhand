@@ -14,6 +14,66 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DestinationUiTest {
+    @Test fun namedWantListHoldMenu(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val app=inst.targetContext
+        val activity=inst.startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val ui=inst.uiAutomation
+        fun nodes(root:AccessibilityNodeInfo?):List<AccessibilityNodeInfo>{
+            if(root==null)return emptyList()
+            return listOf(root)+(0 until root.childCount).flatMap{nodes(root.getChild(it))}
+        }
+        fun waitFor(label:String):AccessibilityNodeInfo{
+            repeat(80){
+                nodes(ui.rootInActiveWindow).find{it.text?.toString()==label || it.contentDescription?.toString()==label}?.let{return it}
+                Thread.sleep(100)
+            }
+            error("Missing $label")
+        }
+        fun click(node:AccessibilityNodeInfo){
+            var action=node
+            while(!action.isClickable)action=requireNotNull(action.parent)
+            assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            Thread.sleep(300)
+        }
+
+        val changed=java.util.concurrent.atomic.AtomicReference<WantList>()
+        val removed=java.util.concurrent.atomic.AtomicBoolean()
+        try {
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    var list by remember{mutableStateOf(WantList("test","Draft"))}
+                    var pressed by remember{mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null)}
+                    Artwork(0,list.folder(),null,true,null,false,open={},edit={pressed=it})
+                    pressed?.let{at->WantListMenu(list,listOf(list),at,close={pressed=null},
+                        save={list=it;changed.set(it)},delete={removed.set(true)})}
+                }}}
+            }
+            fun hold(){
+                var tile=waitFor("Draft")
+                while(!tile.isLongClickable)tile=requireNotNull(tile.parent)
+                assertTrue(tile.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+                waitFor("Rename")
+            }
+            hold()
+            click(waitFor("Share type"))
+            click(waitFor("Private"))
+            click(waitFor("Save"))
+            assertEquals("private",changed.get()?.visibility)
+            hold()
+            click(waitFor("Rename"))
+            waitFor("Rename want list")
+            click(waitFor("Cancel"))
+            hold()
+            click(waitFor("Delete want list"))
+            click(waitFor("Cancel"))
+            assertFalse(removed.get())
+            hold()
+            click(waitFor("Delete want list"))
+            click(waitFor("Delete"))
+            assertTrue(removed.get())
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
     @Test fun moveAndProxyDestinationsThenScrollAndTapStack(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val app=inst.targetContext
@@ -49,8 +109,9 @@ class DestinationUiTest {
                         var step by remember{mutableIntStateOf(0)}
                         if(step<4){
                             val card=if(step==0)Copy("unsorted","name:Test","Test") else Copy("","aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","Test")
-                            Destination(Transfer(picks=listOf(card),moving=step==0,wantsOnly=step==3),listOf(bind,red),metrics,null,{},allowWants=true,
-                                wantLists=if(step==3)listOf(WantList("test","Cube picks")) else emptyList()){dest,proxy,foil->
+                            Destination(Transfer(picks=listOf(card),moving=step==0,wantsOnly=step==3),listOf(bind,red,Shelf("deck:two","Wizards","Commander")),metrics,null,{},allowWants=true,
+                                wantLists=if(step==3)listOf(WantList("test","Cube picks")) else emptyList(),
+                                searchDeck=if(step==2)red.id else null){dest,proxy,foil->
                                 if(!foil && ((step==0 && dest==bind && !proxy) || (step==1 && dest.id=="wants" && !proxy) || (step==2 && dest==red && proxy) || (step==3 && dest.id=="want-list:test" && !proxy)))step++
                             }
                         }else{
@@ -75,8 +136,12 @@ class DestinationUiTest {
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Proxy"})
             click(waitFor("Treasures"))
             waitFor("Add Cards To")
-            click(waitFor("Proxy"))
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Foil"})
             click(waitFor("Add to Wants"))
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Wizards" || it.text=="Add to Wants" || it.text=="Treasures"})
+            click(waitFor("OTHER DECKS · 1"))
+            waitFor("Wizards")
+            click(waitFor("Proxy"))
             waitFor("DECKS")
             waitFor("Blue, Red")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Commander" || it.text=="Treasures"})
@@ -99,6 +164,21 @@ class DestinationUiTest {
             }
             inst.waitForIdleSync()
             assertEquals(expanded.text.toString(),tapped.get())
+            val finishes=java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    val printing=CardData("test","Test",null,null,"Regular or foil","1",null,null,finishes=listOf("nonfoil","foil"))
+                    val card=Copy("","other","Test",foil=true)
+                    androidx.compose.foundation.layout.Column{
+                        PrintingRow(printing,card,true){finishes.add(it)}
+                        PrintingRow(printing.copy(set_name="Premium",finishes=listOf("foil")),card,true){finishes.add(it)}
+                    }
+                }}}
+            }
+            click(waitFor("Foil"))
+            click(waitFor("Regular or foil"))
+            click(waitFor("Premium"))
+            assertEquals(listOf(true,false,true),finishes)
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

@@ -12,6 +12,7 @@ export const scripts = [
   'src/ui/card-helpers.js',
   'src/ui/foil-glare.js',
   'src/core/tags.js',
+  'shared/commander-bracket.cjs',
   'src/services/scryfall.js',
   'src/services/query-cache.js',
   'node_modules/fflate/umd/index.js',

@@ -52,6 +52,7 @@ function deckAddError(d, c) {
   if (!colorIdentityOkDeck(c, d))
     return `${c.name} is off-color for your leader${d.partner ? 's' : ''}.`;
   if (atCopyLimit(d, c)) {
+    if (copyLimit(c, d) > 4) return `${c.name} allows up to ${copyLimit(c, d)} copies.`;
     if (!deckIsConstructed(d)) return `${c.name} is already in ${d.name}.`;
     if (copyLimit(c, d) === 1) return `${c.name} is restricted — one copy only.`;
     return `${d.name} already runs four ${c.name}.`;
@@ -197,7 +198,7 @@ function dpPipsHtml(d) {
     : '';
 }
 
-function deckPickRowsHtml() {
+function deckPickRowsHtml(excludeId = null) {
   // Each row carries the mana symbols of its leader's color identity, the
   // same pips the deck tiles wear; a deck without a leader shows none.
   const row = (d) => `<button class="dp-row" data-deck="${d.id}">
@@ -207,7 +208,7 @@ function deckPickRowsHtml() {
   // Most recently edited first, freshly sorted at open time — the load-time
   // index order goes stale as soon as a deck is touched mid-session.
   const byEdit = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
-  return state.decksIndex.slice().sort(byEdit).map(row).join(''); // every format in one list
+  return state.decksIndex.filter(d => d.id !== excludeId).sort(byEdit).map(row).join(''); // every format in one list
 }
 
 /* ---- folder chooser for a freshly created deck ----
@@ -268,8 +269,7 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
   const nm = pairWith ? `${card.name} & ${pairWith.name}` : card.name;
   const act = (d) => {
     const proxy = fixedProxy ?? !!el.querySelector('#dpProxy')?.checked;
-    const finish = el.querySelector('#dpFoil');
-    const selected = playingDeckCopy(finish ? { ...card, _foilPick: finish.checked } : card, proxy);
+    const selected = playingDeckCopy({ ...card, _foilPick: requiredPrintingFoil(card) ?? !!card._foilPick }, proxy);
     const pair = pairWith ? [selected, playingDeckCopy(pairWith, proxy)] : null;
     if (mode === 'companion') {
       setDeckCompanion(d, selected);
@@ -283,7 +283,7 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
       else addCardToDeckValidated(d, selected, refreshFn);
     }
   };
-  const verb = mode === 'companion' ? 'Set as companion of…' :
+  const verb = mode === 'other' ? 'Other decks' : mode === 'companion' ? 'Set as companion of…' :
     mode === 'maybe'
       ? 'Add to the Maybeboard of…'
       : mode === 'admiral'
@@ -304,13 +304,11 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
     <h4>${verb}</h4>
     <p class="dp-sub">${mode === 'reco' ? sub : escapeHtml(nm)}</p>
     ${mode === 'reco' || fixedProxy != null ? '' : playingProxyOptionHtml('dpProxy', !!card.proxy)}
-    ${mode === 'reco' || pairWith || fixedProxy !== false ? '' :
-      `<label class="ac-foil"><input type="checkbox" id="dpFoil" ${(requiredPrintingFoil(card) ?? card._foilPick) ? 'checked' : ''} ${requiredPrintingFoil(card) != null ? 'disabled' : ''}> Foil</label>`}
     <div class="deckpick-list">
       ${mode === 'reco' && isLegendary(card) && hasPowerToughness(card) && isNonlandFront(card) && !isBanned(card) ? `<button class="dp-row" data-asadmiral="1"><div class="dp-txt">${modeGlyph()} As ${fmtName()}<div class="dp-meta">Build around ${escapeHtml(card.name)} — recommendations in its own colors, pick cards, launch a deck</div></div></button>` : ''}
       ${mode === 'reco' ? `<button class="dp-row" data-anycolors="1"><div class="dp-txt">Any colors<div class="dp-meta">No color restriction</div></div></button><div id="recoColorPick"></div>` : ''}
-      ${mode !== 'reco' ? `<button class="dp-row" data-newdeck="1"><div class="dp-txt">＋ New deck</div></button>` : ''}
-      ${mode !== 'reco' ? deckPickRowsHtml() : ''}
+      ${mode !== 'reco' && mode !== 'other' ? `<button class="dp-row" data-newdeck="1"><div class="dp-txt">＋ New deck</div></button>` : ''}
+      ${mode !== 'reco' ? deckPickRowsHtml(mode === 'other' ? state.searchPinnedDeckId : null) : ''}
     </div>
     ${withCollection && !isCollectionBasicLand(card) ? `<button type="button" class="dp-row dp-collection" data-tocollection="1"><span class="ib" aria-hidden="true">${ICONS.collection}</span><div class="dp-txt">${trS('Add to collection')}</div></button>` : ''}
     <button class="dp-cancel" id="dpCancel">Cancel</button>

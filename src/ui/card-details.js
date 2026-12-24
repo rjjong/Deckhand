@@ -170,13 +170,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // Offer removal only for a main-deck copy at the copy limit.
   const alreadyRecommended = () => pinned && isDeckInspirationActive(pinned.id) &&
     playingDeckCards(pinned).some(c => edhNameKey(c.name) === edhNameKey(card.name));
-  const pinnedHasCard = () =>
-    !!(
-      pinned &&
-      (deckIsConstructed(pinned)
-        ? atCopyLimit(pinned, card)
-        : pinned.cards.some((x) => x.name === card.name) && !allowsDuplicates(card))
-    );
+  const pinnedHasCard = () => !!pinned && atCopyLimit(pinned, card);
   const focusedId = el.contains(document.activeElement) ? document.activeElement.id : '';
   el.classList.add('deck-card-overlay');
   el._playingDeckCopy = null;
@@ -383,7 +377,10 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
         if (!basic) add('proxy', 'Proxy to ' + pinned.name, () => addCopy(true));
       }
     }
-    if (!basic) {
+    if (pinned && state.screen === 'search' && state.searchPinnedDeckId === pinned.id) {
+      if (state.decksIndex.some(d => d.id !== pinned.id))
+        add('decks', 'Other decks…', () => openDeckPickPopup(card, 'other', opts.refreshFn));
+    } else if (!basic) {
       add('collection', 'Add to collection…', () => openAddToCollection(card));
       add('heart', 'Add to Wants', () => chooseWantList(currentTarget, [slimForCollection(card, true)]));
     }

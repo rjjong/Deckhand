@@ -31,12 +31,13 @@ function groupSharing(deck) {
 function fillSharedDeckTile(tile, d, meta) {
   const id = d.coverId;
   const cover = id ? { image: `https://cards.scryfall.io/art_crop/front/${id[0]}/${id[1]}/${id}.jpg` } : null;
-  const format = fmtLabelOf(d.format) + (d.bracket && d.format === 'commander' ? ' · B' + d.bracket : '');
+  const bracket = d.format?.toLowerCase() === 'commander' ? d.bracket : null;
+  const format = fmtLabelOf(d.format) + (bracket ? ' · Bracket ' + bracket : '');
   tile.setAttribute('aria-label', [d.name, d.format, meta].filter(Boolean).join(' · '));
   tile.innerHTML = libraryTileArtHtml(null, cover, ICONS.decks) +
     deckTileBodyHtml(d.name, format, typeof d.colors === 'string' ? [...(d.colors || 'C')] : null, escapeHtml(meta),
       deckSharingIcon(d.shareType || (tile.classList.contains('public-deck') ? 'public' : 'friends')), '',
-      d.format === 'commander' ? d.bracket : null);
+      bracket);
   const image = tile.querySelector('img');
   if (image) image.onerror = () => { image.hidden = true; };
 }
@@ -70,10 +71,18 @@ function groupBadge() {
   const n = groupStatus?.count;
   return n && groupAccount() ? ' (' + n + ')' : '';
 }
+function playgroupScreen() {
+  if (document.getElementById('cardScannerOverlay')) return 'scan';
+  if (tradeViewOpen()) return 'trade';
+  if (document.getElementById('pgSheet')) return 'group';
+  if (state.screen === 'decklist') return state.builderTab === 'inspiration' ? 'inspiration' : 'edit';
+  return ({decks:'decks', collection:'collection', search:'search', browse:'inspiration',
+    life:'life', home:'news'})[state.screen] || 'browse';
+}
 async function refreshPlaygroup() {
   if (!groupAccount() || document.hidden) return;
   try {
-    const data = await groupCall('status', document.getElementById('pgSheet') ? {presence:'1'} : {});
+    const data = await groupCall('status', {screen:playgroupScreen(), ...(document.getElementById('pgSheet') && {presence:'1'})});
     if (!groupStatus) queueDailyPush();
     if (openPlaygroupFromAlert) {
       openPlaygroupFromAlert = false;
@@ -89,7 +98,7 @@ async function refreshPlaygroup() {
     const sheet = document.querySelector('#pgSheet');
     if (sheet && data.presence) {
       for (const row of sheet.querySelectorAll('[data-friend]'))
-        updateFriendPresence(row, row.dataset.friend === data.me?.handle ? Date.now() : data.presence[row.dataset.friend]);
+        updateFriendPresence(row, row.dataset.friend === data.me?.handle ? Date.now() : data.presence[row.dataset.friend], data.activities?.[row.dataset.friend]);
     }
     if (sheet && !sheet.querySelector('dialog[open], .pg-comments, .pg-profile:not([hidden]), .pg-actions,input:focus'))
       sheet.dispatchEvent(new CustomEvent('playgroup-status',{detail:data}));
@@ -216,15 +225,27 @@ function friendLastSeen(stamp) {
   if (days >= 7 && days < 30 && stamp) return relativeTime.format(-Math.floor(days / 7), 'week');
   return relTime(stamp) || '—';
 }
-function updateFriendPresence(row, seen) {
+function playerAvatar(el, player) {
+  el.textContent = Array.from(player.name || player.handle)[0]?.toUpperCase() || '?';
+  if (!player.avatar) return;
+  const image = new Image();
+  image.alt = '';
+  image.referrerPolicy = 'no-referrer';
+  image.onerror = () => image.remove();
+  image.src = player.avatar;
+  el.append(image);
+}
+function updateFriendPresence(row, seen, activity) {
   const online = seen > 0 && Date.now() - seen < 120000;
   const dot = row.querySelector('.pg-presence');
   dot.classList.toggle('online', online);
   dot.title = online ? 'Online' : 'Offline';
   dot.setAttribute('aria-label', dot.title);
   row.querySelector('.pg-seen').textContent = row.classList.contains('pg-person')
-    ? (online ? 'Online' : 'Last online ' + friendLastSeen(seen))
-    : friendLastSeen(seen);
+    ? (online ? activity || 'Online' : 'Last online ' + friendLastSeen(seen))
+    : online && activity ? activity : friendLastSeen(seen);
+  const label = row.querySelector('.pg-when');
+  if (label) label.textContent = online && activity ? 'Online' : 'Last online';
 }
 function openPlaygroup(folder = false, invite = '', tradePicker = false, direct = null) {
   if (!groupAccount()) return openAccountSheet();
@@ -257,7 +278,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   function userRow(container, p, actions) {
     const row = document.createElement('div');
     row.className = 'pg-row';
-    row.innerHTML = `<span>${escapeHtml(p.name || p.handle)}</span>`;
+    row.innerHTML = `<span>${escapeHtml(p.nickname || p.name || p.handle)}</span>`;
     for (const [text, op] of actions) button(row, text, () => load(op, { handle: p.handle }));
     container.append(row);
   }
@@ -284,7 +305,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       picker.append(info);
       for (const friend of data.friends) {
         const room = data.trades?.find(t => t.handle === friend.handle);
-        button(picker, (friend.name || friend.handle) + (room ? ' · Open trade' : ' · Invite'),
+        button(picker, (friend.nickname || friend.name || friend.handle) + (room ? ' · Open trade' : ' · Invite'),
           () => openTrade(friend, room));
       }
       return;
@@ -294,13 +315,13 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       const add = section('Add friends');
       add.insertAdjacentHTML(
         'beforeend',
-        '<form class="pg-row"><input required maxlength="50" placeholder="Nickname or username" aria-label="Nickname or username"><button class="primary-btn">Find</button></form><div class="pg-results"></div>',
+        '<form class="pg-row"><input required maxlength="50" placeholder="User id or username" aria-label="User id or username"><button class="primary-btn">Find</button></form><div class="pg-results"></div>',
       );
       const result = add.querySelector('.pg-results');
       const search = async () => {
         const query = add.querySelector('input').value.trim().replace(/^@/, '');
         if (query.toLowerCase() === data.me.handle.toLowerCase()) {
-          result.textContent = 'This is your nickname.';
+          result.textContent = 'This is your User id.';
           return;
         }
         const { matches } = await groupCall('search', { query });
@@ -401,22 +422,24 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       body.insertAdjacentHTML('beforeend', `<h3 class="pg-friends-title">Friends · ${people.length}</h3>`);
     for (const p of people) {
       if (folder) {
-        deckCategory(body, p, p.name || p.handle);
+        deckCategory(body, p, p.nickname || p.name || p.handle);
         continue;
       }
       const row = document.createElement('button');
       row.className = 'pg-toggle pg-person';
       row.dataset.friend = p.handle;
-      const name = p.name || p.handle;
-      row.innerHTML = `<span class="pg-initial" aria-hidden="true">${escapeHtml(Array.from(name)[0].toUpperCase())}</span>
+      const name = p.nickname || p.name || p.handle;
+      row.innerHTML = `<span class="pg-initial" aria-hidden="true"></span>
         <span class="pg-person-text"><strong>${escapeHtml(name)}<i class="pg-presence" role="img"></i></strong>
         <small class="pg-seen"></small></span><span aria-hidden="true">›</span>`;
-      updateFriendPresence(row, p.seen);
+      playerAvatar(row.querySelector('.pg-initial'), p);
+      updateFriendPresence(row, p.seen, p.activityLabel);
       body.append(row);
       const trade = data.trades?.find(t => t.handle === p.handle);
       const options = pointer => openTileMenu(row, [
         {label:mIco('trade')+(trade ? 'Open trade' : 'Request trade'), fn:()=>openTrade(p,trade)},
         {label:mIco('heart')+'View Wants', fn:()=>viewWants(p).catch(e=>toast(e.message))},
+        {label:ICONS.edit+(p.nickname ? 'Edit nickname' : 'Add nickname'), fn:()=>editNickname(p)},
         {label:mIco('trash')+'Remove friend', danger:true, fn:()=>removeFriend(p)},
       ], pointer || {});
       wireLibraryTile(row, options, () => showProfile(p, trade), true);
@@ -430,14 +453,29 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     refreshPlaygroup();
   }
 
+  function editNickname(p, back) {
+    openInAppPrompt('Nickname for ' + (p.name || p.handle), 'Only visible to you', p.nickname || '', async value => {
+      if (value === null) return;
+      try {
+        const result = await groupCall('friend-nickname', {handle:p.handle, nickname:value.trim()});
+        p.nickname = result.nickname;
+        if (root.isConnected) back ? back() : await load();
+      } catch (e) { toast(e.message); }
+    }, {maxLength:40,confirmLabel:'Save'});
+    const input = document.getElementById('iapInput');
+    input.maxLength = 40;
+    const hint = document.createElement('small');
+    hint.textContent = 'Only visible to you. Leave blank to clear.';
+    input.after(hint);
+  }
   function removeFriend(p) {
-    openInAppConfirm('Remove ' + (p.name || p.handle) + ' from your playgroup?', yes => {
+    openInAppConfirm('Remove ' + (p.nickname || p.name || p.handle) + ' from your playgroup?', yes => {
       if (yes) load('remove', {handle:p.handle}).catch(e=>toast(e.message));
     }, {ok:'Remove', danger:true});
   }
   async function viewWants(p, back, own = false) {
-    const {wants} = await groupCall('wants', {handle:p.handle});
-    if (root.isConnected) showWants(p.name || p.handle, wants, back, own);
+    const {wants, wantLists = []} = await groupCall('wants', {handle:p.handle});
+    if (root.isConnected) showWants(p.nickname || p.name || p.handle, wants, back, own, wantLists);
   }
   function deckCategory(parent, p, title) {
     const box = document.createElement('section');
@@ -544,15 +582,17 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const latest = p.decks[0];
     const id = p.banner || p.decks.find(d=>d.commanderId)?.commanderId || p.decks.find(d=>d.coverId)?.coverId;
     profile.innerHTML = `<section class="pg-banner">
-      <div class="pg-profile-name"><h3>${escapeHtml(p.name || p.handle)}<i class="pg-presence" role="img"></i></h3></div>
+      <div class="pg-profile-name"><span class="pg-initial" aria-hidden="true"></span><h3>${escapeHtml(p.nickname || p.name || p.handle)}<i class="pg-presence" role="img"></i></h3></div>
       <dl>
+        ${p.nickname ? `<dt>Username</dt><dd>${escapeHtml(p.name)}</dd>` : ''}
         <dt>Joined</dt><dd>${friendDate(p.joined)}</dd>
-        <dt>Last online</dt><dd class="pg-seen"></dd>
+        <dt class="pg-when">Last online</dt><dd class="pg-seen"></dd>
         <dt>Last edited deck</dt><dd>${escapeHtml(latest?.name || '—')}</dd>
       </dl>
     </section>`;
     const banner = profile.querySelector('.pg-banner');
     banner.dataset.friend = p.handle;
+    playerAvatar(banner.querySelector('.pg-initial'), p);
     if (id) {
       const image = new Image();
       image.alt = '';
@@ -560,7 +600,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       image.onerror = () => image.remove();
       banner.prepend(image);
     }
-    updateFriendPresence(banner, Math.max(p.seen || 0, groupStatus?.presence?.[p.handle] || 0));
+    updateFriendPresence(banner, Math.max(p.seen || 0, groupStatus?.presence?.[p.handle] || 0), groupStatus?.activities?.[p.handle] || p.activityLabel);
     const more = button(headingBar, '', showActions, 'transfer-close');
     more.id = 'pgActions';
     more.setAttribute('aria-label','Profile actions');
@@ -575,26 +615,35 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       body.scrollTop = 0;
       const back = () => showProfile(p, trade, own);
       button(body, '‹ Back to profile', back, 'pg-return');
-      const actions = section(p.name || p.handle);
+      const actions = section(p.nickname || p.name || p.handle);
       actions.classList.add('pg-actions');
       function action(label, icon, fn) {
         const row = button(actions, label, fn);
         row.insertAdjacentHTML('afterbegin',icon);
         return row;
       }
-      if (own) action('Change banner art', ICONS.image, () => {
-        openLibraryCoverPicker({title:'Profile banner', cards:[], selected:p.banner ? {key:p.banner} : null,
+      function artwork(avatar) {
+        const selected = avatar ? p.avatarId : p.banner;
+        openLibraryCoverPicker({title:avatar ? 'My Profile' : 'Profile banner', avatar, cards:[],
+          extras:avatar ? (p.avatarOptions || []).map(({id,name}) => ({id,name,image_uris:{
+            art_crop:`https://cards.scryfall.io/art_crop/front/${id[0]}/${id[1]}/${id}.jpg`,
+          }})) : [], selected:selected ? {key:selected} : null,
           refresh:false, async onSelect(cover) {
             const printing = cover ? [cover.image,cover.key].join(' ').match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] : '';
             if (cover && !printing) return toast('Choose artwork from a card with a known printing.');
             try {
-              await groupCall('profile-art', {handle:p.handle,printing});
-              p.banner = printing;
+              const result = await groupCall(avatar ? 'profile-avatar' : 'profile-art', {handle:p.handle,printing});
+              if (avatar) { p.avatar = result.avatar; p.avatarId = printing; }
+              else p.banner = printing;
               if (actions.isConnected) back();
             } catch (e) { toast(e.message); }
           },
         });
-      });
+      }
+      if (own) {
+        action('Change avatar', ICONS.image, () => artwork(true));
+        action('Change banner art', ICONS.image, () => artwork(false));
+      } else action(p.nickname ? 'Edit nickname' : 'Add nickname', ICONS.edit, () => editNickname(p, back));
       action('View wants', ICONS.heart, () => viewWants(p,back,own));
       if (!own) action(trade ? 'Open trade' : 'Request trade', ICONS.trade, () => openTrade(p,trade));
       const friends = action('View friends', groupIcon, () => showConnections(p,updateCount));
@@ -609,7 +658,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       if (!own) action('Remove friend', ICONS.trash, () => removeFriend(p)).classList.add('pg-remove');
     }
   }
-  function showWants(name, rows, back, own = false) {
+  function showWants(name, rows, back, own, lists) {
     listEvents.abort();
     root.querySelector('#pgAdd, #pgActions')?.remove();
     body.replaceChildren();
@@ -619,12 +668,18 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     subtitle.textContent = name;
     page.append(subtitle);
     page.classList.add('pg-wants', 'wants-page');
-    if (!rows.length) {
+    if (!rows.length && !lists.length) {
       page.insertAdjacentHTML('beforeend', '<small>No cards wanted.</small>');
       return;
     }
-    page.insertAdjacentHTML('beforeend', `<label class="pg-row"><input type="search" aria-label="Search Wants" placeholder="Search Wants…"></label>
-      ${own ? '' : '<small>✓ Spare copy in your collection</small>'}<div class="pg-want-grid"></div>`);
+    page.insertAdjacentHTML('beforeend', `<div class="pg-row pg-want-search">
+      <input type="search" aria-label="Search Wants" placeholder="Search Wants…">
+      ${lists.length ? '<select aria-label="Want list" data-nsel="native"><option value="">All wants</option></select>' : ''}
+      </div>
+      ${own ? '' : '<small>✓ Spare copy in your collection</small>'}<div class="pg-want-grid"></div>
+      <small class="pg-wants-empty"></small>`);
+    const select = page.querySelector('select');
+    for (const list of lists) select.add(new Option(list.name, list.id));
     const grid = page.querySelector('.pg-want-grid');
     grid.innerHTML = rows.sort((a,b) => a.name.localeCompare(b.name)).map(c => {
       const id = c.printing;
@@ -646,10 +701,19 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       const img = event.target.closest('button')?.querySelector('img');
       if (img?.src) showPreview(img.src, false, { quickClose: true, alt: img.alt });
     };
-    page.querySelector('input').oninput = event => {
-      const query = playingNameKey(event.target.value);
-      tiles.forEach((tile,i) => { tile.hidden = !playingNameKey(rows[i].name).includes(query); });
+    const search = page.querySelector('input');
+    const empty = page.querySelector('.pg-wants-empty');
+    const filter = () => {
+      const query = playingNameKey(search.value);
+      const id = select?.value;
+      tiles.forEach((tile,i) => {
+        tile.hidden = !!(id && !rows[i].listIds?.includes(id)) || !playingNameKey(rows[i].name).includes(query);
+      });
+      empty.textContent = tiles.some(tile => !tile.hidden) ? '' : query ? 'No matching cards.' : 'No cards wanted.';
     };
+    search.oninput = filter;
+    if (select) select.onchange = filter;
+    filter();
     body.scrollTop = 0;
   }
   function openTrade(player, invite) {

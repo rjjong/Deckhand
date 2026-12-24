@@ -103,7 +103,7 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
         .pointerInput(Unit){awaitEachGesture{
             pressed=(origin+awaitFirstDown(false,PointerEventPass.Initial).position).round()
         }}
-        .combinedClickable(onClick=open,onLongClick=if(folder)null else ({edit(pressed)}))){
+        .combinedClickable(onClick=open,onLongClick=if(folder && s.id.wantListId()==null)null else ({edit(pressed)}))){
         Box(Modifier.matchParentSize().frost(0,footer,7.dp)){
             Icon(painterResource(when{
                 s.deck->R.drawable.web_decks
@@ -124,7 +124,7 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
                 },alignment=Alignment.TopCenter,contentScale=ContentScale.Crop,onError={fallback=2})
             }
         }
-        if(s.deck){
+        if(s.deck || s.id.wantListId()!=null){
             val visibility=s.shareType?:"private"
             val icon=when(visibility){"public"->R.drawable.deck_public;"friends"->R.drawable.deck_friends;else->R.drawable.deck_private}
             Row(Modifier.align(Alignment.TopStart).padding(6.dp).background(Color.Black.copy(.7f),CircleShape)
@@ -289,10 +289,10 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
             }
             if(selected.isNotEmpty())CollectionSelection(selected,transfer,emptyList(),remove){selected=emptySet()}
             else AddMenu(listOfNotNull(
-                if(!decks)Triple("Add want list",R.drawable.web_heart,newList) else null,
                 Triple(if(decks)"Import deck" else "Add card",if(decks)R.drawable.web_imp else R.drawable.web_search,other),
                 Triple("Scan cards",R.drawable.web_camera,scan),
-                Triple(if(decks)"New deck" else "New binder",R.drawable.web_plus,create)),header=inset)
+                Triple(if(decks)"New deck" else "New binder",R.drawable.web_plus,create),
+                if(!decks)Triple("New want list",R.drawable.web_heart,newList) else null),header=inset)
         }
 
     }

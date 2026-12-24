@@ -34,6 +34,15 @@ internal fun OracleRow.verdict(format:String)=if(format=="commander") commander?
 
 private val manaSymbolPattern=Regex("""\{([^}]+)\}""")
 
+private val copyRule=Regex("""\b(?:a|your) deck (?:can|may) (?:have|contain) (any number of|(?:up to|only) (\w+)) (?:cards? named|cop(?:y|ies) of this card)\b""",RegexOption.IGNORE_CASE)
+private val copyWords="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ")
+internal fun OracleRow.explicitCopyLimit():Int? {
+    if("Basic" in frontType())return Int.MAX_VALUE
+    val rule=copyRule.find(rules) ?: return null
+    val word=rule.groups[2]?.value?.lowercase() ?: return Int.MAX_VALUE
+    return word.toIntOrNull() ?: copyWords.indexOf(word).takeIf{it>0}
+}
+
 fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     val format=deck.format.lowercase()
     val singleton=commanderFormat(format)
@@ -45,6 +54,7 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
     val leaders=main.filter { it.section=="Commander" }
     val leaderCount=leaders.sumOf { it.qty }
     val knownLeaders=leaders.mapNotNull { rows[it.name.lowercase()] }
+    val unlimitedSlivers=leaders.any{it.name=="Mister Cheddar, Cheese Sliver"}
     val colors=knownLeaders.flatMap { it.identity.orEmpty().toList() }.toSet()
     val side=cards.filter { it.section=="Sideboard" || (!singleton && it.section=="Companion") }.sumOf { it.qty }
     if(singleton) {
@@ -74,12 +84,9 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
             'n' -> if(!pdh && house["allowIllegalDeckCards"]!=true) issues.add("$name · outside format")
             null -> unchecked.add(name)
         }
-        val repeatable="Basic" in row.frontType() || row.rules.contains("a deck can have any number of cards named",true)
-        val limit=if(singleton || verdict=='r') 1 else 4
-        if(!repeatable && group.sumOf {it.qty}>limit) {
-            if(row.rules.contains("a deck can have up to",true)) unchecked.add("$name · special copy limit")
-            else issues.add("$name · maximum $limit")
-        }
+        val sliver=unlimitedSlivers && ("Sliver" in row.frontType().split(' ') || row.rules.lineSequence().any{it.startsWith("Changeling")})
+        val limit=if(sliver)Int.MAX_VALUE else row.explicitCopyLimit() ?: if(singleton || verdict=='r') 1 else 4
+        if(group.sumOf {it.qty}>limit) issues.add("$name · maximum $limit")
         if(singleton && !isLeader && knownLeaders.size==leaderCount && leaderCount>0 &&
             row.identity.orEmpty().any { it !in colors }) {
             if(house["allowCommanderHybridColors"]!=true || !hybridFits(row,colors))

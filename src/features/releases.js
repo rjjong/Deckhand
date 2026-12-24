@@ -8,6 +8,29 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.128",
+    d: "2026-12-24",
+    en: [
+      "Find your User id below Username in Account & Sync. Routine syncs keep the buttons in place.",
+      "Pick an avatar in My Profile. Give friends private nicknames and see what they’re doing while online.",
+      "Playgroup now appears above Trade in the mobile web menu.",
+      "See Commander brackets on deck boxes in Shared With Me, Inspiration and player profiles.",
+      "Deck checks allow up to nine copies of Nazgûl and seven copies of Seven Dwarves.",
+      "Android 1.0.15 lets you tap Foil to pick a foil printing. Search from a deck to see that deck first and expand Other decks when needed.",
+    ],
+  },
+  {
+    v: "2.4.127",
+    d: "2026-12-24",
+    en: [
+      "Find New want list below New binder. Hold a list to rename it, change who can see it or delete it.",
+      "Want lists are shared with friends by default. Choose Private to hide a list and its cards from friends.",
+      "Deleting a list clears its cards from All wants unless another list or deck still needs them.",
+      "Filter a friend’s wants by list and enjoy more space around search.",
+      "Android 1.0.14 shows two overlapping cards for Copy deck list.",
+    ],
+  },
+  {
     v: "2.4.126",
     d: "2026-12-24",
     en: [

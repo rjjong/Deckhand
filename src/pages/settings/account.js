@@ -130,7 +130,7 @@ function openAccountSheet(mode, token, startup = false) {
           ${accountSession.user.googleLinked ? '<small>Google linked</small>' : '<button type="button" class="account-google" id="accountGoogle" hidden><img src="./assets/images/google-g.svg" width="16" height="16" alt="" />Link Google account</button>'}</div>
           <input id="accountEmail" type="email" value="${escapeHtml(accountSession.user.email).replaceAll('"', '&quot;')}" readonly />
           ${accountUsernameHtml(usernameDraft, false)}
-          <label for="pgHandle">Playgroup nickname</label>
+          <label for="pgHandle">User id</label>
           <input readonly id="pgHandle" value="${groupStatus?.me?.handle || ''}" />
         </div>`
             : `${['login', 'register'].includes(mode) ? '' : `<p>${mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}

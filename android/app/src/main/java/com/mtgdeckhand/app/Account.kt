@@ -392,7 +392,10 @@ class AccountModel internal constructor(
     }
     fun tag(c:Copy,value:String,remove:Boolean)=queue("Tag · $value",mapOf(
         "op" to "tag","name" to c.name,"value" to value,"remove" to remove))
-    fun createWantList(name:String)=queue("Add want list",mapOf("op" to "createWantList","name" to name))
+    fun createWantList(name:String)=queue("New want list",mapOf("op" to "createWantList","name" to name))
+    fun editWantList(list:WantList)=queue("Edit want list",mapOf(
+        "op" to "editWantList","listId" to list.id,"name" to list.name,"shareType" to list.visibility))
+    fun deleteWantList(id:String)=queue("Delete want list",mapOf("op" to "deleteWantList","listId" to id))
     fun addWants(cards:List<Copy>,listId:String?=null,scans:List<Scan> = emptyList()){
         if(cards.size !in 1..300){message="Select up to 300 cards.";return}
         queue("Add to Wants",buildMap {
@@ -438,10 +441,11 @@ class AccountModel internal constructor(
 
 @Composable
 private fun AccountFields(account:AccountModel,username:String,change:(String)->Unit){
-    account.social?.me?.let{OutlinedTextField(it.handle,{},Modifier.fillMaxWidth(),singleLine=true,readOnly=true,label={Text("Playgroup nickname")})}
     OutlinedTextField(account.email,{},Modifier.fillMaxWidth(),singleLine=true,readOnly=true,label={Text("Email")})
     OutlinedTextField(username,{change(it.take(40))},Modifier.fillMaxWidth(),singleLine=true,
         isError='@' in username,label={Text("Username")},supportingText={Text("Shown on shared decks")})
+    OutlinedTextField(account.social?.me?.handle.orEmpty(),{},Modifier.fillMaxWidth(),singleLine=true,
+        readOnly=true,label={Text("User id")})
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -474,7 +478,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,close:()->Unit){
     AlertDialog(onDismissRequest=::finish,title={Text("Account & Sync")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             if(account.active){
-                Text(if(account.offline)"Offline" else if(account.pending.isNotEmpty() || account.busy)"Syncing…" else "Signed in",
+                Text(if(account.offline)"Offline" else if(account.pending.isNotEmpty())"Syncing…" else "Signed in",
                     color=if(account.offline)Gold else Mint)
                 AccountFields(account,name){name=it}
             }
@@ -512,7 +516,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
         if(!compact)Text("Local library",Modifier.weight(1f),color=Mint)
         OutlinedButton(border=BorderStroke(1.dp,Foreground),enabled=!account.busy,onClick={dialog=true}){Text("Sign in",color=Foreground)}
     }
-    if(account.busy) Loading(compact=true)
+    if(account.busy && !account.active) Loading(compact=true)
     if(account.active && account.offline) Text("Offline · showing last saved library",color=Gold)
     if(account.pending.isNotEmpty()) {
         val review=account.conflict.isNotEmpty()
