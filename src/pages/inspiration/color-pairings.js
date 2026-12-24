@@ -442,11 +442,6 @@ async function resolveNameChunk(chunk) {
     error: true,
   }));
   if (!error || chunk.length <= 2) return results || [];
-  // Splitting is for a query the SERVER choked on -- too long, too complex.
-  // A line that refused the request refuses both halves too, and the split
-  // doubles the traffic each round: measured on Stef's phone as dozens of
-  // single-name queries, each retried, none of them ever going to succeed.
-  // Nothing is asked twice for the same failure any more.
   if (error !== 'badquery') {
     try {
       sfJournal('names: line refused ' + chunk.length + ' names \u2014 not splitting');

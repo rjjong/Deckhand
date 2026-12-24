@@ -1336,11 +1336,6 @@ html {
   font-size: 14px;
 }
 
-/* display:contents lifts the set's items to be the dock's own flex
-   children, so the bar's space-between spreads EVERYTHING evenly —
-   including the » and ⋯ at the end, per Stef's spec. Font and color
-   still inherit through the contents wrapper. */
-
 .dk-mid {
   display: contents;
   font-size: 13.5px;

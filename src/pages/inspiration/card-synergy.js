@@ -137,7 +137,7 @@ function shownEurOf(x) {
   return null;
 }
 
-/* The Stef-approved full tag catalog (~170): the weekly Action gathers
+/* Approved full tag catalog (~170): the weekly Action gathers
    memberships for ALL of these; the picker's catalog shelf, the ⚙
    recommendations and Similar Cards use the stored tags.
    Dead slugs cost one weekly request and self-report as "→ 0 cards". */

@@ -166,11 +166,6 @@ async function bulkSyncCheck(force) {
       return;
     }
     if (!force && (navigator.onLine === false || document.hidden)) return;
-    // Data Saver used to veto the weekly file entirely — on a phone that
-    // always runs Data Saver (Stef's does) the database was simply NEVER
-    // ingested, which is why combos, salt images, and every other local
-    // lookup came up empty. The weekly file is the app's beating heart;
-    // it downloads regardless, once a week, compressed.
     let remote = null;
     try {
       const r = await fetch('bulk-meta.json', { cache: 'no-store' });
