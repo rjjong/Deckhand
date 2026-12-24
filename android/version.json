@@ -1,8 +1,18 @@
 {
   "series": "1.0",
-  "code": 69,
+  "code": 70,
   "published": true,
   "history": [
+    {
+      "version": "1.0.11",
+      "date": "2026-12-24",
+      "notes": [
+        "Open Deckhand website links directly in the app.",
+        "Undo and redo individual changes from the centered Life Tracker history table.",
+        "See a popup when a friend cancels a trade or declines your request. Trade search has more space and a simpler Add button.",
+        "Find Tags beside In collection and EDHREC Salt beside Trend in card details."
+      ]
+    },
     {
       "version": "1.0.10",
       "date": "2026-12-24",

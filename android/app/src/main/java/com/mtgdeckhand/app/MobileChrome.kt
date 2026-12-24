@@ -27,7 +27,7 @@ internal val TitleBarHeight=50.dp
 internal val SearchGap=10.dp
 
 @Composable
-fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,end:@Composable ()->Unit={}){
+fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,actionWidth:androidx.compose.ui.unit.Dp=48.dp,end:@Composable ()->Unit={}){
     Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
         IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back",tint=Foreground)}
         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
@@ -35,7 +35,7 @@ fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=fa
             fontSize=18.sp,lineHeight=22.sp,letterSpacing=1.4.sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(subtitle!=null)Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
-        Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){end()}
+        Box(Modifier.size(actionWidth,48.dp),contentAlignment=Alignment.Center){end()}
     }
     if(linked)HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
 }

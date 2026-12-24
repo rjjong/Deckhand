@@ -495,11 +495,16 @@ function wireTradePage() {
     const [side,index]=img.dataset.tprev.split(':');
     const item=state.trade[side]?.[index];
     if (!item) return;
-    const inspect=()=>viewTradeCard(item,()=>{
-      if (state.trade[side]?.[index]!==item) return;
-      const button=document.querySelector('[data-tprint="'+side+':'+index+'"]');
-      if (button) changeTradePrinting(button);
-    });
+    const inspect=()=>{
+      const tradeItems=state.trade[side].slice();
+      const changeTrade=(offer)=>{
+        const i=state.trade[side]?.indexOf(offer);
+        if (i==null || i<0) return;
+        const button=document.querySelector('[data-tprint="'+side+':'+i+'"]');
+        if (button) changeTradePrinting(button);
+      };
+      openCardInfo(colSlimCard(item),{readOnly:true,tradeItem:item,tradeItems,changeTrade});
+    };
     row.addEventListener('click',e=>{ if (!e.target.closest('button,a')) inspect(); });
     img.tabIndex=0;
     img.setAttribute('role','button');

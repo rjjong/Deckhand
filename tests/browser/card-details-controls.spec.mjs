@@ -335,13 +335,16 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   await expect(group.getByRole('button', { name: 'Similar cards', exact: true })).toBeVisible();
   await expect(group.getByRole('button', { name: 'Inspiration', exact: true })).toBeVisible();
   await expect(group.locator('#ciPrint')).toHaveCount(0);
-  const printing = await sheet.locator('#ciPrint').boundingBox();
-  const add = await sheet.locator('#ciAdd').boundingBox();
+  // Measure both controls in the same frame while the card sheet slides in.
+  const [printing, add] = await sheet.evaluate(el =>
+    ['#ciPrint', '#ciAdd'].map(id => el.querySelector(id).getBoundingClientRect().toJSON()),
+  );
   expect(printing.x + printing.width).toBeLessThanOrEqual(add.x);
   expect(printing.y + printing.height/2).toBeCloseTo(add.y + add.height/2, 0);
   await page.keyboard.press('Escape');
   await expect(group).toBeHidden();
   await expect(sheet.locator('[data-cmbbtn]')).toHaveCount(0);
+  await expect(sheet.locator('.card-collection-link + #ciTags')).toHaveCount(1);
   await sheet.locator('#ciTags').click();
   const popup = page.getByRole('dialog', { name: 'Tags', exact: true });
   await expect(popup).toBeVisible();
@@ -606,6 +609,7 @@ test('Wants and Trade use compact card details with their own actions', async ({
   await expect(overlay.locator('[data-collection-increase], #ciPrint, #ciAdd')).toHaveCount(0);
   await next.tap();
   await expect(overlay.locator('.sheet-title')).toHaveText('Gamma Sage');
+  await expect(overlay.locator('.trade-print-review')).toContainText('#3');
   await close.tap();
   await expect(overlay).toHaveCount(0);
   await expect(page.locator('#tradeConfirm')).toBeVisible();

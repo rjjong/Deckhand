@@ -642,6 +642,10 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await expect(page.locator('.trade-page input')).toBeVisible();
     await visitor.getByRole('button',{name:'Cancel trade',exact:true}).click();
     await expect(visitor.locator('.trade-page[data-room]')).toHaveCount(0);
+    await expect(page.locator('#iacMessage')).toContainText('cancelled the trade',{timeout:12000});
+    await expect(page.locator('#iacCancel')).toHaveCount(0);
+    await page.locator('#iacOk').click();
+    await expect.poll(()=>page.evaluate(async()=>!!(await groupCall('status')).cancellation)).toBe(false);
     // Opening a trade alert should prompt even if the request was dismissed in-app.
     await page.evaluate(async () => {
       const player=(await groupCall('list')).friends[0];
@@ -659,6 +663,9 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await expect(visitor.locator('#iacCancel')).toHaveText('Decline');
     await visitor.locator('#iacCancel').click();
     await expect.poll(()=>visitor.evaluate(async ()=>(await groupCall('status')).trades.length)).toBe(0);
+    await page.evaluate(()=>refreshPlaygroup());
+    await expect(page.locator('#iacMessage')).toContainText('declined your trade request');
+    await page.locator('#iacOk').click();
     await visitor.evaluate(()=>switchPage('decks'));
     await visitor.locator('#pgFolder').click();
     await expect(visitor.locator('#pgSheet')).toContainText('The Harbor');

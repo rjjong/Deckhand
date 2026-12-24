@@ -8,6 +8,22 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.124",
+    d: "2026-12-24",
+    en: [
+      "Undo and redo individual changes from the centered Life Tracker history table.",
+      "See a popup when a friend cancels a trade or declines your request. Trade search has more space and a simpler Add button.",
+      "Find Tags beside In collection and EDHREC Salt beside Trend in card details.",
+      "Android 1.0.11 opens Deckhand website links in the installed app.",
+    ],
+    android: [
+      "Open Deckhand website links directly in the app.",
+      "Undo and redo individual changes from the centered Life Tracker history table.",
+      "See a popup when a friend cancels a trade or declines your request. Trade search has more space and a simpler Add button.",
+      "Find Tags beside In collection and EDHREC Salt beside Trend in card details.",
+    ],
+  },
+  {
     v: "2.4.123",
     d: "2026-12-24",
     en: [

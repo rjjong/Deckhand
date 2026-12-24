@@ -17,6 +17,17 @@ class GameTest{
         assertEquals(405f,nearestTurnAngle(315f,45f),.001f)
         assertEquals(0L,g.copy(turnSince=0).pause(1).resume(3).turnSince)
     }
+    @Test fun redoRestoresEachTapInOrderUntilANewChange(){
+        val hit=TurnEvent(0,"Life",-1,at=1000)
+        val both=game.change(hit).change(hit.copy(at=1100))
+        val undone=both.undo().undo()
+        assertEquals(40,undone.scores()[0].life)
+        assertEquals(39,undone.redo().scores()[0].life)
+        assertEquals(both,undone.redo().redo())
+        assertNull(undone.change(TurnEvent(1,"Poison")).redoEvents)
+        assertNull(Games(undone).withoutHistory().current?.redoEvents)
+        assertSame(game,game.redo())
+    }
     @Test fun timelineOnlyGroupsAdjacentTaps(){
         val hit=TurnEvent(0,"Life",-1,at=1000,turn=1)
         val taps=listOf(hit,hit.copy(at=2500),hit.copy(at=4000),hit.copy(at=6000),

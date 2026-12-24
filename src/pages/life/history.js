@@ -131,6 +131,49 @@ function openLifeHistoryDetail(entry, button) {
   dialog.querySelector('.dialog-close').focus({ preventScroll: true });
 }
 
+// Keep tap-level edits while this table is open. The visible log merges adjacent taps.
+// A new or restored game gets its own history array and cannot undo into another game.
+const tableEdits = new WeakMap();
+function currentTableEdits() {
+  const history = state.life.history;
+  if (!tableEdits.has(history)) tableEdits.set(history, {undo:[],redo:[]});
+  return tableEdits.get(history);
+}
+function captureTableEdit() {
+  return {
+    entries: state.life.history.slice(),
+    winner: state.life._winLogged,
+    seats: state.life.players.map(({life,poison,dmg,defeated,initiative,monarch,dg,dgDone}) =>
+      ({life,poison,dmg:dmg.slice(),defeated,initiative,monarch,dg,dgDone:{...dgDone}})),
+  };
+}
+function recordTableEdit() {
+  const {undo,redo} = currentTableEdits();
+  undo.push(captureTableEdit());
+  if (undo.length > LIFE_HISTORY_LIMIT) undo.shift();
+  redo.length = 0;
+}
+function stepTableEdit(action) {
+  const edits = currentTableEdits();
+  const saved = edits[action].pop();
+  if (!saved || saved.seats.length !== state.life.players.length) return;
+  edits[action==='undo'?'redo':'undo'].push(captureTableEdit());
+  state.life.history.splice(0,state.life.history.length,...saved.entries);
+  state.life._winLogged = saved.winner;
+  saved.seats.forEach((seat,index) => {
+    const player = state.life.players[index];
+    Object.assign(player,seat);
+    delete player._delta;
+    delete player._pzDelta;
+    delete player._dmgDelta;
+  });
+  const scroll = document.querySelector('.life-history-scroll');
+  const left = scroll.scrollLeft;
+  renderLifeOverlay();
+  document.querySelector('.life-history-scroll').scrollLeft = left;
+  document.querySelector('[data-history-step="'+action+'"]:enabled')?.focus({preventScroll:true});
+}
+
 function renderHistoryPanel() {
   if (!state.life.historyOpen) return;
   const players = ensureLifePlayers();
@@ -170,6 +213,13 @@ function renderHistoryPanel() {
         ${ICONS.close}
       </button>
       <h2>History</h2>
+      <div class="history-steps">
+        ${['undo','redo'].map(action=>`<button type="button" aria-label="${action==='undo'?'Undo':'Redo'}"
+          data-history-step="${action}" ${currentTableEdits()[action].length?'':'disabled'}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 4L3 9L8 14M3 9H15A5.5 5.5 0 0 1 15 20H11"/>
+          </svg></button>`).join('')}
+      </div>
     </header>
     <div class="life-history-scroll" tabindex="0" role="region" aria-label="Game timeline">
       <table
@@ -188,6 +238,9 @@ function renderHistoryPanel() {
       </table>
     </div>
   </section>`;
+  panel.querySelectorAll('[data-history-step]').forEach(button=>{
+    button.onclick=()=>stepTableEdit(button.dataset.historyStep);
+  });
   panel.querySelector('.life-history-table').addEventListener('click', (event) => {
     const button = event.target.closest('[data-history-entry]');
     if (button) openLifeHistoryDetail(entries[button.dataset.historyEntry], button);

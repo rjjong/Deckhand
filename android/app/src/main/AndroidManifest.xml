@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-feature android:name="android.hardware.camera" android:required="true"/>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <category android:name="android.intent.category.BROWSABLE"/>
+            <data android:scheme="https"/>
+        </intent>
+    </queries>
     <application android:label="Deckhand" android:allowBackup="false" android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar">
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
@@ -37,21 +44,10 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="mtgdeckhand.com" android:path="/share"/>
+                <data android:scheme="https"/>
+                <data android:scheme="http"/>
+                <data android:host="mtgdeckhand.com"/>
             </intent-filter>
         </activity>
-        <!-- Query matching is available from Android 15. Never claim unrelated root URLs. -->
-        <activity-alias android:name=".LegacyDeckLink" android:targetActivity=".MainActivity"
-            android:enabled="@bool/legacy_deck_links" android:exported="true">
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="mtgdeckhand.com"/>
-                <uri-relative-filter-group>
-                    <data android:path="/" android:queryPrefix="deck=s"/>
-                </uri-relative-filter-group>
-            </intent-filter>
-        </activity-alias>
     </application>
 </manifest>

@@ -211,7 +211,8 @@ function openInAppConfirm(msg, onResult, o) {
     },
     () => finish(o.must ? null : false),
   );
-  el.querySelector('#iacCancel').focus({ preventScroll: true });
+  if (o.notice) el.querySelector('#iacCancel').remove();
+  el.querySelector(o.notice ? '#iacOk' : '#iacCancel').focus({ preventScroll: true });
 }
 
 function wireLibraryTile(t, onOpen, onTap, allowMouseHold = false) {

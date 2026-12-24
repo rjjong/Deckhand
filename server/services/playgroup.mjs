@@ -179,6 +179,12 @@ export function createPlaygroup(db, sync) {
       second TEXT REFERENCES accounts(id) ON DELETE CASCADE,
       data TEXT NOT NULL, PRIMARY KEY(first,second)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS trade_cancellations (
+      room TEXT PRIMARY KEY, recipient TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      actor TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, declined INTEGER NOT NULL,
+      stamp INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS trade_cancellations_recipient ON trade_cancellations(recipient,stamp);
     CREATE TABLE IF NOT EXISTS social_events (
       recipient TEXT REFERENCES accounts(id) ON DELETE CASCADE, kind TEXT,
       stamp INTEGER NOT NULL, PRIMARY KEY(recipient,kind)
@@ -365,6 +371,10 @@ export function createPlaygroup(db, sync) {
     const { id } = user;
     if (body.op !== 'alerts') touch(id);
     const events = () => Object.fromEntries(query('SELECT kind, stamp FROM social_events WHERE recipient=?',id).map(e=>[e.kind,e.stamp]));
+    if (body.op === 'dismiss-trade-cancellation') {
+      run('DELETE FROM trade_cancellations WHERE recipient=? AND room=?',id,String(body.room || ''));
+      return ok({ok:true});
+    }
     if (body.op === 'open-alert') {
       const token = String(body.token || '');
       const target = /^[a-f0-9]{24}$/.test(token) && activity(id,0,token)[0];
@@ -481,6 +491,7 @@ export function createPlaygroup(db, sync) {
       }
       if (op === 'remove' && edge) {
         run('DELETE FROM friend_trades WHERE first=? AND second=?', ...[id,other.id].sort());
+        run('DELETE FROM trade_cancellations WHERE (recipient=? AND actor=?) OR (recipient=? AND actor=?)',id,other.id,other.id,id);
         run('DELETE FROM friendships WHERE sender=? AND recipient=?', edge.sender, edge.recipient);
       }
     } else if (['deck', 'comments', 'comment', 'react', 'delete-comment', 'edit-comment'].includes(op)) {
@@ -597,6 +608,10 @@ export function createPlaygroup(db, sync) {
     }
     const trades=tradeList();
     const status = { me: person(me), pending, notices, trades, ...alerts() };
+    const cancellation = query(`SELECT t.room,t.declined,coalesce(nullif(a.username,''),p.handle) AS name
+      FROM trade_cancellations t JOIN accounts a ON a.id=t.actor JOIN players p ON p.account=t.actor
+      WHERE t.recipient=? ORDER BY t.stamp LIMIT 1`,id)[0];
+    if (cancellation) status.cancellation = {...cancellation,declined:Boolean(cancellation.declined)};
     if (op === 'status') {
       // Refresh presence with the foreground heartbeat, without loading every deck.
       if (body.presence === '1') status.presence = Object.fromEntries(query(

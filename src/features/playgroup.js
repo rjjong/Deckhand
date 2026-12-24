@@ -114,7 +114,8 @@ async function refreshPlaygroup() {
     const changed = JSON.stringify(groupStatus?.trades) !== JSON.stringify(data.trades);
     groupStatus = { ...data, count };
     if (changed && tradeViewOpen()) paintTradeTabs();
-    promptIncomingTrade(data.trades || []);
+    if (data.cancellation) showTradeCancellation(data.cancellation);
+    else promptIncomingTrade(data.trades || []);
     document
       .querySelectorAll('#pgRow strong,[data-rail-page="playgroup"] .tab-label')
       .forEach((x) => (x.textContent = 'Playgroup' + groupBadge()));
@@ -158,6 +159,23 @@ function openAcceptedTrade(id) {
   else show();
 }
 
+const dismissedCancellations = new Set();
+function showTradeCancellation({room,name,declined}) {
+  if (dismissedCancellations.has(room)) return;
+  const dialog = document.getElementById('inAppConfirm');
+  if (dialog?.dataset.tradeRequest === room) dialog.remove();
+  else if (dialog || document.querySelector('dialog[open]')) return;
+  if (requestedTrade === room) requestedTrade = null;
+  const text = declined ? ' declined your trade request.' : ' cancelled the trade.';
+  openInAppConfirm(name + text, async () => {
+    dismissedCancellations.add(room);
+    try {
+      await groupCall('dismiss-trade-cancellation',{room});
+      void refreshPlaygroup();
+    } catch { dismissedCancellations.delete(room); }
+  },{title:declined?'Trade declined':'Trade cancelled',icon:'trade',notice:true,backDismisses:true});
+}
+
 function promptIncomingTrade(rooms) {
   if (document.getElementById('inAppConfirm') || document.querySelector('dialog[open]')) return;
   const notification = requestedTrade;
@@ -183,6 +201,7 @@ function promptIncomingTrade(rooms) {
       void refreshPlaygroup();
     }
   },{title:'Trade request',icon:'trade',ok:'Accept',cancel:'Decline',must:true,backDismisses:true});
+  document.getElementById('inAppConfirm').dataset.tradeRequest=invite.id;
 }
 function groupTime(at) {
   return at ? new Date(at).toLocaleString() : '—';
@@ -747,7 +766,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
   }
   function choose(stock, name='') {
     picker.hidden=false;
-    picker.innerHTML='<strong>Available cards</strong><div class="pg-row"><input placeholder="Card name…" aria-label="Search spare cards"></div><div></div>';
+    picker.innerHTML='<strong>Available cards</strong><div class="pg-row friend-stock-search"><input placeholder="Card name…" aria-label="Search spare cards"></div><div></div>';
     body.insertBefore(picker,offer);
     const input=picker.querySelector('input'), list=picker.lastElementChild;
     button(input.parentElement,'Close',()=>{picker.hidden=true;});
@@ -760,7 +779,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
         c.qty>(room.give.find(g=>g.record===c.record)?.qty || 0));
       for (const card of matches.slice(0,60)) {
         const left=card.qty-(room.give.find(c=>c.record===card.record)?.qty || 0);
-        button(row(list,card,Math.max(0,left)),'+',()=>send('add',card.record)).disabled=left<=0;
+        button(row(list,card,Math.max(0,left)),'Add',()=>send('add',card.record)).disabled=left<=0;
       }
       if (!matches.length) {
         list.textContent='No spare cards found.';
@@ -778,7 +797,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
               const foil=!c.nonfoil && c.foil;
               const item={name:c.name,set:c.set,cn:c.collector_number,img:cardImageMed(c),foil,
                 eur:Number(c.prices?.[foil?'eur_foil':'eur']) || null};
-              button(row(list,item,1),'+',()=>send('add',null,false,{externalId:c.id,foil}));
+              button(row(list,item,1),'Add',()=>send('add',null,false,{externalId:c.id,foil}));
             }
           } catch { if(relevant())list.textContent='Catalog unavailable. Try again.'; }
         },300);

@@ -13,13 +13,28 @@
 
 .life-history-heading {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 88px minmax(0, 1fr) 88px;
   align-items: center;
   flex: none;
   min-height: var(--header-h, 56px);
   padding-inline: 8px;
   border-bottom: 1px solid var(--main-field-line);
 }
+
+.history-steps { display: flex; }
+.history-steps button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.history-steps button:disabled { opacity: .35; cursor: default; }
+.history-steps svg { width: 22px; height: 22px; }
+.history-steps [data-history-step="redo"] svg { transform: scaleX(-1); }
 
 .life-history-heading h2 {
   margin: 0;
@@ -53,6 +68,7 @@
 
 .life-history-table th,
 .life-history-table td {
+  text-align: center;
   padding: 10px clamp(4px, 2vw, 16px);
   border-right: 1px solid var(--main-field-line);
   border-bottom: 1px solid var(--main-field-line);

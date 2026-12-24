@@ -431,7 +431,9 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=8.dp)){
         MobileBar(if(original!=null)"Change printing" else if(incoming)"Receive cards" else "Give cards",close,linked=original==null)
         Spacer(Modifier.height(SearchGap))
-        if(original!=null)Text(original.name) else SearchPill(term,{term=it},"Card name…"){}
+        if(original!=null)Text(original.name) else Box(Modifier.fillMaxWidth().padding(horizontal=4.dp).padding(bottom=6.dp)){
+            SearchPill(term,{term=it},"Card name…"){}
+        }
         if(incoming && original==null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             FilterChip(!wants,{wants=false},{Text("Search")})
             FilterChip(wants,{wants=true},{Text("Wants")})

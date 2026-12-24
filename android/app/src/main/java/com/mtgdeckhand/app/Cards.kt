@@ -288,6 +288,14 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
         }
     }
     val labels=id?.let{catalogTags[it]}
+    val salt=key(c.name){
+        produceState<Double?>(null){
+            try{
+                delay(180)
+                value=DiscoveryData.salt(c.name)
+            }catch(e:CancellationException){throw e}catch(_:Exception){ /* Unranked or offline. */ }
+        }.value
+    }
     var back by remember(c.printing){mutableStateOf(false)}
     CardCarousel(gallery,c,info,back,slide,close){
                 var menu by remember{mutableStateOf("")}
@@ -364,12 +372,21 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     else IconButton(onClick=add,modifier=Modifier.size(38.dp)){Icon(Icons.Default.Add,"Add to…",tint=Gold)}
                 }
                 HorizontalDivider(color=Accent.copy(.32f))
-                if(!history)Row(Modifier.fillMaxWidth().heightIn(min=42.dp),verticalAlignment=Alignment.CenterVertically){
-                    if(account!=null)Locations(c,account,locate)
-                    else Text("In collection  $localCount",fontSize=13.sp)
-                    Spacer(Modifier.weight(1f))
+                @Composable fun tagButton(){
+                    TextButton(onClick={menu="tags"},contentPadding=PaddingValues(horizontal=6.dp),modifier=Modifier.defaultMinSize(minWidth=44.dp)){
+                        Icon(painterResource(R.drawable.web_tag),"Tags",Modifier.size(18.dp),tint=Foreground)
+                        if(labels==null && id!=null)CircularProgressIndicator(Modifier.padding(start=5.dp).size(12.dp),strokeWidth=1.dp)
+                        else Text("  "+(tags+labels.orEmpty()).distinct().size,color=Foreground)
+                    }
+                }
+                if(!history)FlowRow(Modifier.fillMaxWidth().heightIn(min=42.dp),horizontalArrangement=Arrangement.SpaceBetween){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        if(account!=null)Locations(c,account,locate)
+                        else Text("In collection  $localCount",fontSize=13.sp)
+                        tagButton()
+                    }
                     if(quantity && !c.inUse && deck && !virtual){
-                        Row(Modifier.clickable{change(c.copy(proxy=!c.proxy))},verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.heightIn(min=48.dp).clickable{change(c.copy(proxy=!c.proxy))},verticalAlignment=Alignment.CenterVertically){
                             Checkbox(c.proxy,null,Modifier.padding(6.dp))
                             Text("Make as proxy",fontSize=12.sp)
                         }
@@ -387,13 +404,11 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     Text("TREND",color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
                     Text(price?.let{"  €%.2f".format(it)}?:"  —",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                     }
+                    Text("SALT",Modifier.padding(start=16.dp),color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+                    Text(salt?.let{"  %.2f".format(it)}?:"  —",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     if(doubleSided)IconButton(onClick={back=!back}){Icon(Icons.Default.Refresh,if(back)"Show front" else "Show back",tint=Gold)}
-                    TextButton(onClick={menu="tags"}){
-                        Icon(painterResource(R.drawable.web_tag),"Tags",Modifier.size(18.dp),tint=Foreground)
-                        if(labels==null && id!=null)CircularProgressIndicator(Modifier.padding(start=5.dp).size(12.dp),strokeWidth=1.dp)
-                        else Text("  "+(tags+labels.orEmpty()).distinct().size,color=Foreground)
-                    }
+                    if(history)tagButton()
                 }
                 tradeOptions?.invoke(info)
                 if(c.inUse)Text("In use · edit this copy from its deck",fontSize=12.sp,color=Mint)

@@ -194,6 +194,7 @@ const DUNGEON_SVG =
 
 function lifeSetMonarch(idx) {
   const ps = ensureLifePlayers();
+  recordTableEdit();
   const was = !!ps[idx].monarch;
   ps.forEach((p) => {
     p.monarch = false;
@@ -207,6 +208,7 @@ function lifeSetMonarch(idx) {
 
 function lifeSetInitiative(idx) {
   const ps = ensureLifePlayers();
+  recordTableEdit();
   const was = !!ps[idx].initiative;
   ps.forEach((p) => {
     p.initiative = false;
@@ -234,6 +236,7 @@ function openLifeDungeon(idx) {
   const dotCol = (i) => PLAYER_COLORS[i % PLAYER_COLORS.length].base;
   const venture = (D, room) => {
     const p = ps[me];
+    recordTableEdit();
     p.dg = { id: D.id, room };
     lifeLog({ type: 'dungeon', player: me, label: room, detail: D.name });
     if (!(D.rooms[room] || []).length) {
@@ -338,6 +341,7 @@ function openLifeDungeon(idx) {
       paint();
     });
     m.querySelector('#dgLeave')?.addEventListener('click', () => {
+      recordTableEdit();
       ps[me].dg = null;
       paint();
       renderLifeGrid();
@@ -640,6 +644,7 @@ function adjustLifeField(idx, field, d, from) {
   const players = ensureLifePlayers();
   const p = players[idx];
   if (field === 'life') {
+    if (d) recordTableEdit();
     p.life += d;
     if (p.defeated && p.life > 0) {
     }
@@ -659,7 +664,8 @@ function adjustLifeField(idx, field, d, from) {
     lifeLogChange({ type: 'life', player: idx, delta: d, total: p.life });
   } else if (field === 'poison') {
     const before = p.poison;
-    p.poison = Math.max(0, p.poison + d);
+    if (Math.max(0, before + d) !== before) recordTableEdit();
+    p.poison = Math.max(0, before + d);
     const ap = p.poison - before;
     if (ap) {
       // The same running −N / +N the life total shows, beside the poison count.
@@ -680,7 +686,8 @@ function adjustLifeField(idx, field, d, from) {
     // Commander damage IS damage: the tally and the life total move together.
     // Clamp-aware so correcting a mistake with − gives the life back exactly.
     const before = p.dmg[from];
-    p.dmg[from] = Math.max(0, p.dmg[from] + d);
+    if (Math.max(0, before + d) !== before) recordTableEdit();
+    p.dmg[from] = Math.max(0, before + d);
     const applied = p.dmg[from] - before;
     if (applied !== 0) {
       p.life -= applied;

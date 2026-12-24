@@ -32,7 +32,8 @@ internal fun List<TurnEvent>.timeline():List<TurnEvent>{
 data class Match(val names:List<String>,val start:Int,val started:Long=System.currentTimeMillis(),
     val events:List<TurnEvent> = emptyList(),val format:String?=null,
     val counters:Map<Int,Map<String,Int>>?=null,val active:Int=0,val turnSince:Long=0,
-    val initial:List<Score>?=null,val elapsed:Long=0,val layout:String?=null,val turnNum:Int=1){
+    val initial:List<Score>?=null,val elapsed:Long=0,val layout:String?=null,val turnNum:Int=1,
+    val redoEvents:List<TurnEvent>?=null){
     val turn get()=turnNum.coerceAtLeast(1)
     fun pause(now:Long)=if(turnSince>0)copy(elapsed=(now-turnSince).coerceAtLeast(1),turnSince=0) else this
     fun resume(now:Long)=if(elapsed>0)copy(turnSince=now-elapsed,elapsed=0) else this
@@ -85,9 +86,17 @@ data class Match(val names:List<String>,val start:Int,val started:Long=System.cu
         if(event.kind=="Commander")require(event.from in names.indices)
         val last=events.lastOrNull()
         if(event==last && event.kind in listOf("Monarch","Initiative"))return this
-        return copy(events=events+event)
+        return copy(events=events+event,redoEvents=null)
     }
-    fun undo()=copy(events=events.dropLast(1))
+    fun undo():Match {
+        val last=events.lastOrNull()?:return this
+        return copy(events=events.dropLast(1),redoEvents=redoEvents.orEmpty()+last)
+    }
+    fun redo():Match {
+        val stack=redoEvents.orEmpty()
+        val last=stack.lastOrNull()?:return this
+        return copy(events=events+last,redoEvents=stack.dropLast(1).ifEmpty{null})
+    }
     fun scores():List<Score>{
         val players=initial?.map{it.copy(damage=it.damage.toMutableMap(),finished=it.finished.toMutableMap())}
             ?:names.map{Score(start)}
@@ -128,7 +137,7 @@ data class Score(var life:Int,var poison:Int=0,var monarch:Boolean=false,var ini
 }
 data class Games(val current:Match?=null,val previous:List<Match> = emptyList()){
     fun withoutHistory():Games{
-        fun clear(game:Match)=if(game.events.isEmpty())game else game.copy(initial=game.scores(),events=emptyList())
+        fun clear(game:Match)=if(game.events.isEmpty() && game.redoEvents.isNullOrEmpty())game else game.copy(initial=game.scores(),events=emptyList(),redoEvents=null)
         return Games(current?.let(::clear),previous.map(::clear))
     }
     fun finish()=if(current==null)this else Games(null,(listOf(current.pause(System.currentTimeMillis()))+previous).take(30))

@@ -1210,8 +1210,18 @@ test('Playgroup trades require both players to approve the same offer and exchan
   assert.equal(r.give[0].record,target);
   assert.equal((await trade(b,'view',r)).body.room.receive[0].foil,true);
   await trade(a,'cancel',r);
+  const cancelled = r.id;
+  r=(await trade(a,'request')).body.room;
+  assert.equal((await pg(a,'status')).body.cancellation,undefined);
+  await pg(a,'dismiss-trade-cancellation',{room:cancelled});
+  assert.deepEqual((await pg(b,'status')).body.cancellation,{room:cancelled,name:'Alpha',declined:false});
+  await pg(b,'dismiss-trade-cancellation',{room:cancelled});
+  assert.equal((await pg(b,'status')).body.cancellation,undefined);
+  await trade(b,'cancel',r);
+  assert.deepEqual((await pg(a,'status')).body.cancellation,{room:r.id,name:'Bravo',declined:true});
   r=(await trade(a,'request')).body.room;
   await pg(a,'remove',{handle:bh});
+  assert.equal((await pg(a,'status')).body.cancellation,undefined);
   assert.equal((await trade(b,'accept',r)).status,403);
 });
 

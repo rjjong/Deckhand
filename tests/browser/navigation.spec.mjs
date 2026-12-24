@@ -474,6 +474,14 @@ test('Life history aligns events by seat and scrolls sideways past four players'
     await expect(cell.getByRole('button')).toHaveText(value);
     await expect(cell.locator('.life-history-icon svg')).toHaveCount(1);
   }
+  const undo=history.getByRole('button',{name:'Undo',exact:true});
+  const redo=history.getByRole('button',{name:'Redo',exact:true});
+  await expect(redo).toBeDisabled();
+  for(let n=0;n<3;n++)await undo.click();
+  expect(await page.evaluate(()=>[state.life.players[5].life,state.life.players[5].dmg[0]])).toEqual([40,0]);
+  for(let n=0;n<3;n++)await redo.click();
+  expect(await page.evaluate(()=>[state.life.players[5].life,state.life.players[5].dmg[0]])).toEqual([37,3]);
+  await expect(redo).toBeDisabled();
   const damage = history.getByRole('button', { name: 'Seat 6, +3 commander damage' });
   await damage.click();
   const damageDetail = page.getByRole('dialog', { name: '+3 commander damage' });

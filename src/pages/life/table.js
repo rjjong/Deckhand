@@ -815,6 +815,7 @@ function wireLifeGrid() {
       e.stopPropagation();
       const idx = +b.dataset.idx;
       const p = ensureLifePlayers()[idx];
+      recordTableEdit();
       p.defeated = false;
       lifeLog({ type: 'revive', player: idx, label: 'Revived' });
       renderLifeGrid();

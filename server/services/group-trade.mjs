@@ -113,8 +113,15 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
         requireState(list?.includes(body.name));
         list.splice(list.indexOf(body.name),1);
         room.confirmed=[false,false];
-      } else if (action === 'cancel') room.state='cancelled';
-      else if (action === 'accept') {
+      } else if (action === 'cancel') {
+        // Keep the notice separate from the room. Starting another trade replaces that row.
+        const declined = room.state==='pending' && room.sender!==side;
+        db.prepare('INSERT INTO trade_cancellations(room,recipient,actor,declined,stamp) VALUES(?,?,?,?,?)')
+          .run(room.id,friend.id,me.id,Number(declined),Date.now());
+        db.prepare(`DELETE FROM trade_cancellations WHERE room IN
+          (SELECT room FROM trade_cancellations WHERE recipient=? ORDER BY stamp DESC LIMIT -1 OFFSET 20)`).run(friend.id);
+        room.state='cancelled';
+      } else if (action === 'accept') {
         requireState(room.state==='pending' && room.sender!==side);
         room.state='active';
       } else {

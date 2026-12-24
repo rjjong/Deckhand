@@ -28,7 +28,8 @@ import java.util.concurrent.TimeUnit
 
 internal data class Suggestion(val id:String?,val name:String?,val trend_zscore:Double?,val set_name:String?=null,val url:String?=null,val type_line:String?=null,val oracle_text:String?=null,val rarity:String?=null,val color_identity:List<String>?=null,val cmc:Double?=null,val legalities:Map<String,String>?=null)
 internal data class Category(val header:String?,val cardviews:List<Suggestion>?,val more:String?)
-internal data class Rankings(val cardlists:List<Category>?)
+internal data class SaltCard(val salt:Double?)
+internal data class Rankings(val cardlists:List<Category>?,val card:SaltCard?=null)
 internal data class Container(val json_dict:Rankings?)
 internal data class Feed(val container:Container?,val cardviews:List<Suggestion>?,val more:String?,val cards:List<Suggestion>?,val similar:List<String>?=null)
 internal data class Picks(val groups:Map<String,List<Copy>>,val next:String?,val similar:List<String> = emptyList())
@@ -84,6 +85,16 @@ internal interface DiscoveryApi {
 internal object DiscoveryData {
     private val previews=android.util.LruCache<String,SharedList>(40)
     suspend fun preview(id:String):SharedList=previews.get(id)?:api.preview(id).also{previews.put(id,it)}
+
+    private val saltScores=android.util.LruCache<String,Pair<Long,Double?>>(256)
+    suspend fun salt(name:String):Double?{
+        val key=slug(name).takeIf{it.isNotBlank()}?:return null
+        val now=android.os.SystemClock.elapsedRealtime()
+        saltScores.get(key)?.let{if(now-it.first<TimeUnit.DAYS.toMillis(1))return it.second}
+        val score=api.page("cards/$key.json").container?.json_dict?.card?.salt?.takeIf{it.isFinite()}
+        saltScores.put(key,now to score)
+        return score
+    }
 
     val spoilerRows=mutableMapOf<String,OracleRow>()
     val themes=mutableMapOf<String,Map<String,String>>()

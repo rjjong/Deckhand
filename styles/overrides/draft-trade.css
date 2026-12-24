@@ -312,7 +312,11 @@ html .app > main.trade-page > .trade-toolbar-shell {
 html #tradeAddOverlay .trade-add-search {
   width: 100%;
   max-width: 820px;
-  margin: 8px auto 0;
+  margin: 10px auto;
+}
+
+.pg-row.friend-stock-search {
+  margin: 10px 4px;
 }
 
 html .trade-page .trade-toolbar {

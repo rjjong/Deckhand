@@ -190,7 +190,9 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
         return
     }
     if(inventory!=null){
-        SearchPill(query,{query=it},"Search available cards…"){}
+        Box(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=SearchGap)){
+            SearchPill(query,{query=it},"Search available cards…"){}
+        }
         val matches=inventory.filter{it.name.contains(query.trim(),true) && it.qty>(r.give.find{g->g.record==it.record}?.qty?:0)}
         if(matches.isEmpty() && query.isNotBlank()){
             val outside by produceState<List<OracleRow>>(emptyList(),query){
@@ -220,7 +222,7 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
                         Text(listOfNotNull(c.set?.uppercase(),c.cn,c.condition,"Foil".takeIf{c.foil}).joinToString(" · "),color=Muted)
                     }
                     val left=c.qty-(r.give.find{it.record==c.record}?.qty?:0)
-                    OutlinedButton(enabled=left>0 && !busy,onClick={act("add",c.record.orEmpty())}){Text("+ · "+left.coerceAtLeast(0))}
+                    OutlinedButton(enabled=left>0 && !busy,onClick={act("add",c.record.orEmpty())}){Text("Add")}
                 }
             }
         }
@@ -321,6 +323,8 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
     val prefs=context.alertPrefs()
     val ignored=remember(account.accountId){mutableStateListOf<String>()}
     val rooms=account.social?.trades.orEmpty()
+    val cancellation=account.social?.cancellation
+    val dismissed=remember(account.accountId){mutableStateListOf<String>()}
     var forced by remember{mutableStateOf<String?>(null)}
     var responding by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
@@ -329,13 +333,31 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
         try{
             val invite=account.group("status").trades.orEmpty().find{it.id==requested}
             when{
-                invite==null->error="This trade request has expired."
+                invite==null && account.social?.cancellation?.room!=requested->error="This trade request has expired."
+                invite==null->Unit
                 invite.state=="active"->open(invite)
                 invite.incoming->{ignored.remove(requested);forced=requested}
             }
         }catch(e:CancellationException){throw e}
         catch(_:Exception){error="Couldn’t load the trade request. Check your connection."}
         consumed()
+    }
+    if(cancellation!=null && cancellation.room !in dismissed && !responding){
+        fun acknowledge(){
+            dismissed.add(cancellation.room)
+            context.getSystemService(android.app.NotificationManager::class.java).cancel(cancellation.room,72)
+            scope.launch{
+                try{
+                    account.group("dismiss-trade-cancellation","room" to cancellation.room)
+                    account.group("status")
+                }catch(e:CancellationException){throw e}catch(_:Exception){ /* Retry on next session. */ }
+            }
+        }
+        AlertDialog(onDismissRequest=::acknowledge,
+            title={Text(if(cancellation.declined)"Trade declined" else "Trade cancelled")},
+            text={Text(cancellation.name+if(cancellation.declined)" declined your trade request." else " cancelled the trade.")},
+            confirmButton={TextButton(onClick=::acknowledge){Text("OK")}})
+        return
     }
     if(error.isNotBlank())AlertDialog(onDismissRequest={error=""},title={Text("Trade request")},
         text={Text(error)},confirmButton={TextButton(onClick={error=""}){Text("OK")}})

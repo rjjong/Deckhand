@@ -253,9 +253,7 @@ class AccountModel internal constructor(
     fun beginGoogle()=runAction {
         val flow=GoogleLogin.start()
         withContext(Dispatchers.IO){store.beginGoogle(flow)}
-        val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,flow.browserUri())
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        getApplication<android.app.Application>().startActivity(intent)
+        getApplication<android.app.Application>().openDeckhandBrowser(flow.browserUri())
     }
     fun finishGoogle(uri:android.net.Uri) {
         viewModelScope.launch {

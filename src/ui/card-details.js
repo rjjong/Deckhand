@@ -231,7 +231,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     panel,
   });
   wireCompactCard(el, carousel.neighbors, carousel.open, { opening });
-  el.querySelector('#ciOfferPrint')?.addEventListener('click',()=>closeOverlayThen(opts.changeTrade));
+  el.querySelector('#ciOfferPrint')?.addEventListener('click',()=>closeOverlayThen(()=>opts.changeTrade(offer)));
   if (opts.wantName) wireWantFriends(el.querySelector('.want-trade-friends'),opts.wantName);
   if (scrollTop != null) el.querySelector('main').scrollTop = scrollTop;
   focusCompactCard(el, focusedId);
@@ -444,6 +444,10 @@ function cardInfoCarousel(el, card, opts, collectionItem) {
       );
     if (position < 0) position = slots.findIndex((slot) => slot.card.name === card.name);
     open = (slot) => display(slot.card, { poolIdx: slot.index });
+  } else if (Array.isArray(opts.tradeItems)) {
+    slots = opts.tradeItems.map(item => ({ item, image: item.img || '' }));
+    position = slots.findIndex(slot => slot.item === opts.tradeItem);
+    open = slot => display(colSlimCard(slot.item), { tradeItem: slot.item });
   } else if (Array.isArray(opts.wantPool)) {
     slots = opts.wantPool.map((name) => {
       const cached = state._wantsSrc?.get(name);

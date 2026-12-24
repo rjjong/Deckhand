@@ -60,12 +60,13 @@ data class GroupNote(val handle:String?,val deck:String,val name:String,val coun
 data class GroupComment(val name:String,val message:String,val posted:Long,val id:Long,val avatar:String?,val canDelete:Boolean,val mine:Boolean,val edited:Long?,
     val replyName:String?,val replyMessage:String?,val branches:List<Boolean>?,val hasReplies:Boolean,val likes:Int=0,val liked:Boolean=false)
 internal val GroupMember.displayName get()=name.ifBlank{handle}
+data class TradeCancellation(val room:String,val name:String,val declined:Boolean)
 data class GroupReply(val me:GroupMember?,val pending:Int,val notices:List<GroupNote>?,
     val friends:List<GroupMember>?,val incoming:List<GroupMember>?,val outgoing:List<GroupMember>?,
     val matches:List<GroupMember>?,val comments:List<GroupComment>?,val payload:SharedList?,
     val events:Map<String,Long>?,val trades:List<TradeInvite>?,val room:FriendRoom?,val stock:List<TradeItem>?,val wants:List<FriendWant>?,val presence:Map<String,Long>?=null,
     val available:List<TradeMatch>?=null,val likes:Int=0,val liked:Boolean=false,val mine:Boolean=false,
-    val activity:List<CommentEvent>?=null,val target:CommentEvent?=null,val connections:List<FriendConnection>?=null)
+    val activity:List<CommentEvent>?=null,val target:CommentEvent?=null,val connections:List<FriendConnection>?=null,val cancellation:TradeCancellation?=null)
 internal data class GroupNav(val account:AccountModel,val go:(String)->Unit)
 internal val LocalGroup=staticCompositionLocalOf<GroupNav?>{null}
 internal fun GroupReply?.badge()=this?.let{it.pending+it.trades.orEmpty().count{t->t.incoming && t.state=="pending"}+it.notices.orEmpty().sumOf{n->n.count}}

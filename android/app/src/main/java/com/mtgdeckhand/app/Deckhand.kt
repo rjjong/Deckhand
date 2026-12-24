@@ -49,7 +49,7 @@ private val wantsDestination=Shelf("wants","Add to Wants")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,tradeRequest:String?=null,consumeTrade:()->Unit={},consumed:()->Unit={},sharedId:String?=null,dismissShare:()->Unit={},openComment:(String)->Unit={}) {
+fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()->Unit={},screen:Int=0,tradeRequest:String?=null,consumeTrade:()->Unit={},consumed:()->Unit={},sharedId:String?=null,dismissShare:()->Unit={},openComment:(String)->Unit={}) {
     val context = LocalContext.current
     val db = model.library
     val localShelves by remember { db.shelves() }.collectAsStateWithLifecycle(emptyList())
@@ -297,6 +297,29 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,tradeRequest:String?=nu
     var hub by rememberSaveable{mutableStateOf(if(start==6 && sharedId==null && screen==0)"News" else "")}
     fun showMenu(){hub="Menu"}
     LaunchedEffect(screen){if(screen!=0)hub=""}
+    LaunchedEffect(webPage,account.busy){
+        val page=webPage?:return@LaunchedEffect
+        if(account.busy && page in accountLinkPages)return@LaunchedEffect
+        consumePage()
+        navigate{
+            hub="";socialPage="";inspect=null;edit=null;pending=null;cardIdeas=null
+            trading=false;tradeInvite=null;preferred=null;location=null;seeSpoilers=false
+            when(page){
+                "decks","decklist"->tab=0
+                "collection","wants","playing","all"->{
+                    tab=1
+                    location=page.takeIf{it=="all" || (cloud && it!="collection")}
+                }
+                "scan","scanner"->openScanner()
+                "search","spoilers"->{tab=3;seeSpoilers=page=="spoilers"}
+                "life"->tab=4
+                "browse","inspiration"->tab=5
+                "trade"->if(cloud)trading=true else hub="Settings"
+                "playgroup","sharedwithme"->if(cloud)socialPage=if(page=="playgroup")"friends" else "folder" else hub="Settings"
+                else->hub=webHubPages[page]?:"News"
+            }
+        }
+    }
     val gameStore:GameStore?=if(tab==4)viewModel<GameStore>() else null
     LaunchedEffect(sharedId){
         if(sharedId!=null){inspect=null;pending=null;edit=null;trading=false;backups=false}
@@ -348,8 +371,8 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,tradeRequest:String?=nu
                     SharedPreview(offlineCards,{fetchSharedDeck(sharedId)},dismissShare,{inspect=it})
                 }
             }else if(trading && cloud)key(tradeInvite?.id){TradeWindow(account,offlineCards,tradeInvite){trading=false}}
-            else if(hub.isNotEmpty())MobileHub(account,offlineCards,hub,{inspect=it},{backups=true},{trading=true},
-                {hub=""})
+            else if(hub.isNotEmpty())key(hub){MobileHub(account,offlineCards,hub,{inspect=it},{backups=true},{trading=true},
+                {hub=""})}
             else state.SaveableStateProvider(tab) {
                 when(tab) {
                     2 -> {

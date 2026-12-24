@@ -266,6 +266,14 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   cursor: pointer;
 }
 
+.deck-card-summary .card-quantity .deck-card-tags {
+  flex: none;
+  min-height: 36px;
+  margin: 0 auto 0 6px;
+  padding-inline: 5px;
+  color: var(--main-text);
+}
+
 .deck-card-tags span {
   overflow: hidden;
   text-overflow: ellipsis;

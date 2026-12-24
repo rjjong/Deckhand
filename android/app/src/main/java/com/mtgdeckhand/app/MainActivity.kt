@@ -51,13 +51,23 @@ import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
     private var sharedId by mutableStateOf<String?>(null)
+    private var webPage by mutableStateOf<String?>(null)
     private fun receiveLink(intent:Intent){
         val uri=intent.data?:return
         intent.data=null
-        if(uri.scheme=="com.mtgdeckhand.app.preview")account.finishGoogle(uri)
-        else if(uri.scheme=="https" && uri.host=="mtgdeckhand.com" && uri.path=="/share" &&
-            uri.getQueryParameter("invite").orEmpty().matches(Regex("mage-[a-f0-9]{12}")))sharedId="invite:"+uri.getQueryParameter("invite")
-        else sharedDeckId(uri.toString())?.let{sharedId=it}
+        if(uri.scheme=="com.mtgdeckhand.app.preview"){account.finishGoogle(uri);return}
+        if(!uri.isDeckhandLink())return
+        if(uri.browserOnly()){
+            try{openDeckhandBrowser(uri.buildUpon().scheme("https").build())}
+            catch(_:android.content.ActivityNotFoundException){
+                android.widget.Toast.makeText(this,"A browser is required for this link.",android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        val link=uri.deckhandDestination()
+        sharedId=link.shared
+        webPage=link.page
+        tradeRequest=link.trade
     }
     private var tradeRequest by mutableStateOf<String?>(null)
     private var screen by mutableIntStateOf(0)
@@ -103,7 +113,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             GuildTheme {
                 UpdatePrompt(updateRequest)
-                Surface(Modifier.fillMaxSize()) { Deckhand(screen=screen,tradeRequest=tradeRequest,consumeTrade={tradeRequest=null},consumed={screen=0},sharedId=sharedId,dismissShare={sharedId=null},openComment={sharedId="comment:$it"}) }
+                Surface(Modifier.fillMaxSize()) { Deckhand(webPage=webPage,consumePage={webPage=null},screen=screen,tradeRequest=tradeRequest,consumeTrade={tradeRequest=null},consumed={screen=0},sharedId=sharedId,dismissShare={sharedId=null},openComment={sharedId="comment:$it"}) }
             }
         }
     }

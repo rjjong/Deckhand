@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +58,7 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
             return@Column
         }
         if(panel=="Timeline" && game!=null){
-            Timeline(game,{store.play(game.undo())},close)
+            Timeline(game,store::play,close)
             return@Column
         }
         if(game==null){
@@ -294,8 +296,17 @@ private fun PlayerName(game:Match,i:Int,store:GameStore,close:()->Unit){
 }
 
 @Composable
-private fun Timeline(game:Match,undo:()->Unit,close:()->Unit){
-    MobileBar("History",close){TextButton(enabled=game.events.isNotEmpty(),onClick=undo,contentPadding=PaddingValues(0.dp)){Text("Undo")}}
+private fun Timeline(game:Match,play:(Match)->Unit,close:()->Unit){
+    MobileBar("History",close,actionWidth=96.dp){
+        Row{
+            IconButton(enabled=game.events.isNotEmpty(),onClick={play(game.undo())}){
+                Icon(painterResource(R.drawable.life_undo),"Undo")
+            }
+            IconButton(enabled=!game.redoEvents.isNullOrEmpty(),onClick={play(game.redo())}){
+                Icon(painterResource(R.drawable.life_undo),"Redo",Modifier.scale(-1f,1f))
+            }
+        }
+    }
     var detail by remember{mutableStateOf<String?>(null)}
     val state=rememberLazyListState()
     val history=remember(game.events){game.events.timeline()}
@@ -303,9 +314,9 @@ private fun Timeline(game:Match,undo:()->Unit,close:()->Unit){
     BoxWithConstraints(Modifier.fillMaxSize()){
         val width=maxWidth/minOf(4,game.names.size)
         Column(Modifier.horizontalScroll(rememberScrollState()).width(width*game.names.size)){
-            Row{game.names.forEach{Text(it,Modifier.width(width).padding(4.dp),fontSize=13.sp,color=Gold,maxLines=1)}}
+            Row{game.names.forEach{Text(it,Modifier.width(width).padding(4.dp),fontSize=13.sp,color=Gold,maxLines=1,textAlign=TextAlign.Center,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}}
             LazyColumn(state=state){
-                item{Row{game.names.indices.forEach{i->Text("${game.initial?.getOrNull(i)?.life?:game.start}",Modifier.width(width).padding(6.dp))}}}
+                item{Row{game.names.indices.forEach{i->Text("${game.initial?.getOrNull(i)?.life?:game.start}",Modifier.width(width).padding(6.dp),textAlign=TextAlign.Center)}}}
                 items(history){event->
                     HorizontalDivider()
                     Row{
@@ -322,7 +333,7 @@ private fun Timeline(game:Match,undo:()->Unit,close:()->Unit){
                                     else->"${event.kind} ${if(event.amount>0)"+" else ""}${event.amount}"
                                 }
                                 detail=game.names[i]+" · "+change
-                            }.padding(vertical=10.dp,horizontal=5.dp),color=Mint)
+                            }.padding(vertical=10.dp,horizontal=5.dp),color=Mint,textAlign=TextAlign.Center)
                             else Spacer(Modifier.width(width))
                         }
                     }
