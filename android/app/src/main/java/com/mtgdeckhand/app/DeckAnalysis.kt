@@ -104,7 +104,7 @@ fun analyze(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Analysis {
         types,main.filter{it.proxy}.sumOf{it.qty})
 }
 
-internal fun manaDistribution(cards:List<Copy>,rows:Map<String,OracleRow>):Pair<Map<String,Int>,Map<String,Int>>{
+internal fun manaDistribution(cards:List<Copy>,rows:Map<String,OracleRow>,commander:Boolean=false):Pair<Map<String,Int>,Map<String,Int>>{
     val costs="WUBRGC".associate{it.toString() to 0}.toMutableMap()
     val production=costs.toMutableMap()
     for(card in cards.filter{it.inDeck()}){
@@ -116,6 +116,14 @@ internal fun manaDistribution(cards:List<Copy>,rows:Map<String,OracleRow>):Pair<
         }
         for(color in production.keys){
             if(color in row.produces.orEmpty())production[color]=production.getValue(color)+card.qty
+        }
+    }
+    if(commander){
+        val leaders=cards.filter{it.section=="Commander"}
+        val identities=leaders.mapNotNull{rows[it.name.lowercase()]?.identity}
+        if(leaders.isNotEmpty() && identities.size==leaders.size){
+            val allowed=identities.joinToString("")+"C"
+            production.keys.retainAll{it in allowed}
         }
     }
     return costs to production

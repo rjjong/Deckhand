@@ -162,7 +162,7 @@ fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String
                 IconButton(onClick={sortMenu=true}){SortGlyph()}
                 AnchoredMenu(sortMenu,{sortMenu=false}){
                     val options=listOf("Name","Name Z–A","Most copies","Mana value")+
-                        if(tags==null||id=="wants")emptyList() else listOf("Highest price","Lowest price")
+                        if(tags==null||id.isWantFolder())emptyList() else listOf("Highest price","Lowest price")
                     options.forEach{option->
                         DropdownMenuItem(text={Text(option,color=if(order==option)Gold else Foreground)},onClick={
                             order=option;prefs.edit().putString("$id-order",option).apply();sortMenu=false

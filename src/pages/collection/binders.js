@@ -367,7 +367,7 @@ function binderGroupOf(it, group) {
 function colGridsHtml(items, { sort, sortDir, group = 'none' }, tilesHtml) {
   binderSortItems(items, sort, sortDir);
   if (group === 'none') return /* HTML */ `<div class="col-grid">${tilesHtml(items)}</div>`;
-  return cardGroups(items, group)
+  return cardGroups(items, group, true)
     .map((g) => {
       const n = g.list.reduce((a, it) => a + (it.qty || 1), 0);
       const collapseKey = encodeURIComponent(JSON.stringify([state.colFilter.binder, group, g.k]));
@@ -739,15 +739,16 @@ async function binderResort() {
 }
 
 function collectionFolderItems(id) {
-  if (id === '__wants__') return computeWants();
+  if (isWantFolder(id)) return computeWants(id);
   if (id === '__playing__') return computePlaying();
   const items = collectionTrackedItems();
   return id === '__all__' ? items : items.filter((item) => item.binder === id);
 }
 
 function collectionFolderTitle(id) {
+  if (isWantFolder(id)) return wantFolderTitle(id);
   return (
-    { __all__: 'All cards', __playing__: 'Playing', __wants__: 'Wants' }[id] ||
+    { __all__: 'All cards', __playing__: 'Playing' }[id] ||
     state.collection.binders.find((binder) => binder.id === id)?.name ||
     'Binder'
   );
@@ -808,8 +809,15 @@ function collectionBindersGridHtml() {
   return `${collectionSectionStart('Binders', 'Binders')}
     ${binders.length ? `<div class="deck-grid">${binders.map(binderTileHtml).join('')}</div>` : '<p class="empty-note">Use + to create your first binder.</p>'}
   </div></section>
+  ${collectionSectionStart('Wants', 'Wants')}
+    <div class="deck-grid">
+      ${collectionFolderTileHtml('__proxies__', ICONS.proxy || ICONS.decks)}
+      ${collectionFolderTileHtml('__wants__', ICONS.heart)}
+      ${namedWantLists().map(list => collectionFolderTileHtml('want-list:' + list.id, ICONS.heart)).join('')}
+    </div>
+  </div></section>
   ${collectionSectionStart('Automatic', 'Automatic folders')}
-    <div class="deck-grid">${collectionFolderTileHtml('__all__', ICONS.collection)}${collectionFolderTileHtml('__playing__', ICONS.decks)}${collectionFolderTileHtml('__wants__', ICONS.bookmark || ICONS.collection)}</div>
+    <div class="deck-grid">${collectionFolderTileHtml('__all__', ICONS.collection)}${collectionFolderTileHtml('__playing__', ICONS.decks)}</div>
   </div></section>
   <button class="deck-fab" id="colFab" title="Add cards or binder">${ICONS.plus}</button>`;
 }
@@ -1302,10 +1310,10 @@ function openWantSheet(name) {
         <button
           class="ghost-btn"
           id="wsRemove"
-          ${playingWantsRequired(name) ? 'hidden' : ''}
+          ${!wantListId(state.colFilter.binder) && playingWantsRequired(name) ? 'hidden' : ''}
           style="width:100%;color:var(--danger);border-color:var(--danger);margin-bottom:8px;"
         >
-          Remove from Wants
+          Remove from ${wantListId(state.colFilter.binder) ? 'list' : 'Wants'}
         </button>
         <button class="ghost-btn" id="wsClose" style="width:100%;">Close</button>
       </div>
@@ -1325,11 +1333,9 @@ function openWantSheet(name) {
       );
   });
   el.querySelector('#wsRemove').addEventListener('click', () => {
-    if (playingWantsRequired(name)) return;
-    state.collection.wantsExclude.push(name);
-    state.collection.wantsManual = state.collection.wantsManual.filter((w) => w.name !== name);
-    saveCollection();
-    toast(name + ' removed from Wants.');
+    if (!wantListId(state.colFilter.binder) && playingWantsRequired(name)) return;
+    dismissWantedCards([name]);
+    toast(name + ' removed from ' + wantFolderTitle(state.colFilter.binder) + '.');
     closeTopOverlay();
     render();
   });
@@ -1668,10 +1674,10 @@ function renderColItemSheet(idx) {
   el.querySelector('#ciCloseSheet').addEventListener('click', closeTopOverlay);
 }
 
-function cardGroups(items, group) {
+function cardGroups(items, group, collection = false) {
   const groups = new Map();
   items.forEach((it) => {
-    const card = group === 'color' && !it.cc && it.colors ? { ...it, cc: it.colors } : it;
+    const card = !collection && group === 'color' && !it.cc && it.colors ? { ...it, cc: it.colors } : it;
     const g = binderGroupOf(card, group);
     if (!groups.has(g[1])) groups.set(g[1], { o: g[0], k: g[1], label: g[2], list: [] });
     groups.get(g[1]).list.push(it);

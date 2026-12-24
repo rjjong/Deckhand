@@ -1,8 +1,20 @@
 {
   "series": "1.0",
-  "code": 71,
+  "code": 72,
   "published": true,
   "history": [
+    {
+      "version": "1.0.13",
+      "date": "2026-12-24",
+      "notes": [
+        "Use the three dots to import or copy a shared deck. Hold cards to add them to a binder, deck or want list.",
+        "Inspiration decks show likes on the right with a simple heart outline.",
+        "Organize cards into named want lists. Find Proxies and All wants together in Collection.",
+        "See whose wants you’re viewing and tap the underlined price for a wider 30-day chart.",
+        "Expand or collapse threads next to Reply on the right.",
+        "Commander stats hide mana production colors outside the deck’s color identity."
+      ]
+    },
     {
       "version": "1.0.12",
       "date": "2026-12-24",

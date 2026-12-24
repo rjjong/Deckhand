@@ -680,11 +680,11 @@ function pageMenuButtonHtml() {
     <img src="icon-192.png" alt="" width="36" height="36" />${backupBadgeHtml()}</button>`;
 }
 
-function overlayCapHtml(title, extra, subtitle, { inlineSubtitle = false } = {}) {
+function overlayCapHtml(title, extra, subtitle, { inlineSubtitle = false, leading = pageMenuButtonHtml() } = {}) {
   return /* HTML */ `${appTitlebarHtml(
     'topbar ov-cap app-overlay-header',
     /* HTML */ `
-      ${pageMenuButtonHtml()}
+      ${leading}
       <button
         type="button"
         class="brand-txt two-line ov-title${inlineSubtitle && subtitle ? ' has-deck-subtitle' : ''}"
@@ -835,8 +835,8 @@ function navHtml() {
     // prefixed with a chevron that (like the hardware back button) returns
     // to the binder overview.
     title =
-      state.colFilter.binder === '__wants__'
-        ? trS('Wants')
+      isWantFolder(state.colFilter.binder)
+        ? wantFolderTitle(state.colFilter.binder)
         : state.colFilter.binder === '__all__'
           ? trS('All cards')
           : binderName(state.colFilter.binder) || 'Binder';

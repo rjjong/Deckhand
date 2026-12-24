@@ -127,6 +127,7 @@ function syncRecordSource(key) {
   if (
     key.startsWith('collection-item:') ||
     key.startsWith('binder:') ||
+    key.startsWith('want-list:') ||
     key.startsWith('want:') ||
     key.startsWith('want-exclude:')
   )
@@ -186,6 +187,8 @@ function syncProjectStorage(source, raw) {
       if (!binder || typeof binder.id !== 'string') throw new Error('Invalid binder');
       out['binder:' + binder.id] = JSON.stringify(binder);
     }
+    for (const list of value.wantLists || [])
+      out['want-list:' + list.id] = JSON.stringify(list);
     for (const item of value.wantsManual || [])
       out['want:' + encodeURIComponent(item.name)] = JSON.stringify(item);
     for (const name of value.wantsExclude || [])
@@ -239,11 +242,13 @@ function syncRestoreStorage(source, records, previous) {
   const out = previous ? JSON.parse(previous) : {};
   out.items = [];
   out.binders = [];
+  delete out.wantLists;
   out.wantsManual = [];
   out.wantsExclude = [];
   for (const [key, raw] of entries) {
     if (key.startsWith('collection-item:')) out.items.push(JSON.parse(raw));
     else if (key.startsWith('binder:')) out.binders.push(JSON.parse(raw));
+    else if (key.startsWith('want-list:')) (out.wantLists ??= []).push(JSON.parse(raw));
     else if (key.startsWith('want:')) out.wantsManual.push(JSON.parse(raw));
     else if (key.startsWith('want-exclude:'))
       out.wantsExclude.push(decodeURIComponent(key.slice(13)));
@@ -349,12 +354,17 @@ function syncRecordValid(key, raw) {
         Array.isArray(value.d.players) &&
         Number.isFinite(value.t)
       );
+    if (key.startsWith('want-list:')) return value.id === key.slice(10) &&
+      /^[a-zA-Z0-9_-]{1,80}$/.test(value.id) && typeof value.name === 'string' &&
+      !!value.name.trim() && value.name.length <= 80;
     if (key.startsWith('binder:')) return value.id === key.slice(7);
     if (key.startsWith('folder:')) return value.id === key.slice(7);
     if (key.startsWith('collection-item:'))
       return typeof value.name === 'string' && syncItemKey(value) === key;
     if (key.startsWith('want:'))
-      return typeof value.name === 'string' && 'want:' + encodeURIComponent(value.name) === key;
+      return typeof value.name === 'string' && 'want:' + encodeURIComponent(value.name) === key &&
+        (value.listIds == null || (Array.isArray(value.listIds) &&
+          value.listIds.every(id=>typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id))));
   } catch {}
   return false;
 }

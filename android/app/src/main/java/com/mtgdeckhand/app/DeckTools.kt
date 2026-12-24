@@ -153,8 +153,18 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                     letterSpacing=1.4.sp,maxLines=if(sharedBy==null)2 else 1,overflow=TextOverflow.Ellipsis)
                 if(sharedBy!=null)Text(sharedBy,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
-            if(readOnly)Spacer(Modifier.width(48.dp))
-            if(!readOnly)Box{
+            if(readOnly)Box{
+                var menu by remember(deck.id){mutableStateOf(false)}
+                IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Shared deck actions",tint=Foreground)}
+                AnchoredMenu(menu,{menu=false}){
+                    if(canImport)DropdownMenuItem(text={Text("Import deck")},
+                        leadingIcon={Icon(painterResource(R.drawable.web_imp),null,tint=Accent)},
+                        onClick={menu=false;command("Import deck")})
+                    DropdownMenuItem(text={Text("Copy deck list")},
+                        leadingIcon={Icon(painterResource(R.drawable.web_export),null,tint=Accent)},
+                        onClick={menu=false;command("Copy deck list")})
+                }
+            }else Box{
                 IconButton(onClick={actions=true}){
                     when{
                         stats.issues.isNotEmpty() || landAdvice!=null->{
@@ -223,7 +233,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                 when(page){
                     tabs.indexOf("Comments")->if(discussion!=null && account!=null && pager.settledPage==page)
                         Discussion(account,discussion,if(page==2)0.dp else inset,cache,open)
-                    1->DeckStatistics(stats,inset,cards,rows,history,open){key->
+                    1->DeckStatistics(stats,inset,cards,rows,history,open,commanderFormat(deck.format)){key->
                         term="";type="Any";board="All";color="Any";finish="Any";selection=emptySet()
                         chart=if(" · " in key)key else ""
                         value=if(chart.isEmpty())key else "Any"
@@ -270,14 +280,27 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                 if(visible.isEmpty())Text(if(cards.isEmpty())"Search or scan cards to start building." else "No cards match.",Modifier.padding(12.dp))
                             }
                         })
-                        val choices=if(readOnly)buildList<String>{
-                            if(selection.isNotEmpty()){add("Deselect all");add("Copy selected")}
-                            if(canImport)add("Import deck")
-                        }else if(selection.isEmpty())listOf("Search","Scan") else
-                            listOf("Deselect all","Proxies","Maybeboard","Sideboard","Main","Remove")
+                        val transfer=LocalCardTransfer.current
+                        val choices=when{
+                            readOnly && selection.isEmpty()->emptyList()
+                            readOnly->buildList{
+                                add("Deselect all")
+                                add("Copy selected")
+                                if(transfer!=null){
+                                    add("Add to binder")
+                                    add("Add to deck")
+                                    add("Add to want list")
+                                }
+                            }
+                            selection.isEmpty()->listOf("Search","Scan")
+                            else->listOf("Deselect all","Proxies","Maybeboard","Sideboard","Main","Remove")+
+                                if(transfer!=null)listOf("Add to Wants") else emptyList()
+                        }
                         if(choices.isNotEmpty())AddMenu(choices.map{label->
                             val (name,icon)=when(label){
-                                "Import deck"->label to R.drawable.web_imp
+                                "Add to Wants","Add to want list"->label to R.drawable.web_heart
+                                "Add to binder"->label to R.drawable.web_binder
+                                "Add to deck"->label to R.drawable.web_decks
                                 "Copy selected"->label to R.drawable.web_export
                                 "Search"->"Search cards" to R.drawable.web_search
                                 "Scan"->"Scan cards" to R.drawable.web_camera
@@ -290,13 +313,19 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             }
                             Triple(name,icon,{
                                 when(label){
-                                    "Search","Scan","Import deck"->command(label)
+                                    "Search","Scan"->command(label)
                                     "Copy selected"->clipboard.setText(androidx.compose.ui.text.AnnotatedString(selection.joinToString("\n"){"${it.qty} ${it.name}"}))
+                                    "Add to binder","Add to deck","Add to want list","Add to Wants"->{
+                                        val picks=if(readOnly)selection.map{it.copy(qty=1,section="")} else selection.toList()
+                                        transfer?.invoke(Transfer(picks=picks,bindersOnly=label=="Add to binder",
+                                            decksOnly=label=="Add to deck",wantsOnly=label=="Add to want list" || label=="Add to Wants"))
+                                        selection=emptySet()
+                                    }
                                     "Deselect all"->selection=emptySet()
                                     else->action=label
                                 }
                             })
-                        },selection.sumOf{it.qty},inset)
+                        },if(readOnly)selection.size else selection.sumOf{it.qty},inset)
                     }
                 }
             }
@@ -398,8 +427,8 @@ internal fun ManaCurve(stats:Analysis,cards:List<Copy>,rows:Map<String,OracleRow
 
 @Composable
 private fun DeckStatistics(stats:Analysis,inset:androidx.compose.ui.unit.Dp,cards:List<Copy>,
-                           rows:Map<String,OracleRow>,history:List<DeckChange>,open:(Copy)->Unit,filter:(String)->Unit){
-    val distribution=remember(cards,rows){manaDistribution(cards,rows)}
+                           rows:Map<String,OracleRow>,history:List<DeckChange>,open:(Copy)->Unit,commander:Boolean,filter:(String)->Unit){
+    val distribution=remember(cards,rows,commander){manaDistribution(cards,rows,commander)}
     Column(Modifier.verticalScroll(rememberScrollState()).padding(top=inset+8.dp,bottom=20.dp)){
         ManaCurve(stats,cards,rows,filter)
         DistributionChart("Mana costs",distribution.first,true,filter)

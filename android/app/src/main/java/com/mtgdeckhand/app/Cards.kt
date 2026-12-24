@@ -162,7 +162,9 @@ internal fun SearchResults(cards:List<Copy>,more:Boolean,next:()->Unit,inset:and
             selection=selected,select={items->
                 selected=if(selected.containsAll(items))selected-items.toSet() else selected+items
             })
-        if(selected.isNotEmpty())AddMenu(listOf(
+        val want=addToWantsAction()
+        if(selected.isNotEmpty())AddMenu(listOfNotNull(
+            want?.let{addWants->Triple("Add to Wants",R.drawable.web_heart,{addWants(selected.toList());selected=emptySet()})},
             Triple("Deselect all",R.drawable.web_close,{selected=emptySet()}),
             Triple("Add to binder",R.drawable.web_binder,{save(false)}),
             Triple("Add to deck",R.drawable.web_decks,{save(true)})
@@ -252,7 +254,7 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,sideboard:Boolean,editable:Boolean,localCount:Int,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit,tradeFriends:List<GroupMember> = emptyList(),
-    startTrade:(TradeInvite)->Unit={},onAddPrinting:((CardData?)->Unit)?=null,inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
+    startTrade:(TradeInvite)->Unit={},removeWant:((Copy)->Unit)?=null,onAddPrinting:((CardData?)->Unit)?=null,inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
     val destinations=binders.filterNot{it.id==(c.location?:c.shelf)}
     // Prefetch neighboring catalog rows only. Fetch full printing details for the settled card.
     val nearby=remember{mutableStateMapOf<String,OracleRow>()}
@@ -340,8 +342,9 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                                     else{account.trade("add",mapOf("side" to "b","target" to requireNotNull(c.record)));close()}
                                 }
                                 val manual=account.snapshot.cards?.any{it.shelf=="wants" && it.name==c.name && it.record!=null}==true
-                                if(manual)option("Remove manual want",R.drawable.web_heart){account.want(c,true);close()}
+                                if(manual && removeWant==null && c.shelf!="wants")option("Remove manual want",R.drawable.web_heart){account.want(c,true);close()}
                             }
+                            if(removeWant!=null)option("Remove from list",R.drawable.web_heart){removeWant(c);close()}
                             if(photo(c.printing)!=null)option("Share card",R.drawable.web_share){
                                 val text=c.name+" "+photo(c.printing,"normal")
                                 context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
@@ -401,7 +404,8 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     if(menu=="trend")PrintingTrend(info?.id?:c.printing,c.foil){menu=""}
                     Row(Modifier.clickable{menu="trend"}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("TREND",color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
-                    Text(price?.let{"  €%.2f".format(it)}?:"  —",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                    Text(price?.let{"€%.2f".format(it)}?:"—",Modifier.padding(start=7.dp),fontSize=14.sp,
+                        textDecoration=androidx.compose.ui.text.style.TextDecoration.Underline,fontWeight=FontWeight.SemiBold)
                     }
                     Text("SALT",Modifier.padding(start=16.dp),color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
                     Text(salt?.let{"  %.2f".format(it)}?:"  —",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
@@ -585,7 +589,10 @@ private fun PrintingTrend(id:String,foil:Boolean,close:()->Unit){
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
-    AlertDialog(onDismissRequest=close,title={Text("Price trend · 30 days")},text={
+    AlertDialog(onDismissRequest=close,title={Column{
+        Text("Price trend")
+        Text("30 days",style=MaterialTheme.typography.bodyMedium,color=Muted)
+    }},text={
         Column{
             val series=points
             when{

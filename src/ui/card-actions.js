@@ -326,6 +326,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     quantity: cardDeckQuantityHtml(d, card, loc),
     options:
       (deckCopy ? _prt + boardAction + companionAction + makeCommander + (panel ? addPartner : '') : '') +
+      addToWantsButton(card) +
       _shr +
       _sim +
       reco,
@@ -364,6 +365,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     ?.addEventListener('click', () => openPrintingPicker(d, card, loc, idx));
   document.getElementById('csSimilar')?.addEventListener('click', () => openCardReco(card, d, null, 'similar')); // 1.9: the deck's colours
   document.getElementById('csReco')?.addEventListener('click', () => openCardReco(card, d));
+  wireAddToWants(el, card);
   el.querySelector('#csShare').addEventListener('click', () => {
     openTileMenu(el.querySelector('#deckCardOptions'), [
       { label: trS('Share image'), fn: () => shareCardImage(card) },

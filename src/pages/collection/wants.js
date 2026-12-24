@@ -6,7 +6,7 @@ function pruneWantsSelection(items) {
 }
 
 function selectedWantedRows() {
-  return computeWants().filter((item) => state.wantSel?.has(playingNameKey(item.name)));
+  return computeWants(state.colFilter?.binder).filter((item) => state.wantSel?.has(playingNameKey(item.name)));
 }
 
 let wantsBulkBusy = false;
@@ -44,14 +44,30 @@ function clearWantsSelection() {
   paintWantsSelection();
 }
 
+function removeFromWantList(names, folder = state.colFilter?.binder) {
+  const id = wantListId(folder);
+  if (!id) return false;
+  const keys = new Set(names.map(playingNameKey));
+  state.collection.wantsManual = state.collection.wantsManual.filter(card => {
+    if (!keys.has(playingNameKey(card.name)) || !card.listIds?.includes(id)) return true;
+    card.listIds = card.listIds.filter(item => item !== id);
+    return card.unlisted || card.listIds.length;
+  });
+  saveCollection();
+  return true;
+}
+
 function dismissWantedCards(names) {
+  if (removeFromWantList(names)) return;
   reconcilePlayingOwnership();
   const keys = new Set(names.map(playingNameKey));
   const changed = new Set();
-  state.collection.wantsManual = state.collection.wantsManual.filter(
-    (card) => !keys.has(playingNameKey(card.name)),
-  );
-  state.collection.wantsExclude = Array.from(new Set(state.collection.wantsExclude.concat(names)));
+  if (state.colFilter?.binder !== '__proxies__') {
+    state.collection.wantsManual = state.collection.wantsManual.filter(
+      (card) => !keys.has(playingNameKey(card.name)),
+    );
+    state.collection.wantsExclude = Array.from(new Set(state.collection.wantsExclude.concat(names)));
+  }
   for (const [key, entry] of playingDeckDemand()) {
     if (!keys.has(key)) continue;
     for (const { card, deck } of entry.proxies) {
@@ -153,7 +169,7 @@ function acquireWantedSlots(choice, printing) {
 function addWantedCardsToBinder(rows, cards, binder) {
   if (binder && !state.collection.binders.some((item) => item.id === binder))
     throw new Error('The destination binder is no longer available.');
-  const wanted = new Map(computeWants().map((row) => [playingNameKey(row.name), row]));
+  const wanted = new Map(computeWants(state.colFilter?.binder).map((row) => [playingNameKey(row.name), row]));
   const completed = new Set(),
     failed = [];
   let added = 0;
@@ -211,7 +227,7 @@ async function addSelectedWantsToBinder() {
 async function openWantedCard(name) {
   const pool = Array.from(document.querySelectorAll('.want-tile')).map((tile) => tile.dataset.wn);
   const card = await wantCardFor(name);
-  if (state.screen !== 'collection' || state.colFilter.binder !== '__wants__') return;
+  if (state.screen !== 'collection' || !isWantFolder(state.colFilter.binder)) return;
   if (card) openCardInfo(card, { wantName: name, wantPool: pool, wantIdx: pool.indexOf(name) });
   else openWantSheet(name);
 }
@@ -272,11 +288,12 @@ function openWantsSelectionMenu(anchor) {
     );
     paintWantsSelection();
   };
+  const named = wantListId(state.colFilter.binder);
   const remove = () => {
     const rows = selectedWantedRows();
     const count = rows.reduce((sum, row) => sum + row.qty, 0);
     openInAppConfirm(
-      `Remove ${count} selected cards from Wants? Your deck contents and owned cards will stay unchanged.`,
+      `Remove ${count} selected cards from ${named ? 'this list' : 'Wants'}? Your deck contents and owned cards will stay unchanged.`,
       (ok) => {
         if (!ok) return;
         dismissWantedCards(rows.map((row) => row.name));
@@ -288,7 +305,11 @@ function openWantsSelectionMenu(anchor) {
   };
   openFabMenu(
     [
-      { label: ICONS.trash + 'Remove from Wants', fn: remove, danger: true },
+      { label: ICONS.trash + (named ? 'Remove from list' : 'Remove from Wants'), fn: remove, danger: true },
+      ...(namedWantLists().some(list => list.id !== named) ? [{
+        label: mIco('heart') + 'Add to want list',
+        fn: () => chooseWantList(anchor, rows, () => { state.wantSel = null; render(); }),
+      }] : []),
       { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
       { label: ICONS.copy + 'Export to Cardmarket', fn: openCardmarketExport },
       ...(root.querySelector('.want-tile:not(.csel)')
@@ -411,7 +432,7 @@ function cardmarketWantsBatches(rows, withSets) {
 
 function openCardmarketExport() {
   const selected = !!state.wantSel?.size;
-  const rows = selected ? selectedWantedRows() : computeWants();
+  const rows = selected ? selectedWantedRows() : computeWants(state.colFilter?.binder);
   if (!rows.length) return toast('No cards to export.');
   const dialog = document.createElement('div');
   dialog.id = 'cardmarketExport';

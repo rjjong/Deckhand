@@ -840,20 +840,25 @@ html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
   text-decoration: underline;
   text-underline-offset: .15em;
 }
+.pg-chat .pg-response-actions {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:12px;
+  float:right;
+}
 .pg-chat .pg-post .pg-reply-action {
-  display: block;
-  padding: 8px 14px 5px 0;
-  font-size: 13px;
-  font-weight: 600;
+  padding:9px 0;
+  font:600 13px/1.3 Inter,system-ui,sans-serif;
 }
 @container comments (min-width: 640px) {
   html.desk .pg-chat article { padding-right: 88px; }
-  html.desk .pg-chat .pg-reply-action {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    right: 12px;
-    padding: 10px;
+  html.desk .pg-chat article:has(.pg-fold) { padding-right: 200px; }
+  html.desk .pg-chat .pg-response-actions {
+    position:absolute;
+    top:50%;
+    transform:translateY(-50%);
+    right:12px;
   }
 }
 .name-suggest .ns-opt:is(:hover, .active) { background: var(--hl); }
@@ -877,9 +882,12 @@ html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
 }
 .inspiration-page .searchbar #bsChev:is(:hover,.active) { background:var(--hl); }
 .pg-like-total {
+  display:inline-flex; align-items:center; gap:3px; margin-inline-start:auto;
   flex:none; white-space:nowrap; font-size:12px; font-weight:600; color:inherit;
 }
-.pg-chat .pg-post .pg-reply-action { display:inline-block; }
+.deck-tile-title .pg-like-total svg {
+  width:17px; height:17px; color:inherit; fill:none; stroke:currentColor; filter:none;
+}
 .pg-chat .pg-like, .deck-banner-facts .pg-like {
   display:inline-flex; gap:5px; align-items:center; justify-content:center;
   padding:6px 9px; min-height:34px; min-width:44px;

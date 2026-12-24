@@ -1190,7 +1190,8 @@ function wirePublicDecks() {
         if (deck.likes != null) {
           const badge = document.createElement('span');
           badge.className = 'pg-like-total';
-          badge.textContent = '♥ ' + deck.likes;
+          badge.innerHTML = ICONS.heart + '<span>' + Number(deck.likes) + '</span>';
+          badge.title = 'Likes';
           tile.querySelector('.deck-tile-title').append(badge);
         }
         tile.onclick = () => open(deck, tile);

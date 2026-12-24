@@ -593,6 +593,9 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
             fun save(board:String){add(selected.toList(),board);selected=emptySet()}
             val actions=mutableListOf<Triple<String,Int,()->Unit>>()
             actions.add(Triple("Deselect all",R.drawable.web_close,{selected=emptySet()}))
+            addToWantsAction()?.let{want->
+                actions.add(Triple("Add to Wants",R.drawable.web_heart,{want(selected.toList());selected=emptySet()}))
+            }
             if(sourceDeck==null){
                 actions.add(Triple("Add to collection",R.drawable.web_binder,{save("Collection")}))
                 actions.add(Triple("Add to deck",R.drawable.web_decks,{save("Deck")}))

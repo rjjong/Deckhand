@@ -614,7 +614,10 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     root.querySelector('#pgAdd, #pgActions')?.remove();
     body.replaceChildren();
     button(body, back ? '‹ Back to profile' : '‹ Back to Playgroup', back || (() => load()), 'pg-return');
-    const page = section('Wants · ' + name);
+    const page = section('Wants');
+    const subtitle = document.createElement('small');
+    subtitle.textContent = name;
+    page.append(subtitle);
     page.classList.add('pg-wants', 'wants-page');
     if (!rows.length) {
       page.insertAdjacentHTML('beforeend', '<small>No cards wanted.</small>');
@@ -1080,7 +1083,7 @@ function wireGroupComments(panel, target, lazy = false) {
         ${c.replyTo && (!branches.length || c.branches.length>4) ? `<small>↳ @${escapeHtml(c.replyName)}</small>` : ''}
         <p>${escapeHtml(c.message)}</p>
         <button type="button" class="pg-like" aria-pressed="${!!c.liked}" aria-label="${c.mine?'Comment likes':c.liked?'Unlike comment':'Like comment'} · ${Number(c.likes || 0)}" ${c.mine?(c.likes?'disabled':'disabled hidden'):''}>${ICONS.heart}<span>${Number(c.likes || 0)}</span></button>
-        <button class="pg-reply-action" type="button">Reply</button>
+        <div class="pg-response-actions"><button class="pg-reply-action" type="button">Reply</button></div>
       </div>`;
     if (c.hasReplies) {
       const toggle = document.createElement('button');
@@ -1091,7 +1094,7 @@ function wireGroupComments(panel, target, lazy = false) {
         if (!collapsed.delete(c.id)) collapsed.add(c.id);
         applyCollapsed();
       };
-      item.querySelector('.pg-post').append(toggle);
+      item.querySelector('.pg-response-actions').append(toggle);
     }
     const like = item.querySelector('.pg-like');
     like.onpointerdown = event => event.stopPropagation();

@@ -29,7 +29,7 @@ function openPriceHistory(card, key, options = {}) {
   const printingKey = typeof card === 'object' && !key ? cardPriceHistoryKey(card) : null;
   if (printingKey) options = { ...options, priceCard: card };
   const subtitle = printingKey
-    ? `${String(card.set || '').toUpperCase()}${card.collector_number != null ? ' #' + card.collector_number : ''} · ${printingKey.endsWith(':foil') ? 'Foil' : 'Nonfoil'} · Cardmarket trend per copy`
+    ? `${String(card.set || '').toUpperCase()}${card.collector_number != null ? ' #' + card.collector_number : ''} · ${printingKey.endsWith(':foil') ? 'Foil' : 'Nonfoil'} · Cardmarket trend per copy · 30 days`
     : '';
   card = { name: title, _k: key || printingKey || title };
   document.getElementById('phOverlay')?.historyClose();
@@ -144,10 +144,9 @@ async function renderPriceHistory(el, card, options, active) {
   }
   const showCounts =
     (_key.startsWith('__col:') || _key.startsWith('__col_filtered:')) &&
-    _key !== '__col:__wants__' &&
-    !(_key.startsWith('__col_filtered:') && state.colFilter.binder === '__wants__');
+    !isWantFolder(_key.startsWith('__col_filtered:') ? state.colFilter.binder : _key.slice(6));
   if (!active()) return;
-  const hasMovers = _key.startsWith('__col:') && _key !== '__col:__wants__';
+  const hasMovers = _key.startsWith('__col:') && showCounts;
   el.querySelector('main').innerHTML =
     summary +
     (options.priceCard ? '<div class="panel-h">Recorded trend per copy</div>' : '') +
@@ -388,7 +387,7 @@ function drawPriceGraph(root, pts, showCounts) {
       y1 = hi + span * 0.15;
     const W = 380,
       H = 210,
-      Lp = 62,
+      Lp = 10 + Math.max(lo.toFixed(2).length, hi.toFixed(2).length) * 6 + 6,
       Rp = showCounts ? 54 : 12,
       Tp = 28,
       Bp = 28;

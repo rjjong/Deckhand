@@ -68,6 +68,7 @@ function openDeckSelectionMenu(d, anchor) {
       ...(selectedDeckProxyCopies(d).length
         ? [{ label: ICONS.proxy + 'Make proxies', fn: () => proxySelectedDeckCopies(d) }]
         : []),
+      ...selectionWantActions(anchor, slots.map(slot => slot.card), dlSelClear),
       { label: ICONS.close + 'Deselect all', fn: dlSelClear },
     ],
     anchor,

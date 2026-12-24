@@ -64,7 +64,7 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
             ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},trade,remove,{if(!saving)art=true})
         }
         "Wants"->Column(Modifier.statusBarsPadding()){
-            MobileBar("Wants · "+player.displayName,::up,linked=true)
+            MobileBar("Wants",::up,subtitle=player.displayName,linked=true)
             LaunchedEffect(player.handle,failed){
                 if(!failed)try{
                     val rows=account.group("wants","handle" to player.handle).wants.orEmpty()

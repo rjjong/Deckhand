@@ -255,7 +255,7 @@ function scannerCreateLog(
             prepareAdd: () => prepareAdd([entry]),
             added: entry.added,
             onAdded: (added) => {
-              if (added?.binder !== '__wants__') {
+              if (!isWantFolder(added?.binder)) {
                 entry.added = true;
                 removeEntries([entry]);
               }

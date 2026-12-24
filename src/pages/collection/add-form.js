@@ -60,12 +60,12 @@ function collectionAddFieldsHtml(
       deck
         ? ''
         : `<div class="adv-row">
-      <label for="acBinder">Binder</label>
+      <label for="acBinder">Destination</label>
       <select id="acBinder" class="col-select">
         ${ruledBinders().length ? `<option value="__auto__"${selectedBinder ? '' : ' selected'}>✦ Automatic (binder rules)</option>` : ''}
         <option value="">— No binder —</option>
         ${state.collection.binders.map((b) => `<option value="${escapeHtml(b.id)}"${selectedBinder === b.id ? ' selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
-        <option value="__wants__">🔖 Wants list</option>
+        ${wantListOptions()}
         <option value="__new__">＋ New binder…</option>
       </select>
     </div>`
@@ -159,8 +159,8 @@ async function wireCollectionAddForm(
           { zIndex: (parseInt(getComputedStyle(root).zIndex, 10) || 0) + 1 },
         );
       if (!root.isConnected) return;
-      if (binder === '__wants__') {
-        addManualWant(slim);
+      if (isWantFolder(binder)) {
+        addManualWant({ ...slim, qty, extraCopy: true }, binder);
       } else {
         const same = state.collection.items.find(
           (item) =>
@@ -179,7 +179,7 @@ async function wireCollectionAddForm(
       }
       saveCollection();
       toast(
-        binder === '__wants__'
+        isWantFolder(binder)
           ? slim.name + ' added to your Wants list.'
           : binder
             ? `${slim.name} ×${qty} → ${brBinderName(binder)}`

@@ -47,10 +47,11 @@ class DestinationUiTest {
                 activity.setContent{
                     GuildTheme{Surface{
                         var step by remember{mutableIntStateOf(0)}
-                        if(step<3){
+                        if(step<4){
                             val card=if(step==0)Copy("unsorted","name:Test","Test") else Copy("","aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","Test")
-                            Destination(Transfer(picks=listOf(card),moving=step==0),listOf(bind,red),metrics,null,{},allowWants=true){dest,proxy,foil->
-                                if(!foil && ((step==0 && dest==bind && !proxy) || (step==1 && dest.id=="wants" && !proxy) || (step==2 && dest==red && proxy)))step++
+                            Destination(Transfer(picks=listOf(card),moving=step==0,wantsOnly=step==3),listOf(bind,red),metrics,null,{},allowWants=true,
+                                wantLists=if(step==3)listOf(WantList("test","Cube picks")) else emptyList()){dest,proxy,foil->
+                                if(!foil && ((step==0 && dest==bind && !proxy) || (step==1 && dest.id=="wants" && !proxy) || (step==2 && dest==red && proxy) || (step==3 && dest.id=="want-list:test" && !proxy)))step++
                             }
                         }else{
                             val grid=rememberLazyGridState()
@@ -80,6 +81,7 @@ class DestinationUiTest {
             waitFor("Blue, Red")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Commander" || it.text=="Treasures"})
             click(waitFor("Dragons"))
+            click(waitFor("Cube picks"))
             assertTrue(scrolled.await(8,java.util.concurrent.TimeUnit.SECONDS))
             Thread.sleep(500)
             val strips=nodes(ui.rootInActiveWindow).filter{it.text?.startsWith("Spell ")==true}

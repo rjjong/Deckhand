@@ -298,14 +298,15 @@ internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Un
                     }
                 }
                 Text(message,Modifier.padding(top=4.dp),fontSize=15.sp,lineHeight=21.sp)
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(!post.mine || post.likes>0)LikeCount("comment",post.likes,post.liked,post.mine,enabled,like)
-                    Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).padding(vertical=10.dp,horizontal=4.dp),
+                    Spacer(Modifier.weight(1f))
+                    Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).padding(vertical=10.dp,horizontal=5.dp),
                         fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                    if(post.hasReplies)Text(if(collapsed)"▸  Show replies" else "▾  Hide replies",
+                        Modifier.clickable(onClick=toggle).padding(vertical=10.dp,horizontal=5.dp),
+                        fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp)
                 }
-                if(post.hasReplies)Text(if(collapsed)"▸  Show replies" else "▾  Hide replies",
-                    Modifier.clickable(onClick=toggle).padding(vertical=9.dp,horizontal=4.dp),
-                    fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp)
             }
         }
         anchor?.let{point->

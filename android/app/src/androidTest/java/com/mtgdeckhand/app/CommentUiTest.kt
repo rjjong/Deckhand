@@ -113,18 +113,26 @@ class CommentUiTest {
             Thread.sleep(250)
         }
         val clicked=AtomicReference("")
-        val post=GroupComment("Mage","@Sol Ring",System.currentTimeMillis(),1,null,false,false,null,null,null,null,false)
+        val post=GroupComment("Mage","@Sol Ring",System.currentTimeMillis(),1,null,false,false,null,null,null,null,true)
         try{
             val tags=runBlocking{cardMentions(post.message){listOf(OracleRow("ring","Sol Ring","sol ring","","","",""))}}
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface(Modifier.padding(40.dp)){
-                    CommentRow(post,tags,{clicked.set(it.name)},true,{clicked.set("reply")},{},{},highlight=true,like={clicked.set("like")})
+                    CommentRow(post,tags,{clicked.set(it.name)},true,{clicked.set("reply")},{},{},highlight=true,like={clicked.set("like")},toggle={clicked.set("toggle")})
                 }}}
             }
             tap("0")
             assertEquals("like",clicked.get())
             tap("Reply")
             assertEquals("reply",clicked.get())
+            tap("▾  Hide replies")
+            assertEquals("toggle",clicked.get())
+            val visible=nodes(ui.rootInActiveWindow)
+            fun bounds(text:String)=Rect().also{box->visible.first{it.text?.toString()==text}.getBoundsInScreen(box)}
+            val reply=bounds("Reply")
+            val fold=bounds("▾  Hide replies")
+            assertTrue(fold.left>=reply.right)
+            assertTrue(kotlin.math.abs(reply.centerY()-fold.centerY())<=1)
             tap("@Sol Ring")
             assertEquals("Sol Ring",clicked.get())
         }finally{

@@ -50,7 +50,7 @@ async function chooseSharedView(view, name) {
 }
 
 async function sharedAction(page, text) {
-  await page.getByRole('button', { name: 'Save options', exact: true }).click();
+  await page.getByRole('button', { name: 'Shared deck actions', exact: true }).click();
   return page
     .getByRole('dialog', { name: 'Shared deck actions' })
     .getByRole('button', { name: text, exact: true });
@@ -418,6 +418,47 @@ test('legacy share links keep all card names visible when a batch fails and allo
   expect(new URL(page.url()).searchParams.has('deck')).toBe(false);
 });
 
+test('shared decks copy the full list and show destination choices only for selected cards', async ({page}) => {
+  await page.route('**/api/scryfall/cards/collection', route => route.fulfill({ json: { data: cards } }));
+  const payload = { n: 'Sample deck', f: 'commander', a: cards[0].name, c: [cards[2].name, cards[2].name, cards[3].name], m: [] };
+  await page.goto('/?deck=r' + Buffer.from(JSON.stringify(payload)).toString('base64url'));
+  const view = page.locator('#sharedDeck');
+  const fab = view.locator('#sharedSelection');
+  await expect(view.locator('#sharedCommandZone')).toBeVisible();
+  await expect(fab).toBeHidden();
+  const header = await view.locator('.app-titlebar').boundingBox();
+  const dots = await view.locator('#sharedDeckActions').boundingBox();
+  expect(header.x + header.width - dots.x - dots.width).toBeLessThan(24);
+  expect(Math.abs(header.y + header.height/2 - dots.y - dots.height/2)).toBeLessThan(3);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedDeck = text; } } });
+    state.collection.wantLists = [{id:'test',name:'Cube picks'}];
+  });
+  const search = view.getByRole('searchbox');
+  await search.fill('Myr');
+  await (await sharedAction(page, 'Copy deck list')).click();
+  expect(await page.evaluate(() => window.copiedDeck)).toBe('Deck Leader\n2 Copper Myr\nTest Spell');
+  await search.clear();
+  await chooseSharedView(view, 'Tiles');
+  await view.locator('#sharedDeckGroups [data-shared-card]').first().click({delay:570});
+  await expect(fab).toHaveText('1');
+  await view.locator('#sharedCommandZone [data-shared-card]').first().click();
+  await expect(fab).toHaveText('2');
+  await fab.click();
+  const choices = page.getByRole('dialog',{name:'Selected card actions'});
+  await choices.getByText('Add to binder',{exact:false}).click();
+  await page.locator('#acCancel').click();
+  await fab.click();
+  await choices.getByText('Add to deck',{exact:false}).click();
+  await page.locator('#dpCancel').click();
+  await fab.click();
+  await choices.getByText('Add to want list').click();
+  await page.locator('#tileMenuPop').getByText('Cube picks').click();
+  await expect(fab).toBeHidden();
+  expect(await page.evaluate(() => state.collection.wantsManual.filter(row => row.listIds?.includes('test')).length)).toBe(2);
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
+});
+
 test('shared deck collection import defaults to proxies and reuses owned copies when unchecked', async ({
   page,
 }) => {
@@ -451,7 +492,7 @@ test('shared deck collection import defaults to proxies and reuses owned copies 
   };
   await page.goto('/?deck=r' + Buffer.from(JSON.stringify(payload)).toString('base64url'));
   await expect(page.locator('#sharedDeck .shared-deck-status')).toBeEmpty();
-  const chooseAdd = () => sharedAction(page, 'Add to collection');
+  const chooseAdd = () => sharedAction(page, 'Import deck');
   const dialog = page.getByRole('dialog', { name: 'Add to collection', exact: true });
   const proxy = dialog.getByRole('checkbox', { name: 'Use proxies' });
   const add = dialog.getByRole('button', { name: 'Add to collection', exact: true });

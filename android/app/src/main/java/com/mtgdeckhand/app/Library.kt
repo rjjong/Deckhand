@@ -43,6 +43,8 @@ data class Copy @Ignore constructor(val shelf: String, val printing: String, val
     constructor(shelf:String,printing:String,name:String,section:String,foil:Boolean,proxy:Boolean,qty:Int):
         this(shelf,printing,name,section,foil,proxy,qty,null)
     @ColumnInfo(defaultValue="0") var addedAt:Long=0
+    @Ignore @JvmField var listIds:List<String>?=null
+    @Ignore @JvmField var proxyQty:Int=0
     @Ignore @JvmField var wantedBy:List<String>?=null
     @Ignore @JvmField var edition:String?=null
     @Ignore @JvmField var expansion:String?=null

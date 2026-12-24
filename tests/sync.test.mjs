@@ -360,3 +360,16 @@ test('saved-game projection merges devices and shows the ten newest games', () =
   assert.equal(records.syncRecordAllowed('packages'), false);
   assert.equal(records.syncRecordAllowed('lifeBright'), false);
 });
+
+test('Collection sync round-trips named wants and validates memberships', () => {
+  const source = {items:[],binders:[],wantLists:[{id:'a',name:'Cube',createdAt:123}],
+    wantsManual:[{name:'Sol Ring',qty:1,listIds:['a']},{name:'Bolt',qty:1}],wantsExclude:[]};
+  const all=records.syncProjectStorage('collection',JSON.stringify(source));
+  for (const [k,v] of Object.entries(all)) {
+    assert.equal(records.syncRecordValid(k,v),true);
+    assert.equal(records.syncRecordSource(k),'collection');
+  }
+  assert.deepEqual(JSON.parse(records.syncRestoreStorage('collection',all)),source);
+  assert.equal(records.syncRecordValid('want-list:b',all['want-list:a']),false);
+  assert.equal(records.syncRecordValid('want:Bolt',JSON.stringify({name:'Bolt',listIds:'a'})),false);
+});

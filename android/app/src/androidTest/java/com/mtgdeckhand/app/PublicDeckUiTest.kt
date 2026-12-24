@@ -64,7 +64,8 @@ class PublicDeckUiTest {
             click("Most liked")
             assertEquals("likes",picked.get())
             click("Couldn’t load public decks · Retry")
-            waitFor("♥ 17")
+            waitFor("Likes")
+            waitFor("17")
             click("Goblins")
             assertEquals("abc",picked.get())
             click("Merfolk")
@@ -100,7 +101,9 @@ class PublicDeckUiTest {
             inst.runOnMainSync{
                 val cache=androidx.lifecycle.ViewModelProvider(activity)[OfflineCards::class.java]
                 activity.setContent{GuildTheme{Surface{
-                    SharedPreview(cache,{SharedList("Shared sample","modern",null,null,null,emptyList(),null,emptyList(),by="Riley",ds="Deck description")},{},{})
+                    CompositionLocalProvider(LocalDeckImport provides DeckImport(false){_,_,_->}){
+                        SharedPreview(cache,{SharedList("Shared sample","modern",null,null,null,emptyList(),null,emptyList(),by="Riley",ds="Deck description")},{},{})
+                    }
                 }}}
             }
             waitFor("Deck description")
@@ -108,6 +111,34 @@ class PublicDeckUiTest {
             val author=android.graphics.Rect().also{waitFor("Riley").getBoundsInScreen(it)}
             assertTrue(author.top>=title.bottom)
             assertTrue(kotlin.math.abs(title.centerX()-author.centerX())<3)
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.contentDescription=="Add"})
+            click("Shared deck actions")
+            waitFor("Import deck")
+            click("Copy deck list")
+            val pickedCards=java.util.concurrent.atomic.AtomicReference<Transfer>()
+            inst.runOnMainSync{
+                val cache=androidx.lifecycle.ViewModelProvider(activity)[OfflineCards::class.java]
+                val cards=listOf(Copy("","name:Test","Test"))
+                activity.setContent{GuildTheme{Surface{
+                    CompositionLocalProvider(LocalCardTransfer provides {pickedCards.set(it)}){
+                        DeckTools(Shelf("preview","Shared test","Modern"),cards,cache,emptyMap(),null,emptyList(),
+                            {_,_->},{},{},{_,_->},readOnly=true,open={})
+                    }
+                }}}
+            }
+            waitFor("Shared test")
+            repeat(60){
+                if(nodes(ui.rootInActiveWindow).none{it.isLongClickable})Thread.sleep(100)
+            }
+            val tile=nodes(ui.rootInActiveWindow).last{it.isLongClickable}
+            assertTrue(tile.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+            Thread.sleep(400)
+            click("1")
+            waitFor("Add to binder")
+            waitFor("Add to deck")
+            click("Add to want list")
+            assertEquals("Test",pickedCards.get().picks.single().name)
+            assertTrue(pickedCards.get().wantsOnly)
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

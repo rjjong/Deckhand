@@ -105,7 +105,12 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
         }}
         .combinedClickable(onClick=open,onLongClick=if(folder)null else ({edit(pressed)}))){
         Box(Modifier.matchParentSize().frost(0,footer,7.dp)){
-            Icon(painterResource(if(s.deck)R.drawable.web_decks else R.drawable.web_binder),null,
+            Icon(painterResource(when{
+                s.deck->R.drawable.web_decks
+                s.id=="proxies"->R.drawable.web_proxy
+                s.id.isWantFolder()->R.drawable.web_heart
+                else->R.drawable.web_binder
+            }),null,
                 Modifier.align(Alignment.Center).size(38.dp),tint=Foreground.copy(.22f))
             val printing=s.coverId?:total?.art.orEmpty()
             photo(printing,"art_crop")?.let{url->
@@ -138,12 +143,15 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged{footer=it.height}
             .background(shade).padding(horizontal=9.dp,vertical=6.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Text(s.name,Modifier.weight(1f,fill=false),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Foreground)
-                if(likes!=null)Text("♥ $likes",Modifier.padding(start=5.dp),fontSize=12.sp,lineHeight=16.sp,
-                    fontWeight=FontWeight.SemiBold,maxLines=1,color=Foreground)
+                Text(s.name,Modifier.weight(1f,fill=likes!=null),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Foreground)
                 if(metrics?.warning==true || metrics?.landAdvice!=null)
                     Icon(Icons.Default.Warning,if(metrics?.warning==true)"Deck issues" else metrics?.landAdvice,
                         Modifier.padding(start=5.dp).size(17.dp),tint=if(metrics?.warning==true)IssueRed else WarningYellow)
+                if(likes!=null)Row(Modifier.padding(start=5.dp),verticalAlignment=Alignment.CenterVertically){
+                    Icon(Icons.Default.FavoriteBorder,"Likes",Modifier.size(15.dp),tint=Foreground)
+                    Text(likes.toString(),Modifier.padding(start=3.dp),fontSize=12.sp,lineHeight=16.sp,
+                        fontWeight=FontWeight.SemiBold,maxLines=1,color=Foreground)
+                }
             }
             val n=total?.total?:0
             val count="$n "+if(n==1)"card" else "cards"
@@ -166,7 +174,7 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
 fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:List<Total>,account:AccountModel,
     metrics:Map<String,ShelfMetrics>,loose:List<Copy>,remove:(List<Copy>)->Unit,transfer:(List<Copy>,Boolean)->Unit,inspect:(Copy)->Unit,
     busy:Boolean,menu:()->Unit,backup:()->Unit,trade:()->Unit,open:(String)->Unit,edit:(Shelf,IntOffset)->Unit,
-    create:()->Unit,scan:()->Unit,other:()->Unit){
+    create:()->Unit,scan:()->Unit,other:()->Unit,newList:()->Unit){
     var query by rememberSaveable{mutableStateOf("")}
     val sortPrefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("navigation",0)
     var sort by rememberSaveable(decks){mutableStateOf(if(decks)when(val saved=sortPrefs.getString("deckSort",null)){
@@ -190,7 +198,9 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
         val entries=shelves.filter{it.deck==decks}
         val sections=if(decks)linkedMapOf("Favorites" to entries.filter{it.fav})+
             entries.groupBy{deckFormats[it.format.lowercase()]?:it.format}
-            else linkedMapOf("Binders" to entries,"Folders" to folders.filterNot{it.id==unsorted.id})
+            else linkedMapOf("Binders" to entries,
+                "Wants" to folders.filter{it.id.isWantFolder()},
+                "Folders" to folders.filterNot{it.id==unsorted.id || it.id.isWantFolder()})
         sections.mapValues{(_,list)->
             val result=list.filter{it.name.contains(query.trim(),true)}
             when(sort){
@@ -278,7 +288,8 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                 }
             }
             if(selected.isNotEmpty())CollectionSelection(selected,transfer,emptyList(),remove){selected=emptySet()}
-            else AddMenu(listOf(
+            else AddMenu(listOfNotNull(
+                if(!decks)Triple("Add want list",R.drawable.web_heart,newList) else null,
                 Triple(if(decks)"Import deck" else "Add card",if(decks)R.drawable.web_imp else R.drawable.web_search,other),
                 Triple("Scan cards",R.drawable.web_camera,scan),
                 Triple(if(decks)"New deck" else "New binder",R.drawable.web_plus,create)),header=inset)
@@ -361,8 +372,10 @@ internal fun BoxScope.CollectionSelection(selected:Set<Copy>,transfer:(List<Copy
         transfer(if(deck || remove==null)selected.map{it.copy(qty=1)} else available,deck)
         clear()
     }
+    val want=addToWantsAction()
     AddMenu(buildList{
         add(Triple("Deselect all",R.drawable.web_close,clear))
+        if(want!=null)add(Triple("Add to Wants",R.drawable.web_heart,{want(selected.toList());clear()}))
         if(export!=null)add(Triple("Export to Cardmarket",R.drawable.web_export,export))
         add(Triple("Add to deck",R.drawable.web_decks,{choose(true)}))
         if(available.isNotEmpty() && selected.none{it.shelf=="playing"})

@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 data class AccountReply(val csrf:String?, val user:Identity?,val unlinkCode:String?=null)
 data class Identity(val id:String,val email:String,val username:String?=null)
-data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false)
+data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false,val wantLists:List<WantList>?=null)
 interface AccountApi {
     @POST("api/playgroup") suspend fun group(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):GroupReply
@@ -137,7 +137,7 @@ class AccountModel internal constructor(
     }
     private suspend fun exchange(data:Map<String,Any>):Snapshot {
         val s=requireNotNull(session)
-        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
+        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || snapshot.wantLists==null || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
         offline=false
         if(result.shelves!=null)return result
         if(data["tradeOnly"]==true){
@@ -392,12 +392,19 @@ class AccountModel internal constructor(
     }
     fun tag(c:Copy,value:String,remove:Boolean)=queue("Tag · $value",mapOf(
         "op" to "tag","name" to c.name,"value" to value,"remove" to remove))
-    fun addWants(cards:List<Copy>){
+    fun createWantList(name:String)=queue("Add want list",mapOf("op" to "createWantList","name" to name))
+    fun addWants(cards:List<Copy>,listId:String?=null,scans:List<Scan> = emptyList()){
         if(cards.size !in 1..300){message="Select up to 300 cards.";return}
-        queue("Add to Wants",mapOf("op" to "want","cards" to cards.map{mapOf("name" to it.name,"printing" to it.printing)}))
+        queue("Add to Wants",buildMap {
+            put("op","want")
+            put("cards",cards.map{mapOf("name" to it.name,"printing" to it.printing)})
+            if(listId!=null)put("listId",listId)
+        },scans)
     }
-    fun want(c:Copy,remove:Boolean)=queue("Wants · ${c.name}",mapOf(
-        "op" to "want","name" to c.name,"printing" to c.printing,"remove" to remove))
+    fun want(c:Copy,remove:Boolean,listId:String?=null)=queue("Wants · ${c.name}",buildMap{
+        put("op","want");put("name",c.name);put("printing",c.printing);put("remove",remove)
+        if(listId!=null)put("listId",listId)
+    })
     fun moveCollection(cards:List<Copy>,target:Shelf)=queue("Move to ${target.name}",mapOf(
         "op" to "moveCollection","target" to target.id,"selection" to cards.map{mapOf("record" to it.record,"qty" to it.qty)}))
     fun removeCollection(cards:List<Copy>)=queue("Remove from collection",mapOf(

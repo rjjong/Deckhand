@@ -46,7 +46,7 @@ export function createSyncStorage(db) {
     AND (revision > ? OR (revision = ? AND record_key > ?)) ORDER BY revision, record_key`);
   const libraryRows = db.prepare(`SELECT record_key AS k, value AS v FROM sync_records
     WHERE code_hash = ? AND value IS NOT NULL AND
-    (record_key IN ('globalTags','trade') OR record_key GLOB 'saved-game:*' OR record_key GLOB 'collection-trend:*:__col%3Aall' OR record_key GLOB 'want:*' OR record_key GLOB 'want-exclude:*' OR record_key GLOB 'deck:*' OR record_key GLOB 'binder:*' OR record_key GLOB 'collection-item:*')`);
+    (record_key IN ('globalTags','trade') OR record_key GLOB 'saved-game:*' OR record_key GLOB 'collection-trend:*:__col%3Aall' OR record_key GLOB 'want:*' OR record_key GLOB 'want-list:*' OR record_key GLOB 'want-exclude:*' OR record_key GLOB 'deck:*' OR record_key GLOB 'binder:*' OR record_key GLOB 'collection-item:*')`);
   const transaction = (run) => {
     // Paired Playgroup exchanges wrap both library edits in one transaction.
     if (db.isTransaction) return run();

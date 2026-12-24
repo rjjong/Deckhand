@@ -207,6 +207,23 @@ test('collection popup retains chosen quantity, finish, condition and binder and
   expect(errors).toEqual([]);
 });
 
+test('Deck card actions and selections add to the same named want list without duplicate copies', async ({page}) => {
+  await page.evaluate(() => { state.collection.wantLists = [{id:'test',name:'Picks'}]; });
+  await openDeckCard(page);
+  await page.locator('#deckCardOptions').click();
+  await page.locator('#cardAddWant').click();
+  await page.locator('#tileMenuPop').getByText('Picks').click();
+  await expect.poll(()=>page.evaluate(()=>computeWants('want-list:test').length)).toBe(1);
+  await page.evaluate(() => closeTopOverlay());
+  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+  await page.evaluate(() => {state._dlSel=new Set(['main:0','main:1']);render()});
+  await page.locator('#dockAddCards').click();
+  await page.getByRole('dialog',{name:'Selected deck card actions'}).getByText('Add to Wants').click();
+  await page.locator('#tileMenuPop').getByText('Picks').click();
+  await expect.poll(()=>page.evaluate(()=>computeWants('want-list:test').map(row=>row.qty))).toEqual([1,1]);
+  expect(await page.evaluate(()=>transferDeck.cards.length)).toBe(2);
+});
+
 test('selected deck cards offer move, remove and cancel without Add to collection', async ({
   page,
 }) => {

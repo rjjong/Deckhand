@@ -71,12 +71,12 @@ function openAddManyToCollection(cards, onDone) {
           </div>
         </div>
         <div class="adv-row">
-          <label for="acBinder">Binder</label>
+          <label for="acBinder">Destination</label>
           <select id="acBinder" class="col-select">
             ${ruledBinders().length ? `<option value="__auto__" selected>✦ ${'Automatic (binder rules)'}</option>` : ''}
             <option value="">— No binder —</option>
             ${state.collection.binders.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('')}
-            <option value="__wants__">🔖 Wants list</option>
+            ${wantListOptions()}
             <option value="__new__">＋ New binder…</option>
           </select>
         </div>
@@ -116,8 +116,8 @@ function openAddManyToCollection(cards, onDone) {
     const foil = !!document.getElementById('acFoil')?.checked;
     for (const card of cards) {
       const slim = colFoilSlim(slimForCollection(card), card, foil);
-      if (binder0 === '__wants__') {
-        addManualWant(slim);
+      if (isWantFolder(binder0)) {
+        addManualWant({ ...slim, qty, extraCopy: true }, binder0);
         continue;
       }
       const binder =
@@ -140,7 +140,7 @@ function openAddManyToCollection(cards, onDone) {
     const binder = binder0;
     saveCollection();
     toast(
-      binder === '__wants__'
+      isWantFolder(binder)
         ? `${n} cards added to your Wants list.`
         : `${n} cards added to your collection.`,
     );
@@ -249,7 +249,7 @@ function paintCardPickButton(button, count) {
   button.setAttribute('aria-haspopup', 'dialog');
 }
 
-function openCardPickMenu(button, cards, clear, addToDeck) {
+function openCardPickMenu(button, cards, clear, addToDeck, { binderLabel, wantLabel } = {}) {
   if (!cards.length) return;
   const inspiration = button.closest('.inspiration-page, .inspiration-detail');
   const views = inspiration
@@ -259,13 +259,14 @@ function openCardPickMenu(button, cards, clear, addToDeck) {
     [
       { label: ICONS.close + trS('Deselect all'), fn: clear },
       {
-        label: mIco('binder') + trS('Add to collection…'),
+        label: mIco('binder') + trS(binderLabel || 'Add to collection…'),
         fn: () => openAddManyToCollection(cards, clear),
       },
       {
         label: ICONS.plus + trS('Add to deck…'),
         fn: addToDeck || (() => openMultiDeckChooser(cards, clear)),
       },
+      ...selectionWantActions(button, cards, clear, wantLabel),
       ...views,
     ],
     button,

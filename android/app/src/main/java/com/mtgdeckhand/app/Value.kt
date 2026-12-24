@@ -59,26 +59,35 @@ internal fun ValueChart(series:List<Pair<Long,Double>>,price:Boolean){
     val ink=Muted
     val date=remember{DateTimeFormatter.ofPattern("d MMM")}
     fun format(n:Double)=if(price)"€%.2f".format(n) else n.roundToInt().toString()
+    val density=androidx.compose.ui.platform.LocalDensity.current
+    val labels=remember(bottom,top,price,java.util.Locale.getDefault()){
+        (0..4).map{i->
+            val n=bottom+(top-bottom)*i/4
+            if(price && top-bottom>=5)"€%.0f".format(n) else format(n)
+        }
+    }
+    val left=remember(labels,density){
+        with(density){
+            val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{textSize=10.sp.toPx()}
+            labels.maxOf{paint.measureText(it)}+7.dp.toPx()
+        }
+    }
     fun pick(x:Float){
         val day=first+(window.start+x.coerceIn(0f,1f)*window.span)*days
         selected=nearestPoint(series,day)
     }
     Canvas(Modifier.fillMaxWidth().height(220.dp).padding(top=10.dp,bottom=4.dp)
-        .pointerInput(series){detectTransformGestures{center,pan,zoom,_->
-            val left=62.dp.toPx()
+        .pointerInput(series,left){detectTransformGestures{center,pan,zoom,_->
             val width=(size.width-left-14.dp.toPx()).coerceAtLeast(1f)
             if(window.span==1.0 && zoom==1f)pick((center.x+pan.x-left)/width)
             else window=window.transform(((center.x-left)/width).coerceIn(0f,1f).toDouble(),
                 pan.x.toDouble()/width,zoom.toDouble(),days)
-        }}.pointerInput(series){detectTapGestures(onPress={tap->
-            val left=62.dp.toPx()
+        }}.pointerInput(series,left){detectTapGestures(onPress={tap->
             pick((tap.x-left)/(size.width-left-14.dp.toPx()).coerceAtLeast(1f))
         },onDoubleTap={tap->
-            val left=62.dp.toPx()
             val anchor=(tap.x-left)/(size.width-left-14.dp.toPx()).coerceAtLeast(1f)
             window=if(window.span<1)ChartWindow() else window.transform(anchor.coerceIn(0f,1f).toDouble(),0.0,3.0,days)
         })}){
-        val left=62.dp.toPx()
         val right=size.width-14.dp.toPx()
         val h=size.height-26.dp.toPx()
         val width=right-left
@@ -89,8 +98,7 @@ internal fun ValueChart(series:List<Pair<Long,Double>>,price:Boolean){
         for(i in 0..4){
             val y=h*(1-i/4f)
             drawLine(grid,Offset(left,y),Offset(right,y),1.dp.toPx())
-            val n=bottom+(top-bottom)*i/4
-            val label=if(price && top-bottom>=5)"€%.0f".format(n) else format(n)
+            val label=labels[i]
             paint.textAlign=android.graphics.Paint.Align.RIGHT
             drawContext.canvas.nativeCanvas.drawText(label,left-6.dp.toPx(),y+3.dp.toPx(),paint)
         }
@@ -102,7 +110,7 @@ internal fun ValueChart(series:List<Pair<Long,Double>>,price:Boolean){
             drawLine(grid,Offset(x,0f),Offset(x,h),1.dp.toPx())
             val label=LocalDate.ofEpochDay(day).format(date)
             paint.textAlign=android.graphics.Paint.Align.CENTER
-            drawContext.canvas.nativeCanvas.drawText(label,x.coerceAtMost(size.width-paint.measureText(label)/2),h+17.dp.toPx(),paint)
+            drawContext.canvas.nativeCanvas.drawText(label,x.coerceIn(paint.measureText(label)/2,size.width-paint.measureText(label)/2),h+17.dp.toPx(),paint)
         }
         clipRect(left-5.dp.toPx(),-5.dp.toPx(),right+5.dp.toPx(),h+6.dp.toPx()){
             var last:Offset?=null

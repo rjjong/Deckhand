@@ -107,7 +107,7 @@ function colFilterActive() {
 
 function collectionValueItems() {
   const f = state.colFilter;
-  if (f.binder === '__wants__') return computeWants().filter((it) => colMatch(it));
+  if (isWantFolder(f.binder)) return computeWants(f.binder).filter((it) => colMatch(it));
   return !f.binder && !colFilterActive() ? collectionTrackedItems() : colFilteredItems();
 }
 
@@ -133,7 +133,7 @@ function collectionValueKey() {
 function collectionHeaderActionHtml() {
   const id = state.colFilter.binder;
   const action =
-    id === '__wants__'
+    isWantFolder(id)
       ? `<button type="button" id="wantsExport" class="header-filter" aria-label="Export to Cardmarket" title="Export to Cardmarket">${ICONS.copy}</button>`
       : id === '__all__'
       ? `<button type="button" id="collectionStatsBtn" class="header-filter" aria-label="Collection stats" title="Collection value & history">${ICONS.chart}</button>`
@@ -173,24 +173,111 @@ function clearCollectionFilters(rerender = true) {
 
 function binderName(id) {
   if (id === '__playing__') return 'Playing';
-  if (id === '__wants__') return 'Wants';
+  if (isWantFolder(id)) return wantFolderTitle(id);
   if (id === '__all__') return 'All cards';
   const b = state.collection.binders.find((x) => x.id === id);
   return b ? b.name : null;
 }
 
-function addManualWant(slim) {
+function namedWantLists() {
+  const lists = state.collection.wantLists;
+  return Array.isArray(lists) ? lists.filter(list =>
+    /^[a-zA-Z0-9_-]{1,80}$/.test(list?.id || '') && typeof list.name === 'string') : [];
+}
+
+function wantListId(folder) {
+  return typeof folder === 'string' && folder.startsWith('want-list:') ? folder.slice(10) : '';
+}
+
+function isWantFolder(folder) {
+  return folder === '__wants__' || folder === '__proxies__' || !!wantListId(folder);
+}
+
+function wantFolderTitle(folder) {
+  if (folder === '__proxies__') return 'Proxies';
+  return namedWantLists().find(list => list.id === wantListId(folder))?.name || 'All wants';
+}
+
+function createWantList() {
+  openInAppPrompt('Add want list', 'List name', '', value => {
+    const name = value?.trim();
+    if (!name) return;
+    if (['Proxies', 'All wants', ...namedWantLists().map(list => list.name)]
+        .some(other => other.toLowerCase() === name.toLowerCase())) {
+      toast('A want list with that name already exists.');
+      return;
+    }
+    const id = crypto.randomUUID();
+    (state.collection.wantLists ??= []).push({ id, name, createdAt: Date.now() });
+    saveCollection();
+    openBinderIn('want-list:' + id);
+  }, { maxLength: 80, confirmLabel: 'Add' });
+}
+
+function wantListOptions() {
+  return '<optgroup label="Wants"><option value="__wants__">All wants</option>' +
+    namedWantLists().map(list => `<option value="want-list:${list.id}">${escapeHtml(list.name)}</option>`).join('') +
+    '</optgroup>';
+}
+
+function addManualWant(slim, folder = '__wants__') {
+  if (isCollectionBasicLand(slim)) return;
   const key = playingNameKey(slim.name);
   const collection = state.collection;
+  const id = wantListId(folder);
+  if (id && !namedWantLists().some(list => list.id === id)) return;
   collection.wantsExclude = collection.wantsExclude.filter((name) => playingNameKey(name) !== key);
   const existing = collection.wantsManual.find((w) => playingNameKey(w.name) === key);
-  if (!existing) collection.wantsManual.push(slim);
-  else if (slim.extraCopy) existing.extraCopy = true;
+  const entry = existing || { ...slim };
+  // Older manual wants have no memberships and remain wanted independently.
+  if (id) {
+    entry.unlisted = !!(existing && (existing.unlisted || !existing.listIds?.length));
+    entry.listIds = Array.from(new Set([...(entry.listIds || []), id]));
+  } else if (entry.listIds?.length) entry.unlisted = true;
+  if (slim.extraCopy || id) entry.extraCopy = true;
+  if (!existing) collection.wantsManual.push(entry);
+}
+
+function chooseWantList(anchor, cards, done) {
+  const save = folder => {
+    for (const card of cards) addManualWant({ ...card, extraCopy: true }, folder);
+    saveCollection();
+    toast((cards.length === 1 ? cards[0].name : cards.length + ' cards') + ' added to ' + wantFolderTitle(folder) + '.');
+    done?.();
+  };
+  if (!namedWantLists().length) return save('__wants__');
+  const targets = ['__wants__', ...namedWantLists().map(list => 'want-list:' + list.id)];
+  openTileMenu(anchor, targets.map(folder => ({
+    label: mIco('heart') + escapeHtml(wantFolderTitle(folder)), fn: () => save(folder)
+  })));
+}
+
+function selectionWantActions(anchor, cards, done, label = 'Add to Wants') {
+  const unique = new Map();
+  for (const card of cards) {
+    if (card && !isCollectionBasicLand(card)) unique.set(playingNameKey(card.name), card);
+  }
+  if (!unique.size) return [];
+  return [{
+    label: mIco('heart') + label,
+    fn: () => chooseWantList(anchor, Array.from(unique.values(), card => slimForCollection(card, true)), done),
+  }];
+}
+
+function addToWantsButton(card) {
+  return isCollectionBasicLand(card) ? '' :
+    `<button type="button" class="ghost-btn" id="cardAddWant">${mIco('heart')}Add to Wants</button>`;
+}
+
+function wireAddToWants(el, card) {
+  el.querySelector('#cardAddWant')?.addEventListener('click', () =>
+    chooseWantList(el.querySelector('#deckCardOptions'), [slimForCollection(card, true)]));
 }
 
 /* Wants includes missing deck copies and explicit proxies, even when another
    physical copy of that card is already owned. Manual additions remain supported. */
-function computeWants() {
+function computeWants(folder) {
+  const listId = wantListId(folder);
   const owned = playingOwnedCounts();
   const excluded = new Set((state.collection.wantsExclude || []).map(playingNameKey));
   const map = new Map();
@@ -233,16 +320,20 @@ function computeWants() {
     });
   };
   for (const [key, entry] of playingDeckDemand()) {
-    const missing = Math.max(0, entry.physical.length - (owned.get(key) || 0));
+    const missing = folder === '__proxies__' ? 0 : Math.max(0, entry.physical.length - (owned.get(key) || 0));
     const proxies = entry.proxies.filter(({ card }) => !card._wantsDismissed);
     const sources = proxies.concat(missing ? entry.physical : []);
     const decks = Array.from(new Set(sources.map(({ deck }) => deck.name || 'Untitled deck')));
     take(sources[0]?.card || entry.card, decks, missing + proxies.length);
   }
-  for (const card of state.collection.wantsManual || [])
+  if (folder === '__proxies__') return Array.from(map.values());
+  const members = new Set();
+  for (const card of state.collection.wantsManual || []) {
+    if (listId && card.listIds?.includes(listId)) members.add(playingNameKey(card.name));
     if (card.extraCopy || !(owned.get(playingNameKey(card.name)) > 0))
       take(card, [], card.qty || 1, true);
-  return Array.from(map.values());
+  }
+  return Array.from(map.values()).filter(card => !listId || members.has(playingNameKey(card.name)));
 }
 
 function collectionAdvancedPanelHtml() {
@@ -333,12 +424,12 @@ function wantsTileHtml(it, showAlerts, readOnly = false) {
 
 function collectionPageHtml() {
   const f = state.colFilter;
-  const wantsMode = f.binder === '__wants__';
+  const wantsMode = isWantFolder(f.binder);
   const showAlerts = wantsMode && wantsNoticeSettings().enabled;
   const playingMode = f.binder === '__playing__';
   const _colLegalCodes = new Set();
   const items = wantsMode
-    ? computeWants().filter((it) => colMatch(it, _colLegalCodes))
+    ? computeWants(f.binder).filter((it) => colMatch(it, _colLegalCodes))
     : colFilteredItems();
   if (wantsMode) pruneWantsSelection(items);
   else state.wantSel = null;
@@ -374,7 +465,7 @@ function collectionPageHtml() {
       <input
         id="colSearchQ"
         enterkeyhint="search"
-        placeholder="${playingMode ? 'Search Playing…' : f.binder && f.binder !== '__all__' && f.binder !== '__wants__' ? trS('Search this binder…') : trS('Search collection…')}"
+        placeholder="${playingMode ? 'Search Playing…' : f.binder && f.binder !== '__all__' && !isWantFolder(f.binder) ? trS('Search this binder…') : trS('Search collection…')}"
         value="${escapeHtml(f.q || '')}"
         autocomplete="off"
       /><button
@@ -428,7 +519,7 @@ function collectionPageHtml() {
               !wantsMode,
             ),
           )
-        : `<div class="empty-note" style="margin-top:20px;">${playingMode ? (colFilterActive() ? 'Nothing matches these filters.' : 'Owned cards used in your decks appear here. Proxies appear in Wants.') : wantsMode ? 'Nothing on the Wants list — every card in your decks is in your collection.' : !f.binder && !colFilterActive() ? 'Cards without a binder appear here.' : collectionTrackedItems().length ? 'Nothing matches these filters.' : 'Your collection is empty. Search above, or use "Add to collection" on any card in the app.'}</div>`
+        : `<div class="empty-note" style="margin-top:20px;">${playingMode ? (colFilterActive() ? 'Nothing matches these filters.' : 'Owned cards used in your decks appear here. Proxies appear in Wants.') : wantsMode ? (colFilterActive() ? 'Nothing matches these filters.' : f.binder === '__proxies__' ? 'Deck proxies will appear here.' : 'Use + to add cards to this want list.') : !f.binder && !colFilterActive() ? 'Cards without a binder appear here.' : collectionTrackedItems().length ? 'Nothing matches these filters.' : 'Your collection is empty. Search above, or use "Add to collection" on any card in the app.'}</div>`
     }
     ${!f.binder && !colFilterActive() ? '</div></section>' : ''}
     ${
@@ -480,8 +571,15 @@ function wireCollectionPage() {
   document.getElementById('binderFab')?.addEventListener('click', (e) => {
     e.stopPropagation();
     const bid = state.colFilter.binder;
-    if (bid === '__wants__' && state.wantSel?.size) {
+    if (isWantFolder(bid) && state.wantSel?.size) {
       openWantsSelectionMenu(e.currentTarget);
+      return;
+    }
+    if (isWantFolder(bid)) {
+      openFabMenu([
+        ...(bid === '__proxies__' ? [] : [['bfAddCard', mIco('search') + 'Add card', openCollectionCardSearch]]),
+        ['bfCardmarket', ICONS.copy + 'Export to Cardmarket', openCardmarketExport],
+      ], e.currentTarget);
       return;
     }
     if (bid === '__playing__') {
@@ -514,7 +612,6 @@ function wireCollectionPage() {
           `<span class="ib">${ICONS.search}</span>${trS('Add card')}`,
           openCollectionCardSearch,
         ],
-        ...(bid === '__wants__' ? [['bfCardmarket', ICONS.copy + 'Export to Cardmarket', openCardmarketExport]] : []),
         ['bfImport', mIco('file') + trS('Import'), () => openCollectionImport(bid)],
       ],
       e.currentTarget,
@@ -545,6 +642,7 @@ function wireCollectionPage() {
             });
           },
         ],
+        ['fabAddWantList', mIco('heart') + 'Add want list', createWantList],
         ['fabImport', mIco('file') + trS('Import'), () => openCollectionImport()],
       ].concat(
         ruledBinders().length
@@ -798,6 +896,7 @@ function wireCollectionPage() {
             if (addInventoryToTrade('b', collectionSelectedRows())) colSelClear();
           },
         },
+        ...selectionWantActions(anchor, collectionSelectedRows().map(({item}) => colSlimCard(item)), colSelClear),
         {
           label: mIco('trash') + trS('Remove from collection'),
           danger: true,

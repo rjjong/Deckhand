@@ -2752,7 +2752,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(add).toBeInViewport();
   await add.click();
   const actions=page.locator('#fabMenu');
-  await expect(actions.locator('.fab-action-label')).toHaveText([...(info.project.name==='mobile'?['Played with']:[]),'Add to deck…','Add to collection…','Deselect all']);
+  await expect(actions.locator('.fab-action-label')).toHaveText([...(info.project.name==='mobile'?['Played with']:[]),'Add to Wants','Add to deck…','Add to collection…','Deselect all']);
   await actions.getByRole('button',{name:'Add to deck…'}).click();
   await expect(page.locator('#deckPickPopup [data-newdeck]')).toContainText('Fade Commander');
   await page.locator('#dpCancel').click();
@@ -2819,8 +2819,8 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(shared.locator('#sharedDeckGroups')).toContainText('×2');
   expect(previews).toBe(1);
   expect(await page.evaluate(()=>state.decksIndex.length)).toBe(0);
-  await shared.getByRole('button',{name:'Save options'}).click();
-  await page.getByRole('dialog',{name:'Shared deck actions'}).getByRole('button',{name:'Add to collection'}).click();
+  await shared.getByRole('button',{name:'Shared deck actions'}).click();
+  await page.getByRole('dialog',{name:'Shared deck actions'}).getByRole('button',{name:'Import deck'}).click();
   const save=page.getByRole('dialog',{name:'Add to collection',exact:true});
   await expect(save.getByRole('checkbox',{name:'Use proxies'})).toBeChecked();
   await save.getByRole('button',{name:'Add to collection',exact:true}).click();
@@ -3977,7 +3977,13 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
   ]);
   await page.getByLabel('Sort public decks').selectOption('likes');
   await expect(tiles).toHaveCount(1);
-  await expect(tiles.first().locator('.deck-tile-title .nm + .pg-like-total')).toHaveText('♥ 8');
+  const likes = tiles.first().locator('.deck-tile-title .nm + .pg-like-total');
+  await expect(likes).toHaveText('8');
+  await expect(likes.locator('svg')).toHaveCSS('fill','none');
+  expect(await likes.evaluate(el => {
+    const title = el.parentElement;
+    return title.getBoundingClientRect().right - parseFloat(getComputedStyle(title).paddingRight) - el.getBoundingClientRect().right;
+  })).toBeLessThan(2);
   expect(calls.at(-1)).toBe('/api/public-decks?sort=likes');
   const search=page.getByRole('searchbox',{name:'Search public decks'});
   await search.fill('Mage');
@@ -3986,7 +3992,7 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
   await search.fill('No matches');
   await expect(page.locator('#inspFeed')).toContainText('No matching public decks.');
   await search.clear();
-  await expect(tiles.first()).toContainText('♥ 8');
+  await expect(likes).toHaveText('8');
   await page.screenshot({path:'var/previews/public-search-'+info.project.name+'.png'});
   await page.locator('.public-deck-order #bsChev').click();
   for (const [id,value] of [['publicFormat','commander'],['publicColor','ur'],['publicDate','month'],['publicCompletion','complete']]) {

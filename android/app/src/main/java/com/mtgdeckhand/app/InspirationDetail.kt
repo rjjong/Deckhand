@@ -141,6 +141,7 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
     var deck by remember{mutableStateOf<SharedList?>(null)}
     var importing by remember{mutableStateOf(false)}
     val importer=LocalDeckImport.current
+    val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(attempt){
         error=false
         try{deck=load()}catch(e:CancellationException){throw e}catch(_:Exception){error=true}
@@ -171,6 +172,9 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
     if(ready==null){
         Column(Modifier.statusBarsPadding()){MobileBar(data.n,back,author);Loading()}
     }else DeckTools(shelf,ready,cache,emptyMap(),null,remember(data){data.journal.orEmpty().map{it.preview()}},{_,_->},back,
-        {if(it=="Import deck")importing=true},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,thread=thread,publication=publication,likesChanged=likesChanged,open=open)
+        {action->when(action){
+            "Import deck"->importing=true
+            "Copy deck list"->clipboard.setText(androidx.compose.ui.text.AnnotatedString(data.exportText()))
+        }},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,thread=thread,publication=publication,likesChanged=likesChanged,open=open)
     if(importing && importer!=null)ImportDeck(cache,importer.cloud,{importing=false},initial=data,save=importer.save)
 }

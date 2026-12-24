@@ -1,8 +1,8 @@
 /* Primary add controls and floating, separate speed-dial actions. */
-#sharedDeckActions[hidden] { display:none !important; }
+#sharedSelection[hidden] { display:none !important; }
 html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab),
 html .deck-fab.reco-fab:not([hidden]),
-html #sharedDeck #sharedDeckActions:not([hidden]) {
+html #sharedDeck #sharedSelection:not([hidden]) {
   position: fixed;
   top: auto !important;
   left: auto !important;

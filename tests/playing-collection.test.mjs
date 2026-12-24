@@ -742,3 +742,27 @@ test('binder additions do not displace exact or name-only deck copies into Unsor
     assert.equal(context.collectionUnsortedItems().length, 0);
   }
 });
+
+test('Named wants share totals, retain earlier manual entries, and never dismiss proxies on removal', async () => {
+  const { context, state } = await setup();
+  state.collection.wantLists = [{id:'a',name:'Cube'}, {id:'b',name:'Gifts'}];
+  state.decksIndex.push({id:'d', name:'Modern', format:'modern', cards:[{...fixture(), proxy:true}]});
+  context.addManualWant(fixture('Manual'));
+  for (const id of ['a','b']) {
+    for (const name of ['Manual','Adept','Wishlist']) context.addManualWant(fixture(name),'want-list:'+id);
+  }
+  assert.equal(context.computeWants().length,3);
+  assert.equal(context.computeWants('__proxies__').length,1);
+  assert.equal(context.computeWants('want-list:a').length,3);
+  assert.equal(context.computeWants('want-list:b').length,3);
+  assert.equal(context.computeWants().find(row=>row.name==='Adept').qty,1);
+  for (const id of ['a','b']) {
+    state.colFilter = {binder:'want-list:'+id};
+    context.dismissWantedCards(['Adept','Wishlist','Manual']);
+    assert.equal(context.computeWants(state.colFilter.binder).length,0);
+  }
+  assert.equal(context.computeWants().length,2);
+  assert.equal(context.computeWants('__proxies__').length,1);
+  assert.equal(state.collection.wantsManual[0].name,'Manual');
+  assert.equal(state.collection.items.length,0);
+});

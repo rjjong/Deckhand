@@ -455,6 +455,8 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
     await page.locator('#tileMenuPop').getByText(label).click();
   }
   await choose('View Wants');
+  await expect(page.locator('.pg-wants > strong')).toHaveText('Wants');
+  await expect(page.locator('.pg-wants > strong + small')).toHaveText('Alex');
   await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
   await page.getByText('‹ Back to Playgroup').click();
   await choose('Remove friend');
@@ -558,6 +560,15 @@ test('Playgroup nested replies can be folded independently',async({page})=>{
     openGroupComments(container,'a','deck:1');
   });
   const post=id=>page.locator('.pg-chat [data-comment="'+id+'"]');
+  await expect(post(2).locator('.pg-fold')).toBeVisible();
+  for (const id of [1,2]) {
+    const reply = await post(id).locator('.pg-reply-action').boundingBox();
+    const fold = await post(id).locator('.pg-fold').boundingBox();
+    const box = await post(id).boundingBox();
+    expect(Math.abs(reply.y-fold.y)).toBeLessThan(2);
+    expect(fold.x - reply.x - reply.width).toBeGreaterThan(0);
+    expect(box.x + box.width - fold.x - fold.width).toBeLessThan(24);
+  }
   await post(2).getByText('Hide replies').click();
   await expect(post(3)).toBeHidden();
   await post(1).getByText('Hide replies').click();

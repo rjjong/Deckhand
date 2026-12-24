@@ -138,12 +138,16 @@ function wireResultButtons(list, d, refreshFn, opts = {}) {
 
 function wireSelectableTile(tile, selecting, toggle, open) {
   registerRangeTile(tile, toggle);
+  const nestedButton = event => {
+    const button = event.target.closest('button');
+    return button && button !== tile && tile.contains(button);
+  };
   let timer,
     held = false,
     start;
   const disarm = () => clearTimeout(timer);
   tile.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('button') || (event.pointerType === 'mouse' && event.button !== 0))
+    if (nestedButton(event) || (event.pointerType === 'mouse' && event.button !== 0))
       return;
     held = false;
     start = { x: event.clientX, y: event.clientY };
@@ -160,7 +164,7 @@ function wireSelectableTile(tile, selecting, toggle, open) {
   );
   tile.addEventListener('contextmenu', (event) => event.preventDefault());
   tile.addEventListener('click', (event) => {
-    if (event.target.closest('button')) return;
+    if (nestedButton(event)) return;
     if (held) {
       held = false;
       event.preventDefault();

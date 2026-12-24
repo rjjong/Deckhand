@@ -206,8 +206,8 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     <button type="button" class="card-print-switch" id="ciPrint" aria-label="Change printing"
       title="Change printing">${ICONS.swap}</button>${addButton}</div>` : '';
   const wants =
-    opts.wantName && !playingWantsRequired(opts.wantName)
-      ? '<button type="button" class="ghost-btn" id="ciWantRm">Remove from Wants</button>'
+    opts.wantName && (wantListId(state.colFilter.binder) || !playingWantsRequired(opts.wantName))
+      ? `<button type="button" class="ghost-btn" id="ciWantRm">Remove from ${wantListId(state.colFilter.binder) ? 'list' : 'Wants'}</button>`
       : '';
   const trade =
     !opts.readOnly && (collectionItem || opts.wantName)
@@ -226,7 +226,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     quantity: '',
     summary: tradeInfo + quantity + (opts.wantName ? '<div class="want-trade-friends" hidden></div>' : ''),
     addButton: quickAdd,
-    options: move + (quickAdd ? '' : printing) + trade + share + similar + reco + wants,
+    options: move + (!opts.readOnly && (!discovery || !quickAdd) ? addToWantsButton(card) : '') + (quickAdd ? '' : printing) + trade + share + similar + reco + wants,
     rules,
     neighbors: carousel.neighbors,
     panel,
@@ -332,15 +332,12 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
       { label: trS('Share link'), fn: () => shareCardLink(card) },
     ]);
   });
+  wireAddToWants(el, card);
   document.getElementById('ciWantRm')?.addEventListener('click', () => {
     const nm = opts.wantName;
-    if (playingWantsRequired(nm)) return;
-    state.collection.wantsExclude.push(nm);
-    state.collection.wantsManual = (state.collection.wantsManual || []).filter(
-      (w) => w.name !== nm,
-    );
-    saveCollection();
-    toast(nm + ' removed from Wants.');
+    if (!wantListId(state.colFilter.binder) && playingWantsRequired(nm)) return;
+    dismissWantedCards([nm]);
+    toast(nm + ' removed from ' + wantFolderTitle(state.colFilter.binder) + '.');
     closeTopOverlay();
     if (state.screen === 'collection') render();
   });
@@ -388,14 +385,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     }
     if (!basic) {
       add('collection', 'Add to collection…', () => openAddToCollection(card));
-      add('heart', 'Add to Wants', () => {
-        const slim = slimForCollection(card, true);
-        const key = playingNameKey(card.name);
-        if (playingOwnedCounts().get(key)) slim.extraCopy = true;
-        addManualWant(slim);
-        saveCollection();
-        toast(card.name + ' added to Wants.');
-      });
+      add('heart', 'Add to Wants', () => chooseWantList(currentTarget, [slimForCollection(card, true)]));
     }
     openFabMenu(choices.reverse(), currentTarget, { startAtTop: true });
   });

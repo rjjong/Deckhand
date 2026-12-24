@@ -1206,7 +1206,10 @@ test('foil sheen follows the pointer on artwork and collection hides banned labe
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
   const detail = page.locator('#cardSheetOverlay .cd-hero');
   await expect(detail.locator('.foil-glare')).toBeVisible();
-  expect(await detail.locator('.foil-glare').boundingBox()).toEqual(await detail.locator('img').boundingBox());
+  // Compare both layers in the same animation frame during the sheet entrance.
+  const [glareRect, imageRect] = await detail.evaluate(node => ['.foil-glare','img'].map(selector =>
+    node.querySelector(selector).getBoundingClientRect().toJSON()));
+  expect(glareRect).toEqual(imageRect);
 });
 
 test('phone tilt moves visible foils, handles rotation and respects reduced motion', async ({

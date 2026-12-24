@@ -276,7 +276,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     stopLayout?.();
     const menu = document.querySelector('#tileMenuPop[data-shared-deck-sort]');
     menu?.remove();
-    if (activeFabMenu?.anchor === el.querySelector('#sharedDeckActions'))
+    if (activeFabMenu?.anchor === selectionButton)
       closeFabMenu({ immediate: true });
     el.remove();
     app.inert = wasInert;
@@ -291,7 +291,12 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
   };
   const subtitle = deck.author;
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
-    ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>`, subtitle, { inlineSubtitle: true })}
+    ${overlayCapHtml(deck.name,
+      `<button type="button" class="header-filter" id="sharedDeckActions" aria-label="Shared deck actions" aria-haspopup="dialog">${ICONS.dots}</button>`,
+      subtitle, {
+        inlineSubtitle: true,
+        leading: '<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>',
+      })}
     <div class="deck-controls">
       <div class="builder-tabs" role="tablist" aria-label="Deck pages" style="--tab-count:${target?3:2}">
         <button class="b-tab active" role="tab" aria-selected="true" aria-controls="sharedList" aria-label="Decklist" title="Decklist">${ICONS.decks}</button>
@@ -328,15 +333,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       <div id="sharedStats" hidden></div>
       ${target?'<section class="pg-comments" id="sharedComments" hidden></section>':''}
     </main>
-    <button
-      type="button"
-      class="deck-fab"
-      id="sharedDeckActions"
-      aria-label="Save options"
-      aria-haspopup="dialog"
-    >
-      ${ICONS.save}
-    </button>
+    <button type="button" class="deck-fab" id="sharedSelection" hidden></button>
     ${overlayNavHtml()}
   </div>`;
   document.body.appendChild(el);
@@ -345,6 +342,8 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
   const buttons = [...tabs.querySelectorAll('[role=tab]')];
   const panels = buttons.map(button => el.querySelector('#' + button.getAttribute('aria-controls')));
   const stats = panels[1];
+  const selectionButton = el.querySelector('#sharedSelection');
+  const selected = new Map();
   const scroll = [0, 0, 0];
   let pageIndex = target?.comment ? 2 : 0;
   let wide = false;
@@ -362,7 +361,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       if (wide) panels[i].removeAttribute('role');
       else panels[i].setAttribute('role', 'tabpanel');
     });
-    saveOptions.hidden = !wide && index === 2;
+    selectionButton.hidden = !selected.size || index !== 0;
     if(target && (wide || index===2))wireGroupComments(panels[2],target);
     if (focus) buttons[index].focus({preventScroll:true});
     main.scrollTop = scroll[index];
@@ -426,6 +425,31 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
   };
   clearFilter.onclick = () => applyStats(null);
   const targets = new Map();
+  function paintSelection() {
+    paintCardPickButton(selectionButton, selected.size);
+    if (pageIndex !== 0) selectionButton.hidden = true;
+    for (const tile of layout.querySelectorAll('[data-shared-card]')) {
+      const entry = targets.get(tile.dataset.sharedCard);
+      const picked = !!entry && selected.has(norm(entry.card.name));
+      tile.setAttribute('aria-pressed', String(picked));
+      tile.closest('.vg-card').classList.toggle('dl-msel', picked);
+    }
+  }
+  function wireSharedCards(container) {
+    for (const tile of container.querySelectorAll('[data-shared-card]')) {
+      const { card } = targets.get(tile.dataset.sharedCard);
+      const key = norm(card.name);
+      wireSelectableTile(tile, () => selected.size > 0, () => {
+        if (selected.has(key)) selected.delete(key);
+        else selected.set(key, card);
+        paintSelection();
+      }, () => openSharedCard(tile));
+    }
+  }
+  selectionButton.onclick = () => openCardPickMenu(selectionButton, [...selected.values()], () => {
+    selected.clear();
+    paintSelection();
+  }, null, { binderLabel: 'Add to binder…', wantLabel: 'Add to want list' });
   let tileId = 0;
   const renderCard = (card, qty = 1, mode = 'grid') => {
     const sources = sharedArtwork(card);
@@ -463,6 +487,8 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       direction === 'desc',
       statsFilter,
     );
+    wireSharedCards(groups);
+    paintSelection();
     if (mode === 'stack' || mode === 'text') {
       const stopColumns = wireDeckCategoryColumns(groups);
       const stopStacks = wireCardStacks(groups, el.querySelector('main'));
@@ -484,8 +510,8 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     publication?.likes, count => {
       if (publication) {
         publication.likes = count;
-        const badge = trigger?.querySelector('.pg-like-total');
-        if (badge) badge.textContent = '♥ ' + count;
+        const badge = trigger?.querySelector('.pg-like-total span');
+        if (badge) badge.textContent = String(count);
       }
     }) : null;
   const renderSummary = () => {
@@ -514,6 +540,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       renderCard: (card) => renderCard(card),
     });
     commandZone.innerHTML = leaders;
+    wireSharedCards(commandZone);
     wireBracketDetails(commandZone, deck, true);
     commandZone.hidden = !leaders;
     renderGroups();
@@ -636,61 +663,66 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     menu.dataset.sharedDeckSort = '';
   });
   saveOptions.addEventListener('click', () => {
-    openFabMenu(
-      [
-        ['sharedDeckSave', ICONS.save + 'Save a copy', () => downloadDeckExport(exportDeck)],
-        ...(!loading && names.length
-          ? [
-              [
-                'sharedDeckProxies',
-                inlIco('proxy') + 'Proxy deck',
-                async () => {
-                  if (exportingProxies) return;
-                  exportingProxies = true;
-                  toast('Preparing proxy PDF…');
-                  try {
-                    const companion = deckCompanion(deck);
-                    const side = deckBoard(deck, 'side');
-                    const extra =
-                      companion && !side.includes(companion) ? side.concat(companion) : side;
-                    const cards = deckLeaders(deck).concat(deck.cards, extra);
-                    if (!cards.length) {
-                      toast('There are no cards to print.');
-                      return;
-                    }
-                    const missing = await downloadProxyPdf(deck.name, cards, sharedArtwork);
-                    if (missing)
-                      toast(
-                        `Artwork unavailable for ${missing} ${missing === 1 ? 'copy' : 'copies'}. The PDF includes named placeholders.`,
-                      );
-                  } catch (error) {
-                    console.error('Proxy PDF export failed', error);
-                    toast('Couldn’t create the proxy PDF. Please try again.');
-                  } finally {
-                    exportingProxies = false;
-                  }
-                },
-              ],
-            ]
-          : []),
-        ...(!loading && names.length
-          ? [
-              [
-                'sharedDeckAdd',
-                ICONS.binder + 'Add to collection',
-                () => {
-                  const incomplete = playingDeckCards(exportDeck).some(
-                    (card) => !isCollectionBasicLand(card) && !resolved.has(norm(card.name)),
-                  );
-                  openSharedCollectionDialog(el, deck, incomplete);
-                },
-              ],
-            ]
-          : []),
-      ],
-      saveOptions,
-      { label: 'Shared deck actions', closeLabel: 'Close save options' },
-    );
+    const actions = [];
+    if (names.length) actions.push({
+      label: ICONS.imp + 'Import deck',
+      fn: () => {
+        if (loading) return toast('Still loading the deck. Try again in a moment.');
+        const incomplete = playingDeckCards(exportDeck).some(
+          (card) => !isCollectionBasicLand(card) && !resolved.has(norm(card.name)),
+        );
+        openSharedCollectionDialog(el, deck, incomplete);
+      },
+    });
+    actions.push({
+      label: ICONS.copy + 'Copy deck list',
+      fn: async () => {
+        try {
+          await navigator.clipboard.writeText(buildExport(exportDeck, 'plain'));
+          toast('Deck list copied.');
+        } catch {
+          toast('Couldn’t copy the deck list. Choose Save a copy to download it.');
+        }
+      },
+    }, {
+      label: ICONS.save + 'Save a copy',
+      fn: () => downloadDeckExport(exportDeck),
+      separator: true,
+    });
+    if (!loading && names.length) actions.push({
+      label: inlIco('proxy') + 'Proxy deck',
+      fn: async () => {
+        if (exportingProxies) return;
+        exportingProxies = true;
+        toast('Preparing proxy PDF…');
+        try {
+          const companion = deckCompanion(deck);
+          const side = deckBoard(deck, 'side');
+          const extra =
+            companion && !side.includes(companion) ? side.concat(companion) : side;
+          const cards = deckLeaders(deck).concat(deck.cards, extra);
+          if (!cards.length) {
+            toast('There are no cards to print.');
+            return;
+          }
+          const missing = await downloadProxyPdf(deck.name, cards, sharedArtwork);
+          if (missing)
+            toast(
+              `Artwork unavailable for ${missing} ${missing === 1 ? 'copy' : 'copies'}. The PDF includes named placeholders.`,
+            );
+        } catch (error) {
+          console.error('Proxy PDF export failed', error);
+          toast('Couldn’t create the proxy PDF. Please try again.');
+        } finally {
+          exportingProxies = false;
+        }
+      },
+    });
+    openTileMenu(saveOptions, actions);
+    const menu = document.getElementById('tileMenuPop');
+    menu.dataset.sharedDeckSort = '';
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'Shared deck actions');
   });
   el.addEventListener(
     'error',
@@ -713,8 +745,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     },
     true,
   );
-  el.addEventListener('click', (event) => {
-    const tile = event.target.closest('[data-shared-card]');
+  function openSharedCard(tile) {
     const entry = targets.get(tile?.dataset.sharedCard);
     const image = tile?.querySelector('img');
     if (!entry) return;
@@ -729,7 +760,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     );
     const poolIdx = entries.indexOf(entry);
     openCardInfo(pool[poolIdx], { pool, poolIdx, readOnly: true });
-  });
+  }
   watchOverlayLayout(el, desktop => {
     wide = desktop;
     app.inert = wasInert || !desktop;

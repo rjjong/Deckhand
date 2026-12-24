@@ -818,7 +818,7 @@ test('commander selections use the requested action order and remove only select
   await fab.click();
   const selection = page.getByRole('dialog', { name: 'Selected deck card actions' });
   await expect(selection.locator('.fab-action')).toHaveText([
-    'Deselect all', 'Make proxies', 'Move to Maybeboard', 'Remove cards',
+    'Deselect all', 'Add to Wants', 'Make proxies', 'Move to Maybeboard', 'Remove cards',
   ]);
   await selection.getByRole('button', { name: 'Remove cards' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Remove cards' });
@@ -3416,7 +3416,8 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   await expect(recent.locator('.hist-row').first()).toContainText('Island');
   await expect(recent.locator('[data-undo], [data-history-reason]')).toHaveCount(0);
   if(mobile)await page.locator('#sharedDeck [aria-controls=sharedComments]').click();
-  if(mobile)await expect(page.locator('#sharedDeckActions')).toBeHidden();
+  await expect(page.locator('#sharedDeckActions')).toBeVisible();
+  await expect(page.locator('#sharedSelection')).toBeHidden();
   await post(page.locator('#sharedComments'),'Friend reply');
   expect(posts[0].handle).toBe('mage-bbbbbbbbbbbb');
   const first=page.locator('#sharedComments article').first();

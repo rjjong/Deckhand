@@ -8,6 +8,27 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.126",
+    d: "2026-12-24",
+    en: [
+      "Use the three dots to import or copy a shared deck. Hold cards to add them to a binder, deck or want list.",
+      "Inspiration decks show likes on the right with a simple heart outline.",
+      "Create named want lists from Collection and add cards from Search, decks or Inspiration.",
+      "See all wants together or open Proxies to focus on deck proxies. List names stay private.",
+      "Find Show replies and Hide replies beside Reply on the right of a comment.",
+      "Price links are underlined and trend charts leave more room for the line.",
+      "Android 1.0.13 also shows your friend's name under Wants and limits mana production colors to your commanders' identity.",
+    ],
+    android: [
+      "Use the three dots to import or copy a shared deck. Hold cards to add them to a binder, deck or want list.",
+      "Inspiration decks show likes on the right with a simple heart outline.",
+      "Organize cards into named want lists. Find Proxies and All wants together in Collection.",
+      "See whose wants you’re viewing and tap the underlined price for a wider 30-day chart.",
+      "Expand or collapse threads next to Reply on the right.",
+      "Commander stats hide mana production colors outside the deck’s color identity.",
+    ],
+  },
+  {
     v: "2.4.125",
     d: "2026-12-24",
     en: [

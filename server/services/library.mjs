@@ -110,10 +110,13 @@ export function project(rows) {
       qty: 0,
     };
     copy.qty = Math.max(copy.qty, qty);
-    if (manual) copy.record = wantKey(card.name);
+    if (manual) {
+      copy.record = wantKey(card.name);
+      if (card.listIds?.length) copy.listIds = card.listIds;
+    }
     wants.set(k, copy);
   }
-  const shelves = [],
+  const shelves = [], wantLists = [],
     cards = [];
   const owned = new Map(),
     demand = new Map();
@@ -123,6 +126,10 @@ export function project(rows) {
     map.get(k).push(entry);
   }
   for (const [key, row] of rows) {
+    if (key.startsWith('want-list:')) {
+      wantLists.push({id:row.id,name:row.name,createdAt:timestamp(row.createdAt)});
+      continue;
+    }
     if (key.startsWith('collection-item:')) {
       if (basic(row)) continue;
       group(owned, row.name, row);
@@ -230,6 +237,7 @@ export function project(rows) {
       sources.map((s) => s.deck.name),
       false,
     );
+    if (pending.length && wants.has(k)) wants.get(k).proxyQty = pending.length;
     if (wants.has(k)) wants.get(k).wantedBy = [...new Set(pending.filter(s=>!s.deck.virtual).map(s=>s.key))];
   }
   for (const [key, row] of rows)
@@ -252,7 +260,7 @@ export function project(rows) {
     }
   }
   trends.sort((a,b) => a.day.localeCompare(b.day));
-  return { wantsMetadata: true, landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
+  return { wantLists, wantsMetadata: true, landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
 }
 
 function addCards(rows, input, printings, save) {
@@ -363,6 +371,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
         'logGame',
         'tag',
         'want',
+        'createWantList',
         'trade',
         'import',
       ].includes(input.op),
@@ -530,10 +539,17 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               }
             }
           }
+          else if (op === 'createWantList') {
+            const name = typeof input.name === 'string' && input.name.trim();
+            check(name && name.length <= 80 && !['all wants','proxies'].includes(name.toLowerCase()));
+            const id = randomUUID();
+            if (![...rows].some(([k,r])=>k.startsWith('want-list:') && r.name.toLowerCase()===name.toLowerCase()))
+              save('want-list:'+id,{id,name,createdAt:Date.now()});
+          }
           else if (op === 'want' && Array.isArray(input.cards)) {
             check(input.cards.length > 0 && input.cards.length <= 300);
             for (const card of input.cards)
-              annotate(rows, {op, name:card?.name, printing:card?.printing}, save);
+              annotate(rows, {op, name:card?.name, printing:card?.printing, listId:input.listId}, save);
           }
           else if (op === 'tag' || op === 'want') annotate(rows, input, save);
           else if (op === 'trade') {
@@ -556,7 +572,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
   return { rev: result.rev, ...(result.rows ? project(result.rows) : {}) };
 }
 
-function annotate(rows, { op, name, value, remove, printing }, save) {
+function annotate(rows, { op, name, value, remove, printing, listId }, save) {
   check(typeof name === 'string' && name.trim() && name.length <= 300);
   if (op === 'tag') {
     check(typeof value === 'string' && value.trim() && value.length <= 60);
@@ -572,27 +588,33 @@ function annotate(rows, { op, name, value, remove, printing }, save) {
     save('globalTags', updated);
   } else {
     const key = wantKey(name);
+    const previous = rows.get(key);
+    const memberships = new Set(previous?.listIds || []);
+    if (listId != null) check(typeof listId === 'string' && rows.has('want-list:'+listId));
     if (remove) {
-      check(rows.has(key));
+      check(previous);
+      if (listId != null) {
+        check(memberships.delete(listId));
+        if (memberships.size || previous.unlisted)
+          return save(key,{...previous,listIds:[...memberships]});
+      }
       return save(key, null);
     }
     check(!basic({ name }), 'basic', 422);
-    check(typeof printing === 'string' && uuid.test(printing) && printing.length === 36);
+    const nameOnly = printing === 'name:' + name;
+    check(nameOnly || (typeof printing === 'string' && uuid.test(printing) && printing.length === 36));
     const exclude = 'want-exclude:' + encodeURIComponent(name);
     if (rows.has(exclude)) save(exclude, null);
+    const unlisted = !listId || previous?.unlisted || (previous && !memberships.size);
+    if (listId) memberships.add(listId);
     save(key, {
-      ...rows.get(key),
+      ...previous,
+      ...(memberships.size && {listIds:[...memberships], unlisted:!!unlisted}),
       name,
-      qty: rows.get(key)?.qty || 1,
+      qty: previous?.qty || 1,
       extraCopy: true,
-      img:
-        'https://cards.scryfall.io/normal/front/' +
-        printing[0] +
-        '/' +
-        printing[1] +
-        '/' +
-        printing +
-        '.jpg',
+      img: nameOnly ? previous?.img :
+        `https://cards.scryfall.io/normal/front/${printing[0]}/${printing[1]}/${printing}.jpg`,
     });
   }
 }

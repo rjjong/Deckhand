@@ -276,7 +276,7 @@ test('long-press selects Wants, taps toggle more, Select all counts copies and B
   await expect(page.locator('#binderFab')).toHaveText('6');
   await page.goBack();
   await expect(page.locator('#binderFab')).toHaveAccessibleName('Add cards to collection');
-  await expect(page.locator('#brandTitle')).toHaveText('Wants');
+  await expect(page.locator('#brandTitle')).toHaveText('All wants');
   await selectAllWants(page);
   await page.evaluate(() => openBinderIn('__all__'));
   expect(await page.evaluate(() => state.wantSel)).toBe(null);
@@ -544,4 +544,36 @@ test('Wants marks spare copies and lets a player ask a friend for a card',async(
   await page.locator('#iacOk').click();
   await expect.poll(()=>page.evaluate(()=>window.requested)).toEqual({action:'request',handle:'friend',want:'Beta Mage'});
   await expect(page.locator('#pgSheet')).toContainText('You requested Beta Mage');
+});
+
+test('Collection separates proxy and named wants and lets search add to a list', async ({page}) => {
+  await page.evaluate(() => { state.colFilter.binder=null; render(); });
+  await expect(page.locator('.collection-folder-section h2')).toHaveText(['Binders','Wants','Automatic folders','Unsorted']);
+  await expect(page.locator('[data-binderopen="__proxies__"]')).toContainText('2 cards');
+  await expect(page.locator('[data-binderopen="__wants__"]')).toContainText('6 cards');
+  await page.locator('#colFab').click();
+  await page.locator('#fabAddWantList').click();
+  await page.locator('#iapInput').fill('Birthday gifts');
+  await page.locator('#iapOk').click();
+  await expect(page.locator('.wants-page')).toBeVisible();
+  await expect(page.locator('.want-tile')).toHaveCount(0);
+  await page.locator('#binderFab').click();
+  await page.locator('#bfAddCard').click();
+  await expect.poll(()=>page.evaluate(()=>state.screen)).toBe('search');
+  await page.evaluate(()=>openCardInfo(wantedFixtures[1]));
+  await expect(page.locator('#csPrice [data-card-price]')).toHaveCSS('text-decoration-line','underline');
+  await page.locator('#ciAdd').click();
+  await page.getByText('Add to Wants',{exact:true}).last().click();
+  await page.locator('#tileMenuPop').getByText('Birthday gifts').click();
+  await expect.poll(()=>page.evaluate(()=>computeWants('want-list:'+state.collection.wantLists[0].id).length)).toBe(1);
+  await page.reload();
+  await expect.poll(()=>page.evaluate(()=>state.homeLoaded)).toBe(true);
+  await page.evaluate(()=>switchPage('collection'));
+  await page.locator('[data-binderopen^="want-list:"]').click();
+  await expect(page.locator('.want-tile')).toHaveCount(1);
+  await page.locator('.want-tile').first().click();
+  await page.locator('#deckCardOptions').click();
+  await page.locator('#ciWantRm').click();
+  await expect(page.locator('.want-tile')).toHaveCount(0);
+  expect(await page.evaluate(()=>computeWants().some(row=>row.name==='Beta Mage'))).toBe(true);
 });

@@ -751,7 +751,7 @@ document.addEventListener('click', (e) => {
     const key = collectionValueKey();
     openPriceHistory('Collection Value', key, {
       recordItems: () => collectionValueItems(),
-      owned: state.colFilter.binder !== '__wants__',
+      owned: !isWantFolder(state.colFilter.binder),
     });
   }
 

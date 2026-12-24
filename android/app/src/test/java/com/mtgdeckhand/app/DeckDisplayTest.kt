@@ -64,6 +64,27 @@ class DeckDisplayTest {
         assertNull(bracket(d.copy(format="Modern"),listOf(tomb),emptyMap()))
     }
 
+    @Test fun productionRespectsBothCommanders(){
+        val cards=listOf(Copy("d","1","First","Commander"),Copy("d","2","Second","Commander"),Copy("d","3","Rock"))
+        val row=OracleRow("1","First","first","Creature","","","",identity="U")
+        val facts=mapOf("first" to row,"second" to row.copy(identity="W"),"rock" to row.copy(produces="WUBRGC"))
+        assertEquals(setOf("U","W","C"),manaDistribution(cards,facts,true).second.keys)
+        assertEquals(6,manaDistribution(cards,facts,false).second.size)
+    }
+
+    @Test fun listsShareOneWantAndPreserveProxyDemand(){
+        val card=Copy("d","1","Gifts",proxy=true,qty=2)
+        val a=WantList("a","Draft")
+        val b=WantList("b","Cube")
+        val lists=listOf(a,b)
+        val local=LocalWants(lists).update(listOf(card),"a").update(listOf(card),"b")
+        val groups=wantGroups(local.cards(listOf(Shelf("d","Test","Modern")),mapOf("d" to listOf(card))),lists)
+        for(id in listOf("wants","proxies","want-list:a","want-list:b")) assertEquals(2,groups.getValue(id).single().qty)
+        assertEquals(setOf("b"),local.update(listOf(card),"a",true).manual.single().lists)
+        val mixed=local.update(listOf(card),null).update(listOf(card),"a",true).update(listOf(card),"b",true)
+        assertTrue(mixed.manual.single().unlisted)
+    }
+
     @Test fun costsAndSources(){
         val card=Copy("d","1","Mana",qty=2)
         val row=OracleRow("1","Mana","mana","Artifact","","","",mana="{2}{U}{U}{B}",produces="WR")
