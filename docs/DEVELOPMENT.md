@@ -962,8 +962,7 @@ real cookie sessions and an in-memory email sink, never actual outgoing emails.
 
 ## Node.js and npm
 
-fnm is installed at `~/.local/share/fnm/fnm`. Interactive Fish and
-Bash terminals load it automatically. Open a new terminal, then run:
+Install fnm and configure your shell to load it. Adjust the checkout path below to match your setup.
 
 ```sh
 cd ~/Projects/Deckhand
@@ -983,14 +982,12 @@ Reference: https://github.com/Schniz/fnm#shell-setup
 ## SQLite
 
 SQLite stores data in a file; it does not need a daemon, database account,
-password, or separate Docker container. The `sqlite3` command is already
-installed on this machine. Node has its own embedded SQLite library, which
+password, or separate Docker container. Install the optional `sqlite3` command to inspect the database. Node has its own embedded SQLite library, which
 can have a different version from the system command. These development
 scripts use Node's `node:sqlite`; Node 24 may print an ExperimentalWarning.
 The server uses the same embedded SQLite library for its storage adapter.
 
-The local `.env` has been created with empty API keys. For another checkout,
-copy `.env.example` to `.env` first. Both secrets and database files are ignored
+For a new checkout, copy `.env.example` to `.env` first. Both secrets and database files are ignored
 by Git.
 
 ```sh
@@ -1014,9 +1011,6 @@ not delete an existing database. Keep development data separate from future
 production data. SQLite persists between server restarts.
 
 ## Docker Engine and Compose
-
-Docker installation was not completed: administrator authentication requires
-your password in your own terminal. Do not send the password in chat.
 
 On CachyOS, install the packages using pacman. If a system update is pending,
 complete the normal full update first; avoid refreshing package indexes with
