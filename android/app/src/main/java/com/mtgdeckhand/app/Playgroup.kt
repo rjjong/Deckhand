@@ -53,12 +53,24 @@ data class ThreadKey(val handle:String,val deck:String,val focus:Long?=null,val 
 data class CommentEvent(val token:String,val body:String,val handle:String,val deck:String,val comment:Long,val posted:Long,val stamp:Long){
     fun thread()=ThreadKey(handle,deck,comment,posted)
 }
-data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0)
+data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0,val banner:String?=null)
 data class FriendConnection(val handle:String,val name:String,val status:String)
 data class GroupDeck(val name:String,val id:String,val format:String,val edited:Long,val coverId:String?,val shareType:String?,val bracket:Int?,val commanderId:String?=null,val colors:String?=null)
 data class GroupNote(val handle:String?,val deck:String,val name:String,val count:Int,val target:CommentEvent?=null)
 data class GroupComment(val name:String,val message:String,val posted:Long,val id:Long,val avatar:String?,val canDelete:Boolean,val mine:Boolean,val edited:Long?,
-    val replyName:String?,val replyMessage:String?,val branches:List<Boolean>?,val hasReplies:Boolean,val likes:Int=0,val liked:Boolean=false)
+    val replyName:String?,val replyMessage:String?,val branches:List<Boolean>?,val hasReplies:Boolean,val likes:Int=0,val liked:Boolean=false,val replyTo:Long?=null)
+
+// The server sends parents before children, even beyond the visual indentation limit.
+internal fun List<GroupComment>.visibleReplies(collapsed:Set<Long>):List<GroupComment>{
+    if(collapsed.isEmpty())return this
+    val hidden=mutableSetOf<Long>()
+    return filter { post->
+        val hide=post.replyTo in hidden
+        if(hide || post.id in collapsed)hidden.add(post.id)
+        !hide
+    }
+}
+
 internal val GroupMember.displayName get()=name.ifBlank{handle}
 data class TradeCancellation(val room:String,val name:String,val declined:Boolean)
 data class GroupReply(val me:GroupMember?,val pending:Int,val notices:List<GroupNote>?,
@@ -110,6 +122,7 @@ internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openCommen
 internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:OfflineCards,open:(Copy)->Unit){
     var reply by remember(key){mutableStateOf<GroupComment?>(null)}
     var draft by remember(key){mutableStateOf(TextFieldValue())}
+    var collapsed by remember(key){mutableStateOf(emptySet<Long>())}
     var posts by remember(key){mutableStateOf<List<GroupComment>?>(null)}
     var error by remember(key){mutableStateOf(false)}
     var busy by remember(key){mutableStateOf(true)}
@@ -158,8 +171,10 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
             if(updating!=null)editing=null
             if(send){
                 draft=TextFieldValue()
+                reply?.let{collapsed=collapsed-it.id}
                 reply=null
-                val newest=posts.orEmpty().indexOf(posts.orEmpty().maxByOrNull{it.id})
+                val visible=posts.orEmpty().visibleReplies(collapsed)
+                val newest=visible.indexOf(visible.maxByOrNull{it.id})
                 scroll.requestScrollToItem(newest.coerceAtLeast(0))
             }else reply=posts.orEmpty().find{it.id==reply?.id}
             account.group("status")
@@ -175,7 +190,7 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
         if(error)TextButton(onClick={scope.launch{load()}}){Text("Couldn’t update comments · Reload")}
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,contentPadding=PaddingValues(vertical=6.dp)){
             if(posts?.isEmpty()==true)item{Text("No comments yet",color=Muted)}
-            items(posts.orEmpty(),key={it.id}){post->
+            items(posts.orEmpty().visibleReplies(collapsed),key={it.id}){post->
                 val tags = key(post.message){
                     produceState(emptyList<CardMention>(),cache.edition,cache.supplements){
                         value=cardMentions(post.message){cache.dao.facts(it)}
@@ -185,7 +200,10 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                     editing=post
                     editText=TextFieldValue(post.message,TextRange(post.message.length))
                     error=false
-                },highlight=post.id==key.focus && post.posted==key.posted,like={scope.launch{load(like=post)}})
+                },highlight=post.id==key.focus && post.posted==key.posted,like={scope.launch{load(like=post)}},
+                    collapsed=post.id in collapsed,toggle={
+                        collapsed=if(post.id in collapsed)collapsed-post.id else collapsed+post.id
+                    })
             }
         }
         if(!busy && editing==null)CommentSuggestions(draft,cache){draft=it}
@@ -229,7 +247,7 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
 
 @Composable
 internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Unit,enabled:Boolean,reply:()->Unit,remove:()->Unit,edit:()->Unit,
-    highlight:Boolean=false,like:()->Unit={}){
+    highlight:Boolean=false,like:()->Unit={},collapsed:Boolean=false,toggle:()->Unit={}){
     var anchor by remember{mutableStateOf<IntOffset?>(null)}
     val path=post.branches.orEmpty().takeLast(4)
     val line=Foreground.copy(.22f)
@@ -247,7 +265,7 @@ internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Un
                 drawLine(line,Offset(x,0f),Offset(x,if(continues)size.height else y),stroke)
             if(i==path.lastIndex)drawLine(line,Offset(x,y),Offset(x+step-16.dp.toPx(),y),stroke)
         }
-        if(post.hasReplies && path.size<4){
+        if(post.hasReplies && !collapsed && path.size<4){
             val x=16.dp.toPx()+step*path.size
             drawLine(line,Offset(x,y+17.dp.toPx()),Offset(x,size.height),stroke)
         }
@@ -285,6 +303,9 @@ internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Un
                     Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).padding(vertical=10.dp,horizontal=4.dp),
                         fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                 }
+                if(post.hasReplies)Text(if(collapsed)"▸  Show replies" else "▾  Hide replies",
+                    Modifier.clickable(onClick=toggle).padding(vertical=9.dp,horizontal=4.dp),
+                    fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp)
             }
         }
         anchor?.let{point->
@@ -413,7 +434,11 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         val playerInfo=profile?.let(::currentPlayer)
         if(playerInfo!=null){
             val inviteTrade=(status?:data)?.trades?.find{it.handle==playerInfo.handle}
-            FriendProfile(account,playerInfo,cache,open,::back,{target=it},{trading=true},{confirm=playerInfo},directWants,now,inviteTrade!=null){data=it}
+            FriendProfile(account,playerInfo,cache,open,::back,{target=it},{trading=true},{confirm=playerInfo},directWants,now,inviteTrade!=null,
+                own=playerInfo.handle==data?.me?.handle,onBanner={id->
+                    profile=playerInfo.copy(banner=id)
+                    data=data?.copy(me=profile)
+                }){data=it}
             return@Column
         }
         val populated=data?.let{!it.friends.isNullOrEmpty() || !it.incoming.isNullOrEmpty() || !it.outgoing.isNullOrEmpty()}==true
@@ -433,6 +458,11 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             return@Column
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            group.me?.let{me->
+                OutlinedButton(onClick={directWants=false;profile=me},modifier=Modifier.fillMaxWidth()){
+                    Text("My Profile")
+                }
+            }
             @Composable fun player(p:GroupMember,action:String,label:String){
                 Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Text(p.displayName,Modifier.weight(1f))

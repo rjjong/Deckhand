@@ -734,13 +734,6 @@ html:not(.desk) :is(#builderBody,#sharedDeck) .pg-chat { align-self:start; }
 }
 #pgSheet .pg-banner dt { color:#ffffffce; }
 #pgSheet .pg-banner dd { margin:0; color:#fff; font-weight:600; text-align:right; }
-.pg-banner-actions { display:grid; grid-template-columns:1fr 1.35fr; gap:10px; margin-top:4px; }
-#pgSheet .pg-banner-actions button {
-  display:flex; align-items:center; justify-content:center; gap:6px; margin:0; padding:8px;
-  font:600 14px/1.25 'Inter',sans-serif; border-radius:24px;
-}
-#pgSheet .pg-banner-actions .ghost-btn { background:#1115; border:1px solid #fff9; color:white; }
-#pgSheet .pg-banner-actions svg { flex:none; width:17px; height:17px; }
 .pg-profile .pg-category { display:grid; gap:8px; min-width:0; }
 #pgSheet .pg-profile .library-tile-details { display:none; }
 .pg-profile .deck-grid > small { grid-column:1/-1; color:var(--main-sub); }
@@ -916,13 +909,22 @@ html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
 
 .pg-profile-name { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 #pgSheet .pg-profile-name h3 { min-width:0; }
-#pgSheet .pg-friend-count {
-  flex:none; display:flex; align-items:center; gap:8px; min-height:40px; padding:6px 13px;
-  color:white; background:#0004; border:1px solid #fff7; border-radius:24px;
-  font:600 13px/1.3 Inter,system-ui,sans-serif; cursor:pointer;
+#pgSheet #pgActions { margin-left:auto; }
+#pgSheet #pgActions svg { width:22px; height:22px; }
+#pgSheet .pg-self { width:100%; min-height:44px; }
+#pgSheet .pg-actions button {
+  display:flex; align-items:center; gap:12px; min-height:48px; width:100%; padding:10px 14px;
+  justify-content:flex-start; font-size:15px; border-radius:14px;
 }
-#pgSheet .pg-friend-count::after { content:'›'; font-size:18px; }
-#pgSheet .pg-friend-count:hover { background:#0008; }
+#pgSheet .pg-actions svg { width:20px; height:20px; color:var(--scheme-accent); }
+#pgSheet .pg-friend-count { margin-left:auto; font-size:13px; color:var(--main-sub); }
+#pgSheet .pg-actions .pg-remove { margin-top:20px; border:1px solid currentColor; color:var(--danger-ink); }
+#pgSheet .pg-actions .pg-remove svg { color:inherit; }
+.pg-chat article[hidden],.pg-chat .pg-stem[hidden] { display:none !important; }
+.pg-chat .pg-post .pg-fold {
+  display:block; font:600 13px/1.3 Inter,system-ui,sans-serif; padding:9px 0;
+  color:var(--brass); border:0; background:none; cursor:pointer;
+}
 .pg-connections .pg-box { max-height:80dvh; display:flex; flex-direction:column; }
 .pg-connections .pg-box > :is(strong,button) { flex:none; }
 .pg-connections [role=status]:empty { display:none; }

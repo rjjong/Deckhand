@@ -532,6 +532,15 @@ test('Google verifies signed one-time credentials and requires explicit linking'
   assert.ok(native.headers['set-cookie']);
   assert.equal((await service.handle(req,redeem)).status,401);
   assert.equal((await attempt({sub:'new'})).error, 'google_existing');
+  req.headers = {cookie:native.headers['set-cookie'].split(';')[0], 'x-csrf-token':native.json.csrf};
+  const removed = await service.handle(req,{op:'delete-account',confirmation:'DELETE'});
+  assert.equal(removed.status,200);
+  assert.match(removed.json.unlinkCode,/^[a-f0-9]{64}$/);
+  const unlink = {op:'google-unlink',code:removed.json.unlinkCode};
+  assert.equal((await service.handle(req,unlink)).status,403);
+  req.headers = {origin};
+  assert.equal((await service.handle(req,unlink)).json.hint,'subject');
+  assert.equal((await service.handle(req,unlink)).status,401);
 });
 
 test('feedback requires a verified session and stays bound to its sender', async (t) => {
@@ -640,7 +649,7 @@ test('Android collection edits preserve stacks, web tags and proxy demand',async
   const name='Scrying Glass';
   const card={id,name,type_line:'Artifact',set:'uds',collector_number:'137',prices:{eur:'1.21'},
     image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}};
-  const cards=[card,{...card,id:alt,set:'plst',image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+alt+'.jpg'}}];
+  const cards=[card,{...card,id:alt,set:'plst',finishes:['foil'],image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+alt+'.jpg'}}];
   const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
   const user=await f.register('collect@example.test');
   const deck={id:'a',name:'Native',cards:[{...card,proxy:true}]};
@@ -689,6 +698,10 @@ test('Android collection edits preserve stacks, web tags and proxy demand',async
   assert.equal(get(binder).qty,1);
   await send({op:'edit',target:get(binder).record,delta:0,field:'printing',value:alt});
   assert.equal(get(binder).printing,alt);
+  assert.equal(get(binder).foil,true);
+  await send({op:'edit',target:get(binder).record,delta:0,field:'printing',value:id,foil:false});
+  assert.equal(get(binder).foil,false);
+  assert.equal(get(binder).printing,id);
   assert.equal(get('playing').printing,id);
   await send({op:'tag',name,value:'ramp',remove:true});
   assert.deepEqual(snap.tags,{Other:['keep']});
@@ -1035,6 +1048,20 @@ test('Playgroup requires acceptance and checks current deck visibility for every
   assert.equal(list.friends[0].name,'Alpha');
   assert.ok(list.friends[0].joined>0);
   assert.ok(!JSON.stringify(list).includes('@example.test'));
+  const art='0000419b-0bba-4488-8f7a-6194544ce91e';
+  assert.equal((await pg(a,'profile-art',{printing:'https://example.test/'})).status,400);
+  assert.equal((await pg(b,'profile-art',{printing:art,handle})).status,403);
+  assert.equal((await pg(a,'profile-art',{printing:art})).status,200);
+  const ownProfile=(await pg(a,'list')).body.me;
+  assert.equal(ownProfile.banner,art);
+  assert.equal(ownProfile.friendCount,1);
+  assert.deepEqual(ownProfile.decks,list.friends[0].decks);
+  assert.equal((await pg(b,'list')).body.friends[0].banner,art);
+  assert.equal((await pg(a,'connections',{handle})).body.connections[0].handle,friend);
+  assert.equal((await pg(a,'wants',{handle})).status,200);
+  assert.equal((await pg(a,'trade',{handle,action:'request'})).status,403);
+  await pg(a,'profile-art',{printing:''});
+  assert.equal((await pg(b,'list')).body.friends[0].banner,undefined);
   const detail=(await pg(b,'deck',target)).body.payload;
   assert.deepEqual(detail.c,['Island']);
   assert.equal(detail.secret,undefined);

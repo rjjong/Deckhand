@@ -253,9 +253,13 @@ export function createPlaygroup(db, sync) {
       PRIMARY KEY(recipient,comment)
     ) STRICT;
   `);
+  db.exec(`CREATE TABLE IF NOT EXISTS profile_banners(
+    account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    printing TEXT NOT NULL)`);
   const query = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
-  const player = `SELECT a.id,a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen FROM accounts a
+  const player = `SELECT a.id,a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,
+    (SELECT printing FROM profile_banners WHERE account=a.id) AS banner FROM accounts a
     JOIN players p ON p.account=a.id WHERE a.verified_at IS NOT NULL`;
   const label = (p) => p.username || p.handle;
   const person = (p) => ({ handle: p.handle, name: label(p) });
@@ -391,6 +395,14 @@ export function createPlaygroup(db, sync) {
     if (body.op === 'alerts') return ok({...alerts(), trades:tradeList()});
     const me = query(player + ' AND a.id=?', id)[0];
     const op = body.op;
+    if (op === 'profile-art') {
+      if (body.handle && body.handle !== me.handle) return fail(403,'profile');
+      const art = body.printing;
+      if (typeof art !== 'string' || (art && printingId(art) !== art)) return fail(400,'printing');
+      if (art) run('INSERT OR REPLACE INTO profile_banners(account,printing) VALUES (?,?)',id,art);
+      else run('DELETE FROM profile_banners WHERE account=?',id);
+      return ok({banner:art || null});
+    }
     if (op === 'search') {
       if (!accounts.limit('pg-search:' + id, 40, 60000, Date.now())) return fail(429, 'limit');
       const q = String(body.query || '').trim();
@@ -446,7 +458,7 @@ export function createPlaygroup(db, sync) {
       return ok({available:available.filter(item=>item.friends.length)});
     }
     if (op === 'connections') {
-      if (!edge?.accepted) return fail(403,'friend');
+      if (!other || (other.id !== id && !edge?.accepted)) return fail(403,'friend');
       if (!accounts.limit('pg-connections:'+id,40,60000,Date.now())) return fail(429,'limit');
       // A mutual friend can introduce players, but cannot grant access to their activity or library.
       const connections = query(`SELECT p.handle, coalesce(nullif(a.username,''),p.handle) AS name,
@@ -463,11 +475,11 @@ export function createPlaygroup(db, sync) {
       return ok({connections});
     }
     if (op === 'wants' || op === 'trade') {
-      if (!edge?.accepted) return fail(403,'friend');
+      if (!other || (other.id === id ? op === 'trade' : !edge?.accepted)) return fail(403,'friend');
       if (op === 'wants') {
         if (!accounts.limit('pg-wants:'+id,30,60000,Date.now())) return fail(429,'limit');
         const cards = project(sync.library(other.sync_space,-1).rows).cards;
-        const spare = spareNames(me.sync_space);
+        const spare = other.id === id ? new Set() : spareNames(me.sync_space);
         return ok({wants:cards.filter(c=>c.shelf==='wants').map(({name,qty,printing,foil})=>({
           name,qty,printing,foil,available:spare.has(playing.playingNameKey(name)),
         }))});
@@ -624,7 +636,10 @@ export function createPlaygroup(db, sync) {
     const friends = [],
       incoming = [],
       outgoing = [];
+    const profile = (p,friendCount) => ({...person(p), joined:p.joined, seen:p.seen, friendCount,
+      ...(p.banner && {banner:p.banner}), decks:library(p)});
     const members = query(`SELECT a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,
+        (SELECT printing FROM profile_banners WHERE account=a.id) AS banner,
         f.accepted,f.recipient,CASE WHEN f.accepted=1 THEN
           (SELECT count(*) FROM friendships c WHERE c.accepted=1 AND (c.sender=a.id OR c.recipient=a.id))
         END AS friendCount
@@ -633,10 +648,10 @@ export function createPlaygroup(db, sync) {
       JOIN players p ON p.account=a.id
       WHERE (f.sender=? OR f.recipient=?) AND a.verified_at IS NOT NULL`,id,id,id);
     for (const p of members) {
-      if (p.accepted) friends.push({ ...person(p), joined:p.joined, seen:p.seen, friendCount:p.friendCount, decks:library(p) });
+      if (p.accepted) friends.push(profile(p,p.friendCount));
       else (p.recipient === id ? incoming : outgoing).push(person(p));
     }
-    return ok({ ...status, friends, incoming, outgoing });
+    return ok({ ...status, me:profile(me,friends.length), friends, incoming, outgoing });
   }
   return { handle, touch, publicDecks };
 }

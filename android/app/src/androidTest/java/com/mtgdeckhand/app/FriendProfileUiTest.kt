@@ -44,7 +44,7 @@ class FriendProfileUiTest {
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
                     var show by remember{mutableStateOf(false)}
-                    FriendBanner(0.dp,friend,1,false,{},{},3){show=true}
+                    ProfileActions(false,3,false,{show=true},{},{},{},{})
                     if(show)FriendConnections(friend,{show=false},{},{} ){op,handle->
                         calls.add(op+handle)
                         if(op=="accept")reply.copy(friends=listOf(friend.copy(handle="d"))) else reply

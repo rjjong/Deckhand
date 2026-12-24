@@ -31,7 +31,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
 import java.util.concurrent.TimeUnit
 
-data class AccountReply(val csrf:String?, val user:Identity?)
+data class AccountReply(val csrf:String?, val user:Identity?,val unlinkCode:String?=null)
 data class Identity(val id:String,val email:String,val username:String?=null)
 data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false)
 interface AccountApi {
@@ -41,7 +41,7 @@ interface AccountApi {
     @POST("api/feedback") suspend fun sendFeedback(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
     @POST("api/account") suspend fun manage(@Header("Cookie") cookie:String,
-        @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
+        @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<AccountReply>
     @POST("api/library") suspend fun exchange(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,@JvmSuppressWildcards Any>):Snapshot
 }
@@ -293,6 +293,14 @@ class AccountModel internal constructor(
         clear()
         withContext(Dispatchers.IO){store.erase(current.owner)}
         message="Account deleted."
+        reply.body()?.unlinkCode?.takeIf{it.matches(Regex("[a-f0-9]{64}"))}?.let { code->
+            try {
+                getApplication<android.app.Application>().openDeckhandBrowser(
+                    android.net.Uri.parse("https://mtgdeckhand.com/api/google-login#unlink-$code"))
+            } catch(_:android.content.ActivityNotFoundException) {
+                message="Account deleted. Remove Deckhand in Google Account connections."
+            }
+        }
     }
     fun logout()=runAction {
         val s=requireNotNull(session)
@@ -412,7 +420,7 @@ class AccountModel internal constructor(
         val action=when(delta){1->"+1";-1->"−1";else->"$field → $value"}
         val destination=snapshot.shelves?.find {it.id==c.shelf}?.name ?: c.shelf
         queue("$action · ${c.name} · $destination",mapOf("op" to "edit","target" to (c.record?:c.shelf),
-            "card" to c,"delta" to delta,"field" to field,"value" to value))
+            "card" to c,"delta" to delta,"field" to field,"value" to value,"foil" to updated.foil))
     }
     fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="",board:String="") {
         if(ids.size>300) {message="Select up to 300 scans at a time.";return}

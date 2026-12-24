@@ -238,6 +238,7 @@ html .deck-grid:not(.as-list) .library-tile.deck-favorite {
   margin-top: 6px;
 }
 
+html #pgSheet ~ #tileCoverPicker,
 html #deckTileEdit ~ #tileCoverPicker {
   z-index: 1301;
 }

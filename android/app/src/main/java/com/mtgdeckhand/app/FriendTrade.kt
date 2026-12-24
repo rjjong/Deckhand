@@ -1,6 +1,8 @@
 package com.mtgdeckhand.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,16 +29,40 @@ data class FriendWant(val name:String,val printing:String?,val qty:Int,val foil:
 
 @Composable
 internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit,open:(ThreadKey)->Unit,
-                          trade:()->Unit,remove:()->Unit,directWants:Boolean,now:Long,hasTrade:Boolean,updated:(GroupReply)->Unit){
+                          trade:()->Unit,remove:()->Unit,directWants:Boolean,now:Long,hasTrade:Boolean,own:Boolean,onBanner:(String?)->Unit,updated:(GroupReply)->Unit){
     var friendsOpen by remember(player.handle){mutableStateOf(false)}
     var friendCount by remember(player.handle,player.friendCount){mutableIntStateOf(player.friendCount)}
     var tab by remember(player.handle){mutableStateOf(if(directWants)"Wants" else "")}
     var wants by remember{mutableStateOf<List<FriendWant>?>(null)}
     var search by remember{mutableStateOf("")}
     var failed by remember{mutableStateOf(false)}
+    var art by remember{mutableStateOf(false)}
+    var saving by remember{mutableStateOf(false)}
+    var artError by remember{mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
     fun up(){if(tab=="" || directWants)back() else tab=""}
+    if(own && art)CoverPicker(Shelf(name="My Profile",coverId=player.banner),account.snapshot.cards.orEmpty(),{emptyList()},{art=false}){card->
+        art=false
+        saving=true
+        artError=false
+        scope.launch{
+            try{
+                account.group("profile-art","handle" to player.handle,"printing" to card?.printing.orEmpty())
+                onBanner(card?.printing)
+                tab=""
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){artError=true}
+            finally{saving=false}
+        }
+    }
     BackHandler{up()}
     when(tab){
+        "Actions"->Column(Modifier.statusBarsPadding()){
+            MobileBar("Profile actions",::up,player.displayName)
+            if(saving)Loading(compact=true)
+            if(artError)Text("Couldn’t save the banner. Try again.",color=IssueRed)
+            ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},trade,remove,{if(!saving)art=true})
+        }
         "Wants"->Column(Modifier.statusBarsPadding()){
             MobileBar("Wants · "+player.displayName,::up,linked=true)
             LaunchedEffect(player.handle,failed){
@@ -58,18 +84,17 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
                         Copy("friend-wants",it.printing.orEmpty(),it.name,qty=it.qty,foil=it.foil)
                     }
                 }
-                Text("✓  Spare copy in your collection",color=Muted,modifier=Modifier.padding(top=6.dp))
+                if(!own)Text("✓  Spare copy in your collection",color=Muted,modifier=Modifier.padding(top=6.dp))
                 if(cards.isEmpty())Text("No matching cards",color=Muted)
                 else CardGrid(cards,spareNames=spare,showPrices=false,open=inspect)
             }
         }
-        else->GlassPage(modifier=Modifier.deckBleed(),header={MobileBar("Playgroup",::up)}){inset->
+        else->GlassPage(modifier=Modifier.deckBleed(),header={MobileBar(if(own)"My Profile" else "Playgroup",::up){
+            IconButton(onClick={tab="Actions"}){Icon(Icons.Default.MoreVert,"Profile actions",tint=Foreground)}
+        }}){inset->
             Box(Modifier.padding(horizontal=8.dp)){
                 SharedDeckGrid(listOf(player),
-                    banner={FriendBanner(inset,player,now,hasTrade,{tab="Wants"},trade,friendCount){friendsOpen=true}},
-                    footer={TextButton(onClick=remove,modifier=Modifier.fillMaxWidth().padding(vertical=8.dp)){
-                        Text("Remove friend",color=IssueRed)
-                    }},open=open)
+                    banner={FriendBanner(inset,player,now)},open=open)
             }
         }
     }

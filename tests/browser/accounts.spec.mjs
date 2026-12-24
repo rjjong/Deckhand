@@ -437,6 +437,25 @@ async function stubGoogle(context,accountServer) {
   }));
 }
 
+test('Deleting a linked account asks Google to disconnect without a sign-in prompt', async ({page,accountServer})=>{
+  await page.route('**/api/account', route=>{
+    const {op,code}=route.request().postDataJSON();
+    expect(op).toBe('google-unlink');
+    expect(code).toBe('a'.repeat(64));
+    return route.fulfill({json:{ok:true,hint:'test-subject',clientId:'test-client'}});
+  });
+  await page.addInitScript(()=>{
+    window.google={accounts:{id:{
+      initialize(){},disableAutoSelect(){},
+      revoke(id,done){done({successful:id==='test-subject'});}
+    }}};
+  });
+  await page.goto(accountServer.base+'/api/google-login#unlink-'+'a'.repeat(64));
+  await expect(page.getByRole('status')).toContainText('Google disconnected');
+  await expect(page.locator('#return')).toBeHidden();
+  expect(page.url()).not.toContain('unlink-');
+});
+
 test('Google Android handoff shows only the return button after sign-in', async ({page,context,accountServer})=>{
   await stubGoogle(context,accountServer);
   await page.goto(accountServer.base+'/api/google-login#android-'+'a'.repeat(64)+'-'+'b'.repeat(64));
@@ -624,9 +643,11 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await expect(page.locator('.pg-profile')).toContainText('Joined');
     await expect(page.locator('.pg-banner .pg-presence.online')).toBeVisible();
     await expect(page.locator('.pg-profile')).toContainText('No shared decks yet');
-    await page.getByRole('button',{name:'Wants',exact:true}).last().click();
+    await page.locator('#pgActions').click();
+    await page.getByRole('button',{name:'View wants',exact:true}).click();
     await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
     await page.getByText('‹ Back to profile').click();
+    await page.locator('#pgActions').click();
     await page.getByRole('button',{name:'Request trade',exact:true}).click();
     await visitor.locator('#pgClose').click();
     await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
@@ -733,6 +754,7 @@ test('Playgroup profiles connect mutual friends without leaving the friend list'
     async function showFriends(client){
       await client.evaluate(()=>openPlaygroup());
       await client.locator('.pg-person').first().click();
+      await client.locator('#pgActions').click();
       await client.locator('.pg-friend-count').filter({hasText:'2 friends'}).click();
       const list=client.locator('.pg-connections');
       await expect(list.locator('.pg-row')).toHaveCount(2);
@@ -751,6 +773,7 @@ test('Playgroup profiles connect mutual friends without leaving the friend list'
     await theirs.getByRole('button',{name:'Accept'}).click();
     await expect(theirs.getByText('Friends',{exact:true})).toBeVisible();
     await list.getByRole('button',{name:'Close'}).click();
+    await page.getByText('‹ Back to profile').click();
     await page.getByRole('button',{name:'Back to Playgroup'}).click();
     await expect(page.locator('.pg-person')).toHaveCount(2);
   }finally{await hub.close();await other.close();}

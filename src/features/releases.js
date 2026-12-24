@@ -8,6 +8,22 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.125",
+    d: "2026-12-24",
+    en: [
+      "Open My Profile in Playgroup to preview your shared decks and choose banner art. Find friend actions under the three dots.",
+      "Collapse comment replies and expand them again.",
+      "Foil-only printings show a fixed foil choice. Deck cards now use the shorter Proxy label.",
+      "Android 1.0.12 adds foil selection when searching or changing a printing and disconnects Google sign-in after account deletion.",
+    ],
+    android: [
+      "Preview My Profile, change its banner and open friend actions from the three dots.",
+      "Choose foil when adding a search result or changing a printing. Foil-only cards are selected automatically.",
+      "Collapse comment threads and spot the Proxy option by its puzzle icon.",
+      "Deleting a linked account opens Google disconnection automatically.",
+    ],
+  },
+  {
     v: "2.4.124",
     d: "2026-12-24",
     en: [

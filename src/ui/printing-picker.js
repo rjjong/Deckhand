@@ -293,7 +293,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
             shelf +
             (() => {
               const fins = gOpts?.proxy ? [] : p.finishes || [];
-              const foilOnly = fins.includes('foil') && !fins.includes('nonfoil');
+              const foilOnly = !gOpts?.proxy && requiredPrintingFoil(p) === true;
               const foilEur = p.prices && parseFloat(p.prices.eur_foil);
               const eur = gOpts?.proxy ? printEur(p, false) : foilOnly ? foilEur || printEur(p) : printEur(p);
               return `<div class="pp-wrap">
@@ -308,7 +308,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
             <div class="st-price st-price-lg">${eur != null && !isNaN(eur) ? `€${eur.toFixed(2)}` : '<span class="nopr">No price</span>'}</div>
           </div>
         </button>
-        ${foilOnly ? `<span class="pp-foil">Foil${eur != null && !isNaN(eur) ? ` · €${eur.toFixed(2)}` : ''}</span>` : fins.includes('foil') ? `<button type="button" class="pp-foil" data-fi="${i}" aria-label="${escapeHtml('Choose foil ' + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">Foil${foilEur ? ` · €${foilEur.toFixed(2)}` : ''}</button>` : ''}
+        ${foilOnly ? `<span class="pp-foil" aria-disabled="true">✓ Foil${eur != null && !isNaN(eur) ? ` · €${eur.toFixed(2)}` : ''}</span>` : fins.includes('foil') ? `<button type="button" class="pp-foil" data-fi="${i}" aria-label="${escapeHtml('Choose foil ' + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">Foil${foilEur ? ` · €${foilEur.toFixed(2)}` : ''}</button>` : ''}
       </div>`;
             })()
           );

@@ -83,8 +83,14 @@ async function wireCollectionAddForm(
     selected = 0,
     loading = !!card.prints_search_uri,
     busy = false;
+  const finish = find('acFoil');
+  let chosenFoil = !!card._foilPick;
+  finish.addEventListener('change', () => { chosenFoil = finish.checked; });
   const paintPrinting = () => {
     if (!root.isConnected) return;
+    const required = requiredPrintingFoil(prints[selected] || card);
+    finish.checked = required ?? chosenFoil;
+    finish.disabled = required != null;
     const box = find('acPdBox');
     box.innerHTML = printsDropdownHtml('acPd', prints, selected, loading);
     box.querySelector('.pd-btn').setAttribute('aria-labelledby', 'acPrintingLabel');

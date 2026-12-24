@@ -161,6 +161,8 @@ html #printOverlay .pp-foil {
 }
 
 #printOverlay span.pp-foil {
+  filter: grayscale(1);
+  opacity: .8;
   pointer-events: none;
 }
 

@@ -268,7 +268,8 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
   const nm = pairWith ? `${card.name} & ${pairWith.name}` : card.name;
   const act = (d) => {
     const proxy = fixedProxy ?? !!el.querySelector('#dpProxy')?.checked;
-    const selected = playingDeckCopy(card, proxy);
+    const finish = el.querySelector('#dpFoil');
+    const selected = playingDeckCopy(finish ? { ...card, _foilPick: finish.checked } : card, proxy);
     const pair = pairWith ? [selected, playingDeckCopy(pairWith, proxy)] : null;
     if (mode === 'companion') {
       setDeckCompanion(d, selected);
@@ -303,6 +304,8 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
     <h4>${verb}</h4>
     <p class="dp-sub">${mode === 'reco' ? sub : escapeHtml(nm)}</p>
     ${mode === 'reco' || fixedProxy != null ? '' : playingProxyOptionHtml('dpProxy', !!card.proxy)}
+    ${mode === 'reco' || pairWith || fixedProxy !== false ? '' :
+      `<label class="ac-foil"><input type="checkbox" id="dpFoil" ${(requiredPrintingFoil(card) ?? card._foilPick) ? 'checked' : ''} ${requiredPrintingFoil(card) != null ? 'disabled' : ''}> Foil</label>`}
     <div class="deckpick-list">
       ${mode === 'reco' && isLegendary(card) && hasPowerToughness(card) && isNonlandFront(card) && !isBanned(card) ? `<button class="dp-row" data-asadmiral="1"><div class="dp-txt">${modeGlyph()} As ${fmtName()}<div class="dp-meta">Build around ${escapeHtml(card.name)} — recommendations in its own colors, pick cards, launch a deck</div></div></button>` : ''}
       ${mode === 'reco' ? `<button class="dp-row" data-anycolors="1"><div class="dp-txt">Any colors<div class="dp-meta">No color restriction</div></div></button><div id="recoColorPick"></div>` : ''}

@@ -37,7 +37,8 @@ internal data class Transfer(
     val decksOnly:Boolean=false,
     val moving:Boolean=false,
     val card:Copy?=null,
-    val scans:List<Scan> = emptyList()
+    val scans:List<Scan> = emptyList(),
+    val finishes:List<String>?=null
 ){
     fun wantCards()=(picks+listOfNotNull(card))
         .filter{it.shelf!="wants" && photo(it.printing)!=null && !basicLandName.matches(it.name)}
@@ -570,7 +571,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
                 if(updated.qty>0)updatePreview(updated) else inspect=null
                 perform("") { if(delta<0) db.subtract(c) else db.add(c.copy(qty=1)) }
                 }
-            },inspire={card->inspect=null;cardIdeas=card},tradeFriends=tradeMatches[c.name].orEmpty(),startTrade={invite->
+            },onAddPrinting={pending=Transfer(card=c,finishes=it?.finishes);inspect=null},inspire={card->inspect=null;cardIdeas=card},tradeFriends=tradeMatches[c.name].orEmpty(),startTrade={invite->
                 cardIdeas=null
                 inspect=null
                 tradeInvite=invite
@@ -595,6 +596,19 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
     val eligible=shelves.filter{it.deck && !it.virtual && it.id in wantedBy}
     val canProxy=!transfer.moving && !acquiring && transfer.scans.isEmpty()
     var proxy by remember(transfer){mutableStateOf(false)}
+    val single=transfer.card?:transfer.picks.singleOrNull()
+    val chooseFoil=single!=null && !transfer.moving && (single.shelf.isEmpty() || acquiring)
+    var finishes by remember(transfer){mutableStateOf(transfer.finishes)}
+    LaunchedEffect(transfer){
+        if(chooseFoil && finishes==null && single!=null && photo(single.printing)!=null){
+            try{finishes=api.get(single.printing).finishes}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){ /* Offline, keep the selected finish. */ }
+        }
+    }
+    val fixed=requiredFoil(finishes)
+    var selectedFoil by remember(transfer){mutableStateOf(single?.foil==true)}
+    val foil=if(chooseFoil)fixed?:selectedFoil else transfer.card?.foil==true
     // Proxies belong to decks. Never silently put a proxy into owned inventory.
     val collection=!proxy && !transfer.decksOnly
     val binders=if(collection)shelves.filterNot{it.deck}.sortedByDescending{it.id==preferred} else emptyList()
@@ -621,6 +635,12 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
             Text("Proxy",Modifier.weight(1f).padding(start=8.dp))
             Checkbox(proxy,onCheckedChange=null)
         }
+        if(chooseFoil && !proxy)Row(Modifier.fillMaxWidth()
+            .toggleable(foil,enabled=fixed==null,role=Role.Checkbox){selectedFoil=it}.heightIn(min=44.dp),
+            verticalAlignment=Alignment.CenterVertically){
+            Text("Foil",Modifier.weight(1f),color=if(fixed==null)Foreground else Muted)
+            Checkbox(foil,onCheckedChange=null,enabled=fixed==null)
+        }
         if(transfer.moving && source==unsorted.id && binders.isEmpty())Text("Create a binder first.")
         if(!collection && !canWant && decks.isEmpty())Text("Create a deck first.")
         if(eligible.isNotEmpty())Text("Choose a deck to replace one proxy, or store the card separately.",fontSize=13.sp)
@@ -632,7 +652,7 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
                     HorizontalDivider(color=Foreground.copy(.1f))
                     Row(Modifier.fillMaxWidth().clickable(enabled=s.id!=source){
                         val asProxy=s.deck && (proxy || s.virtual)
-                        save(s,asProxy,s!=wantsDestination && transfer.card?.foil==true && !asProxy)
+                        save(s,asProxy,s!=wantsDestination && foil && !asProxy)
                     }.heightIn(min=48.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
                         Icon(androidx.compose.ui.res.painterResource(if(s==wantsDestination)R.drawable.web_heart else icon),null,Modifier.size(20.dp),tint=if(s.id==source)Muted else Accent)
                         Column(Modifier.weight(1f).padding(horizontal=10.dp)){

@@ -30,7 +30,7 @@
       display: flex;
       justify-content: center;
     }
-    #return {
+    #return:not([hidden]) {
       display: inline-block;
       margin-top: 6px;
       color: #161310;
@@ -101,18 +101,19 @@
         label.textContent = 'Connection interrupted. Start again in Deckhand.';
       }
     }
+    const unlink = /^unlink-([a-f0-9]{64})$/.exec(id);
     async function start() {
-      if (!mobile && !/^[\da-f-]{36}$/.test(id)) throw Error();
-      const channel = mobile ? null : new BroadcastChannel(id);
+      if (!unlink && !mobile && !/^[\da-f-]{36}$/.test(id)) throw Error();
+      const channel = mobile || unlink ? null : new BroadcastChannel(id);
       const response = await fetch('/api/account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ op: 'google-start', android: mobile?.[1] }),
+        body: JSON.stringify(unlink ? { op: 'google-unlink', code: unlink[1] } : { op: 'google-start', android: mobile?.[1] }),
         signal: AbortSignal.timeout(15000),
       });
       const data = await response.json();
       if (!data.ok) {
-        if (mobile) throw Error();
+        if (mobile || unlink) throw Error();
         channel.postMessage({ error: data.error });
         return window.close();
       }
@@ -135,6 +136,20 @@
           window.close();
         },
       });
+      if (unlink) {
+        const googleId = google.accounts.id;
+        googleId.disableAutoSelect();
+        const revoked = await new Promise((resolve, reject) => {
+          const timer = setTimeout(reject, 15000);
+          googleId.revoke(data.hint, result => {
+            clearTimeout(timer);
+            resolve(result.successful);
+          });
+        });
+        if (!revoked) throw Error();
+        label.textContent = 'Google disconnected. You can close this tab.';
+        return;
+      }
       label.textContent = 'Choose a Google account to continue.';
       google.accounts.id.renderButton(document.querySelector('#google'), {
         theme: 'outline',
@@ -143,7 +158,19 @@
         text: 'continue_with',
       });
     }
+    if (unlink) {
+      label.textContent = 'Disconnecting Google…';
+      document.querySelector('#cancel').hidden = true;
+    }
     start().catch(() => {
+      if (unlink) {
+        label.textContent = 'Could not confirm disconnection. Remove Deckhand in your Google Account connections.';
+        const link = document.querySelector('#return');
+        link.href = 'https://myaccount.google.com/connections';
+        link.textContent = 'Google Account connections';
+        link.hidden = false;
+        return;
+      }
       label.textContent = 'Google sign-in is unavailable. Close this window and try again.';
     });
   </script>

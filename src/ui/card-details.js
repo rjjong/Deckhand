@@ -93,6 +93,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     colIdx != null ? opts.collectionItem || state.collection.items[colIdx] : null;
   if (collectionItem) opts.collectionItem = collectionItem;
   if (collectionItem) card = { ...card, _foilPick: !!collectionItem.foil };
+  else if (!card.proxy && requiredPrintingFoil(card)) card = { ...card, _foilPick: true };
   if (!opts.colItems && Array.isArray(opts.colPool))
     opts.colItems = opts.colPool.map((index) => state.collection.items[index]).filter(Boolean);
   state._colSheetIdx = collectionItem ? state.collection.items.indexOf(collectionItem) : null;

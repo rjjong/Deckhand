@@ -275,7 +275,7 @@ function addCards(rows, input, printings, save) {
     const card = printings.get(id);
     check(card?.name, 'printing', 422);
     const proxy = !!(deck && (deck.virtual || input.proxy) && !basic(card));
-    const foil = !proxy && !!input.foil;
+    const foil = !proxy && selectedFoil(card, input.foil);
     if (input.acquire) {
       check(!deck && input.ids.length === 1);
       const key = wantKey(card.name),
@@ -667,6 +667,13 @@ function deckOptions(input, item) {
   return item;
 }
 
+function selectedFoil(card, requested) {
+  const finishes = card.finishes || [];
+  if (!finishes.length) return !!requested;
+  return (finishes.includes('foil') || finishes.includes('etched')) &&
+    (!finishes.includes('nonfoil') || !!requested);
+}
+
 function editLibrary(rows, input, save, printing) {
   const { op, target, card, delta, field, value } = input;
   check(typeof target === 'string');
@@ -751,14 +758,15 @@ function editLibrary(rows, input, save, printing) {
       }
       if (field === 'printing') {
         check(printing?.name === item.name, 'printing', 422);
+        const foil = selectedFoil(printing, input.foil ?? item.foil);
         return mergeStack(rows, save, {
-          ...item,
+          ...item, foil,
           set: printing.set,
           set_name: printing.set_name,
           cn: printing.collector_number,
           img: printing.image_uris?.normal || printing.card_faces?.[0]?.image_uris?.normal,
           rarity: printing.rarity,
-          eur: Number(printing.prices?.[item.foil ? 'eur_foil' : 'eur']) || null,
+          eur: Number(printing.prices?.[foil ? 'eur_foil' : 'eur']) || null,
           qty: 1,
         });
       }
@@ -825,7 +833,8 @@ function editLibrary(rows, input, save, printing) {
     );
     delete slot.image_uris;
     delete slot.card_faces;
-    Object.assign(slot, printing, { pin: 1 });
+    const foil = !slot.proxy && !item.virtual && selectedFoil(printing, input.foil ?? slot._foilPick);
+    Object.assign(slot, printing, { pin: 1, _foilPick:foil });
   } else if (field === 'section') {
     check(typeof value === 'string' && (Object.hasOwn(boards, value) || value === 'Commander'));
     detach();
@@ -842,7 +851,7 @@ function editLibrary(rows, input, save, printing) {
     }
   } else if (field === 'foil') {
     check(typeof value === 'boolean' && !slot.proxy && !item.virtual, 'proxy', 422);
-    slot._foilPick = value;
+    slot._foilPick = selectedFoil(slot, value);
   } else {
     check(field === 'proxy' && value === true && !basic(slot), 'basic', 422);
     slot.proxy = true;

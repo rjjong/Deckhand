@@ -45,6 +45,7 @@ internal fun lastSeen(at:Long,now:Long):String = when {
 
 internal fun GroupMember.isOnline(now:Long)=seen>0 && now-seen<120_000L
 internal fun GroupMember.bannerId():String? {
+    banner?.let{return it}
     val shared=decks.orEmpty()
     return shared.filter{it.commanderId!=null}.maxByOrNull{it.edited}?.commanderId
         ?: shared.filter{it.coverId!=null}.maxByOrNull{it.edited}?.coverId
@@ -102,8 +103,7 @@ internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Uni
 }
 
 @Composable
-internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,wants:()->Unit,trade:()->Unit,
-                          friendCount:Int,showFriends:()->Unit){
+internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long){
     val latest=player.decks.orEmpty().maxByOrNull{it.edited}
     Box(Modifier.deckBleed().fillMaxWidth().background(Ink)){
         val art=player.bannerId()
@@ -114,15 +114,7 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,
             0f to Color.Transparent,.38f to Color.Black.copy(.62f),1f to Ink)))
         Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=inset+36.dp,bottom=16.dp),
             verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Box(Modifier.weight(1f)){FriendName(player,now,true)}
-                OutlinedButton(onClick=showFriends,contentPadding=PaddingValues(horizontal=12.dp,vertical=5.dp),
-                    border=BorderStroke(1.dp,Color.White.copy(.45f)),
-                    colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White,containerColor=Color.Black.copy(.24f))){
-                    Text(if(friendCount==1)"1 friend" else "$friendCount friends",fontSize=13.sp)
-                    Text("  ›",fontSize=18.sp)
-                }
-            }
+            FriendName(player,now,true)
             @Composable fun fact(label:String,value:String){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(label,Modifier.weight(.42f),color=Color.White.copy(.77f),fontSize=13.sp,lineHeight=18.sp)
@@ -133,17 +125,25 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,
             fact("Joined",friendDate(player.joined))
             fact("Last online",lastSeen(player.seen,now))
             fact("Last edited deck",latest?.name?:"—")
-            Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                OutlinedButton(onClick=wants,modifier=Modifier.weight(1f),contentPadding=PaddingValues(8.dp),
-                    border=BorderStroke(1.dp,Color.White.copy(.55f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White)){
-                    Icon(painterResource(R.drawable.web_heart),null,Modifier.size(17.dp))
-                    Text(" Wants",fontSize=14.sp)
-                }
-                Button(onClick=trade,modifier=Modifier.weight(1.35f),contentPadding=PaddingValues(8.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=ButtonGold,contentColor=Ink)){
-                    Icon(painterResource(R.drawable.web_trade),null,Modifier.size(17.dp))
-                    Text(if(hasTrade)" Open trade" else " Request trade",fontSize=14.sp)
-                }
+        }
+    }
+}
+
+@Composable
+internal fun ProfileActions(own:Boolean,friendCount:Int,hasTrade:Boolean,showFriends:()->Unit,wants:()->Unit,
+                            trade:()->Unit,remove:()->Unit,art:()->Unit){
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)){
+        if(own)HubRow(R.drawable.web_artwork,"Change banner art","Choose artwork or restore the automatic banner",art)
+        HubRow(R.drawable.web_heart,"View wants","Wanted cards",wants)
+        if(!own)HubRow(R.drawable.web_trade,if(hasTrade)"Open trade" else "Request trade","Trade cards with this player",trade)
+        HubRow(R.drawable.web_friends,"View friends",if(friendCount==1)"1 friend" else "$friendCount friends",showFriends)
+        if(!own){
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick=remove,modifier=Modifier.fillMaxWidth(),
+                border=BorderStroke(1.dp,IssueRed),colors=ButtonDefaults.outlinedButtonColors(contentColor=IssueRed)){
+                Icon(painterResource(R.drawable.web_trash),null,Modifier.size(18.dp))
+                Text("  Remove friend")
             }
         }
     }

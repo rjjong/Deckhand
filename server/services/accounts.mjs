@@ -73,6 +73,7 @@ export function createAccountService({
     env.GOOGLE_CLIENT_ID ?? (base?.origin === 'https://mtgdeckhand.com' ? productionClient : '');
   const challenges = new Map();
   const mobileCodes = new Map();
+  const unlinkCodes = new Map();
   const pendingMail = new Set();
   const result = (status, json, headers) => ({ status, json, headers });
   const error = (status, code) => result(status, { ok: false, error: code });
@@ -158,6 +159,15 @@ export function createAccountService({
       const op = body?.op,
         ip = tokenHash(clientIp(req));
       if (limited('request:' + ip, 100, 15 * 60000)) return error(429, 'rate_limited');
+      if (op === 'google-unlink') {
+        if (!clientId || !base || req.headers.origin !== base.origin) return error(403, 'origin');
+        if (!tokenValid(body.code)) return error(401, 'google_invalid');
+        const key = tokenHash(body.code);
+        const ticket = unlinkCodes.get(key);
+        if (!ticket || ticket.expires <= Date.now()) return error(401, 'google_invalid');
+        unlinkCodes.delete(key);
+        return result(200, { ok: true, clientId, hint: ticket.sub });
+      }
       if (op === 'google-redeem') {
         if (!tokenValid(body.code) || !tokenValid(body.verifier)) return error(401, 'google_invalid');
         const key = tokenHash(body.code);
@@ -308,7 +318,16 @@ export function createAccountService({
         if (op === 'delete-account') {
           if (body.confirmation !== 'DELETE') return error(400, 'confirmation');
           if (!db.deleteAccount(auth.user.id)) return error(401, 'session');
-          return result(200, { ok: true }, { 'set-cookie': cookie('', 0) });
+          // The Android browser can withdraw Google consent without putting a user ID in the URL.
+          const deleted = { ok: true };
+          if (clientId && auth.user.google_sub) {
+            const code = randomBytes(32).toString('hex');
+            const key = tokenHash(code);
+            unlinkCodes.set(key, { sub: auth.user.google_sub, expires: Date.now() + 120000 });
+            setTimeout(() => unlinkCodes.delete(key), 120000).unref();
+            deleted.unlinkCode = code;
+          }
+          return result(200, deleted, { 'set-cookie': cookie('', 0) });
         }
         if (op === 'logout') {
           const raw = readCookie(req);

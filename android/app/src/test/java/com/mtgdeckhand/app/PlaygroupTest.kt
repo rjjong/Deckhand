@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaygroupTest {
+    @Test fun collapsingRepliesSkipsDescendantsButKeepsOtherThreads(){
+        val posts=Gson().fromJson("""{"comments":[{"id":1},{"id":2,"replyTo":1},{"id":3,"replyTo":2},
+            {"id":4,"replyTo":1},{"id":5}]}""",GroupReply::class.java).comments!!
+        assertEquals(listOf(1L,5L),posts.visibleReplies(setOf(1L,2L)).map{it.id})
+        assertEquals(listOf(1L,2L,4L,5L),posts.visibleReplies(setOf(2L)).map{it.id})
+    }
+    @Test fun onlyAvailableFinishWins(){
+        assertTrue(requiredFoil(listOf("foil"))==true)
+        assertFalse(requiredFoil(listOf("nonfoil"))==true)
+        assertNull(requiredFoil(listOf("nonfoil","foil")))
+        assertNull(requiredFoil(null))
+    }
     @Test fun profileCountAndConnectionStatesAreSeparateFromMyPlaygroup(){
         val payload="""{"friends":[{"name":"Sam","handle":"s","friendCount":2}],
             "connections":[{"handle":"mine","name":"Me","status":"self"},
@@ -23,6 +35,7 @@ class PlaygroupTest {
         val deck=GroupDeck("Modern","one","modern",500L,"cover","friends",null)
         val decks=listOf(deck.copy(edited=100,commanderId="old"),deck,deck.copy(edited=300,commanderId="new"))
         val player=GroupMember("handle","Alex",1000,1,decks)
+        assertEquals("custom",player.copy(banner="custom").bannerId())
         assertEquals("new",player.bannerId())
         assertEquals("cover",player.copy(decks=listOf(deck)).bannerId())
         assertNull(player.copy(decks=emptyList()).bannerId())

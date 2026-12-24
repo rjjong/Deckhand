@@ -252,7 +252,7 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,sideboard:Boolean,editable:Boolean,localCount:Int,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit,tradeFriends:List<GroupMember> = emptyList(),
-    startTrade:(TradeInvite)->Unit={},inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
+    startTrade:(TradeInvite)->Unit={},onAddPrinting:((CardData?)->Unit)?=null,inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
     val destinations=binders.filterNot{it.id==(c.location?:c.shelf)}
     // Prefetch neighboring catalog rows only. Fetch full printing details for the settled card.
     val nearby=remember{mutableStateMapOf<String,OracleRow>()}
@@ -320,8 +320,6 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                             if(inspire!=null)option("Inspiration",R.drawable.web_spark){inspire(c)}
                             if(editable && !deck && !c.inUse && destinations.isNotEmpty() && c.shelf.isNotEmpty())
                                 option("Move to…",R.drawable.web_binder){menu="move"}
-                            if(quantity && !c.inUse && !virtual && !c.proxy)
-                                option(if(c.foil)"Make nonfoil" else "Make foil",R.drawable.web_spark){change(c.copy(foil=!c.foil))}
                             if(quantity && deck && !c.inUse){
                                 for(section in listOf("","Commander","Companion","Sideboard","Maybeboard").filterNot{
                                     it==c.section || (!sideboard && it=="Sideboard") || (hasCompanion && it=="Companion") || (!leaders && it=="Commander")}){
@@ -369,7 +367,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                         Text(c.qty.toString(),fontWeight=FontWeight.Bold)
                         IconButton(enabled=c.section!="Commander" && c.section!="Companion",onClick={adjust(1)},modifier=Modifier.size(38.dp)){Text("+",fontSize=22.sp)}
                     }else if(friendWants || history)Spacer(Modifier.size(38.dp))
-                    else IconButton(onClick=add,modifier=Modifier.size(38.dp)){Icon(Icons.Default.Add,"Add to…",tint=Gold)}
+                    else IconButton(onClick={if(onAddPrinting!=null)onAddPrinting(info) else add()},modifier=Modifier.size(38.dp)){Icon(Icons.Default.Add,"Add to…",tint=Gold)}
                 }
                 HorizontalDivider(color=Accent.copy(.32f))
                 @Composable fun tagButton(){
@@ -388,7 +386,8 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     if(quantity && !c.inUse && deck && !virtual){
                         Row(Modifier.heightIn(min=48.dp).clickable{change(c.copy(proxy=!c.proxy))},verticalAlignment=Alignment.CenterVertically){
                             Checkbox(c.proxy,null,Modifier.padding(6.dp))
-                            Text("Make as proxy",fontSize=12.sp)
+                            ProxyIcon(Modifier.size(17.dp))
+                            Text(" Proxy",fontSize=12.sp)
                         }
                     }
                 }
@@ -419,10 +418,10 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                         close()
                     }){Text("Add to trade")}},
                     dismissButton={TextButton(onClick={menu=""}){Text("Cancel")}})
-                if(menu=="prints") Printings(c,{menu=""}) { id->
+                if(menu=="prints") Printings(c,{menu=""},chooseFinish={printing,foil->
                     menu=""
-                    if(c.printing!=id) change(c.copy(printing=id))
-                }
+                    if(c.printing!=printing.id || c.foil!=foil)change(c.copy(printing=printing.id,foil=foil))
+                })
                 if(menu=="move") AlertDialog(onDismissRequest={menu=""},title={Text("Move Cards To")},
                     text={ LazyColumn { item{Text("1 × ${c.name}",color=Muted)}; items(destinations) { b->
                         TextButton(onClick={change(c.copy(shelf=b.id))}){Text(b.name)}
@@ -474,8 +473,20 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
     }
 }
 
+// A null result means the user may choose either finish.
+internal fun requiredFoil(finishes:List<String>?):Boolean?{
+    if(finishes.isNullOrEmpty())return null
+    val hasFoil="foil" in finishes || "etched" in finishes
+    return when{
+        !hasFoil->false
+        "nonfoil" !in finishes->true
+        else->null
+    }
+}
+
 @Composable
-fun Printings(copy:Copy,close:()->Unit,onPrinting:((CardData)->Unit)?=null,pick:(String)->Unit) {
+fun Printings(copy:Copy,close:()->Unit,onPrinting:((CardData)->Unit)?=null,
+              chooseFinish:((CardData,Boolean)->Unit)?=null,pick:(String)->Unit={}) {
     var page by remember { mutableIntStateOf(1) }
     var result by remember { mutableStateOf<Results?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -498,16 +509,24 @@ fun Printings(copy:Copy,close:()->Unit,onPrinting:((CardData)->Unit)?=null,pick:
                 if(list.isEmpty())Text("No matching paper printings.")
                 LazyColumn(Modifier.heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     items(list,key={it.id}){card->
-                        Surface(onClick={onPrinting?.invoke(card);pick(card.id)},shape=RoundedCornerShape(12.dp),
+                        val required=requiredFoil(card.finishes)
+                        var foil by rememberSaveable(card.id,copy.foil){mutableStateOf(required?:copy.foil)}
+                        Surface(onClick={
+                            if(chooseFinish!=null)chooseFinish(card,foil && !copy.proxy)
+                            else {onPrinting?.invoke(card);pick(card.id)}
+                        },shape=RoundedCornerShape(12.dp),
                             color=if(card.id==copy.printing)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface){
                             Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
                                 PrintingArt(card.id,card.name,Modifier.width(64.dp))
                                 Column(Modifier.weight(1f).padding(start=12.dp)){
                                     Text(card.set_name.orEmpty(),fontWeight=FontWeight.Bold)
                                     Text("#${card.collector_number}",fontSize=13.sp,color=Muted)
-                                    card.prices?.get(if(copy.foil)"eur_foil" else "eur")?.let{Text("€$it",color=Mint)}
+                                    (if(foil)card.prices?.get("eur_foil")?:card.prices?.get("eur_etched") else card.prices?.get("eur"))?.let{Text("€$it",color=Mint)}
                                 }
-                                if(card.id==copy.printing)Text("✓",color=Gold)
+                                if(chooseFinish!=null && !copy.proxy)FilterChip(
+                                    selected=foil,onClick={foil=!foil},enabled=required==null,
+                                    label={Text(if(foil)"✓ Foil" else "Foil")})
+                                if(card.id==copy.printing)Text(" ✓",color=Gold)
                             }
                         }
                     }

@@ -1,8 +1,18 @@
 {
   "series": "1.0",
-  "code": 70,
+  "code": 71,
   "published": true,
   "history": [
+    {
+      "version": "1.0.12",
+      "date": "2026-12-24",
+      "notes": [
+        "Preview My Profile, change its banner and open friend actions from the three dots.",
+        "Choose foil when adding a search result or changing a printing. Foil-only cards are selected automatically.",
+        "Collapse comment threads and spot the Proxy option by its puzzle icon.",
+        "Deleting a linked account opens Google disconnection automatically."
+      ]
+    },
     {
       "version": "1.0.11",
       "date": "2026-12-24",

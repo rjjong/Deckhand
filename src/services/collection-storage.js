@@ -232,9 +232,23 @@ const COL_CONDS = [
   ['PO', 'Poor'],
 ];
 
+// Only constrain the choice when the printing has known finish data.
+function requiredPrintingFoil(card) {
+  const finishes = card.finishes || [];
+  if (!finishes.length) return card.foil === true && card.nonfoil === false ? true : null;
+  if (!finishes.includes('foil') && !finishes.includes('etched')) return false;
+  return finishes.includes('nonfoil') ? null : true;
+}
+
 // Mark a copy as foil, with the printing's foil price when there is one.
 function colFoilSlim(slim, card, foil) {
-  if (!foil) return slim;
+  if (!(requiredPrintingFoil(card) ?? foil)) {
+    if (slim.foil) {
+      delete slim.foil;
+      slim.eur = printEur(card, false);
+    }
+    return slim;
+  }
   slim.foil = true;
   slim.eur = printEur(card, true);
   return slim;

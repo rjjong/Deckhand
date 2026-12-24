@@ -354,7 +354,8 @@ test('Playgroup invitation opens a shared trade from the partner prompt and pres
     openPlaygroup();
   });
   await page.locator('#pgSheet .pg-toggle').click();
-  await page.locator('#pgSheet').getByText('Wants',{exact:true}).click();
+  await page.locator('#pgActions').click();
+  await page.locator('#pgSheet').getByText('View wants',{exact:true}).click();
   const grid=page.locator('.pg-want-grid');
   await expect(grid.locator('.want-tile')).toHaveCount(2);
   await expect(grid.locator('.pg-spare')).toBeVisible();
@@ -400,6 +401,19 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
     accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
     openPlaygroup();
   });
+  await page.evaluate(id=>state.decksIndex=[{cards:[{id,name:'My artwork',image_uris:{art_crop:'https://cards.scryfall.io/'+id+'.jpg'}}]}],id);
+  await page.getByRole('button',{name:'My Profile',exact:true}).click();
+  await page.locator('#pgActions').click();
+  await expect(page.locator('.pg-actions')).not.toContainText(/Request trade|Remove friend/);
+  await page.getByText('Change banner art',{exact:true}).click();
+  await page.locator('#tileCoverPicker .cover-opt').first().click();
+  await expect(page.locator('.pg-banner > img')).toHaveAttribute('src',new RegExp(id));
+  await page.locator('#pgActions').click();
+  await page.getByText('Change banner art',{exact:true}).click();
+  await page.locator('#tileCoverAutomatic').click();
+  await expect(page.locator('.pg-profile')).toBeVisible();
+  expect(actions).toContain('profile-art');
+  await page.getByRole('button',{name:'Back to Playgroup'}).click();
   const row=page.locator('.pg-person');
   await row.click();
   const profile=page.locator('.pg-profile');
@@ -416,7 +430,7 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
   await expect(profile.locator('.deck-grid')).toBeVisible();
   const bounds = await profile.evaluate(el=>[...el.children].map(c=>c.getBoundingClientRect()));
   expect(bounds[1].top).toBeGreaterThanOrEqual(bounds[0].bottom);
-  expect(bounds[2].top).toBeGreaterThanOrEqual(bounds[1].bottom);
+  await expect(profile.getByRole('button',{name:'Remove friend'})).toHaveCount(0);
   expect(await profile.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
   await mkdir('var/previews',{recursive:true});
   await page.locator('#pgSheet .transfer-dialog').screenshot({path:'var/previews/friend-'+info.project.name+'.png',animations:'disabled'});
@@ -530,4 +544,27 @@ test('a shared offer opens inside the trade tabs and preserves the personal draf
   await page.evaluate(()=>closeTopOverlay());
   await tabs.getByText('My trade').click();
   await expect(page.locator('.trade-row')).toHaveCount(2);
+});
+
+test('Playgroup nested replies can be folded independently',async({page})=>{
+  const comments=[{id:1,hasReplies:true},{id:2,replyTo:1,hasReplies:true,branches:[false]},
+    {id:3,replyTo:2,branches:[false,false]},{id:4}].map(c=>({...c,name:'Sam',message:'Thread '+c.id,posted:Date.now()}));
+  await page.route('**/api/playgroup',route=>route.fulfill({json:{comments,pending:0,notices:[]}}));
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    const container=document.createElement('div');
+    container.style.cssText='position:fixed;inset:10%;z-index:99999;background:black;overflow:auto';
+    document.body.append(container);
+    openGroupComments(container,'a','deck:1');
+  });
+  const post=id=>page.locator('.pg-chat [data-comment="'+id+'"]');
+  await post(2).getByText('Hide replies').click();
+  await expect(post(3)).toBeHidden();
+  await post(1).getByText('Hide replies').click();
+  await expect(post(2)).toBeHidden();
+  await expect(post(4)).toBeVisible();
+  await post(1).getByText('Show replies').click();
+  await expect(post(3)).toBeHidden();
+  await post(2).getByText('Show replies').click();
+  await expect(post(3)).toBeVisible();
 });

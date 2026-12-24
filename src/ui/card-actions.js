@@ -283,7 +283,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   const _tag = `<button class="ghost-btn" id="csTags" style="width:100%;"><span class="ib">${ICONS.tag}</span>${trS('Tags')}</button>`;
   const proxy =
     deckCopy && (d.virtual || !isCollectionBasicLand(deckCopy))
-      ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Make as proxy', !!d.virtual)
+      ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Proxy', !!d.virtual)
       : '';
   let boardAction = '';
   const canCompanion = deckCopy && !isCommandSlot(loc) && companionEligible(deckCopy);

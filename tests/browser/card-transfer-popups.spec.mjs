@@ -92,7 +92,7 @@ test('deck quantities sit above collection quantities and edit directly without 
   const a = await deck.boundingBox(),
     b = await collection.boundingBox();
   expect(a.y + a.height).toBeLessThanOrEqual(b.y);
-  const proxy = collection.getByRole('checkbox', { name: 'Make as proxy' });
+  const proxy = collection.getByRole('checkbox', { name: 'Proxy' });
   await expect(proxy).toBeVisible();
   const total = await collection.locator('[data-collection-count]').boundingBox();
   const toggle = await proxy.boundingBox();
@@ -160,6 +160,15 @@ test('deck quantity limits include the sideboard, and sideboard edits affect the
       transferDeck.sideboard.length,
     ]),
   ).toEqual([3, 1]);
+});
+
+test('foil-only printing is preselected and locked when adding a search result', async ({page})=>{
+  await openDeckCard(page);
+  await page.evaluate(()=>openAddToCollection({...transferDeck.cards[0],finishes:['foil'],prints_search_uri:null}));
+  await expect(page.locator('#acFoil')).toBeChecked();
+  await expect(page.locator('#acFoil')).toBeDisabled();
+  await page.locator('#acAdd').click();
+  await expect.poll(()=>page.evaluate(()=>state.collection.items[0]?.foil)).toBe(true);
 });
 
 test('collection popup retains chosen quantity, finish, condition and binder and fits a small screen', async ({

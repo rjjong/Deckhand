@@ -443,7 +443,7 @@ test('mobile deck card overlay previews neighbors and distinguishes all three sw
   const collection = summary.getByRole('region', { name: 'Collection', exact: true });
   await expect(collection.getByRole('button', { name: 'In collection 4' })).toBeVisible();
   await expect(collection.locator('dl')).toHaveCount(0);
-  await expect(collection.getByRole('checkbox', { name: 'Make as proxy' })).toBeVisible();
+  await expect(collection.getByRole('checkbox', { name: 'Proxy' })).toBeVisible();
   await expect(summary.locator('.deck-card-prices button')).toHaveCount(2);
   await expect(sheet.getByRole('button', { name: 'Card rules', exact: true })).toHaveCount(0);
   const rules = sheet.getByRole('region', { name: 'Card rules' });
@@ -452,7 +452,7 @@ test('mobile deck card overlay previews neighbors and distinguishes all three sw
   await options.tap();
   const actions = sheet.getByRole('group', { name: 'Card actions' });
   await expect(actions.getByRole('button', { name: 'Change printing' })).toBeInViewport();
-  await expect(actions.getByRole('checkbox', { name: 'Make as proxy' })).toHaveCount(0);
+  await expect(actions.getByRole('checkbox', { name: 'Proxy' })).toHaveCount(0);
   await expect(actions.getByRole('button', { name: 'Move to sideboard' })).toBeVisible();
   await expect(actions.getByRole('button', { name: 'Similar cards' })).toBeVisible();
   await actions.getByRole('button', { name: 'Share', exact: true }).tap();
