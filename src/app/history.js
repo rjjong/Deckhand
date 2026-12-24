@@ -109,7 +109,8 @@ function appBackStep(viaHistory) {
   // (The EXIT question is handled before this chain: there, back means Exit.)
   const iac = document.getElementById('inAppConfirm');
   if (iac && !iac.inert && !state._exitAsk) {
-    const c = document.getElementById('iacCancel');
+    // A trade invitation must only be declined by explicitly choosing Decline.
+    const c = iac.dataset.backDismisses ? iac.querySelector('.dialog-close') : document.getElementById('iacCancel');
     if (c) c.click();
     else iac.remove();
     rearm({ screen: state.screen }, '#' + state.screen);

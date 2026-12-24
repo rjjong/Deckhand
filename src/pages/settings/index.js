@@ -706,6 +706,24 @@ function wireColorSchemeSettings(dialog) {
   });
 }
 
+async function shareDeckhandApp() {
+  const url = 'https://mtgdeckhand.com/';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title:'Deckhand', url });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Deckhand link copied.');
+  } catch {
+    window.prompt('Copy the Deckhand link', url);
+  }
+}
+
 function menuToolsHtml(preferences = false) {
   const hints = {
     pgRow: 'Friends, invitations and comments',
@@ -715,6 +733,7 @@ function menuToolsHtml(preferences = false) {
     crRow: 'Look up rules and ask a question',
     fmtRulesRow: 'Read the rules for each format',
     banListsRow: 'Check banned and restricted cards',
+    shareAppRow: 'Send a link to Deckhand',
   };
   const tile = (id, ico, title, extra) => menuCardHtml(id, ico, title, hints[id], extra);
   if (preferences)
@@ -743,12 +762,14 @@ function menuToolsHtml(preferences = false) {
       ${settingsChangelogHtml()}
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">
-    <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}${ACCOUNT_OWNER ? tile('pgRow',groupIcon,'Playgroup'+groupBadge()) : ''}</div>
+    <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
+    ${ACCOUNT_OWNER ? `<div class="settings-section">${tile('pgRow',groupIcon,'Playgroup'+groupBadge())}</div>` : ''}
     <div class="settings-section">${tile('landRow', LAND_ICON, 'Land Calculator')}</div>
     <div class="settings-section">${tile('draftRow', ICONS.draft, 'Draft tools')}</div>
     <div class="settings-section">${tile('crRow', ICONS.gavel, 'Ask AI judge')}</div>
     <div class="settings-section">${tile('fmtRulesRow', ICONS.library, 'Format rules')}</div>
     <div class="settings-section">${tile('banListsRow', ICONS.ban, 'Ban lists')}</div>
+    <div class="settings-section">${tile('shareAppRow', ICONS.share, 'Share app')}</div>
   </section>`;
 }
 

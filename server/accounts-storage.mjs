@@ -19,6 +19,10 @@ export function createAccountsStorage(db) {
       csrf TEXT NOT NULL, expires_at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS account_session_owner ON account_sessions(account_id);
+    CREATE TABLE IF NOT EXISTS android_push (
+      session TEXT PRIMARY KEY REFERENCES account_sessions(token_hash) ON DELETE CASCADE,
+      device TEXT UNIQUE NOT NULL, kinds TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS account_tokens (
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       kind TEXT NOT NULL CHECK(kind IN ('verify','reset')), expires_at INTEGER NOT NULL
@@ -98,6 +102,23 @@ export function createAccountsStorage(db) {
     setUsername(id, username) {
       setUsername.run(username, id);
       return byId.get(id);
+    },
+    registerAndroid(user,device,kinds) {
+      const session=db.prepare('SELECT token_hash FROM account_sessions WHERE account_id=? AND csrf=? AND expires_at>?')
+        .get(user.id,user.csrf,Date.now());
+      if (!session) return false;
+      if (!kinds.length) db.prepare('DELETE FROM android_push WHERE session=?').run(session.token_hash);
+      else db.prepare('INSERT OR REPLACE INTO android_push VALUES(?,?,?)')
+        .run(session.token_hash,device,JSON.stringify(kinds));
+      return true;
+    },
+    androidDevices(owner,kind) {
+      return db.prepare(`SELECT device FROM android_push JOIN account_sessions ON session=token_hash
+        WHERE account_id=? AND expires_at>? AND ? IN (SELECT value FROM json_each(kinds))`)
+        .all(owner,Date.now(),kind).map(row=>row.device);
+    },
+    removeAndroid(device) {
+      db.prepare('DELETE FROM android_push WHERE device=?').run(device);
     },
     session(hash, now) {
       return (

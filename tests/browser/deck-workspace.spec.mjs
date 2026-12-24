@@ -3081,6 +3081,11 @@ test('Search selection floats above navigation and can add to the pinned maybebo
     state.searchResults=workspaceDeck.cards.slice(0,6).map((card,i)=>({...card,name:'Choice '+i}));
     renderSearchResultsBox();
   });
+  // The desktop filter panel overlays the rightmost tiles until dismissed.
+  if(info.project.name==='desktop'){
+    await page.locator('#advancedSearchClose').click();
+    await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
+  }
   const tiles=page.locator('#searchResultsBox [data-range-tile]');
   await expect(tiles).toHaveCount(6);
   const a=await tiles.first().boundingBox(), b=await tiles.nth(1).boundingBox();
@@ -3390,12 +3395,12 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   await post(page.locator('#builderBody .pg-comments'),'First post');
   await page.evaluate(()=>openPlaygroup(true));
   const toggle=page.locator('#pgSheet .pg-toggle');
-  if (!mobile) {
+  {
     await expect(page.locator('#pgSheet [role=dialog]')).toHaveCount(0);
     await expect(page.locator('#pgSheet .app-titlebar')).toContainText('Shared With Me');
     const title = page.locator('#pgSheet .app-titlebar h1');
     expect((await title.boundingBox()).height).toBeLessThan(32);
-    await page.screenshot({path:'var/previews/shared-with-me.png'});
+    await page.screenshot({path:`var/previews/shared-with-me-${info.project.name}.png`});
   }
   await expect(toggle).toContainText('Alex');
   await expect(toggle).not.toContainText('mage-');
@@ -3416,7 +3421,15 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   expect(posts[0].handle).toBe('mage-bbbbbbbbbbbb');
   const first=page.locator('#sharedComments article').first();
   let latest=first;
-  await expect(latest.locator('button')).toHaveCount(0);
+  const directReply=first.getByRole('button',{name:'Reply'});
+  await expect(directReply).toBeVisible();
+  const replyBox=await directReply.boundingBox();
+  const textBox=await first.locator('p').boundingBox();
+  if (mobile) expect(replyBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height - 1);
+  else expect(replyBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
+  await directReply.click();
+  await expect(page.locator('#sharedComments .pg-reply')).toContainText('Friend reply');
+  await page.locator('#sharedComments [aria-label="Cancel reply"]').click();
   await expect(latest.locator('.pg-avatar')).toHaveText('T');
   await expect(latest.locator('.pg-byline')).toContainText('@Tester');
   const menu=async()=>{
@@ -3463,13 +3476,13 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   if(!mobile){
     await first.hover();
     await expect(first).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
-    await page.locator('#sharedDeckBack').click();
-    await expect(page.locator('#sharedDeck')).toHaveCount(0);
-    await toggle.click();
-    await expect(page.locator('#pgSheet .library-tile')).toBeHidden();
-    await page.locator('#pgClose').click();
-    await expect(page.locator('#pgSheet')).toHaveCount(0);
   }
+  await page.locator('#sharedDeckBack').click();
+  await expect(page.locator('#sharedDeck')).toHaveCount(0);
+  await toggle.click();
+  await expect(page.locator('#pgSheet .library-tile')).toBeHidden();
+  await page.locator('#pgClose').click();
+  await expect(page.locator('#pgSheet')).toHaveCount(0);
 });
 
 test('card price sorting uses unit prices and puts unknown cards last',async({page})=>{
@@ -3483,4 +3496,112 @@ test('card price sorting uses unit prices and puts unknown cards last',async({pa
     await page.locator('#tileMenuPop').getByText('Price · '+label).click();
     await expect.poll(()=>page.locator('#decklistBox .vg-card[data-loc=main][data-idx]').evaluateAll(nodes=>nodes.map(el=>Number(el.dataset.idx)))).toEqual(expected);
   }
+});
+
+test('deck comments suggest card mentions, link complete names and open details', async ({page},info)=>{
+  const mobile=info.project.name==='mobile';
+  const posts=[];
+  await page.route('**/api/playgroup',route=>{
+    const {op,message}=route.request().postDataJSON();
+    if(op==='comment')posts.unshift({message,id:1,name:'Test',posted:Date.now(),mine:true});
+    return route.fulfill({json:{comments:posts,pending:0,notices:[],incoming:[],outgoing:[],friends:[]}});
+  });
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    workspaceDeck.shareType='friends';
+    const cards=['Sol Ring','Shock','Shock Troops'].map((n,i)=>({n,id:'sample-'+i,tl:'Artifact',mc:'{1}'}));
+    _bulkIdx={cards,byName:new Map(cards.map(c=>[c.n.toLowerCase(),c])),rulByOid:new Map()};
+    _scanNames=null;
+    render();
+  });
+  if(mobile)await page.locator('#deckTab-comments').click();
+  const panel=page.locator('#builderBody .pg-comments');
+  await panel.scrollIntoViewIfNeeded();
+  const input=panel.getByLabel('Comment',{exact:true});
+  await expect(input).toBeEditable();
+  await input.fill('Try @sol ri after @Shock Troops, @unknown or me@shock.');
+  await input.evaluate(el=>{el.setSelectionRange(11,11);el.dispatchEvent(new Event('input'))});
+  await expect(page.locator('#nameSuggest')).toBeInViewport();
+  await page.locator('#nameSuggest .ns-opt').filter({hasText:'Sol Ring'}).click();
+  await expect(input).toHaveValue('Try @Sol Ring after @Shock Troops, @unknown or me@shock.');
+  await panel.getByRole('button',{name:'Post comment'}).click();
+  const tags=panel.locator('article p .pg-card');
+  await expect(tags).toHaveText(['@Sol Ring','@Shock Troops']);
+  await expect(tags.first()).toHaveCSS('text-decoration-line','underline');
+  if(!mobile){
+    await tags.first().hover();
+    await expect(page.locator('#hoverPrevBox img')).toHaveAttribute('src',/sample-0/);
+  }
+  await tags.first().click();
+  await expect(page.locator('#cardSheetOverlay')).toBeVisible();
+  await expect(page.locator('#cardSheetOverlay')).toContainText('Sol Ring');
+});
+
+test('comment alert opens the exact shared or owned discussion and likes toggle',async ({page},info)=>{
+  let liked=false, deckLiked=false;
+  await page.route('**/api/playgroup',route=>{
+    const {op,like,token}=route.request().postDataJSON();
+    if(op==='open-alert')return route.fulfill({json:{target:{deck:'deck:'+ (token==='own'?'own':'other'),
+      handle:token==='own'?'':'mage-bbbbbbbbbbbb',comment:22,posted:1022}}});
+    if(op==='like-deck')deckLiked=like==='yes';
+    if(op==='react')liked=like==='yes';
+    return route.fulfill({json:{
+      me:{handle:'mage-aaaaaaaaaaaa'},pending:0,notices:[],likes:Number(deckLiked),liked:deckLiked,
+      comments:Array.from({length:40},(_,id)=>({name:'Tester',id,posted:1000+id,message:'Comment '+id,
+        likes:Number(liked && id===22),liked:liked && id===22})),
+      payload:{n:'Other deck',f:'modern',by:'Alex',c:['Island'],m:[],s:[]}
+    }});
+  });
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    workspaceDeck.shareType='friends';
+    state.decksIndex.push({...workspaceDeck,id:'own'});
+    return openCommentAlert('friend');
+  });
+  const found=page.locator('#sharedComments .pg-highlight');
+  await expect(found).toContainText('Comment 22');
+  await expect(found).toBeInViewport();
+  const avatar = await found.locator(".pg-avatar").boundingBox();
+  const frame = await found.boundingBox();
+  expect(avatar.x-frame.x).toBeGreaterThanOrEqual(10);
+  expect(avatar.y-frame.y).toBeGreaterThanOrEqual(10);
+  await found.getByRole('button',{name:'Like comment · 0'}).click();
+  await expect(page.getByRole('button',{name:'Unlike comment · 1'})).toHaveCount(1);
+  if(info.project.name==='mobile')await page.locator('#sharedDeck [aria-controls=sharedList]').click();
+  const deck=page.locator('#sharedDeck .deck-banner-facts .pips-mini + .deck-like');
+  await deck.click();
+  await expect(deck).toHaveAttribute('aria-pressed','true');
+  await deck.click();
+  await expect(deck).toHaveAttribute('aria-pressed','false');
+  await page.locator('#sharedDeckBack').click();
+  await page.evaluate(()=>openCommentAlert('own'));
+  const own=page.locator('#builderBody .pg-highlight');
+  await expect(own).toContainText('Comment 22');
+  await expect(own).toBeInViewport();
+});
+
+test('comment alert URL opens the thread on a fresh page after the account loads',async ({page},info)=>{
+  const token='c'.repeat(24), id='b'.repeat(36);
+  await page.evaluate(id=>{
+    localStorage.setItem('deckhand_user:'+id+':seenVersion',APP_VERSION);
+    localStorage.setItem('deckhand:activeAccount',id);
+  },id);
+  await page.route('**/api/account',route=>route.fulfill({json:{ok:true,user:{id,verified:true,email:'test@example.test'},csrf:'mock'}}));
+  await page.route('**/api/sync',route=>route.fulfill({json:{rev:1,records:{}}}));
+  await page.route('**/api/playgroup',route=>{
+    const data=route.request().postDataJSON();
+    if(data.op==='open-alert' && data.token!==token)return route.fulfill({status:404});
+    return route.fulfill({json:{
+      me:{handle:'mage-aaaaaaaaaaaa'},pending:0,notices:[],
+      target:{handle:'mage-bbbbbbbbbbbb',deck:'deck:other',comment:12,posted:1012},
+      comments:Array.from({length:24},(_,id)=>({name:'Tester',id,posted:1000+id,message:'Comment '+id})),
+      payload:{n:'Other deck',f:'modern',by:'Alex',c:['Island'],m:[],s:[]}
+    }});
+  });
+  await page.goto('/?go=playgroup&commentEvent='+token);
+  const post=page.locator('#sharedComments .pg-highlight');
+  await expect(post).toContainText('Comment 12');
+  await expect(post).toBeInViewport();
+  await expect(page.locator('#pgSheet')).toHaveCount(0);
+  await page.screenshot({path:'var/previews/alert-'+info.project.name+'.png',animations:'disabled',scale:'css'});
 });

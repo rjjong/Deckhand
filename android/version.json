@@ -1,8 +1,78 @@
 {
   "series": "1.0",
-  "code": 62,
+  "code": 69,
   "published": true,
   "history": [
+    {
+      "version": "1.0.10",
+      "date": "2026-12-24",
+      "notes": [
+        "See starting life from each seat in phone-shaped New game previews.",
+        "Life Tracker shows a running total on the side you tap or hold. Game settings now focus on toggles.",
+        "Filter Inspiration decks by completion, based on the card count for their format.",
+        "Clear active Search filters with the X and keep the card name.",
+        "Comments opened from notifications have a softer highlight and more space around the avatar."
+      ]
+    },
+    {
+      "version": "1.0.9",
+      "date": "2026-12-24",
+      "notes": [
+        "Send a Deckhand link from Share app in the main menu.",
+        "See deck colors in Shared With Me and friend profiles, usernames beneath shared deck titles and likes beside deck names in Inspiration.",
+        "Filter public decks by format, colors and date. Find filters in each Inspiration search bar.",
+        "Add selected cards to Wants under Collection, even with Proxy on. The selection button shows only the count.",
+        "Card details show the set and collector number below the name, with room for longer titles."
+      ]
+    },
+    {
+      "version": "1.0.8",
+      "date": "2026-12-24",
+      "notes": [
+        "Search for cards and commanders in Inspiration. Find public decks by deck name, commander or username and sort the results.",
+        "Open Inspiration from Card options. Tap the two arrows beside the card controls to change printing.",
+        "Add Cards To shows selected names, a proxy icon and grouped destinations.",
+        "Find the Like button next to the colors in the deck banner."
+      ]
+    },
+    {
+      "version": "1.0.7",
+      "date": "2026-12-24",
+      "notes": [
+        "Tap the friend count on a Playgroup profile to see their friends.",
+        "Send or accept friend requests there and see which requests are already pending.",
+        "Tap a trade card to review its details or change the printing and finish of your offer.",
+        "Accepted trades open in the Trade page with scrolling tabs and no four-trade limit.",
+        "Search loads more cards as you scroll. Hold a result to select cards and add them to a binder or deck."
+      ]
+    },
+    {
+      "version": "1.0.6",
+      "date": "2026-12-24",
+      "notes": [
+        "Receive Playgroup alerts in the background on supported devices.",
+        "Accept or decline a trade in the app or tap its notification to open the invitation.",
+        "See your friend’s username under Trade. Both trade screens now share a bottom bar and keep buttons steady while syncing."
+      ]
+    },
+    {
+      "version": "1.0.5",
+      "date": "2026-12-24",
+      "notes": [
+        "Open a comment, reply or like notification to see the highlighted comment in its deck.",
+        "Tap the heart to like a deck or comment. Tap again to undo.",
+        "Sort public decks by Most liked in Inspiration."
+      ]
+    },
+    {
+      "version": "1.0.4",
+      "date": "2026-12-24",
+      "notes": [
+        "Type @ and a card name in comments or replies to get suggestions. Tap an underlined card to see its details.",
+        "Reply directly below a comment.",
+        "New passwords now require at least 10 characters."
+      ]
+    },
     {
       "version": "1.0.3",
       "date": "2026-12-24",

@@ -156,12 +156,16 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
     limit,
     opts.dir || '',
     opts.restrictSet || '',
+    ...(opts.paged ? ['page', opts.cursor || 'first'] : []),
     's' + setsSig,
   ].join('|');
+  const answer = (value) => opts.paged
+    ? { results: value.cards.slice(), next: value.next, error: false }
+    : { results: value.slice(), error: false };
   if (!opts._revalidate) {
-    if (_queryCache.has(qcKey)) return { results: _queryCache.get(qcKey).slice(), error: false };
+    if (_queryCache.has(qcKey)) return answer(_queryCache.get(qcKey));
     const disk = await qdbGet(qcKey);
-    if (disk && Date.now() - (disk.t || 0) < SWR_SERVE && Array.isArray(disk.v)) {
+    if (disk && Date.now() - (disk.t || 0) < SWR_SERVE && Array.isArray(opts.paged ? disk.v?.cards : disk.v)) {
       if (Date.now() - (disk.t || 0) > QCACHE_TTL && !_qRevalidating.has(qcKey)) {
         // Stale but serviceable: hand it over now, re-run the search quietly in
         // the background lane so tomorrow's visit is fresh.
@@ -176,7 +180,7 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
           .finally(() => _qRevalidating.delete(qcKey));
       }
       _queryCache.set(qcKey, disk.v);
-      return { results: disk.v.slice(), error: false };
+      return answer(disk.v);
     }
   }
   _searchBusy++;
@@ -214,7 +218,7 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
       // Scryfall hides gold memorabilia unless extra printings are requested.
       const url = `${SF_BASE}/cards/search?unique=cards&include_extras=true&order=${orderParam}&dir=${dir}&q=${encodeURIComponent(q)}`;
       const out = [];
-      let next = url,
+      let next = (opts.paged && opts.cursor) || url,
         guard = 0;
       while (next && out.length < limit && guard < 4) {
         guard++;
@@ -225,7 +229,7 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
           return { results: out.slice(), error: true };
         } // dead line: ANSWER, never throw
         if (!res.ok) {
-          if (res.status === 404) break;
+          if (res.status === 404) { next = null; break; }
           // A caller waiting on this promise would otherwise hang forever with
           // its spinner up -- that is exactly how Inspiration got stuck.
           return { results: out.slice(), error: res.status === 400 ? 'badquery' : true };
@@ -237,13 +241,16 @@ async function searchAndVerifyLegal(baseClause, sortOrder, limit, opts) {
           return { results: out.slice(), error: true };
         }
         (dd.data || []).forEach((c) => {
-          if (out.length < limit && isRealCard(c)) out.push(c);
+          if ((opts.paged || out.length < limit) && isRealCard(c)) out.push(c);
         });
-        next = dd.has_more ? dd.next_page : null;
+        next = dd.has_more && dd.next_page !== next ? dd.next_page : null;
+        if (opts.paged) break;
       }
-      _queryCache.set(qcKey, out);
-      qdbSet(qcKey, out);
-      return { results: out.slice(), error: false };
+      // A search page is cached with its continuation. Other callers still get bounded lists.
+      const value = opts.paged ? { cards: out, next } : out;
+      _queryCache.set(qcKey, value);
+      qdbSet(qcKey, value);
+      return answer(value);
     }
   } finally {
     _searchBusy--;

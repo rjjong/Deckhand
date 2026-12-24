@@ -144,12 +144,24 @@ self.addEventListener('push', event => {
   if (!['spoilers', 'wants', 'friends', 'comments', 'trades'].includes(data?.kind) || typeof data.body !== 'string') return;
   event.waitUntil(self.registration.showNotification(
     data.kind === 'spoilers' ? 'Deckhand · Spoilers' : data.kind === 'wants' ? 'Deckhand · Wants' : 'Deckhand · Playgroup',
-    { body: data.body, tag: 'deckhand-' + data.kind, icon: './icon-192.png' },
+    { body: data.body, tag: 'deckhand-' + (data.token || data.tradeId || data.kind), data: {token:data.token,tradeId:data.tradeId}, icon: './icon-192.png' },
   ));
 });
 
 self.addEventListener('notificationclick', (event) => {
   const tag = event.notification.tag;
+  const trade = event.notification.data?.tradeId;
+  if (/^[a-f0-9-]{36}$/.test(trade)) {
+    event.notification.close();
+    event.waitUntil(self.clients.openWindow('./?go=playgroup&tradeRequest=' + trade));
+    return;
+  }
+  const token = event.notification.data?.token;
+  if (/^[a-f0-9]{24}$/.test(token)) {
+    event.notification.close();
+    event.waitUntil(self.clients.openWindow('./?go=playgroup&commentEvent=' + token));
+    return;
+  }
   if (['deckhand-friends','deckhand-comments','deckhand-trades'].includes(tag)) {
     event.notification.close();
     event.waitUntil(self.clients.openWindow('./?go=playgroup'));

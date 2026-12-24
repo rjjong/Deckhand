@@ -50,7 +50,7 @@ fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,canImport:Boolean=false,thread:ThreadKey?=null,open:(Copy)->Unit) {
+fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},open:(Copy)->Unit) {
     var term by rememberSaveable {mutableStateOf("")}
     var panel by rememberSaveable {mutableStateOf("")}
     var type by rememberSaveable {mutableStateOf("Any")}
@@ -132,9 +132,14 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     }
     val account=LocalGroup.current?.account
     val discussion=thread ?: if(!readOnly && account?.active==true && deck.shareType in listOf("friends","public"))ThreadKey("",deck.id) else null
+    // The banner scrolls out of the lazy grid. Keep the request alive until the deck closes.
+    val likeButton:(@Composable ()->Unit)?=if(account!=null && (discussion!=null || publication!=null))
+        key(account.accountId,discussion,publication?.id){rememberDeckLikes(account,discussion,publication,likesChanged)}
+    else null
     val tabs=listOf("Decklist","Stats")+ (if(readOnly)emptyList() else listOf("Inspiration")) + (if(discussion==null)emptyList() else listOf("Comments"))
     val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
-    val pager=rememberPagerState(pageCount={tabs.size})
+    val pager=rememberPagerState(initialPage=if(discussion?.focus!=null)tabs.lastIndex else 0,pageCount={tabs.size})
+    LaunchedEffect(discussion?.focus){if(discussion?.focus!=null)pager.scrollToPage(tabs.lastIndex)}
     val scope=rememberCoroutineScope()
     var actions by remember{mutableStateOf(false)}
     var sorting by remember{mutableStateOf(false)}
@@ -142,10 +147,14 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     GlassPage(modifier=Modifier.deckBleed(),header={
         Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks",tint=Foreground)}
-            Text(deck.name,Modifier.weight(1f),fontFamily=Cinzel,
-                textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
-                letterSpacing=1.4.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(readOnly)Spacer(Modifier.width(48.dp)) else Box{
+            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                Text(deck.name,fontFamily=Cinzel,
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
+                    letterSpacing=1.4.sp,maxLines=if(sharedBy==null)2 else 1,overflow=TextOverflow.Ellipsis)
+                if(sharedBy!=null)Text(sharedBy,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+            if(readOnly)Spacer(Modifier.width(48.dp))
+            if(!readOnly)Box{
                 IconButton(onClick={actions=true}){
                     when{
                         stats.issues.isNotEmpty() || landAdvice!=null->{
@@ -213,7 +222,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
             Column(Modifier.fillMaxSize().padding(horizontal=if(page==0)0.dp else 8.dp).padding(top=if(page==2)inset+10.dp else 0.dp)){
                 when(page){
                     tabs.indexOf("Comments")->if(discussion!=null && account!=null && pager.settledPage==page)
-                        Discussion(account,discussion,if(page==2)0.dp else inset)
+                        Discussion(account,discussion,if(page==2)0.dp else inset,cache,open)
                     1->DeckStatistics(stats,inset,cards,rows,history,open){key->
                         term="";type="Any";board="All";color="Any";finish="Any";selection=emptySet()
                         chart=if(" · " in key)key else ""
@@ -230,7 +239,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             selection=if(selection.containsAll(chosen))selection-chosen.toSet() else selection+chosen
                         },list=view=="List",facts=rows,stack=view=="Stacks",open=open,top={
                             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command){
+                                DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command,likes=likeButton){
                                     Box{
                                         var choosing by remember{mutableStateOf(false)}
                                         TextButton(onClick={choosing=true}){

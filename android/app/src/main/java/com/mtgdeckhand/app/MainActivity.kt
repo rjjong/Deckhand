@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
             uri.getQueryParameter("invite").orEmpty().matches(Regex("mage-[a-f0-9]{12}")))sharedId="invite:"+uri.getQueryParameter("invite")
         else sharedDeckId(uri.toString())?.let{sharedId=it}
     }
+    private var tradeRequest by mutableStateOf<String?>(null)
     private var screen by mutableIntStateOf(0)
     private var updateRequest by mutableIntStateOf(0)
     private fun receiveAlert(intent:Intent){
@@ -66,6 +67,11 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra("update")
         screen=intent.getIntExtra("screen",0).takeIf{it==1 || it==3 || it==7}?:0
         intent.removeExtra("screen")
+        intent.getStringExtra("tradeRequest")?.takeIf{it.matches(Regex("[a-f0-9-]{36}"))}?.let{tradeRequest=it}
+        intent.removeExtra("tradeRequest")
+        val token=intent.getStringExtra("commentEvent")
+        intent.removeExtra("commentEvent")
+        if(token!=null && token.matches(Regex("[a-f0-9]{24}")))sharedId="comment:$token"
     }
     private val account by viewModels<AccountModel>()
     override fun onSaveInstanceState(outState:Bundle){
@@ -97,7 +103,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             GuildTheme {
                 UpdatePrompt(updateRequest)
-                Surface(Modifier.fillMaxSize()) { Deckhand(screen=screen,consumed={screen=0},sharedId=sharedId,dismissShare={sharedId=null}) }
+                Surface(Modifier.fillMaxSize()) { Deckhand(screen=screen,tradeRequest=tradeRequest,consumeTrade={tradeRequest=null},consumed={screen=0},sharedId=sharedId,dismissShare={sharedId=null},openComment={sharedId="comment:$it"}) }
             }
         }
     }

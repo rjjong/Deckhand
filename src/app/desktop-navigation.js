@@ -11,6 +11,7 @@ function desktopDestinations() {
     { k: 'judge', l: 'Ask AI Judge', i: ICONS.gavel, group: 'tools' },
     { k: 'formatrules', l: 'Format rules', i: ICONS.library, group: 'tools' },
     { k: 'banlists', l: 'Ban lists', i: ICONS.ban, group: 'tools' },
+    { k: 'share-app', l: 'Share app', i: ICONS.share, group: 'tools' },
     { k: 'settings', l: 'Settings', i: ICONS.settings, group: 'preferences' },
   ];
 }
@@ -19,7 +20,7 @@ function desktopNavGroup(group) {
   const links = desktopDestinations().filter((item) => item.group === group);
   return `<div class="desktop-only rail-${group}">
     ${group === 'tools' ? '<span class="rail-heading">Tools</span>' : ''}
-    ${links.map(({ k, l, i }) => `<button type="button" class="banner-tab${state.screen === k ? ' active' : ''}" data-rail-page="${k}" title="${l}" aria-label="${k === 'life' ? l : 'Open ' + l}"${state.screen === k ? ' aria-current="page"' : ''}>${i}<span class="tab-label">${l}</span>${k === 'settings' && cardPanelEnabled() ? backupBadgeHtml() : ''}</button>`).join('')}
+    ${links.map(({ k, l, i }) => `<button type="button" class="banner-tab${state.screen === k ? ' active' : ''}" data-rail-page="${k}" title="${l}" aria-label="${k === 'life' || k === 'share-app' ? l : 'Open ' + l}"${state.screen === k ? ' aria-current="page"' : ''}>${i}<span class="tab-label">${l}</span>${k === 'settings' && cardPanelEnabled() ? backupBadgeHtml() : ''}</button>`).join('')}
   </div>`;
 }
 
@@ -55,6 +56,7 @@ function syncDesktopDeckNav(deck) {
 }
 
 function goDesktopDestination(key) {
+  if (key === 'share-app') return shareDeckhandApp();
   if(key==='playgroup')return openPlaygroup();
   if (key.startsWith('deck-')) {
     const deck = state.screen === 'decklist' && getDeck(state.activeDeckId);

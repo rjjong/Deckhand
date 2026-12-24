@@ -585,7 +585,6 @@ function renderInner() {
     const header = root.querySelector('.app-header .cap-tools');
     if (state.screen === 'browse') {
       header.prepend(page.querySelector('.inspiration-tabs'));
-      field?.append(header.querySelector('#bsChev'));
     }
     const order = header?.querySelector('.page-order');
     if (order) order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
@@ -878,7 +877,6 @@ function navHtml() {
           ${workspaceHeaderActions(state.screen)}
           ${target ? `<button type="button" class="header-filter" id="unpinBtn" aria-label="Back to deck" title="Back to deck">${ICONS.back}</button>` : ''}
           ${!desktop && state.screen === 'lands' && state.landDeckId ? `<button type="button" class="header-filter" id="landDeckBack" aria-label="Back to deck">${ICONS.back}</button>` : ''}
-          ${state.screen === 'browse' && _inspTab !== 'decks' ? browseFilterButtonHtml() : ''}
           ${state.screen === 'spoilers' ? spoilerToolsHtml() : ''}
           ${state.screen === 'search' && !target && !desktop ? `<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">${ICONS.spoilers}</button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}

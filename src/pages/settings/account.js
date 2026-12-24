@@ -1,5 +1,7 @@
 // Optional account and cloud-sync screens.
 
+const MIN_ACCOUNT_PASSWORD_LENGTH = 10;
+
 function accountErrorMessage(error) {
   return (
     {
@@ -12,7 +14,7 @@ function accountErrorMessage(error) {
         'Create a Deckhand account by email and verify it first, then link Google in Account & Sync.',
       credentials: 'The email or password is incorrect.',
       email: 'Enter a valid email address.',
-      password: 'Use a password with 15–128 characters.',
+      password: `Use a password with ${MIN_ACCOUNT_PASSWORD_LENGTH}–128 characters.`,
       username: 'To create an account, choose Sign up and enter a username of up to 40 characters without @.',
       email_unverified:
         'Verify your email before signing in. You can request another verification email below.',
@@ -143,8 +145,8 @@ function openAccountSheet(mode, token, startup = false) {
         ${['login', 'register'].includes(mode) ? '<div class="account-google-divider">or use email</div>' : ''}
         ${email ? `<label for="accountEmail">Email</label><input id="accountEmail" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required value="${escapeHtml(syncState()?.email || '')}" />` : ''}
         ${mode === 'register' ? accountUsernameHtml() : ''}
-        ${password ? `<label for="accountPassword">${mode === 'login' ? 'Password' : 'New password'}</label><input id="accountPassword" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode !== 'login' ? 'minlength="15"' : ''} maxlength="128" required />` : ''}
-        ${['register', 'reset'].includes(mode) ? `<label for="accountConfirm">Confirm password</label><input id="accountConfirm" name="confirm" type="password" autocomplete="new-password" minlength="15" maxlength="128" required /><small>Use 15–128 characters. Spaces and password managers are welcome.</small>` : ''}
+        ${password ? `<label for="accountPassword">${mode === 'login' ? 'Password' : 'New password'}</label><input id="accountPassword" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode !== 'login' ? `minlength="${MIN_ACCOUNT_PASSWORD_LENGTH}"` : ''} maxlength="128" required />` : ''}
+        ${['register', 'reset'].includes(mode) ? `<label for="accountConfirm">Confirm password</label><input id="accountConfirm" name="confirm" type="password" autocomplete="new-password" minlength="${MIN_ACCOUNT_PASSWORD_LENGTH}" maxlength="128" required /><small>Use ${MIN_ACCOUNT_PASSWORD_LENGTH}–128 characters. Spaces and password managers are welcome.</small>` : ''}
         <button type="submit" class="primary-btn" id="accountSubmit">${action}</button>
       </form>`
         }
@@ -255,6 +257,10 @@ function openAccountSheet(mode, token, startup = false) {
       const passwordValue = root.querySelector('#accountPassword')?.value;
       const username = root.querySelector('#accountUsername')?.value;
       const confirm = root.querySelector('#accountConfirm');
+      if (confirm && [...passwordValue].length < MIN_ACCOUNT_PASSWORD_LENGTH) {
+        status.textContent = accountErrorMessage(new Error('password'));
+        return;
+      }
       if (confirm && confirm.value !== passwordValue) {
         status.textContent = 'The passwords do not match.';
         return;

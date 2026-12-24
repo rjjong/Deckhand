@@ -3,57 +3,46 @@ package com.mtgdeckhand.app
 import android.content.Intent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Column
 import org.junit.Assert.*
 import org.junit.Test
 
 class TradeUiTest {
-    @Test fun tradeTabsAndBadges(){
+    @Test fun activeFriendIsRevealedAfterManyDraftsAndCardCanBeInspected(){
         val inst=InstrumentationRegistry.getInstrumentation()
-        val app=inst.targetContext
-        val activity=inst.startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val ui=inst.uiAutomation
         fun nodes(root:AccessibilityNodeInfo?):List<AccessibilityNodeInfo>{
             if(root==null)return emptyList()
             return listOf(root)+(0 until root.childCount).flatMap{nodes(root.getChild(it))}
         }
-        fun waitFor(label:String):AccessibilityNodeInfo{
-            repeat(80){
-                nodes(ui.rootInActiveWindow).find{it.text?.toString()==label || it.contentDescription?.toString()==label}?.let{return it}
-                Thread.sleep(100)
-            }
-            error("Missing $label")
-        }
-        fun click(label:String){
-            var action=waitFor(label)
-            while(!action.isClickable)action=requireNotNull(action.parent)
-            assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            Thread.sleep(450)
-        }
-        val friend=TradeInvite("Bea","mage-test","shared",false,"active")
-        val other=Trade(emptyList(),emptyList(),"Sam")
-        val draft=Trade(emptyList(),emptyList(),"Alex",drafts=listOf(other))
-        val picked=java.util.concurrent.atomic.AtomicReference("")
+        val draft=Trade(emptyList(),emptyList(),null)
+        val room=TradeInvite("Jamie Smith","j","active",false,"active")
+        val item=TradeItem("Test print","tst","23",true,1,1.8,null)
+        val inspected=java.util.concurrent.atomic.AtomicInteger(-1)
         try{
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{Column{
-                    TradeTabs(draft,listOf(friend),null,true,
-                        {picked.set(it?.id.orEmpty())},{picked.set("draft$it")},{picked.set("new")})
-                    androidx.compose.foundation.layout.Box{TradeBadge(true,false)}
-                    androidx.compose.foundation.layout.Box{TradeBadge(false,true)}
+                    TradeTabs(draft.copy(drafts=List(8){draft}),listOf(room),room.id,true,{},{},{})
+                    TradeSide(listOf(item),true,room.name,true,{},{},{},true,{inspected.set(it)},{_,_->})
                 }}}}
             }
-            click("Sam")
-            assertEquals("draft0",picked.get())
-            click("Bea")
-            assertEquals("shared",picked.get())
-            click("New trade")
-            assertEquals("new",picked.get())
-            waitFor("Available in your collection")
-            waitFor("A friend has a spare copy")
+            repeat(60){
+                val all=nodes(ui.rootInActiveWindow)
+                if(all.any{it.isVisibleToUser && it.text?.toString()=="Jamie"}){
+                    var card=all.first{it.text?.contains("Test print")==true}
+                    while(!card.isClickable)card=requireNotNull(card.parent)
+                    assertTrue(card.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    inst.waitForIdleSync()
+                    assertEquals(0,inspected.get())
+                    return
+                }
+                Thread.sleep(100)
+            }
+            error("The active trade was not visible")
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

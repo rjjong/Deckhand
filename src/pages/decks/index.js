@@ -233,12 +233,8 @@ function deckTileHtml(d) {
   const format = deckFormat(d);
   const issues = _bulkIdx || deckWarningIndexChecked ? deckDisplayIssues(d) : [];
   const identity = deckDisplayColors(d);
-  const visibility = ['friends','public'].includes(d.shareType) ? d.shareType : 'private';
-  const symbol = visibility === 'public' ? ICONS.globe :
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${visibility === 'friends'
-      ? '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/>'
-      : '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>'}</svg>`;
-  const sharing = `<span class="deck-sharing" role="img" aria-label="${visibility}" title="${visibility}">${symbol}</span>`;
+  const bracket = format === 'commander' ? deckBracketLevel(d) : null;
+  const sharing = deckSharingIcon(d.shareType);
   const virtual = d.virtual
     ? `<span class="library-virtual" role="img" aria-label="Virtual deck" title="Virtual deck">${ICONS.virtualDeck}</span>`
     : '';
@@ -255,18 +251,28 @@ function deckTileHtml(d) {
   >
     ${libraryTileArtHtml(deckCoverCard(d), d.coverArt, fmtFolderGlyph(format, 42))}
     ${deckTileBodyHtml(d.name || 'Untitled deck',
-      fmtLabelOf(format) + (format === 'commander' ? ' · ' + deckBracketLabel(d) : ''),
-      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, sharing + virtual, warning)}
+      fmtLabelOf(format) + (bracket ? ' · Bracket ' + bracket : ''),
+      identity, `<span data-deckprice="${d.id}">${deckPriceLabel(d)}</span><span class="deck-modified">${deckModifiedLabel(d)}</span>`, sharing + virtual, warning, bracket)}
   </div>`;
 }
 
-function deckTileBodyHtml(name, format, identity, meta, badges = '', warning = '') {
+function deckSharingIcon(value) {
+  const visibility = ['friends','public'].includes(value) ? value : 'private';
+  const symbol = visibility === 'public' ? ICONS.globe :
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${visibility === 'friends'
+      ? '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/>'
+      : '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>'}</svg>`;
+  return `<span class="deck-sharing" role="img" aria-label="${visibility}" title="${visibility}">${symbol}</span>`;
+}
+
+function deckTileBodyHtml(name, format, identity, meta, badges = '', warning = '', bracket = null) {
   return `<div class="body library-tile-body">
       <div class="library-tile-heading">
         <div class="deck-tile-title"><div class="nm">${escapeHtml(name)}</div>${warning}</div>
         <div class="library-tile-format">
-          ${escapeHtml(format)}
+          <span class="tile-format-label">${escapeHtml(format)}</span>
           ${badges}
+          ${bracket ? `<span class="tile-bracket" data-bracket="${Number(bracket)}" aria-label="Bracket ${Number(bracket)}">B${Number(bracket)}</span>` : ''}
         </div>
       </div>
       <div class="library-tile-details">
@@ -961,13 +967,13 @@ async function healDeckCardFlags(d) {
   if (touched) scheduleSave(d);
 }
 
-function openDeck(id) {
+function openDeck(id, comments = false) {
   state.deckQuickAdd = null;
   state.activeDeckId = id;
   state.dockSet = 0; // the tools bar is home base — every visit starts there
   if (!state.searchDeckId) state.searchDeckId = id;
   if (!state.inspireDeckId) state.inspireDeckId = id;
-  state.builderTab = 'list';
+  state.builderTab = comments === true && !cardPanelEnabled() ? 'comments' : 'list';
   state.dlPanel = null;
   switchPage('decklist');
   try {

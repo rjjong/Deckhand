@@ -2,7 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import sharp from 'sharp';
 import { isIP } from 'node:net';
-import { hashPassword, validPassword, verifyPassword } from '../passwords.mjs';
+import { hashPassword, MIN_PASSWORD_LENGTH, validPassword, verifyPassword } from '../passwords.mjs';
 import { createMailer } from '../mail.mjs';
 import { idOf } from './sync.mjs';
 
@@ -152,7 +152,7 @@ export function createAccountService({
           csrf: user?.csrf || null,
           emailReady: ready,
           googleReady: !!clientId && req.headers.host === base?.host,
-          minPassword: 15,
+          minPassword: MIN_PASSWORD_LENGTH,
         });
       }
       const op = body?.op,

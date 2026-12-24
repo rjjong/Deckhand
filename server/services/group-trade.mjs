@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { project, mergeStack, basic } from './library.mjs';
 import playing from '../../shared/playing.cjs';
-import { editTrade, personalTradeCount } from './library-trade.mjs';
+import { editTrade } from './library-trade.mjs';
 
 function requireState(ok, message = 'refresh') {
-  if (!ok) throw Object.assign(new Error(message), { status: message === 'limit' ? 423 : message === 'stock' ? 422 : 409 });
+  if (!ok) throw Object.assign(new Error(message), { status: message === 'stock' ? 422 : 409 });
 }
 
 export function stock(rows) {
@@ -71,6 +71,7 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
   return sync.transaction(() => {
     const row = db.prepare('SELECT * FROM friend_trades WHERE first=? AND second=?').get(...pair);
     let room = row && JSON.parse(row.data);
+    let created = false;
     const result = () => ({
       id:room.id, revision:room.revision, state:room.state, incoming:side !== room.sender,
       confirmed:room.confirmed[side], partnerConfirmed:room.confirmed[1-side],
@@ -80,10 +81,7 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
     if (action === 'request') {
       const existing = room && ['pending','active'].includes(room.state);
       if (!existing) {
-        for (const user of [me,friend]) {
-          const drafts = db.prepare("SELECT value FROM sync_records WHERE code_hash=? AND record_key='trade'").get(user.sync_space);
-          requireState(sync.tradeRooms(user.sync_space) + personalTradeCount(JSON.parse(drafts?.value || 'null')) < 4,'limit');
-        }
+        created = true;
         room = {id:randomUUID(),revision:0,state:'pending',sender:side,confirmed:[false,false],offers:[[],[]]};
       }
       if (body.want) {
@@ -122,12 +120,15 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
       } else {
         requireState(room.state==='active');
         const own=room.offers[side];
-        if (action === 'add' || action === 'remove') {
+        if (action === 'add' || action === 'remove' || action === 'printing') {
           const index=own.findIndex(c=>c.record===body.record);
           if (action === 'remove') {
             requireState(index>=0);
             if (--own[index].qty===0) own.splice(index,1);
           } else {
+            const replacing=action==='printing';
+            const original=own[index];
+            if (replacing) requireState(original && Boolean(original.external)===Boolean(printing),'stock');
             let item;
             if (printing) {
               const foil = body.foil === 'true' || body.foil === true;
@@ -138,10 +139,14 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
                 type_line:printing.type_line,colors:printing.colors,rarity:printing.rarity,
                 eur:Number(printing.prices?.[foil?'eur_foil':'eur']) || null,
                 img:printing.image_uris?.normal || printing.card_faces?.[0]?.image_uris?.normal};
-              requireState(index<0);
-            } else if (own[index]?.external) item = own[index];
-            else item=stock(sync.library(me.sync_space,-1).rows).get(body.record);
-            const qty=(own[index]?.qty || 0)+1;
+              requireState(index<0 || replacing);
+            } else if (!replacing && original?.external) item = original;
+            else item=stock(sync.library(me.sync_space,-1).rows).get(replacing?body.target:body.record);
+            if (replacing) {
+              requireState(item && playing.playingNameKey(item.name)===playing.playingNameKey(original.name),'stock');
+              requireState(!own.some((c,i)=>i!==index && c.record===item.record),'stock');
+            }
+            const qty=replacing ? original.qty : (original?.qty || 0)+1;
             requireState(item && (item.external || qty<=item.qty) && qty<=10000 && (index>=0 || own.length<200),'stock');
             if (index<0) own.push({...item,qty});
             else own[index]={...item,qty};
@@ -165,9 +170,10 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
       }
     }
     room.revision++;
+    if (created) room.requestedAt = Date.now();
     db.prepare('INSERT OR REPLACE INTO friend_trades(first,second,data) VALUES(?,?,?)')
       .run(...pair,JSON.stringify(room));
-    if (action==='request') notify(friend.id,'trades');
+    if (created) notify(friend.id,'trades',{tradeId:room.id,body:(me.username || me.handle)+' invited you to trade.'});
     return {room:result()};
   });
 }

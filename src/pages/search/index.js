@@ -21,7 +21,10 @@ function searchPageHtml() {
           enterkeyhint="search"
           placeholder="Card name…"
           value="${escapeHtml(state.searchName)}"
-        /><button
+        />
+        <button type="button" class="ghost-btn search-tool" id="clearSearchFilters"
+          aria-label="Clear filters" title="Clear filters" ${searchFiltersActive({includeSort:false}) ? '' : 'hidden'}>${ICONS.close}</button>
+        <button
           type="button"
           class="ghost-btn search-tool"
           id="qChev"
@@ -122,7 +125,7 @@ function filterActionsHtml(resetId, resetLabel, actionId, actionLabel, icon) {
 // Detail pages can be stacked above another page's filters. Keep their IDs separate.
 function advancedFilterPanelHtml({ title, back, body, browse, detail = false, deck = false }) {
   const prefix = deck ? 'deckFilter' : detail ? 'detailFilter' : 'advancedSearch';
-  const action = detail ? 'Apply filters' : 'Search cards';
+  const action = detail || (browse && state.screen === 'browse' && _inspTab === 'decks') ? 'Apply filters' : 'Search cards';
   const go = deck ? 'dfGo' : detail ? 'detailFilterGo' : 'advGo';
   return /* HTML */ `<section
     id="${prefix}Screen"
@@ -179,6 +182,7 @@ function openAdvancedSearch(mode) {
         if (search && cardPanelEnabled()) {
           panel?.remove();
           document.getElementById('qChev')?.setAttribute('aria-expanded', 'false');
+          updateSearchClearButton();
           syncCardPanelLayout();
         } else render();
         document
@@ -430,6 +434,22 @@ function wireSearchPage() {
     e.stopPropagation();
     openSearchSortMenu(e.currentTarget);
   });
+  document.getElementById('clearSearchFilters')?.addEventListener('click', () => {
+    closeNameSuggest();
+    resetSearchFilters({keepSort:true});
+    state.openCSelect = null;
+    if (state.searchName.trim()) {
+      if (state.advOpen) applyAdvancedSearch();
+      else runAdvancedSearch();
+    } else {
+      ++_searchSeq;
+      _searchMore = null;
+      state.searching = state.searchRan = state.searchError = false;
+      state.searchResults = [];
+      searchSelClear();
+      render();
+    }
+  });
   document.getElementById('qChev')?.addEventListener('click', openAdvancedSearch);
   if (state.advOpen) wireAdvancedPanel();
   if (state.searchRan) renderSearchResultsBox();
@@ -665,6 +685,8 @@ function wireAdvancedPanel() {
   document.getElementById('advancedSearchReset')?.addEventListener('click', () => {
     if (state.screen === 'decklist') {
       Object.assign(state.inspireSel, { group: '', color: '', kindred: '', theme: '' });
+    } else if (state.screen === 'browse' && _inspTab === 'decks') {
+      publicDeckFilters = {};
     } else if (state.screen === 'browse') {
       sfDropQueuedFor('browse');
       state.browseSel = { count: '', combo: '', theme: '', type: '' };
@@ -1162,7 +1184,7 @@ function deckSearchFormatRules(format) {
   };
 }
 
-async function localSearch(limit) {
+async function localSearch() {
   let ix = null;
   try {
     ix = await bulkIndexReady();
@@ -1271,13 +1293,9 @@ async function localSearch(limit) {
         continue;
     }
     out.push(c);
-    if (out.length > 4000) break; // a runaway query cannot hog the frame
   }
-  out.sort(_lsCmp(st.searchSort, st.searchSortDir, _LS_BULK));
-  return out
-    .slice(0, limit || 300)
-    .map(bulkToCardish)
-    .filter(Boolean);
+  // Keep the compact index rows until the user gets near the end of a page.
+  return out.sort(_lsCmp(st.searchSort, st.searchSortDir, _LS_BULK));
 }
 
 /* ── WHAT THE WEEKLY BUILD CANNOT KNOW ───────────────────────────────────
@@ -1338,7 +1356,7 @@ async function newerThanBuildSets() {
    Legality is judged AFTER the fact rather than in the query, because a set
    still in preview is marked not_legal until release day -- demanding
    legal:commander there would hide the very cards this lane exists for. */
-async function searchNewSets(baseClause, codes, limit) {
+async function searchNewSets(baseClause, codes, cursor) {
   const fmt = state.searchFormat || 'any';
   const base = (baseClause || '').replace(/\s*-t:land/g, '');
   const setClause = '(' + codes.map((c) => 'set:' + c).join(' OR ') + ')';
@@ -1353,14 +1371,15 @@ async function searchNewSets(baseClause, codes, limit) {
           : 'name';
   const dir = state.searchSortDir === 'desc' ? 'desc' : 'auto';
   const url = `${SF_BASE}/cards/search?unique=cards&order=${orderParam}&dir=${dir}&q=${encodeURIComponent(q)}`;
-  const res = await sfFetch(url, 0, false);
+  const res = await sfFetch(cursor || url, 0, false);
   if (!res.ok) {
-    if (res.status === 404) return [];
+    if (res.status === 404) return { results: [], next: null };
     throw res.status;
   }
   const dd = await res.json();
-  let data = (dd.data || []).slice(0, limit || 300);
-  if (deckSearchFormatRules(fmt).includeBanned) return data;
+  const next = dd.has_more && dd.next_page !== cursor ? dd.next_page : null;
+  let data = dd.data || [];
+  if (deckSearchFormatRules(fmt).includeBanned) return { results: data, next };
   if (fmt === 'commander') {
     // Mode isolation holds here too: the OFFICIAL flag plus the OFFICIAL
 
@@ -1378,7 +1397,7 @@ async function searchNewSets(baseClause, codes, limit) {
     const B = fmtBanSets(fmt);
     data = data.filter((c) => !B.banned.has(norm(String(c.name).split(' // ')[0])));
   }
-  return data;
+  return { results: data, next };
 }
 
 /* Local list first, live extras folded in, duplicates (a reprint in a new
@@ -1393,12 +1412,25 @@ function _lsMerge(localList, extras) {
     out.push(c);
   });
   out.sort(_lsCmp(state.searchSort, state.searchSortDir, _LS_CARD));
-  return out.slice(0, 300);
+  return out;
 }
 
 let _searchSeq = 0;
+let _searchMore = null;
+
+function updateSearchClearButton() {
+  const clear = document.getElementById('clearSearchFilters');
+  if (clear) clear.hidden = !searchFiltersActive({includeSort:false});
+}
 
 async function runAdvancedSearch() {
+  updateSearchClearButton();
+  const mySeq = ++_searchSeq;
+  const current = () => mySeq === _searchSeq && state.searchRan;
+  _searchMore = null;
+  state.searching = false;
+  state.searchResults = [];
+  if (state.searchSel) searchSelClear();
   const clause = buildAdvancedClause();
   const format = state.searchFormat || 'any';
   const rules = deckSearchFormatRules(format);
@@ -1413,7 +1445,6 @@ async function runAdvancedSearch() {
   }
   state.searching = true;
   renderSearchResultsBox();
-  const mySeq = ++_searchSeq;
   const priceOk = (list) => {
     if (!(state.searchEurMin > 0 || state.searchEurMax != null)) return list;
     return list.filter((c) => {
@@ -1424,78 +1455,76 @@ async function runAdvancedSearch() {
       return true;
     });
   };
-  const paint = (list, err) => {
-    state.searchResults = searchSortList((list || []).filter(isRealCard));
-    state.searchError = !!err;
-    state.searching = false;
-    renderSearchResultsBox();
-    if (state.searchSort === 'salt') loadSearchSalt();
+  const sort = state.searchSort;
+  const options = {
+    restrictSet: state.searchSetCode, dir: state.searchSortDir, format, ...rules, paged: true,
   };
-  // 1. The device answers first — instantly, and without touching the queue.
-  //    An EMPTY array is a real answer ("nothing matches"); only null means
-  //    the device could not answer at all.
-  let localShown = null,
-    painted = false;
-  if (localSearchable()) {
+  let local = [], offset = 0, cursor = null, loading = false;
+  let remote = (url) => searchAndVerifyLegal(clause, sort, 300, { ...options, cursor: url });
+  const nextLocal = () => {
+    const rows = local.slice(offset, offset + 300);
+    offset += rows.length;
+    return priceOk(rows.map(bulkToCardish).filter(isRealCard));
+  };
+  const publish = (cards, error = false, append) => {
+    state.searching = false;
+    state.searchError = error;
+    state.searchResults = cards;
+    _searchMore = offset < local.length || cursor ? loadMore : null;
+    if (append?.()) return true;
+    renderSearchResultsBox();
+    if (sort === 'salt' && cards.length <= 300) loadSearchSalt();
+  };
+  async function loadMore(append) {
+    if (!current() || loading || !document.getElementById('searchResultsBox')) return;
+    loading = true;
     try {
-      const loc = await localSearch(300);
-      if (mySeq !== _searchSeq) return;
-      if (loc) {
-        localShown = priceOk(loc);
-        if (localShown.length) {
-          paint(localShown, false);
-          painted = true;
-        } // show it now; an empty list waits for the top-up
-      }
-    } catch (e) {}
-  }
-  // Nothing on screen may be redrawn to say the same thing: a repaint costs
-  // the scroll position and shows as a flicker.
-  const sameAsShown = (list) =>
-    painted &&
-    list.length === localShown.length &&
-    list.every((c, i) => c.name === localShown[i].name);
-  // 2. Only what the snapshot CANNOT know is asked of Scryfall. When the
-  //    phone found NOTHING, the full online search runs instead: a card the
-  //    snapshot lacks (it only ever knew one printing per card) must still
-  //    be findable.
-  if (localShown && localShown.length && !rules.includeIllegal) {
-    const newCodes = await newerThanBuildSets();
-    if (mySeq !== _searchSeq) return;
-    if (newCodes) {
-      if (!newCodes.length) {
-        if (!painted) paint(localShown, false);
-        return;
-      } // snapshot complete — no request at all
-      let extras = null;
-      try {
-        extras = await searchNewSets(clause, newCodes, 300);
-      } catch (e) {
-        extras = null;
-      } // the bulk of the answer is already right
-      if (mySeq !== _searchSeq) return;
-      const next = extras && extras.length ? _lsMerge(localShown, priceOk(extras)) : localShown;
-      if (sameAsShown(next)) return;
-      paint(next, false);
-      return;
+      let batch;
+      if (offset < local.length) batch = nextLocal();
+      else if (cursor) {
+        const page = await remote(cursor);
+        if (!current()) return;
+        if (page.error) throw new Error('Search unavailable');
+        cursor = page.next;
+        batch = priceOk(page.results.filter(isRealCard));
+      } else return;
+      return publish(_lsMerge(state.searchResults, batch), false, append);
+    } catch (e) {
+      if (!current()) return;
+      const retry = document.createElement('button');
+      retry.className = 'ghost-btn';
+      retry.textContent = 'Couldn’t load more cards. Retry';
+      retry.onclick = () => { retry.remove(); loadMore(); };
+      const box = document.getElementById('searchResultsBox');
+      box?.querySelector('.status')?.remove();
+      box?.appendChild(retry);
+    } finally {
+      loading = false;
     }
-    // newCodes === null: the snapshot's reach is unknown, so ask in full.
   }
-  // 3. The full online search — for everything the device never answered,
-  //    and as the fallback when the set catalogue is not known yet.
-  const { results, error } = await searchAndVerifyLegal(clause, state.searchSort, 300, {
-    restrictSet: state.searchSetCode,
-    dir: state.searchSortDir,
-    format,
-    ...rules,
-  });
-  if (mySeq !== _searchSeq) return;
-  if (localShown && localShown.length && (error || !results.length)) return; // keep what the device found
-  const shownRes = priceOk(
-    rules.includeIllegal && localShown?.length ? _lsMerge(localShown, results) : results,
-  );
-  if (sameAsShown(shownRes)) return;
-  paint(shownRes, localShown && localShown.length ? false : error);
+
+  if (localSearchable()) {
+    try { local = (await localSearch()) || []; } catch (e) {}
+    if (!current()) return;
+    let first = [];
+    while (!first.length && offset < local.length) first = nextLocal();
+    if (first.length) publish(first);
+  }
+  // With a dated snapshot, only fetch cards from newer sets. A full query
+  // is still needed for unsupported filters and missing or undated data.
+  if (state.searchResults.length && !rules.includeIllegal) {
+    const codes = await newerThanBuildSets();
+    if (!current() || codes?.length === 0) return;
+    if (codes) remote = (url) => searchNewSets(clause, codes, url);
+  }
+  let page;
+  try { page = await remote(null); } catch (e) { page = { results: [], error: true }; }
+  if (!current()) return;
+  cursor = page.next;
+  const previous = state.searchResults;
+  const merged = _lsMerge(previous, priceOk(page.results.filter(isRealCard)));
+  if (previous.length && merged.length === previous.length && !cursor) return;
+  publish(merged, !merged.length && page.error);
 }
 
 /* Surgical badge refresh: replace only the affected tile in place. A full
@@ -1643,7 +1672,7 @@ function openSearchSelMenu(anchor) {
   const items = [
     { label: ICONS.close + trS('Deselect all'), fn: () => searchSelClear() },
     {
-      label: mIco('binder') + trS('Add to collection…'),
+      label: mIco('binder') + trS('Add to binder…'),
       fn: () => openAddManyToCollection(cards, () => searchSelClear()),
     },
     { label: ICONS.maybe + 'Add to maybeboard', fn: () => add(false, true) },

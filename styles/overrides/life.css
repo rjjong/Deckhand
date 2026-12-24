@@ -104,8 +104,25 @@ html .life-setup-page .llay {
 }
 
 html .life-setup-page .llay-grid {
-  width: 100%;
+  box-sizing: border-box;
+  width: min(100%, 66px);
+  aspect-ratio: 9 / 19;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 35%);
+  overflow: hidden;
   margin: 0 auto;
+}
+
+html .life-setup-page .llay-grid i {
+  background: linear-gradient(135deg, var(--base), var(--dark));
+  border-radius: 4px;
+}
+
+html .life-setup-page .llay-grid b {
+  font: 700 var(--preview-size)/1 'Cinzel', serif;
+  color: white;
 }
 
 html .life-setup-page .llay-n {

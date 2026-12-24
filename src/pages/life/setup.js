@@ -10,14 +10,13 @@ function renderLifeSetup(el, m) {
   const thumb = (lay, index) => {
     const tcols = lay.areas[0].split(' ').length;
     const trows = lay.areas.length;
-    // Two-row tables get taller cells so their tiles read as upright
-    // rectangles in line with the rest, not squat squares.
-    const rh = trows <= 2 ? 38 : 26;
-    const th = trows * rh + (trows - 1) * 3;
     const gtA = lay.areas.map((r) => `&quot;${r}&quot;`).join(' ');
     return `<button type="button" class="llay ${picked === lay.id ? 'on' : ''}" data-setup-lay="${lay.id}" aria-pressed="${picked === lay.id}" aria-label="${lay.count} ${'players, arrangement'} ${index + 1}">
-        <span class="llay-grid" style="grid-template-columns:repeat(${tcols},1fr);grid-template-rows:repeat(${trows},1fr);height:${th}px;grid-template-areas:${gtA};">
-          ${lay.rot.map((r, i) => `<i style="grid-area:${'abcdefgh'[i]};"><b style="transform:rotate(${r}deg);">${lifeStart(lay.count)}</b></i>`).join('')}
+        <span class="llay-grid" style="grid-template-columns:repeat(${tcols},1fr);grid-template-rows:repeat(${trows},1fr);--preview-size:${20 - 2*trows}px;grid-template-areas:${gtA};">
+          ${lay.rot.map((r, i) => {
+            const color = PLAYER_COLORS[i % PLAYER_COLORS.length];
+            return `<i style="grid-area:${'abcdefgh'[i]};--base:${color.base};--dark:${color.dark}"><b style="transform:rotate(${r}deg);">${lifeStart(lay.count)}</b></i>`;
+          }).join('')}
         </span>
         <span class="llay-n">${lay.count} ${'players'}</span>
       </button>`;

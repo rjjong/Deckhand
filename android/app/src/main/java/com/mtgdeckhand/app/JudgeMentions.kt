@@ -21,13 +21,19 @@ fun insertMention(field:TextFieldValue,name:String):TextFieldValue {
 }
 
 // Resolve typed or pasted names too. Recompute from the submitted text so edits cannot leave stale attachments.
-suspend fun mentionedCards(text:String,lookup:suspend (List<String>)->List<OracleRow>):List<OracleRow> {
-    val names=mentionStart.findAll(text).map{match->
+suspend fun mentionedCards(text:String,lookup:suspend (List<String>)->List<OracleRow>):List<OracleRow> =
+    cardMentions(text,lookup).map{it.card}.distinctBy{it.id}
+
+internal data class CardMention(val start:Int,val end:Int,val card:OracleRow)
+
+internal suspend fun cardMentions(text:String,lookup:suspend (List<String>)->List<OracleRow>):List<CardMention> {
+    val names=mentionStart.findAll(text).associate{match->
         val rest=text.substring(match.range.last+1).substringBefore('@').substringBefore('\n').take(151).lowercase()
-        (1..minOf(150,rest.length)).reversed().filter{it==rest.length || !rest[it].isLetterOrDigit()}
+        match.range.first to (1..minOf(150,rest.length)).reversed().filter{it==rest.length || !rest[it].isLetterOrDigit()}
             .map{rest.take(it).trimEnd()}.distinct()
-    }.toList()
-    if(names.isEmpty())return emptyList()
-    val found=lookup(names.flatten().distinct()).associateBy{it.normalized}
-    return names.mapNotNull{options->options.firstNotNullOfOrNull{found[it]}}.distinctBy{it.id}
+    }
+    val found=names.values.flatten().distinct().chunked(500).flatMap{lookup(it)}.associateBy{it.normalized}
+    return names.mapNotNull{(at,options)->
+        options.firstNotNullOfOrNull{found[it]}?.let{CardMention(at,at+1+it.normalized.length,it)}
+    }
 }

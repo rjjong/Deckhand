@@ -115,11 +115,14 @@ function placeNameSuggest() {
     nav && !cardPanelEnabled() ? nav.getBoundingClientRect().top : Infinity,
   );
   const top = Math.round(r.bottom + 6);
-  const available = Math.max(0, Math.floor(visibleBottom - top - 8));
+  const below = Math.max(0, Math.floor(visibleBottom - top - 8));
+  const above = Math.max(0, r.top - (viewport?.offsetTop || 0) - 14);
+  const flip = inp.hasAttribute('data-card-mentions') && below < 220 && above > below;
+  const available = flip ? above : below;
   el.style.left = Math.round(r.left) + 'px';
   el.style.width = Math.round(r.width) + 'px';
-  el.style.top = top + 'px';
-  el.style.bottom = 'auto';
+  el.style.top = flip ? 'auto' : top + 'px';
+  el.style.bottom = flip ? window.innerHeight - r.top + 6 + 'px' : 'auto';
   el.style.maxHeight = Math.min(320, available) + 'px';
   el.style.visibility = available > 0 ? 'visible' : 'hidden';
 }
@@ -304,4 +307,69 @@ function pushOverlay(id, closeFn, defer) {
       history.pushState({ overlay: id }, '', '#' + id);
     } catch (e) {}
   }
+}
+
+// Keep comments plain text so older clients and both deck views share the same thread.
+function wireCommentMentions(input) {
+  input.dataset.cardMentions = '';
+  let timer, active = -1;
+  function fragment() {
+    const pos = input.selectionStart;
+    if (pos !== input.selectionEnd) return null;
+    const match = input.value.slice(0, pos).match(/(?:^|[^\p{L}\p{N}_@])@([^@\n]{0,150})$/u);
+    return match && !match[1].endsWith(' ') ? match[1] : null;
+  }
+  function hide() {
+    clearTimeout(timer);
+    if (_sug.input === input) closeNameSuggest();
+    active = -1;
+  }
+  function update() {
+    hide();
+    const part = fragment();
+    if (part == null || part.length < 2 || input.readOnly) return;
+    timer = setTimeout(async () => {
+      const names = await scanNameList();
+      if (document.activeElement !== input || input.readOnly || fragment() !== part) return;
+      const matches = judgeTagMatches(part, names, 8);
+      if (!matches.length) return;
+      showNameSuggest(input, matches, (name) => {
+        if (input.readOnly || fragment() !== part) return;
+        const end = input.selectionStart;
+        const space = /^[ .,?!;:\n]/.test(input.value.slice(end)) ? '' : ' ';
+        if (input.value.length - part.length + name.length + space.length > input.maxLength)
+          return toast('This card name would exceed the comment limit.');
+        input.setRangeText(name + space, end - part.length, end, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }, 90);
+  }
+  input.addEventListener('input', update);
+  input.addEventListener('click', update);
+  input.addEventListener('blur', hide);
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.shiftKey) return;
+    if (event.key === 'Escape') {
+      if (_sug.input === input) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      hide();
+      return;
+    }
+    if (_sug.input !== input) return;
+    const options = _sug.el.children;
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.key === 'Enter') return options[Math.max(0, active)].click();
+    options[active]?.classList.remove('active');
+    active = event.key === 'ArrowDown' ? (active + 1) % options.length :
+      (active <= 0 ? options.length : active) - 1;
+    options[active].classList.add('active');
+    options[active].scrollIntoView({ block: 'nearest' });
+  }, true);
+  input.addEventListener('keyup', (event) => {
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) update();
+  });
 }

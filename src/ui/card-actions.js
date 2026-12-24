@@ -276,9 +276,7 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   }
   const deckCopy = deckSelectionCard(d, loc, idx);
   el._playingDeckCopy = deckCopy;
-  const reco = panel
-    ? `<button class="ghost-btn" id="csReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`
-    : '';
+  const reco = `<button class="ghost-btn" id="csReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
   const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
   const _prt = `<button class="ghost-btn" id="csChangePrinting" style="width:100%;"><span class="ib">${ICONS.swap}</span>${trS('Change printing')}</button>`;

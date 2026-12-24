@@ -249,7 +249,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
   });
 }
 
-function openSharedDeck(payload, trigger = null, target = null) {
+function openSharedDeck(payload, trigger = null, target = null, publication = null) {
   const source = trigger?.closest('.inspiration-detail, .shared-with-me, .inspiration-page');
   if (source) source.inert = true;
   const el = document.createElement('div');
@@ -289,7 +289,7 @@ function openSharedDeck(payload, trigger = null, target = null) {
     url.searchParams.delete('deck');
     history.replaceState(history.state, '', url);
   };
-  const subtitle = [fmtLabelOf(deckFormat(deck)), deck.author].filter(Boolean).join(' · ');
+  const subtitle = deck.author;
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
     ${overlayCapHtml(deck.name, `<button type="button" class="header-filter" id="sharedDeckBack" aria-label="Close shared deck"></button>`, subtitle, { inlineSubtitle: true })}
     <div class="deck-controls">
@@ -346,7 +346,7 @@ function openSharedDeck(payload, trigger = null, target = null) {
   const panels = buttons.map(button => el.querySelector('#' + button.getAttribute('aria-controls')));
   const stats = panels[1];
   const scroll = [0, 0, 0];
-  let pageIndex = 0;
+  let pageIndex = target?.comment ? 2 : 0;
   let wide = false;
   const showPage = (index, focus = false) => {
     if (!buttons[index]) return;
@@ -479,11 +479,21 @@ function openSharedDeck(payload, trigger = null, target = null) {
     expandList();
     renderGroups();
   };
+  const like = target || publication ? deckLikeButton(
+    target ? {handle:target.handle,deck:target.deck} : {publicId:publication.id},
+    publication?.likes, count => {
+      if (publication) {
+        publication.likes = count;
+        const badge = trigger?.querySelector('.pg-like-total');
+        if (badge) badge.textContent = '♥ ' + count;
+      }
+    }) : null;
   const renderSummary = () => {
     cardsPanel.classList.toggle('deck-overview-banner', wide);
     cardsPanel.innerHTML = wide
       ? deckBannerHtml(deck, { readOnly: true, loading })
       : mobileDeckOverviewHtml(deck, mode, true);
+    if (like) cardsPanel.querySelector('.deck-banner-facts .pips-mini').after(like);
     const image = cardsPanel.querySelector('.deck-banner-image');
     image.onerror = () => { image.hidden = true; };
     refreshDeckBannerArt(deck, image);

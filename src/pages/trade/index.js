@@ -42,10 +42,6 @@ function tradeSourceMatches(item, source) {
 function addInventoryToTrade(side, rows, open = () => switchPage('trade')) {
   if (!rows.length || tradeConfirmBusy) return false;
   const previous = loadTrade();
-  if (!tradeOccupied(previous) && (previous.drafts?.length || 0)+openTradeRooms().length >= 4) {
-    toast('Finish a trade first. You can have four open trades.');
-    return false;
-  }
   const next = previous[side].slice();
   let added = 0;
   for (const { item, qty } of rows) {
@@ -272,8 +268,6 @@ function changeTradeTab(index, name = '') {
   const previous = loadTrade();
   const next = selectTradeDraft(previous,index,name);
   if (!next) return;
-  if (index < 0 && next.drafts.length + openTradeRooms().length >= 4)
-    return toast('Finish a trade first. You can have four open trades.');
   state.trade = {...previous,...next};
   if (!saveTrade()) state.trade = previous;
   renderTradeView();
@@ -284,45 +278,53 @@ function paintTradeTabs() {
   if (!tabs) return;
   const current = loadTrade();
   const saved = current.drafts || [], rooms = openTradeRooms();
-  const occupied = tradeOccupied(current);
-  const full = !occupied && rooms.length + saved.length >= 4;
   const page = tabs.closest('main');
-  const selected = rooms.find(t=>t.id===page.dataset.room) || (full && rooms[0]);
+  const selected = rooms.find(t=>t.id===page.dataset.room);
   if (!selected && page.dataset.room) return renderTradeView();
   function openRoom(t) {
     // Keep the tab strip and navigation mounted when changing shared offers.
     const content=page.querySelector('.page-content');
     const footer=page.querySelector('.trade-toolbar-shell');
     page.dataset.room=t.id;
+    const title=page.closest('#desktopTradePanel,.app')?.querySelector('.app-titlebar .brand-txt');
+    if(title){
+      title.classList.add('has-deck-subtitle');
+      const subtitle=title.parentElement.querySelector('.trade-user') || document.createElement('span');
+      subtitle.className='deck-title-subtitle trade-user';
+      subtitle.textContent=t.name || t.handle;
+      title.after(subtitle);
+    }
     content.classList.add('pg-body');
     content.scrollTop=0;
     footer.replaceChildren();
     footer.classList.add('trade-room-actions');
     showFriendOffer(content,t,t,footer);
   }
-  if (selected && page.dataset.room!==selected.id) openRoom(selected);
-  tabs.replaceChildren();
+  const strip = document.createElement('div');
+  strip.className = 'trade-tab-strip';
+  tabs.replaceChildren(strip);
   function tab(label,click,icon='') {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-pressed',String(!click));
     button.innerHTML = icon;
     const text = document.createElement('span');
-    text.textContent = label;
+    text.textContent = icon===groupIcon ? label.trim().split(/\s+/)[0] : label;
+    if (label) button.title=label;
     button.append(text);
     if (click) button.onclick = click;
-    tabs.append(button);
+    strip.append(button);
     return button;
   }
   const personal = saved.map((t,index)=>({name:t.partnerName, open:()=>changeTradeTab(index)}));
-  if (!full) personal.splice(current.activeTab || 0,0,{name:current.partnerName,open:selected ? renderTradeView : null});
+  personal.splice(current.activeTab || 0,0,{name:current.partnerName,open:selected ? renderTradeView : null});
   personal.forEach(({name,open},i)=>tab(name || (i===0 ? 'My trade' : 'Trade '+(i+1)),open));
   for (const t of rooms) tab(t.name || t.handle,selected===t ? null : ()=>{
     if (tradeConfirmBusy) return;
     openRoom(t);
     paintTradeTabs();
-  },groupIcon);
-  if (saved.length + rooms.length + Number(occupied) < 4) {
+  },groupIcon).dataset.tradeId=t.id;
+  {
     const plus = tab('',()=>openInAppPrompt('New trade','Trading partner','',name=>{
       if (name?.trim()) changeTradeTab(-1,normalizeTradePartnerName(name));
     },{maxLength:99,setup(input,finish){
@@ -336,6 +338,9 @@ function paintTradeTabs() {
     }}),ICONS.plus);
     plus.setAttribute('aria-label','New trade');
     plus.removeAttribute('aria-pressed');
+    tabs.append(plus);
+    const active = strip.querySelector('[aria-pressed=true]');
+    if (active) strip.scrollLeft = active.offsetLeft - (strip.clientWidth-active.offsetWidth)/2;
   }
 }
 
@@ -396,7 +401,7 @@ function tradePageHtml() {
             title="Clear trade"
             ${!tradeConfirmBusy && tradeOccupied(state.trade) ? '' : ' disabled'}
           >
-            ${ICONS.trash}
+            Cancel trade
           </button>
         </div>
         <div
@@ -418,6 +423,10 @@ function tradePageHtml() {
   </main>`;
 }
 
+function viewTradeCard(item,change) {
+  openCardInfo(colSlimCard(item),{readOnly:true,tradeItem:item,changeTrade:change});
+}
+
 function changeTradePrinting(button) {
   const [side, index] = button.dataset.tprint.split(':');
   const current = state.trade[side]?.[index];
@@ -431,7 +440,8 @@ function changeTradePrinting(button) {
     const source = {binder:item.binder || null, condition:item.cond || 'NM'};
     if (sameTradePrinting(item,current) && tradeSourceMatches(item,current.source)) continue;
     const spare = collectionMoveSources(item,false).find(s=>s.type==='binder')?.quantity || 0;
-    const held = state.trade.b.reduce((n,row)=>n+(row!==current && sameTradePrinting(item,row)
+    const held = [state.trade,...(state.trade.drafts || [])].flatMap(t=>t.b)
+      .reduce((n,row)=>n+(row!==current && !row.external && sameTradePrinting(item,row)
       && (!row.source || tradeSourceMatches(item,row.source)) ? row.qty : 0),0);
     if (spare-held < current.qty) continue;
     const location = source.binder ? binderName(source.binder) || 'Binder' : 'Unsorted';
@@ -480,21 +490,22 @@ function wireTradePage() {
       renderTradeView();
     }),
   );
-  document.querySelectorAll('[data-tprev]').forEach((img) =>
-    img.addEventListener('click', () => {
-      const [k, i] = img.dataset.tprev.split(':');
-      const side = state.trade[k];
-      const item = side?.[+i];
-      if (!item?.img) return;
-      if (cardPanelEnabled()) showPreview(item.img, !!item.wb);
-      else {
-        const cards = side.filter((copy) => copy.img);
-        const pool = cards.map(colSlimCard);
-        const poolIdx = cards.indexOf(item);
-        openCardInfo(pool[poolIdx], { pool, poolIdx, readOnly: true });
-      }
-    }),
-  );
+  document.querySelectorAll('[data-tprev]').forEach(img=>{
+    const row=img.closest('.trade-row');
+    const [side,index]=img.dataset.tprev.split(':');
+    const item=state.trade[side]?.[index];
+    if (!item) return;
+    const inspect=()=>viewTradeCard(item,()=>{
+      if (state.trade[side]?.[index]!==item) return;
+      const button=document.querySelector('[data-tprint="'+side+':'+index+'"]');
+      if (button) changeTradePrinting(button);
+    });
+    row.addEventListener('click',e=>{ if (!e.target.closest('button,a')) inspect(); });
+    img.tabIndex=0;
+    img.setAttribute('role','button');
+    img.alt='Review '+item.name;
+    img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inspect();}};
+  });
   document.getElementById('tradeConfirm')?.addEventListener('click', confirmTrade);
   document.getElementById('tradeHistory')?.addEventListener('click', openTradeHistory);
   document.getElementById('tradePartnerName')?.addEventListener('click', () => {

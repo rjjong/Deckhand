@@ -1,6 +1,6 @@
 import { autoBinder, configureBinder } from './library-binders.mjs';
 import { gameList, saveGame } from './library-games.mjs';
-import { editTrade, tradeSnapshot, personalTradeCount } from './library-trade.mjs';
+import { editTrade, tradeSnapshot } from './library-trade.mjs';
 import { randomUUID } from 'node:crypto';
 import playing from '../../shared/playing.cjs';
 import records from '../../shared/sync-records.cjs';
@@ -530,17 +530,18 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               }
             }
           }
+          else if (op === 'want' && Array.isArray(input.cards)) {
+            check(input.cards.length > 0 && input.cards.length <= 300);
+            for (const card of input.cards)
+              annotate(rows, {op, name:card?.name, printing:card?.printing}, save);
+          }
           else if (op === 'tag' || op === 'want') annotate(rows, input, save);
           else if (op === 'trade') {
-            const count = personalTradeCount(rows.get('trade'));
             editTrade(rows, input, save, printings.get(input.value), {
               project,
               mergeStack,
               basic,
             });
-            const next = personalTradeCount(rows.get('trade'));
-            if (next > count || input.action === 'new')
-              check(next + Number(input.action === 'new' && next === count) + sync.tradeRooms(hash) <= 4, 'limit', 422);
           } else editLibrary(rows, input, save, printings.get(input.value));
           if (before && changes.get(input.target)) recordChanges(changes.get(input.target), before);
           return changes;

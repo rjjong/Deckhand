@@ -176,7 +176,7 @@ function refreshFilterSelect() {
     // The chosen colors, theme or kindred can change the other available menus.
     const list = control.closest('.browse-selects');
     const fresh = next.querySelector('.browse-selects');
-    fresh.querySelector('.inspiration-period').replaceWith(list.querySelector('.inspiration-period'));
+    fresh.querySelector('.inspiration-period')?.replaceWith(list.querySelector('.inspiration-period'));
     list.replaceWith(fresh);
     wireCSelects(fresh);
   } else {
@@ -670,6 +670,7 @@ document.addEventListener('click', (e) => {
     }
     return;
   }
+  if (e.target.closest?.('#shareAppRow')) return shareDeckhandApp();
   const blRow = e.target.closest && e.target.closest('#banListsRow');
   if (blRow) {
     switchPage('banlists');

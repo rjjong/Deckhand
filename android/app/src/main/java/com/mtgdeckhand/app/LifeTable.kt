@@ -54,12 +54,23 @@ internal val seatLayouts=listOf(
     SeatLayout("8e",listOf(2,2,2,2),listOf(180,180,90,-90,90,-90,0,0))
 )
 @Composable
-internal fun LayoutPreview(plan:SeatLayout,modifier:Modifier){
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){
+internal fun LayoutPreview(plan:SeatLayout,start:Int){
+    val size=when(plan.rows.size){2->16;3->14;else->12}
+    // Scale like the table image so large system fonts cannot clip a rotated total.
+    val textSize=with(androidx.compose.ui.platform.LocalDensity.current){size.dp.toSp()}
+    Column(Modifier.widthIn(max=66.dp).fillMaxWidth().aspectRatio(9f/19f)
+        .clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(.35f)).padding(2.dp)
+        .clearAndSetSemantics{contentDescription="$start starting life"},
+        verticalArrangement=Arrangement.spacedBy(2.dp)){
         for(row in plan.rows)Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(2.dp)){
-            for(i in row)Box(Modifier.weight(1f).fillMaxHeight().background(Color(seatColors[i]),RoundedCornerShape(4.dp)),
-                contentAlignment=Alignment.Center){
-                Text("▲",Modifier.rotate(plan.angles[i].toFloat()),fontSize=9.sp,lineHeight=10.sp,color=Color.White)
+            for(i in row){
+                val base=Color(seatColors[i])
+                Box(Modifier.weight(1f).fillMaxHeight().background(
+                    Brush.linearGradient(listOf(base,lerp(base,Color.Black,.42f))),RoundedCornerShape(4.dp)),
+                    contentAlignment=Alignment.Center){
+                    Text(start.toString(),Modifier.rotate(plan.angles[i].toFloat()),fontFamily=Cinzel,
+                        fontWeight=FontWeight.Bold,fontSize=textSize,lineHeight=textSize,maxLines=1,color=Color.White)
+                }
             }
         }
     }
@@ -120,15 +131,17 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                             "Poison"->score.poison
                             else->score.life
                         }
-                        var deltaShown by remember(focus){mutableIntStateOf(0)}
-                        LaunchedEffect(taken,focus){delay(2500);deltaShown=0}
+                        var deltaShown by remember(game.started,game.turn,focus){mutableIntStateOf(0)}
+                        LaunchedEffect(deltaShown){
+                            if(deltaShown!=0){delay(2500);deltaShown=0}
+                        }
                         if(kind=="Life" || (kind=="Poison" && poison) || (kind=="Commander" && commander)){
                             Row(Modifier.matchParentSize()){
                                 for(sign in listOf(-1,1)){
                                     fun change(step:Int){
                                         val amount=if(kind=="Life")step else maxOf(-taken,step)
                                         if(amount!=0){
-                                            deltaShown+=amount
+                                            deltaShown=if(deltaShown.sign==amount.sign)deltaShown+amount else amount
                                             store.change(TurnEvent(target,kind,amount,if(kind=="Commander")i else -1))
                                         }
                                     }
@@ -137,8 +150,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                                         .repeatScore(focus,sign,::change)
                                         .padding(horizontal=if(sideways && rows<=2)24.dp else 16.dp),
                                         contentAlignment=if(sign<0)Alignment.CenterStart else Alignment.CenterEnd){
-                                        Text(if(deltaShown*sign>0)"%+d".format(deltaShown) else if(sign<0)"−" else "+",
-                                            fontSize=24.sp,color=Color.White.copy(.76f))
+                                        ScoreChange(sign,if(deltaShown.sign==sign)abs(deltaShown) else 0,compact)
                                     }
                                 }
                             }
@@ -381,6 +393,31 @@ private fun CounterGlyph(key:String,modifier:Modifier,tint:Color){
         else->null
     }
     if(icon==null)ManaSymbol(key,modifier) else Icon(painterResource(icon),null,modifier,tint=tint)
+}
+
+@Composable
+private fun ScoreChange(sign:Int,amount:Int,compact:Boolean){
+    val symbol=if(sign<0)"−" else "+"
+    if(amount==0){
+        Text(symbol,fontSize=24.sp,color=Color.White.copy(.76f))
+        return
+    }
+    val scale=remember{Animatable(1f)}
+    val opacity=remember{Animatable(1f)}
+    LaunchedEffect(amount){
+        opacity.snapTo(1f)
+        scale.snapTo(.76f)
+        scale.animateTo(1.13f,tween(85))
+        scale.animateTo(1f,tween(100))
+        delay(2100)
+        opacity.animateTo(0f,tween(200))
+    }
+    val size=when{compact && amount>=10 || amount>=100->14;compact->17;else->21}
+    Text("$symbol$amount",Modifier.graphicsLayer{
+        scaleX=scale.value;scaleY=scale.value;alpha=opacity.value
+    }.background(Color.Black.copy(.50f),CircleShape).padding(horizontal=6.dp,vertical=3.dp),
+        color=if(sign<0)Color(0xffffaaaa) else Color(0xffa7ecb4),fontWeight=FontWeight.Bold,
+        fontSize=size.sp,lineHeight=(size+3).sp,maxLines=1)
 }
 
 // Keep one gesture alive across score recompositions, but use the latest count for clamping.

@@ -342,7 +342,6 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   align-items: center;
   min-height: var(--app-titlebar-h);
   padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
   box-sizing: border-box;
 }
 
@@ -458,6 +457,7 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
 
 .collection-card-heading {
   min-width: 0;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 .collection-card-heading > div {
@@ -495,3 +495,15 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
 .deck-card-heading:has(.card-add-circle) {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
 }
+
+.deck-card-heading:has(.card-print-add) {
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+}
+.card-print-add {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.card-details-panel .card-print-add { grid-column: 2; }
+.card-print-add .card-print-switch svg { width: 26px; height: 26px; }
+.card-print-add .card-print-switch:hover { background: var(--hl); }

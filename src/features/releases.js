@@ -8,6 +8,119 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.123",
+    d: "2026-12-24",
+    en: [
+      "See starting life from each seat in phone-shaped New game previews.",
+      "Life Tracker shows a running total on the side you tap or hold. Android 1.0.10 also simplifies Game settings.",
+      "Filter Inspiration decks by completion, based on the card count for their format.",
+      "Clear active Search filters with the X and keep the card name.",
+      "Comments opened from notifications have a softer highlight and more space around the avatar.",
+    ],
+    android: [
+      "See starting life from each seat in phone-shaped New game previews.",
+      "Life Tracker shows a running total on the side you tap or hold. Game settings now focus on toggles.",
+      "Filter Inspiration decks by completion, based on the card count for their format.",
+      "Clear active Search filters with the X and keep the card name.",
+      "Comments opened from notifications have a softer highlight and more space around the avatar.",
+    ],
+  },
+  {
+    v: "2.4.122",
+    d: "2026-12-24",
+    en: [
+      "Use Share app below Ban lists to send someone a link to Deckhand.",
+      "Filter public decks by format, color identity and creation date. Like counts sit beside deck names.",
+      "Open filters from the search bar in all three Inspiration tabs.",
+      "See the owner’s username beneath a shared deck’s title, and the set and collector number below a card’s name.",
+      "Android 1.0.9 adds color symbols to shared decks, simplifies selection counts and moves Wants to Add Cards To.",
+    ],
+    android: [
+      "Send a Deckhand link from Share app in the main menu.",
+      "See deck colors in Shared With Me and friend profiles, usernames beneath shared deck titles and likes beside deck names in Inspiration.",
+      "Filter public decks by format, colors and date. Find filters in each Inspiration search bar.",
+      "Add selected cards to Wants under Collection, even with Proxy on. The selection button shows only the count.",
+      "Card details show the set and collector number below the name, with room for longer titles.",
+    ],
+  },
+  {
+    v: "2.4.121",
+    d: "2026-12-24",
+    en: [
+      "Find public decks by name, commander or username in Inspiration. Sort by newest or most liked in the search bar.",
+      "Open Inspiration from Card options and change printings beside the add button.",
+      "Deck likes now sit beside the deck colors.",
+      "Android 1.0.8 adds card searches in Inspiration and groups Add Cards To by destination.",
+    ],
+    android: [
+      "Search for cards and commanders in Inspiration. Find public decks by deck name, commander or username and sort the results.",
+      "Open Inspiration from Card options. Tap the two arrows beside the card controls to change printing.",
+      "Add Cards To shows selected names, a proxy icon and grouped destinations.",
+      "Find the Like button next to the colors in the deck banner.",
+    ],
+  },
+  {
+    v: "2.4.120",
+    d: "2026-12-24",
+    en: [
+      "Open a Playgroup profile and tap the friend count to see who else they play with.",
+      "Send a friend request or accept an invitation directly from the list on the web and Android 1.0.7.",
+      "Open a trade card to review the printing and finish. Changes to a shared offer need fresh confirmation.",
+      "Accepted trades open in the Trade page. Scroll through compact tabs to manage more than four trades.",
+      "Search loads more cards as you scroll. Hold a result to select cards and add them to a binder or deck.",
+    ],
+    android: [
+      "Tap the friend count on a Playgroup profile to see their friends.",
+      "Send or accept friend requests there and see which requests are already pending.",
+      "Tap a trade card to review its details or change the printing and finish of your offer.",
+      "Accepted trades open in the Trade page with scrolling tabs and no four-trade limit.",
+      "Search loads more cards as you scroll. Hold a result to select cards and add them to a binder or deck.",
+    ],
+  },
+  {
+    v: "2.4.119",
+    d: "2026-12-24",
+    en: [
+      "Accept or decline a trade in Deckhand or open the request from its notification.",
+      "Trade with a friend using the familiar card layout and bottom action bar. Your friend’s username appears under the title.",
+      "Android 1.0.6 adds background delivery for Playgroup alerts and keeps trade controls steady during updates.",
+    ],
+    android: [
+      "Receive Playgroup alerts in the background on supported devices.",
+      "Accept or decline a trade in the app or tap its notification to open the invitation.",
+      "See your friend’s username under Trade. Both trade screens now share a bottom bar and keep buttons steady while syncing.",
+    ],
+  },
+  {
+    v: "2.4.118",
+    d: "2026-12-24",
+    en: [
+      "On the web and Android 1.0.5, comment alerts show who commented, replied or liked your comment. Open an alert to jump to the highlighted comment.",
+      "Tap the heart to like a deck or comment. Tap again to undo.",
+      "In Inspiration → Decks, choose Most liked to see popular public decks.",
+    ],
+    android: [
+      "Open a comment, reply or like notification to see the highlighted comment in its deck.",
+      "Tap the heart to like a deck or comment. Tap again to undo.",
+      "Sort public decks by Most liked in Inspiration.",
+    ],
+  },
+  {
+    v: "2.4.117",
+    d: "2026-12-24",
+    en: [
+      "Tag cards with @ in deck comments on the web and Android 1.0.4. Tap a card name for details or hover on desktop to preview it.",
+      "Reply directly below a comment or on its right on wider screens.",
+      "Mobile web has a full Shared With Me page, updated deck and collection tiles, and clearer menu and header icons.",
+      "New passwords now require at least 10 characters.",
+    ],
+    android: [
+      "Type @ and a card name in comments or replies to get suggestions. Tap an underlined card to see its details.",
+      "Reply directly below a comment.",
+      "New passwords now require at least 10 characters.",
+    ],
+  },
+  {
     v: "2.4.116",
     d: "2026-12-24",
     en: [

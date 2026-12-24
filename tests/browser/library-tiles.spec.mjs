@@ -43,6 +43,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     state.decksIndex = [
       {
         id: 'display',
+        updatedAt: Date.now() - 3 * 86400000,
         name: 'Explorers of the Deep',
         format: 'commander',
         admiral: first,
@@ -142,8 +143,18 @@ test('decks and binders share full-cover tile dimensions and readable overlays',
   const price = await deck.locator('[data-deckprice]').boundingBox();
   expect(colors.x).toBeGreaterThan(price.x + price.width);
   expect(tile.x + tile.width - (colors.x + colors.width)).toBeLessThan(20);
-  const footer = await deck.locator('.library-tile-details').boundingBox();
-  expect(footer.y - (colors.y + colors.height)).toBeCloseTo(6, 0);
+  if (info.project.name === 'mobile') {
+    const title = await deck.locator('.deck-tile-title').boundingBox();
+    expect(colors.y - tile.y).toBeLessThan(20);
+    expect(title.y).toBeGreaterThan(tile.y + tile.height / 2);
+    expect(price.y).toBeGreaterThanOrEqual(title.y + title.height);
+    await expect(deck.locator('.tile-format-label')).toBeHidden();
+    await expect(deck.locator('.tile-bracket')).toBeVisible();
+    await expect(deck.locator('.deck-sharing')).toBeVisible();
+  } else {
+    const footer = await deck.locator('.library-tile-details').boundingBox();
+    expect(footer.y - (colors.y + colors.height)).toBeCloseTo(6, 0);
+  }
   await expect(page.locator('[data-folder]')).toHaveCount(0);
   await expect(page.locator('[data-id="filed"]')).toBeVisible();
   await mkdir('var/previews', { recursive: true });
@@ -210,8 +221,8 @@ test('decks and binders share full-cover tile dimensions and readable overlays',
       .locator('[data-id="display"]')
       .evaluate(
         (tile) =>
-          tile.querySelector('.library-tile-heading').getBoundingClientRect().bottom >
-          tile.querySelector('.library-tile-details').getBoundingClientRect().top,
+          tile.querySelector('.library-tile-format').getBoundingClientRect().right >
+          tile.querySelector('.pips-mini').getBoundingClientRect().left,
       );
     expect(overlap).toBe(false);
     await page.screenshot({ path: 'var/previews/library-decks-narrow.png' });
@@ -367,7 +378,7 @@ test('desktop sidebar and quick navigation open pages, decks and binders across 
   await expect(page.locator('[data-jump]')).toBeHidden();
 });
 
-test('narrow desktop keeps partially visible deck art and both bars inside one stretch layer', async ({
+test('narrow desktop keeps deck artwork and caption inside one stretch layer', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop');
@@ -399,14 +410,14 @@ test('narrow desktop keeps partially visible deck art and both bars inside one s
       return items.map((tile) => {
         const frame = tile.getBoundingClientRect();
         const art = tile.querySelector('.library-tile-art').getBoundingClientRect();
-        const heading = tile.querySelector('.library-tile-heading').getBoundingClientRect();
-        const details = tile.querySelector('.library-tile-details').getBoundingClientRect();
+        const body = tile.querySelector('.library-tile-body').getBoundingClientRect();
+        const details = tile.querySelector('.edited').getBoundingClientRect();
         return {
           split: tile
             .getAnimations({ subtree: true })
             .some((a) => a.id === 'scroll-edge-stretch' && a.effect.target !== tile),
           gap: Math.max(
-            Math.abs(art.top - heading.top - 1),
+            Math.abs(art.top - body.top - 1),
             Math.abs(details.bottom - art.bottom - 1),
             Math.abs(art.top - frame.top - 1),
             Math.abs(frame.bottom - art.bottom - 1),
@@ -471,7 +482,7 @@ test('deck footers show relative edits to the right of prices and keep color sym
     render();
   });
   await expect(label).toHaveText('2 months ago');
-  const footer = tile.locator('.library-tile-details');
+  const footer = tile.locator('.edited');
   expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(tile.locator('.pips-mini svg')).toHaveCount(5);
   const five = await tile.locator('.pips-mini').boundingBox();

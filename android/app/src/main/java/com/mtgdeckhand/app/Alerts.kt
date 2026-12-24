@@ -35,7 +35,9 @@ internal fun nextCheck(now:ZonedDateTime):Long{
 private fun Context.scheduleSocialAlerts(){
     val jobs=getSystemService(JobScheduler::class.java)
     val prefs=alertPrefs()
-    if(canNotify() && socialTypes.keys.any{prefs.getBoolean(it,true)}){
+    val enabled=canNotify() && socialTypes.keys.any{prefs.getBoolean(it,true)}
+    registerPush(enabled)
+    if(enabled){
         if(jobs.getPendingJob(1391)!=null)return
         jobs.schedule(JobInfo.Builder(1391,ComponentName(this,SocialAlerts::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(900000L).build())
@@ -45,6 +47,10 @@ private fun Context.scheduleSocialAlerts(){
 @Composable
 internal fun PlaygroupNotifications(active:Boolean){
     val context=LocalContext.current
+    androidx.lifecycle.compose.LifecycleResumeEffect(active){
+        if(active)context.scheduleSocialAlerts()
+        onPauseOrDispose{}
+    }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){
         if(it)context.scheduleSocialAlerts()
     }
@@ -170,8 +176,14 @@ fun NotificationSettings(close:()->Unit){
 
 private val socialTypes=mapOf("friends" to "Friend requests","comments" to "Deck comments, replies and reactions","trades" to "Trade requests")
 
+internal fun Context.commentCursor(owner:String):String{
+    val prefs=alertPrefs()
+    return maxOf(prefs.getLong("seen:$owner:comments",0),prefs.getLong("since:comments",0)).toString()
+}
+
 @Synchronized
-internal fun Context.socialAlerts(owner:String,events:Map<String,Long>){
+internal fun Context.socialAlerts(owner:String,reply:GroupReply){
+    val events=reply.events.orEmpty()
     val prefs=alertPrefs()
     val manager=getSystemService(NotificationManager::class.java)
     socialTypes.keys.forEachIndexed{i,kind->
@@ -181,6 +193,39 @@ internal fun Context.socialAlerts(owner:String,events:Map<String,Long>){
         if(prefs.getBoolean(kind,true) && stamp>prefs.getLong("since:$kind",0) && canNotify()){
             val channel="playgroup_$kind"
             manager.createNotificationChannel(NotificationChannel(channel,socialTypes.getValue(kind),NotificationManager.IMPORTANCE_DEFAULT))
+            if(kind=="trades" && reply.trades!=null){
+                val since=maxOf(prefs.getLong(key,0),prefs.getLong("since:trades",0))
+                for(invite in reply.trades){
+                    if(!invite.incoming || invite.state!="pending" || (invite.requestedAt?:stamp)<=since)continue
+                    val intent=Intent(this,MainActivity::class.java)
+                        .setAction("com.mtgdeckhand.TRADE."+invite.id).putExtra("tradeRequest",invite.id)
+                    val tap=PendingIntent.getActivity(this,72,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    manager.notify(invite.id,72,Notification.Builder(this,channel)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Deckhand · Trade request").setContentText(invite.name+" invited you to trade.")
+                        .setContentIntent(tap).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build())
+                }
+                prefs.edit().putLong(key,stamp).apply()
+                return@forEachIndexed
+            }
+            if(kind=="comments" && reply.activity!=null){
+                val since=commentCursor(owner).toLong()
+                for(event in reply.activity.asReversed()){
+                    if(event.stamp<=since)continue
+                    val intent=Intent(this,MainActivity::class.java)
+                        .setAction("com.mtgdeckhand.COMMENT."+event.token)
+                        .putExtra("commentEvent",event.token)
+                    val tap=PendingIntent.getActivity(this,71,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    manager.notify(event.token,71,Notification.Builder(this,channel)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Deckhand · Comments").setContentText(event.body)
+                        .setStyle(Notification.BigTextStyle().bigText(event.body))
+                        .setVisibility(Notification.VISIBILITY_PRIVATE)
+                        .setWhen(event.stamp).setContentIntent(tap).setAutoCancel(true).build())
+                }
+                prefs.edit().putLong(key,stamp).apply()
+                return@forEachIndexed
+            }
             val intent=Intent(this,MainActivity::class.java).putExtra("screen",7)
             val tap=PendingIntent.getActivity(this,70+i,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val message=when(kind){
@@ -196,20 +241,33 @@ internal fun Context.socialAlerts(owner:String,events:Map<String,Long>){
 }
 
 class SocialAlerts:JobService(){
-    private var running:Job?=null
+    private val running=java.util.concurrent.ConcurrentHashMap<Int,Job>()
     override fun onStartJob(params:JobParameters):Boolean{
-        running=CoroutineScope(Dispatchers.IO).launch{
+        val task=CoroutineScope(Dispatchers.IO).launch(start=CoroutineStart.LAZY){
             try{
                 val store=WorkspaceStore(applicationContext)
                 store.session()?.let{s->
-                    val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to "alerts"))
+                    if(params.jobId==REGISTER_PUSH){
+                        val prefs=alertPrefs()
+                        sendPushRegistration(s,socialTypes.keys.filter{canNotify() && prefs.getBoolean(it,true)}.joinToString(","),
+                            params.extras.getString("fid").orEmpty())
+                        return@let
+                    }
+                    val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to "alerts","since" to commentCursor(s.owner)))
                     ensureActive()
-                    if(store.session()?.owner==s.owner)socialAlerts(s.owner,reply.events.orEmpty())
+                    if(store.session()?.owner==s.owner)socialAlerts(s.owner,reply)
                 }
-            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                if(isActive)jobFinished(params,e is java.io.IOException || e is java.util.concurrent.TimeoutException ||
+                    (e is retrofit2.HttpException && e.code()>=500))
+                return@launch
+            }
             if(isActive)jobFinished(params,false)
         }
+        running.put(params.jobId,task)?.cancel()
+        task.invokeOnCompletion{running.remove(params.jobId,task)}
+        task.start()
         return true
     }
-    override fun onStopJob(params:JobParameters):Boolean{running?.cancel();return true}
+    override fun onStopJob(params:JobParameters):Boolean{running.remove(params.jobId)?.cancel();return true}
 }

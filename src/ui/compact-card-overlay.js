@@ -83,17 +83,6 @@ function compactCardHtml(
       : '';
   const tags = compactCardTagLabel(tagDeck, card);
   const title = `<h1 id="deckCardName" class="sheet-title">${escapeHtml(card.name)}</h1>`;
-  const subtitle = collectionItem && [
-    (collectionItem.set || card.set || '').toUpperCase(),
-    (collectionItem.cn || card.collector_number) && '#' + (collectionItem.cn || card.collector_number),
-    collectionItem.cond,
-    collectionItem.foil && 'Foil',
-  ].filter(Boolean).join(' · ');
-  const heading = subtitle
-    ? `<div class="collection-card-heading">${title}<div>${escapeHtml(subtitle)}</div></div>`
-    : title;
-  const optionsButton = `<button type="button" class="deck-card-options" id="deckCardOptions"
-    aria-label="Card options" aria-expanded="false" aria-controls="deckCardMenu">${ICONS.dots}</button>`;
   const number = card.collector_number || card.cn;
   const edition = [
     card.set_name || card.set?.toUpperCase(),
@@ -102,9 +91,20 @@ function compactCardHtml(
   ]
     .filter(Boolean)
     .join(' · ');
+  const subtitle = collectionItem ? [
+    (collectionItem.set || card.set || '').toUpperCase(),
+    (collectionItem.cn || card.collector_number) && '#' + (collectionItem.cn || card.collector_number),
+    collectionItem.cond,
+    collectionItem.foil && 'Foil',
+  ].filter(Boolean).join(' · ') : edition;
+  const heading = subtitle
+    ? `<div class="collection-card-heading">${title}<div>${escapeHtml(subtitle)}</div></div>`
+    : title;
+  const optionsButton = `<button type="button" class="deck-card-options" id="deckCardOptions"
+    aria-label="Card options" aria-expanded="false" aria-controls="deckCardMenu">${ICONS.dots}</button>`;
   const printing =
-    panel && (edition || card.type_line)
-      ? `<div class="panel-printing">${subtitle ? '' : `<strong>${escapeHtml(edition)}</strong>`}${escapeHtml(card.type_line || '')}</div>`
+    panel && card.type_line
+      ? `<div class="panel-printing">${escapeHtml(card.type_line || '')}</div>`
       : '';
   return /* HTML */ `${panel ? '' : '<div class="deck-card-shade" aria-hidden="true"></div>'}
     <div

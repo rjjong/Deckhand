@@ -28,6 +28,10 @@ const name = (card) =>
   typeof card?.name === 'string' && card.name.trim() ? card.name.slice(0, 250) : null;
 const names = (cards) => (Array.isArray(cards) ? cards.map(name).filter(Boolean) : []);
 const title = (deck) => String(deck.name || 'Untitled deck').slice(0, 99);
+function sharedDeckColors(sources) {
+  const identity = new Set(sources.flatMap(card => card?.color_identity || card?.colors || []));
+  return [...'WUBRG'].filter(color => identity.has(color)).join('');
+}
 function snapshot(deck, by) {
   // Share the same limited projection as a deck link. Never expose the sync record.
   return {
@@ -80,24 +84,60 @@ function publicDeckIndex(db) {
         (SELECT 1 FROM public_decks d WHERE d.code_hash=s.code_hash AND d.record_key=s.record_key)
       ORDER BY coalesce(nullif(json_extract(s.value,'$.createdAt'),0),s.changed_at),s.rowid;
   `);
-  const source = `SELECT d.seq,d.id,s.value,coalesce(nullif(a.username,''),p.handle) AS author
+  const source = `SELECT d.seq,d.id,s.value,s.changed_at,a.id AS owner,d.record_key,
+    (SELECT count(*) FROM deck_likes l WHERE l.owner=a.id AND l.deck=d.record_key) AS likes,coalesce(nullif(a.username,''),p.handle) AS author
     FROM public_decks d JOIN sync_records s USING(code_hash,record_key)
     JOIN accounts a ON a.sync_space=d.code_hash JOIN players p ON p.account=a.id
     WHERE a.verified_at IS NOT NULL AND ${isPublic('s')}`;
-  const page = db.prepare(source + ' AND d.seq < ? ORDER BY d.seq DESC LIMIT 13');
+  // Filter the same public fields the deck viewer can see, before applying the page limit.
+  const normalize = text => String(text || '').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+  db.function('deck_search_text', { deterministic: true }, normalize);
+  function identity(deck) {
+    return sharedDeckColors(deck.admiral ? [deck.admiral, deck.partner] : Array.isArray(deck.cards) ? deck.cards : []);
+  }
+  db.function('deck_identity', { deterministic: true }, value => identity(JSON.parse(value)));
+  // Match the shared deck's mainboard and command zone, independent of legality and house rules.
+  db.function('deck_completion', { deterministic: true }, value => {
+    const deck = JSON.parse(value);
+    const format = String(deck.format || 'commander').toLowerCase();
+    const count = names(deck.cards).length;
+    if (['commander','duel','predh','paupercommander'].includes(format)) {
+      const leaders = names([deck.admiral, deck.partner]).length;
+      return leaders && count + leaders === 100 ? 'complete' : 'incomplete';
+    }
+    return count >= (format === 'limited' ? 40 : 60) ? 'complete' : 'incomplete';
+  });
+  db.function('deck_creation_time', { deterministic: true }, value => {
+    const time = Number(value) || (typeof value === 'string' ? Date.parse(value) : 0);
+    return Number.isSafeInteger(time) && time > 0 ? time : null;
+  });
+  const matches = `(? = '' OR lower(coalesce(nullif(json_extract(value,'$.format'),''),'commander')) = ?)
+    AND (? = 0 OR coalesce(deck_creation_time(json_extract(value,'$.createdAt')),changed_at) >= ?)
+    AND (? = '' OR CASE WHEN ? >= 0 THEN length(deck_identity(value)) = ? ELSE deck_identity(value) = ? END)
+    AND (? = 'all' OR deck_completion(value) = ?)
+    AND (? = '' OR instr(deck_search_text(
+    coalesce(nullif(json_extract(value,'$.name'),''),'Untitled deck') || char(10) ||
+    coalesce(json_extract(value,'$.admiral.name'),'') || char(10) ||
+    coalesce(json_extract(value,'$.partner.name'),'') || char(10) || author
+  ), ?) > 0)`;
+  const page = db.prepare(`SELECT * FROM (${source})
+    WHERE seq < ? AND ${matches} ORDER BY seq DESC LIMIT 13`);
+  const popular = db.prepare(`SELECT * FROM (${source})
+    WHERE (likes,seq) < (?,?) AND ${matches} ORDER BY likes DESC,seq DESC LIMIT 13`);
   const detail = db.prepare(source + ' AND d.id=?');
   return {
-    list(before) {
-      const rows = page.all(before);
-      const decks = rows.slice(0, 12).map(({ id, author, value }) => {
+    resolve(id) { return detail.get(id); },
+    list(before, beforeLikes = null, search = '', {format='',color='',since=0,completion='all'} = {}) {
+      const q = normalize(search);
+      const count = /^[1-5]$/.test(color) ? Number(color) : -1;
+      const colors = [...'WUBRG'].filter(c => color.includes(c)).join('');
+      const args = [format,format,since,since,color,count,count,colors,completion,completion,q,q];
+      const rows = beforeLikes === null ? page.all(before, ...args) : popular.all(beforeLikes, before, ...args);
+      const decks = rows.slice(0, 12).map(({ id, author, value, likes }) => {
         const deck = JSON.parse(value);
         const cards = Array.isArray(deck.cards) ? deck.cards : [];
         const first = (deck.cover && cards.find((card) => card?.name === deck.cover)) || cards[0];
-        const sources = deck.admiral ? [deck.admiral, deck.partner] : cards;
-        const identity = new Set(
-          sources.flatMap((card) => card?.color_identity || card?.colors || []),
-        );
-        const colors = [...'WUBRG'].filter((c) => identity.has(c)).join('');
+        const colors = identity(deck);
         const coverId = [
           deck.coverArt?.image,
           deck.coverArt?.key,
@@ -114,6 +154,7 @@ function publicDeckIndex(db) {
         return {
           id,
           author,
+          likes,
           coverId,
           colors,
           name: title(deck),
@@ -121,7 +162,8 @@ function publicDeckIndex(db) {
           bracket: Number.isInteger(deck.bracket) ? deck.bracket : undefined,
         };
       });
-      return { decks, next: rows.length > 12 ? String(rows[11].seq) : null };
+      const prefix = beforeLikes === null || rows.length <= 12 ? '' : rows[11].likes + '.';
+      return { decks, next: rows.length > 12 ? prefix + rows[11].seq : null };
     },
     get(id) {
       const row = detail.get(id);
@@ -178,6 +220,22 @@ export function createPlaygroup(db, sync) {
     db.exec('ALTER TABLE deck_comments ADD COLUMN edited INTEGER');
   }
   db.exec(`
+    CREATE TABLE IF NOT EXISTS deck_likes (
+      owner TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+      deck TEXT NOT NULL, player TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+      PRIMARY KEY(owner,deck,player), CHECK(owner<>player)
+    ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS clear_deck_likes AFTER UPDATE OF value ON sync_records
+      WHEN NEW.value IS NULL AND NEW.record_key GLOB 'deck:*'
+      BEGIN DELETE FROM deck_likes WHERE owner=(SELECT id FROM accounts WHERE sync_space=NEW.code_hash)
+        AND deck=NEW.record_key; END;
+    CREATE TABLE IF NOT EXISTS comment_events (
+      token TEXT PRIMARY KEY, recipient TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+      actor TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+      comment INTEGER REFERENCES deck_comments(id) ON DELETE CASCADE,
+      action TEXT NOT NULL, stamp INTEGER NOT NULL, UNIQUE(recipient,stamp)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS events_for_comment ON comment_events(comment);
     CREATE TABLE IF NOT EXISTS comment_likes (
       comment INTEGER REFERENCES deck_comments(id) ON DELETE CASCADE,
       player TEXT REFERENCES accounts(id) ON DELETE CASCADE,
@@ -217,6 +275,8 @@ export function createPlaygroup(db, sync) {
       `SELECT record_key AS id,json_extract(value,'$.name') AS name,
       json_extract(value,'$.format') AS format, json_extract(value,'$.updatedAt') AS edited,
       json_extract(value,'$.shareType') AS sharing, json_extract(value,'$.bracket') AS bracket,
+      CASE WHEN json_type(value,'$.admiral')='object' THEN json_extract(value,'$.admiral','$.partner')
+        WHEN json_type(value,'$.cards')='array' THEN json_extract(value,'$.cards') ELSE '[]' END AS color_sources,
       coalesce(json_extract(value,'$.admiral.id'), json_extract(value,'$.admiral.image_uris.art_crop'),
         json_extract(value,'$.admiral.image_uris.normal'), json_extract(value,'$.admiral.img'),
         json_extract(value,'$.partner.id')) AS commander,
@@ -234,6 +294,7 @@ export function createPlaygroup(db, sync) {
         format: String(d.format || 'commander'),
         edited: Number(d.edited) || 0,
         shareType: d.sharing,
+        colors: sharedDeckColors(JSON.parse(d.color_sources)),
         bracket: Number.isInteger(d.bracket) ? d.bracket : undefined,
         commanderId: printingId(d.commander),
         coverId: printingId(d.art) || printingId(d.commander),
@@ -261,18 +322,63 @@ export function createPlaygroup(db, sync) {
     spareCache.set(space,{rev,names});
     return names;
   }
+  const publicDecks = publicDeckIndex(db);
+  // Keep the notification link opaque. Resolve it only for its recipient and
+  // check access again on every read, including delayed Android deliveries.
+  function activity(id, since = 0, token = '') {
+    return query(`SELECT e.token,e.action,e.stamp,c.id AS comment,c.posted,c.deck,
+        CASE WHEN c.owner=? THEN '' ELSE p.handle END AS handle,
+        coalesce(nullif(a.username,''),actor.handle) AS sender,c.message,
+        json_extract(s.value,'$.name') AS name
+      FROM comment_events e JOIN deck_comments c ON c.id=e.comment
+      JOIN accounts a ON a.id=e.actor JOIN players actor ON actor.account=a.id
+      JOIN accounts owner ON owner.id=c.owner JOIN players p ON p.account=c.owner
+      JOIN sync_records s ON s.code_hash=owner.sync_space AND s.record_key=c.deck
+      WHERE e.recipient=? AND e.stamp>? AND (?='' OR e.token=?)
+        AND json_extract(s.value,'$.shareType') IN ('friends','public')
+        AND (c.owner=? OR EXISTS(SELECT 1 FROM friendships f WHERE f.accepted=1 AND
+          ((f.sender=c.owner AND f.recipient=?) OR (f.recipient=c.owner AND f.sender=?))))
+      ORDER BY e.stamp DESC LIMIT 100`,id,id,since,token,token,id,id,id)
+      .map(({name,sender,message,action,...target}) => {
+        const verb = action === 'like' ? 'liked your comment on' :
+          action === 'reply' ? 'replied to your comment on' : 'commented on';
+        const snippet = message.replace(/\s+/g,' ').slice(0,120);
+        return {...target, body: `${sender} ${verb} ${title({name})} · ${snippet}`};
+      });
+  }
   function handle(user, body, accounts, push = () => {}, printing = null) {
-    function notify(recipient, kind, comment) {
+    function notify(recipient, kind, comment, action, markedUnread = false) {
       if (recipient === user.id) return;
-      if (comment) run('INSERT OR IGNORE INTO comment_alerts VALUES(?,?)',recipient,comment);
-      run(`INSERT INTO social_events VALUES(?,?,?) ON CONFLICT(recipient,kind)
-        DO UPDATE SET stamp=max(stamp+1,excluded.stamp)`,recipient,kind,Date.now());
-      push(recipient,kind);
+      const {stamp} = db.prepare(`INSERT INTO social_events VALUES(?,?,?) ON CONFLICT(recipient,kind)
+        DO UPDATE SET stamp=max(stamp+1,excluded.stamp) RETURNING stamp`).get(recipient,kind,Date.now());
+      if (kind!=='comments') return push(recipient,kind,comment);
+      // New posts already have an unread bit for the deck owner.
+      if (!markedUnread)
+        run('INSERT OR IGNORE INTO comment_alerts VALUES(?,?)',recipient,comment);
+      const token = randomBytes(12).toString('hex');
+      run('INSERT INTO comment_events VALUES(?,?,?,?,?,?)',token,recipient,user.id,comment,action,stamp);
+      run(`DELETE FROM comment_events WHERE recipient=? AND stamp <=
+        (SELECT stamp FROM comment_events WHERE recipient=? ORDER BY stamp DESC LIMIT 1 OFFSET 100)`,recipient,recipient);
+      const event = activity(recipient,0,token)[0];
+      if (event) push(recipient,kind,{token,body:event.body});
     }
     const { id } = user;
     if (body.op !== 'alerts') touch(id);
     const events = () => Object.fromEntries(query('SELECT kind, stamp FROM social_events WHERE recipient=?',id).map(e=>[e.kind,e.stamp]));
-    if (body.op === 'alerts') return ok({events:events()});
+    if (body.op === 'open-alert') {
+      const token = String(body.token || '');
+      const target = /^[a-f0-9]{24}$/.test(token) && activity(id,0,token)[0];
+      return target ? ok({target}) : fail(404,'comment');
+    }
+    const tradeList=()=>query(`SELECT p.handle,coalesce(nullif(a.username,''),p.handle) AS name,json_extract(data,'$.id') AS id,json_extract(data,'$.state') AS state,
+        json_extract(data,'$.revision') AS revision, json_extract(data,'$.requestedAt') AS requestedAt,
+        (CASE WHEN first=? THEN 0 ELSE 1 END) != json_extract(data,'$.sender') AS incoming
+      FROM friend_trades JOIN players p ON p.account=CASE WHEN first=? THEN second ELSE first END JOIN accounts a ON a.id=p.account
+      WHERE (first=? OR second=?) AND json_extract(data,'$.state') IN ('pending','active')`,id,id,id,id)
+      .map(t=>({...t,incoming:Boolean(t.incoming)}));
+    const alerts = () => ({events:events(), ...(body.since != null &&
+      {activity:activity(id, Math.max(0,Number(body.since) || 0))})});
+    if (body.op === 'alerts') return ok({...alerts(), trades:tradeList()});
     const me = query(player + ' AND a.id=?', id)[0];
     const op = body.op;
     if (op === 'search') {
@@ -293,6 +399,31 @@ export function createPlaygroup(db, sync) {
     const other =
       typeof body.handle === 'string' ? query(player + ' AND p.handle=?', body.handle)[0] : null;
     const edge = other && relation(id, other.id);
+    if (op === 'deck-likes' || op === 'like-deck') {
+      let owner, deck;
+      if (typeof body.publicId === 'string') {
+        const published = publicDecks.resolve(body.publicId);
+        if (!published) return fail(404,'deck');
+        owner = published.owner;
+        deck = published.record_key;
+      } else {
+        const profile = body.handle ? other : me;
+        deck = body.deck;
+        if (!profile || (profile.id !== id && !edge?.accepted) ||
+            typeof deck !== 'string' || !deck.startsWith('deck:') || !visible(read(profile,deck)))
+          return fail(404,'deck');
+        owner = profile.id;
+      }
+      if (op === 'like-deck') {
+        if (owner === id || !['yes','no'].includes(body.like)) return fail(400,'like');
+        if (!accounts.limit('pg-deck-like:'+id,60,60000,Date.now())) return fail(429,'limit');
+        if (body.like === 'yes') run('INSERT OR IGNORE INTO deck_likes VALUES(?,?,?)',owner,deck,id);
+        else run('DELETE FROM deck_likes WHERE owner=? AND deck=? AND player=?',owner,deck,id);
+      }
+      const {likes, liked} = db.prepare(`SELECT count(*) AS likes, max(player=?) AS liked
+        FROM deck_likes WHERE owner=? AND deck=?`).get(id,owner,deck);
+      return ok({likes,liked:Boolean(liked),mine:owner===id});
+    }
     if (op === 'trade-matches') {
       if (!accounts.limit('pg-matches:'+id,30,60000,Date.now())) return fail(429,'limit');
       const wants = project(sync.library(me.sync_space,-1).rows).cards.filter(c=>c.shelf==='wants');
@@ -303,6 +434,23 @@ export function createPlaygroup(db, sync) {
       const available = wants.map(({name})=>({name, friends:friends
         .filter(f=>f.names.has(playing.playingNameKey(name))).map(f=>f.friend)}));
       return ok({available:available.filter(item=>item.friends.length)});
+    }
+    if (op === 'connections') {
+      if (!edge?.accepted) return fail(403,'friend');
+      if (!accounts.limit('pg-connections:'+id,40,60000,Date.now())) return fail(429,'limit');
+      // A mutual friend can introduce players, but cannot grant access to their activity or library.
+      const connections = query(`SELECT p.handle, coalesce(nullif(a.username,''),p.handle) AS name,
+          CASE WHEN a.id=? THEN 'self' WHEN mine.accepted=1 THEN 'friend'
+               WHEN mine.sender=? THEN 'outgoing' WHEN mine.recipient=? THEN 'incoming'
+               ELSE 'available' END AS status
+        FROM friendships f
+        JOIN accounts a ON a.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
+        JOIN players p ON p.account=a.id
+        LEFT JOIN friendships mine ON (mine.sender=? AND mine.recipient=a.id)
+          OR (mine.recipient=? AND mine.sender=a.id)
+        WHERE f.accepted=1 AND (f.sender=? OR f.recipient=?) AND a.verified_at IS NOT NULL
+        ORDER BY name COLLATE NOCASE,p.handle`,id,id,id,other.id,id,id,other.id,other.id);
+      return ok({connections});
     }
     if (op === 'wants' || op === 'trade') {
       if (!edge?.accepted) return fail(403,'friend');
@@ -369,11 +517,12 @@ export function createPlaygroup(db, sync) {
       }
       if (op === 'react') {
         if (!accounts.limit('pg-react:'+id,40,60000,Date.now())) return fail(429,'limit');
-        const c = db.prepare('SELECT id,author FROM deck_comments WHERE owner=? AND deck=? AND id=?').get(owner.id,key,Number(body.comment));
-        if (!c || c.author===id) return fail(400,'comment');
+        const c = db.prepare('SELECT id,author,posted FROM deck_comments WHERE owner=? AND deck=? AND id=?').get(owner.id,key,Number(body.comment));
+        if (!c || c.author===id || (body.posted != null && Number(body.posted)!==c.posted)) return fail(400,'comment');
+        if (!['yes','no'].includes(body.like)) return fail(400,'like');
         if (body.like === 'yes') {
           if (run('INSERT OR IGNORE INTO comment_likes VALUES(?,?)',c.id,id).changes)
-            notify(c.author,'comments',c.id);
+            notify(c.author,'comments',c.id,'like');
         } else run('DELETE FROM comment_likes WHERE comment=? AND player=?',c.id,id);
       }
       if (op === 'comment') {
@@ -394,11 +543,9 @@ export function createPlaygroup(db, sync) {
           Number(id !== owner.id),
           parent,
         );
-        if (id!==owner.id) notify(owner.id,'comments');
-        if (parent) {
-          const author=db.prepare('SELECT author FROM deck_comments WHERE id=?').get(parent).author;
-          if (author!==owner.id) notify(author,'comments',posted.lastInsertRowid);
-        }
+        const author=parent && db.prepare('SELECT author FROM deck_comments WHERE id=?').get(parent).author;
+        notify(owner.id,'comments',posted.lastInsertRowid,author===owner.id?'reply':'comment',true);
+        if (author && author!==owner.id) notify(author,'comments',posted.lastInsertRowid,'reply');
       }
       if (owner.id === id)
         run('UPDATE deck_comments SET unread=0 WHERE owner=? AND deck=?', id, key);
@@ -411,8 +558,10 @@ export function createPlaygroup(db, sync) {
         FROM deck_comments c JOIN players p ON p.account=c.author JOIN accounts a ON a.id=c.author
         LEFT JOIN deck_comments r ON r.id=c.reply_to AND r.owner=c.owner AND r.deck=c.deck
         LEFT JOIN players rp ON rp.account=r.author LEFT JOIN accounts ra ON ra.id=r.author
-        WHERE c.owner=? AND c.deck=? ORDER BY c.id DESC LIMIT 100`,
-        id, id, owner.id, key,
+        WHERE c.owner=? AND c.deck=? AND (c.id=? OR c.id IN (
+          SELECT id FROM deck_comments WHERE owner=? AND deck=? ORDER BY id DESC LIMIT 100))
+        ORDER BY c.id DESC`,
+        id, id, owner.id, key, Number(body.focus) || 0, owner.id, key,
       ).map(c => ({...c, mine: Boolean(c.mine), canDelete: Boolean(c.mine) || owner.id === id, liked: Boolean(c.liked)}));
       return ok({ comments: body.threaded === '1' ? threadComments(comments) : comments });
     } else if (!['list', 'status'].includes(op)) return fail(400, 'op');
@@ -439,12 +588,15 @@ export function createPlaygroup(db, sync) {
       if(prev) prev.count+=n.count;
       else notices.push({...n,handle,name:title(n)});
     }
-    const trades=query(`SELECT p.handle,coalesce(nullif(a.username,''),p.handle) AS name,json_extract(data,'$.id') AS id,json_extract(data,'$.state') AS state,
-        (CASE WHEN first=? THEN 0 ELSE 1 END) != json_extract(data,'$.sender') AS incoming
-      FROM friend_trades JOIN players p ON p.account=CASE WHEN first=? THEN second ELSE first END JOIN accounts a ON a.id=p.account
-      WHERE (first=? OR second=?) AND json_extract(data,'$.state') IN ('pending','active')`,id,id,id,id)
-      .map(t=>({...t,incoming:Boolean(t.incoming)}));
-    const status = { me: person(me), pending, notices, trades, events:events() };
+    if (notices.length) {
+      const recent = activity(id);
+      for (const note of notices) {
+        const latest = recent.find(e=>e.deck===note.deck && e.handle===(note.handle || ''));
+        if (latest) note.target = latest;
+      }
+    }
+    const trades=tradeList();
+    const status = { me: person(me), pending, notices, trades, ...alerts() };
     if (op === 'status') {
       // Refresh presence with the foreground heartbeat, without loading every deck.
       if (body.presence === '1') status.presence = Object.fromEntries(query(
@@ -457,13 +609,19 @@ export function createPlaygroup(db, sync) {
     const friends = [],
       incoming = [],
       outgoing = [];
-    for (const row of query('SELECT * FROM friendships WHERE sender=? OR recipient=?', id, id)) {
-      const p = query(player + ' AND a.id=?', row.sender === id ? row.recipient : row.sender)[0];
-      if (!p) continue;
-      if (row.accepted) friends.push({ ...person(p), joined:p.joined, seen: p.seen, decks: library(p) });
-      else (row.recipient === id ? incoming : outgoing).push(person(p));
+    const members = query(`SELECT a.username,a.created_at AS joined,a.sync_space,p.handle,p.seen,
+        f.accepted,f.recipient,CASE WHEN f.accepted=1 THEN
+          (SELECT count(*) FROM friendships c WHERE c.accepted=1 AND (c.sender=a.id OR c.recipient=a.id))
+        END AS friendCount
+      FROM friendships f
+      JOIN accounts a ON a.id=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END
+      JOIN players p ON p.account=a.id
+      WHERE (f.sender=? OR f.recipient=?) AND a.verified_at IS NOT NULL`,id,id,id);
+    for (const p of members) {
+      if (p.accepted) friends.push({ ...person(p), joined:p.joined, seen:p.seen, friendCount:p.friendCount, decks:library(p) });
+      else (p.recipient === id ? incoming : outgoing).push(person(p));
     }
     return ok({ ...status, friends, incoming, outgoing });
   }
-  return { handle, touch, publicDecks:publicDeckIndex(db) };
+  return { handle, touch, publicDecks };
 }

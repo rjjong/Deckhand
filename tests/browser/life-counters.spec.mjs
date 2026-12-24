@@ -770,10 +770,12 @@ test('holding a life zone repeats tens every half second until release and cross
   const score=first.locator('[data-setlife]');
   await page.clock.runFor(550);
   await expect(score).toHaveText('10');
+  await expect(first.locator('.ldelta.minus.pop')).toHaveText('−10');
   await page.clock.runFor(499);
   await expect(score).toHaveText('10');
   await page.clock.runFor(1);
   await expect(score).toHaveText('0');
+  await expect(first.locator('.ldelta.minus.pop')).toHaveText('−20');
   if(mobile)await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   else await page.mouse.up();
   await expect(first.locator('.pname-input')).toHaveCSS('text-decoration-line','line-through');

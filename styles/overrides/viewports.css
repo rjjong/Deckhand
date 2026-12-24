@@ -168,6 +168,8 @@ html:not(.desk) #advSlot:not(:empty) ~ .search-content #cotdBox {
   font-size: 13px;
 }
 
+html .searchbar > .search-tool[hidden] { display:none !important; }
+
 html .searchbar > .search-tool {
   display: inline-flex;
   align-items: center;

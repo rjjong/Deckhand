@@ -1,5 +1,6 @@
 package com.mtgdeckhand.app
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -113,6 +114,14 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                     HubRow(R.drawable.web_gavel,"Ask AI Judge","Look up rules and ask a question"){page="Judge"}
                     HubRow(R.drawable.web_library,"Format rules","Read the rules for each format"){page="Format rules"}
                     HubRow(R.drawable.web_ban,"Ban lists","Check banned and restricted cards"){page="Ban lists"}
+                    HubRow(R.drawable.web_share,"Share app","Send a link to Deckhand"){
+                        val share=Intent(Intent.ACTION_SEND).apply{
+                            type="text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT,"Deckhand")
+                            putExtra(Intent.EXTRA_TEXT,"https://mtgdeckhand.com/")
+                        }
+                        context.startActivity(Intent.createChooser(share,"Share Deckhand"))
+                    }
                 }
             }
             "Settings"->GlassPage(header={MobileBar(page,::back)}){inset->

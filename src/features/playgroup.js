@@ -3,6 +3,10 @@ const groupIcon =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 5a4 4 0 0 1 0 7m2 3q4 1 4 6"/></svg>';
 let groupStatus = null;
 let openPlaygroupFromAlert = new URL(location.href).searchParams.get('go') === 'playgroup';
+let requestedTrade = new URL(location.href).searchParams.get('tradeRequest');
+const dismissedTrades = new Set();
+const commentAlertToken = new URL(location.href).searchParams.get('commentEvent');
+let pendingDeckComment = null;
 const inviteParam = new URL(location.href).searchParams.get('invite');
 const groupInvite = (() => {
   const link = /^mage-[0-9a-f]{12}$/.test(inviteParam) ? inviteParam : null;
@@ -30,7 +34,9 @@ function fillSharedDeckTile(tile, d, meta) {
   const format = fmtLabelOf(d.format) + (d.bracket && d.format === 'commander' ? ' · B' + d.bracket : '');
   tile.setAttribute('aria-label', [d.name, d.format, meta].filter(Boolean).join(' · '));
   tile.innerHTML = libraryTileArtHtml(null, cover, ICONS.decks) +
-    deckTileBodyHtml(d.name, format, d.colors ? [...d.colors] : null, escapeHtml(meta));
+    deckTileBodyHtml(d.name, format, typeof d.colors === 'string' ? [...(d.colors || 'C')] : null, escapeHtml(meta),
+      deckSharingIcon(d.shareType || (tile.classList.contains('public-deck') ? 'public' : 'friends')), '',
+      d.format === 'commander' ? d.bracket : null);
   const image = tile.querySelector('img');
   if (image) image.onerror = () => { image.hidden = true; };
 }
@@ -50,8 +56,7 @@ async function groupCall(op, data = {}) {
   });
   if (!result.ok)
     throw Error(
-      result.status === 423 ? 'One of you has four open trades. Finish one first.'
-        : result.status === 409 ? 'Offer changed. Review it before trying again.'
+      result.status === 409 ? 'Offer changed. Review it before trying again.'
         : result.status === 422 ? 'A card is no longer available. Remove it from the offer.'
         : result.status === 404
         ? 'Unavailable. Check your friendship and deck sharing.'
@@ -72,7 +77,14 @@ async function refreshPlaygroup() {
     if (!groupStatus) queueDailyPush();
     if (openPlaygroupFromAlert) {
       openPlaygroupFromAlert = false;
-      openPlaygroup();
+      if (commentAlertToken || requestedTrade) {
+        const url = new URL(location.href);
+        url.searchParams.delete('tradeRequest');
+        url.searchParams.delete('go');
+        url.searchParams.delete('commentEvent');
+        history.replaceState(history.state,'',url);
+        if (commentAlertToken) void openCommentAlert(commentAlertToken);
+      } else openPlaygroup();
     }
     const sheet = document.querySelector('#pgSheet');
     if (sheet && data.presence) {
@@ -82,10 +94,27 @@ async function refreshPlaygroup() {
     if (sheet && !sheet.querySelector('dialog[open], .pg-comments, .pg-profile:not([hidden]),input:focus'))
       sheet.dispatchEvent(new CustomEvent('playgroup-status',{detail:data}));
     const count = data.pending + (data.trades||[]).filter(t=>t.incoming && t.state==='pending').length + data.notices.reduce((n, x) => n + x.count, 0);
-    if (count && groupStatus?.count !== count)
+    const latest = data.notices.map(n=>n.target).filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0];
+    if (latest && latest.token !== commentAlertToken && latest.stamp > (groupStatus?.events?.comments || 0)) {
+      if (enabledSocialNotices().includes('comments')) {
+        toast(latest.body);
+        const box = document.getElementById('toast');
+        const open = document.createElement('button');
+        open.textContent = 'Open';
+        open.className = 'pg-notice-link';
+        open.onclick = () => {
+          box.classList.remove('show');
+          open.remove();
+          closeOverlayThen(() => openCommentAlert(latest.token));
+        };
+        box.append(open);
+      }
+    } else if (!latest && count && groupStatus?.count !== count)
       toast('Playgroup · ' + count + ' new request(s) or comment(s)');
+    const changed = JSON.stringify(groupStatus?.trades) !== JSON.stringify(data.trades);
     groupStatus = { ...data, count };
-    if (tradeViewOpen()) paintTradeTabs();
+    if (changed && tradeViewOpen()) paintTradeTabs();
+    promptIncomingTrade(data.trades || []);
     document
       .querySelectorAll('#pgRow strong,[data-rail-page="playgroup"] .tab-label')
       .forEach((x) => (x.textContent = 'Playgroup' + groupBadge()));
@@ -112,7 +141,49 @@ async function refreshPlaygroup() {
     }
   } catch {}
 }
-setInterval(refreshPlaygroup, 60000);
+setInterval(refreshPlaygroup, 10000);
+document.addEventListener('visibilitychange',refreshPlaygroup);
+
+function openAcceptedTrade(id) {
+  function show() {
+    if (!tradeViewOpen()) switchPage('trade');
+    const page=document.querySelector('.trade-page');
+    if (!page || page.dataset.room===id) return;
+    paintTradeTabs();
+    page.querySelectorAll('[data-trade-id]').forEach(button=>{
+      if (button.dataset.tradeId===id) button.click();
+    });
+  }
+  if (state.overlayStack.at(-1)?.id==='playgroup') closeOverlayThen(show);
+  else show();
+}
+
+function promptIncomingTrade(rooms) {
+  if (document.getElementById('inAppConfirm') || document.querySelector('dialog[open]')) return;
+  const notification = requestedTrade;
+  requestedTrade = null;
+  const invite = rooms.find(t=>t.id===notification) || (!notification && enabledSocialNotices().includes('trades') &&
+    rooms.find(t=>t.incoming && t.state==='pending' && !dismissedTrades.has(t.id)));
+  if (!invite) {
+    if (notification) toast('This trade request has expired.');
+    return;
+  }
+  if (invite.state==='active') return openAcceptedTrade(invite.id);
+  if (!invite.incoming || invite.state!=='pending') return;
+  dismissedTrades.add(invite.id);
+  openInAppConfirm(invite.name+' invited you to trade.',async accept=>{
+    if (accept==null) return;
+    try {
+      const result=await groupCall('trade',{action:accept?'accept':'cancel',handle:invite.handle,
+        room:invite.id,revision:invite.revision});
+      await refreshPlaygroup();
+      if (result.room.state==='active') openAcceptedTrade(invite.id);
+    } catch (error) {
+      toast(error.message);
+      void refreshPlaygroup();
+    }
+  },{title:'Trade request',icon:'trade',ok:'Accept',cancel:'Decline',must:true,backDismisses:true});
+}
 function groupTime(at) {
   return at ? new Date(at).toLocaleString() : '—';
 }
@@ -141,13 +212,14 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   if (reusableDialog('pgSheet')) return;
   const root = document.createElement('div');
   root.id = 'pgSheet';
-  const fullPage = folder && cardPanelEnabled();
+  const fullPage = folder;
   root.className = fullPage ? 'overlay shared-with-me' : 'deckpick-scrim card-transfer-backdrop';
   const heading = tradePicker ? 'Invite a friend' : folder ? 'Shared With Me' : 'Playgroup';
   root.innerHTML = fullPage ? `<div class="overlay-inner">
     ${appTitlebarHtml('topbar', `<button type="button" class="header-filter" id="pgClose" aria-label="Back to decks">${ICONS.back}</button>
       <h1>${heading}</h1>`)}
-    <main class="pg-body"><div role="status">Loading…</div></main></div>`
+    <main class="pg-body"><div role="status">Loading…</div></main>
+    ${cardPanelEnabled() ? '' : overlayNavHtml()}</div>`
     : `<section class="deckpick transfer-dialog" role="dialog" aria-modal="true" aria-label="${heading}">
     ${transferHeaderHtml(heading, '', 'pgClose', '', 'Close')}
     <div class="transfer-body pg-body"><div role="status">Loading…</div></div></section>`;
@@ -156,7 +228,8 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   root.onclick = (event) => {
     if (event.target === root) brSheetClose('playgroup');
   };
-  if (!fullPage) wireAppDialogKeys(root, () => brSheetClose('playgroup'));
+  if (fullPage) wireOverlayNav(root);
+  else wireAppDialogKeys(root, () => brSheetClose('playgroup'));
   root.querySelector('#pgClose').onclick = () => brSheetClose('playgroup');
   root.querySelector('#pgClose').focus({ preventScroll: true });
   const body = root.querySelector('.pg-body');
@@ -275,7 +348,10 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       if (data.notices.length) {
         const box = section('Comments and reactions');
         for (const note of data.notices)
-          button(box, note.name + ' · ' + note.count, () => openGroupComments(box, note.handle || '', note.deck));
+          button(box, note.target?.body || note.name + ' · ' + note.count, () => {
+            if (note.target) closeOverlayThen(() => openCommentAlert(note.target.token));
+            else openGroupComments(box, note.handle || '', note.deck);
+          });
       }
     }
     if (!folder) {
@@ -367,6 +443,74 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       fillSharedDeckTile(tile, d, folder && d.edited ? relTime(d.edited) : '');
     }
   }
+  function showConnections(player, updateCount) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'pg-add-dialog pg-connections';
+    dialog.onkeydown = event => event.stopPropagation();
+    dialog.onclose = () => dialog.remove();
+    const title = (player.name || player.handle) + '’s friends';
+    dialog.setAttribute('aria-label', title);
+    const panel = groupSection(dialog, title);
+    const message = document.createElement('small');
+    message.setAttribute('role','status');
+    const list = document.createElement('div');
+    list.className = 'pg-connections-list';
+    panel.append(message,list);
+    button(panel, 'Close', () => dialog.close());
+    body.append(dialog);
+    dialog.showModal();
+
+    function drawAction(row, person) {
+      const status = person.status;
+      if (status !== 'available' && status !== 'incoming') {
+        const label = document.createElement('small');
+        label.textContent = {self:'You', friend:'Friends', outgoing:'Request sent'}[status] || '';
+        row.append(label);
+        return;
+      }
+      const accept = status === 'incoming';
+      const action = button(row, accept ? 'Accept' : 'Add friend', async () => {
+        message.textContent = '';
+        try {
+          const result = await groupCall(accept ? 'accept' : 'request', {handle:person.handle});
+          const matches = p => p.handle === person.handle;
+          person.status = result.friends.some(matches) ? 'friend' :
+            result.incoming.some(matches) ? 'incoming' : 'outgoing';
+          action.remove();
+          drawAction(row, person);
+          void refreshPlaygroup();
+        } catch (e) { message.textContent = e.message; }
+      });
+    }
+    async function fetchFriends() {
+      list.replaceChildren();
+      message.textContent = 'Loading friends…';
+      try {
+        const {connections} = await groupCall('connections', {handle:player.handle});
+        if (!dialog.open) return;
+        updateCount(connections.length);
+        message.textContent = connections.length ? '' : 'No friends yet.';
+        for (const person of connections) {
+          const row = document.createElement('div');
+          row.className = 'pg-row';
+          const name = document.createElement('span');
+          name.textContent = person.name;
+          if (person.name !== person.handle) {
+            const handle = document.createElement('small');
+            handle.textContent = person.handle;
+            name.append(handle);
+          }
+          row.append(name);
+          drawAction(row,person);
+          list.append(row);
+        }
+      } catch (e) {
+        message.textContent = e.message;
+        button(list, 'Retry', fetchFriends);
+      }
+    }
+    void fetchFriends();
+  }
   function showProfile(p, trade) {
     listEvents.abort();
     wantObserver?.disconnect();
@@ -379,7 +523,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const latest = p.decks[0];
     const id = p.decks.find(d=>d.commanderId)?.commanderId || p.decks.find(d=>d.coverId)?.coverId;
     profile.innerHTML = `<section class="pg-banner">
-      <h3>${escapeHtml(p.name || p.handle)}<i class="pg-presence" role="img"></i></h3>
+      <div class="pg-profile-name"><h3>${escapeHtml(p.name || p.handle)}<i class="pg-presence" role="img"></i></h3></div>
       <dl>
         <dt>Joined</dt><dd>${friendDate(p.joined)}</dd>
         <dt>Last online</dt><dd class="pg-seen"></dd>
@@ -389,6 +533,12 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     </section>`;
     const banner = profile.querySelector('.pg-banner');
     banner.dataset.friend = p.handle;
+    const friends = button(banner.querySelector('.pg-profile-name'), '', () => showConnections(p, updateCount), 'pg-friend-count');
+    function updateCount(count) {
+      p.friendCount = count;
+      friends.textContent = count === 1 ? '1 friend' : count + ' friends';
+    }
+    updateCount(p.friendCount ?? 0);
     if (id) {
       const image = new Image();
       image.alt = '';
@@ -449,7 +599,18 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   function openTrade(player, invite) {
     listEvents.abort();
     root.querySelector('#pgAdd')?.remove();
-    showFriendOffer(body,player,invite,null,tradePicker ? 'Back to friends' : 'Back to Playgroup',()=>load());
+    const heading=root.querySelector('.transfer-heading h2');
+    const subtitle=document.createElement('p');
+    if (heading) {
+      heading.textContent='Trade';
+      subtitle.textContent=player.name || player.handle;
+      heading.after(subtitle);
+    }
+    showFriendOffer(body,player,invite,null,tradePicker ? 'Back to friends' : 'Back to Playgroup',()=>{
+      if(heading)heading.textContent=tradePicker?'Invite a friend':'Playgroup';
+      subtitle.remove();
+      load();
+    });
   }
   if (direct) openTrade(direct.player,direct.invite);
   else load().catch((e) => (body.textContent = e.message));
@@ -482,7 +643,9 @@ function showFriendOffer(body,player,invite,footer,label,back) {
   const button = groupButton;
   const section = title => groupSection(body,title);
   body.replaceChildren();
-  const top = section('Trade · '+(player.name || player.handle));
+  const top = section('');
+  top.className='friend-trade-status';
+  top.replaceChildren();
   if (back) button(top,label,back);
   const status = document.createElement('small');
   status.setAttribute('role','status');
@@ -520,7 +683,13 @@ function showFriendOffer(body,player,invite,footer,label,back) {
       const changed = room?.revision !== reply.room.revision;
       room = reply.room;
       if (changed) {
-        if (room.state!==previousState) void refreshPlaygroup();
+        if (!footer && room.state==='active' && state.overlayStack.at(-1)?.id==='playgroup') {
+          await refreshPlaygroup();
+          if (top.isConnected && openTradeRooms().some(t=>t.id===room.id)) {
+            openAcceptedTrade(room.id);
+            return;
+          }
+        } else if (room.state!==previousState) void refreshPlaygroup();
         draw();
         if (room.state==='completed') void syncRun('friend-trade');
       }
@@ -531,8 +700,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
       if (poll) status.dataset.offline = '1';
       if (!room) {
         offer.replaceChildren();
-    if (footer) footer.replaceChildren();
-    const actions=footer || offer;
+        if (footer) footer.replaceChildren();
         button(offer,'Retry',()=>send(start));
       }
     } finally { busy = false; refresh = null; }
@@ -555,6 +723,27 @@ function showFriendOffer(body,player,invite,footer,label,back) {
     line.append(text);
     box.append(line);
     return line;
+  }
+  async function changeOfferedCard(card,anchor,revision) {
+    const current=()=>top.isConnected && room.revision===revision;
+    if (!current()) return toast('Offer changed. Please review it again.');
+    if (card.external) {
+      return openPrintingGrid(colSlimCard(card),printing=>{
+        if (!current()) return toast('Offer changed. Please review it again.');
+        send('printing',card.record,false,{externalId:printing.id,foil:!!printing._foilPick});
+      },{noCustom:true,noOwned:true});
+    }
+    try {
+      const result=await groupCall('trade',{action:'stock',handle:player.handle,room:room.id});
+      if (!current() || result.room.revision!==revision) return toast('Offer changed. Please review it again.');
+      const choices=result.stock.filter(item=>playingNameKey(item.name)===playingNameKey(card.name) &&
+        item.qty>=card.qty && !room.give.some(c=>c.record===item.record));
+      if (!choices.length) return toast('No other printing or finish has enough spare copies.');
+      openTileMenu(anchor,choices.map(item=>({
+        label:escapeHtml([item.set.toUpperCase()+' #'+item.cn,item.foil?'Foil':'Nonfoil',item.condition].join(' · ')),
+        fn:()=>current()?send('printing',card.record,false,{target:item.record}):toast('Offer changed. Please review it again.')
+      })));
+    } catch (e) { toast(e.message); }
   }
   function choose(stock, name='') {
     picker.hidden=false;
@@ -602,8 +791,13 @@ function showFriendOffer(body,player,invite,footer,label,back) {
   }
   function draw() {
     offer.replaceChildren();
+    if(!footer)body.querySelector('.trade-room-actions')?.remove();
     if (footer) footer.replaceChildren();
-    const actions=footer || offer;
+    const actions=footer || document.createElement('div');
+    if (!footer) {
+      actions.className='trade-room-actions';
+      offer.after(actions);
+    }
     const active=room.state==='active';
     if (room.state==='pending') {
       if (room.incoming) button(actions,'Accept trade request',()=>send('accept'), 'primary-btn');
@@ -612,19 +806,34 @@ function showFriendOffer(body,player,invite,footer,label,back) {
     else {
       if (active) {
         offer.textContent=room.partnerConfirmed?'Your friend confirmed.':'Waiting for your friend to confirm.';
-        button(offer,'+ My cards',()=>send('stock'),'primary-btn');
+        offer.className='friend-trade-offer';
       } else offer.textContent='Trade completed · Both collections updated.';
-      for (const [label,cards] of [['Give',room.give],['Receive',room.receive]]) {
-        const title=document.createElement('strong');
-        title.textContent=label+' · '+cards.reduce((n,c)=>n+c.qty,0);
-        if(cards.length && cards.every(c=>c.eur))title.textContent+=' · €'+cards.reduce((n,c)=>n+c.qty*c.eur,0).toFixed(2);
-        offer.append(title);
+      for (const [label,cards] of [['Receive',room.receive],['Give',room.give]]) {
+        const side=document.createElement('section');
+        side.className='panel-card trade-side';
+        const inbound=label==='Receive';
+        const total=cards.every(c=>c.eur!=null)?'€'+tradeSideTotal(cards).toFixed(2):'—';
+        side.innerHTML=toolPanelHeadingHtml(inbound?ICONS.imp:ICONS.exp,
+          inbound?escapeHtml(player.name || player.handle):'Me',inbound?'Cards you receive':'Cards you give',
+          '<strong class="trade-total">'+total+'</strong>');
+        offer.append(side);
         for (const c of cards) {
-          const line=row(offer,c,c.qty);
+          const line=row(side,c,c.qty);
+          const revision=room.revision;
+          const inspect=()=>viewTradeCard(c,active && !inbound ? ()=>changeOfferedCard(c,line,revision) : null);
+          line.tabIndex=0;
+          line.onclick=e=>{if (!e.target.closest('button')) inspect();};
+          line.onkeydown=e=>{
+            if(e.target===line && (e.key==='Enter'||e.key===' ')){e.preventDefault();inspect();}
+          };
           if (active && label==='Give') {
             button(line,'−',()=>send('remove',c.record));
             button(line,'+',()=>send('add',c.record));
           }
+        }
+        if(active && !inbound){
+          const add=button(side,'',()=>send('stock'),'hub-card trade-add');
+          add.innerHTML='<span class="hub-icon">'+ICONS.plus+'</span><span class="hub-copy"><strong>Add card</strong><small>Choose from collection</small></span><span class="hub-arrow">›</span>';
         }
       }
       if (active && !room.requested?.length && !room.asked?.length && (room.give.length || room.receive.length)) {
@@ -651,13 +860,69 @@ function showFriendOffer(body,player,invite,footer,label,back) {
       }
     }
     if (active || room.state==='pending')
-      button(actions,room.state==='pending' && room.incoming?'Decline':'Cancel trade',()=>send('cancel'));
+      actions.prepend(button(actions,room.state==='pending' && room.incoming?'Decline':'Cancel trade',()=>send('cancel'),'trade-cancel'));
+    if(active && !actions.querySelector('.primary-btn') && !room.confirmed)
+      button(actions,'Confirm trade',()=>{},'primary-btn').disabled=true;
   }
   send(start);
   const polling = setInterval(()=>{
     if (!top.isConnected || !groupAccount() || ['completed','cancelled'].includes(room?.state)) clearInterval(polling);
     else if (!document.hidden && room) send('view',undefined,true);
   },3000);
+}
+
+async function openCommentAlert(token) {
+  try {
+    const {target} = await groupCall('open-alert',{token});
+    const {handle,deck,comment,posted} = target;
+    const id = deck.slice(5);
+    const own = !handle && getDeck(id);
+    if (own && groupSharing(own)) {
+      pendingDeckComment = {deck,comment,posted};
+      openDeck(id,true);
+      return;
+    }
+    const {payload} = await groupCall('deck',{handle,deck});
+    openSharedDeck(payload,null,{handle,deck,comment,posted});
+  } catch {
+    toast('This comment is no longer available.');
+  }
+}
+
+// The same account can reach one deck through Playgroup or Inspiration.
+function deckLikeButton(target, count, onChange) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'pg-like deck-like';
+  button.hidden = count == null;
+  let liked = false;
+  function paint(data) {
+    liked = !!data.liked;
+    button.hidden = false;
+    button.disabled = !!data.mine;
+    button.ariaPressed = String(liked);
+    button.title = data.mine ? 'Deck likes' : liked ? 'Unlike deck' : 'Like deck';
+    button.setAttribute('aria-label', button.title + ' · ' + data.likes);
+    button.innerHTML = ICONS.heart + '<span>' + Number(data.likes) + '</span>';
+  }
+  if (count != null) paint({likes: count});
+  async function update(change) {
+    if (!groupAccount()) return toast('Sign in to like decks.');
+    button.disabled = true;
+    try {
+      const data = await groupCall(change ? 'like-deck' : 'deck-likes',
+        change ? {...target,like:liked?'no':'yes'} : target);
+      if (data.likes == null) return;
+      paint(data);
+      onChange?.(data.likes);
+    } catch (error) {
+      if (change) toast(error.message);
+      button.disabled = false;
+    }
+  }
+  if (groupAccount()) void update(false);
+  button.onclick = () => update(true);
+  return button;
 }
 
 function openGroupComments(box, handle, deck) {
@@ -668,6 +933,11 @@ function openGroupComments(box, handle, deck) {
   wireGroupComments(panel, { handle, deck });
 }
 function wireGroupComments(panel, target, lazy = false) {
+  if (lazy && pendingDeckComment?.deck === target.deck) {
+    target = pendingDeckComment;
+    pendingDeckComment = null;
+    lazy = false;
+  }
   if (lazy && window.IntersectionObserver) {
     panel.style.minHeight = '80px';
     const observer = new IntersectionObserver(([entry]) => {
@@ -698,11 +968,14 @@ function wireGroupComments(panel, target, lazy = false) {
   };
   const list = panel.querySelector('.pg-chat');
   const field = panel.querySelector('textarea');
-  const thread = { ...target, threaded: '1' };
+  const thread = { deck:target.deck, handle:target.handle, focus:target.comment, threaded:'1' };
+  let highlight = target.comment;
+  if (highlight && toggle) toggle.ariaExpanded = 'true';
   function fitComposer() {
     field.style.height = '42px';
     field.style.height = Math.min(130, field.scrollHeight + 2) + 'px';
   }
+  wireCommentMentions(field);
   field.addEventListener('input', fitComposer);
   field.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && pcFinePointer()) {
@@ -735,7 +1008,16 @@ function wireGroupComments(panel, target, lazy = false) {
         <div class="pg-byline"><b>@${escapeHtml(c.name)}</b><time>${relTime(c.posted)}${c.edited ? ' · edited' : ''}</time></div>
         ${c.replyTo && (!branches.length || c.branches.length>4) ? `<small>↳ @${escapeHtml(c.replyName)}</small>` : ''}
         <p>${escapeHtml(c.message)}</p>
+        <button type="button" class="pg-like" aria-pressed="${!!c.liked}" aria-label="${c.mine?'Comment likes':c.liked?'Unlike comment':'Like comment'} · ${Number(c.likes || 0)}" ${c.mine?(c.likes?'disabled':'disabled hidden'):''}>${ICONS.heart}<span>${Number(c.likes || 0)}</span></button>
+        <button class="pg-reply-action" type="button">Reply</button>
       </div>`;
+    const like = item.querySelector('.pg-like');
+    like.onpointerdown = event => event.stopPropagation();
+    like.onclick = () => { if (!submit.disabled) load(null,null,null,c); };
+    const action = item.querySelector('.pg-reply-action');
+    action.onpointerdown = event => event.stopPropagation();
+    action.onclick = () => { if (!submit.disabled) reply(c); };
+    if (c.message.includes('@') && _bulkIdx) linkCommentCards(item.querySelector('p'), _bulkIdx);
     item.querySelector('time').title = groupTime(c.posted);
     const avatar = item.querySelector('.pg-avatar');
     avatar.textContent = Array.from(c.name.trim())[0]?.toUpperCase() || '?';
@@ -759,6 +1041,7 @@ function wireGroupComments(panel, target, lazy = false) {
         }, {
           multiline: true, maxLength: 1000, confirmLabel: 'Save',
           setup(input) {
+            wireCommentMentions(input);
             const save = input.closest('.app-dialog').querySelector('#iapOk');
             input.oninput = () => { save.disabled = !input.value.trim(); };
           },
@@ -774,6 +1057,7 @@ function wireGroupComments(panel, target, lazy = false) {
     };
     wireLibraryTile(item,options,()=>{},true);
     item.onkeydown = event => {
+      if (event.target !== item) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         options();
@@ -781,10 +1065,12 @@ function wireGroupComments(panel, target, lazy = false) {
     };
     return item;
   }
-  async function load(message, deleting, editing) {
+  async function load(message, deleting, editing, reaction) {
     field.readOnly = submit.disabled = true;
     try {
-      const data = editing
+      const data = reaction
+        ? await groupCall('react',{...thread,comment:reaction.id,posted:reaction.posted,like:reaction.liked?'no':'yes'})
+        : editing
         ? await groupCall('edit-comment', { ...thread, comment: editing.id, posted: editing.posted, message: editing.message })
         : deleting
         ? await groupCall('delete-comment',{...thread,comment:deleting.id,posted:deleting.posted})
@@ -798,10 +1084,23 @@ function wireGroupComments(panel, target, lazy = false) {
         replyTo = undefined;
         preview.hidden = true;
       }
-      const top = deleting || editing ? list.scrollTop : 0;
+      const top = deleting || editing || reaction ? list.scrollTop : 0;
       list.replaceChildren(...data.comments.map(commentRow));
+      if (!_bulkIdx && data.comments.some(c => c.message.includes('@'))) bulkIndexReady().catch(() => {});
       if (!data.comments.length) list.textContent = 'No comments yet.';
       list.scrollTop = top;
+      if (highlight) {
+        const match = data.comments.find(c=>c.id===highlight && c.posted===target.posted);
+        highlight = null;
+        const post = match && list.querySelector(`[data-comment="${match.id}"]`);
+        if (post) {
+          post.classList.add('pg-highlight');
+          requestAnimationFrame(() => {
+            post.focus({preventScroll:true});
+            post.scrollIntoView({block:'center',behavior:'instant'});
+          });
+        } else toast('This comment was removed.');
+      }
       if (message && data.comments.length) {
         const newest = Math.max(...data.comments.map(c => c.id));
         const post = list.querySelector(`[data-comment="${newest}"]`);
@@ -809,7 +1108,7 @@ function wireGroupComments(panel, target, lazy = false) {
       }
       refreshPlaygroup();
     } catch (e) {
-      if (!message && !deleting && !editing) list.textContent = e.message;
+      if (!message && !deleting && !editing && !reaction) list.textContent = e.message;
       else toast(e.message);
     } finally {
       field.readOnly = submit.disabled = false;
@@ -821,3 +1120,39 @@ function wireGroupComments(panel, target, lazy = false) {
   };
   load();
 }
+
+// Resolve the longest complete catalog name after each @, preserving punctuation,
+// casing and repeated mentions. Only the matched text becomes interactive.
+function linkCommentCards(paragraph, index) {
+  const text = paragraph.textContent;
+  let from = 0;
+  const output = document.createDocumentFragment();
+  for (const match of text.matchAll(/(?:^|[^\p{L}\p{N}_@])@/gu)) {
+    const at = match.index + match[0].length - 1;
+    const tail = text.slice(at + 1, at + 152).split(/[@\n]/, 1)[0];
+    for (let end = Math.min(150, tail.length); end > 0; end--) {
+      if (/[\p{L}\p{N}]/u.test(tail.charAt(end)) || /\s/.test(tail[end - 1])) continue;
+      const row = index.byName.get(tail.slice(0, end).toLowerCase());
+      if (!row?.id) continue;
+      const card = bulkToCardish(row);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pg-card';
+      button.textContent = text.slice(at, at + 1 + end);
+      button.dataset.himg = cardImageMed(card);
+      button.onclick = () => openCardInfo(card, {readOnly: true});
+      button.onpointerdown = event => event.stopPropagation();
+      output.append(text.slice(from, at), button);
+      from = at + 1 + end;
+      break;
+    }
+  }
+  if (from) paragraph.replaceChildren(output, text.slice(from));
+}
+
+// Revisit already visible comments when a first-time catalog download finishes.
+window.addEventListener('card-index-ready', () => {
+  for (const p of document.querySelectorAll('.pg-chat .pg-post p')) {
+    if (p.textContent.includes('@')) linkCommentCards(p, _bulkIdx);
+  }
+});

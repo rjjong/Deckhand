@@ -2,7 +2,7 @@
 
 /* ========================= ROUTER ========================= */
 
-function resetSearchFilters() {
+function resetSearchFilters({keepSort=false} = {}) {
   Object.keys(state.searchColors).forEach((k) => (state.searchColors[k] = false));
   Object.keys(state.searchCardColors).forEach((k) => (state.searchCardColors[k] = false));
   state.searchColorMode = 'atmost';
@@ -30,22 +30,28 @@ function resetSearchFilters() {
   state.searchOtag = '';
   state.searchEurMin = 0;
   state.searchEurMax = null;
-  state.searchSort = 'name';
-  state.searchSortDir = 'asc';
+  state.searchShowOffColor = false;
+  if (!keepSort) {
+    state.searchSort = 'name';
+    state.searchSortDir = 'asc';
+  }
 }
 
 /* Anything off its neutral default counts as an active filter — the same
    fields resetSearchFilters() puts back. The search NAME is not a filter
    and never gets swept by the back button. */
-function searchFiltersActive() {
+function searchFiltersActive({includeSort=true} = {}) {
   const s = state;
+  const pinned = s.searchPinnedDeckId && getDeck(s.searchPinnedDeckId);
   return !!(
     Object.values(s.searchColors).some(Boolean) ||
     Object.values(s.searchCardColors).some(Boolean) ||
     s.searchColorMode !== 'atmost' ||
     s.searchCardColorMode !== 'all' ||
     s.searchSetCode ||
-    s.searchFormat ||
+    (s.searchFormat || '') !== (pinned ? deckFormat(pinned) : '') ||
+    s.searchShowOffColor ||
+    s.searchOtag ||
     s.searchManaCost ||
     s.searchCmcOp ||
     s.searchCmcVal ||
@@ -63,8 +69,7 @@ function searchFiltersActive() {
     s.searchArtist ||
     s.searchEurMin > 0 ||
     s.searchEurMax != null ||
-    s.searchSort !== 'name' ||
-    s.searchSortDir !== 'asc'
+    (includeSort && (s.searchSort !== 'name' || s.searchSortDir !== 'asc'))
   );
 }
 

@@ -25,6 +25,7 @@ data class OracleRow(@PrimaryKey val id:String, val name:String,val normalized:S
 @Entity
 data class Edition(@PrimaryKey val key:Int=1,val digest:String,val count:Int,val built:String)
 
+data class InspirationHit(val id:String,val name:String,val identity:String?)
 data class SearchHit(val id:String,val oracleId:String?)
 @Dao
 interface OracleDao {
@@ -38,6 +39,11 @@ interface OracleDao {
     @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
         ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
     suspend fun find(text:String,offset:Int):List<OracleRow>
+    @Query("""SELECT id,name,identity FROM OracleRow WHERE instr(normalized,:text)>0 AND commander='legal'
+        AND (:leaders=0 OR (instr(type,'Legendary')>0 AND instr(type,'Creature')>0)
+             OR instr(lower(rules),'can be your commander')>0)
+        ORDER BY normalized=:text DESC, instr(normalized,:text), normalized""")
+    suspend fun inspiration(text:String,leaders:Boolean):List<InspirationHit>
     @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
         AND (:kind='Any' OR instr(type,:kind)>0)
         AND (:color='' OR (:color='C' AND identity='') OR instr(identity,:color)>0)

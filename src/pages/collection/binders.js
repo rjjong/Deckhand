@@ -781,8 +781,7 @@ function collectionFolderTileHtml(id, glyph, binder) {
       <div class="library-tile-heading">
         <div class="folder-name">${escapeHtml(collectionFolderTitle(id))}</div>
         <div class="folder-sub">
-          ${qty}
-          card${qty === 1 ? '' : 's'}${!state.hideCollectionFolderPrices && eur ? ` · €${eur.toFixed(2)}` : ''}
+          <span>${qty} card${qty === 1 ? '' : 's'}</span>${!state.hideCollectionFolderPrices ? `<span class="folder-price${eur ? '' : ' mobile-total'}"><span> · </span>${eur || !qty ? '€' + eur.toFixed(2) : '—'}</span>` : ''}
         </div>
       </div>
       ${binder ? `<div class="library-tile-details library-binder-symbols"><div class="binder-glyph-row">${binderTileGlyphs(binder)}</div></div>` : ''}

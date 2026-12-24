@@ -1656,11 +1656,11 @@ html
   justify-content: flex-end;
 }
 /* Deepen each bracket hue on light surfaces to keep the label readable. */
-.bracket-details[data-bracket="1"] { --bracket-color: #57e596; --bracket-light: #005b30; }
-.bracket-details[data-bracket="2"] { --bracket-color: #b7ee54; --bracket-light: #405d00; }
-.bracket-details[data-bracket="3"] { --bracket-color: #ffdf51; --bracket-light: #705200; }
-.bracket-details[data-bracket="4"] { --bracket-color: #ffa65a; --bracket-light: #903800; }
-.bracket-details[data-bracket="5"] { --bracket-color: #ff8282; --bracket-light: #a20d22; }
+:is(.bracket-details,.tile-bracket)[data-bracket="1"] { --bracket-color: #57e596; --bracket-light: #005b30; }
+:is(.bracket-details,.tile-bracket)[data-bracket="2"] { --bracket-color: #b7ee54; --bracket-light: #405d00; }
+:is(.bracket-details,.tile-bracket)[data-bracket="3"] { --bracket-color: #ffdf51; --bracket-light: #705200; }
+:is(.bracket-details,.tile-bracket)[data-bracket="4"] { --bracket-color: #ffa65a; --bracket-light: #903800; }
+:is(.bracket-details,.tile-bracket)[data-bracket="5"] { --bracket-color: #ff8282; --bracket-light: #a20d22; }
 html:is([data-main='W'], [data-theme='light']) .bracket-details {
   --bracket-color: var(--bracket-light);
 }

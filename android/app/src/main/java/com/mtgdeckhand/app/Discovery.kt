@@ -71,7 +71,9 @@ internal fun Feed.picks(path:String,ideas:Boolean=false):Picks {
 internal data class RecentDeck(val urlhash:String?,val tags:List<String>?,val savedate:String?,val price:String?,val bracket:String?)
 internal data class RecentDecks(val decks:List<RecentDeck>)
 internal interface DiscoveryApi {
-    @GET("api/public-decks") suspend fun publicDecks(@Query("cursor") cursor:String?):PublicDeckPage
+    @GET("api/public-decks") suspend fun publicDecks(@Query("cursor") cursor:String?,@Query("sort") sort:String?=null,@Query("q") query:String?=null,
+        @Query("format") format:String?=null,@Query("color") color:String?=null,@Query("date") date:String?=null,
+        @Query("completion") completion:String?=null):PublicDeckPage
     @GET("api/public-decks/{id}") suspend fun publicDeck(@Path("id") id:String):SharedReply
     @GET("api/inspiration?tab=decks") suspend fun decks(@Query("leader") leader:String):RecentDecks
     @GET("api/inspiration") suspend fun preview(@Query("deck") deck:String):SharedList
@@ -189,14 +191,16 @@ fun RandomPick(cache:OfflineCards,open:(Copy)->Unit){
 }
 
 @Composable
-fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},inspiration:Boolean,menu:()->Unit,deckName:String?,add:(List<Copy>,Boolean)->Unit,open:(Copy)->Unit){
+fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},inspiration:Boolean,menu:()->Unit,deckName:String?,add:(List<Copy>,Boolean)->Unit,fromCard:Copy?=null,open:(Copy)->Unit){
     var page by rememberSaveable{mutableStateOf(if(inspiration)"Inspiration" else "Search")}
     LaunchedEffect(showSpoilers){if(showSpoilers && !inspiration){page="Spoilers";consumed()}}
     if(page=="Search"){
-        Search(cache,{page=it},menu,deckName,open)
+        Search(cache,{page=it},menu,deckName,add,open)
         return
     }
-    var trail by rememberSaveable{mutableStateOf(arrayListOf<InspirationStep>())}
+    var trail by rememberSaveable{mutableStateOf(arrayListOf<InspirationStep>().apply{
+        if(fromCard!=null)add(InspirationStep(fromCard.name,fromCard.printing,true))
+    })}
     val step=trail.lastOrNull()
     val commander=step?.name
     val played=step?.played==true
@@ -206,6 +210,7 @@ fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},
         if(destination!=step)trail=ArrayList(trail+destination)
     }
     fun back(){
+        if(fromCard!=null && trail.size==1){consumed();return}
         if(step==null){page="Search";return}
         state.removeState(trail.size)
         trail=ArrayList(trail.dropLast(1))
@@ -214,21 +219,21 @@ fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},
     Column(Modifier.pageInsets().padding(horizontal=8.dp)){
         var filters by remember{mutableStateOf(false)}
         var options by rememberSaveable{mutableStateOf(InspirationOptions())}
-        var ranking by remember{mutableIntStateOf(0)}
+        var deckFilters by rememberSaveable{mutableStateOf(InspirationOptions())}
         var setNames by remember{mutableStateOf(emptyList<String>())}
         val spoilers=page=="Spoilers"
-        if(filters)FeedFilters(options,spoilers,ranking==1,setNames,{filters=false}){options=it;filters=false}
+        if(filters)FeedFilters(options,true,false,setNames,{filters=false}){options=it;filters=false}
         state.SaveableStateProvider(trail.size){
             Inspiration(cache,spoilers,listOfNotNull(commander),emptyList(),{visit(it,false)},open,
                 options=if(commander==null)options else InspirationOptions(),played=played,onPlayed={visit(it,true)},
                 focus=step?.let{Copy("",it.printing,it.name)},
-                tabChanged={ranking=it},sets={setNames=it},add={items,dest->add(items,dest=="Deck")}){
+                deckFilters=deckFilters,applyFilter={decks,value->if(decks)deckFilters=value else options=value},sets={setNames=it},add={items,dest->add(items,dest=="Deck")}){
                 @Composable fun filterButton(){
                     IconButton(onClick={filters=true}){
                         Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Filters",Modifier.size(25.dp),tint=Foreground)
                     }
                 }
-                if(inspiration && commander==null)PageBar("Inspiration",menu,linked=true){if(ranking!=2)filterButton()}
+                if(inspiration && commander==null)PageBar("Inspiration",menu,linked=true){}
                 else if(spoilers)MobileBar("Spoilers",::back){filterButton()}
                 else MobileBar(if(played)"Played With" else "As Commander",::back,commander,linked=true)
             }
@@ -239,7 +244,7 @@ fun Discover(cache:OfflineCards,showSpoilers:Boolean=false,consumed:()->Unit={},
 private data class InspirationStep(val name:String,val printing:String,val played:Boolean):java.io.Serializable
 
 data class InspirationOptions(val period:String="Week",val count:Int=-1,val combo:String="",val group:String="Top commanders",
-    val theme:String="",val label:String="",val set:String="Any",val criteria:Criteria=Criteria()):java.io.Serializable
+    val format:String="",val date:String="",val completion:String="",val theme:String="",val label:String="",val set:String="Any",val criteria:Criteria=Criteria()):java.io.Serializable
 
 private val identities=mapOf(
     "C" to "colorless","W" to "mono-white","U" to "mono-blue","B" to "mono-black","R" to "mono-red","G" to "mono-green",
@@ -250,7 +255,7 @@ private val identities=mapOf(
     "RGWU" to "ink-treader","GWUB" to "witch-maw","WUBRG" to "five-color")
 
 @Composable
-private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boolean,sets:List<String>,close:()->Unit,apply:(InspirationOptions)->Unit){
+private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boolean,sets:List<String>,close:()->Unit,decks:Boolean=false,apply:(InspirationOptions)->Unit){
     var draft by remember{mutableStateOf(initial)}
     var kind by remember{mutableStateOf("")}
     if(kind.isNotEmpty()){
@@ -273,12 +278,30 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
             }
         },confirmButton={TextButton(onClick={kind=""}){Text("Cancel")}})
     }
-    ToolPage(if(spoilers)"Spoiler filters" else "Inspiration filters",close,reset={draft=InspirationOptions()},apply={apply(draft)}){
+    ToolPage(if(spoilers)"Spoiler filters" else if(decks)"Deck filters" else "Inspiration filters",close,reset={draft=InspirationOptions()},apply={apply(draft)}){
         if(spoilers){
             Frame("Sets"){Choice("Set",listOf("Any")+sets,draft.set){draft=draft.copy(set=it)}}
             CriteriaFields(draft.criteria){draft=draft.copy(criteria=it)}
         }else{
-            Frame("Period"){
+            if(decks){
+                Frame("Format"){
+                    Choice("Format",listOf("All formats")+deckFormats.values,deckFormats[draft.format]?:"All formats"){label->
+                        draft=draft.copy(format=deckFormats.entries.find{it.value==label}?.key.orEmpty())
+                    }
+                }
+                Frame("Date created"){
+                    val dates=mapOf("" to "All dates","month" to "This month","year" to "This year")
+                    Choice("Date",dates.values.toList(),dates.getValue(draft.date)){label->
+                        draft=draft.copy(date=dates.entries.first{it.value==label}.key)
+                    }
+                }
+                Frame("Deck completion"){
+                    val choices=mapOf("" to "All decks","complete" to "Complete only","incomplete" to "Incomplete only")
+                    Choice("Completion",choices.values.toList(),choices.getValue(draft.completion)){label->
+                        draft=draft.copy(completion=choices.entries.first{it.value==label}.key)
+                    }
+                }
+            }else Frame("Period"){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                     listOf("Week","Month","Year").forEach{p->FilterChip(draft.period==p,{draft=draft.copy(period=p)},{Text(p)})}
                 }
@@ -309,7 +332,7 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
                     }
                 }
             }
-            if(!trending){
+            if(!decks && !trending){
                 if(draft.combo.isNotEmpty() && draft.theme.isEmpty())Frame("Show"){
                     Choice("Ranking",listOf("Top commanders","Staples","Mana staples"),draft.group){draft=draft.copy(group=it)}
                 }
@@ -326,7 +349,7 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:List<Copy>,ideasFor:(Copy)->Unit,open:(Copy)->Unit,options:InspirationOptions=InspirationOptions(),played:Boolean=false,onPlayed:(Copy)->Unit={},tabChanged:(Int)->Unit={},sets:(List<String>)->Unit={},add:(List<Copy>,String)->Unit,sourceDeck:Shelf?=null,focus:Copy?=null,header:@Composable ()->Unit={}){
+fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:List<Copy>,ideasFor:(Copy)->Unit,open:(Copy)->Unit,options:InspirationOptions=InspirationOptions(),played:Boolean=false,onPlayed:(Copy)->Unit={},deckFilters:InspirationOptions=InspirationOptions(),applyFilter:(Boolean,InspirationOptions)->Unit={_,_->},sets:(List<String>)->Unit={},add:(List<Copy>,String)->Unit,sourceDeck:Shelf?=null,focus:Copy?=null,header:@Composable ()->Unit={}){
     val ideas=leaders.isNotEmpty()
     val tabs=when{
         focus!=null && played->listOf("Recommended","Similar")
@@ -336,8 +359,37 @@ fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:Li
     }
     val pager=rememberPagerState(pageCount={tabs.size.coerceAtLeast(1)})
     var preview by rememberSaveable{mutableStateOf<String?>(null)}
-    val publicFeed=remember{PublicDeckFeed()}
+    var mostLiked by rememberSaveable{mutableStateOf(false)}
+    var commanders by rememberSaveable{mutableStateOf("")}
+    var trending by rememberSaveable{mutableStateOf("")}
+    var deckQuery by rememberSaveable{mutableStateOf("")}
+    val page=pager.currentPage
+    val query=when(page){0->commanders;1->trending;else->deckQuery}
+    @Composable fun debounced(input:String):String{
+        val value by produceState(input.trim(),input){
+            if(input.isNotBlank())delay(230)
+            value=input.trim()
+        }
+        return value
+    }
+    val deckTerm=debounced(deckQuery)
+    val commanderTerm=debounced(commanders)
+    val trendingTerm=debounced(trending)
+    var filtering by remember{mutableIntStateOf(-1)}
+    if(filtering>=0){
+        val decks=filtering==2
+        FeedFilters(if(decks)deckFilters else options,false,filtering==1,emptyList(),{filtering=-1},decks){
+            applyFilter(decks,it)
+            filtering=-1
+        }
+    }
+    val publicFeed=remember(mostLiked,deckTerm,deckFilters){PublicDeckFeed{cursor->
+        val color=deckFilters.combo.ifBlank{deckFilters.count.takeIf{it>0}?.toString()}
+        DiscoveryData.api.publicDecks(cursor,if(mostLiked)"likes" else null,deckTerm.ifBlank{null},
+            deckFilters.format.ifBlank{null},color,deckFilters.date.ifBlank{null},deckFilters.completion.ifBlank{null})
+    }}
     val publicScroll=androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    LaunchedEffect(deckTerm,mostLiked,deckFilters){publicScroll.requestScrollToItem(0)}
     val deckId=preview
     val tabState=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if(deckId!=null){
@@ -346,13 +398,16 @@ fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:Li
         Column{
             SharedPreview(cache,{
                 if(focus==null)DiscoveryData.api.publicDeck(deckId).payload else DiscoveryData.preview(deckId)
-            },{preview=null},{selected=it})
+            },{preview=null},{selected=it},publication=publicFeed.decks.find{it.id==deckId && !it.id.startsWith("mx-")},
+                likesChanged={count->
+                    val index=publicFeed.decks.indexOfFirst{it.id==deckId}
+                    if(index>=0)publicFeed.decks[index]=publicFeed.decks[index].copy(likes=count)
+                })
         }
         selected?.let{IdeaChoices(cache,it,it.name==focus?.name,{selected=null},open,ideasFor,onPlayed)}
         return
     }
     val scope=rememberCoroutineScope()
-    LaunchedEffect(pager.currentPage){if(!ideas)tabChanged(pager.currentPage)}
     GlassPage(header={
         header()
         if(tabs.isNotEmpty()){
@@ -365,22 +420,39 @@ fun Inspiration(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:Li
                     }
                 }
             }
+            if(!ideas){
+                Spacer(Modifier.height(SearchGap))
+                SearchPill(query,{text->
+                    when(page){0->commanders=text;1->trending=text;else->deckQuery=text.take(200)}
+                },if(page==2)"Deck, commander or username…" else "Card name…"){
+                    val filtered=(if(page==2)deckFilters else options)!=InspirationOptions()
+                    IconButton(onClick={filtering=page},modifier=Modifier.then(if(filtered)
+                        Modifier.background(Accent.copy(.16f),androidx.compose.foundation.shape.CircleShape) else Modifier)){
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Filters",Modifier.size(25.dp),tint=Foreground)
+                    }
+                    if(page==2)DeckFeedSort(mostLiked){mostLiked=it}
+                }
+                Spacer(Modifier.height(6.dp))
+            }
         }
     }){inset->
         if(tabs.isNotEmpty())HorizontalPager(pager,Modifier.fillMaxSize(),pageSpacing=16.dp,verticalAlignment=Alignment.Top){page->
             if(page==2 && focus!=null)tabState.SaveableStateProvider("recent"){
                 CommanderDecks(cache,focus,inset,open,ideasFor,onPlayed){preview=it}
             }
-            else if(page==2)PublicDeckGrid(publicFeed,publicScroll,inset){preview=it}
+            else if(page==2)key(publicFeed){
+                PublicDeckGrid(publicFeed,publicScroll,inset,searching=deckTerm.isNotEmpty() || deckFilters!=InspirationOptions()){preview=it}
+            }
             else InspirationFeed(cache,false,leaders,deck,ideasFor,open,options,played,onPlayed,sets,!ideas && page==1,
-                inset,sourceDeck,add,pager.currentPage==page,focus,ideas && page==1)
+                inset,sourceDeck,add,pager.currentPage==page,focus,ideas && page==1,
+                if(page==0)commanderTerm else trendingTerm)
         }else InspirationFeed(cache,spoilers,leaders,deck,ideasFor,open,options,played,onPlayed,sets,false,inset,sourceDeck,add,true)
     }
 }
 
 @Composable
 private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<String>,deck:List<Copy>,
-    ideasFor:(Copy)->Unit,open:(Copy)->Unit,options:InspirationOptions,played:Boolean,onPlayed:(Copy)->Unit,sets:(List<String>)->Unit,trending:Boolean,inset:androidx.compose.ui.unit.Dp,sourceDeck:Shelf?,add:(List<Copy>,String)->Unit,active:Boolean,focus:Copy?=null,similar:Boolean=false){
+    ideasFor:(Copy)->Unit,open:(Copy)->Unit,options:InspirationOptions,played:Boolean,onPlayed:(Copy)->Unit,sets:(List<String>)->Unit,trending:Boolean,inset:androidx.compose.ui.unit.Dp,sourceDeck:Shelf?,add:(List<Copy>,String)->Unit,active:Boolean,focus:Copy?=null,similar:Boolean=false,query:String=""){
     val context=androidx.compose.ui.platform.LocalContext.current
     val ideas=leaders.isNotEmpty()
     val period=options.period
@@ -395,7 +467,9 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
         !trending && color!=null->listOf("commanders/"+color+when(options.group){"Staples"->"/staples";"Mana staples"->"/manastaples";else->""}+".json")
         else->listOf((if(trending)"top/" else "commanders/")+period.lowercase()+".json")
     }
-    key(paths){
+    val searching=query.isNotEmpty()
+    val commandersOnly=!trending && (options.group=="Top commanders" || options.theme.isNotEmpty())
+    key(paths,query,if(searching)cache.edition to options else null){
 
         var groups by remember {mutableStateOf<Map<String,List<Copy>>>(emptyMap())}
         var next by remember {mutableStateOf<String?>(null)}
@@ -409,6 +483,18 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
             loading=true
             error=false
             try{
+                if(searching){
+                    val matches=cache.dao.inspiration(query.lowercase(),commandersOnly).filter{row->
+                        when{
+                            options.combo=="C"->row.identity.isNullOrEmpty()
+                            options.combo.isNotEmpty()->row.identity.orEmpty().all{it in options.combo}
+                            options.count>=0->row.identity.orEmpty().length==options.count
+                            else->true
+                        }
+                    }
+                    groups=mapOf("" to matches.map{Copy("",it.id,it.name)})
+                    return@LaunchedEffect
+                }
                 val options=if(more)listOfNotNull(next) else paths
                 for(path in options){
                     val result=try{DiscoveryData.load(path,ideas,attempt>0 && !more)}
@@ -431,6 +517,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
             finally{loading=false}
         }
         val local by produceState<Map<String,OracleRow>>(emptyMap(),groups,cache.edition){
+            if(searching)return@produceState
             value=withContext(Dispatchers.IO){
                 groups.values.flatten().map{it.name.lowercase()}.distinct().chunked(500)
                     .flatMap{cache.dao.facts(it)}.associateBy{it.normalized}
@@ -438,6 +525,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
         }
         LaunchedEffect(groups){if(spoilers)sets(groups.keys.toList())}
         val visible=remember(groups,options,deck,local){
+            if(searching)return@remember groups.filterValues{it.isNotEmpty()}
             val skip=deck.map{it.name.lowercase()}.toSet()
             val sections=groups.filterKeys{section->when{
                 spoilers->options.set=="Any" || section==options.set
@@ -471,7 +559,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
             open={if(sourceDeck!=null || spoilers)open(it) else chosen=it},top={
             Column{
                 if(focus!=null)IdeaHero(focus){chosen=it}
-                if(!ideas && !spoilers)Text(when{
+                if(!ideas && !spoilers && !searching)Text(when{
                     !trending && options.theme.isNotEmpty()->options.label
                     !trending && color!=null->color.replaceFirstChar{it.uppercase()}+" · "+options.group
                     trending && period=="Year"->"Past two years"
@@ -482,6 +570,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
                 if(error)TextButton(onClick={attempt++}){Text("Couldn’t load cards · Retry")}
                 if(solo)Text("Showing ideas for ${leaders.first()} only.",color=Gold,fontSize=13.sp)
                 if(!loading && !error && visible.isEmpty() && next==null)Text(when{
+                    searching->if(commandersOnly)"No matching commanders." else "No matching cards."
                     spoilers && groups.isNotEmpty()->"No matching previews."
                     spoilers->"No new previews right now."
                     else->"No new suggestions."

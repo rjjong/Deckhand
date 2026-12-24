@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JudgeMentionsTest {
+    @Test fun commentMentionsRetainRangesAndDuplicates()=runBlocking{
+        val rows=listOf("Fire","Fire // Ice","Sol Ring").map{OracleRow(it,it,it.lowercase(),"","","","")}
+        val comment="Hey user@fire.example @Fire // Ice, @Sol Ring! @fIRE and @firewall."
+        val tags=cardMentions(comment){keys->rows.filter{it.normalized in keys}}
+        assertEquals(listOf("@Fire // Ice","@Sol Ring","@fIRE"),tags.map{comment.substring(it.start,it.end)})
+        assertEquals(listOf("Fire // Ice","Sol Ring","Fire"),tags.map{it.card.id})
+    }
     @Test fun caretAndSuffix(){
         val text="Can @lotus pe be tapped?"
         val field=TextFieldValue(text,TextRange(text.indexOf(" be")))

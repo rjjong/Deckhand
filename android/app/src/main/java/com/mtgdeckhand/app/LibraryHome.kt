@@ -89,7 +89,7 @@ fun PageBar(title:String,menu:()->Unit,subtitle:String?=null,linked:Boolean=fals
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfMetrics?,showPrices:Boolean,caption:String?=null,open:()->Unit,edit:(IntOffset)->Unit){
+internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfMetrics?,showPrices:Boolean,caption:String?=null,open:()->Unit,edit:(IntOffset)->Unit,likes:Int?=null){
     var origin by remember{mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)}
     var pressed by remember{mutableStateOf(IntOffset.Zero)}
     val frame=RoundedCornerShape(16.dp)
@@ -139,6 +139,8 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
             .background(shade).padding(horizontal=9.dp,vertical=6.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(s.name,Modifier.weight(1f,fill=false),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis,color=Foreground)
+                if(likes!=null)Text("♥ $likes",Modifier.padding(start=5.dp),fontSize=12.sp,lineHeight=16.sp,
+                    fontWeight=FontWeight.SemiBold,maxLines=1,color=Foreground)
                 if(metrics?.warning==true || metrics?.landAdvice!=null)
                     Icon(Icons.Default.Warning,if(metrics?.warning==true)"Deck issues" else metrics?.landAdvice,
                         Modifier.padding(start=5.dp).size(17.dp),tint=if(metrics?.warning==true)IssueRed else WarningYellow)
@@ -286,7 +288,7 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
 }
 
 @Composable
-fun SearchPill(query:String,change:(String)->Unit,hint:String,submit:(()->Unit)?=null,actions:@Composable RowScope.()->Unit){
+fun SearchPill(query:String,change:(String)->Unit,hint:String,submit:(()->Unit)?=null,clearFilters:(()->Unit)?=null,actions:@Composable RowScope.()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).background(Foreground.copy(.055f),CircleShape)
         .border(1.dp,hairline,CircleShape).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically){
         Icon(painterResource(R.drawable.web_search),null,Modifier.size(25.dp),tint=Muted)
@@ -298,7 +300,9 @@ fun SearchPill(query:String,change:(String)->Unit,hint:String,submit:(()->Unit)?
                 if(query.isEmpty())Text(hint,color=Muted,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 field()
             })
-        if(query.isNotEmpty())IconButton(onClick={change("");submit?.invoke()}){Icon(Icons.Default.Close,"Clear",Modifier.size(17.dp))}
+        if(clearFilters!=null)IconButton(onClick=clearFilters){
+            Icon(Icons.Default.Close,"Clear filters",Modifier.size(21.dp),tint=Foreground)
+        }else if(query.isNotEmpty())IconButton(onClick={change("");submit?.invoke()}){Icon(Icons.Default.Close,"Clear",Modifier.size(17.dp))}
         actions()
     }
 }

@@ -43,7 +43,7 @@ internal fun TradeItem.priced(quote:TradeQuote?)=when{
 }
 
 @Composable
-private fun tradeQuotes(keys:List<TradeKey>,offline:Boolean=false):Map<TradeKey,TradeQuote>{
+internal fun tradeQuotes(keys:List<TradeKey>,offline:Boolean=false):Map<TradeKey,TradeQuote>{
     val quotes=remember{mutableStateMapOf<TradeKey,TradeQuote>()}
     LaunchedEffect(keys,offline){
         if(!offline)for(batch in keys.filterNot{it in quotes}.chunked(75)){
@@ -134,14 +134,15 @@ internal fun TradeSummary(trade:Trade,giveOnly:Boolean=false,edit:((String,Int,I
 }
 
 @Composable
-fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,close:()->Unit){
+fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,friend:GroupMember?=null,close:()->Unit){
     val raw=account.tradePreview?:account.snapshot.trade
     val keys=account.snapshot.trade?.run{(a+b).mapNotNull{it.key()}.distinct()}.orEmpty()
     val quotes=tradeQuotes(keys,account.offline)
     fun priced(c:TradeItem)=c.priced(quotes[c.key()])
     val draft=raw?.copy(a=raw.a.map(::priced),b=raw.b.map(::priced))
     var showCard by remember{mutableStateOf<TradeItem?>(null)}
-    showCard?.let{TradeHistoryCard(cache,it){showCard=null}}
+    showCard?.let{TradeCardDetails(cache,it,close={showCard=null})}
+    var review by remember(account.snapshot.rev){mutableStateOf<Pair<String,Int>?>(null)}
     var reviewed by remember{mutableStateOf<List<Double?>>(emptyList())}
     var replacement by remember(account.snapshot.rev){mutableStateOf<Int?>(null)}
     var picker by remember{mutableStateOf("")}
@@ -149,17 +150,14 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
     var naming by remember{mutableStateOf(false)}
     var inviting by remember{mutableStateOf(false)}
     var room by remember{mutableStateOf(initial)}
-    var newFriend by remember{mutableStateOf<GroupMember?>(null)}
+    var newFriend by remember{mutableStateOf(friend.takeIf{initial==null})}
     val rooms=account.social?.trades.orEmpty()
     val ready=!account.busy && account.pending.isEmpty() && !account.offline
     LaunchedEffect(account.email){
         try{account.group("status")}catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){}
     }
-    val current=room
-    val full=rooms.size+draft?.drafts.orEmpty().size>=4 && draft?.occupied()!=true
-    val fallback=if(full && current==null && newFriend==null)rooms.firstOrNull() else null
-    val activeRoom=current?:fallback
+    val activeRoom=room?.let{selected->rooms.find{it.id==selected.id}?:selected}
     val player=newFriend?:activeRoom?.let{GroupMember(it.handle,it.name,0,0,null)}
     @Composable fun tabs(){
         val visible=if(activeRoom!=null && rooms.none{it.handle==activeRoom.handle})rooms+activeRoom else rooms
@@ -201,6 +199,15 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
     var prompt by remember(account.snapshot.rev) { mutableStateOf("") }
     var partner by remember(draft?.partnerName){ mutableStateOf(draft?.partnerName.orEmpty()) }
     BackHandler{back()}
+    review?.let{(side,index)->
+        val item=(if(side=="a")draft?.a else draft?.b)?.getOrNull(index)
+        if(item!=null)TradeCardDetails(cache,item,close={review=null},editable=ready,
+            chooseStock=if(side=="b" && !item.external){{review=null;replacement=index;picker=side}}else null,
+            change={id,foil->
+                review=null
+                account.trade("printing",mapOf("index" to index,"side" to side,"value" to id,"foil" to foil,"external" to (side=="b")))
+            })
+    }
     if(picker.isNotEmpty()){
         TradePicker(picker=="a",cache,account.snapshot,replacement,::back){fields,card->
             if(ready){
@@ -292,10 +299,10 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                     }
                 }else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(top=inset+6.dp)){
                     item{TradeSide(draft.a,true,draft.partnerName.orEmpty().ifBlank{"Other person"},ready,
-                        {partner=draft.partnerName.orEmpty();naming=true},{picker="a"},{replacement=it;picker="a"}){i,d->
+                        {partner=draft.partnerName.orEmpty();naming=true},{picker="a"},{replacement=it;picker="a"},inspect={review="a" to it}){i,d->
                         account.trade("adjust",mapOf("side" to "a","index" to i,"delta" to d))
                     }}
-                    item{TradeSide(draft.b,false,"Me",ready,{},{picker="b"},{replacement=it;picker="b"}){i,d->
+                    item{TradeSide(draft.b,false,"Me",ready,{},{picker="b"},{replacement=it;picker="b"},inspect={review="b" to it}){i,d->
                         account.trade("adjust",mapOf("side" to "b","index" to i,"delta" to d))
                     }}
                     if(keys.isNotEmpty())item{
@@ -310,25 +317,8 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                 }
                 if(!history && draft!=null){
                     val active=ready && (draft.a.isNotEmpty() || draft.b.isNotEmpty())
-                    val diff=draft.a.amount()-draft.b.amount()
-                    val missing=(draft.a+draft.b).any{it.eur==null}
-                    HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
-                    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                        TextButton(enabled=active,onClick={reviewed=(draft.a+draft.b).map{it.eur};prompt="confirm"},contentPadding=PaddingValues(3.dp)){
-                            Icon(Icons.Default.Check,null,Modifier.size(18.dp))
-                            Text(" Confirm trade",fontSize=13.sp)
-                        }
-                        IconButton(enabled=ready && draft.occupied(),onClick={prompt="clear"},modifier=Modifier.size(38.dp)){
-                            Icon(painterResource(R.drawable.web_trash),"Clear trade",Modifier.size(19.dp))
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Text(when{
-                            missing->"Price missing"
-                            kotlin.math.abs(diff)<.005->"Even trade"
-                            diff>0->"I add "+diff.money()
-                            else->(draft.partnerName.orEmpty().ifBlank{"They"})+" add "+(-diff).money()
-                        },fontWeight=FontWeight.Bold,fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    }
+                    TradeFooter(draft,ready && draft.occupied(),active,
+                        cancel={prompt="clear"},confirm={reviewed=(draft.a+draft.b).map{it.eur};prompt="confirm"})
                 }
             }
         }
@@ -358,14 +348,14 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
 
 @Composable
 internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:Boolean,
-                      rename:()->Unit,add:()->Unit,change:(Int)->Unit,adjust:(Int,Int)->Unit){
+                      rename:()->Unit,add:()->Unit,change:(Int)->Unit,linked:Boolean=false,inspect:(Int)->Unit,adjust:(Int,Int)->Unit){
     Frame{
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Icon(painterResource(if(incoming)R.drawable.web_imp else R.drawable.web_export),null,Modifier.size(22.dp),tint=Gold)
-            Column(Modifier.weight(1f).padding(horizontal=8.dp).clickable(enabled=incoming && ready,onClick=rename)){
+            Column(Modifier.weight(1f).padding(horizontal=8.dp).clickable(enabled=incoming && !linked && ready,onClick=rename)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(name,Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
-                    if(incoming)Icon(painterResource(R.drawable.web_edit),"Edit trading partner",Modifier.padding(start=5.dp).size(16.dp),tint=Gold)
+                    if(incoming && !linked)Icon(painterResource(R.drawable.web_edit),"Edit trading partner",Modifier.padding(start=5.dp).size(16.dp),tint=Gold)
                 }
                 Text(if(incoming)"Cards you receive" else "Cards you give",fontSize=12.sp,color=Muted)
             }
@@ -373,21 +363,21 @@ internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:
         }
         HorizontalDivider(color=Accent.copy(.36f))
         cards.forEachIndexed{i,c->
-            Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().clickable{inspect(i)}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 AsyncImage(c.img,null,Modifier.width(42.dp).aspectRatio(.715f))
                 Column(Modifier.weight(1f).padding(horizontal=7.dp)){
                     if(c.external)Text("Outside collection",fontSize=12.sp,color=Muted)
                     Text(c.name,fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
                     Text(listOfNotNull(c.set?.uppercase(),c.cn,"Foil".takeIf{c.foil}).joinToString(" "),fontSize=11.sp,color=Muted)
                     Text(c.eur?.let{(it*c.qty).money()}?:"—",fontSize=12.sp)
-                    Text("Change printing",Modifier.clickable(enabled=ready){change(i)}.padding(vertical=6.dp),color=Gold,fontSize=13.sp)
+                    if(!linked)Text("Change printing",Modifier.clickable(enabled=ready){change(i)}.padding(vertical=6.dp),color=Gold,fontSize=13.sp)
                 }
-                IconButton(modifier=Modifier.size(36.dp),enabled=ready,onClick={adjust(i,-1)}){Text("−",fontSize=22.sp)}
-                Text(c.qty.toString())
-                IconButton(modifier=Modifier.size(36.dp),enabled=ready,onClick={adjust(i,1)}){Text("+",fontSize=22.sp)}
+                if(!linked || !incoming)IconButton(modifier=Modifier.size(36.dp),enabled=ready,onClick={adjust(i,-1)}){Text("−",fontSize=22.sp)}
+                Text(if(linked && incoming)"×${c.qty}" else c.qty.toString())
+                if(!linked || !incoming)IconButton(modifier=Modifier.size(36.dp),enabled=ready,onClick={adjust(i,1)}){Text("+",fontSize=22.sp)}
             }
         }
-        HubRow(R.drawable.web_plus,"Add card",if(incoming)"Search or choose from Wants" else "Choose from collection"){if(ready)add()}
+        if(!linked || !incoming)HubRow(R.drawable.web_plus,"Add card",if(incoming)"Search or choose from Wants" else "Choose from collection"){if(ready)add()}
     }
 }
 
@@ -457,14 +447,16 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
         Spacer(Modifier.height(10.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f),contentPadding=PaddingValues(bottom=12.dp)){
             items(results){c->
-                Row(Modifier.fillMaxWidth().clickable{
+                val current=original?.record!=null && original.record==c.record
+                Row(Modifier.fillMaxWidth().clickable(enabled=!current){
                     if(incoming || c.record==null){selected=c;foil=c.foil;finishes=null}
                     else add(mapOf("side" to "b","target" to requireNotNull(c.record)),c)
                 }.padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
                     PrintingArt(c.printing,c.name,Modifier.width(44.dp))
                     Column(Modifier.weight(1f).padding(horizontal=8.dp)){
                         Text(c.name,fontWeight=FontWeight.SemiBold)
-                        Text(listOfNotNull(c.edition,c.section.ifBlank{null},"Foil".takeIf{c.foil},c.eur?.money()).joinToString(" · "),color=Muted,fontSize=12.sp)
+                        Text(listOfNotNull(c.edition,c.section.ifBlank{null},if(c.foil)"Foil" else "Nonfoil",c.eur?.money()).joinToString(" · "),color=Muted,fontSize=12.sp)
+                        if(current)Text("Current printing",color=Gold,fontSize=12.sp)
                         if(!incoming && c.record!=null)Text(snapshot.shelves?.find{it.id==c.location}?.name?:"Unsorted",fontSize=12.sp,color=Muted)
                     }
                     Icon(Icons.Default.Add,"Add",tint=Gold)
@@ -504,7 +496,8 @@ internal fun PrintingArt(id:String,name:String,modifier:Modifier){
 }
 
 @Composable
-private fun TradeHistoryCard(cache:OfflineCards,item:TradeItem,close:()->Unit){
+internal fun TradeCardDetails(cache:OfflineCards,item:TradeItem,close:()->Unit,editable:Boolean=false,
+                              chooseStock:(()->Unit)?=null,change:((String,Boolean)->Unit)?=null){
     var id by remember(item){mutableStateOf(item.printingId())}
     LaunchedEffect(item){
         if(id==null && !item.set.isNullOrBlank() && !item.cn.isNullOrBlank())try{
@@ -518,5 +511,56 @@ private fun TradeHistoryCard(cache:OfflineCards,item:TradeItem,close:()->Unit){
     }}
     Details(cache,card,listOf(card),{},deck=false,leaders=false,virtual=false,hasCompanion=false,
         sideboard=false,editable=false,localCount=0,binders=emptyList(),account=null,locate={},change={},
-        close=close,add={},adjust={})
+        close=close,add={},adjust={},tradeOptions={info->
+            if(editable){
+                if(chooseStock!=null)OutlinedButton(onClick=chooseStock){Text("Change printing or finish")}
+                else if(change!=null){
+                    var selecting by remember{mutableStateOf(false)}
+                    var chosen by remember{mutableStateOf<CardData?>(null)}
+                    val selected=chosen?:info
+                    val printingId=chosen?.id?:id
+                    val finishes=selected?.finishes
+                    var foil by remember{mutableStateOf(item.foil)}
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        OutlinedButton(onClick={selecting=true}){Text("Change printing")}
+                        FilterChip(foil,{foil=!foil},{Text("Foil")},enabled=printingId!=null &&
+                            finishes?.containsAll(listOf("foil","nonfoil"))!=false)
+                    }
+                    if(selecting)Printings(card,{selecting=false},{next->
+                        chosen=next
+                        if(next.finishes?.contains("nonfoil")==false)foil=true
+                        else if(next.finishes?.contains("foil")==false)foil=false
+                    }){selecting=false}
+                    if(printingId!=null && (printingId!=id || item.foil!=foil)){
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            PrintingArt(printingId,item.name,Modifier.width(50.dp))
+                            Text(listOfNotNull(selected?.set_name?:card.edition,selected?.collector_number,
+                                if(foil)"Foil" else "Nonfoil").joinToString(" · "),Modifier.weight(1f),fontSize=13.sp)
+                            Button(onClick={change(printingId,foil)}){Text("Apply")}
+                        }
+                    }
+                }
+            }
+        })
+}
+
+@Composable
+internal fun TradeFooter(trade:Trade?,canCancel:Boolean,canConfirm:Boolean,cancel:()->Unit,confirm:()->Unit,
+                         cancelLabel:String="Cancel trade",confirmLabel:String?="Confirm trade"){
+    HorizontalDivider(color=Foreground.copy(.15f))
+    if(trade!=null && (trade.a.isNotEmpty() || trade.b.isNotEmpty())){
+        val diff=trade.a.amount()-trade.b.amount()
+        Text(when{
+            (trade.a+trade.b).any{it.eur==null}->"Price missing"
+            kotlin.math.abs(diff)<.005->"Even trade"
+            diff>0->"I add "+diff.money()
+            else->(trade.partnerName.orEmpty().ifBlank{"They"})+" add "+(-diff).money()
+        },Modifier.fillMaxWidth().padding(top=6.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+            fontWeight=FontWeight.Bold,fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween,
+        verticalAlignment=Alignment.CenterVertically){
+        TextButton(enabled=canCancel,onClick=cancel,colors=ButtonDefaults.textButtonColors(contentColor=IssueRed)){Text(cancelLabel)}
+        if(confirmLabel!=null)Button(enabled=canConfirm,onClick=confirm){Text(confirmLabel)}
+    }
 }

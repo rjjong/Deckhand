@@ -447,9 +447,9 @@ document.addEventListener('paste', (e) => {
   } catch (err) {}
 });
 
-// Preview the printing beside the pointer in the desktop deck list.
+// Preview the printing beside the pointer in deck lists and comments.
 (() => {
-  const selector = '.deck-workspace :is(#decklistBox, #sharedDeckGroups) .vg-row .vg-hit[data-himg]';
+  const selector = '.deck-workspace :is(#decklistBox, #sharedDeckGroups) .vg-row .vg-hit[data-himg], .pg-chat .pg-card[data-himg]';
   let row = null;
   let box;
   let image;

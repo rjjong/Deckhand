@@ -331,6 +331,7 @@ async function bulkSyncCheck(force) {
       },
     });
     _bulkIdx = null;
+    _scanNames = null;
     _bulkLoadP = null; // rebuilt lazily from the new data
     sfJournal(
       'bulkdb: synced ' +
@@ -436,6 +437,7 @@ function bulkIndexReady() {
       tagByOid,
       hasLx,
     };
+    window.dispatchEvent(new Event('card-index-ready'));
     if (tagByOid) {
       window.dispatchEvent(new Event('oracle-tags-ready'));
       if (state.screen === 'decklist' && state.builderTab === 'list' && deckGrouping() === 'tags') {

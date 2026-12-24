@@ -136,9 +136,32 @@ test('Playgroup push is opt-in and limited to the authenticated recipient and se
   await service.register(data,'a');
   await service.social('b','friends');
   await service.social('a','trades');
-  await service.social('a','comments');
+  const activity={token:'0123456789abcdef01234567',body:'Mage liked your comment on Elves · Hi'};
+  await service.social('a','comments',activity);
+  assert.deepEqual(f.notices[0],{kind:'comments',...activity});
   await service.social('a','friends');
   await service.register({...data,social:[]});
   await service.social('a','friends');
   assert.deepEqual(f.notices.map(m=>m.kind),['comments','friends']);
+});
+
+test('each comment push opens its own opaque notification link',async()=>{
+  const events={},shown=[],opened=[];
+  runInNewContext(await readFile(new URL('../sw.js',import.meta.url),'utf8'),{
+    self:{
+      addEventListener:(type,fn)=>events[type]=fn,
+      registration:{showNotification:async(_,opts)=>shown.push(opts)},
+      clients:{openWindow:async url=>opened.push(url)},
+    },
+  });
+  const tokens=['a'.repeat(24),'b'.repeat(24)];
+  for(const token of tokens)
+    events.push({data:{json:()=>({kind:'comments',token,body:'Mage replied'})},waitUntil(){}});
+  assert.notEqual(shown[0].tag,shown[1].tag);
+  for(const item of shown)events.notificationclick({notification:{...item,close(){}},waitUntil(){}});
+  assert.deepEqual(opened,tokens.map(token=>'./?go=playgroup&commentEvent='+token));
+  const tradeId='832e176b-0b61-4ec1-9cb8-53b73c394479';
+  events.push({data:{json:()=>({kind:'trades',tradeId,body:'Mage invited you to trade.'})},waitUntil(){}});
+  events.notificationclick({notification:{...shown.at(-1),close(){}},waitUntil(){}});
+  assert.equal(opened.at(-1),'./?go=playgroup&tradeRequest='+tradeId);
 });

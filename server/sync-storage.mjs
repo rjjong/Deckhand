@@ -1,5 +1,5 @@
 import records from '../shared/sync-records.cjs';
-import { personalTradeCount } from './services/library-trade.mjs';
+
 
 const PAGE_BYTES = 3_500_000;
 const SPACE_BYTES = 60_000_000;
@@ -64,11 +64,6 @@ export function createSyncStorage(db) {
     transaction,
     create(hash) {
       return create.run(hash, Date.now()).changes > 0;
-    },
-    tradeRooms(hash) {
-      return db.prepare(`SELECT count(*) AS n FROM friend_trades t JOIN accounts a
-        ON a.id=t.first OR a.id=t.second WHERE a.sync_space=?
-        AND json_extract(t.data,'$.state') IN ('pending','active')`).get(hash).n;
     },
     probe(hash) {
       return link.get(hash)?.revision ?? null;
@@ -144,11 +139,8 @@ export function createSyncStorage(db) {
             continue;
           }
           if (key === 'trade' && !change.del) {
-            let draft;
-            try { draft = JSON.parse(change.v); }
+            try { JSON.parse(change.v); }
             catch { throw Object.assign(new Error('trade'), { status: 400 }); }
-            if ((draft?.drafts?.length || 0) > 3 || personalTradeCount(draft) + this.tradeRooms(hash) > 4)
-              throw Object.assign(new Error('limit'), { status: 423 });
           }
           put.run(hash, key, change.t, found.revision + 1, change.del ? null : change.v);
           rev = found.revision + 1;

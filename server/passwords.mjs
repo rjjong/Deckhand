@@ -23,10 +23,11 @@ async function lane(run) {
   }
 }
 const dummy = `scrypt$${N}$${r}$${p}$${Buffer.alloc(16).toString('base64url')}$${Buffer.alloc(64).toString('base64url')}`;
+export const MIN_PASSWORD_LENGTH = 10;
 export function validPassword(value) {
   return (
     typeof value === 'string' &&
-    [...value].length >= 15 &&
+    [...value].length >= MIN_PASSWORD_LENGTH &&
     [...value].length <= 128 &&
     Buffer.byteLength(value) <= 512
   );

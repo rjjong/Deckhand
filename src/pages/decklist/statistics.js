@@ -1018,6 +1018,9 @@ function wireBuilderBody(d) {
   const add = document.getElementById('dockAddCards');
   if (add) add.hidden = ['inspiration','comments'].includes(state.builderTab);
   const thread=document.querySelector('#builderBody .pg-comments');
+  const facts = document.querySelector('#builderBody .deck-banner-facts');
+  if (facts && groupSharing(d) && !facts.querySelector('.deck-like'))
+    facts.querySelector('.pips-mini').after(deckLikeButton({deck:'deck:'+d.id}));
   if(thread && groupSharing(d))wireGroupComments(thread,{deck:'deck:'+d.id},true);
   syncDeckEditorModal();
   if (state.builderTab === 'list') {

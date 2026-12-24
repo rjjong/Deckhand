@@ -25,14 +25,10 @@ function valid(cards) {
   );
 }
 
-export function personalTradeCount(t) {
-  return Number(tradeOccupied(t)) + (Array.isArray(t?.drafts) ? t.drafts.length : 0);
-}
-
 function readTrade(rows) {
   const draft = rows.has('trade') ? rows.get('trade') : { a: [], b: [] };
   if (!valid(draft?.a) || !valid(draft.b)) return null;
-  if (draft.drafts != null && (!Array.isArray(draft.drafts) || draft.drafts.length > 3 ||
+  if (draft.drafts != null && (!Array.isArray(draft.drafts) ||
     !draft.drafts.every(t => valid(t?.a) && valid(t.b)))) return null;
   return { ...draft, history: Array.isArray(draft.history) ? draft.history : [] };
 }
@@ -112,7 +108,7 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
   const { action, side, index, delta } = input;
   if (action === 'new' || action === 'switch') {
     if (action === 'new') {
-      requireTrade(tradeOccupied(draft) && (draft.drafts?.length || 0) < 3, 'limit');
+      requireTrade(tradeOccupied(draft));
       requireTrade(input.name == null || (typeof input.name === 'string' && input.name.length <= 99));
     } else requireTrade(Number.isSafeInteger(index) && draft.drafts?.[index]);
     Object.assign(draft, selectTradeDraft(draft, action === 'new' ? -1 : index, action === 'new' ? input.name?.trim() || '' : ''));

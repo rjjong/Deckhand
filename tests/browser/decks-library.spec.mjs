@@ -60,7 +60,7 @@ async function ids(page, format) {
 }
 
 async function sort(page, label) {
-  await page.getByRole('button', { name: 'Sort decks', exact: true }).click();
+  await page.getByRole('button', { name: /^Sort decks(?:$|:)/ }).click();
   await page.locator('#tileMenuPop').getByRole('button', { name: label, exact: false }).click();
 }
 
@@ -74,7 +74,7 @@ test('overview groups decks by format, includes favorite links and always uses t
       '[data-fmtfolder], [data-folder^="__fmt__:"], #folderViewToggle, .deck-grid.as-list',
     ),
   ).toHaveCount(0);
-  await expect(page.locator('[data-folder="legacy"]')).toContainText('Projects');
+  await expect(page.locator('[data-folder="legacy"]')).toHaveCount(0);
   expect(await ids(page, 'commander')).toEqual(['zulu', 'alpha']);
   expect(await ids(page, 'modern')).toEqual(['modern', 'beta']);
   const toggle = page.locator('[data-deckformat="commander"] [data-deckgroup]');
@@ -196,20 +196,13 @@ test('a saved total survives expired prices and stays visible through all backgr
   await expect(price).toHaveText('€21.00');
 });
 
-test('custom folders from legacy format folders remain accessible without virtual folder choices', async ({
-  page,
-}) => {
-  await page.locator('[data-folder="legacy"]').click();
-  await expect(page.locator('.deck-tile')).toHaveCount(1);
-  await expect(page.locator('[data-id="zulu"]')).toBeVisible();
-  await page.evaluate(() => switchPage('decks'));
-  await page.evaluate(() => openFolderPicker(getDeck('beta')));
-  await expect(page.locator('#folderPicker')).toBeVisible();
-  await expect(page.locator('[data-fpinto^="__fmt__:"]')).toHaveCount(0);
-  await expect(page.locator('[data-fpinto="legacy"]')).toBeVisible();
-  await page.locator('#fpCancel').click();
-  await expect(page.locator('#folderPicker')).toHaveCount(0);
-  await expect(page.locator('.deck-tile')).toHaveCount(5);
+test('a deck from a legacy folder opens directly from its format and favorites', async ({page})=>{
+  for (const section of ['commander', 'favorites']) {
+    await page.locator(`[data-deckformat="${section}"] [data-id="zulu"]`).click();
+    await expect(page.locator('#brandTitle')).toContainText('Zulu archive');
+    await page.evaluate(() => switchPage('decks'));
+    await expect(page.locator('.deck-tile')).toHaveCount(5);
+  }
 });
 
 test('deck overview offers exactly eight deck orders, keeps dates distinct and restores creation sorting', async ({
@@ -225,7 +218,7 @@ test('deck overview offers exactly eight deck orders, keeps dates distinct and r
     ['Modification date: oldest first', ['alpha', 'zulu'], ['beta', 'modern']],
     ['Modification date: newest first', ['zulu', 'alpha'], ['modern', 'beta']],
   ];
-  await page.getByRole('button', { name: 'Sort decks', exact: true }).click();
+  await page.getByRole('button', { name: /^Sort decks(?:$|:)/ }).click();
   expect(
     await page
       .locator('#tileMenuPop button')
@@ -248,7 +241,7 @@ test('deck overview offers exactly eight deck orders, keeps dates distinct and r
   await page.evaluate(() => switchPage('decks'));
   expect(await ids(page, 'commander')).toEqual(['alpha', 'zulu']);
   expect(await page.evaluate(() => deckSortChoice())).toEqual({ sort: 'created', sortDir: 'desc' });
-  await page.getByRole('button', { name: 'Sort decks', exact: true }).click();
+  await page.getByRole('button', { name: /^Sort decks(?:$|:)/ }).click();
   await expect(
     page
       .locator('#tileMenuPop')

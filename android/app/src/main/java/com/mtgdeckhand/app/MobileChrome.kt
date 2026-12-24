@@ -90,7 +90,8 @@ fun BoxScope.AddMenu(actions:List<Triple<String,Int,()->Unit>>,count:Int=0,heade
         val angle by animateFloatAsState(if(expanded)45f else 0f,tween(180),label="Add")
         FloatingActionButton(modifier=Modifier.size(54.dp),onClick={expanded=!expanded},shape=CircleShape,
             containerColor=ButtonGold,contentColor=Ink){
-            if(count>0 && !expanded)Text(count.toString(),fontSize=18.sp,fontWeight=FontWeight.Bold)
+            if(count>0 && !expanded)Text(count.toString(),
+                fontSize=if(count>99)14.sp else 18.sp,fontWeight=FontWeight.Bold)
             else Icon(painterResource(R.drawable.web_plus),if(expanded)"Close" else "Add",Modifier.rotate(angle).size(26.dp))
         }
     }

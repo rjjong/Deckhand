@@ -90,6 +90,22 @@ test('Life setup fits the desktop panel or mobile screen and starts the chosen f
   }
   await expect(setup.getByRole('heading', { name: 'Table layout', exact: true })).toBeVisible();
   await expect(setup.locator('[data-setup-lay]')).toHaveCount(12);
+  for (const grid of await setup.locator('.llay-grid').all()) {
+    const bounds = await grid.boundingBox();
+    expect(bounds.height / bounds.width).toBeCloseTo(19/9,1);
+    await expect(grid.locator('i').first()).toHaveCSS('background-image', /linear-gradient/);
+    expect(await grid.evaluate(el => [...el.querySelectorAll('b')].every(b => {
+      const seat = b.parentElement.getBoundingClientRect();
+      const text = b.getBoundingClientRect();
+      return text.left >= seat.left && text.right <= seat.right && text.top >= seat.top && text.bottom <= seat.bottom;
+    }))).toBe(true);
+  }
+  expect(await setup.locator('[data-setup-lay="4m"] b').evaluateAll(seats => seats.map(b=>b.style.transform)))
+    .toEqual(['rotate(180deg)','rotate(90deg)','rotate(270deg)','rotate(0deg)']);
+  await setup.locator('[data-lifefmt="paupercommander"]').click();
+  await expect(setup.locator('.llay-grid b').last()).toHaveText('30');
+  await setup.locator('[data-lifefmt="commander"]').click();
+  await expect(setup.locator('.llay-grid b').first()).toHaveText('40');
   await expect(setup.locator('[data-lifefmt]')).toHaveCount(4);
   expect(await content.evaluate(el=>el.scrollTop)).toBe(0);
   await mkdir('var/previews',{recursive:true});
@@ -700,6 +716,21 @@ test('news logo stays decorative and menu Settings uses the top-right title bar'
   expect(errors).toEqual([]);
 });
 
+test('Share app follows Ban lists and shares just the public landing page', async ({page},info)=>{
+  const desktop=info.project.name==='desktop';
+  if(!desktop)await page.getByRole('button',{name:'Open menu',exact:true}).click();
+  const share=page.locator(desktop?'[data-rail-page="banlists"] + [data-rail-page="share-app"]':'.settings-section:has(#banListsRow) + .settings-section #shareAppRow');
+  await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.sharedLink=data}}));
+  await share.click();
+  expect(await page.evaluate(()=>window.sharedLink)).toEqual({title:'Deckhand',url:'https://mtgdeckhand.com/'});
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'share',{value:undefined});
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedApp=text}}});
+  });
+  await share.click();
+  expect(await page.evaluate(()=>window.copiedApp)).toBe('https://mtgdeckhand.com/');
+});
+
 test('menu keeps game tools and removes unwanted options', async ({page},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -708,7 +739,7 @@ test('menu keeps game tools and removes unwanted options', async ({page},info)=>
   for(const id of ['tradeRow','draftRow','crRow','fmtRulesRow','banListsRow']){
     await expect(page.locator(`.menu-page #${id}`)).toHaveClass(/hub-card/);
   }
-  await expect(page.locator('#lifeRow, #syncRow, #backupRow, #langRow, #dataSourcesRow, #personalizationRow, #lifeTrackerSettingsRow, #notifRow, #notifBody, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow, #shareAppRow')).toHaveCount(0);
+  await expect(page.locator('#lifeRow, #syncRow, #backupRow, #langRow, #dataSourcesRow, #personalizationRow, #lifeTrackerSettingsRow, #notifRow, #notifBody, #changelogBtn, #footFeedbackBtn, #aboutRow, #installAppRow')).toHaveCount(0);
   await expect(page.locator('#menuSettings')).toBeVisible();
   await expect(page.locator('.menu-page #menuSettings')).toHaveCount(0);
   await expect(page.locator('.menu-page #fmtRulesBody, .menu-page #banListsBody')).toHaveCount(0);
@@ -1755,8 +1786,10 @@ test('Trade pins tabs below the title and confirmation at the bottom and keeps i
     expect(bar.x).toBeCloseTo(side.x,0);
     expect(bar.width).toBeCloseTo(side.width,0);
     expect(side.y).toBeGreaterThanOrEqual(strip.y + strip.height - 1);
-    expect(confirm.x+confirm.width).toBeLessThanOrEqual(verdict.x);
-    expect(verdict.x+verdict.width).toBeLessThan(bar.x+bar.width);
+    const cancel=await toolbar.locator('#tradeClear').boundingBox();
+    expect(cancel.x+cancel.width).toBeLessThanOrEqual(verdict.x);
+    expect(verdict.x+verdict.width).toBeLessThanOrEqual(confirm.x);
+    expect(confirm.x+confirm.width).toBeLessThan(bar.x+bar.width);
     expect(await viewport.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   }
@@ -2089,12 +2122,10 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   await expect(page.locator('.app > main > .browse-selects')).toHaveCount(0);
   const field=await input.boundingBox();
   const button=await toggle.boundingBox();
-  const header = await page.locator('.app-header').boundingBox();
-  expect(button.x+button.width).toBeGreaterThan(header.x+header.width-36);
-  // On mobile the divider above the tabs is outside the header's content area.
-  const divider = await page.locator('.app-header').evaluate(el=>parseFloat(getComputedStyle(el).borderBottomWidth));
-  expect(button.y+button.height/2).toBeCloseTo(header.y+(header.height-divider)/2,0);
-  expect(button.width).toBe(44);
+  await expect(page.locator('.searchbar #bsChev')).toBeVisible();
+  expect(button.x).toBeGreaterThanOrEqual(field.x+field.width-1);
+  expect(button.y+button.height/2).toBeCloseTo(field.y+field.height/2,0);
+  expect(button.width).toBeGreaterThanOrEqual(40);
   await expect(toggle.locator('svg path')).toHaveAttribute('d','M4 4h16l-6 7v7l-4 2v-9z');
   await input.fill('Elf');
   await toggle.click();
@@ -2212,6 +2243,22 @@ test('Inspiration has no format selector and searches for Commanders', async ({p
   await expect(dialog.locator('[data-cs="bsCount"]')).toBeVisible();
 });
 
+test('clear search filters restores the random card and keeps the selected sort', async ({page})=>{
+  await page.evaluate(()=>{
+    switchPage('search');
+    state.searchSort='cmc';
+    state.searchOtag='draw';
+    state.searchRan=true;
+    render();
+  });
+  const clear=page.locator('.searchbar #clearSearchFilters');
+  await expect(clear).toBeVisible();
+  await clear.click();
+  await expect(clear).toBeHidden();
+  expect(await page.evaluate(()=>[state.searchOtag,state.searchRan,state.searchSort])).toEqual(['',false,'cmc']);
+  await expect(page.locator('#cotdBox')).not.toHaveCSS('display','none');
+});
+
 test('advanced search fills the screen, retains filters through back, and applies or resets them', async ({ page }, info) => {
   if (info.project.name === 'desktop') await page.setViewportSize({width:820,height:844});
   const errors = [];
@@ -2270,6 +2317,11 @@ test('advanced search fills the screen, retains filters through back, and applie
   await expect(dialog).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>state.searchRan)).toBe(true);
   expect(await page.evaluate(()=>buildAdvancedClause())).toContain('draw');
+  const clear=page.getByRole('button',{name:'Clear filters',exact:true});
+  await clear.click();
+  await expect(clear).toBeHidden();
+  await expect(page.locator('#searchName')).toHaveValue('Dragon');
+  expect(await page.evaluate(()=>buildAdvancedClause())).not.toContain('draw');
   await advanced.click();
   await page.locator('#advancedSearchReset').click();
   await expect(dialog).toBeVisible();
@@ -2521,7 +2573,6 @@ test('Similar Cards starts at the top, reads downward and keeps its place after 
     await page.goBack();
     await expect(similar).toHaveCount(0);
     await expect(page.locator('#cardSheetOverlay.card-details-panel #ciImg')).toHaveAttribute('alt',source.name);
-    await revealDeckCardActions(page);
     await page.locator('#ciPrint').click();
     await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
     await page.locator('#ppClose').click();
@@ -3864,6 +3915,10 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
   await page.route('**/api/public-decks**', (route) => {
     const url = new URL(route.request().url());
     calls.push(url.pathname + url.search);
+    if (url.searchParams.has('q'))
+      return route.fulfill({ json:{decks:url.searchParams.get('q')==='Mage'?[deck(7)]:[], next:null} });
+    if (url.searchParams.get('sort') === 'likes')
+      return route.fulfill({ json:{decks:[{...deck(5), likes: 8}], next:null} });
     if (url.pathname.endsWith('/deck1'))
       return route.fulfill({
         json: {
@@ -3888,7 +3943,7 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
     'Decks',
   ]);
   await page.locator('#insp-commander').press('End');
-  await expect(page.locator('#bsName,#bsChev')).toHaveCount(0);
+  await expect(page.locator('.public-deck-order #bsChev')).toBeVisible();
   const tiles = page.locator('#inspFeed .deck-grid .deck-tile.library-tile');
   await expect(tiles).toHaveCount(36);
   await expect(tiles.first()).toContainText('Mage <3');
@@ -3912,6 +3967,31 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
     '/api/public-decks/deck1',
     '/api/public-decks?cursor=42',
   ]);
+  await page.getByLabel('Sort public decks').selectOption('likes');
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles.first().locator('.deck-tile-title .nm + .pg-like-total')).toHaveText('♥ 8');
+  expect(calls.at(-1)).toBe('/api/public-decks?sort=likes');
+  const search=page.getByRole('searchbox',{name:'Search public decks'});
+  await search.fill('Mage');
+  await expect(tiles.first()).toContainText('Deck 7');
+  expect(calls.at(-1)).toBe('/api/public-decks?sort=likes&q=Mage');
+  await search.fill('No matches');
+  await expect(page.locator('#inspFeed')).toContainText('No matching public decks.');
+  await search.clear();
+  await expect(tiles.first()).toContainText('♥ 8');
+  await page.screenshot({path:'var/previews/public-search-'+info.project.name+'.png'});
+  await page.locator('.public-deck-order #bsChev').click();
+  for (const [id,value] of [['publicFormat','commander'],['publicColor','ur'],['publicDate','month'],['publicCompletion','complete']]) {
+    await page.locator('[data-cs="'+id+'"]').click();
+    await page.locator('[data-csopt="'+id+'"][data-val="'+value+'"]').click();
+  }
+  await page.locator('#advGo').click();
+  await expect.poll(()=>calls.at(-1)).toBe('/api/public-decks?sort=likes&format=commander&color=ur&date=month&completion=complete');
+  await page.locator('#bsChev').click();
+  await page.locator('#advancedSearchReset').click();
+  await page.locator('#advGo').click();
+  await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
+  await expect.poll(()=>calls.at(-1)).toBe('/api/public-decks?sort=likes');
   await page.locator('#insp-decks').press('ArrowLeft');
   await expect(page.locator('#insp-trending')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#bsName')).toBeVisible();
@@ -3933,5 +4013,5 @@ test('Inspiration public deck feed retries and handles an empty library', async 
     .click();
   await page.locator('#insp-decks').click();
   await page.getByRole('button', { name: 'Could not load decks. Retry' }).click();
-  await expect(page.locator('#inspFeed')).toHaveText('No public decks yet.');
+  await expect(page.locator('#inspFeed [data-more]')).toHaveText('No public decks yet.');
 });

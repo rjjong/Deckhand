@@ -325,7 +325,9 @@ test('Change printing preserves quantity and reserves only available collection 
       {...state.collection.items[0],cn:'4',qty:1});
     renderTradeView();
   });
-  await page.locator('[data-tprint="b:0"]').click();
+  await page.locator('[data-tprev="b:0"]').click();
+  await expect(page.locator('.trade-print-review')).toContainText('Nonfoil');
+  await page.locator('#ciOfferPrint').click();
   await expect(page.locator('#tileMenuPop button')).toHaveCount(1);
   await page.locator('#tileMenuPop button').click();
   await expect.poll(()=>page.evaluate(()=>state.trade.b[0].eur)).toBe(7.25);
@@ -479,39 +481,39 @@ test('missing quotes preserve saved prices and an unpriced trade has no balance 
   await expect(page.locator('.trade-verdict')).toHaveText('Price missing');
 });
 
-test('four independent trade tabs keep offers across reload with confirmation below the cards',async({page})=>{
+test('six independent trade tabs keep offers across reload with confirmation below the cards',async({page})=>{
   await renamePartner(page,'Alex');
-  for(const name of ['Bea','Chris','Drew']){
+  for(const name of ['Bea','Chris','Drew','Emma','Felix']){
     await page.getByRole('button',{name:'New trade'}).click();
     await page.locator('#iapInput').fill(name);
     await page.locator('#iapOk').click();
     await expect(page.locator('#tradePartnerName')).toHaveText(name);
     await expect(page.locator('.trade-row')).toHaveCount(0);
   }
-  await expect(page.locator('.trade-tabs button')).toHaveCount(4);
-  await expect(page.getByRole('button',{name:'New trade'})).toHaveCount(0);
+  await expect(page.locator('.trade-tabs button[aria-pressed]')).toHaveCount(6);
+  await expect(page.getByRole('button',{name:'New trade'})).toBeVisible();
   await page.reload();
   await page.evaluate(()=>switchPage('trade'));
-  const names = page.locator('.trade-tabs button');
-  await expect(names).toHaveText(['Alex','Bea','Chris','Drew']);
+  const names = page.locator('.trade-tabs button[aria-pressed]');
+  await expect(names).toHaveText(['Alex','Bea','Chris','Drew','Emma','Felix']);
   await page.locator('.trade-tabs').getByText('Bea').click();
-  await expect(names).toHaveText(['Alex','Bea','Chris','Drew']);
+  await expect(names).toHaveText(['Alex','Bea','Chris','Drew','Emma','Felix']);
   await page.locator('.trade-tabs').getByText('Alex').click();
-  await expect(names).toHaveText(['Alex','Bea','Chris','Drew']);
+  await expect(names).toHaveText(['Alex','Bea','Chris','Drew','Emma','Felix']);
   await expect(page.locator('.trade-row')).toHaveCount(2);
   const footer=await page.locator('.trade-toolbar').boundingBox();
   const viewport=await page.locator('main.trade-page .page-content').boundingBox();
   expect(footer.y).toBeGreaterThanOrEqual(viewport.y+viewport.height-1);
   await page.locator('#tradeClear').click();
   await page.locator('#iacOk').click();
-  await expect(page.locator('.trade-tabs button[aria-pressed]')).toHaveCount(3);
+  await expect(page.locator('.trade-tabs button[aria-pressed]')).toHaveCount(5);
   await expect(page.locator('.trade-tabs').getByText('Alex')).toHaveCount(0);
 });
 
 test('a shared offer opens inside the trade tabs and preserves the personal draft',async({page})=>{
   await page.evaluate(()=>{
     accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
-    const other={name:'Taylor',handle:'friend',id:'room',state:'active'};
+    const other={name:'Taylor Test',handle:'friend',id:'room',state:'active'};
     groupStatus={pending:0,notices:[],me:{handle:'me'},trades:[other]};
     groupCall=async op=>op==='trade'?{room:{...other,give:[],receive:[{name:'Sol Ring',qty:1}],revision:1}}:groupStatus;
     paintTradeTabs();
@@ -520,6 +522,12 @@ test('a shared offer opens inside the trade tabs and preserves the personal draf
   await tabs.getByText('Taylor').click();
   await expect(page.locator('.trade-page .pg-row')).toContainText('Sol Ring');
   await expect(page.locator('.trade-toolbar-shell')).toContainText('Confirm trade');
+  await expect(page.locator('.trade-user')).toHaveText('Taylor Test');
+  await expect(tabs.locator('[data-trade-id]')).toHaveText('Taylor');
+  await page.locator('.trade-page .pg-row').click();
+  await expect(page.locator('.trade-print-review')).toContainText('Nonfoil');
+  await expect(page.locator('#ciOfferPrint')).toHaveCount(0);
+  await page.evaluate(()=>closeTopOverlay());
   await tabs.getByText('My trade').click();
   await expect(page.locator('.trade-row')).toHaveCount(2);
 });

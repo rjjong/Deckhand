@@ -69,6 +69,10 @@ function applySearchSort(k, dir) {
   const b = document.getElementById('srSortBtn');
   if (b?.classList.contains('deck-order')) updateHeaderSort(b, k, dir);
   else if (b) b.classList.toggle('active', k !== 'name');
+  if (state.searchRan && (_searchMore || state.searching)) {
+    runAdvancedSearch();
+    return;
+  }
   if (state.searchRan && (state.searchResults || []).length) {
     state.searchResults = searchSortList(state.searchResults);
     const box = document.getElementById('searchResultsBox');
@@ -178,6 +182,12 @@ function renderSearchResultsBox() {
       return list;
     });
   }
+  if (!srPool.length && _searchMore) {
+    // All cards on the current page can be hidden by deck or price filters.
+    box.innerHTML = '<div class="status"><div class="spinner"></div></div>';
+    queueMicrotask(_searchMore);
+    return;
+  }
   if (!srPool.length) {
     box.innerHTML = /* HTML */ `<div class="empty-note">
       ${
@@ -209,6 +219,15 @@ function renderSearchResultsBox() {
       ? pageScroller().scrollTop
       : scroller.scrollTop || Number(scroller.dataset.restoreScroll) || 0;
   box.innerHTML = '';
+  const nextPage = _searchMore;
+  const appendPage = () => {
+    if (headings.size || box.querySelector('.sr-grid') !== grid) return false;
+    const extended = searchVisiblePool(d);
+    if (extended.length <= srPool.length || !srPool.every((c, i) => extended[i] === c))
+      return false;
+    srPool.push(...extended.slice(srPool.length));
+    return true;
+  };
   pagedGrid(
     box,
     srPool,
@@ -221,8 +240,9 @@ function renderSearchResultsBox() {
       wireResultButtons(srPool, d, searchGridRefresh);
       wireSearchSelect(box, srPool);
     },
-    { initial: prevShown },
+    { initial: prevShown, onEnd: nextPage && (() => nextPage(appendPage)) },
   );
+  const grid = box.querySelector('.sr-grid');
   if (prevShown || y > 0) scroller.scrollTo(0, y);
   else {
     // Fresh results open at the top. Keep that position as images settle,

@@ -41,7 +41,14 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
         setTimeout(renderMore, 450);
         return;
       }
-      done();
+      if (opts.onEnd && sentinel) {
+        // Keep mounted tiles (and their selection) when a page extends this list in order.
+        io.unobserve(sentinel);
+        opts.onEnd().then((extended) => {
+          if (extended && grid.isConnected) renderMore();
+          else done();
+        });
+      } else done();
       return;
     }
     const upto = Math.min(items.length, shown + firstStep);
@@ -74,7 +81,7 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
     }
     shown = upto;
     if (afterChunk) afterChunk(chunk, items.slice(0, shown));
-    if (shown >= items.length && (!opts.stream || items._complete)) done();
+    if (shown >= items.length && !opts.onEnd && (!opts.stream || items._complete)) done();
     else if (sentinel) {
       seatSentinel();
       // A wide grid can still fit the next page without crossing a threshold.
@@ -92,7 +99,7 @@ function pagedGrid(box, items, tileHtml, afterChunk, opts) {
       box.insertBefore(sentinel, grid); // edge = visual top
     else box.appendChild(sentinel); // edge = visual bottom
   };
-  if ((items.length > pageSize || opts.stream) && 'IntersectionObserver' in window) {
+  if ((items.length > pageSize || opts.stream || opts.onEnd) && 'IntersectionObserver' in window) {
     sentinel = document.createElement('div');
     sentinel.style.cssText = 'height:1px;';
     io = new IntersectionObserver(

@@ -1,0 +1,65 @@
+package com.mtgdeckhand.app
+
+import android.content.Intent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+
+class FriendProfileUiTest {
+    @Test fun viewFriendsAndConnect(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val ui=inst.uiAutomation
+        fun nodes(root:AccessibilityNodeInfo?):List<AccessibilityNodeInfo>{
+            if(root==null)return emptyList()
+            return listOf(root)+(0 until root.childCount).flatMap{nodes(root.getChild(it))}
+        }
+        fun waitFor(label:String):AccessibilityNodeInfo{
+            repeat(60){
+                nodes(ui.rootInActiveWindow).find{it.text?.toString()?.contains(label)==true}?.let{return it}
+                Thread.sleep(100)
+            }
+            error("Missing $label")
+        }
+        fun click(label:String){
+            var action=waitFor(label)
+            while(!action.isClickable)action=requireNotNull(action.parent)
+            assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            Thread.sleep(350)
+        }
+        val friend=GroupMember("a","Alex",1,1,emptyList(),3)
+        val reply=com.google.gson.Gson().fromJson("""{"connections":[
+          {"name":"My profile","handle":"b","status":"self"},
+          {"name":"Chris","handle":"c","status":"available"},
+          {"name":"Drew","handle":"d","status":"incoming"}
+        ]}""",GroupReply::class.java)
+        val calls=java.util.concurrent.CopyOnWriteArrayList<String>()
+        try{
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    var show by remember{mutableStateOf(false)}
+                    FriendBanner(0.dp,friend,1,false,{},{},3){show=true}
+                    if(show)FriendConnections(friend,{show=false},{},{} ){op,handle->
+                        calls.add(op+handle)
+                        if(op=="accept")reply.copy(friends=listOf(friend.copy(handle="d"))) else reply
+                    }
+                }}}
+            }
+            click("3 friends")
+            waitFor("You")
+            click("Add friend")
+            waitFor("Request sent")
+            click("Accept")
+            waitFor("Friends")
+            click("Close")
+            waitFor("3 friends")
+            assertEquals(listOf("connectionsa","requestc","acceptd"),calls)
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+}

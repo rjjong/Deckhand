@@ -197,3 +197,37 @@ html.desk .app-header #brandTitle:has(.search-deck-subtitle) {
   text-transform: none;
   color: var(--main-sub);
 }
+
+/* Mobile toolbar controls stay neutral over the glass header. */
+html:not(.desk) body .app-titlebar > button:not(.brand-txt),
+html:not(.desk) body .app-titlebar :is(.header-filter, .cap-tools > button, #capNoteBtn, #deckActionsWarning) {
+  color: white !important;
+  -webkit-text-fill-color: currentColor;
+}
+html:not(.desk):is([data-main="W"], [data-theme="light"]) .app-titlebar
+  :is(.header-filter, .cap-tools > button, .header-menu:not(:has(img))) {
+  background: rgb(0 0 0 / .56) !important;
+  border-radius: 50%;
+}
+html:not(.desk) .menu-page .hub-icon {
+  color: var(--scheme-accent);
+  background: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
+}
+html:not(.desk) .menu-page .hub-arrow { color: var(--scheme-accent); }
+
+html:not(.desk) #pgSheet.shared-with-me .app-titlebar h1 {
+  margin: 0;
+  font: 700 18px/1.2 'Cinzel', serif;
+  color: var(--main-text);
+  text-align: center;
+}
+html:not(.desk) #pgSheet.shared-with-me main.pg-body {
+  --tool-gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-inline: var(--page-gutter, 10px);
+  padding-bottom: 24px;
+  gap: 18px;
+}
+html:not(.desk) #pgSheet.shared-with-me .pg-category { min-width: 0; }
+html:not(.desk) #pgSheet.shared-with-me .pg-toggle { padding-inline: 0; }

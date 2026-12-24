@@ -2,17 +2,16 @@ package com.mtgdeckhand.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 
-internal data class PublicDeck(
+data class PublicDeck(
     val id:String, val name:String, val author:String, val format:String,
-    val coverId:String?=null, val bracket:Int?=null, val colors:String?=null
+    val coverId:String?=null, val bracket:Int?=null, val colors:String?=null, val likes:Int?=null
 )
 internal data class PublicDeckPage(val decks:List<PublicDeck>, val next:String?)
 
@@ -43,7 +42,23 @@ internal class PublicDeckFeed(
 }
 
 @Composable
-internal fun PublicDeckGrid(feed:PublicDeckFeed, scroll:LazyGridState, inset:Dp, open:(String)->Unit) {
+internal fun DeckFeedSort(mostLiked:Boolean,sort:(Boolean)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    Box{
+        IconButton(onClick={expanded=true}){SortGlyph()}
+        AnchoredMenu(expanded,{expanded=false}){
+            for(liked in listOf(false,true)){
+                DropdownMenuItem(text={Text(if(liked)"Most liked" else "Newest first")},
+                    trailingIcon={RadioButton(selected=liked==mostLiked,onClick=null)},
+                    onClick={expanded=false;sort(liked)})
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PublicDeckGrid(feed:PublicDeckFeed, scroll:LazyGridState, inset:Dp,
+    searching:Boolean=false,open:(String)->Unit) {
     val next=feed.next
     Box(Modifier.fillMaxSize()){
         LazyVerticalGrid(GridCells.Adaptive(144.dp),state=scroll,
@@ -54,8 +69,8 @@ internal fun PublicDeckGrid(feed:PublicDeckFeed, scroll:LazyGridState, inset:Dp,
                 val shelf=Shelf(deck.id,deck.name,deck.format,coverId=deck.coverId,bracket=deck.bracket,shareType="public")
                 val source=if(external) "Moxfield · " else ""
                 val caption=source+deck.author+" · "+(deckFormats[deck.format]?:deck.format)
-                val metrics=ShelfMetrics(null,false,deck.colors.orEmpty(),deck.bracket)
-                Artwork(0,shelf,null,true,metrics,false,caption,{open(deck.id)},{})
+                val metrics=ShelfMetrics(null,false,deck.colors?.ifBlank{"C"}.orEmpty(),deck.bracket)
+                Artwork(0,shelf,null,true,metrics,false,caption,{open(deck.id)},{},likes=deck.likes)
             }
             if(next!=null)item(key="load:$next",span={GridItemSpan(maxLineSpan)}){
                 if(feed.failed)TextButton(onClick=feed::retry){
@@ -65,7 +80,7 @@ internal fun PublicDeckGrid(feed:PublicDeckFeed, scroll:LazyGridState, inset:Dp,
                     Loading(compact=feed.decks.isNotEmpty())
                 }
             }else if(feed.decks.isEmpty())item(span={GridItemSpan(maxLineSpan)}){
-                Text("No public decks yet.",color=Muted,modifier=Modifier.padding(vertical=16.dp))
+                Text(if(searching)"No matching public decks." else "No public decks yet.",color=Muted,modifier=Modifier.padding(vertical=16.dp))
             }
         }
         BackToTop(scroll)

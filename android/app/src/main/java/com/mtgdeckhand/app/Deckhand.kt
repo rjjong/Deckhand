@@ -38,11 +38,18 @@ internal data class Transfer(
     val moving:Boolean=false,
     val card:Copy?=null,
     val scans:List<Scan> = emptyList()
-)
+){
+    fun wantCards()=(picks+listOfNotNull(card))
+        .filter{it.shelf!="wants" && photo(it.printing)!=null && !basicLandName.matches(it.name)}
+        .distinctBy{it.name.lowercase()}
+}
+
+private val basicLandName=Regex("(snow-covered )?(plains|island|swamp|mountain|forest|wastes)",RegexOption.IGNORE_CASE)
+private val wantsDestination=Shelf("wants","Add to Wants")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sharedId:String?=null,dismissShare:()->Unit={}) {
+fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,tradeRequest:String?=null,consumeTrade:()->Unit={},consumed:()->Unit={},sharedId:String?=null,dismissShare:()->Unit={},openComment:(String)->Unit={}) {
     val context = LocalContext.current
     val db = model.library
     val localShelves by remember { db.shelves() }.collectAsStateWithLifecycle(emptyList())
@@ -53,6 +60,8 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
     account.consume=model::consume
     val cloud=account.active
     var socialPage by remember(account.email){mutableStateOf("")}
+    var commentFocus by remember(account.email){mutableStateOf<ThreadKey?>(null)}
+    val alertToken=sharedId?.takeIf{it.startsWith("comment:")}?.removePrefix("comment:")
     val invitation=sharedId?.takeIf{it.startsWith("invite:")}?.removePrefix("invite:")
     val snapshot=account.displaySnapshot
     val shelves=if(cloud) snapshot.shelves.orEmpty() else localShelves
@@ -79,11 +88,13 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
     var preferred by rememberSaveable { mutableStateOf<String?>(null) }
     var location by rememberSaveable { mutableStateOf<String?>(null) }
     val folders=if(cloud) listOf(Shelf("all","All cards"),Shelf("playing","Playing"),Shelf("wants","Wants"),unsorted) else listOf(Shelf("all","All cards"),unsorted)
+    LaunchedEffect(location){if(location!=commentFocus?.deck)commentFocus=null}
     val current = (shelves+folders).find { it.id==location }
     var heldAt by remember{mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero)}
     var heldShelfId by remember(tab,account.email){mutableStateOf<String?>(null)}
     var editorMode by remember{mutableStateOf("")}
     var edit by remember { mutableStateOf<Shelf?>(null) }
+    var cardIdeas by remember(account.email,screen,sharedId){mutableStateOf<Copy?>(null)}
     var inspect by remember { mutableStateOf<Copy?>(null,referentialEqualityPolicy()) }
     var gallery by remember { mutableStateOf<List<Copy>>(emptyList(),referentialEqualityPolicy()) }
     LaunchedEffect(inspect){if(inspect==null)gallery=emptyList()}
@@ -155,6 +166,10 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
     }
     fun saveTransfer(transfer:Transfer,target:Shelf,proxy:Boolean,foil:Boolean) {
         pending=null
+        if(target==wantsDestination){
+            account.addWants(transfer.wantCards())
+            return
+        }
         if(transfer.moving){
             val moving=transfer.picks.filter{(it.location?:it.shelf)!=target.id}
             if(moving.isNotEmpty()){
@@ -290,7 +305,11 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
         listOf(Accent.copy(.055f),androidx.compose.ui.graphics.Color.Transparent,Foreground.copy(.035f)))).imePadding()) {
         Box(Modifier.weight(1f).then(if(immersive)Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
-            GroupAlerts(account,snack)
+            GroupAlerts(account,snack,openComment)
+            if(cloud)IncomingTrade(account,tradeRequest,consumeTrade){invite->
+                socialPage="";dismissShare();hub="";inspect=null;edit=null;pending=null
+                cardIdeas=null;tradeInvite=invite;trading=true
+            }else if(tradeRequest!=null && !account.busy)AccountSheet(account,{},consumeTrade)
             CompositionLocalProvider(LocalGroup provides GroupNav(account){socialPage=it},LocalGallery provides { gallery=it },LocalDeckImport provides DeckImport(cloud){deck,copies,proxy->
                 if(cloud)account.importDeck(deck,copies,proxy)
                 else perform("Imported ${deck.name}"){db.importBackup(Batch(listOf(deck),copies))}
@@ -298,7 +317,26 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
                 if(sharedId!=null)dismissShare()
                 hub="";location=null;tab=0
             }){
-            if(invitation!=null && !cloud)AccountSheet(account,{},dismissShare)
+            val focusCard=cardIdeas
+            if(focusCard!=null)key(focusCard){
+                Discover(offlineCards,consumed={cardIdeas=null},inspiration=true,menu=::showMenu,deckName=null,
+                    add={items,decksOnly->pending=Transfer(picks=items,decksOnly=decksOnly)},
+                    fromCard=focusCard,open={inspect=it})
+            }else if(alertToken!=null)key(alertToken,account.email){
+                BackHandler{dismissShare()}
+                LaunchedEffect(Unit){
+                    hub="";socialPage="";tab=0;inspect=null;edit=null;pending=null;trading=false
+                }
+                if(!cloud){
+                    if(account.busy)Loading() else AccountSheet(account,{},dismissShare)
+                }else Column(Modifier.pageInsets().padding(horizontal=8.dp)){
+                    CommentDestination(account,offlineCards,alertToken,dismissShare,{inspect=it}){thread->
+                        location=thread.deck
+                        commentFocus=thread
+                        dismissShare()
+                    }
+                }
+            }else if(invitation!=null && !cloud)AccountSheet(account,{},dismissShare)
             else if(cloud && (invitation!=null || socialPage.isNotEmpty()))key(account.email,invitation,socialPage){
                 PlaygroupPage(account,offlineCards,socialPage=="folder",invitation,{inspect=it}){
                     socialPage=""
@@ -309,7 +347,7 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
                 Column(Modifier.pageInsets().padding(horizontal=8.dp)){
                     SharedPreview(offlineCards,{fetchSharedDeck(sharedId)},dismissShare,{inspect=it})
                 }
-            }else if(trading && cloud)TradeWindow(account,offlineCards,tradeInvite){trading=false}
+            }else if(trading && cloud)key(tradeInvite?.id){TradeWindow(account,offlineCards,tradeInvite){trading=false}}
             else if(hub.isNotEmpty())MobileHub(account,offlineCards,hub,{inspect=it},{backups=true},{trading=true},
                 {hub=""})
             else state.SaveableStateProvider(tab) {
@@ -365,7 +403,9 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
                             if(current.deck) key(current.id) {
                                 val history=if(cloud)current.journal.orEmpty() else
                                     remember(current.id){db.journal(current.id)}.collectAsStateWithLifecycle(emptyList()).value
-                                DeckTools(current,cards,offlineCards,snapshot.tags.orEmpty(),landAdvice=prices[current.id]?.landAdvice,history=history,
+                                DeckTools(current,cards,offlineCards,snapshot.tags.orEmpty(),
+                                    thread=commentFocus?.takeIf{it.deck==current.id && current.shareType in listOf("friends","public")},
+                                    landAdvice=prices[current.id]?.landAdvice,history=history,
                                     addIdeas={items,board->addSuggestions(items,current,board)},
                                     back={location=null},command={cmd->
                                         when(cmd){
@@ -432,7 +472,7 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
             }
             SnackbarHost(snack,Modifier.align(Alignment.BottomCenter))
         }
-        if(!immersive && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0)TabBar(if(hub.isEmpty() && sharedId==null)tab else -1){index->navigate{socialPage="";dismissShare();trading=false;hub="";tab=index;location=null;preferred=null}}
+        if(!immersive && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0)TabBar(if(cardIdeas!=null)5 else if(hub.isEmpty() && sharedId==null)tab else -1){index->navigate{cardIdeas=null;socialPage="";dismissShare();trading=false;hub="";tab=index;location=null;preferred=null}}
     }
     batch?.let { b ->
         AlertDialog(onDismissRequest={batch=null},title={Text("Import local copies?")},
@@ -507,14 +547,15 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
                 if(updated.qty>0)updatePreview(updated) else inspect=null
                 perform("") { if(delta<0) db.subtract(c) else db.add(c.copy(qty=1)) }
                 }
-            },tradeFriends=tradeMatches[c.name].orEmpty(),startTrade={invite->
+            },inspire={card->inspect=null;cardIdeas=card},tradeFriends=tradeMatches[c.name].orEmpty(),startTrade={invite->
+                cardIdeas=null
                 inspect=null
                 tradeInvite=invite
                 trading=true
             })
     }
     pending?.let { transfer ->
-        Destination(transfer,shelves,prices,current?.takeIf{it.deck}?.id?:preferred,{pending=null}) { target,proxy,foil ->
+        Destination(transfer,shelves,prices,current?.takeIf{it.deck}?.id?:preferred,{pending=null},allowWants=cloud) { target,proxy,foil ->
             saveTransfer(transfer,target,proxy,foil)
         }
     }
@@ -522,56 +563,74 @@ fun Deckhand(model: ScanModel = viewModel(),screen:Int=0,consumed:()->Unit={},sh
 
 @Composable
 internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<String,ShelfMetrics>,
-    preferred:String?,close:()->Unit,save:(Shelf,Boolean,Boolean)->Unit) {
+    preferred:String?,close:()->Unit,allowWants:Boolean=false,save:(Shelf,Boolean,Boolean)->Unit) {
+    val canWant=remember(transfer,allowWants){
+        allowWants && !transfer.decksOnly && !transfer.moving && transfer.scans.isEmpty() && transfer.wantCards().isNotEmpty()
+    }
     val acquiring=transfer.card?.shelf=="wants"
     val wantedBy=transfer.card?.wantedBy.orEmpty()
     val eligible=shelves.filter{it.deck && !it.virtual && it.id in wantedBy}
     val canProxy=!transfer.moving && !acquiring && transfer.scans.isEmpty()
     var proxy by remember(transfer){mutableStateOf(false)}
     // Proxies belong to decks. Never silently put a proxy into owned inventory.
-    val choices=when{
-        proxy || transfer.decksOnly->shelves.filter{it.deck}.sortedByDescending{it.id==preferred}
-        acquiring->eligible+unsorted+shelves.filterNot{it.deck}
-        transfer.picks.isNotEmpty()->listOf(unsorted)+shelves.filterNot{it.deck}
-        else->(listOf(unsorted)+shelves).sortedByDescending{it.id==preferred}
+    val collection=!proxy && !transfer.decksOnly
+    val binders=if(collection)shelves.filterNot{it.deck}.sortedByDescending{it.id==preferred} else emptyList()
+    val decks=when{
+        acquiring->eligible
+        collection && transfer.picks.isNotEmpty()->emptyList()
+        else->shelves.filter{it.deck}.sortedByDescending{it.id==preferred}
     }
+    val decksFirst=acquiring || decks.any{it.id==preferred}
     val source=if(transfer.moving)transfer.picks.map{it.location?:it.shelf}.distinct().singleOrNull() else null
-    val summary=transfer.card?.name ?: transfer.scans.singleOrNull()?.name ?:
-        transfer.picks.singleOrNull()?.name ?: "${transfer.scans.size+transfer.picks.sumOf{it.qty}} cards"
-    AlertDialog(onDismissRequest=close,title={Text(if(transfer.moving)"Move Cards To" else "Add Cards To")},
-        text={Column {
-            if(canProxy)Row(Modifier.fillMaxWidth().toggleable(proxy,role=Role.Checkbox){proxy=it}
-                .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                Checkbox(proxy,onCheckedChange=null)
-                Text("Proxy",Modifier.padding(start=10.dp))
-            }
-            Text(summary,color=Muted,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(proxy && !transfer.decksOnly)Text("Choose a deck for the proxies.",fontSize=13.sp)
-            if(transfer.moving && choices.none{it.id!=source})Text("Create a binder first.")
-            if(choices.isEmpty())Text("Create a deck first.")
-            if(eligible.isNotEmpty())Text("Choose a deck to replace one proxy, or store the card separately.",fontSize=13.sp)
-            LazyColumn(Modifier.heightIn(max=320.dp)) {
-                itemsIndexed(choices,key={_,s->s.id}) { index,s ->
-                    if(index>0)HorizontalDivider()
-                    TextButton(enabled=s.id!=source,onClick={
+    val summary=remember(transfer){
+        val names=listOfNotNull(transfer.card?.name)+transfer.picks.map{it.name}+transfer.scans.map{it.name}
+        names.distinct().joinToString(", ",limit=5,truncated="…")
+    }
+    AlertDialog(onDismissRequest=close,title={
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(if(transfer.moving)"Move Cards To" else "Add Cards To")
+            Text(summary,color=Muted,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+        }
+    },text={Column {
+        if(canProxy)Row(Modifier.fillMaxWidth().toggleable(proxy,role=Role.Checkbox){proxy=it}
+            .heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
+            ProxyIcon()
+            Text("Proxy",Modifier.weight(1f).padding(start=8.dp))
+            Checkbox(proxy,onCheckedChange=null)
+        }
+        if(transfer.moving && source==unsorted.id && binders.isEmpty())Text("Create a binder first.")
+        if(!collection && !canWant && decks.isEmpty())Text("Create a deck first.")
+        if(eligible.isNotEmpty())Text("Choose a deck to replace one proxy, or store the card separately.",fontSize=13.sp)
+        LazyColumn(Modifier.heightIn(max=340.dp)) {
+            fun LazyListScope.destinations(title:String,rows:List<Shelf>,icon:Int){
+                if(rows.isEmpty())return
+                item{Box(Modifier.padding(top=10.dp,bottom=6.dp)){CategoryLabel(title)}}
+                items(rows,key={it.id}) { s ->
+                    HorizontalDivider(color=Foreground.copy(.1f))
+                    Row(Modifier.fillMaxWidth().clickable(enabled=s.id!=source){
                         val asProxy=s.deck && (proxy || s.virtual)
-                        save(s,asProxy,transfer.card?.foil==true && !asProxy)
-                    },modifier=Modifier.fillMaxWidth()) {
-                        Column(Modifier.weight(1f).padding(end=6.dp)){
-                            Text(s.name)
+                        save(s,asProxy,s!=wantsDestination && transfer.card?.foil==true && !asProxy)
+                    }.heightIn(min=48.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Icon(androidx.compose.ui.res.painterResource(if(s==wantsDestination)R.drawable.web_heart else icon),null,Modifier.size(20.dp),tint=if(s.id==source)Muted else Accent)
+                        Column(Modifier.weight(1f).padding(horizontal=10.dp)){
+                            Text(s.name,color=if(s.id==source)Muted else Foreground,fontWeight=FontWeight.SemiBold)
                             if(acquiring && s.deck)Text("Replace proxy",color=Muted,fontSize=12.sp)
                             else if(s.virtual)Text("Virtual",color=Muted,fontSize=12.sp)
+                            else if(s.id==source)Text("Current location",color=Muted,fontSize=12.sp)
                         }
-                        if(s.deck){
-                            val colors=metrics[s.id]?.colors.orEmpty()
-                            if(colors.isNotEmpty())Box(Modifier.semantics{
-                                contentDescription=manaColorLabel(colors)
-                            }){DeckGlyphs(colors.map{it.toString()})}
-                        }else Text(if(s.id==source)"Current location" else "Collection",color=Muted,fontSize=12.sp)
+                        val colors=metrics[s.id]?.colors.orEmpty()
+                        if(s.deck && colors.isNotEmpty())Box(Modifier.semantics{
+                            contentDescription=manaColorLabel(colors)
+                        }){DeckGlyphs(colors.map{it.toString()})}
                     }
                 }
             }
-        }},confirmButton={TextButton(onClick=close){Text("Cancel")}})
+            if(decksFirst)destinations("Decks",decks,R.drawable.web_decks)
+            destinations("Binders",binders,R.drawable.web_binder)
+            destinations("Collection",listOfNotNull(wantsDestination.takeIf{canWant},unsorted.takeIf{collection}),R.drawable.web_library)
+            if(!decksFirst)destinations("Decks",decks,R.drawable.web_decks)
+        }
+    }},confirmButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable

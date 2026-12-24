@@ -4,6 +4,8 @@ import android.content.Intent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.*
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -25,7 +27,7 @@ class PublicDeckUiTest {
                 nodes(ui.rootInActiveWindow).find{it.text?.toString()==label || it.contentDescription?.toString()==label}?.let{return it}
                 Thread.sleep(100)
             }
-            error("Missing $label")
+            error("Missing $label. Visible controls: "+nodes(ui.rootInActiveWindow).mapNotNull{it.text}.take(15))
         }
         fun click(label:String){
             var action=waitFor(label)
@@ -35,7 +37,7 @@ class PublicDeckUiTest {
         }
         val calls=java.util.concurrent.atomic.AtomicInteger()
         val picked=java.util.concurrent.atomic.AtomicReference("")
-        val deck=PublicDeck("abc","Goblins","Mage","commander")
+        val deck=PublicDeck("abc","Goblins","Mage","commander",likes=17)
         val feed=PublicDeckFeed{cursor->
             when(calls.incrementAndGet()){
                 1->error("Temporary failure")
@@ -49,16 +51,63 @@ class PublicDeckUiTest {
         try{
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
-                    PublicDeckGrid(feed,rememberLazyGridState(),0.dp){picked.set(it)}
+                    Column{
+                        var liked by remember{mutableStateOf(false)}
+                        SearchPill("",{},"Deck, commander or username…"){
+                            DeckFeedSort(liked){liked=it;picked.set(if(it)"likes" else "newest")}
+                        }
+                        PublicDeckGrid(feed,rememberLazyGridState(),0.dp){picked.set(it)}
+                    }
                 }}}
             }
+            click("Sort")
+            click("Most liked")
+            assertEquals("likes",picked.get())
             click("Couldn’t load public decks · Retry")
+            waitFor("♥ 17")
             click("Goblins")
             assertEquals("abc",picked.get())
             click("Merfolk")
             assertEquals("mx-test",picked.get())
             assertEquals(2,feed.decks.size)
             assertEquals(3,calls.get())
+            val applied=java.util.concurrent.atomic.AtomicReference<InspirationOptions>()
+            inst.runOnMainSync{
+                val cache=androidx.lifecycle.ViewModelProvider(activity)[OfflineCards::class.java]
+                activity.setContent{GuildTheme{Surface{
+                    Inspiration(cache,false,emptyList(),emptyList(),{},{},
+                        applyFilter={decks,value->if(decks)applied.set(value)},add={_,_->})
+                }}}
+            }
+            click("Decks")
+            click("Filters")
+            click("All formats")
+            waitFor("Duel Commander")
+            nodes(ui.rootInActiveWindow).first{it.isScrollable}.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            Thread.sleep(400)
+            click("Modern")
+            click("All dates")
+            click("This month")
+            click("All decks")
+            click("Complete only")
+            click("Any colors")
+            click("Two colors")
+            click("Apply filters")
+            assertEquals("modern",applied.get()?.format)
+            assertEquals("month",applied.get()?.date)
+            assertEquals(2,applied.get()?.count)
+            assertEquals("complete",applied.get()?.completion)
+            inst.runOnMainSync{
+                val cache=androidx.lifecycle.ViewModelProvider(activity)[OfflineCards::class.java]
+                activity.setContent{GuildTheme{Surface{
+                    SharedPreview(cache,{SharedList("Shared sample","modern",null,null,null,emptyList(),null,emptyList(),by="Riley",ds="Deck description")},{},{})
+                }}}
+            }
+            waitFor("Deck description")
+            val title=android.graphics.Rect().also{waitFor("Shared sample").getBoundsInScreen(it)}
+            val author=android.graphics.Rect().also{waitFor("Riley").getBoundsInScreen(it)}
+            assertTrue(author.top>=title.bottom)
+            assertTrue(kotlin.math.abs(title.centerX()-author.centerX())<3)
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

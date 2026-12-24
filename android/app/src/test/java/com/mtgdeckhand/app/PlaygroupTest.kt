@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaygroupTest {
+    @Test fun profileCountAndConnectionStatesAreSeparateFromMyPlaygroup(){
+        val payload="""{"friends":[{"name":"Sam","handle":"s","friendCount":2}],
+            "connections":[{"handle":"mine","name":"Me","status":"self"},
+                {"handle":"other","name":"Alex","status":"available"}]}"""
+        val response=Gson().fromJson(payload,GroupReply::class.java)
+        assertEquals(2,response.friends!!.single().friendCount)
+        assertEquals(listOf("self","available"),response.connections!!.map{it.status})
+    }
+    @Test fun registrationCountsUnicodeCharacters(){
+        assertFalse(validNewPassword("12345678🃏"))
+        assertTrue(validNewPassword("123456789🃏"))
+        assertTrue(validNewPassword("a".repeat(128)))
+        assertFalse(validNewPassword("a".repeat(129)))
+    }
     @Test fun profileUsesLatestCommanderInsteadOfLatestCover(){
         val deck=GroupDeck("Modern","one","modern",500L,"cover","friends",null)
         val decks=listOf(deck.copy(edited=100,commanderId="old"),deck,deck.copy(edited=300,commanderId="new"))

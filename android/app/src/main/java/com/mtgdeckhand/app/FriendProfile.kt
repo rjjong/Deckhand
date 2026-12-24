@@ -4,6 +4,10 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -98,7 +102,8 @@ internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Uni
 }
 
 @Composable
-internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,wants:()->Unit,trade:()->Unit){
+internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,wants:()->Unit,trade:()->Unit,
+                          friendCount:Int,showFriends:()->Unit){
     val latest=player.decks.orEmpty().maxByOrNull{it.edited}
     Box(Modifier.deckBleed().fillMaxWidth().background(Ink)){
         val art=player.bannerId()
@@ -109,7 +114,15 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,
             0f to Color.Transparent,.38f to Color.Black.copy(.62f),1f to Ink)))
         Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=inset+36.dp,bottom=16.dp),
             verticalArrangement=Arrangement.spacedBy(6.dp)){
-            FriendName(player,now,true)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Box(Modifier.weight(1f)){FriendName(player,now,true)}
+                OutlinedButton(onClick=showFriends,contentPadding=PaddingValues(horizontal=12.dp,vertical=5.dp),
+                    border=BorderStroke(1.dp,Color.White.copy(.45f)),
+                    colors=ButtonDefaults.outlinedButtonColors(contentColor=Color.White,containerColor=Color.Black.copy(.24f))){
+                    Text(if(friendCount==1)"1 friend" else "$friendCount friends",fontSize=13.sp)
+                    Text("  ›",fontSize=18.sp)
+                }
+            }
             @Composable fun fact(label:String,value:String){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(label,Modifier.weight(.42f),color=Color.White.copy(.77f),fontSize=13.sp,lineHeight=18.sp)
@@ -134,4 +147,78 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long,hasTrade:Boolean,
             }
         }
     }
+}
+
+@Composable
+internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Unit,
+                               updated:(GroupReply)->Unit,group:suspend (String,String)->GroupReply){
+    var people by remember{mutableStateOf<List<FriendConnection>?>(null)}
+    var error by remember{mutableStateOf("")}
+    var pending by remember{mutableStateOf<String?>(null)}
+    var attempt by remember{mutableIntStateOf(0)}
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(player.handle,attempt){
+        error=""
+        try{
+            val rows=requireNotNull(group("connections",player.handle).connections)
+            people=rows
+            count(rows.size)
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){error="Couldn’t load friends."}
+    }
+    fun connect(person:FriendConnection){
+        if(pending!=null)return
+        pending=person.handle
+        error=""
+        scope.launch{
+            try{
+                val op=if(person.status=="incoming")"accept" else "request"
+                val reply=group(op,person.handle)
+                updated(reply)
+                val status=when{
+                    reply.friends.orEmpty().any{it.handle==person.handle}->"friend"
+                    reply.incoming.orEmpty().any{it.handle==person.handle}->"incoming"
+                    else->"outgoing"
+                }
+                people=people?.map{if(it.handle==person.handle)it.copy(status=status) else it}
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                error=if((e as? retrofit2.HttpException)?.code()==429)"Request limit reached. Try again later."
+                    else "Couldn’t update the request. Please try again."
+            }finally{pending=null}
+        }
+    }
+    AlertDialog(onDismissRequest=close,title={
+        Text(player.displayName+"’s friends",maxLines=2,overflow=TextOverflow.Ellipsis)
+    },text={
+        Column{
+            if(error.isNotEmpty())Text(error,color=IssueRed)
+            val rows=people
+            when{
+                rows==null && error.isNotEmpty()->TextButton(onClick={attempt++}){Text("Retry")}
+                rows==null->Loading(compact=true)
+                rows.isEmpty()->Text("No friends yet.",color=Muted)
+                else->LazyColumn(Modifier.fillMaxWidth().heightIn(max=420.dp)){
+                    items(rows,key={it.handle}){person->
+                        Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Column(Modifier.weight(1f)){
+                                Text(person.name,color=Foreground,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                if(person.name!=person.handle)Text(person.handle,color=Muted,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            when(person.status){
+                                "available","incoming"->OutlinedButton(enabled=pending==null,onClick={connect(person)},
+                                    contentPadding=PaddingValues(horizontal=12.dp)){
+                                    Text(if(person.status=="incoming")"Accept" else "Add friend",fontSize=13.sp)
+                                }
+                                "self"->Text("You",color=Muted)
+                                "friend"->Text("Friends",color=Muted)
+                                "outgoing"->Text("Request sent",color=Muted,fontSize=13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },confirmButton={TextButton(onClick=close){Text("Close")}})
 }

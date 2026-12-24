@@ -62,14 +62,14 @@ fun photo(id:String,size:String="small"):String? = if(id.length!=36 || id.starts
     else "https://cards.scryfall.io/$size/front/${id[0]}/${id[1]}/$id.jpg"
 
 @Composable
-fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:String?,open:(Copy)->Unit) {
+fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:String?,add:(List<Copy>,Boolean)->Unit,open:(Copy)->Unit) {
     var filters by rememberSaveable {mutableStateOf(Criteria())}
     var showFilters by remember{mutableStateOf(false)}
     var query by rememberSaveable { mutableStateOf("") }
     var term by rememberSaveable { mutableStateOf("") }
-    var page by remember { mutableIntStateOf(1) }
-    var cards by remember { mutableStateOf(emptyList<Copy>()) }
-    var more by remember { mutableStateOf(false) }
+    var page by remember(cache.edition) { mutableIntStateOf(1) }
+    var cards by remember(cache.edition) { mutableStateOf(emptyList<Copy>()) }
+    var more by remember(cache.edition) { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     val tagDir=LocalContext.current.cacheDir
@@ -78,15 +78,17 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
     fun runSearch() {
         keyboard?.hide()
         focus.clearFocus()
+        more=false
         page=1
         cards=emptyList()
         term=query.trim()
         retry++
     }
     LaunchedEffect(query){
-        if(query.isBlank() && term.isNotBlank()){term="";cards=emptyList();page=1}
+        if(query.isBlank() && term.isNotBlank()){term="";cards=emptyList();page=1;more=false}
         else if(query.trim()!=term){
             delay(220)
+            more=false
             page=1
             cards=emptyList()
             term=query.trim()
@@ -95,7 +97,7 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
     LaunchedEffect(term,page,retry,cache.edition,filters) {
         more=false
         if(term.isBlank() && !filters.active) {status="";return@LaunchedEffect}
-        status="Searching…"
+        if(page==1)status="Searching…"
         try {
             val rows=if(filters.extra!=SearchExtras())withContext(Dispatchers.IO){
                 cache.dao.advanced(term,filters,(page-1)*60,tagDir)
@@ -121,7 +123,10 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
             }
             if(showFilters) SearchOptions(filters,{showFilters=false}){filters=it;showFilters=false;runSearch()}
             Spacer(Modifier.height(SearchGap))
-            SearchPill(query,{query=it},"Card name…",::runSearch){
+            SearchPill(query,{query=it},"Card name…",::runSearch,clearFilters=if(filters.active)({
+                filters=Criteria()
+                runSearch()
+            }) else null){
                 IconButton(onClick={showFilters=true}){
                     Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Advanced search",Modifier.size(25.dp),
                         tint=if(filters.active)Accent else Foreground)
@@ -134,8 +139,34 @@ fun Search(cache:OfflineCards,navigate:(String)->Unit,menu:()->Unit,deckName:Str
             Spacer(Modifier.height(6.dp))
         }){inset->
             if(term.isBlank() && query.isBlank() && !filters.active)Box(Modifier.padding(top=inset)){RandomPick(cache,open)}
-            else key(term,filters){CardGrid(cards,more,{page++},inset=inset,open=open)}
+            else key(term,filters,retry,cache.edition){
+                SearchResults(cards,more && query.trim()==term,{
+                    if(more && query.trim()==term){more=false;page++}
+                },inset,add,open)
+            }
         }
+    }
+}
+
+@Composable
+internal fun SearchResults(cards:List<Copy>,more:Boolean,next:()->Unit,inset:androidx.compose.ui.unit.Dp,
+    add:(List<Copy>,Boolean)->Unit,open:(Copy)->Unit){
+    var selected by remember{mutableStateOf(emptySet<Copy>())}
+    BackHandler(selected.isNotEmpty()){selected=emptySet()}
+    fun save(deck:Boolean){
+        add(selected.toList(),deck)
+        selected=emptySet()
+    }
+    Box(Modifier.fillMaxSize()){
+        CardGrid(cards,more,next,autoLoad=true,inset=inset,deckStyle=false,open=open,
+            selection=selected,select={items->
+                selected=if(selected.containsAll(items))selected-items.toSet() else selected+items
+            })
+        if(selected.isNotEmpty())AddMenu(listOf(
+            Triple("Deselect all",R.drawable.web_close,{selected=emptySet()}),
+            Triple("Add to binder",R.drawable.web_binder,{save(false)}),
+            Triple("Add to deck",R.drawable.web_decks,{save(true)})
+        ),count=selected.size,header=inset)
     }
 }
 
@@ -221,7 +252,7 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,sideboard:Boolean,editable:Boolean,localCount:Int,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit,tradeFriends:List<GroupMember> = emptyList(),
-    startTrade:(TradeInvite)->Unit={}) {
+    startTrade:(TradeInvite)->Unit={},inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
     val destinations=binders.filterNot{it.id==(c.location?:c.shelf)}
     // Prefetch neighboring catalog rows only. Fetch full printing details for the settled card.
     val nearby=remember{mutableStateMapOf<String,OracleRow>()}
@@ -278,8 +309,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                                     onClick={menu="";action()})
                             }
                             if(quantity)option("Add to…",R.drawable.web_plus,add)
-                            if((editable && !c.inUse) || c.shelf=="wants")
-                                option("Change printing",R.drawable.web_library){menu="prints"}
+                            if(inspire!=null)option("Inspiration",R.drawable.web_spark){inspire(c)}
                             if(editable && !deck && !c.inUse && destinations.isNotEmpty() && c.shelf.isNotEmpty())
                                 option("Move to…",R.drawable.web_binder){menu="move"}
                             if(quantity && !c.inUse && !virtual && !c.proxy)
@@ -304,8 +334,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                                     else{account.trade("add",mapOf("side" to "b","target" to requireNotNull(c.record)));close()}
                                 }
                                 val manual=account.snapshot.cards?.any{it.shelf=="wants" && it.name==c.name && it.record!=null}==true
-                                if(manual || (c.shelf!="wants" && photo(c.printing)!=null && info?.type_line?.contains("Basic Land")!=true))
-                                    option(if(manual)"Remove manual want" else "Add to Wants",R.drawable.web_heart){account.want(c,manual);close()}
+                                if(manual)option("Remove manual want",R.drawable.web_heart){account.want(c,true);close()}
                             }
                             if(photo(c.printing)!=null)option("Share card",R.drawable.web_share){
                                 val text=c.name+" "+photo(c.printing,"normal")
@@ -314,8 +343,19 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                             }
                         }
                     }
-                    Text(c.name,Modifier.weight(1f),fontWeight=FontWeight.Bold,
-                        textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=16.sp,lineHeight=19.sp)
+                    Column(Modifier.weight(1f).padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                        Text(c.name,fontWeight=FontWeight.Bold,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=16.sp,lineHeight=19.sp)
+                        val printing=listOfNotNull(info?.set_name,info?.collector_number?.let{"#$it"}).joinToString(" · ").ifBlank{c.edition.orEmpty()}
+                        if(printing.isNotBlank() || history || c.foil)Text(listOfNotNull(printing.ifBlank{null},
+                            if(c.foil)"Foil" else if(history)"Nonfoil" else null).joinToString(" · "),color=Muted,fontSize=12.sp,lineHeight=15.sp,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    if((editable && !c.inUse) || c.shelf=="wants"){
+                        IconButton(onClick={menu="prints"},modifier=Modifier.size(38.dp)){
+                            Icon(painterResource(R.drawable.swap_horizontal),"Change printing",Modifier.size(23.dp),tint=Gold)
+                        }
+                    }
                     if(quantity){
                         IconButton(enabled=!c.inUse,onClick={adjust(-1)},modifier=Modifier.size(38.dp)){Text("−",fontSize=22.sp)}
                         Text(c.qty.toString(),fontWeight=FontWeight.Bold)
@@ -355,8 +395,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                         else Text("  "+(tags+labels.orEmpty()).distinct().size,color=Foreground)
                     }
                 }
-                val printing=listOfNotNull(info?.set_name,info?.collector_number?.let{"#$it"}).joinToString(" · ").ifBlank{c.edition.orEmpty()}
-                if(printing.isNotBlank())Text(printing+if(c.foil)" · Foil" else "",color=Muted,fontSize=12.sp)
+                tradeOptions?.invoke(info)
                 if(c.inUse)Text("In use · edit this copy from its deck",fontSize=12.sp,color=Mint)
                 if(account!=null && menu=="receive")AlertDialog(onDismissRequest={menu=""},title={Text("Receive ${c.name}?")},
                     text={FilterChip(incomingFoil,{incomingFoil=!incomingFoil},{Text("Foil")})},

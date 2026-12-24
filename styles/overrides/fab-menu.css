@@ -192,3 +192,10 @@ html #fabMenu.leaving {
     padding-block: 0;
   }
 }
+
+#srSelFab .fab-count::before {
+  content: '+';
+  margin-right: 2px;
+}
+#srSelFab .fab-count { font-size: 18px; }
+#srSelFab .fab-count.long { font-size: 14px; }

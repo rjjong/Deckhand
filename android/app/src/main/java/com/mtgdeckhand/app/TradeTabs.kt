@@ -2,6 +2,8 @@ package com.mtgdeckhand.app
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -63,7 +65,6 @@ internal fun WantedTradeOptions(account:AccountModel,name:String,friends:List<Gr
                     }catch(e:CancellationException){throw e}
                     catch(e:Exception){
                         error=when((e as? retrofit2.HttpException)?.code()){
-                            423->"One of you has four open trades. Finish one first."
                             422->"This card is no longer available for trade."
                             else->"Couldn’t send the request. Try again."
                         }
@@ -80,20 +81,20 @@ internal fun Trade.occupied()=a.isNotEmpty() || b.isNotEmpty() || !partnerName.i
 internal fun TradeTabs(draft:Trade?,rooms:List<TradeInvite>,current:String?,ready:Boolean,
                        select:(TradeInvite?)->Unit,switch:(Int)->Unit,create:()->Unit){
     val saved=draft?.drafts.orEmpty()
-    val count=rooms.size+saved.size
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             @Composable fun tab(name:String,active:Boolean,friend:Boolean=false,click:()->Unit){
-                FilterChip(active,click,enabled=ready || current!=null,label={
-                    Text(name,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=132.dp))
+                val reveal=remember{BringIntoViewRequester()}
+                LaunchedEffect(active,name){if(active){withFrameNanos{};reveal.bringIntoView()}}
+                FilterChip(active,click,modifier=Modifier.bringIntoViewRequester(reveal),enabled=ready || current!=null,label={
+                    Text(if(friend)name.trim().substringBefore(' ') else name,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=132.dp))
                 },leadingIcon=if(friend){{Icon(painterResource(R.drawable.web_friends),null,Modifier.size(16.dp))}}else null)
             }
             val active=draft?.activeTab?.coerceIn(0,saved.size)?:0
             for(position in 0..saved.size){
                 val fallback=if(position==0)"My trade" else "Trade ${position+1}"
                 if(position==active){
-                    if(count<4 || draft?.occupied()==true)
-                        tab(draft?.partnerName.orEmpty().ifBlank{fallback},current==null){select(null)}
+                    tab(draft?.partnerName.orEmpty().ifBlank{fallback},current==null){select(null)}
                 }else{
                     val index=if(position<active)position else position-1
                     tab(saved[index].partnerName.orEmpty().ifBlank{fallback},false){switch(index)}
@@ -101,7 +102,7 @@ internal fun TradeTabs(draft:Trade?,rooms:List<TradeInvite>,current:String?,read
             }
             rooms.forEach{room->tab(room.name,room.id==current,true){select(room)}}
         }
-        if(count+(if(draft?.occupied()==true)1 else 0)<4)IconButton(enabled=ready,onClick=create){
+        IconButton(enabled=ready,onClick=create){
             Icon(Icons.Default.Add,"New trade",tint=Gold)
         }
     }

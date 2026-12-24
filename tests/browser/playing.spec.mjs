@@ -665,3 +665,81 @@ test('deck search card heading offers physical, proxy and collection actions', a
   await page.locator('#unpinBtn').click();
   await expect(page.locator('.search-deck-subtitle')).toHaveCount(0);
 });
+
+test('Search automatically loads beyond 300 and keeps the binder selection', async ({page}) => {
+  await page.evaluate(async () => {
+    switchPage('search');
+    document.getElementById('searchName').value = 'Sample';
+    state.searchFormat = 'any';
+    state.searchSort = 'name';
+    state.searchSortDir = 'asc';
+    bulkIndexReady = async () => ({ cards: Array.from({length: 307}, (_, i) => ({
+      id: playingCard.id, n: 'Sample ' + String(i).padStart(3, '0'),
+      tl: playingCard.type_line, st: 'tst', lg: 'legal', ly: 'normal',
+    })) });
+    newerThanBuildSets = async () => [];
+    await runAdvancedSearch();
+  });
+  const tiles = page.locator('#searchResultsBox .sr-tile');
+  await expect(tiles.first()).toBeVisible();
+  await tiles.first().click({delay:560});
+  await expect(page.locator('#srSelFab')).toBeVisible();
+  await expect.poll(async () => {
+    await page.evaluate(() => {
+      const area = document.querySelector('.search-content');
+      area.scrollTop = area.scrollHeight;
+    });
+    return tiles.count();
+  }, {timeout: 15000,intervals:[80,100,150]}).toBe(307);
+  await tiles.last().click();
+  await expect(page.locator('#srSelFab')).toHaveText('2');
+  await page.locator('#srSelFab').click();
+  const actions=page.locator('#fabMenu .fab-action');
+  await expect(actions.filter({hasText:'Add to deck'})).toBeVisible();
+  await actions.filter({hasText:'Add to binder'}).click();
+  await page.locator('#acBinder + .nsel-btn').click();
+  await page.locator('#nselPop').getByRole('button',{name:'Owned binder',exact:true}).click();
+  await page.locator('#acAdd').click();
+  await expect.poll(()=>page.evaluate(()=>state.collection.items.filter(c=>c.binder==='owned' && c.name.startsWith('Sample')).length)).toBe(2);
+});
+
+test('Search follows live pages on demand, ignores duplicates and stale responses', async ({page}) => {
+  await page.evaluate(async () => {
+    switchPage('search');
+    document.getElementById('searchName').value = 'Live';
+    state.searchFormat = 'any';
+    localSearchable = () => false;
+    resolveLegalSets = async () => {};
+    window.liveCalls = [];
+    const fetchOther = sfFetch;
+    sfFetch = async (url,...args) => {
+      if (!url.includes('/cards/search') || !/Live|Fresh|second/i.test(url)) return fetchOther(url,...args);
+      if (url.includes('Fresh')) return Response.json({data:[{...playingCard,name:'Fresh'}]});
+      window.liveCalls.push(url);
+      if (url.endsWith('second')) {
+        await new Promise(resolve => {window.finishSecond=resolve});
+        return Response.json({data:[{...playingCard,name:'Stale'}]});
+      }
+      return Response.json({
+        data:Array.from({length:100},(_,i)=>({...playingCard,name:'Live '+i})).concat({...playingCard,name:'Live 1'}),
+        has_more:true,next_page:'https://api.scryfall.com/cards/search?page=second'
+      });
+    };
+    await runAdvancedSearch();
+  });
+  await expect(page.locator('#searchResultsBox .sr-tile').first()).toBeVisible();
+  expect(await page.evaluate(()=>window.liveCalls.length)).toBe(1);
+  await expect.poll(async () => page.evaluate(() => {
+    const area=document.querySelector('.search-content');
+    area.scrollTop=area.scrollHeight;
+    return window.liveCalls.length;
+  }),{timeout:8000,intervals:[100]}).toBe(2);
+  expect(await page.evaluate(()=>state.searchResults.length)).toBe(100);
+  await page.evaluate(async () => {
+    document.getElementById('searchName').value = 'Fresh';
+    await runAdvancedSearch();
+    window.finishSecond();
+  });
+  await expect(page.locator('#searchResultsBox .sr-tile')).toHaveCount(1);
+  await expect(page.locator('#searchResultsBox .sr-tile')).toHaveAttribute('data-name','Fresh');
+});

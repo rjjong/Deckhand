@@ -406,6 +406,17 @@ html .trade-page :is(.trade-verdict, .trade-verdict .tr-eur) {
   min-height: 48px;
   align-items: center;
 }
+.trade-tab-strip {
+  position:relative; display:flex; gap:6px; flex:1; min-width:0;
+  overflow-x:auto; overscroll-behavior-x:contain; padding:2px;
+}
+.trade-tab-strip button { flex:none; max-width:142px; }
+.trade-print-review {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:8px; padding-block:8px; color:var(--main-sub); font-size:13px;
+}
+.trade-print-review button { min-height:40px; padding:6px 12px; }
+.trade-row [data-tprev],.trade-row .tr-body,.friend-trade-offer .pg-row { cursor:pointer; }
 .trade-tabs button {
   display: flex;
   min-width: 0;
@@ -432,4 +443,30 @@ html body :is(.app, #desktopTradePanel) main.trade-page > .trade-toolbar-shell {
   order: 2;
   padding-block: 6px;
   border-top: 1px solid var(--line);
+}
+
+/* Keep shared and personal offers on the same pair of actions. */
+html .trade-page .trade-toolbar { gap:6px; padding:6px; }
+.trade-page .trade-toolbar-actions { display:contents; }
+.trade-page .trade-toolbar #tradeClear,
+.trade-room-actions .trade-cancel {
+  order:-1; color:var(--danger-ink); width:auto; padding-inline:5px;
+  font:600 13px/1.3 Inter,system-ui,sans-serif; background:none; border:none;
+}
+html .trade-page #tradeConfirm, .trade-room-actions .primary-btn {
+  order:1; border-radius:22px; background:#ffce68; color:#181412;
+  padding:8px 14px; justify-content:center; min-height:40px; font-size:13px;
+}
+html .trade-page #tradeConfirm svg { color:inherit; width:17px; height:17px; }
+html .trade-page .trade-verdict { flex:1; text-align:center; font-size:12px; line-height:1.35; overflow-wrap:anywhere; }
+.trade-room-actions { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+#pgSheet .trade-room-actions { position:sticky; bottom:0; background:var(--panel-2); padding-block:6px; }
+.friend-trade-status:empty, .friend-trade-status:has(> small:only-child:empty) { display:none; }
+.friend-trade-offer { display:grid; gap:12px; }
+.friend-trade-offer .trade-side { padding:12px; min-width:0; }
+.friend-trade-offer .pg-row small { display:block; font-size:12px; color:var(--main-sub); }
+.friend-trade-offer .trade-add { width:100%; margin-top:10px; }
+@media (max-width:380px) {
+  html .trade-page #tradeConfirm { padding-inline:8px; }
+  html .trade-page #tradeConfirm { gap:3px; }
 }

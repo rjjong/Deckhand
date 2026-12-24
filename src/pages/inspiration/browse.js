@@ -91,6 +91,30 @@ function inspirationPeriodHtml() {
 }
 
 function browseFiltersHtml() {
+  if (_inspTab === 'decks') {
+    const choices = [
+      {v:'',l:'Any colors'}, {v:'c',l:'Colorless',icons:manaRowSvg('c',18)},
+      ...[1,2,3,4,5].flatMap(n => [
+        ...(n<5 ? [{v:String(n),l:n===1?'One color':n+' colors'}] : []),
+        ...Object.values(COLOR_COMBOS).flat().filter(c => c.key!=='c' && c.key.length===n)
+          .map(c=>({v:c.key,l:c.label,icons:manaRowSvg(c.key,18)})),
+      ]),
+    ];
+    return `<div class="browse-selects inspiration-filter-list">
+      <section class="bs-row"><h2>Format</h2>
+        ${cselectHtml('publicFormat',[{v:'',l:'All formats'},...FMT_ORDER.map(v=>({v,l:fmtLabelOf(v)}))],publicDeckFilters.format)}
+      </section>
+      <section class="bs-row"><h2>Color identity</h2>
+        ${cselectHtml('publicColor',choices,publicDeckFilters.color)}
+      </section>
+      <section class="bs-row"><h2>Date created</h2>
+        ${cselectHtml('publicDate',[{v:'',l:'All dates'},{v:'month',l:'This month'},{v:'year',l:'This year'}],publicDeckFilters.date)}
+      </section>
+      <section class="bs-row"><h2>Deck completion</h2>
+        ${cselectHtml('publicCompletion',[{v:'',l:'All decks'},{v:'complete',l:'Complete only'},{v:'incomplete',l:'Incomplete only'}],publicDeckFilters.completion)}
+      </section>
+    </div>`;
+  }
   const sel = state.browseSel;
   const combos = COLOR_COMBOS[sel.count];
   const trending = _inspTab === 'trending';
@@ -142,9 +166,22 @@ function browsePageHtml() {
   const tabs = cardPanelEnabled() ? inspirationTabsHtml() : `<section class="deck-controls">${inspirationTabsHtml()}</section>`;
   if (_inspTab === 'decks') return `<main class="inspiration-page">${tabs}
     <div id="inspFeed" role="tabpanel" aria-labelledby="insp-decks">
+      <div class="searchbar public-deck-order">
+        <input id="publicDeckQuery" type="search" maxlength="200" value="${escapeHtml(publicDeckQuery)}"
+          aria-label="Search public decks" placeholder="Deck, commander or username…" autocomplete="off">
+        ${browseFilterButtonHtml()}
+        <label class="public-sort-icon">
+          ${SORT_ICON}
+          <select aria-label="Sort public decks" data-nsel="native">
+            <option value="newest">Newest first</option>
+            <option value="likes">Most liked</option>
+          </select>
+        </label>
+      </div>
       <div class="deck-grid"></div>
       <div data-more aria-live="polite"></div>
     </div>
+    <div id="bsAdvSlot">${state.bsAdvOpen ? advancedSearchScreenHtml() : ''}</div>
   </main>`;
   return /* HTML */ ` <main class="inspiration-page">
     ${tabs}
@@ -158,6 +195,7 @@ function browsePageHtml() {
         spellcheck="false"
         value="${escapeHtml(state.browseNameQ || '')}"
       />
+      ${browseFilterButtonHtml()}
     </div>
     <div id="bsAdvSlot">${state.bsAdvOpen ? advancedSearchScreenHtml() : ''}</div>
     <div class="browse-hero" id="inspFeed" role="tabpanel" aria-labelledby="insp-${_inspTab}"></div>
@@ -455,12 +493,19 @@ function wireBrowsePage() {
         : adjacentInspirationTab(event.key === 'ArrowLeft' ? -1 : 1));
     }
   };
+  wireBrowseFilters();
   if (_inspTab === 'decks') {
+    for (const [id,key] of [['publicFormat','format'],['publicColor','color'],['publicDate','date'],['publicCompletion','completion']]) {
+      _csHandlers[id] = value => {
+        publicDeckFilters[key] = value;
+        csRerender();
+      };
+    }
+    wireCSelects();
     state._crossLanded = false;
     wirePublicDecks();
     return;
   }
-  wireBrowseFilters();
   if (!trending) ensureEdhrecTags();
   loadInspFeed();
   state._crossLanded = false; // landing classes were baked into this render
@@ -1042,10 +1087,43 @@ function renderBrowseResults(key, keepScroll) {
   pairNote();
 }
 
+let publicDeckFilters = {};
+let publicDeckSort = 'newest';
+let publicDeckQuery = '';
 function wirePublicDecks() {
   const box = document.getElementById('inspFeed');
   const grid = box.querySelector('.deck-grid');
+  const sort = box.querySelector('.public-deck-order select');
+  const input = box.querySelector('#publicDeckQuery');
+  const query = publicDeckQuery.trim();
+  const filters = Object.entries(publicDeckFilters).filter(([,v])=>v);
+  box.querySelector('#bsChev').classList.toggle('active',filters.length>0);
+  sort.value = publicDeckSort;
+  sort.parentElement.title = sort.selectedOptions[0].textContent;
+  sort.parentElement.classList.toggle('active', publicDeckSort === 'likes');
   const more = box.querySelector('[data-more]');
+  let debounce;
+  input.oninput = () => {
+    publicDeckQuery = input.value;
+    clearTimeout(debounce);
+    debounce = setTimeout(restart, publicDeckQuery.trim() ? 230 : 0);
+  };
+  input.onkeydown = event => {
+    if (event.key === 'Enter') { event.preventDefault(); input.blur(); restart(); }
+  };
+  sort.onchange = restart;
+  function restart() {
+    clearTimeout(debounce);
+    if (!more.isConnected) return;
+    observer.disconnect();
+    publicDeckSort = sort.value;
+    grid.replaceChildren();
+    const fresh = more.cloneNode(false);
+    fresh.removeAttribute('aria-busy');
+    more.replaceWith(fresh);
+    wirePublicDecks();
+    box.closest('.tab-viewport')?.scrollTo(0,0);
+  }
   const seen = new Set();
   let cursor = '';
   let opening = null;
@@ -1073,7 +1151,7 @@ function wirePublicDecks() {
         throw new Error('Unavailable');
       }
       const { payload } = await response.json();
-      if (tile.isConnected && !state.overlayStack.length) openSharedDeck(payload, tile);
+      if (tile.isConnected && !state.overlayStack.length) openSharedDeck(payload, tile, null, deck.id.startsWith('mx-') ? null : deck);
     } catch {
       if (tile.isConnected) toast('Could not open this deck. Try again.');
     } finally {
@@ -1089,9 +1167,12 @@ function wirePublicDecks() {
     more.innerHTML =
       '<div class="status" role="status" aria-label="Loading decks"><div class="spinner"></div></div>';
     try {
-      const response = await fetch(
-        '/api/public-decks' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
-      );
+      const params = new URLSearchParams();
+      if (cursor) params.set('cursor', cursor);
+      if (publicDeckSort === 'likes') params.set('sort','likes');
+      for (const [key,value] of filters) params.set(key,value);
+      if (query) params.set('q',query);
+      const response = await fetch('/api/public-decks' + (params.size ? '?' + params : ''));
       if (!response.ok) throw new Error('Unavailable');
       const page = await response.json();
       if (!more.isConnected) return;
@@ -1106,11 +1187,17 @@ function wirePublicDecks() {
           deck,
           (deck.id.startsWith('mx-') ? 'Moxfield · ' : '') + deck.author,
         );
+        if (deck.likes != null) {
+          const badge = document.createElement('span');
+          badge.className = 'pg-like-total';
+          badge.textContent = '♥ ' + deck.likes;
+          tile.querySelector('.deck-tile-title').append(badge);
+        }
         tile.onclick = () => open(deck, tile);
         grid.append(tile);
       }
       cursor = page.next;
-      more.textContent = !cursor && !seen.size ? 'No public decks yet.' : '';
+      more.textContent = !cursor && !seen.size ? (query || filters.length ? 'No matching public decks.' : 'No public decks yet.') : '';
       if (cursor) observer.observe(more);
     } catch {
       more.innerHTML =

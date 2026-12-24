@@ -333,9 +333,12 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   await options.click();
   const group = sheet.getByRole('group', { name: 'Card actions', exact: true });
   await expect(group.getByRole('button', { name: 'Similar cards', exact: true })).toBeVisible();
-  await expect(group.getByRole('button', { name: 'Inspiration', exact: true })).toHaveCount(
-    info.project.name === 'desktop' ? 1 : 0,
-  );
+  await expect(group.getByRole('button', { name: 'Inspiration', exact: true })).toBeVisible();
+  await expect(group.locator('#ciPrint')).toHaveCount(0);
+  const printing = await sheet.locator('#ciPrint').boundingBox();
+  const add = await sheet.locator('#ciAdd').boundingBox();
+  expect(printing.x + printing.width).toBeLessThanOrEqual(add.x);
+  expect(printing.y + printing.height/2).toBeCloseTo(add.y + add.height/2, 0);
   await page.keyboard.press('Escape');
   await expect(group).toBeHidden();
   await expect(sheet.locator('[data-cmbbtn]')).toHaveCount(0);
@@ -382,8 +385,7 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   await expect(sheet).toHaveCount(0);
   await page.evaluate(() => openCardActionSheet(state.decksIndex[0], controlCards[0], 'main', 0));
   await expect(sheet.locator('[data-cmbbtn]')).toHaveCount(0);
-  if (info.project.name === 'mobile') await expect(sheet.locator('#csReco')).toHaveCount(0);
-  else await expect(sheet.locator('#csReco')).toHaveText('Inspiration');
+  await expect(sheet.locator('#csReco')).toHaveText('Inspiration');
   await sheet.locator('#csTags').click();
   await popup.locator('#tagInput').fill('Deck tag');
   await popup.locator('#tagAddBtn').click();

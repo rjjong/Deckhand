@@ -645,7 +645,7 @@ function adjustLifeField(idx, field, d, from) {
     }
     // Running −X / +X beside the total: rapid taps accumulate into one
     // number, which fades out a moment after the tapping stops.
-    p._delta = (p._delta || 0) + d;
+    p._delta = Math.sign(p._delta) === Math.sign(d) ? p._delta + d : d;
     p._deltaFresh = true; // only THIS player's counter re-pops; re-renders from other taps keep it steady
     if (p._delta === 0) {
       delete p._delta;

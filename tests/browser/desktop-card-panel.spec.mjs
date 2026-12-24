@@ -467,7 +467,7 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     expect(host.x + host.width).toBeCloseTo(page.viewportSize().width, 0);
     await mkdir('var/previews', { recursive: true });
     await page.screenshot({ path: `var/previews/shared-card-panel-${source}.png` });
-    await revealDeckCardActions(page);
+    if (source === 'collection') await revealDeckCardActions(page);
     await page.locator(source === 'collection' ? '#ciPrint2' : '#ciPrint').click();
     await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
     if (source === 'deck-inspiration') await pick(page, 'Alternate Edition', 2);
@@ -492,6 +492,11 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     }
     await page.locator('#cardPanelBack').click();
     await expect(panel).toHaveCount(0);
+    if (source === 'search') {
+      // Desktop Search starts with filters open behind the card panel.
+      await expect(page.locator('#advancedSearchScreen')).toBeVisible();
+      await page.locator('#advancedSearchClose').click();
+    }
     await expect(page.locator('.card-panel-source')).toHaveCount(0);
     if(source==='deck-inspiration')await page.locator('#inspireResults .sr-tile img').first().click();
     else await image.click();
@@ -1534,7 +1539,7 @@ test('desktop card panel keeps actions accessible while reading rules', async ({
   for (const height of [720, 1100]) {
     await page.setViewportSize({ width: 1366, height });
     await expect(title).toHaveText(base.name);
-    await expect(panel.locator('.panel-printing')).toContainText('Original Edition · #1');
+    await expect(panel.locator('.card-details-panel-heading')).toContainText('Original Edition · #1');
     const main = panel.locator('main');
     await main.evaluate((el) => (el.scrollTop = 0));
     await expect(panel.locator('#sheetOracle')).toBeInViewport();

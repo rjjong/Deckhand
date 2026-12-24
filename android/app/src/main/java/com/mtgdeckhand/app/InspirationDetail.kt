@@ -135,7 +135,7 @@ internal class DeckImport(val cloud:Boolean,val save:(Shelf,List<Copy>,Boolean)-
 internal val LocalDeckImport=staticCompositionLocalOf<DeckImport?>{null}
 
 @Composable
-internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:()->Unit,open:(Copy)->Unit,thread:ThreadKey?=null){
+internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:()->Unit,open:(Copy)->Unit,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={}){
     var attempt by remember{mutableIntStateOf(0)}
     var error by remember{mutableStateOf(false)}
     var deck by remember{mutableStateOf<SharedList?>(null)}
@@ -154,7 +154,8 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
         }
         return
     }
-    val shelf=remember(data){Shelf("preview",data.n,data.f,houseRules=data.houseRules,description=data.by?.takeIf{it.isNotBlank()})}
+    val author=data.by?.takeIf{it.isNotBlank()}?:publication?.author?.takeIf{it.isNotBlank()}
+    val shelf=remember(data){Shelf("preview",data.n,data.f,houseRules=data.houseRules,description=data.ds)}
     val cards by produceState<List<Copy>?>(null,data){
         val boards=data.boards()
         val facts=try{resolveIdeas(cache,boards.values.flatten())}
@@ -168,8 +169,8 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
     }
     val ready=cards
     if(ready==null){
-        Column(Modifier.statusBarsPadding()){MobileBar(data.n,back);Loading()}
+        Column(Modifier.statusBarsPadding()){MobileBar(data.n,back,author);Loading()}
     }else DeckTools(shelf,ready,cache,emptyMap(),null,remember(data){data.journal.orEmpty().map{it.preview()}},{_,_->},back,
-        {if(it=="Import deck")importing=true},{_,_->},readOnly=true,canImport=importer!=null,thread=thread,open=open)
+        {if(it=="Import deck")importing=true},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,thread=thread,publication=publication,likesChanged=likesChanged,open=open)
     if(importing && importer!=null)ImportDeck(cache,importer.cloud,{importing=false},initial=data,save=importer.save)
 }

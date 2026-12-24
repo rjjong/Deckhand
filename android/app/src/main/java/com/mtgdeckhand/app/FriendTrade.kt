@@ -18,7 +18,8 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
-data class TradeInvite(val name:String,val handle:String,val id:String,val incoming:Boolean,val state:String)
+data class TradeInvite(val name:String,val handle:String,val id:String,val incoming:Boolean,val state:String,
+    val revision:Int=0,val requestedAt:Long?=null)
 data class FriendRoom(val id:String,val revision:Int,val state:String,val incoming:Boolean,val confirmed:Boolean,
     val partnerConfirmed:Boolean,val give:List<TradeItem>,val receive:List<TradeItem>,
     val requested:List<String>?=null,val asked:List<String>?=null)
@@ -26,7 +27,9 @@ data class FriendWant(val name:String,val printing:String?,val qty:Int,val foil:
 
 @Composable
 internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit,open:(ThreadKey)->Unit,
-                          trade:()->Unit,remove:()->Unit,directWants:Boolean,now:Long,hasTrade:Boolean){
+                          trade:()->Unit,remove:()->Unit,directWants:Boolean,now:Long,hasTrade:Boolean,updated:(GroupReply)->Unit){
+    var friendsOpen by remember(player.handle){mutableStateOf(false)}
+    var friendCount by remember(player.handle,player.friendCount){mutableIntStateOf(player.friendCount)}
     var tab by remember(player.handle){mutableStateOf(if(directWants)"Wants" else "")}
     var wants by remember{mutableStateOf<List<FriendWant>?>(null)}
     var search by remember{mutableStateOf("")}
@@ -63,12 +66,15 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
         else->GlassPage(modifier=Modifier.deckBleed(),header={MobileBar("Playgroup",::up)}){inset->
             Box(Modifier.padding(horizontal=8.dp)){
                 SharedDeckGrid(listOf(player),
-                    banner={FriendBanner(inset,player,now,hasTrade,{tab="Wants"},trade)},
+                    banner={FriendBanner(inset,player,now,hasTrade,{tab="Wants"},trade,friendCount){friendsOpen=true}},
                     footer={TextButton(onClick=remove,modifier=Modifier.fillMaxWidth().padding(vertical=8.dp)){
                         Text("Remove friend",color=IssueRed)
                     }},open=open)
             }
         }
+    }
+    if(friendsOpen)FriendConnections(player,{friendsOpen=false},{friendCount=it},updated){op,handle->
+        account.group(op,"handle" to handle)
     }
 }
 
@@ -76,20 +82,26 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
 internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMember,invite:TradeInvite?,back:()->Unit,
                          selected:((TradeInvite?)->Unit)?=null,tabs:(@Composable ()->Unit)?=null){
     var room by remember{mutableStateOf<FriendRoom?>(null)}
+    var review by remember{mutableStateOf<Pair<TradeItem,Boolean>?>(null)}
+    var replacing by remember{mutableStateOf<TradeItem?>(null)}
     var stock by remember{mutableStateOf<List<TradeItem>?>(null)}
     var query by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     var confirm by remember{mutableStateOf<Int?>(null)}
     val scope=rememberCoroutineScope()
-    suspend fun send(action:String,record:String="",poll:Boolean=false,direction:String="",externalId:String="",foil:Boolean=false){
+    var actionNumber by remember{mutableIntStateOf(0)}
+    suspend fun send(action:String,record:String="",poll:Boolean=false,direction:String="",externalId:String="",foil:Boolean=false,target:String=""){
         if(busy)return
-        busy=true
+        // A refresh never disables a button. Drop its response if an edit started meanwhile.
+        if(!poll){busy=true;actionNumber++}
+        val generation=actionNumber
         val current=room
         try{
             val reply=account.group("trade","handle" to player.handle,"action" to action,
                 "room" to (current?.id?:invite?.id.orEmpty()),"revision" to (current?.revision?:0).toString(),"record" to record,
-                "name" to record,"direction" to direction,"externalId" to externalId,"foil" to foil.toString())
+                "name" to record,"direction" to direction,"externalId" to externalId,"foil" to foil.toString(),"target" to target)
+            if(generation!=actionNumber)return
             val next=requireNotNull(reply.room)
             if(!poll || error.startsWith("Offline"))error=""
             if(current?.revision!=next.revision){
@@ -99,7 +111,8 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
                 if(current==null && invite==null)selected?.invoke(TradeInvite(player.displayName,player.handle,next.id,next.incoming,next.state))
             }
             if(action=="stock"){stock=reply.stock.orEmpty();query=record}
-            if(action=="add" || next.state!="active")stock=null
+            if(action=="add" || action=="printing" || next.state!="active"){stock=null;replacing=null}
+            if(next.state!="active")review=null
             if(next.state=="completed" && current?.state!="completed"){
                 snapshotFlow{account.busy}.first{!it}
                 account.refresh()
@@ -109,14 +122,14 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
                 if(next.state=="cancelled" || next.state=="completed")selected?.invoke(null)
             }
         }catch(e:CancellationException){throw e}catch(e:Exception){
-            confirm=null
+            if(generation!=actionNumber)return
+            if(!poll)confirm=null
             error=when((e as? retrofit2.HttpException)?.code()){
-                423->"One of you has four open trades. Finish one first."
                 409->"Offer changed. Review it before trying again."
                 422->"A card is no longer available. Remove it from the offer."
                 else->"Offline or trade unavailable. Try again."
             }
-        }finally{busy=false}
+        }finally{if(!poll)busy=false}
     }
     fun act(action:String,record:String=""){scope.launch{send(action,record)}}
     val start=if(invite==null)"request" else "view"
@@ -130,9 +143,9 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
             }
         }
     }
-    fun up(){if(stock!=null)stock=null else back()}
+    fun up(){if(stock!=null){stock=null;replacing=null}else back()}
     BackHandler{up()}
-    MobileBar("Trade · "+player.displayName,::up,linked=tabs!=null || stock!=null)
+    MobileBar("Trade",::up,subtitle=player.displayName,linked=tabs!=null || stock!=null)
     if(stock==null)tabs?.invoke()
     if(error.isNotEmpty())Text(error,color=IssueRed)
     val r=room
@@ -141,7 +154,41 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
         else OutlinedButton(onClick={act(start)}){Text("Retry")}
         return
     }
+    review?.let{(item,mine)->
+        key(item){
+            TradeCardDetails(cache,item,close={review=null},editable=mine && !busy && r.give.contains(item),
+                chooseStock=if(!item.external){{
+                    review=null
+                    scope.launch{send("stock");if(stock!=null)replacing=item}
+                }}else null,
+                change={id,foil->
+                    review=null
+                    scope.launch{send("printing",item.record.orEmpty(),externalId=id,foil=foil)}
+                })
+        }
+    }
     val inventory=stock
+    val original=replacing
+    if(inventory!=null && original!=null){
+        Text("Change printing or finish",fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+        Text(original.name,color=Muted)
+        val options=inventory.filter{it.name.equals(original.name,true) && it.qty>=original.qty &&
+            r.give.none{offered->offered.record==it.record}}
+        if(options.isEmpty())Text("No other printing or finish has enough spare copies.",color=Muted)
+        LazyColumn{
+            items(options){card->
+                Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    AsyncImage(card.img,null,Modifier.width(52.dp).aspectRatio(.715f))
+                    Text(listOfNotNull(card.set?.uppercase(),card.cn,card.condition,
+                        if(card.foil)"Foil" else "Nonfoil").joinToString(" · "),Modifier.weight(1f).padding(horizontal=8.dp))
+                    OutlinedButton(enabled=!busy && r.give.contains(original),onClick={
+                        scope.launch{send("printing",original.record.orEmpty(),target=card.record.orEmpty())}
+                    }){Text("Use")}
+                }
+            }
+        }
+        return
+    }
     if(inventory!=null){
         SearchPill(query,{query=it},"Search available cards…"){}
         val matches=inventory.filter{it.name.contains(query.trim(),true) && it.qty>(r.give.find{g->g.record==it.record}?.qty?:0)}
@@ -183,14 +230,15 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
     val pending=r.state=="pending"
     val asks=r.asked.orEmpty()
     val requests=r.requested.orEmpty()
+    val quotes=tradeQuotes((r.receive+r.give).mapNotNull{it.key()}.distinct(),account.offline)
+    val draft=Trade(r.receive.map{it.priced(quotes[it.key()])},r.give.map{it.priced(quotes[it.key()])},player.displayName)
     Column(Modifier.fillMaxSize()){
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top=6.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp)){
             when(r.state){
                 "pending"->Text(if(r.incoming)"Trade request from "+player.displayName else "Waiting for "+player.displayName+" to accept…")
                 "active"->{
-                    Text(if(r.partnerConfirmed)player.displayName+" confirmed" else "Review both sides before confirming.",color=Muted)
-                    OutlinedButton(onClick={act("stock")},enabled=!busy){Text("+ My cards")}
+                    if(r.partnerConfirmed)Text(player.displayName+" confirmed",color=Muted)
                 }
                 "completed"->Text("Trade completed · Both collections updated")
                 "cancelled"->Text("Trade cancelled")
@@ -212,22 +260,21 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
                     }
                 }
             }
-            if(active || r.state=="completed"){
-                val edit:((String,Int,Int)->Unit)?=if(active) {_,i,d->
+            if(active){
+                TradeSide(draft.a,true,player.displayName,false,{},{},{},linked=true,inspect={review=r.receive[it] to false}){_,_->}
+                TradeSide(draft.b,false,"Me",!busy,{},{act("stock")},{},linked=true,inspect={review=r.give[it] to true}){i,d->
                     act(if(d>0)"add" else "remove",r.give[i].record.orEmpty())
-                } else null
-                TradeSummary(Trade(r.receive,r.give,player.displayName),true,edit)
-            }
+                }
+            }else if(r.state=="completed")TradeSummary(draft)
         }
         if(active || pending){
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                TextButton(enabled=!busy,onClick={act("cancel")}){Text(if(pending && r.incoming)"Decline" else "Cancel trade",color=IssueRed)}
-                if(pending && r.incoming)Button(onClick={act("accept")},enabled=!busy){Text("Accept trade request")}
-                if(active)Button(enabled=!busy && asks.isEmpty() && requests.isEmpty() && (r.give.isNotEmpty() || r.receive.isNotEmpty()),onClick={
-                    if(r.confirmed)act("withdraw") else confirm=r.revision
-                }){Text(if(r.confirmed)"Withdraw confirmation" else "Confirm trade")}
-            }
+            val incoming=pending && r.incoming
+            TradeFooter(if(active)draft else null,!busy,!busy && (incoming ||
+                (active && asks.isEmpty() && requests.isEmpty() && (r.give.isNotEmpty() || r.receive.isNotEmpty()))),
+                cancel={act("cancel")},confirm={
+                    if(incoming)act("accept") else if(r.confirmed)act("withdraw") else confirm=r.revision
+                },cancelLabel=if(incoming)"Decline" else "Cancel trade",
+                confirmLabel=when{incoming->"Accept trade request"; pending->null; r.confirmed->"Withdraw confirmation";else->"Confirm trade"})
         }
     }
     if(confirm==r.revision)AlertDialog(onDismissRequest={confirm=null},title={Text("Confirm this offer?")},
@@ -264,4 +311,61 @@ internal fun TradeFriends(account:AccountModel,close:()->Unit,pick:(GroupMember,
             }
         }
     },confirmButton={TextButton(onClick=close){Text("Cancel")}})
+}
+
+/** A notification identifies a room, never an action. Always use the current server revision. */
+@Composable
+internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->Unit,open:(TradeInvite)->Unit){
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val scope=rememberCoroutineScope()
+    val prefs=context.alertPrefs()
+    val ignored=remember(account.accountId){mutableStateListOf<String>()}
+    val rooms=account.social?.trades.orEmpty()
+    var forced by remember{mutableStateOf<String?>(null)}
+    var responding by remember{mutableStateOf(false)}
+    var error by remember{mutableStateOf("")}
+    LaunchedEffect(requested){
+        if(requested==null)return@LaunchedEffect
+        try{
+            val invite=account.group("status").trades.orEmpty().find{it.id==requested}
+            when{
+                invite==null->error="This trade request has expired."
+                invite.state=="active"->open(invite)
+                invite.incoming->{ignored.remove(requested);forced=requested}
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){error="Couldn’t load the trade request. Check your connection."}
+        consumed()
+    }
+    if(error.isNotBlank())AlertDialog(onDismissRequest={error=""},title={Text("Trade request")},
+        text={Text(error)},confirmButton={TextButton(onClick={error=""}){Text("OK")}})
+    if(requested!=null || error.isNotBlank())return
+    val incoming=rooms.filter{it.incoming && it.state=="pending" && it.id !in ignored}
+    val invite=incoming.find{it.id==forced}?:incoming.firstOrNull{prefs.getBoolean("trades",true)}?:return
+    fun dismiss(){
+        ignored.add(invite.id)
+        forced=null
+        context.getSystemService(android.app.NotificationManager::class.java).cancel(invite.id,72)
+    }
+    fun respond(accept:Boolean){
+        if(responding)return
+        responding=true
+        scope.launch{
+            try{
+                val room=requireNotNull(account.group("trade","handle" to invite.handle,"room" to invite.id,
+                    "revision" to invite.revision.toString(),"action" to if(accept)"accept" else "cancel").room)
+                dismiss()
+                if(accept && room.state=="active")open(invite.copy(state=room.state,revision=room.revision))
+                try{account.group("status")}catch(e:CancellationException){throw e}catch(_:Exception){}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){
+                error="Couldn’t respond. Check whether the invitation is still open."
+                try{account.group("status")}catch(e:CancellationException){throw e}catch(_:Exception){}
+            }finally{responding=false}
+        }
+    }
+    AlertDialog(onDismissRequest={if(!responding)dismiss()},title={Text("Trade request")},
+        text={Text(invite.name+" invited you to trade.")},
+        confirmButton={Button(enabled=!responding,onClick={respond(true)}){Text("Accept")}},
+        dismissButton={TextButton(enabled=!responding,onClick={respond(false)}){Text("Decline",color=IssueRed)}})
 }

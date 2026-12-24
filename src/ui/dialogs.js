@@ -166,6 +166,7 @@ function openInAppConfirm(msg, onResult, o) {
   const el = document.createElement('div');
   el.className = 'deckpick-scrim';
   el.id = 'inAppConfirm';
+  if (o.backDismisses) el.dataset.backDismisses = 'true';
   document.body.appendChild(el);
   el.style.alignItems = 'center';
   el.style.zIndex = 10020;
@@ -205,7 +206,8 @@ function openInAppConfirm(msg, onResult, o) {
   wireAppDialogKeys(
     el,
     () => {
-      if (!o.must) finish(false);
+      if (o.backDismisses) finish(null);
+      else if (!o.must) finish(false);
     },
     () => finish(o.must ? null : false),
   );

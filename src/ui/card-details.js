@@ -184,9 +184,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   const art = `<img class="${wbClass(card)}" src="${escapeHtml(image)}" id="ciImg" alt="${escapeHtml(card.name)}"
     draggable="false" style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;">${dfcFlipHtml(card)}`;
   const quantity = opts.readOnly ? '' : cardCollectionQuantityHtml(card);
-  const reco = panel
-    ? `<button type="button" class="ghost-btn" id="ciReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`
-    : '';
+  const reco = `<button type="button" class="ghost-btn" id="ciReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const similar = `<button type="button" class="ghost-btn" id="ciSimilar"><span class="ib">${ICONS.similar}</span>Similar cards</button>`;
   const share = `<button type="button" class="ghost-btn" id="ciShare"><span class="ib">${ICONS.share}</span>Share</button>`;
   const printing = opts.readOnly
@@ -203,6 +201,9 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   const addButton = colIdx != null || opts.readOnly ? '' :
     `<button type="button" class="card-add-circle" id="ciAdd" aria-label="Add to…" title="Add to…"
       aria-haspopup="dialog" aria-expanded="false" ${!discovery && isBanned(card) ? 'disabled' : ''}>${ICONS.plus}</button>`;
+  const quickAdd = addButton ? `<div class="card-print-add">
+    <button type="button" class="card-print-switch" id="ciPrint" aria-label="Change printing"
+      title="Change printing">${ICONS.swap}</button>${addButton}</div>` : '';
   const wants =
     opts.wantName && !playingWantsRequired(opts.wantName)
       ? '<button type="button" class="ghost-btn" id="ciWantRm">Remove from Wants</button>'
@@ -211,6 +212,10 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     !opts.readOnly && (collectionItem || opts.wantName)
       ? `<button type="button" class="ghost-btn" id="ciTrade"><span class="ib">${ICONS.trade}</span>Add to trade</button>`
       : '';
+  const offer = opts.tradeItem;
+  const tradeInfo = offer ? `<div class="trade-print-review"><span>${escapeHtml([
+    offer.set?.toUpperCase(),offer.cn && '#'+offer.cn,offer.foil?'Foil':'Nonfoil'
+  ].filter(Boolean).join(' · '))}</span>${opts.changeTrade?'<button class="ghost-btn" id="ciOfferPrint">Change printing or finish</button>':''}</div>` : '';
   const rules = cardSheetRulesHtml(card);
   if (activeFabMenu && el.contains(activeFabMenu.anchor)) closeFabMenu({ immediate: true });
   el.innerHTML = compactCardHtml(card, {
@@ -218,14 +223,15 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     readOnly: opts.readOnly,
     art,
     quantity: '',
-    summary: quantity + (opts.wantName ? '<div class="want-trade-friends" hidden></div>' : ''),
-    addButton,
-    options: move + printing + trade + share + similar + reco + wants,
+    summary: tradeInfo + quantity + (opts.wantName ? '<div class="want-trade-friends" hidden></div>' : ''),
+    addButton: quickAdd,
+    options: move + (quickAdd ? '' : printing) + trade + share + similar + reco + wants,
     rules,
     neighbors: carousel.neighbors,
     panel,
   });
   wireCompactCard(el, carousel.neighbors, carousel.open, { opening });
+  el.querySelector('#ciOfferPrint')?.addEventListener('click',()=>closeOverlayThen(opts.changeTrade));
   if (opts.wantName) wireWantFriends(el.querySelector('.want-trade-friends'),opts.wantName);
   if (scrollTop != null) el.querySelector('main').scrollTop = scrollTop;
   focusCompactCard(el, focusedId);

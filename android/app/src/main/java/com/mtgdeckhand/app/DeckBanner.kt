@@ -29,9 +29,10 @@ internal fun Modifier.deckBleed()=layout{measurable,constraints->
     layout(content.width-2*edge,content.height){content.place(-edge,0)}
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:ShelfMetrics,rows:Map<String,OracleRow>,
-                        readOnly:Boolean,command:(String)->Unit,viewPicker:@Composable ()->Unit){
+                        readOnly:Boolean,command:(String)->Unit,likes:(@Composable ()->Unit)?=null,viewPicker:@Composable ()->Unit){
     val art=deck.coverId ?: cards.firstOrNull{it.section=="Commander"}?.printing ?:
         cards.filter{it.inDeck() && photo(it.printing)!=null}.maxByOrNull{it.eur?:0.0}?.printing
     val base=MaterialTheme.colorScheme.surface
@@ -51,10 +52,11 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
         Column(Modifier.fillMaxWidth().padding(top=inset).padding(horizontal=14.dp)){
             Spacer(Modifier.height(28.dp))
             val desc=deck.description.orEmpty()
-            if(!readOnly || desc.isNotBlank())Text(if(readOnly)"Shared by $desc" else desc.ifBlank{"Add description"},
+            if(!readOnly || desc.isNotBlank())Text(desc.ifBlank{"Add description"},
                 Modifier.fillMaxWidth().then(edit).padding(vertical=4.dp),fontSize=13.sp,lineHeight=17.sp,
                 color=Foreground.copy(.83f),maxLines=2,overflow=TextOverflow.Ellipsis)
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            FlowRow(Modifier.fillMaxWidth().padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
+                verticalArrangement=Arrangement.spacedBy(5.dp),itemVerticalAlignment=Alignment.CenterVertically){
                 val format=(deckFormats[deck.format.lowercase()]?:deck.format)+if(deck.virtual)" · Virtual" else ""
                 val pill=Modifier.background(Foreground.copy(.12f),RoundedCornerShape(20.dp))
                 Text(format,pill.then(edit).padding(horizontal=11.dp,vertical=6.dp),
@@ -65,7 +67,10 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
                         .clickable(onClickLabel="Explain bracket"){explaining=true}.padding(horizontal=11.dp,vertical=6.dp),
                         color=bracketInk(level,base.luminance()>.5f),fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
                 }
-                DeckGlyphs(summary.colors.ifEmpty{"C"}.map{it.toString()})
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    DeckGlyphs(summary.colors.ifEmpty{"C"}.map{it.toString()})
+                    likes?.invoke()
+                }
             }
             HorizontalDivider(color=Foreground.copy(.14f))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){

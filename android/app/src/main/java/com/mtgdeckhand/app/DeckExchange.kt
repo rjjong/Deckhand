@@ -27,7 +27,7 @@ internal fun List<DeckChange>.sharedChanges()=filter{it.type!="created"}.sortedB
     .map{SharedChange(it.ts,it.type,it.name,it.printing,it.undone,it.to)}
 
 data class SharedList(val n:String,val f:String,val a:String?,val a2:String?,val cp:String?,
-    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null,val journal:List<SharedChange>?=null)
+    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null,val journal:List<SharedChange>?=null,val ds:String?=null)
 data class LinkReply(val url:String,val qrCode:String)
 data class SharedReply(val payload:SharedList)
 internal fun sharedDeckId(link:String)=Regex("""https://mtgdeckhand[.]com(?:/share|/)?[?]deck=s([a-zA-Z0-9_-]{22})""")

@@ -555,7 +555,7 @@ function syncUnlink() {
 
 async function syncStart() {
   await accountRefresh();
-  if (groupInvite && !accountSession) openAccountSheet('login');
+  if ((groupInvite || commentAlertToken || requestedTrade) && !accountSession) openAccountSheet('login');
   void refreshPlaygroup();
   if (accountSession?.user?.id === ACCOUNT_OWNER) {
     await accountBindSync();

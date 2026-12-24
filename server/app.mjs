@@ -1,4 +1,5 @@
 import { printingHistory } from './services/printing-history.mjs';
+import { createAndroidPush } from './services/android-push.mjs';
 import { createNotifications } from './services/notifications.mjs';
 import { spoilerSnapshot } from './services/spoilers.mjs';
 import { tradePrices } from './services/trade-prices.mjs';
@@ -127,6 +128,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   const inspiration = createInspiration(fetchImpl);
   const moxfield = createMoxfield(fetchImpl, env.MOXFIELD_USER_AGENT);
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
+  const androidPush = createAndroidPush(storage.accounts,env.FCM_SERVICE_ACCOUNT_B64,fetchImpl);
   const notifications = createNotifications(storage, scryfall);
   const daily = () => notifications.tick()?.catch(() => console.warn('Daily notification check failed'));
   const timer = env.NODE_ENV === 'production' ? setInterval(daily, 15000).unref() : null;
@@ -232,8 +234,28 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         if (api === 'public-decks' || api.startsWith('public-decks/')) {
           if (req.method !== 'GET') return json(res,405,{error:'method'});
           const id = api.slice('public-decks/'.length);
-          const cursor = new URL(req.url,'http://localhost').searchParams.get('cursor') || '';
-          if (moxfield && (id.startsWith('mx-') || (!id && /^m[1-9][0-9]{0,2}$/.test(cursor)))) {
+          const params = new URL(req.url,'http://localhost').searchParams;
+          const cursor = params.get('cursor') || '';
+          const search = (params.get('q') || '').trim();
+          if (search.length > 200) return json(res,400,{error:'query'});
+          const format = (params.get('format') || '').toLowerCase();
+          const color = (params.get('color') || '').toUpperCase();
+          const date = params.get('date') || 'all';
+          const completion = params.get('completion') || 'all';
+          if ((format && !/^[a-z0-9-]{1,40}$/.test(format)) ||
+              (color && !/^(?:C|[1-5]|[WUBRG]{1,5})$/.test(color)) ||
+              !['all','year','month'].includes(date) ||
+              !['all','complete','incomplete'].includes(completion)) return json(res,400,{error:'filters'});
+          const now = new Date();
+          const since = date === 'all' ? 0 : Date.UTC(now.getUTCFullYear(),date === 'month' ? now.getUTCMonth() : 0,1);
+          const filters = {format,color,since,completion};
+          const unfiltered = !search && !format && !color && !since && completion === 'all';
+          if (!id && params.get('sort') === 'likes') {
+            if (cursor && !/^\d{1,15}\.[1-9]\d{0,14}$/.test(cursor)) return json(res,400,{error:'cursor'});
+            const [likes,seq] = cursor ? cursor.split('.').map(Number) : [Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER];
+            return json(res,200,storage.playgroup.publicDecks.list(seq,likes,search,filters));
+          }
+          if (moxfield && (id.startsWith('mx-') || (!id && unfiltered && /^m[1-9][0-9]{0,2}$/.test(cursor)))) {
             try {
               if (!id) return json(res,200,await moxfield.list(Number(cursor.slice(1))));
               const payload = await moxfield.detail(id.slice(3));
@@ -247,8 +269,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             return payload ? json(res,200,{payload}) : json(res,404,{error:'unavailable'});
           }
           if (cursor && !/^[1-9][0-9]{0,14}$/.test(cursor)) return json(res,400,{error:'cursor'});
-          const page = storage.playgroup.publicDecks.list(Number(cursor) || Number.MAX_SAFE_INTEGER);
-          if (!page.next && moxfield) page.next = 'm1';
+          const page = storage.playgroup.publicDecks.list(Number(cursor) || Number.MAX_SAFE_INTEGER,null,search,filters);
+          if (!page.next && moxfield && unfiltered) page.next = 'm1';
           return json(res,200,page);
         }
         if (api === 'playgroup') {
@@ -257,8 +279,18 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if(auth.failure)return json(res,auth.failure.status,auth.failure.json);
           const input=await readBody(req,16384);
           if(!input || typeof input.op!=='string')return json(res,400,{error:'op'});
+          if(input.op==='android-push') {
+            if(!storage.accounts.limit('android-push:'+auth.user.id,40,60000,Date.now()))
+              return json(res,429,{error:'limit'});
+            const kinds=String(input.kinds || '').split(',').filter(Boolean);
+            if(kinds.length>3 || kinds.some(k=>!['comments','friends','trades'].includes(k)) ||
+              (kinds.length && (typeof input.device!=='string' || !/^[a-zA-Z0-9_-]{22}$/.test(input.device))))
+              return json(res,400,{error:'subscription'});
+            if(!storage.accounts.registerAndroid(auth.user,input.device,kinds)) return json(res,401,{error:'session'});
+            return json(res,200,{ok:true});
+          }
           let printing;
-          if(input.op==='trade' && input.action==='add' && input.externalId) {
+          if(input.op==='trade' && ['add','printing'].includes(input.action) && input.externalId) {
             const id=input.externalId;
             if(typeof id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
               return json(res,400,{error:'printing'});
@@ -268,8 +300,9 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             printing=lookup.json?.data?.find(card=>card.id===id);
             if(!printing)return json(res,422,{error:'printing'});
           }
-          const result=storage.playgroup.handle(auth.user,input,storage.accounts,(recipient,kind)=>{
-            notifications.social(recipient,kind).catch(()=>console.warn('Playgroup push failed'));
+          const result=storage.playgroup.handle(auth.user,input,storage.accounts,(recipient,kind,event)=>{
+            androidPush?.(recipient,kind).catch(()=>console.warn('Android push failed'));
+            notifications.social(recipient,kind,event).catch(()=>console.warn('Playgroup push failed'));
           },printing);
           return json(res,result.status,result.json);
         }

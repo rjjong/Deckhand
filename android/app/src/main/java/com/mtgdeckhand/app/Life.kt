@@ -108,17 +108,9 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                         toggle("trackPoison","Track poison",poison){poison=it}
                         if(game.turnSince>0){
                             Text("Hold the timer to pass the turn.",color=Muted,fontSize=13.sp)
-                            TextButton(onClick={store.play(game.pass(System.currentTimeMillis(),defeatedSeats(scores,auto,poison,damage && game.format?.contains("Commander")==true)));close()}){Text("Pass turn")}
                         }
-                        TextButton(enabled=game.events.isNotEmpty(),onClick={store.play(game.undo());close()}){Text("Undo last change")}
-                        if(account.active)TextButton(onClick={panel="Save"}){Text("Save to account")}
-                        TextButton(onClick={panel="End"}){Text("End game")}
                     }
                 },confirmButton={TextButton(onClick=close){Text("Done")}})
-                "Save"->AlertDialog(onDismissRequest=close,title={Text("Save a game copy?")},
-                    text={Text("Save this table, player names and recent history to ${account.email}. The current game stays on this device.")},
-                    confirmButton={TextButton(enabled=account.active && !account.busy,onClick={account.saveGame(game);close()}){Text("Save")}},
-                    dismissButton={TextButton(onClick=close){Text("Cancel")}})
                 "Dice"->Dice(close){close();roll=drawRoll(it,game.names.size)}
                 "Name"->if(selected in scores.indices)PlayerName(game,selected,store,close)
                 "Dungeon"->if(selected in scores.indices)DungeonSheet(game,selected,scores,store,close)
@@ -197,8 +189,9 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
                             val chosen=layout==plan.id
                             Surface(onClick={layout=plan.id},modifier=Modifier.weight(1f),shape=RoundedCornerShape(12.dp),
                                 color=if(chosen)Accent.copy(.16f) else Glass,border=BorderStroke(1.dp,if(chosen)Accent else Foreground.copy(.15f))){
-                                Column(Modifier.padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                    LayoutPreview(plan,Modifier.fillMaxWidth().height(78.dp))
+                                Column(Modifier.fillMaxWidth().padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                                    verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                    LayoutPreview(plan,start)
                                     Text("${plan.angles.size} players",fontSize=12.sp,maxLines=1)
                                 }
                             }

@@ -376,7 +376,6 @@ class AccountModel internal constructor(
             val reason=e.response()?.errorBody()?.string().orEmpty()
             message=when{
                 e.code()==409 -> "Library changed. Review the refreshed trade."
-                "limit" in reason -> "Finish a trade first. You can have four open trades."
                 "stock" in reason -> "Not enough spare copies in the original location."
                 else -> "Check the selected printing and trade quantities."
             }
@@ -387,6 +386,10 @@ class AccountModel internal constructor(
     }
     fun tag(c:Copy,value:String,remove:Boolean)=queue("Tag · $value",mapOf(
         "op" to "tag","name" to c.name,"value" to value,"remove" to remove))
+    fun addWants(cards:List<Copy>){
+        if(cards.size !in 1..300){message="Select up to 300 cards.";return}
+        queue("Add to Wants",mapOf("op" to "want","cards" to cards.map{mapOf("name" to it.name,"printing" to it.printing)}))
+    }
     fun want(c:Copy,remove:Boolean)=queue("Wants · ${c.name}",mapOf(
         "op" to "want","name" to c.name,"printing" to c.printing,"remove" to remove))
     fun moveCollection(cards:List<Copy>,target:Shelf)=queue("Move to ${target.name}",mapOf(
@@ -480,6 +483,9 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,close:()->Unit){
         dismissButton={if(changed)TextButton(onClick=close){Text("Cancel")}})
 }
 
+private const val MIN_PASSWORD_LENGTH = 10
+internal fun validNewPassword(value:String) = value.codePointCount(0,value.length) in MIN_PASSWORD_LENGTH..128
+
 @Composable
 fun AccountRow(account:AccountModel,compact:Boolean=false) {
     var dialog by remember { mutableStateOf(false) }
@@ -513,7 +519,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
     if(dialog){
         var reveal by remember(mode){mutableStateOf(false)}
         val title=when(mode){"register"->"Create account";"forgot"->"Reset password";else->"Sign in"}
-        val valid=when(mode){"register"->password.codePointCount(0,password.length) in 15..128 && username.isNotBlank() && '@' !in username;"login"->password.isNotEmpty();else->true}
+        val valid=when(mode){"register"->validNewPassword(password) && username.isNotBlank() && '@' !in username;"login"->password.isNotEmpty();else->true}
         AlertDialog(onDismissRequest={close()},title={Text(title)},
             properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),
             modifier=Modifier.padding(horizontal=12.dp).widthIn(max=420.dp).fillMaxWidth(),
@@ -530,7 +536,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
                     keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password),
                     visualTransformation=if(reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon={TextButton(onClick={reveal=!reveal}){Text(if(reveal)"Hide" else "Show")}})
-                if(mode=="register")Text("15–128 characters",fontSize=13.sp)
+                if(mode=="register")Text("$MIN_PASSWORD_LENGTH–128 characters",fontSize=13.sp)
                 if(mode=="login"){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                         TextButton(onClick={mode="register";password=""},contentPadding=PaddingValues(3.dp),modifier=Modifier.weight(1f)){

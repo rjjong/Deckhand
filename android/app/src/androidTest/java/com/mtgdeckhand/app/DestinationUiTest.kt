@@ -47,10 +47,10 @@ class DestinationUiTest {
                 activity.setContent{
                     GuildTheme{Surface{
                         var step by remember{mutableIntStateOf(0)}
-                        if(step<2){
-                            val card=if(step==0)Copy("unsorted","name:Test","Test") else Copy("","name:Test","Test")
-                            Destination(Transfer(picks=listOf(card),moving=step==0),listOf(bind,red),metrics,null,{}){dest,proxy,foil->
-                                if(!foil && ((step==0 && dest==bind && !proxy) || (step==1 && dest==red && proxy)))step++
+                        if(step<3){
+                            val card=if(step==0)Copy("unsorted","name:Test","Test") else Copy("","aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","Test")
+                            Destination(Transfer(picks=listOf(card),moving=step==0),listOf(bind,red),metrics,null,{},allowWants=true){dest,proxy,foil->
+                                if(!foil && ((step==0 && dest==bind && !proxy) || (step==1 && dest.id=="wants" && !proxy) || (step==2 && dest==red && proxy)))step++
                             }
                         }else{
                             val grid=rememberLazyGridState()
@@ -67,11 +67,16 @@ class DestinationUiTest {
                 }
             }
             waitFor("Move Cards To")
+            waitFor("Test")
+            waitFor("BINDERS")
+            waitFor("COLLECTION")
             waitFor("Current location")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Proxy"})
             click(waitFor("Treasures"))
             waitFor("Add Cards To")
             click(waitFor("Proxy"))
+            click(waitFor("Add to Wants"))
+            waitFor("DECKS")
             waitFor("Blue, Red")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Commander" || it.text=="Treasures"})
             click(waitFor("Dragons"))

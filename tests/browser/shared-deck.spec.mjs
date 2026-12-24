@@ -107,7 +107,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   });
   await page.goto(link);
   const view = page.locator('#sharedDeck');
-  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
+  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Riley');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
   await expect(view.locator('.deck-banner')).toBeVisible();

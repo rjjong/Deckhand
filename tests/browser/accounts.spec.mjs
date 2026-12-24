@@ -63,8 +63,11 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await page.locator('[data-account-mode="register"]').click();
   await page.locator('#accountEmail').fill('new@example.test');
   await page.getByLabel('Username').fill('Tidewalker');
-  await page.locator('#accountPassword').fill(PASSWORD);
-  await page.locator('#accountConfirm').fill(PASSWORD);
+  await expect(page.locator('#accountPassword')).toHaveAttribute('minlength','10');
+  await expect(page.locator('#accountConfirm')).toHaveAttribute('minlength','10');
+  const signupPassword = 'ten-chars!';
+  await page.locator('#accountPassword').fill(signupPassword);
+  await page.locator('#accountConfirm').fill(signupPassword);
   await page.getByRole('button', {name:'Show password', exact:true}).click();
   await expect(page.locator('#accountPassword')).toHaveAttribute('type','text');
   await expect(page.locator('#accountConfirm')).toHaveAttribute('type','password');
@@ -80,7 +83,7 @@ test('signup, email verification and sign-in copy guest data into a private acco
   await page.locator('#accountSubmit').click();
   await expect(page.locator('#accountStatus')).toContainText('Email verified');
   await page.locator('#accountEmail').fill('new@example.test');
-  await page.locator('#accountPassword').fill(PASSWORD);
+  await page.locator('#accountPassword').fill(signupPassword);
   await page.locator('#accountSubmit').click();
   await expect.poll(() => page.evaluate(() => syncState()?.last > 0).catch(() => false)).toBe(true);
   expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Signup deck');
@@ -94,7 +97,7 @@ test('signup, email verification and sign-in copy guest data into a private acco
   expect(
     await page.evaluate(
       (password) => Object.values(localStorage).some((value) => value.includes(password)),
-      PASSWORD,
+      signupPassword,
     ),
   ).toBe(false);
   const backup = await page.evaluate(() => backupPayload());
@@ -166,7 +169,9 @@ test('password recovery email changes the password and requires signing in again
   const reset = accountServer.messages.findLast((message) => message.kind === 'reset');
   await page.goto(reset.url);
   await expect(page.locator('#accountSubmit')).toHaveText('Save new password');
-  const newPassword = 'An entirely different long password!';
+  await expect(page.locator('#accountPassword')).toHaveAttribute('minlength', '10');
+  await expect(page.locator('#accountConfirm')).toHaveAttribute('minlength', '10');
+  const newPassword = 'ten-chars!';
   await page.locator('#accountPassword').fill(newPassword);
   await page.locator('#accountConfirm').fill(newPassword);
   await page.locator('#accountSubmit').click();
@@ -568,6 +573,29 @@ test('compressed .bak downloads restore directly and reject damaged data', async
 test('Playgroup invitation, shared folder and deck privacy', async ({page,browser,accountServer})=>{
   await prepare(page);
   await link(page);
+  if (!await page.evaluate(()=>isDesk())) {
+    await page.evaluate(()=>switchPage('menu'));
+    const trade = await page.locator('#tradeRow').boundingBox();
+    const group = await page.locator('#pgRow').boundingBox();
+    expect(group.y - trade.y - trade.height).toBeGreaterThanOrEqual(10);
+    await expect(page.locator('#menuSettings')).toHaveCSS('color','rgb(255, 255, 255)');
+    for (const guild of ['rakdos','azorius']) {
+      const expected = await page.evaluate(name=>{
+        state.theme=name==='rakdos'?'dark':'light';
+        state.guild=name;
+        applyTheme();
+        const sample=document.createElement('span');
+        sample.style.color='var(--scheme-accent)';
+        document.body.append(sample);
+        const color=getComputedStyle(sample).color;
+        sample.remove();
+        return color;
+      },guild);
+      await expect(page.locator('#pgRow .hub-icon')).toHaveCSS('color',expected);
+      await page.screenshot({path:'var/previews/menu-playgroup-'+guild+'.png'});
+    }
+    await page.evaluate(()=>switchPage('decks'));
+  }
   await page.evaluate(()=>openModal('newdeck'));
   await expect(page.locator('#deckShareType')).toHaveValue('friends');
   await page.locator('#newDeckName').fill('The Harbor');
@@ -602,19 +630,39 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await page.getByRole('button',{name:'Request trade',exact:true}).click();
     await visitor.locator('#pgClose').click();
     await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
-    await visitor.evaluate(()=>openPlaygroup());
-    await visitor.locator('#pgSheet').getByText(/Trade request/).click();
-    await visitor.getByRole('button',{name:'Accept trade request'}).click();
-    await expect(page.locator('#pgSheet')).toContainText('+ My cards',{timeout:7000});
-    await page.locator('#pgSheet').getByText('+ My cards').click();
-    await expect(page.locator('#pgSheet input')).toBeVisible();
+    await visitor.evaluate(()=>refreshPlaygroup());
+    await expect(visitor.locator('#inAppConfirm')).toContainText('invited you to trade');
+    await visitor.locator('#iacOk').click();
+    await expect(visitor.locator('.trade-page[data-room]')).toBeVisible();
+    await expect(visitor.locator('.app-titlebar .trade-user')).toBeVisible();
+    await expect(visitor.locator('.trade-page .trade-side')).toHaveCount(2);
+    await expect(page.locator('.trade-page[data-room] .trade-add')).toContainText('Add card',{timeout:8000});
+    await expect(page.locator('.trade-tabs button[data-trade-id]')).toHaveAttribute('aria-pressed','true');
+    await page.locator('.trade-page .trade-add').click();
+    await expect(page.locator('.trade-page input')).toBeVisible();
     await visitor.getByRole('button',{name:'Cancel trade',exact:true}).click();
-    await expect(visitor.locator('#pgSheet')).toContainText('Trade cancelled');
-    await visitor.locator('#pgClose').click();
+    await expect(visitor.locator('.trade-page[data-room]')).toHaveCount(0);
+    // Opening a trade alert should prompt even if the request was dismissed in-app.
+    await page.evaluate(async () => {
+      const player=(await groupCall('list')).friends[0];
+      await groupCall('trade',{action:'request',handle:player.handle});
+    });
+    await visitor.evaluate(()=>refreshPlaygroup());
+    await expect(visitor.locator('#iacCancel')).toHaveText('Decline');
+    await visitor.goBack();
+    await expect(visitor.locator('#inAppConfirm')).toHaveCount(0);
+    await visitor.evaluate(async () => {
+      const request=(await groupCall('status')).trades[0];
+      requestedTrade=request.id;
+      await refreshPlaygroup();
+    });
+    await expect(visitor.locator('#iacCancel')).toHaveText('Decline');
+    await visitor.locator('#iacCancel').click();
+    await expect.poll(()=>visitor.evaluate(async ()=>(await groupCall('status')).trades.length)).toBe(0);
     await visitor.evaluate(()=>switchPage('decks'));
     await visitor.locator('#pgFolder').click();
     await expect(visitor.locator('#pgSheet')).toContainText('The Harbor');
-    await page.locator('#pgClose').click();
+    if(await page.locator('#desktopTradePanel').count())await page.locator('#desktopTradeBack').click();
     await page.evaluate(()=>switchPage('decks'));
     await page.locator('.deck-tile[data-id]').first().evaluate(tile=>openDeckTileMenu(tile.dataset.id,tile));
     await page.locator('#tileMenuPop').getByText('Share type').click();
@@ -657,4 +705,46 @@ test('Playgroup notifications register personal preferences and detach after the
   for(const key of ['friends','comments','trades'])await choice(key).uncheck();
   expect(await page.evaluate(()=>enabledSocialNotices())).toEqual([]);
   await expect.poll(()=>page.evaluate(()=>registeredPayload)).toEqual('');
+});
+
+test('Playgroup profiles connect mutual friends without leaving the friend list',async({page,browser},info)=>{
+  const hub=await browser.newPage({serviceWorkers:'block'});
+  const other=await browser.newPage({serviceWorkers:'block'});
+  try {
+    async function signIn(client,email){
+      await prepare(client);
+      await link(client,email);
+      return client.evaluate(async()=>(await groupCall('status')).me.handle);
+    }
+    const mine=await signIn(page,'first@example.test');
+    const center=await signIn(hub,'center@example.test');
+    const third=await signIn(other,'third@example.test');
+    for(const [client,handle] of [[page,mine],[other,third]]){
+      await client.evaluate(handle=>groupCall('request',{handle}),center);
+      await hub.evaluate(handle=>groupCall('accept',{handle}),handle);
+    }
+    async function showFriends(client){
+      await client.evaluate(()=>openPlaygroup());
+      await client.locator('.pg-person').first().click();
+      await client.locator('.pg-friend-count').filter({hasText:'2 friends'}).click();
+      const list=client.locator('.pg-connections');
+      await expect(list.locator('.pg-row')).toHaveCount(2);
+      await expect(list.getByText('You',{exact:true})).toBeVisible();
+      return list;
+    }
+    const list=await showFriends(page);
+    const add=list.getByRole('button',{name:'Add friend'});
+    await expect(add).toHaveCount(1);
+    await expect(list).toContainText(third);
+    await mkdir('var/previews',{recursive:true});
+    await page.screenshot({path:'var/previews/connections-'+info.project.name+'.png',animations:'disabled'});
+    await add.click();
+    await expect(list.getByText('Request sent')).toBeVisible();
+    const theirs=await showFriends(other);
+    await theirs.getByRole('button',{name:'Accept'}).click();
+    await expect(theirs.getByText('Friends',{exact:true})).toBeVisible();
+    await list.getByRole('button',{name:'Close'}).click();
+    await page.getByRole('button',{name:'Back to Playgroup'}).click();
+    await expect(page.locator('.pg-person')).toHaveCount(2);
+  }finally{await hub.close();await other.close();}
 });
