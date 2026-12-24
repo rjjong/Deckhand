@@ -76,7 +76,7 @@ function ctxFmt() {
 
 /* Colour scheme: the ten two-colour guilds. main = the INK role (the page,
    what used to be the dark red), side = the SURFACE role (panels and fields,
-   what used to be the dark blue) — Stef's fixed assignment, guild by guild.
+   what used to be the dark blue)
    GUILD_SWATCH mirrors the CSS palettes' ink and panel hexes for the picker's
    swatches. Device defaults use Rakdos in dark mode and Azorius in light mode. */
 const GUILDS = [
