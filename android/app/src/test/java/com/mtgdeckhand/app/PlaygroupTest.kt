@@ -8,8 +8,12 @@ class PlaygroupTest {
     @Test fun collapsingRepliesSkipsDescendantsButKeepsOtherThreads(){
         val posts=Gson().fromJson("""{"comments":[{"id":1},{"id":2,"replyTo":1},{"id":3,"replyTo":2},
             {"id":4,"replyTo":1},{"id":5}]}""",GroupReply::class.java).comments!!
-        assertEquals(listOf(1L,5L),posts.visibleReplies(setOf(1L,2L)).map{it.id})
-        assertEquals(listOf(1L,2L,4L,5L),posts.visibleReplies(setOf(2L)).map{it.id})
+        val lines=posts.threadLines()
+        assertEquals(listOf(1L,5L),lines.visibleReplies(setOf(1L)).map{it.post.id})
+        assertEquals(lines,lines.visibleReplies(setOf(2L)))
+        assertEquals(listOf(3,0,0,0,0),lines.map{it.replyCount})
+        assertEquals(listOf(1L,1L,1L,1L,5L),lines.map{it.head})
+        assertEquals(listOf(4L),lines.filter{it.last}.map{it.post.id})
     }
     @Test fun onlyAvailableFinishWins(){
         assertTrue(requiredFoil(listOf("foil"))==true)

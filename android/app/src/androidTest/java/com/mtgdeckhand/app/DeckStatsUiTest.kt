@@ -61,6 +61,17 @@ class DeckStatsUiTest {
             assertEquals(before+1,creatureLabels())
             click("Color")
             waitFor("Blue")
+            val changes=listOf(
+                DeckChange("1",3,"addMaybe","Wizard",null),
+                DeckChange("1",2,"removeMaybe","Ancient Tomb",null),
+                DeckChange("1",1,"bulk","Added 2 × Wizard to Maybeboard",null)
+            )
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{StatsHistory(changes,cards){}}}}
+            }
+            waitFor("Added · Maybe · Wizard")
+            waitFor("Removed · Maybe · Ancient Tomb")
+            waitFor("Added · Maybe · 2 × Wizard")
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

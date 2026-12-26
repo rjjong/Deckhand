@@ -143,18 +143,13 @@ test('decks and binders share full-cover tile dimensions and readable overlays',
   const price = await deck.locator('[data-deckprice]').boundingBox();
   expect(colors.x).toBeGreaterThan(price.x + price.width);
   expect(tile.x + tile.width - (colors.x + colors.width)).toBeLessThan(20);
-  if (info.project.name === 'mobile') {
-    const title = await deck.locator('.deck-tile-title').boundingBox();
-    expect(colors.y - tile.y).toBeLessThan(20);
-    expect(title.y).toBeGreaterThan(tile.y + tile.height / 2);
-    expect(price.y).toBeGreaterThanOrEqual(title.y + title.height);
-    await expect(deck.locator('.tile-format-label')).toBeHidden();
-    await expect(deck.locator('.tile-bracket')).toBeVisible();
-    await expect(deck.locator('.deck-sharing')).toBeVisible();
-  } else {
-    const footer = await deck.locator('.library-tile-details').boundingBox();
-    expect(footer.y - (colors.y + colors.height)).toBeCloseTo(6, 0);
-  }
+  const title = await deck.locator('.deck-tile-title').boundingBox();
+  expect(colors.y - tile.y).toBeLessThan(20);
+  expect(title.y).toBeGreaterThan(tile.y + tile.height / 2);
+  expect(price.y).toBeGreaterThanOrEqual(title.y + title.height);
+  await expect(deck.locator('.tile-format-label')).toBeHidden();
+  await expect(deck.locator('.tile-bracket')).toBeVisible();
+  await expect(deck.locator('.deck-sharing')).toBeVisible();
   await expect(page.locator('[data-folder]')).toHaveCount(0);
   await expect(page.locator('[data-id="filed"]')).toBeVisible();
   await mkdir('var/previews', { recursive: true });
@@ -165,6 +160,12 @@ test('decks and binders share full-cover tile dimensions and readable overlays',
     await expect(page.locator(`[data-binderopen="${id}"] .library-tile-details`)).toHaveCount(0);
     await expect(page.locator(`[data-binderopen="${id}"]`)).not.toContainText('Automatic');
   }
+  const binder = page.locator('[data-binderopen="blue"]');
+  const box = await binder.boundingBox();
+  const caption = await binder.locator('.library-tile-heading').boundingBox();
+  const glyph = await binder.locator('.binder-glyph-row').boundingBox();
+  expect(caption.y).toBeGreaterThan(box.y + box.height / 2);
+  expect(glyph.y - box.y).toBeLessThan(20);
   const symbolStyle = await page
     .locator('[data-binderopen="blue"] .library-binder-symbols')
     .evaluate((el) => ({

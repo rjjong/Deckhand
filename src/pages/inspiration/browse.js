@@ -78,7 +78,12 @@ function wireBrowseFilters() {
       render();
     }),
   );
-  if (state.bsAdvOpen) wireAdvancedPanel();
+  if (state.bsAdvOpen) {
+    document.getElementById('advancedSearchBody')?.addEventListener('change', e => {
+      if (e.target.hasAttribute('data-inspiration-color')) changeInspirationColor(e.target);
+    });
+    wireAdvancedPanel();
+  }
 }
 
 function inspirationPeriodHtml() {
@@ -90,22 +95,50 @@ function inspirationPeriodHtml() {
   </section>`;
 }
 
+function inspirationColorChecks(value = '') {
+  return `<div class="color-check-row" role="group" aria-label="Color identity">
+    ${COLOR_COMBOS[1].map(({key,label})=>`<label class="ccheck">
+      <input type="checkbox" data-inspiration-color="${key}" aria-label="${label}" ${value.includes(key)?'checked':''}>
+      <span class="mana-check">${manaIconSvg(key.toUpperCase(),26)}</span></label>`).join('')}
+  </div>`;
+}
+
+function changeInspirationColor(input) {
+  const decks = _inspTab === 'decks';
+  const selected = new Set((decks ? publicDeckFilters.color : state.browseSel.combo) || '');
+  const color = input.dataset.inspirationColor;
+  if (input.checked) {
+    if (color === 'c') selected.clear();
+    else selected.delete('c');
+    selected.add(color);
+  } else selected.delete(color);
+  const combo = Object.values(COLOR_COMBOS).flat().find(({key}) =>
+    key.length === selected.size && [...key].every(c => selected.has(c)))?.key || '';
+  if (decks) publicDeckFilters.color = combo;
+  else {
+    sfDropQueuedFor('browse');
+    Object.assign(state.browseSel,{combo, count:combo ? (combo.length>=4 ? '45' : String(combo.length)) : '',group:''});
+    state.browseTypal = null;
+    if (_inspTab !== 'trending' && combo) ensureComboTagRanks(combo);
+  }
+  const list = input.closest('.browse-selects');
+  const template = document.createElement('template');
+  template.innerHTML = browseFiltersHtml();
+  const fresh = template.content.firstElementChild;
+  fresh.querySelector('.inspiration-period')?.replaceWith(list.querySelector('.inspiration-period'));
+  list.replaceWith(fresh);
+  wireCSelects(fresh);
+  fresh.querySelector(`[data-inspiration-color="${color}"]`).focus({preventScroll:true});
+}
+
 function browseFiltersHtml() {
   if (_inspTab === 'decks') {
-    const choices = [
-      {v:'',l:'Any colors'}, {v:'c',l:'Colorless',icons:manaRowSvg('c',18)},
-      ...[1,2,3,4,5].flatMap(n => [
-        ...(n<5 ? [{v:String(n),l:n===1?'One color':n+' colors'}] : []),
-        ...Object.values(COLOR_COMBOS).flat().filter(c => c.key!=='c' && c.key.length===n)
-          .map(c=>({v:c.key,l:c.label,icons:manaRowSvg(c.key,18)})),
-      ]),
-    ];
     return `<div class="browse-selects inspiration-filter-list">
       <section class="bs-row"><h2>Format</h2>
         ${cselectHtml('publicFormat',[{v:'',l:'All formats'},...FMT_ORDER.map(v=>({v,l:fmtLabelOf(v)}))],publicDeckFilters.format)}
       </section>
       <section class="bs-row"><h2>Color identity</h2>
-        ${cselectHtml('publicColor',choices,publicDeckFilters.color)}
+        ${inspirationColorChecks(publicDeckFilters.color)}
       </section>
       <section class="bs-row"><h2>Date created</h2>
         ${cselectHtml('publicDate',[{v:'',l:'All dates'},{v:'month',l:'This month'},{v:'year',l:'This year'}],publicDeckFilters.date)}
@@ -116,7 +149,6 @@ function browseFiltersHtml() {
     </div>`;
   }
   const sel = state.browseSel;
-  const combos = COLOR_COMBOS[sel.count];
   const trending = _inspTab === 'trending';
   const sections = state.browseCache[browseKey()]?._sections;
   const groups = [{ v: '', l: 'Top Commanders' }];
@@ -131,23 +163,7 @@ function browseFiltersHtml() {
     ${inspirationPeriodHtml()}
     <section class="bs-row">
       <h2>Color identity</h2>
-      ${cselectHtml('bsCount', [{ v: '', l: 'Any colors' }, ...COLOR_COUNTS.filter((c) => c.key).map((c) => ({ v: c.key, l: c.label }))], sel.count)}
-      ${
-        combos
-          ? cselectHtml(
-              'bsCombo',
-              [
-                { v: '', l: 'Any combination' },
-                ...sortCombosByPlay(combos).map((c) => ({
-                  v: c.key,
-                  l: c.label,
-                  icons: manaRowSvg(c.key, 18),
-                })),
-              ],
-              sel.combo,
-            )
-          : ''
-      }
+      ${inspirationColorChecks(sel.combo)}
     </section>
     ${
       trending
@@ -166,17 +182,17 @@ function browsePageHtml() {
   const tabs = cardPanelEnabled() ? inspirationTabsHtml() : `<section class="deck-controls">${inspirationTabsHtml()}</section>`;
   if (_inspTab === 'decks') return `<main class="inspiration-page">${tabs}
     <div id="inspFeed" role="tabpanel" aria-labelledby="insp-decks">
-      <div class="searchbar public-deck-order">
+      <div class="searchbar public-deck-order${cardPanelEnabled() ? ' page-searchbar' : ''}">
         <input id="publicDeckQuery" type="search" maxlength="200" value="${escapeHtml(publicDeckQuery)}"
           aria-label="Search public decks" placeholder="Deck, commander or username…" autocomplete="off">
         ${browseFilterButtonHtml()}
-        <label class="public-sort-icon">
+        ${cardPanelEnabled() ? '' : `<label class="public-sort-icon">
           ${SORT_ICON}
           <select aria-label="Sort public decks" data-nsel="native">
             <option value="newest">Newest first</option>
             <option value="likes">Most liked</option>
           </select>
-        </label>
+        </label>`}
       </div>
       <div class="deck-grid"></div>
       <div data-more aria-live="polite"></div>
@@ -495,7 +511,7 @@ function wireBrowsePage() {
   };
   wireBrowseFilters();
   if (_inspTab === 'decks') {
-    for (const [id,key] of [['publicFormat','format'],['publicColor','color'],['publicDate','date'],['publicCompletion','completion']]) {
+    for (const [id,key] of [['publicFormat','format'],['publicDate','date'],['publicCompletion','completion']]) {
       _csHandlers[id] = value => {
         publicDeckFilters[key] = value;
         csRerender();
@@ -591,24 +607,8 @@ function wireBrowsePage() {
   if (state.browseNameQ) runInspirationSearch(); // restore results after a re-render
   if (!trending && state.browseSel && state.browseSel.combo)
     ensureComboTagRanks(state.browseSel.combo);
-  _csHandlers.bsCount = (v) => {
-    sfDropQueuedFor('browse');
-    state.browseSel.count = v;
-    state.browseSel.combo = ''; // combos belong to a color count
-    state.browseTypal = null;
-    state.browseSel.group = '';
-    csRerender();
-  };
   _csHandlers.bsGroup = (v) => {
     state.browseSel.group = v;
-    csRerender();
-  };
-  _csHandlers.bsCombo = (v) => {
-    sfDropQueuedFor('browse');
-    state.browseSel.combo = v;
-    state.browseSel.group = '';
-    state.browseTypal = null;
-    if (!trending && v) ensureComboTagRanks(v);
     csRerender();
   };
   _csHandlers.bsTheme = (v) => {
@@ -1094,13 +1094,27 @@ function wirePublicDecks() {
   const box = document.getElementById('inspFeed');
   const grid = box.querySelector('.deck-grid');
   const sort = box.querySelector('.public-deck-order select');
-  const input = box.querySelector('#publicDeckQuery');
+  const sortButton = document.getElementById('publicDeckSortBtn');
+  const input = document.getElementById('publicDeckQuery');
   const query = publicDeckQuery.trim();
   const filters = Object.entries(publicDeckFilters).filter(([,v])=>v);
-  box.querySelector('#bsChev').classList.toggle('active',filters.length>0);
-  sort.value = publicDeckSort;
-  sort.parentElement.title = sort.selectedOptions[0].textContent;
-  sort.parentElement.classList.toggle('active', publicDeckSort === 'likes');
+  document.getElementById('bsChev').classList.toggle('active',filters.length>0);
+  if (sortButton) {
+    sortButton.onclick = () => openCardSortMenu(sortButton, [
+      ['newest','desc','Newest first'], ['likes','desc','Most liked']
+    ], publicDeckSort, 'desc', key => {
+      publicDeckSort = key;
+      const label = key === 'likes' ? 'Most liked' : 'Newest first';
+      sortButton.querySelector('span').textContent = label;
+      sortButton.setAttribute('aria-label', sortButton.title + ': ' + label);
+      restart();
+    });
+  } else {
+    sort.value = publicDeckSort;
+    sort.parentElement.title = sort.selectedOptions[0].textContent;
+    sort.parentElement.classList.toggle('active', publicDeckSort === 'likes');
+    sort.onchange = () => { publicDeckSort = sort.value; restart(); };
+  }
   const more = box.querySelector('[data-more]');
   let debounce;
   input.oninput = () => {
@@ -1111,12 +1125,10 @@ function wirePublicDecks() {
   input.onkeydown = event => {
     if (event.key === 'Enter') { event.preventDefault(); input.blur(); restart(); }
   };
-  sort.onchange = restart;
   function restart() {
     clearTimeout(debounce);
     if (!more.isConnected) return;
     observer.disconnect();
-    publicDeckSort = sort.value;
     grid.replaceChildren();
     const fresh = more.cloneNode(false);
     fresh.removeAttribute('aria-busy');

@@ -29,6 +29,7 @@ import { createMailer } from './mail.mjs';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATIC = new Map([
   ...scannerAssets.map(({ target }) => ['/' + target, 'public/' + target]),
+  ['/assets/deck-combos.json.gz', 'assets/combos/deck-combos.json.gz'],
   ['/android/Deckhand.apk', 'assets/android/deckhand-release.apk'],
   // Older installations check this address when installing their first stable release.
   ['/android/Deckhand-preview.apk', 'assets/android/deckhand-release.apk'],
@@ -130,6 +131,11 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   const scryfall = createScryfallClient({ fetchImpl, store: storage.store('scryfall-http') });
   const androidPush = createAndroidPush(storage.accounts,env.FCM_SERVICE_ACCOUNT_B64,fetchImpl);
   const notifications = createNotifications(storage, scryfall);
+  const push=(recipient,kind,event)=>{
+    androidPush?.(recipient,kind).catch(()=>console.warn('Android push failed'));
+    notifications.social(recipient,kind,event).catch(()=>console.warn('Playgroup push failed'));
+  };
+  const federation=storage.federation({env,fetchImpl,accounts:storage.accounts,push});
   const daily = () => notifications.tick()?.catch(() => console.warn('Daily notification check failed'));
   const timer = env.NODE_ENV === 'production' ? setInterval(daily, 15000).unref() : null;
   if (timer) daily();
@@ -142,6 +148,10 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         let sameOrigin = false;
         try { sameOrigin = new URL(req.headers.origin).host === req.headers.host; } catch {}
         if (!sameOrigin) return json(res, 403, { ok: false, error: 'origin' });
+      }
+      if (path.startsWith('/federation/')) {
+        const result=await federation.receive(req);
+        return json(res,result.status,result.json);
       }
       if (api !== null) {
         // A full navigation bypasses the cached PWA shell, allowing an Access
@@ -300,10 +310,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             printing=lookup.json?.data?.find(card=>card.id===id);
             if(!printing)return json(res,422,{error:'printing'});
           }
-          const result=storage.playgroup.handle(auth.user,input,storage.accounts,(recipient,kind,event)=>{
-            androidPush?.(recipient,kind).catch(()=>console.warn('Android push failed'));
-            notifications.social(recipient,kind,event).catch(()=>console.warn('Playgroup push failed'));
-          },printing);
+          const result=await federation.local(auth.user,input,
+            data=>storage.playgroup.handle(auth.user,data,storage.accounts,push,printing));
           return json(res,result.status,result.json);
         }
         if (api === 'library') {
@@ -428,7 +436,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         throw error;
       });
       res.writeHead(200, { 'content-type': MIME[file.split('.').pop()] || 'application/octet-stream',
-        'content-length': info.size, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
+        'content-length': info.size, 'cache-control': path==='/assets/deck-combos.json.gz' ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff',
         // SharedArrayBuffer unlocks threaded scanner inference. Credentialless
         // keeps public Scryfall/news images working without requiring CORP.
         'cross-origin-opener-policy': 'same-origin',
@@ -449,6 +457,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
     await notifications.flush();
     await accounts.flush();
     await scanner?.close();
+    federation.stop();
     storage.close();
   } };
 }

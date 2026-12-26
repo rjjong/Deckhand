@@ -48,7 +48,7 @@ data class Copy @Ignore constructor(val shelf: String, val printing: String, val
     @Ignore @JvmField var wantedBy:List<String>?=null
     @Ignore @JvmField var edition:String?=null
     @Ignore @JvmField var expansion:String?=null
-    @Ignore @JvmField var eur:Double?=null
+    @JvmField var eur:Double?=null
     @Ignore @JvmField var location:String?=null
     @Ignore @JvmField var inUse:Boolean=false
 }
@@ -93,6 +93,35 @@ abstract class Library {
             list.forEach{add(it.copy(proxy=true,foil=false))}
         }
         updateShelf(shelf.copy(updatedAt=System.currentTimeMillis()))
+    }
+    @Query("SELECT * FROM Shelf") protected abstract suspend fun allShelves():List<Shelf>
+    @Transaction open suspend fun convertDeck(updated:Shelf,picks:Map<Copy,Int>){
+        require(!updated.virtual && shelf(updated.id)?.virtual==true)
+        val shelves=allShelves()
+        val stock=allCopies().groupBy{it.shelf}
+        val all=(shelves.filterNot{it.deck}.map{it.id}+unsorted.id).flatMap{stock[it].orEmpty()}
+        val available=conversionChoices(updated.id,shelves,stock+("all" to all),false).associate{it.copy to it.spare}
+        val slots=stock[updated.id].orEmpty().associateWith{it.qty}.toMutableMap()
+        rename(updated)
+        for((copy,qty) in picks){
+            require(qty in 1..(available[copy]?:0))
+            if(copy.shelf!=unsorted.id){
+                check(adjust(copy.shelf,copy.printing,copy.section,copy.foil,copy.proxy,-qty)==1)
+                add(copy.copy(shelf=unsorted.id,qty=qty).also{it.eur=copy.eur})
+            }
+            var need=qty
+            for((slot,n) in slots){
+                if(n==0 || inventoryName(slot.name)!=inventoryName(copy.name))continue
+                val count=minOf(n,need)
+                check(adjust(slot.shelf,slot.printing,slot.section,slot.foil,slot.proxy,-count)==1)
+                add(slot.copy(printing=copy.printing,foil=copy.foil,proxy=false,qty=count).also{it.eur=copy.eur})
+                slots[slot]=n-count
+                need-=count
+                if(need==0)break
+            }
+            require(need==0)
+        }
+        prune()
     }
     @Transaction open suspend fun duplicate(id:String,name:String) {
         val source=requireNotNull(shelf(id))
@@ -141,15 +170,21 @@ abstract class Library {
     @Query("""UPDATE Copy SET qty=qty+:delta WHERE shelf=:id AND printing=:printing
         AND section=:section AND foil=:foil AND proxy=:proxy""")
     protected abstract suspend fun adjust(id:String, printing:String, section:String, foil:Boolean, proxy:Boolean, delta:Int):Int
+    @Query("""UPDATE Copy SET eur=:eur WHERE shelf=:id AND printing=:printing
+        AND section=:section AND foil=:foil AND proxy=:proxy""")
+    protected abstract suspend fun setPrice(id:String, printing:String, section:String, foil:Boolean, proxy:Boolean, eur:Double)
     @Query("DELETE FROM Copy WHERE qty<=0") protected abstract suspend fun prune()
     @Transaction open suspend fun addBatch(cards:List<Copy>) {
         cards.forEach{add(it)}
     }
     @Transaction open suspend fun add(card: Copy) {
         require(card.qty>0 && (card.shelf==unsorted.id || exists(card.shelf)))
-        val actual=if(shelf(card.shelf)?.virtual==true)card.copy(proxy=true,foil=false) else card
+        val actual=if(shelf(card.shelf)?.virtual==true)card.copy(proxy=true,foil=false).also{if(!card.foil)it.eur=card.eur} else card
         if(actual.addedAt==0L)actual.addedAt=System.currentTimeMillis()
-        if(insert(actual)==-1L) adjust(actual.shelf,actual.printing,actual.section,actual.foil,actual.proxy,actual.qty)
+        if(insert(actual)==-1L) {
+            adjust(actual.shelf,actual.printing,actual.section,actual.foil,actual.proxy,actual.qty)
+            actual.eur?.let{setPrice(actual.shelf,actual.printing,actual.section,actual.foil,actual.proxy,it)}
+        }
         record(actual,actual.qty)
         touch(card.shelf,System.currentTimeMillis())
     }
@@ -182,7 +217,7 @@ abstract class Library {
             require(copies(updated.shelf).filter{it.section==updated.section}.sumOf{it.qty}<max)
         }
         subtract(card)
-        add(updated.copy(qty=1))
+        add(updated.copy(qty=1).also{it.eur=updated.eur})
     }
     @Transaction open suspend fun bulk(target:String,selection:List<Copy>,action:String) {
         require(shelf(target)?.deck==true && selection.isNotEmpty())

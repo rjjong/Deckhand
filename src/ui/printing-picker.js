@@ -50,8 +50,8 @@ async function openPrintingGrid(card, onPick, gOpts) {
   el.classList.add('printing-page');
   el._cardPanelPrinting =
     cardPanelEnabled() &&
-    ['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id) &&
-    !!document.querySelector('#cardSheetOverlay.card-details-panel');
+    (gOpts?.fromMenu || (['cardInfo', 'cardSheet'].includes(state.overlayStack.at(-1)?.id) &&
+      !!document.querySelector('#cardSheetOverlay.card-details-panel')));
   applyPrintingPanel(el);
   el.style.zIndex = gOpts?.zIndex ? String(gOpts.zIndex) : '';
   const session = {};
@@ -101,7 +101,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
       scanner
         ? transferHeaderHtml('Change printing', card.name, 'ppClose', '', 'Close printing picker')
         : el._cardPanelPrinting
-          ? `<div class="app-titlebar card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="Back to card details" title="Back to card details">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
+          ? `<div class="app-titlebar card-details-panel-heading"><button type="button" class="header-filter" id="ppClose" aria-label="${gOpts?.fromMenu ? 'Back' : 'Back to card details'}">${ICONS.back}</button><h1>Change printing</h1></div><div class="deck-printing-card-name">${escapeHtml(card.name)}</div>`
           : overlayCapHtml(
               trS('Change printing'),
               `<button type="button" class="header-filter" id="ppClose" aria-label="Close printing picker">${ICONS.close}</button>`,
@@ -260,28 +260,30 @@ async function openPrintingGrid(card, onPick, gOpts) {
     box.className = '';
     // Owned printings come first; each section reads newest to oldest.
     prints.sort((a, b) => String(b.released_at || '').localeCompare(String(a.released_at || '')));
-    // gOpts.noOwned (trade's ME side): the incoming cards belong to the other
-    // trader, so every trace of MY ownership — shelf, \u2713, \u00d7counts — stays out.
-    const ownQty = {};
-    if (!(gOpts && gOpts.noOwned))
-      collectionTrackedItems().forEach((x) => {
-        const k = x.name + '|' + (x.set || '') + '|' + (x.cn || '');
-        ownQty[k] = (ownQty[k] || 0) + (x.qty || 1);
-      });
-    const ownKey = new Set(Object.keys(ownQty));
-    const owned = prints.filter((p) =>
-      ownKey.has(p.name + '|' + (p.set || '') + '|' + (p.collector_number || '')),
-    );
+    // Each tile covers both finishes. Use the same allocation as Card Details
+    // so a copy in a deck isn't also listed in its original binder.
+    const inventory = gOpts?.noOwned ? new Map() : collectionCardLocations(card);
+    const locations = new Map();
+    for (const { set, number, foil, locations: places } of inventory.values()) {
+      const key = set + '|' + number;
+      if (!locations.has(key)) locations.set(key, []);
+      for (const { item, deck, quantity } of places.values()) {
+        const { name, kind, icon } = collectionLocationInfo(item, deck);
+        locations.get(key).push(`<span class="pp-location">
+          <span class="ib" title="${kind}">${icon}</span>
+          <span>${escapeHtml(name)}${foil ? ' · Foil' : ''}</span><b>×${quantity}</b>
+        </span>`);
+      }
+    }
+    const keyOf = (p) => String(p.set || '').toLowerCase() + '|' + (p.collector_number ?? '');
+    const owned = prints.filter((p) => locations.has(keyOf(p)));
     if (owned.length && owned.length < prints.length) {
-      prints = owned.concat(prints.filter((p) => !owned.includes(p)));
+      prints = owned.concat(prints.filter((p) => !locations.has(keyOf(p))));
     }
     // Keep both price fields so switching a foil to a proxy can use the
     // regular price. printEur reads the selected finish.
     const asFoil = (p) => ({ ...p, foil: true, _foilPick: true });
-    // The foil control is a SIBLING pill overlaid on the card corner, never
-    // a button nested in a button — browsers hoist nested buttons out, which
-    // is exactly how the first attempt's foil control escaped its tile and
-    // hijacked a whole grid cell. The tile itself stays untouched.
+    // Keep the finish button outside the tile so a foil pick never selects the regular copy.
     box.innerHTML = /* HTML */ `<div class="pp-grid">
       ${prints
         .map((p, i) => {
@@ -289,29 +291,33 @@ async function openPrintingGrid(card, onPick, gOpts) {
           if (owned.length && i === 0) shelf = '<h2 class="pp-section">In your collection</h2>';
           else if (owned.length && i === owned.length)
             shelf = '<h2 class="pp-section">All printings</h2>';
-          return (
-            shelf +
-            (() => {
-              const fins = gOpts?.proxy ? [] : p.finishes || [];
-              const foilOnly = !gOpts?.proxy && requiredPrintingFoil(p) === true;
-              const foilEur = p.prices && parseFloat(p.prices.eur_foil);
-              const eur = gOpts?.proxy ? printEur(p, false) : foilOnly ? foilEur || printEur(p) : printEur(p);
-              return `<div class="pp-wrap">
-        <button type="button" class="sr-tile ta-tile" data-i="${i}" data-foilonly="${foilOnly ? 1 : ''}" aria-label="${escapeHtml('Choose ' + (foilOnly ? 'foil ' : '') + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">
-          <span class="pp-imghold"><img class="${wbClass(p)}" src="${cardImageMedRaw(p)}" alt="${escapeHtml(p.name)}" loading="lazy"></span>
-          <div class="st-body">
-            <div class="tp-set">${setIcoHtml(p.set, p.rarity)} ${escapeHtml(p.set_name || p.set)}</div>
-            <div class="tp-sub">#${p.collector_number || ''}${p.rarity ? ' · ' + p.rarity : ''}${(() => {
-              const q = ownQty[p.name + '|' + (p.set || '') + '|' + (p.collector_number || '')];
-              return q ? ` · ×${q}` : '';
-            })()}</div>
-            <div class="st-price st-price-lg">${eur != null && !isNaN(eur) ? `€${eur.toFixed(2)}` : '<span class="nopr">No price</span>'}</div>
-          </div>
-        </button>
-        ${foilOnly ? `<span class="pp-foil" aria-disabled="true">✓ Foil${eur != null && !isNaN(eur) ? ` · €${eur.toFixed(2)}` : ''}</span>` : (fins.includes('foil') || fins.includes('etched')) ? `<button type="button" class="pp-foil" data-fi="${i}" aria-label="${escapeHtml('Choose foil ' + (p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;')}">Foil${foilEur ? ` · €${foilEur.toFixed(2)}` : ''}</button>` : ''}
-      </div>`;
-            })()
-          );
+          const required = requiredPrintingFoil(p);
+          const foilOnly = !gOpts?.proxy && required === true;
+          const foilEur = printEur(p, true);
+          // Older catalog responses may only carry availability flags or prices.
+          const hasFoil = !gOpts?.proxy && (p.finishes?.length
+            ? required !== false
+            : p.foil === true || (p.foil == null && foilEur != null));
+          const eur = printEur(p, foilOnly);
+          const label = escapeHtml((p.set_name || p.set) + ' printing, number ' + p.collector_number).replace(/"/g, '&quot;');
+          const places = locations.get(keyOf(p));
+          const finish = foilOnly
+            ? '<button type="button" class="pp-foil" disabled aria-disabled="true" title="Only available in foil">✓ Foil</button>'
+            : hasFoil
+              ? `<button type="button" class="pp-foil" data-fi="${i}" aria-label="Choose foil ${label}">Foil${foilEur != null ? ' · €' + foilEur.toFixed(2) : ''}</button>`
+              : `<button type="button" class="pp-foil pp-unavailable" disabled title="${gOpts?.proxy ? 'Proxies have no foil finish' : 'Foil unavailable'}">Foil</button>`;
+          return shelf + `<div class="pp-wrap">
+            <button type="button" class="sr-tile ta-tile" data-i="${i}" data-foilonly="${foilOnly ? 1 : 0}" aria-label="Choose ${foilOnly ? 'foil ' : ''}${label}">
+              <span class="pp-imghold"><img class="${wbClass(p)}" src="${cardImageMedRaw(p)}" alt="${escapeHtml(p.name)}" loading="lazy"></span>
+              <div class="st-body">
+                <div class="tp-set">${setIcoHtml(p.set, p.rarity)} <span>${escapeHtml(p.set_name || p.set)}</span></div>
+                <div class="tp-sub">#${escapeHtml(String(p.collector_number ?? ''))}${p.rarity ? ' · ' + escapeHtml(p.rarity) : ''}</div>
+                <div class="st-price st-price-lg">${eur != null ? '€' + eur.toFixed(2) : '<span class="nopr">No price</span>'}</div>
+                ${places ? '<div class="pp-locations">' + places.join('') + '</div>' : ''}
+              </div>
+            </button>
+            ${finish}
+          </div>`;
         })
         .join('')}
     </div>`;
@@ -336,7 +342,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
       if (nextPage) pageButton('Next printings', nextPage, true);
       if (previousPages.length) pageButton('Previous printings', previousPages.at(-1), false);
     }
-    box.querySelectorAll('button.pp-foil').forEach((fb) => {
+    box.querySelectorAll('button.pp-foil[data-fi]').forEach((fb) => {
       fb.addEventListener('click', (e) => {
         e.stopPropagation();
         const print = prints[+fb.dataset.fi];
@@ -358,10 +364,16 @@ async function openPrintingGrid(card, onPick, gOpts) {
   attempt();
 }
 
-function openPrintingPicker(d, card, loc, idx) {
+function openPrintingPicker(d, card, loc, idx, fromMenu = false) {
+  const valid = () => {
+    if (getDeck(d.id) === d && deckSelectionCard(d,loc,idx) === card) return true;
+    toast('This card has changed. Choose it again.');
+    return false;
+  };
   openPrintingGrid(
     card,
     (picked) => {
+      if (fromMenu && !valid()) return;
       // 1.39: this deck's slot wears the pick; other decks keep their own
       const chosen = Object.assign({}, picked, {
         pin: 1,
@@ -374,6 +386,8 @@ function openPrintingPicker(d, card, loc, idx) {
       else if (loc === 'partner') d.partner = chosen;
       else deckBoard(d, loc)[idx] = chosen;
       scheduleSave(d);
+      paintDeckPrice(d);
+      refreshCapPrice();
       toast(`Now showing the ${chosen.set_name}${chosen._foilPick ? ' ✨ foil' : ''} printing.`);
       const refresh = () => {
         if (state.screen !== 'decklist' || state.activeDeckId !== d.id) return;
@@ -386,8 +400,10 @@ function openPrintingPicker(d, card, loc, idx) {
       else refresh();
     },
     {
+      fromMenu,
       proxy: !!(card.proxy || d.virtual),
       onCustom: (custom) => {
+        if (fromMenu && !valid()) return;
         // 1.18: your own image dresses THIS slot only
         const chosen = Object.assign({}, card, {
           id: custom.id,

@@ -640,33 +640,13 @@ document.addEventListener('click', (e) => {
         foldToggle(
           fbox,
           (open) => {
+            ff.setAttribute('aria-expanded', String(open));
             ff.innerHTML = foldIcoHtml(open) + ' ' + trS('Complete rules');
           },
           ff,
         );
       });
       if (!fbox.hidden) dropReveal(ff);
-    }
-    return;
-  }
-  const fr = e.target.closest && e.target.closest('[data-fmtrule]');
-  if (fr) {
-    if (e.target.closest('[data-fmtfullbox]')) return; // reading the full rules, not a toggle
-    const t = fr.querySelector('[data-fmtruletxt]');
-    const lab = fr.querySelector('.l1') || fr;
-    if (t) {
-      _up(lab, () => {
-        foldToggle(
-          t,
-          (open) => {
-            lab.setAttribute('aria-expanded', String(open));
-            const ic = lab.querySelector('.fold-ico');
-            if (ic) ic.textContent = open ? '\u25B4' : '\u25BE';
-          },
-          lab,
-        );
-      });
-      if (!t.hidden) dropReveal(lab);
     }
     return;
   }
@@ -685,6 +665,7 @@ document.addEventListener('click', (e) => {
         foldToggle(
           wbox,
           (open) => {
+            bw.setAttribute('aria-expanded', String(open));
             bw.innerHTML = foldIcoHtml(open) + ' ' + trS('About this ban list');
           },
           bw,
@@ -720,31 +701,6 @@ document.addEventListener('click', (e) => {
   if (bi && bi.closest('[data-banbox]')) {
     e.stopPropagation();
     openBanCardPreview(bi);
-    return;
-  }
-  const bf = e.target.closest && e.target.closest('[data-banfmt]');
-  if (bf) {
-    if (e.target.closest('[data-banwhybox]')) return; // reading the notes or setting the sets, not a toggle
-    const box = bf.querySelector('[data-banbox]');
-    const lab = bf.querySelector('.l1') || bf;
-    if (box) {
-      _up(lab, () => {
-        foldToggle(
-          box,
-          (open) => {
-            lab.setAttribute('aria-expanded', String(open));
-            const ic = lab.querySelector('.fold-ico');
-            if (ic) ic.textContent = open ? '\u25B4' : '\u25BE';
-          },
-          lab,
-        );
-        if (!box.hidden && !box.dataset.loaded) {
-          box.dataset.loaded = '1';
-          fillBanList(bf.dataset.banfmt, box);
-        }
-      });
-      if (!box.hidden) dropReveal(lab);
-    }
     return;
   }
   if (e.target?.closest?.('#capNoteBtn') && state.screen === 'collection') {
@@ -950,6 +906,13 @@ function nselLabel(sel) {
   return o ? o.textContent : '';
 }
 
+function paintSelectLabel(label, sel) {
+  const text = nselLabel(sel);
+  if (label.textContent === text && (sel.id !== 'deckShareType' || label.querySelector('.deck-sharing'))) return;
+  label.textContent = text;
+  if (sel.id === 'deckShareType') label.insertAdjacentHTML('beforeend', deckSharingIcon(sel.value));
+}
+
 function enhanceSelects(root) {
   (root || document).querySelectorAll('select:not([multiple]):not([data-nsel])').forEach((sel) => {
     sel.setAttribute('data-nsel', '1');
@@ -958,7 +921,7 @@ function enhanceSelects(root) {
     btn.className = 'cselect-btn nsel-btn';
     if (sel.style.flex) btn.style.flex = sel.style.flex;
     btn.innerHTML = /* HTML */ `<span class="nsel-lbl"></span><span class="nsel-caret">▴</span>`;
-    btn.querySelector('.nsel-lbl').textContent = nselLabel(sel);
+    paintSelectLabel(btn.querySelector('.nsel-lbl'), sel);
     sel.style.display = 'none';
     sel.insertAdjacentElement('afterend', btn);
     btn._sel = sel;
@@ -969,16 +932,13 @@ function enhanceSelects(root) {
     });
     sel.addEventListener('change', () => {
       const l = btn.querySelector('.nsel-lbl');
-      if (l) l.textContent = nselLabel(sel);
+      if (l) paintSelectLabel(l,sel);
     });
   });
   // Options can arrive after the field was drawn (filled in later): keep labels true.
   (root || document).querySelectorAll('.nsel-btn').forEach((b) => {
     const l = b.querySelector('.nsel-lbl');
-    if (b._sel && l) {
-      const t = nselLabel(b._sel);
-      if (l.textContent !== t) l.textContent = t;
-    }
+    if (b._sel && l) paintSelectLabel(l,b._sel);
   });
 }
 
@@ -1014,6 +974,7 @@ function openNselMenu(btn) {
     b.className =
       'cselect-opt' + (i === sel.selectedIndex ? ' on' : '') + (o.disabled ? ' opt-disabled' : '');
     b.textContent = o.textContent;
+    if (sel.id === 'deckShareType') b.insertAdjacentHTML('beforeend', deckSharingIcon(o.value));
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       if (o.disabled) return;
@@ -1021,7 +982,7 @@ function openNselMenu(btn) {
       if (sel.selectedIndex !== i) {
         sel.selectedIndex = i;
         const l = btn.querySelector('.nsel-lbl');
-        if (l) l.textContent = nselLabel(sel);
+        if (l) paintSelectLabel(l,sel);
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       }
     });

@@ -271,6 +271,10 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
     const proxy = fixedProxy ?? !!el.querySelector('#dpProxy')?.checked;
     const selected = playingDeckCopy({ ...card, _foilPick: requiredPrintingFoil(card) ?? !!card._foilPick }, proxy);
     const pair = pairWith ? [selected, playingDeckCopy(pairWith, proxy)] : null;
+    if (mode === 'want' && !proxy) {
+      const rows = [{name:card.name, qty:1}];
+      if (wantedDeckChoices(rows).has(d.id)) return addWantedCardsToDeck(rows, d.id, selected);
+    }
     if (mode === 'companion') {
       setDeckCompanion(d, selected);
       refreshFn?.(card);

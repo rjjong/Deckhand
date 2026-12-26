@@ -1,27 +1,3 @@
-.trade-toolbar-actions {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 4px;
-}
-
-html .trade-page .trade-clear {
-  justify-content: center;
-  width: 44px;
-  padding: 0;
-}
-
-html .trade-page .trade-clear svg {
-  color: var(--danger-ink);
-}
-
-.trade-verdict-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .trade-page .trade-partner-name {
   display: inline-flex;
   align-items: center;

@@ -157,8 +157,11 @@ document.addEventListener(
       openInspirationCardMenu(tile, e);
       return;
     }
-    const deckCard = state.screen === 'decklist' && e.target.closest?.('.app .vg-card[data-loc]');
-    const tg = deckCard ? deckCard.querySelector('img, .vg-hit') : ctxCardTarget(e.target);
+    const deckCard = state.screen === 'decklist' && e.target.closest?.(':is(#decklistBox,#deckCommandZone) .vg-card[data-loc][data-idx]');
+    const collectionCard = state.screen === 'collection' &&
+      e.target.closest?.('.collection-page .col-tile:is([data-ci],[data-playing-ci],[data-wn])');
+    const editable = deckCard || collectionCard;
+    const tg = editable || ctxCardTarget(e.target);
     if (!tg) {
       if (csPopTop() && !e.target.closest('.overlay.cs-pop')) csPopCloseNow();
       return;
@@ -173,6 +176,7 @@ document.addEventListener(
       return;
     csPopCloseNow();
     state._csPopAt = null;
+    if (editable) return openCardContextMenu(editable, e);
     try {
       tg.click();
     } catch (err) {}

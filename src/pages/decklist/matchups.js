@@ -450,12 +450,14 @@ const DECK_COPY_FILTERS = [
   ],
 ];
 
-function deckCopyFilter(d, f) {
+function deckCopyFilter(d, f, locations) {
   if (!f || !DECK_COPY_FILTERS.some(([key]) => f[key])) return null;
-  const owned = f.collection ? playingOwnedCounts() : null;
+  if (f.collection && d.virtual) locations ??= deckHighlightLocations(d, f.collection);
+  const owned = f.collection && !locations ? playingOwnedCounts() : null;
   return (card) => {
     const finish = d.virtual || card.proxy ? 'proxy' : card._foilPick ? 'foil' : 'nonfoil';
     if (f.finish && f.finish !== finish) return false;
+    if (locations) return locations.has(playingNameKey(card.name));
     if (owned) {
       // Basic lands are excluded from collection tracking.
       const inCollection = (owned.get(playingNameKey(card.name)) || 0) > 0;
@@ -465,13 +467,46 @@ function deckCopyFilter(d, f) {
   };
 }
 
-function deckHighlightActive() {
-  return state.dlFilterOn && state.dlFilter?.highlight && cardPanelEnabled() &&
+// Build once for the whole deck. A single printing can have copies in both
+// a binder and Playing, and several printings can share a location.
+function deckHighlightLocations(deck, mode) {
+  if (!deck.virtual || !mode) return null;
+  const names = new Set(playingDeckCards(deck).map(card => playingNameKey(card.name)));
+  const locations = new Map();
+  if (mode === 'missing') {
+    const owned = playingOwnedCounts();
+    for (const name of names) if (!owned.get(name)) locations.set(name, new Set());
+    return locations;
+  }
+  const playing = new Map(computePlaying().map(row => [row._collectionItem, row]));
+  for (const item of collectionTrackedItems()) {
+    const name = playingNameKey(item.name);
+    if (!names.has(name)) continue;
+    const used = playing.get(item);
+    const spare = Number(item.qty ?? 1) > (used?.qty || 0);
+    if (!spare && !(mode === 'owned' && used)) continue;
+    if (!locations.has(name)) locations.set(name, new Set());
+    const places = locations.get(name);
+    if (spare) {
+      const binder = item.binder && binderName(item.binder);
+      places.add(binder ? 'Binder: ' + binder : item.binder ? 'All cards' : 'Unsorted');
+    }
+    if (mode === 'owned' && used) {
+      for (const deckName of used.decks) places.add('Deck: ' + deckName);
+    }
+  }
+  return locations;
+}
+
+const spareHighlightHelp = 'Spare cards have at least one copy in your collection that is not in Playing. Any printing counts.';
+
+function deckHighlightActive(d) {
+  return state.dlFilterOn && state.dlFilter?.highlight && (cardPanelEnabled() || d.virtual) &&
     (state.dlPanel === 'dsearch' || state.dlSearchOpen);
 }
 
 function activeDeckCopyFilter(d) {
-  if (deckHighlightActive()) return null;
+  if (deckHighlightActive(d)) return null;
   return (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
     ? deckCopyFilter(d, state.dlFilter)
     : null;
@@ -480,9 +515,9 @@ function activeDeckCopyFilter(d) {
 /* Live deck filter: every field empty → null (no filtering). Missing card
    fields are backfilled from the local bulk index, tags from the global
    registry plus the Scryfall memberships — all offline. */
-function _deckFilterPredicate(d, f) {
+function _deckFilterPredicate(d, f, locations) {
   if (!f) return null;
-  const matchesCopy = deckCopyFilter(d, f);
+  const matchesCopy = deckCopyFilter(d, f, locations);
   const productionCosts = f.colorMode === 'production'
     ? manaSymbolCounts(deckLeaders(d).concat(d.cards)).counts
     : null;
@@ -553,11 +588,9 @@ function _deckFilterPredicate(d, f) {
       if (op === '<=' ? !(mv <= v) : op === '>=' ? !(mv >= v) : mv !== v) return false;
     }
     if (tagQ) {
-      const user = getCardTags(d, c.name, c).map(low);
-      let auto = [];
-      if (e && e.o && ix.tagByOid) {
-        auto = ix.tagByOid.get(e.o) || [];
-      }
+      const user = customCardTags(d, c.name).map(low);
+      if (f.userTagsOnly) return user.some((tag) => tag.includes(tagQ));
+      const auto = (e?.o && ix.tagByOid?.get(e.o)) || oracleTagsFor(c);
       if (!user.some((t) => t.includes(tagQ)) && !auto.some((t) => low(t).includes(tagQ)))
         return false;
     }
@@ -585,22 +618,31 @@ function dlPanelHtml(d) {
       GEN: 'Generic',
     };
     // A stats link already narrows the deck. Keep that mode until the player changes it.
-    if (cardPanelEnabled()) f.highlight ??= !state.dlFilterOn;
+    if (cardPanelEnabled() || d.virtual) f.highlight ??= !state.dlFilterOn;
     return advancedFilterPanelHtml({
       deck: true,
       title: 'Deck filters',
       back: 'Back to deck',
       body: /* HTML */ `<div class="panel-card df-compact">
-        ${cardPanelEnabled() ? `<label class="deck-curve-filter">
+        ${cardPanelEnabled() || d.virtual ? `<label class="deck-curve-filter">
           <input type="checkbox" id="dfHighlight" ${f.highlight ? 'checked' : ''}>
           <span>Highlight matches instead of hiding other cards</span>
-        </label>
-        <div class="adv-row">
+        </label>` : ''}
+        ${d.virtual ? `<div class="adv-row">
+          <label>Collection <span title="${spareHighlightHelp}">${infoBtnHtml(spareHighlightHelp)}</span></label>
+          ${cselectHtml('df-collection', [
+            { v:'spare', l:'Spare cards' },
+            { v:'owned', l:'Owned cards' },
+            { v:'missing', l:'Missing cards' },
+            { v:'', l:'Disable' },
+          ], f.collection || '', 'Disable')}
+        </div>` : ''}
+        ${cardPanelEnabled() ? `<div class="adv-row">
           <label for="dfName">Card name</label>
           <input id="dfName" class="col-filter-input" placeholder="Any name"
             value="${escapeHtml(f.name || '').replaceAll('"', '&quot;')}" autocomplete="off">
         </div>` : ''}
-        ${DECK_COPY_FILTERS.map(
+        ${DECK_COPY_FILTERS.filter(([key]) => !d.virtual || key !== 'collection').map(
           ([key, label, options]) => `
           <div class="adv-row">
             <label>${label}</label>
@@ -671,10 +713,6 @@ function dlPanelHtml(d) {
             />
           </div>
         </div>
-        <label class="deck-curve-filter">
-          <input type="checkbox" id="dfCurveOnly" ${f.curveOnly ? 'checked' : ''} />
-          <span>Mana curve cards only</span>
-        </label>
         <div class="adv-row">
           <label>Tag</label>
           <div class="otag-wrap">
@@ -688,6 +726,10 @@ function dlPanelHtml(d) {
             <div id="dfTagPop" class="otag-pop" hidden></div>
           </div>
         </div>
+        <label class="deck-curve-filter">
+          <input type="checkbox" id="dfUserTagsOnly" ${f.userTagsOnly ? 'checked' : ''}>
+          <span>User tags only</span>
+        </label>
       </div>`,
     });
   }
@@ -822,6 +864,7 @@ function downloadDeckExport(deck, format = 'plain') {
 }
 
 function sortIdxs(idxs, cards, mode, descending = false) {
+  if (mode === 'none') return idxs;
   if (mode?.includes('price')) {
     const direction = descending || mode.endsWith('-desc') ? -1 : 1;
     const price = card => printEur(card) ?? state.priceCache[card.name]?.v;
@@ -906,7 +949,7 @@ function categorizedListHtml(d) {
   normalizeDeckBoards(d);
   // Highlight mode keeps every copy in its original category.
   const _fPred =
-    !deckHighlightActive() && (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
+    !deckHighlightActive(d) && (state.dlPanel === 'dsearch' || state.dlSearchOpen) && state.dlFilterOn
       ? _deckFilterPredicate(d, state.dlFilter)
       : null;
   const _dlLive = !!_fPred;

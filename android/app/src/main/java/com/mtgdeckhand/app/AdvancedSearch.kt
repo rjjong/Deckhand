@@ -13,6 +13,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.sqlite.db.SimpleSQLiteQuery
 import java.io.File
@@ -49,17 +51,27 @@ internal fun FilterField(title:String,value:String,modifier:Modifier=Modifier.fi
 }
 
 @Composable
-private fun Symbols(title:String,selection:String,mode:String?=null,match:(String)->Unit={},choose:(String)->Unit){
+internal fun FilterSwitch(title:String,checked:Boolean,change:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth().padding(start=3.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+        FilterLabel(title,Modifier.weight(1f))
+        CompactSwitch(checked,change)
+    }
+}
+
+@Composable
+internal fun Symbols(title:String,selection:String,mode:String?=null,match:(String)->Unit={},exclusiveColorless:Boolean=mode!=null,choose:(String)->Unit){
     if(mode!=null)Choice(title,listOf("Includes","Exactly","Within"),mode,match) else FilterLabel(title,Modifier.padding(start=3.dp,top=6.dp))
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
         "WUBRGC".forEach{c->
             val shape=RoundedCornerShape(12.dp)
             Box(Modifier.weight(1f).height(42.dp)
                 .background(if(c in selection)Accent.copy(.23f) else Glass,shape)
-                .border(1.dp,if(c in selection)Accent else Muted.copy(.36f),shape).clickable {
+                .border(1.dp,if(c in selection)Accent else Muted.copy(.36f),shape)
+                .semantics{contentDescription=manaColorLabel(c.toString())}
+                .toggleable(c in selection,role=Role.Checkbox) {
                 choose(when{
                     c in selection->selection.replace(c.toString(),"")
-                    mode==null->selection+c
+                    !exclusiveColorless->selection+c
                     c=='C'->"C"
                     else->selection.replace("C","")+c
                 })
@@ -104,7 +116,7 @@ internal fun PrintingFields(x:SearchExtras,edit:(SearchExtras)->Unit){
 }
 
 // Bind user values. Only the comparison operators and columns come from the query builder.
-internal suspend fun OracleDao.advanced(term:String,criteria:Criteria,offset:Int,dir:File):List<OracleRow>{
+internal suspend fun OracleDao.advanced(term:String,criteria:Criteria,offset:Int,dir:File,deckFormat:String?=null):List<OracleRow>{
     val x=criteria.extra
     val args=mutableListOf<Any>()
     val filters=mutableListOf<String>()
@@ -129,9 +141,14 @@ internal suspend fun OracleDao.advanced(term:String,criteria:Criteria,offset:Int
     contains("normalized",term)
     if(criteria.type!="Any")contains("type",criteria.type)
     contains("rules",criteria.text)
-    if(criteria.rarity!="Any")where("rarity=?",criteria.rarity.lowercase())
-    if(criteria.legal=="commander")where("commander='legal'")
-    else if(criteria.legal.isNotEmpty())where("substr(legality,?,1) IN ('l','r')",legalityOrder.indexOf(criteria.legal)+1)
+    if(criteria.rarities.isNotEmpty()){
+        val slots=criteria.rarities.joinToString(","){"?"}
+        where("rarity IN ($slots)",*criteria.rarities.toTypedArray())
+    }
+    if(criteria.hideIllegal)where(SEARCH_LEGAL)
+    val format=criteria.searchFormat(deckFormat)
+    if(format=="commander")where("commander='legal'")
+    else if(format.isNotEmpty())where("substr(legality,?,1) IN ('l','r')",legalityOrder.indexOf(format)+1)
     contains("type",x.subtype)
     contains("keywords",x.keywords)
     contains("mana",x.mana)

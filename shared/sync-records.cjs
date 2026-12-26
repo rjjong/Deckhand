@@ -11,7 +11,13 @@ const DECK_HOUSE_RULES = [...LEGACY_DECK_HOUSE_RULES, 'allowIllegalDeckCards', '
 function withoutWantList(want, id) {
   if (!want.listIds?.includes(id)) return want;
   const listIds = want.listIds.filter(item => item !== id);
-  return listIds.length ? { ...want, listIds, unlisted: false } : null;
+  if (!listIds.length) return null;
+  const next = { ...want, listIds, unlisted: false };
+  if (want.listAddedAt) {
+    next.listAddedAt = { ...want.listAddedAt };
+    delete next.listAddedAt[id];
+  }
+  return next;
 }
 
 function normalizeDeckHouseRules(rules) {

@@ -13,6 +13,9 @@ function searchPageHtml() {
     >
       ${selFabLabel(state.searchSel ? state.searchSel.size : 0)}
     </button>
+    <button id="srBackToTop" type="button" class="deck-fab" hidden aria-label="Back to top">
+      <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>
+    </button>
     <div id="advSlot">${state.advOpen ? advancedSearchScreenHtml() : ''}</div>
     <div class="search-content tab-viewport" data-screen="search">
       <div class="searchbar page-searchbar sticky-searchbar">
@@ -252,6 +255,10 @@ function advancedPanelHtml() {
   const colorChecks = (attr, stateObj) =>
     `<div class="color-check-row">${colorOrder.map((c) => `<label class="ccheck"><input type="checkbox" ${attr}="${c}" ${stateObj[c] ? 'checked' : ''}><span class="mana-check">${manaIconSvg(c, 26)}</span></label>`).join('')}</div>`;
   return /* HTML */ `<div class="adv-panel" style="display:flex;flex-direction:column;">
+    <div class="adv-row adv-showall-top">
+      <label for="advOffColor">Hide illegal cards and Un-sets</label>
+      <label class="toggle-switch"><input type="checkbox" id="advOffColor" ${s.searchShowOffColor ? '' : 'checked'}><span class="track"></span><span class="knob"></span></label>
+    </div>
     <div class="adv-row">
       <label>Format</label>
       ${cselectHtml('fmtSel', [{ v: '', l: 'Any format' }].concat(SEARCH_FORMATS.map(([v, l]) => ({ v, l }))), s.searchFormat, 'Any format', { cls: 'cs-up' })}
@@ -386,11 +393,20 @@ function advancedPanelHtml() {
         value="${escapeHtml(s.searchArtist)}"
       />
     </div>
-    ${(state.searchPinnedDeckId && getDeck(state.searchPinnedDeckId)) || (s.searchFormat && s.searchFormat !== 'any') ? `<div class="adv-row adv-showall-top"><label>${trS('Show everything')}</label><div style="display:flex;justify-content:flex-end;"><label class="toggle-switch"><input type="checkbox" id="advOffColor" ${s.searchShowOffColor ? 'checked' : ''}><span class="track"></span><span class="knob"></span></label></div></div>` : ''}
   </div>`;
 }
 
+function updateSearchBackToTop() {
+  const button = document.getElementById('srBackToTop');
+  if (button) button.hidden = !!state.searchSel?.size || !(document.querySelector('.search-content')?.scrollTop > 150);
+}
+
 function wireSearchPage() {
+  const scroller = document.querySelector('.search-content');
+  scroller?.addEventListener('scroll', updateSearchBackToTop, { passive:true });
+  document.getElementById('srBackToTop')?.addEventListener('click', () =>
+    scroller?.scrollTo({top:0, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
+  updateSearchBackToTop();
   document
     .getElementById('srSelFab')
     ?.addEventListener('click', (e) => openSearchSelMenu(e.currentTarget));
@@ -465,7 +481,7 @@ function setCotdVisible(v) {
 async function fetchRandomCotd(bg, excludeName) {
   if (window.DECKHAND_CONFIG?.selfHosted) {
     const ix = await bulkIndexReady();
-    const legal = ix?.cards?.filter((c) => c.lg === 'legal');
+    const legal = ix?.cards?.filter((c) => c.lg === 'legal' && (state.searchShowOffColor || !isSearchUnSet(c.st)));
     if (legal?.length) {
       const alternatives = legal.filter((c) => c.n !== excludeName);
       const pool = alternatives.length ? alternatives : legal;
@@ -484,7 +500,7 @@ async function fetchRandomCotd(bg, excludeName) {
         );
         if (!res.ok) break;
         const c = await res.json();
-        if (c && c.name && c.name !== excludeName && !isBanned(c, 'commander')) card = c;
+        if (c && c.name && c.name !== excludeName && (state.searchShowOffColor || !isSearchUnSet(c.set)) && !isBanned(c, 'commander')) card = c;
       } catch (e) {}
     }
   }
@@ -769,7 +785,7 @@ function wireAdvancedPanel() {
     });
   screen.addEventListener('change', (e) => {
     if (e.target.id !== 'advOffColor') return;
-    state.searchShowOffColor = e.target.checked;
+    state.searchShowOffColor = !e.target.checked;
     renderSearchResultsBox();
   });
   document.querySelectorAll('[data-color]').forEach((chk) =>
@@ -1534,10 +1550,15 @@ async function runAdvancedSearch() {
 /* 1.5: what Search shows. Deck-pinned: only cards that may join the deck
    (colour identity AND legality) -- a card already in it stays, so it can be
    taken out. Without a deck, a chosen Format hides what is not legal in it.
-   "Show everything" in the advanced filter shows it all. */
+   Keep a specific format or house rule authoritative when set. */
+function isSearchUnSet(set) {
+  return /^(ugl|unh|ust|und|unf|punf|sunf)$/i.test(set);
+}
+
 function searchVisiblePool(d) {
-  const all = state.searchResults || [];
-  if (state.searchShowOffColor) return all;
+  const cards = state.searchResults || [];
+  if (state.searchShowOffColor) return cards;
+  const all = cards.filter(c=>!isSearchUnSet(c.set));
   if (d)
     return all.filter(
       (c) =>
@@ -1550,7 +1571,10 @@ function searchVisiblePool(d) {
       const v = fmtVerdict(c, f);
       return v !== 'banned' && v !== 'not_legal';
     });
-  return all;
+  return all.filter(c => {
+    const verdicts = Object.values(c.legalities || {});
+    return !verdicts.length || verdicts.some(v=>v==='legal' || v==='restricted');
+  });
 }
 
 function refreshSearchTile(name) {
@@ -1649,6 +1673,7 @@ function wireSearchSelect(box, pool) {
 }
 
 function updateSearchSelFab() {
+  updateSearchBackToTop();
   const n = state.searchSel ? state.searchSel.size : 0;
   const fab = document.getElementById('srSelFab');
   if (fab) paintCardPickButton(fab, n);

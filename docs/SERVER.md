@@ -9,6 +9,12 @@ Use HTTPS for the public site. Set `BIND_ADDRESS` to a suitable interface on
 your server and keep credentials, network details and backups outside Git.
 Run development commands from the repository root.
 
+## Deck combo catalog
+
+Run `node scripts/build-deck-combos.mjs` from the repository root before a release to refresh the combo catalog. It reads the [Commander Spellbook bulk feed](https://json.commanderspellbook.com/variants.json) used for EDHREC combos and resolves interchangeable card requirements through Scryfall. You can also pass a local path to a downloaded `variants.json`. The script caches card lists under `var/` for 30 days.
+
+Keep `assets/combos/deck-combos.json.gz` with the release. The server, browser and Android app all use this snapshot. No deck contents are sent to either data provider.
+
 ## Storage and configuration
 
 ```text

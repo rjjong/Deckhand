@@ -151,7 +151,7 @@ export function project(rows, { sharedWantsOnly = false } = {}) {
       id: key,
       name: row.name || 'Untitled',
       coverId: String(row.coverArt?.image || row.coverArt?.key || '').match(uuid)?.[0],
-      binderSettings: deck ? undefined : {glyphs:row.glyphs || [],view:row.view || {},rules:row.rules || {}},
+      binderSettings: deck ? undefined : {...(row.friendsVisible === true && {friendsVisible:true}),glyphs:row.glyphs || [],view:row.view || {},rules:row.rules || {}},
       format: deck ? row.format || 'commander' : '',
       companion: deck && typeof row.companion === 'string' ? row.companion : undefined,
       description: deck && typeof row.description==='string' ? row.description : undefined,
@@ -315,7 +315,7 @@ function addCards(rows, input, printings, save) {
     }
     let slot;
     if (deck) {
-      slot = { ...card, proxy, _foilPick: foil };
+      slot = { ...card, proxy, _foilPick: foil, ...(proxy && { _wantedAt: Date.now() }) };
       const board = input.board ?? '';
       check(['', 'Maybeboard', 'Sideboard'].includes(board));
       const key = board ? board.toLowerCase() : 'cards';
@@ -553,8 +553,14 @@ export async function libraryRequest(sync, hash, input, scryfall) {
             editWantList(rows, input, save);
           else if (op === 'want' && Array.isArray(input.cards)) {
             check(input.cards.length > 0 && input.cards.length <= 300);
+            let listId = input.listId;
+            if (input.newListName !== undefined) {
+              check(listId == null && typeof input.newListName === 'string');
+              listId = editWantList(rows, {op:'createWantList', name:input.newListName}, save);
+              check(listId, 'duplicate', 422);
+            }
             for (const card of input.cards)
-              annotate(rows, {op, name:card?.name, printing:card?.printing, listId:input.listId}, save);
+              annotate(rows, {op, name:card?.name, printing:card?.printing, listId}, save);
           }
           else if (op === 'tag' || op === 'want') annotate(rows, input, save);
           else if (op === 'trade') {
@@ -603,6 +609,7 @@ function editWantList(rows, input, save) {
   if (creating && duplicate) return;
   check(!duplicate, 'duplicate', 422);
   save(key, { ...next, name, shareType });
+  return id;
 }
 
 function annotate(rows, { op, name, value, remove, printing, listId }, save) {
@@ -628,8 +635,11 @@ function annotate(rows, { op, name, value, remove, printing, listId }, save) {
       check(previous);
       if (listId != null) {
         check(memberships.delete(listId));
-        if (memberships.size || previous.unlisted)
-          return save(key,{...previous,listIds:[...memberships]});
+        if (memberships.size || previous.unlisted) {
+          const listAddedAt = {...previous.listAddedAt};
+          delete listAddedAt[listId];
+          return save(key,{...previous,listIds:[...memberships],listAddedAt});
+        }
       }
       return save(key, null);
     }
@@ -639,9 +649,13 @@ function annotate(rows, { op, name, value, remove, printing, listId }, save) {
     const exclude = 'want-exclude:' + encodeURIComponent(name);
     if (rows.has(exclude)) save(exclude, null);
     const unlisted = !listId || previous?.unlisted || (previous && !memberships.size);
+    const now = Date.now();
+    const joined = listId && !memberships.has(listId);
     if (listId) memberships.add(listId);
     save(key, {
       ...previous,
+      ...(!previous && { addedAt: now }),
+      ...(joined && { listAddedAt: {...previous?.listAddedAt, [listId]:now} }),
       ...(memberships.size && {listIds:[...memberships], unlisted:!!unlisted}),
       name,
       qty: previous?.qty || 1,
@@ -711,6 +725,7 @@ function deckOptions(input, item) {
       // Converting back permits real additions but keeps existing proxies.
       for (const [card] of slots(item)) {
         if (!card || basic(card)) continue;
+        if (!card.proxy) card._wantedAt = Date.now();
         card.proxy = true;
         card._foilPick = false;
         delete card._playingOwned;
@@ -727,6 +742,41 @@ function selectedFoil(card, requested) {
   if (!finishes.length) return !!requested;
   return (finishes.includes('foil') || finishes.includes('etched')) &&
     (!finishes.includes('nonfoil') || !!requested);
+}
+
+// Validate the full selection against the current revision before moving any
+// inventory. A stale Android action must never consume another deck's copy.
+function convertWithInventory(rows, deck, picks, save) {
+  check(Array.isArray(picks) && picks.length > 0 && picks.every(p => p && typeof p.record === 'string'));
+  const available = new Map();
+  for (const card of project(rows).cards) {
+    if (card.shelf === 'all') available.set(card.record,card.qty);
+    if (card.shelf === 'playing') available.set(card.record,available.get(card.record)-card.qty);
+  }
+  const slotsByName = new Map();
+  for (const [slot] of slots(deck)) {
+    if (!slot || basic(slot)) continue;
+    const name = keyOf(slot.name);
+    if (!slotsByName.has(name)) slotsByName.set(name,[]);
+    slotsByName.get(name).push(slot);
+  }
+  const moves = picks.map(({record,qty}) => {
+    const row = rows.get(record);
+    check(row && available.has(record) && Number.isSafeInteger(qty) && qty > 0 &&
+      qty <= available.get(record), 'missing', 422);
+    available.delete(record);
+    const matches = slotsByName.get(keyOf(row.name));
+    check(matches && matches.length >= qty, 'missing', 422);
+    return {record,row,qty,chosen:matches.splice(0,qty)};
+  });
+  for (const {record,row,qty,chosen} of moves) {
+    if (row.binder) {
+      const remaining = Number(row.qty ?? 1) - qty;
+      save(record, remaining ? {...row,qty:remaining} : null);
+      mergeStack(rows,save,{...row,qty,binder:null});
+    }
+    for (const card of chosen) playing.assignOwnedPrinting(card,row);
+  }
 }
 
 function editLibrary(rows, input, save, printing) {
@@ -775,7 +825,9 @@ function editLibrary(rows, input, save, printing) {
         );
         if (item.format !== input.format.toLowerCase()) item.folderId = null;
         item.format = input.format.toLowerCase();
+        if (input.ownedCopies !== undefined) check(input.virtual === false && item.virtual);
         deckOptions(input, item);
+        if (input.ownedCopies !== undefined) convertWithInventory(rows, item, input.ownedCopies, save);
         item.updatedAt = Date.now();
       }
       save(target, item);
@@ -909,6 +961,7 @@ function editLibrary(rows, input, save, printing) {
     slot._foilPick = selectedFoil(slot, value);
   } else {
     check(field === 'proxy' && value === true && !basic(slot), 'basic', 422);
+    slot._wantedAt = Date.now();
     slot.proxy = true;
     slot._foilPick = false;
     delete slot._playingOwned;

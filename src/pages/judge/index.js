@@ -591,7 +591,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
     <div id="crContext" hidden><span></span><button type="button">New topic</button></div>
     <div class="cr-bar">
       <div class="cr-qwrap"><div class="cr-qmirror" id="crQMirror" aria-hidden="true"></div><textarea id="crQ" rows="3" maxlength="500" enterkeyhint="send" autocomplete="off" spellcheck="false" tabindex="0"></textarea></div>
-      <div class="cr-side"><button type="button" class="primary-btn cr-judge" id="crJudge" title="${'Ask the judge'}" aria-label="${'Ask the judge'}"><svg class="judge-button-progress" viewBox="0 0 56 56" aria-hidden="true"><circle class="judge-progress-track" cx="28" cy="28" r="25"/><circle class="judge-progress-arc" cx="28" cy="28" r="25" pathLength="1"/></svg><span class="judge-button-icon">${ICONS.gavel}</span><span class="judge-button-timer" aria-hidden="true"></span></button><span class="cr-count" id="crCount">0/500</span></div>
+      <div class="cr-side"><button type="button" class="cr-judge" id="crJudge" disabled title="${'Ask the judge'}" aria-label="${'Ask the judge'}"><svg class="judge-button-progress" viewBox="0 0 56 56" aria-hidden="true"><circle class="judge-progress-track" cx="28" cy="28" r="25"/><circle class="judge-progress-arc" cx="28" cy="28" r="25" pathLength="1"/></svg><span class="judge-button-icon">${ICONS.gavel}</span><span class="judge-button-timer" aria-hidden="true"></span></button><span class="cr-count" id="crCount">0/500</span></div>
       <div class="cr-tagpop" id="crTagPop" hidden></div>
     </div>
     ${fromLife ? '' : overlayNavHtml()}`;
@@ -610,11 +610,15 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
     judgeController?.abort();
     judgeController = null;
     judgeBusy = false;
-    el.querySelector('#crJudge').disabled = false;
+    updateJudgeButton();
     availability.paint();
     availability.refresh();
   };
   const q = el.querySelector('#crQ');
+  const judgeButton = el.querySelector('#crJudge');
+  const updateJudgeButton = () => {
+    judgeButton.disabled = judgeBusy || q.value.trim().length < 4;
+  };
   const context = el.querySelector('#crContext');
   let previous = [],
     carried = [];
@@ -645,6 +649,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
   // under the gavel: the questions left today; near the 500-character limit
   // the character count instead
   const setCount = () => {
+    updateJudgeButton();
     if (q.value.length >= 400) {
       count.textContent = q.value.length + '/500';
       count.classList.remove('cr-left');
@@ -1071,7 +1076,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
     const request = ++judgeRequest;
     const controller = new AbortController();
     judgeController = controller;
-    el.querySelector('#crJudge').disabled = true;
+    updateJudgeButton();
     try {
       q.blur();
     } catch (e) {}
@@ -1111,7 +1116,7 @@ function openCROverlay(startMode, { fromLife = false } = {}) {
       if (request === judgeRequest) {
         judgeBusy = false;
         judgeController = null;
-        el.querySelector('#crJudge').disabled = false;
+        updateJudgeButton();
         availability.paint();
         availability.refresh();
       }

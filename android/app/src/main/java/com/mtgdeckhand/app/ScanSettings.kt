@@ -40,6 +40,9 @@ fun ScanSettings(initial:ScanOptions,close:()->Unit,save:(ScanOptions)->Unit){
         Column(Modifier.padding(10.dp)){
             CategoryLabel("Card scanner")
             Column(Modifier.weight(1f,false).fillMaxWidth().verticalScroll(rememberScrollState())){
+            Frame("Multiple · Experimental"){
+                Text("Keep all card edges in view. Tilt to reduce glare and refine printings. Cards go straight to history. After turning the page, tap Next page to count repeats. First use downloads the offline catalog.")
+            }
             Frame("Recognition"){
             ToggleScan("Match on this device",opts.local){opts=opts.copy(local=it)}
             if(opts.local) Text("Downloads the latest catalog on save. Offline scans stay on your phone. Save again to check for updates.")

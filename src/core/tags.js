@@ -91,8 +91,7 @@ function getCardTags(deck, name, card = { name }) {
 
 function addCardTag(d, name, tag) {
   const t = (tag || '').trim();
-  if (!t || oracleTagsFor({ name }).some((tag) => tag.toLowerCase() === t.toLowerCase()))
-    return false;
+  if (!t) return false;
   const g = ensureGlobalTags();
   const list = g[name] || (g[name] = []);
   const already = list.some((x) => x.toLowerCase() === t.toLowerCase());

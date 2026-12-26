@@ -279,10 +279,11 @@ function refreshBracketButton(button, deck) {
 }
 
 function wireBracketDetails(root, deck, readOnly = false) {
+  wireComboDetails(root, deck);
   const button = root.querySelector('.bracket-details');
   if (!button) return;
   button.onclick = () => {
-    const { estimate, changers, fast, denial, turns, multipleTurns } = commanderBracketReport(deck);
+    const { estimate, changers, fast, denial, turns, multipleTurns, pairs } = commanderBracketReport(deck);
     const ranges = [
       [2, 'Battlecruiser', '0', '0'],
       [3, 'Clash', '1–3', '0'],
@@ -298,6 +299,7 @@ function wireBracketDetails(root, deck, readOnly = false) {
     if (fast.length > 3) reasons.push('More than three fast mana Game Changers require Bracket 5.');
     if (estimate === 4 && fast.length) reasons.push('Permanent fast mana starts at Bracket 4.');
     if (estimate === 4 && changers.length > 3) reasons.push('More than three Game Changers require at least Bracket 4.');
+    if (pairs.length) reasons.push('Two-card combos suggest Bracket 4 or higher.');
     if (multipleTurns) reasons.push('Multiple extra turns suggest Bracket 4 or higher.');
     if (estimate === 3) reasons.push('Up to three Game Changers without permanent fast mana fit Bracket 3.');
     if (estimate === 2) reasons.push('No higher bracket conditions detected. Choose Bracket 1 manually for an Exhibition deck.');
@@ -312,13 +314,14 @@ function wireBracketDetails(root, deck, readOnly = false) {
       </section>
       ${denial.length ? `<section><h3>Mass land denial</h3>${list(denial)}</section>` : ''}
       ${turns.length ? `<section><h3>Extra turns</h3>${list(turns)}</section>` : ''}
+      ${pairs.length ? '<section><h3>Two-card combos</h3>' + list(pairs.map(p=>({name:p.cards.join(' + ')}))) + '</section>' : ''}
       <table aria-label="Game Changer limits by bracket">
         <thead><tr><th scope="col">Bracket</th><th scope="col">Game Changers</th><th scope="col">Fast mana</th></tr></thead>
         <tbody>${ranges.map(([level, title, count, mana]) => `<tr${level === estimate ? ' aria-current="true"' : ''}>
           <td>${level} · ${title}</td><td>${count}</td><td>${mana}</td></tr>`).join('')}</tbody>
       </table>
       <p>Fast mana counts toward the Game Changer total. Multiple extra turns start at 4 and mass land denial at 5.</p>
-      <p>Based on the command zone and main deck. Review your intended extra turns and deck speed separately. Combos are excluded.</p>
+      <p>Based on the command zone and main deck. Review intent, prerequisites and deck speed before choosing a bracket.</p>
       ${readOnly ? '' : `<label>Deck bracket<select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select></label>`}
       <button type="button" class="primary-btn">Done</button>
     </div>`;
@@ -545,7 +548,7 @@ function populateDeckActions(root, d) {
             d.virtual ? ICONS.decks : ICONS.virtualDeck,
             d.virtual ? 'Convert to normal deck' : 'Convert to virtual deck',
             d.virtual
-              ? 'Keep existing proxies and allow owned copies'
+              ? 'Choose spare copies from your collection'
               : 'Use proxies for every card',
           ],
         ])}
@@ -585,13 +588,17 @@ function populateDeckActions(root, d) {
   action('mFormat', () => openFormatPicker(d));
   action('mVirtual', () => {
     const convert = (virtual) => {
+      if (!virtual && state.dlFilter?.collection === 'spare') {
+        delete state.dlFilter.collection;
+        state.dlFilterOn = !!_deckFilterPredicate(d, state.dlFilter);
+      }
       setDeckVirtual(d, virtual);
       render();
       refreshDeckActions(d, 'mVirtual');
       toast(virtual ? 'Converted to a virtual deck.' : 'Converted to a normal deck.');
     };
     if (d.virtual) {
-      convert(false);
+      openDeckConversion(d, () => convert(false));
       return;
     }
     openInAppConfirm(
@@ -621,4 +628,105 @@ function popDeckMenu() {
   state.menuOpen = false;
   fadeDialog(document.getElementById('menuPop'));
   document.getElementById('menuBtn')?.setAttribute('aria-expanded', 'false');
+}
+
+function deckConversionChoices(deck, cards = playingDeckCards(deck)) {
+  const slots = new Map();
+  for (const card of cards) {
+    if (isCollectionBasicLand(card)) continue;
+    const key = playingNameKey(card.name);
+    if (!slots.has(key)) slots.set(key, []);
+    slots.get(key).push(card);
+  }
+  const used = new Map(computePlaying().map(row => [row._collectionItem,row.qty]));
+  const choices = [];
+  for (const item of collectionTrackedItems()) {
+    const matches = slots.get(playingNameKey(item.name));
+    const spare = Number(item.qty ?? 1) - (used.get(item) || 0);
+    if (matches && spare > 0) choices.push({item, matches, spare, key:syncItemKey(item)});
+  }
+  return choices.sort((a,b) => a.item.name.localeCompare(b.item.name));
+}
+
+function openDeckConversion(deck, convert) {
+  const choices = deckConversionChoices(deck);
+  const el = document.createElement('div');
+  el.className = 'deckpick-scrim';
+  el.id = 'deckConversion';
+  el.innerHTML = `<section class="deckpick" role="dialog" aria-modal="true" aria-labelledby="convertTitle">
+    <h4 id="convertTitle">Convert to normal deck?</h4>
+    <p class="dp-sub">${choices.length
+      ? 'Choose spare copies to move into Playing. Other cards stay proxies.'
+      : 'No spare copies found. Your cards will stay proxies.'}</p>
+    <div class="deckpick-list">${choices.map(({item,spare},i) => {
+      const location = item.binder ? brBinderName(item.binder) : 'Unsorted';
+      const printing = [item.set?.toUpperCase(),item.cn && '#'+item.cn,item.foil && 'Foil',item.cond].filter(Boolean).join(' ');
+      return `<div class="conversion-row">
+        <img loading="lazy" src="${escapeHtml(item.img || '/icon-192.png')}" alt="">
+        <div><strong>${escapeHtml(item.name)}</strong>
+          <small>${escapeHtml(printing)}</small>
+          <small>${escapeHtml(location)} · ${spare} available</small>
+        </div>
+        <button type="button" class="ghost-btn" data-minus="${i}" aria-label="Remove one ${escapeHtml(item.name)}">−</button>
+        <output>0</output>
+        <button type="button" class="ghost-btn" data-plus="${i}" aria-label="Add one ${escapeHtml(item.name)}">+</button>
+      </div>`;
+    }).join('')}</div>
+    <div class="conversion-actions">
+      <button type="button" class="ghost-btn" data-cancel>Cancel</button>
+      ${choices.length ? '<button type="button" class="ghost-btn" data-all>Use available</button>' : ''}
+      <button type="button" class="gold-btn" data-convert>Convert</button>
+    </div>
+  </section>`;
+  const selected = choices.map(() => 0);
+  const rows = [...el.querySelectorAll('.conversion-row')];
+  const apply = el.querySelector('[data-convert]');
+  function paint(all = false) {
+    const remaining = new Map(choices.map(c => [c.matches,c.matches.length]));
+    choices.forEach(({matches,spare},i) => {
+      if (all) selected[i] = Math.min(remaining.get(matches), spare);
+      remaining.set(matches, remaining.get(matches) - selected[i]);
+    });
+    rows.forEach((row,i) => {
+      const {matches,spare} = choices[i];
+      row.querySelector('output').value = selected[i];
+      row.querySelector('[data-minus]').disabled = !selected[i];
+      row.querySelector('[data-plus]').disabled = !remaining.get(matches) || selected[i] >= spare;
+    });
+    const total = selected.reduce((a,b) => a+b,0);
+    apply.textContent = total ? 'Convert (' + total + ')' : 'Convert';
+  }
+  paint();
+  brSheetOpen(el, 'deckConversion');
+  wireAppDialogKeys(el, closeTopOverlay);
+  el.querySelector('[data-cancel]').focus();
+  el.onclick = event => {
+    const button = event.target.closest('button');
+    if (event.target === el || button?.hasAttribute('data-cancel')) return closeTopOverlay();
+    if (!button || button.disabled) return;
+    if (button.hasAttribute('data-all')) return paint(true);
+    if (button !== apply) {
+      if ('plus' in button.dataset) selected[button.dataset.plus]++;
+      else selected[button.dataset.minus]--;
+      return paint();
+    }
+    const current = getDeck(deck.id);
+    const fresh = new Map(deckConversionChoices(deck).map(row => [row.key,row]));
+    const moves = [];
+    for (const [i,qty] of selected.entries()) {
+      if (!qty) continue;
+      const row = fresh.get(choices[i].key);
+      if (!row || qty > row.spare || qty > row.matches.length || current !== deck || !deck.virtual)
+        return toast('Available copies changed. Reopen the conversion dialog.');
+      moves.push({item:row.item, slots:row.matches.splice(0,qty)});
+    }
+    if (current !== deck || !deck.virtual) return toast('Deck changed. Reopen Deck actions.');
+    for (const {item,slots} of moves) {
+      for (const slot of slots) assignOwnedPrinting(slot,item);
+      collectionMoveCopies(item,slots.length,null);
+    }
+    closeTopOverlay();
+    convert();
+    if (moves.length) saveCollection();
+  };
 }

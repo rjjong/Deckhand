@@ -249,7 +249,99 @@ function openSharedCollectionDialog(view, deck, incomplete) {
   });
 }
 
+// The viewer checks the format independently of the owner's deck settings.
+// Keep land recommendations and incomplete catalog checks out of the warning.
+function sharedDeckLegality(deck) {
+  const constructed = deckIsConstructed(deck);
+  const missing = new Set(playingDeckCards(deck).filter(c => !c.type_line).map(c => c.name));
+  // The list shares names, not printings. A name lookup may return an
+  // MTGO printing (e.g. Dance of the Dead) of a legal paper card. Ignore
+  // that printing flag only for this check, with positive format evidence.
+  const format = deckFormat(deck);
+  const byName = card => card?.digital && ['legal', 'restricted'].includes(card.legalities?.[format])
+    ? { ...card, digital: false } : card;
+  const standard = {
+    ...deck, houseRules: {},
+    admiral: byName(deck.admiral), partner: byName(deck.partner),
+    cards: deck.cards.map(byName),
+    sideboard: deckBoard(deck, 'side').map(byName),
+    maybeboard: deckBoard(deck, 'maybe').map(byName),
+  };
+  const issues = checkDeckLegality(standard).filter(issue =>
+    issue.level === 'error' && !issue.affected?.some(name => missing.has(name))
+  );
+  const rules = deck.houseRules || {};
+  const labels = [];
+  const message = issue => deckIssueMessage([issue]);
+  const violations = new Set(issues.map(message)), allowed = new Set();
+  for (const [key,label] of [
+    ['allowBannedDeckCards','banned cards'],
+    ['allowIllegalDeckCards','cards outside the format'],
+    ['allowCommanderHybridColors','matching hybrid mana'],
+  ]) {
+    if (!rules[key] || !violations.size) continue;
+    const relaxed = { ...standard, houseRules: { [key]: true } };
+    const remaining = new Set(checkDeckLegality(relaxed).filter(i => i.level === 'error').map(message));
+    const waived = [...violations].filter(issue => !remaining.has(issue));
+    if (waived.length) labels.push(label);
+    for (const issue of waived) {
+      violations.delete(issue);
+      allowed.add(issue);
+    }
+  }
+  if (!constructed) {
+    const companion = deckCompanion(deck);
+    const side = deckBoard(deck,'side').filter(c => c !== companion);
+    if (side.length) {
+      if (rules.enableCommanderSideboards) labels.push('a Commander sideboard');
+      const list = rules.enableCommanderSideboards ? allowed : violations;
+      list.add('Commander does not allow a sideboard · ' + side.map(c => c.name).join(', '));
+    }
+  }
+  if (!violations.size && !allowed.size) return null;
+  return {
+    detail:[...violations].join('\n'),
+    exception:allowed.size ? 'House rules allow ' + labels.join(', ') + '.' : '',
+    waived:[...allowed].join('\n')
+  };
+}
+
+function showSharedLegality(panel, deck) {
+  const report = sharedDeckLegality(deck);
+  if (!report) return;
+  const warning = document.createElement('button');
+  warning.type = 'button';
+  warning.className = 'deck-banner-warning';
+  warning.innerHTML = ICONS.warn;
+  warning.title = 'View format violations';
+  warning.setAttribute('aria-label', warning.title);
+  warning.setAttribute('aria-haspopup', 'dialog');
+  panel.querySelector('.deck-banner-facts').append(warning);
+  warning.onclick = () => {
+    const view = panel.closest('#sharedDeck');
+    const dialog = document.createElement('div');
+    dialog.id = 'sharedViolations';
+    dialog.className = 'deckpick-scrim card-transfer-backdrop';
+    const list = text => '<ul>' + text.split('\n').map(issue =>
+      '<li>' + escapeHtml(issue) + '</li>').join('') + '</ul>';
+    const details = report.detail ? list(report.detail) : '';
+    const exceptions = report.waived
+      ? '<strong>Allowed by the owner’s house rules</strong><span>' +
+        escapeHtml(report.exception) + '</span>' + list(report.waived) : '';
+    dialog.innerHTML = cardTransferDialogHtml('Format violations', deck.name, details + exceptions,
+      '<button type="button" class="primary-btn">Done</button>');
+    view.inert = true;
+    brSheetOpen(dialog, 'shared-violations', () => {
+      view.inert = false;
+      if (warning.isConnected) warning.focus({ preventScroll: true });
+    });
+    dialog.querySelector('.primary-btn').onclick = closeTopOverlay;
+    wireCardTransferDialog(dialog);
+  };
+}
+
 function openSharedDeck(payload, trigger = null, target = null, publication = null) {
+  if (publication && groupAccount() && !target) target = {deck:'public:' + publication.id};
   const source = trigger?.closest('.inspiration-detail, .shared-with-me, .inspiration-page');
   if (source) source.inert = true;
   const el = document.createElement('div');
@@ -289,7 +381,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     url.searchParams.delete('deck');
     history.replaceState(history.state, '', url);
   };
-  const subtitle = deck.author;
+  const subtitle = [deckFormatSubtitle(deck),deck.author].filter(Boolean).join(' · ');
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
     ${overlayCapHtml(deck.name,
       `<button type="button" class="header-filter" id="sharedDeckActions" aria-label="Shared deck actions" aria-haspopup="dialog">${ICONS.dots}</button>`,
@@ -506,7 +598,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     renderGroups();
   };
   const like = target || publication ? deckLikeButton(
-    target ? {handle:target.handle,deck:target.deck} : {publicId:publication.id},
+    publication ? {publicId:publication.id} : {handle:target.handle,deck:target.deck},
     publication?.likes, count => {
       if (publication) {
         publication.likes = count;
@@ -519,6 +611,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     cardsPanel.innerHTML = wide
       ? deckBannerHtml(deck, { readOnly: true, loading })
       : mobileDeckOverviewHtml(deck, mode, true);
+    if (!loading) showSharedLegality(cardsPanel,deck);
     if (like) cardsPanel.querySelector('.deck-banner-facts .pips-mini').after(like);
     const image = cardsPanel.querySelector('.deck-banner-image');
     image.onerror = () => { image.hidden = true; };
@@ -665,7 +758,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
   saveOptions.addEventListener('click', () => {
     const actions = [];
     if (names.length) actions.push({
-      label: ICONS.imp + 'Import deck',
+      label: mIco('imp') + 'Import deck',
       fn: () => {
         if (loading) return toast('Still loading the deck. Try again in a moment.');
         const incomplete = playingDeckCards(exportDeck).some(
@@ -675,7 +768,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       },
     });
     actions.push({
-      label: ICONS.copy + 'Copy deck list',
+      label: mIco('copy') + 'Copy deck list',
       fn: async () => {
         try {
           await navigator.clipboard.writeText(buildExport(exportDeck, 'plain'));
@@ -685,12 +778,12 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
         }
       },
     }, {
-      label: ICONS.save + 'Save a copy',
+      label: mIco('save') + 'Save a copy',
       fn: () => downloadDeckExport(exportDeck),
       separator: true,
     });
     if (!loading && names.length) actions.push({
-      label: inlIco('proxy') + 'Proxy deck',
+      label: mIco('proxy') + 'Proxy deck',
       fn: async () => {
         if (exportingProxies) return;
         exportingProxies = true;

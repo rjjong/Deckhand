@@ -853,6 +853,12 @@ html :is(.vg-card.dl-msel, .col-tile.csel, .want-tile.csel, .sr-tile.selected, .
   width: 10px;
   height: 21px;
 }
+html.desk .binder-glyphs svg.binder-rarity {
+  width: 13px;
+}
+html.desk .br-gl svg.binder-rarity {
+  width: 19px;
+}
 svg.binder-rarity {
   stroke: #fff;
   stroke-width: 1;

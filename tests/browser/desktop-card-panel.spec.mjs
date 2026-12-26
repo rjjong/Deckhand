@@ -130,9 +130,8 @@ test('collection printing changes keep the card tracked and all navigation usabl
     if (await allCards.isVisible()) await allCards.click();
     await page
       .locator('[data-ci="0"] img')
-      .click(info.project.name === 'desktop' ? { button: 'right' } : {});
+      .click();
     await expect(page.locator('#cardSheetOverlay')).toBeVisible();
-    await revealDeckCardActions(page);
     await page.locator('#ciPrint2').click();
     // Simulate a sync refresh while the picker is open.
     if (set === 'alt') await page.evaluate(() => { state.collection = loadCollection(); });
@@ -193,10 +192,11 @@ test('deck printing selection stays in the selected deck and updates its card', 
   });
   await page.locator('#decklistBox .vg-card[data-idx="0"] img').click();
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
-  await revealDeckCardActions(page);
   await page.locator('#csChangePrinting').click();
   await pick(page, 'Alternate Edition', 2);
   await expect.poll(() => page.evaluate(() => panelDeck.cards[0].set)).toBe('alt');
+  await expect(page.locator('#deckPriceValue')).toHaveText('€5.00');
+  expect(await page.evaluate(()=>libraryDeckPrice(panelDeck))).toBe(5);
   await expect(page.locator('.deck-workspace')).toBeVisible();
   expect(await page.evaluate(() => ({ screen: state.screen, deck: state.activeDeckId }))).toEqual({
     screen: 'decklist',
@@ -225,7 +225,6 @@ test('changing a commander printing refreshes its artwork without leaving the se
     render();
   });
   await page.locator('#deckCommandZone .vg-card[data-loc="admiral"] img').click();
-  await revealDeckCardActions(page);
   await page.locator('#csChangePrinting').click();
   await pick(page, 'Alternate Edition', 2);
   await expect.poll(() => page.evaluate(() => panelDeck.admiral.set)).toBe('alt');
@@ -240,7 +239,7 @@ test('changing a commander printing refreshes its artwork without leaving the se
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
 });
 
-test('desktop left-click and right-click share the card panel in tiles, stacks and text while preserving multiselect', async ({
+test('desktop left-click opens details and right-click shows quick actions in tiles, stacks and text while preserving multiselect', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop interaction');
@@ -252,9 +251,8 @@ test('desktop left-click and right-click share the card panel in tiles, stacks a
     }, view);
     const first = page.locator('#decklistBox .vg-card[data-idx="0"]').locator('img, .vg-hit');
     await first.click({ button: 'right' });
-    await expect(page.locator('#cardSheetOverlay')).toBeVisible();
-    await expect(page.locator('#cardSheetOverlay')).toHaveClass(/card-details-panel/);
-    await page.locator('#cardPanelBack').click();
+    await expect(page.locator('#tileMenuPop button')).toHaveText(['Make proxy','Change printing','Move to maybeboard','Remove from deck']);
+    await page.keyboard.press('Escape');
     await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
     await first.click();
     const panel = page.getByRole('complementary', { name: 'Deck card details' });
@@ -332,7 +330,6 @@ test('desktop printing stays inside the panel and Back or Escape returns to the 
     });
   const cardBack = await backBounds(panel.locator('#cardPanelBack'));
   for (const cancel of ['back', 'escape']) {
-    await revealDeckCardActions(page);
     await page.locator('#csChangePrinting').click();
     const scroll = await panel.locator('main').evaluate((el) => el.scrollTop);
     const picker = page.locator('#printOverlay');
@@ -373,7 +370,6 @@ test('desktop printing stays inside the panel and Back or Escape returns to the 
     expect(centered.every((offset) => offset < 2)).toBe(true);
   }
   await page.screenshot({ path: 'var/previews/desktop-panel-centered.png' });
-  await revealDeckCardActions(page);
   await page.locator('#csChangePrinting').click();
   await expect(page.locator('#printOverlay .ta-tile')).toHaveCount(2);
   await page.locator('#decklistBox .vg-card[data-idx="1"] img').click();
@@ -467,7 +463,6 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     expect(host.x + host.width).toBeCloseTo(page.viewportSize().width, 0);
     await mkdir('var/previews', { recursive: true });
     await page.screenshot({ path: `var/previews/shared-card-panel-${source}.png` });
-    if (source === 'collection') await revealDeckCardActions(page);
     await page.locator(source === 'collection' ? '#ciPrint2' : '#ciPrint').click();
     await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
     if (source === 'deck-inspiration') await pick(page, 'Alternate Edition', 2);
@@ -563,7 +558,7 @@ test('narrow desktop right-click uses full-screen details and resizing restores 
     state.activeDeckId = panelDeck.id;
     switchPage('decklist');
   });
-  await page.locator('#decklistBox .vg-card[data-idx="0"] img').click({ button: 'right' });
+  await page.locator('#decklistBox .vg-card[data-idx="0"] img').click();
   await expect(sheet).toBeVisible();
   await expect(sheet).not.toHaveClass(/cs-pop|card-details-panel/);
   expect(await sheet.boundingBox()).toMatchObject({ x: 0, y: 0, width: 820, height: 900 });
@@ -615,10 +610,8 @@ test('collection Move to splits and merges binder copies without losing printing
 }, info) => {
   await prepareMoveCollection(page, true);
   await revealDeckCardActions(page);
-  const moveButton = await page.locator('#ciMove').boundingBox();
-  const printingButton = await page.locator('#ciPrint2').boundingBox();
-  expect(moveButton.x).toBeCloseTo(printingButton.x, 0);
-  expect(moveButton.y + moveButton.height).toBeLessThanOrEqual(printingButton.y);
+  await expect(page.locator('#deckCardMenu #ciMove')).toBeVisible();
+  await expect(page.locator('.card-collection-quantity #ciPrint2')).toBeVisible();
 
   await page.locator('#ciMove').click();
   const move = page.getByRole('dialog', { name: 'Move to…', exact: true });
@@ -900,17 +893,17 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   await railLink('formatrules').click();
   await docked(rules, 'left');
   await expect(menu).toBeHidden();
-  await rules.locator('[data-fmtrule="commander"] .l1').click();
+  await rules.locator('[data-fmtfull="commander"]').click();
   await expect(rules.locator('[data-fmtruletxt="commander"]')).toBeVisible();
   await page.goBack();
-  await expect(rules.locator('[data-fmtruletxt="commander"]')).toBeHidden();
+  await expect(rules.locator('[data-fmtfullbox="commander"]')).toBeHidden();
   await rules.getByRole('button', { name: 'Close format rules' }).click();
   await expect(railLink('formatrules')).toBeFocused();
 
   const bans = page.locator('#banlists-panel');
   await railLink('banlists').click();
   await docked(bans, 'left');
-  await expect(bans.locator('[data-banfmt="commander"]')).toBeVisible();
+  await expect(bans.locator('[data-banbox="commander"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(bans).toHaveCount(0);
   await expect(menu).toHaveCount(0);
@@ -1041,15 +1034,24 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
     if (screen !== 'browse') {
       const symbols = filters.locator('.rarity-row .rpill svg');
       await expect(symbols).toHaveCount(4);
-      await expect(symbols.first()).toHaveCSS('width','19px');
+      await expect(symbols.first()).toHaveCSS('width',info.project.name === 'desktop' ? '24px' : '19px');
       await expect(symbols.first()).toHaveCSS('height','38px');
       await page.evaluate(()=>{state.theme='dark';applyTheme()});
       for (const symbol of await symbols.all()) await expect(symbol).toHaveCSS('stroke','rgb(255, 255, 255)');
       const fills = await symbols.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fill));
       expect(new Set(fills).size).toBe(4);
       await symbols.nth(2).click();
-      await expect(filters.getByRole('checkbox', {name:'Rare', exact:true})).toBeChecked();
+      await symbols.nth(3).click();
+      const rare = filters.getByRole('checkbox', {name:'Rare', exact:true});
+      const mythic = filters.getByRole('checkbox', {name:'Mythic', exact:true});
+      await expect(rare).toBeChecked();
+      await expect(mythic).toBeChecked();
+      if (screen === 'search')
+        expect(await page.evaluate(() => buildAdvancedClause())).toContain('(r:rare OR r:mythic)');
       await symbols.nth(2).click();
+      await expect(rare).not.toBeChecked();
+      await expect(mythic).toBeChecked();
+      await symbols.nth(3).click();
     }
     if (info.project.name === 'desktop' && screen !== 'browse') {
       await page.screenshot({path: `var/previews/filters-${screen}.png`, animations: 'disabled'});
@@ -1645,7 +1647,7 @@ test('deck library groups by colors and estimated or chosen Commander brackets',
   await expect(page.locator('#deckTitleColors svg')).toHaveCount(2);
 });
 
-test('deck colors stay beside the format and clear long titles', async ({ page }, info) => {
+test('deck format sits below long titles and colors remain in the banner', async ({ page }, info) => {
   await page.evaluate(() => {
     const d = getDeck('panel-deck');
     d.name = 'A very long deck name with multiple words and colors';
@@ -1661,13 +1663,13 @@ test('deck colors stay beside the format and clear long titles', async ({ page }
     const colors = await page.locator('#deckTitleColors').boundingBox();
     const menu = await page.locator('#menuBtn').boundingBox();
     expect(title.width).toBeGreaterThan(35);
+    const format=await page.locator('#brandTitle #deckFormatValue').boundingBox();
+    expect(format.y).toBeGreaterThanOrEqual(title.y+title.height-1);
+    expect(colors.y).toBeGreaterThanOrEqual(format.y+format.height);
     if (width >= 1000) {
       expect(colors.y).toBeGreaterThan(title.y + title.height);
       expect(colors.x + colors.width).toBeLessThanOrEqual((await page.locator('#deckBannerChange').boundingBox()).x);
     } else {
-      const format=await page.locator('#deckFormatValue').boundingBox();
-      expect(colors.x).toBeGreaterThanOrEqual(format.x + format.width);
-      expect(colors.y + colors.height/2).toBeCloseTo(format.y + format.height/2,0);
       expect(colors.x + colors.width).toBeLessThan(width);
       expect(title.x + title.width).toBeLessThanOrEqual(menu.x);
     }
@@ -1802,4 +1804,124 @@ test('collection printing change merges matching stacks without losing other bin
     ['alt', '2', 4, null, alternate.image_uris.normal],
     ['alt', '2', 5, 'other', alternate.image_uris.normal],
   ]);
+});
+
+test('desktop trend price docks over details, then returns to the clicked card', async ({page},info) => {
+  test.skip(info.project.name!=='desktop');
+  await enterDeck(page);
+  await page.locator('#decklistBox .vg-card[data-idx="0"] img').click();
+  await page.evaluate(() => {
+    loadPriceHistory()[cardPriceHistoryKey(panelDeck.cards[0])] = [3,2,1].map(n => [
+      new Date(Date.now() - n * 86400000).toISOString().slice(0,10), 1.8 + n/10
+    ]);
+  });
+  await page.locator('#csPrice').click();
+  const panel=page.locator('#phOverlay');
+  await expect(panel.locator('#phChart [data-series="value"]')).toBeVisible();
+  await expectDesktopTool(page,panel,info);
+  await panel.locator('#phChart svg').hover();
+  await expect(panel.locator('#phTip')).toBeVisible();
+  await expect(panel.locator('.app-navigation')).toBeHidden();
+  await expect(page.locator('.deck-workspace')).toBeVisible();
+  await expect(panel.locator('main')).toHaveAttribute('aria-busy','false');
+  await panel.locator('#phBack').click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('#cardSheetOverlay .sheet-title')).toHaveText(base.name);
+});
+
+async function quick(page,selector,action) {
+  await page.locator(selector).first().click({button:'right'});
+  await page.locator('#tileMenuPop').getByRole('button',{name:action,exact:true}).click();
+  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+}
+
+test('desktop deck shortcuts choose spare copies, acquire missing ones and release physical cards', async ({page},info) => {
+  test.skip(info.project.name!=='desktop');
+  await page.evaluate(() => {
+    panelDeck.cards.forEach(c => c.proxy=true);
+    state.collection.items.length=1;
+    state.collection.binders=[{id:'one',name:'Test binder'}];
+    state.collection.items[0].binder='one';
+    saveCollection();
+  });
+  await enterDeck(page);
+  const tile='#decklistBox [data-loc="main"][data-idx="0"] img';
+  await quick(page,tile,'Change tags');
+  await expect(page.locator('#cardTagsDialog header p')).toHaveText(base.name);
+  await page.locator('#tagInput').fill('Opening hand');
+  await page.locator('#tagAddBtn').click();
+  await page.locator('#cardTagsDone').click();
+  await expect(page.locator('#cardTagsDialog')).toHaveCount(0);
+  expect(await page.evaluate(()=>customCardTags(panelDeck,panelDeck.cards[0].name))).toContain('Opening hand');
+  await quick(page,tile,'Replace proxy');
+  await page.locator('#proxyReplacement [data-copy]').filter({hasText:'Test binder'}).click();
+  await expect(page.locator('#proxyReplacement')).toHaveCount(0);
+  expect(await page.evaluate(()=>[panelDeck.cards[0].proxy,computePlaying().length,state.collection.items[0].qty])).toEqual([false,1,1]);
+  await quick(page,tile,'Make proxy');
+  await quick(page,'#decklistBox [data-loc="main"][data-idx="1"] img','Replace proxy');
+  expect(await page.evaluate(()=>[panelDeck.cards[1].proxy,computePlaying().length,state.collection.items.length])).toEqual([false,1,2]);
+  await quick(page,tile,'Change printing');
+  await expect(page.locator('#printOverlay')).toHaveClass(/card-printing-panel/);
+  await pick(page,'Alternate Edition',2);
+  expect(await page.evaluate(()=>panelDeck.cards[0].set)).toBe('alt');
+  await quick(page,tile,'Move to maybeboard');
+  expect(await page.evaluate(()=>panelDeck.maybeboard[0].name)).toBe(base.name);
+  await quick(page,tile,'Remove from deck');
+  expect(await page.evaluate(()=>[panelDeck.cards.length,computePlaying().length,state.collection.items.length])).toEqual([0,0,2]);
+});
+
+test('desktop collection shortcuts scope destinations and change only the requested printing',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await prepareMoveCollection(page);
+  await page.locator('#cardPanelBack').click();
+  await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
+  const tile='.collection-page .col-tile[data-ci]';
+  await quick(page,tile,'Change printing');
+  await pick(page,'Alternate Edition',2);
+  expect(await page.evaluate(()=>state.collection.items[0].set)).toBe('alt');
+  await quick(page,tile,'Move to binder');
+  const dialog=page.locator('#collectionCardMove');
+  await expect(dialog.locator('[data-move-type=deck]')).toHaveCount(0);
+  await dialog.locator('[data-move-id=beta]').click();
+  await expect(dialog).toHaveCount(0);
+  await quick(page,tile,'Add to deck');
+  await expect(dialog.locator('[data-move-type=binder]')).toHaveCount(0);
+  await dialog.locator('[data-move-id=move-deck]').click();
+  if (await page.locator('#iacOk').isVisible()) await page.locator('#iacOk').click();
+  await expect(dialog).toHaveCount(0);
+  await quick(page,tile,'Remove from collection');
+  await page.locator('#iacOk').click();
+  expect(await page.evaluate(()=>[computePlaying().length,state.collection.items.reduce((a,b)=>a+b.qty,0)])).toEqual([1,2]);
+});
+
+test('desktop Wants shortcuts preserve chosen printing and replace a proxy without adding a second slot',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await page.evaluate(()=>{
+    state.collection.items=[];
+    panelDeck.cards.forEach(c=>c.proxy=true);
+    saveCollection();
+    switchPage('collection');
+    state.colFilter.binder='__wants__';
+    render();
+  });
+  const tile='.want-tile[data-wn="Archive Sentinel"]';
+  await quick(page,tile,'Change printing');
+  await pick(page,'Alternate Edition',2);
+  await expect(page.locator(tile+' img')).toHaveAttribute('src',alternate.image_uris.normal);
+  await quick(page,tile,'Add to deck');
+  await page.locator('#deckPickScrim [data-deck=panel-deck]').click();
+  await expect(page.locator(tile)).toHaveCount(0);
+  expect(await page.evaluate(()=>[panelDeck.cards.length,panelDeck.cards[0].set,panelDeck.cards[0].proxy])).toEqual([2,'alt',false]);
+  await quick(page,'.want-tile','Remove from Wants');
+  await expect(page.locator('.want-tile')).toHaveCount(0);
+  expect(await page.evaluate(()=>panelDeck.cards.length)).toBe(2);
+  await page.evaluate(c=>{
+    addManualWant({...slimForCollection(c),extraCopy:true});
+    saveCollection();
+    render();
+  },base);
+  await quick(page,tile,'Add to collection');
+  await page.locator('#binderConflict [data-bc=""]').click();
+  await expect(page.locator(tile)).toHaveCount(0);
+  expect(await page.evaluate(()=>state.collection.items.reduce((a,b)=>a+b.qty,0))).toBe(2);
 });

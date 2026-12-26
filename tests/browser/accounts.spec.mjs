@@ -545,6 +545,18 @@ test('signed-in feedback sits above changelog and submits from settings', async 
   await link(page);
   await settings();
   await expect(page.locator('#settingsFeedback + .settings-changelog')).toBeVisible();
+  if (!await page.evaluate(() => isDesk())) {
+    const icon = page.locator('#settingsFeedbackRow .hub-icon');
+    const accent = await icon.evaluate(el => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--scheme-accent)';
+      el.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await expect(icon).toHaveCSS('color', accent);
+  }
   await page.locator('#settingsFeedbackRow').click();
   await page.locator('#feedbackKind + .nsel-btn').click();
   await page.locator('#nselPop').getByRole('button', { name: 'Feedback', exact: true }).click();
@@ -589,6 +601,85 @@ test('compressed .bak downloads restore directly and reject damaged data', async
   expect(await page.evaluate(() => state.collection.items[0].name)).toBe('Café card');
 });
 
+test('Shared With Me uses a compact desktop shortcut and a full mobile row', async ({page}) => {
+  await prepare(page);
+  await link(page);
+  await page.evaluate(()=>switchPage('decks'));
+  const shortcut=page.locator('#pgFolder');
+  await expect(shortcut).toContainText('Decks from your playgroup');
+  const layout=await shortcut.evaluate(el=>{
+    const rect=el.getBoundingClientRect(), parent=el.parentElement;
+    const css=getComputedStyle(parent);
+    return {desktop:isDesk(),width:rect.width,offset:rect.x-parent.getBoundingClientRect().x-parseFloat(css.paddingLeft),
+      available:parent.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)};
+  });
+  expect(Math.abs(layout.offset)).toBeLessThan(3);
+  if(layout.desktop) expect(layout.width).toBeLessThan(layout.available);
+  else expect(Math.abs(layout.available-layout.width)).toBeLessThan(3);
+  await shortcut.click();
+  await expect(page.locator('#pgSheet .app-titlebar')).toContainText('Shared With Me');
+});
+
+test('Shared binder gallery opens only visible cards and supports filters, sorting and back',async({page},info)=>{
+  await prepare(page);
+  await link(page);
+  await page.route('https://cards.scryfall.io/**',route=>route.fulfill({path:'icon-192.png'}));
+  await page.evaluate(()=>{
+    _bulkIdx = {byName:new Map([
+      ['arcane signet',{n:'Arcane Signet',tl:'Artifact',ci:'',mv:2}],
+      ['sol ring',{n:'Sol Ring',tl:'Artifact',ci:'',mv:1}],
+    ])};
+    state.collection.binders=[
+      {id:'blue',name:'Blue',friendsVisible:true,coverArt:{image:'https://cards.scryfall.io/art_crop/front/a/b/abcdef01-1234-1234-1234-123456789012.jpg'}},
+      {id:'other',name:'Other',friendsVisible:true},
+      {id:'empty',name:'Empty',friendsVisible:true},
+      {id:'secret',name:'Secret'},
+    ];
+    state.collection.items=['Arcane Signet','Sol Ring','Sol Ring','Island'].map((name,i)=>({
+      name,set:'tst',img:'https://cards.scryfall.io/normal/front/a/b/abcdef01-1234-1234-1234-123456789012.jpg',
+      cn:String(i+1),cond:'NM',qty:i+1,foil:i===1,binder:['blue','blue','other','secret'][i]
+    }));
+    saveCollection();
+  });
+  await syncNow(page);
+  await page.evaluate(()=>openPlaygroup());
+  await page.locator('#pgSheet .pg-self').click();
+  await page.locator('#pgActions').click();
+  await page.getByRole('button',{name:'View binders',exact:true}).click();
+  const panel=page.locator('#pgSheet .pg-wants');
+  const tiles=panel.locator('.binder-tile');
+  await expect(tiles.locator('.folder-name')).toHaveText(['All binders','Blue','Empty','Other']);
+  await expect(tiles.nth(1).locator('img')).toHaveAttribute('src',/abcdef01/);
+  await expect(tiles.first()).toContainText('6 cards');
+  await panel.screenshot({path:`var/previews/shared-binders-${info.project.name}.png`,scale:'css'});
+  await tiles.first().click();
+  const cards=panel.locator('.want-tile:visible .l1');
+  await expect(cards).toHaveText(['Arcane Signet','Sol Ring','Sol Ring']);
+  const back=page.getByRole('button',{name:/Back to binders/});
+  await back.click();
+  await tiles.nth(1).click();
+  await expect(cards).toHaveText(['Arcane Signet','Sol Ring']);
+  await panel.getByLabel('Sort binder').click();
+  await page.locator('#tileMenuPop').getByText('Most copies').click();
+  await expect(cards).toHaveText(['Sol Ring','Arcane Signet']);
+  await panel.getByLabel('Filter binder').click();
+  await panel.getByLabel('Finish').selectOption('foil');
+  await panel.screenshot({path:`var/previews/shared-cards-${info.project.name}.png`,scale:'css'});
+  await expect(cards).toHaveText(['Sol Ring']);
+  await panel.getByLabel('Search binder').fill('signet');
+  await expect(panel).toContainText('No matching cards.');
+  await panel.getByText('Reset',{exact:true}).click();
+  await expect(cards).toHaveText(['Arcane Signet']);
+  await panel.getByLabel('Card type').selectOption('Creature');
+  await expect(cards).toHaveCount(0);
+  await panel.getByLabel('Card type').selectOption('Artifact');
+  await panel.getByLabel('Color identity').selectOption('C');
+  await expect(cards).toHaveText(['Arcane Signet']);
+  await back.click();
+  await tiles.filter({hasText:'Empty'}).click();
+  await expect(panel).toContainText('No cards in this binder.');
+});
+
 test('Playgroup invitation, shared folder and deck privacy', async ({page,browser,accountServer})=>{
   await prepare(page);
   await link(page);
@@ -629,12 +720,16 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await visitor.evaluate(()=>openPlaygroup(true));
     await visitor.getByRole('button',{name:'Go to Playgroup'}).click();
     await expect(visitor.locator('#pgSheet form input')).toBeVisible();
-    await visitor.locator('#pgClose').click();
+    await visitor.locator('#pgSheet :is(#pgClose,.pg-profile-back):visible').click();
     await visitor.goto(accountServer.base+'/share?invite='+handle);
     await visitor.locator('#pgSheet').getByText('Add',{exact:true}).click();
     await expect(visitor.locator('#pgSheet')).toContainText('Sent requests');
     await page.evaluate(()=>openPlaygroup());
     await page.locator('#pgSheet').getByText('Accept',{exact:true}).click();
+    const ownRow = page.locator('#pgSheet .pg-self');
+    await expect(ownRow.locator('.pg-initial')).toBeVisible();
+    await expect(ownRow.locator('strong')).toHaveText(await page.evaluate(async ()=>(await groupCall('status')).me.name));
+    await expect(ownRow).toContainText('My Profile');
     await expect(page.locator('#pgSheet .pg-person')).toBeVisible();
     await page.locator('#pgAdd').click();
     await expect(page.locator('.pg-add-dialog input')).toBeVisible();
@@ -649,12 +744,16 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await page.locator('#iapOk').click();
     await expect(page.locator('.pg-profile-name')).toContainText('Tuesday friend');
     await page.locator('#pgActions').click();
+    await page.getByRole('button',{name:'View binders',exact:true}).click();
+    await expect(page.locator('.pg-wants')).toContainText('No shared binders');
+    await page.getByRole('button',{name:/Back to profile/}).click();
+    await page.locator('#pgActions').click();
     await page.getByRole('button',{name:'View wants',exact:true}).click();
     await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
-    await page.getByText('‹ Back to profile').click();
+    await page.getByRole('button',{name:/Back to profile/}).click();
     await page.locator('#pgActions').click();
     await page.getByRole('button',{name:'Request trade',exact:true}).click();
-    await visitor.locator('#pgClose').click();
+    await visitor.locator('#pgSheet :is(#pgClose,.pg-profile-back):visible').click();
     await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
     await visitor.evaluate(()=>refreshPlaygroup());
     await expect(visitor.locator('#inAppConfirm')).toContainText('invited you to trade');
@@ -699,9 +798,18 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     if(await page.locator('#desktopTradePanel').count())await page.locator('#desktopTradeBack').click();
     await page.evaluate(()=>switchPage('decks'));
     await page.locator('.deck-tile[data-id]').first().evaluate(tile=>openDeckTileMenu(tile.dataset.id,tile));
-    await page.locator('#tileMenuPop').getByText('Share type').click();
+    const visibility = page.locator('#tileMenuPop').getByText('Share type');
+    expect(await visibility.evaluate(el=>{
+      const expected=document.createElement('span');
+      expected.innerHTML=ICONS.globe;
+      return expected.isEqualNode(el.querySelector('.ib').cloneNode(true)) ||
+        expected.firstElementChild.isEqualNode(el.querySelector('svg'));
+    })).toBe(true);
+    await visibility.click();
     await expect(page.locator('#deckTileEdit #deckShareType')).toHaveValue('friends');
-    await page.locator('#deckTileEdit #deckShareType').selectOption('private');
+    await page.locator('#deckTileEdit #deckShareType + .nsel-btn').click();
+    await expect(page.locator('#nselPop .deck-sharing')).toHaveCount(3);
+    await page.locator('#nselPop .cselect-opt').filter({hasText:'Private'}).click();
     await page.locator('#deckTileEdit button[type=submit]').click();
     await expect(page.locator('#deckTileEdit')).toHaveCount(0);
     await syncNow(page);
@@ -759,6 +867,17 @@ test('Playgroup profiles connect mutual friends without leaving the friend list'
     }
     async function showFriends(client){
       await client.evaluate(()=>openPlaygroup());
+      const title=client.locator('#pgSheet .transfer-heading');
+      await expect(title).toHaveCSS('backdrop-filter',/blur/);
+      await expect(client.locator('#pgSheet [role=dialog]')).toHaveCount(0);
+      if(!await client.locator('#pgSheet.desktop-tool-panel').count()){
+        await expect(client.locator('#pgSheet > .app-navigation')).toBeVisible();
+        await expect(client.locator('#pgSheet .pg-profile-back')).toBeVisible();
+        await expect(client.locator('#pgSheet .transfer-dialog')).toHaveCSS('border-radius','0px');
+      }
+      const bounds=await title.boundingBox();
+      const first=await client.locator('#pgSheet .pg-self').boundingBox();
+      expect(first.y).toBeGreaterThanOrEqual(bounds.y+bounds.height);
       await client.locator('.pg-person').first().click();
       await client.locator('#pgActions').click();
       await client.locator('.pg-friend-count').filter({hasText:'2 friends'}).click();
@@ -779,8 +898,91 @@ test('Playgroup profiles connect mutual friends without leaving the friend list'
     await theirs.getByRole('button',{name:'Accept'}).click();
     await expect(theirs.getByText('Friends',{exact:true})).toBeVisible();
     await list.getByRole('button',{name:'Close'}).click();
-    await page.getByText('‹ Back to profile').click();
+    await page.getByRole('button',{name:/Back to profile/}).click();
     await page.getByRole('button',{name:'Back to Playgroup'}).click();
     await expect(page.locator('.pg-person')).toHaveCount(2);
   }finally{await hub.close();await other.close();}
+});
+
+test('Playgroup badge and profiles share the left panel alongside a card',async({page},info)=>{
+  test.skip(info.project.name!=='desktop');
+  await prepare(page);
+  await link(page);
+  let count=2;
+  await page.route('**/api/playgroup',route=>route.fulfill({json:{
+    me:{handle:'mage-aaaaaaaaaaaa',name:'Me',decks:[]},pending:0,notices:count?[{count,name:'Deck'}]:[],
+    incoming:[],outgoing:[],trades:[],friends:[{name:'Alex',handle:'mage-bbbbbbbbbbbb',decks:Array.from({length:14},(_,i)=>({
+      id:'deck:'+i,name:['Test','Friendly Loran','Weenie Lifegain'][i] || 'Deck '+i,format:i===1?'modern':'commander',bracket:4,colors:'WU'
+    }))}]
+  }}));
+  await page.evaluate(async()=>{
+    switchPage('decks');
+    await refreshPlaygroup();
+    openCardInfo({name:'Test card',type_line:'Artifact',image_uris:{normal:'/icon-192.png'}});
+  });
+  const button=page.locator('.app [data-rail-page="playgroup"]');
+  await expect(button.locator('.pg-badge')).toHaveText('2');
+  await button.click();
+  const panel=page.locator('#pgSheet.desktop-tool-panel[data-panel-side="left"]');
+  await expect(panel.locator('.pg-person')).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('.card-details-panel')).toBeVisible();
+  const checkHeader=async()=>{
+    await expect(panel.locator('#pgClose')).toBeHidden();
+    const [bar,title]=await Promise.all(['.transfer-heading','.transfer-heading h2'].map(s=>panel.locator(s).boundingBox()));
+    expect(Math.abs(title.x+title.width/2-bar.x-bar.width/2)).toBeLessThan(2);
+  };
+  await checkHeader();
+  for(const id of ['.pg-self','.pg-person']){
+    await panel.locator(id).click();
+    await expect(panel.locator('.pg-profile')).toBeVisible();
+    await expect(panel.locator('.transfer-heading h2')).toHaveText(id==='.pg-self'?'My Profile':'Profile');
+    await expect(panel.locator('.transfer-heading h2')).toHaveCSS('color','rgb(255, 255, 255)');
+    await checkHeader();
+    const header=panel.locator('.transfer-heading');
+    await expect(header).toHaveCSS('backdrop-filter',/blur\(18px\)/);
+    await expect(header).toHaveCSS('background-color',/rgba\(.*0\.48\)/);
+    if(id==='.pg-person'){
+      await expect(panel.locator('.deck-tile .nm').first()).toHaveCSS('font-size','14px');
+      const formats=panel.locator('.deck-tile .edited');
+      await expect(formats.first()).toHaveText('Commander');
+      await expect(formats.nth(1)).toHaveText('Modern');
+      await expect(formats.first()).toBeVisible();
+      await expect(formats.first()).toHaveCSS('font-size','11px');
+      const [a,b,c]=await panel.locator('.deck-grid .deck-tile').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect()));
+      expect(a.top).toBe(b.top);
+      expect(c.left).toBe(a.left);
+      expect(c.top).toBeGreaterThan(a.top);
+      await expect(panel).toHaveCSS('backdrop-filter', /blur/);
+      await expect(panel.locator('.transfer-dialog')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      for (const surface of ['.pg-body','.pg-profile'])
+        await expect(panel.locator(surface)).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+      await page.addStyleTag({content:'.app > main { background:repeating-linear-gradient(45deg, #24a, #24a 90px, #fc5 90px, #fc5 180px) !important; }'});
+      await page.screenshot({path:'var/previews/profile-and-card.png',animations:'disabled'});
+      const top=(await header.boundingBox()).y;
+      await panel.locator('.pg-body').evaluate(el=>el.scrollTop=405);
+      await expect.poll(async()=> (await formats.first().boundingBox()).y).toBeLessThan(top+50);
+      expect((await header.boundingBox()).y).toBeCloseTo(top,0);
+      await page.screenshot({path:'var/previews/profile-scrolled.png',animations:'disabled'});
+    }
+    await panel.locator('#pgActions').click();
+    await expect(panel.locator('h2')).toHaveText('Profile actions');
+    await expect(panel.locator('.pg-actions small').first()).toBeVisible();
+    await page.screenshot({path:'var/previews/actions-'+id.slice(1)+'.png',animations:'disabled'});
+    await checkHeader();
+    await panel.locator('.pg-profile-back').click();
+    await expect(panel.locator('.pg-profile')).toBeVisible();
+    const box=await panel.boundingBox(), nav=await page.locator('.app > .app-navigation').boundingBox();
+    expect(box.x).toBeCloseTo(nav.x+nav.width,0);
+    expect(box.width).toBeLessThan(page.viewportSize().width/2);
+    expect(await panel.locator('.pg-body').evaluate(el=>el.clientWidth>=el.scrollWidth)).toBe(true);
+    await panel.locator('.pg-profile-back').click();
+    await expect(panel.locator('.pg-person')).toBeVisible();
+  }
+  count=0;
+  await page.evaluate(()=>refreshPlaygroup());
+  await expect(button.locator('.pg-badge')).toBeHidden();
+  await button.click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('.card-details-panel')).toBeVisible();
 });

@@ -113,7 +113,7 @@ function bracketLandDenial(text) {
     && !/search .*librar.*land|return .*land.*to the battlefield/i.test(text);
 }
 
-function bracketFromCards(cards, facts) {
+function bracketFromCards(cards, facts, pairs = []) {
   const changers = [], fast = [], turns = [], denial = [];
   let multipleTurns = false;
   for (const card of cards) {
@@ -137,9 +137,9 @@ function bracketFromCards(cards, facts) {
   }
   multipleTurns ||= turns.length > 1;
   const estimate = denial.length || changers.length > 6 || fast.length > 3 ? 5
-    : multipleTurns || fast.length || changers.length > 3 ? 4
+    : pairs.length || multipleTurns || fast.length || changers.length > 3 ? 4
     : changers.length ? 3 : 2;
-  return { estimate, changers, fast, turns, multipleTurns, denial };
+  return { estimate, changers, fast, turns, multipleTurns, denial, pairs };
 }
 
 if (typeof module !== 'undefined' && module.exports)

@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TradeExportTest {
+    @Test fun tradeBalanceUsesTheCurrentPlayersPerspective(){
+        val card=TradeItem("Test",null,null,false,2,3.55,null)
+        val both=listOf(card)
+        val single=listOf(card.copy(qty=1))
+        val price="€%.2f".format(3.55)
+        assertEquals("Pay $price",Trade(both,single,null).balanceLabel())
+        assertEquals("Get $price",Trade(single,both,null).balanceLabel())
+        assertEquals("Even trade",Trade(both,both,null).balanceLabel())
+        assertEquals("Price missing",Trade(both,listOf(card.copy(eur=null)),null).balanceLabel())
+    }
     @Test fun preserveQuantityAndExpansion(){
         val card=Copy("wants","name:Test","Test",qty=3).apply{expansion="Modern Masters"}
         assertEquals("3 Test",wantsBatches(listOf(card),false).single().single())

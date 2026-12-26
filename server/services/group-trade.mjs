@@ -7,6 +7,19 @@ function requireState(ok, message = 'refresh') {
   if (!ok) throw Object.assign(new Error(message), { status: message === 'stock' ? 422 : 409 });
 }
 
+// Only expose totals to the list view. Inventory records stay inside the room.
+export function tradeSummary(offers, side) {
+  const count = cards => cards.reduce((sum, card) => sum + card.qty, 0);
+  const cents = cards => cards.reduce((sum, card) => sum + Math.round(card.eur * 100) * card.qty, 0);
+  const give = offers[side], receive = offers[1 - side];
+  return {
+    giveCount: count(give),
+    receiveCount: count(receive),
+    differenceCents: offers.every(cards => cards.every(card => Number.isFinite(card.eur)))
+      ? cents(receive) - cents(give) : null,
+  };
+}
+
 export function stock(rows) {
   const cards = project(rows).cards;
   const used = new Map(cards.filter(c => c.shelf === 'playing').map(c => [c.record,c.qty]));

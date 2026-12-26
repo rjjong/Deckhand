@@ -100,7 +100,7 @@ async function _legBlockRefresh(gid, card) {
   } catch (err) {}
 }
 
-/* ── Format reference ─ rules digests for the accordion in Extras. ── */
+/* ── Format reference ─ format summaries and detailed rules. ── */
 const FORMAT_RULES = [
   [
     'standard',
@@ -154,18 +154,19 @@ const FORMAT_RULES = [
   ],
 ];
 
+function referenceFormats() {
+  const formats = new Map(FORMAT_RULES.map(rule => [rule[0], rule]));
+  return EXTRAS_FMT_ORDER.map(id => formats.get(id)).filter(Boolean);
+}
+
 function fmtRulesBodyHtml() {
-  const byId = {};
-  FORMAT_RULES.forEach((r) => {
-    byId[r[0]] = r;
-  });
-  return EXTRAS_FMT_ORDER.filter((k) => byId[k])
-    .map((k) => byId[k])
-    .map(
-      ([id, label, txt]) =>
-        `<div class="settings-row" data-fmtrule="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><button type="button" class="l1 sub-fold" aria-expanded="false">${label}${foldIcoHtml(false)}</button><div class="l2" data-fmtruletxt="${id}" hidden><span>${txt}</span><button type="button" class="ghost-btn" data-fmtfull="${id}" style="display:block;width:100%;margin:2px 0;">${foldIcoHtml(false)} ${trS('Complete rules')}</button><div data-fmtfullbox="${id}" hidden></div></div></div></div>`,
-    )
-    .join('');
+  return referenceFormats().map(([id, label, txt]) => `
+    <article class="format-frame" data-fmtrule="${id}">
+      <h2>${escapeHtml(label)}</h2>
+      <p data-fmtruletxt="${id}">${escapeHtml(txt)}</p>
+      <button type="button" class="reference-more" data-fmtfull="${id}" aria-expanded="false">${foldIcoHtml(false)} ${trS('Complete rules')}</button>
+      <div data-fmtfullbox="${id}" hidden></div>
+    </article>`).join('');
 }
 
 function fmtFullRulesHtml(id) {
@@ -408,61 +409,50 @@ const PREMODERN_BANS = [
   "Yawgmoth's Will",
 ];
 
-async function fillBanList(fmt, box) {
-  box.innerHTML = '<span class="l2">Loading…</span>';
-  try {
-    if (!window._banCache) window._banCache = {};
-    if (isConstructedFmt(fmt)) {
-      // The same list the deck checks use: seeded, then refreshed daily.
-      await ensureFmtBans(fmt, !_fmtBansStore()[fmt]);
-      const B = fmtBanSets(fmt);
-      window._banCache[fmt] = {
-        names: B.names,
-        more: false,
-        total: B.names.length,
-        restricted: B.restrictedNames,
-      };
-    } else if (!window._banCache[fmt]) {
-      let j;
-      try {
-        const r = await sfFetch(
-          `${SF_BASE}/cards/search?order=name&q=${encodeURIComponent('banned:' + fmt)}`,
-        );
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        j = await r.json();
-        if (fmt === 'premodern' && !j.data?.length) throw new Error('Empty Premodern list');
-      } catch (error) {
-        if (fmt !== 'premodern') throw error;
-        j = { data: PREMODERN_BANS.map((name) => ({ name })) };
-      }
-      window._banCache[fmt] = {
-        names: (j.data || []).map((c) => c.name),
-        more: !!j.has_more,
-        total: j.total_cards || (j.data || []).length,
-      };
+async function getBanList(fmt) {
+  if (!window._banCache) window._banCache = {};
+  if (isConstructedFmt(fmt)) {
+    // The same list the deck checks use: seeded, then refreshed daily.
+    await ensureFmtBans(fmt, !_fmtBansStore()[fmt]);
+    const B = fmtBanSets(fmt);
+    window._banCache[fmt] = {
+      names: B.names,
+      more: false,
+      total: B.names.length,
+      restricted: B.restrictedNames,
+    };
+  } else if (!window._banCache[fmt]) {
+    let j;
+    try {
+      const r = await sfFetch(
+        `${SF_BASE}/cards/search?order=name&q=${encodeURIComponent('banned:' + fmt)}`,
+      );
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      j = await r.json();
+      if (fmt === 'premodern' && !j.data?.length) throw new Error('Empty Premodern list');
+    } catch (error) {
+      if (fmt !== 'premodern') throw error;
+      j = { data: PREMODERN_BANS.map((name) => ({ name })) };
     }
-    const b = window._banCache[fmt];
-    const grid = (names) =>
-      `<div class="banlist-grid">${names.map((n) => `<button type="button" class="ban-item" data-name="${encodeURIComponent(n)}">${escapeHtml(n)}</button>`).join('')}</div>`;
-    const whyHtml = `<div class="banwhy-wrap"><button type="button" class="ghost-btn" data-banwhy="${fmt}" style="display:block;width:100%;margin:2px 0;">${foldIcoHtml(false)} ${trS('About this ban list')}</button><div data-banwhybox hidden></div></div>`;
-    box.innerHTML =
-      whyHtml +
-      `<div><div class="ban-sub">${trS('Banned')} · ${b.names.length}</div>${b.names.length ? grid(b.names) : `<div class="l2">${trS('Nothing banned beyond ante, Conspiracy and sticker cards.')}</div>`}</div>` +
-      (b.more ? `<div class="l2">… ${b.total} total — full list on Scryfall.</div>` : '') +
-      (b.restricted && b.restricted.length
-        ? `<div><div class="ban-sub">${trS('Restricted — 1 copy')} · ${b.restricted.length}</div>${grid(b.restricted)}</div>`
-        : '');
-  } catch (e) {
-    box.innerHTML = '<span class="l2">Couldn\u2019t load this ban list right now.</span>';
+    window._banCache[fmt] = {
+      names: (j.data || []).map((c) => c.name),
+      cards: j.data,
+      more: !!j.has_more,
+      total: j.total_cards || (j.data || []).length,
+    };
   }
+  return window._banCache[fmt];
 }
 
 async function openBanCardPreview(btn) {
   const name = decodeURIComponent(btn.dataset.name);
   if (btn.disabled) return;
+  if (btn._banCard) {
+    showPreview(cardImageLarge(btn._banCard), btn._banCard.border_color === 'white');
+    return;
+  }
   btn.disabled = true;
-  const orig = btn.textContent;
-  btn.textContent = 'Loading…';
+  btn.setAttribute('aria-busy', 'true');
   try {
     const res = await sfFetch(SF_BASE + '/cards/named?fuzzy=' + encodeURIComponent(name));
     if (res.ok) {
@@ -473,7 +463,7 @@ async function openBanCardPreview(btn) {
     toast("Couldn't reach Scryfall.");
   }
   btn.disabled = false;
-  btn.textContent = orig;
+  btn.removeAttribute('aria-busy');
 }
 
 /* EDHREC's salt rankings read from the highest rank down through one viewport. */

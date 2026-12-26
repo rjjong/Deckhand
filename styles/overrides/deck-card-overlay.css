@@ -218,7 +218,7 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   font-size: 14px;
 }
 
-.deck-card-summary :is(.card-deck-collection, .card-collection-quantity) {
+.deck-card-summary :is(.card-deck-collection, .card-quantity.card-collection-quantity) {
   gap: 2px;
   padding: 6px 4px;
   border: 0;
@@ -264,14 +264,6 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
     system-ui,
     sans-serif;
   cursor: pointer;
-}
-
-.deck-card-summary .card-quantity .deck-card-tags {
-  flex: none;
-  min-height: 36px;
-  margin: 0 auto 0 6px;
-  padding-inline: 5px;
-  color: var(--main-text);
 }
 
 .deck-card-tags span {
@@ -389,6 +381,27 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   grid-template-columns: auto auto minmax(12px, max-content) auto;
 }
 
+.card-details-panel .deck-card-count.card-collection-quantity {
+  grid-template-columns: auto auto minmax(12px, max-content) auto auto;
+}
+
+.deck-card-heading:has(.deck-card-count.card-collection-quantity) {
+  border-bottom: 1px solid var(--main-field-line);
+  padding-bottom: 4px;
+}
+
+.deck-card-count .card-collection-link {
+  width: auto;
+  min-width: 24px;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.deck-card-summary .deck-card-count .card-collection-link strong {
+  margin-left: 0;
+}
+
 .card-details-panel .deck-card-count::before {
   content: attr(aria-label);
   font-size: 12px;
@@ -504,14 +517,32 @@ html .deck-card-overlay > .overlay-inner > main.deck-card-at-top {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
 }
 
-.deck-card-heading:has(.card-print-add) {
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+.deck-card-summary .card-print-switch {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--accent-ink);
+  cursor: pointer;
 }
-.card-print-add {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.card-print-switch svg { width: 23px; height: 23px; }
+.card-print-switch:hover { background: var(--hl); }
+.card-deck-collection-heading > .card-print-switch:only-child { margin-left: auto; }
+.deck-card-summary .playing-proxy-option { position: relative; gap: 6px; }
+.deck-card-summary #csProxy {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
-.card-details-panel .card-print-add { grid-column: 2; }
-.card-print-add .card-print-switch svg { width: 26px; height: 26px; }
-.card-print-add .card-print-switch:hover { background: var(--hl); }
+#csProxy:checked + svg { fill: currentColor; color: var(--gold); }
+#csProxy[aria-disabled="true"] { cursor: help; }
+#csProxy[aria-disabled="true"]:checked + svg,
+#csProxy[aria-disabled="true"] ~ span { color:var(--main-sub); opacity:.72; }

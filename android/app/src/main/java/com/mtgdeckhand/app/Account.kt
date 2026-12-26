@@ -69,6 +69,7 @@ class AccountModel internal constructor(
     internal fun sessionCookie()=session?.cookie
     val username get()=session?.username.orEmpty()
     internal var viewingPlaygroup=false
+    internal var viewingTrade=false
     var social by mutableStateOf<GroupReply?>(null)
         private set
     suspend fun feedback(kind:String,title:String,message:String,version:String,image:ByteArray?):Int{
@@ -80,8 +81,9 @@ class AccountModel internal constructor(
 
     suspend fun group(op:String,vararg fields:Pair<String,String>):GroupReply {
         val s=requireNotNull(session)
-        val params=mutableMapOf("op" to op,*fields)
+        val params=mutableMapOf("op" to op,"federation" to "friends-v1",*fields)
         if(op=="status" && viewingPlaygroup)params["presence"]="1"
+        if(op=="status" && viewingTrade)params["screen"]="trade"
         val reply=accountApi.group(s.cookie,s.csrf,params)
         check(s.owner==session?.owner)
         if(reply.me!=null)social=reply
@@ -308,7 +310,7 @@ class AccountModel internal constructor(
         try { accountApi.manage(s.cookie,s.csrf,mapOf("op" to "logout")) }
         catch(_:java.io.IOException) {message="Signed out locally. The server session will expire."}
     }
-    private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList()) {
+    private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList(),replacement:Copy?=null,onQueued:()->Unit={}) {
         if(!active || snapshot.rev<0) {message="Refresh the account library first.";return}
         if(conflict.isNotEmpty()) {message="Review pending changes first.";return}
         if(scans.isNotEmpty() && pending.any { it.scans.any { scan -> scan in scans } }) {
@@ -317,6 +319,7 @@ class AccountModel internal constructor(
         val target=data["target"] as? String
         val preview=when {
             target==null || !target.startsWith("deck:") -> null
+            replacement!=null -> DeckPreview(target,card=data["card"] as Copy,replacement=replacement)
             data["op"]=="rename" && data["fav"] is Boolean -> DeckPreview(target,data["fav"] as Boolean)
             data["op"]=="edit" && (data["delta"]==1 || data["delta"]==-1) ->
                 DeckPreview(target,card=data["card"] as Copy,delta=data["delta"] as Int)
@@ -328,6 +331,7 @@ class AccountModel internal constructor(
         }
         val edit=PendingEdit(label,gson.toJson(data),scans,preview=preview)
         workspace=workspace.copy(changes=pending+edit)
+        onQueued()
         if(!busy)runAction{sync(send=!offline)}
         else viewModelScope.launch {
             try {persist()} catch(e:CancellationException){throw e}
@@ -346,6 +350,11 @@ class AccountModel internal constructor(
     private fun options(s:Shelf):Map<String,Any> = if(!s.deck) s.binderSettings?.let{mapOf("binderSettings" to it)}.orEmpty() else mapOf(
         "shareType" to (s.shareType?:"private"),"description" to s.description.orEmpty(),"bracket" to (s.bracket?:0),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty()) + s.landSettings?.let{mapOf("landSettings" to it)}.orEmpty()
     fun create(s:Shelf)=queue("Create ${s.name}",mapOf("op" to "create","name" to s.name,"format" to s.format)+options(s))
+    fun convertDeck(s:Shelf,picks:Map<Copy,Int>){
+        val chosen=picks.map{(copy,qty)->mapOf("record" to requireNotNull(copy.record),"qty" to qty)}
+        queue("Convert ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,
+            "target" to s.id,"ownedCopies" to chosen)+options(s))
+    }
     fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id)+options(s))
     fun cover(s:Shelf,card:Copy?)=queue("Cover art · ${s.name}",mapOf("op" to "cover",
         "target" to s.id,"printing" to card?.printing.orEmpty(),"name" to card?.name.orEmpty()))
@@ -396,12 +405,13 @@ class AccountModel internal constructor(
     fun editWantList(list:WantList)=queue("Edit want list",mapOf(
         "op" to "editWantList","listId" to list.id,"name" to list.name,"shareType" to list.visibility))
     fun deleteWantList(id:String)=queue("Delete want list",mapOf("op" to "deleteWantList","listId" to id))
-    fun addWants(cards:List<Copy>,listId:String?=null,scans:List<Scan> = emptyList()){
+    fun addWants(cards:List<Copy>,listId:String?=null,scans:List<Scan> = emptyList(),newListName:String?=null){
         if(cards.size !in 1..300){message="Select up to 300 cards.";return}
         queue("Add to Wants",buildMap {
             put("op","want")
             put("cards",cards.map{mapOf("name" to it.name,"printing" to it.printing)})
-            if(listId!=null)put("listId",listId)
+            if(newListName!=null)put("newListName",newListName)
+            else if(listId!=null)put("listId",listId)
         },scans)
     }
     fun want(c:Copy,remove:Boolean,listId:String?=null)=queue("Wants · ${c.name}",buildMap{
@@ -418,19 +428,20 @@ class AccountModel internal constructor(
         "op" to "logGame","target" to deck.id)+(if(remove)mapOf("remove" to game.t) else mapOf("game" to game)))
     fun bulk(deck:Shelf,selection:List<Copy>,action:String)=queue("$action · ${deck.name}",mapOf(
         "op" to "bulk","target" to deck.id,"selection" to selection,"action" to action))
-    fun edit(c:Copy,delta:Int,updated:Copy=c) {
+    fun edit(c:Copy,delta:Int,updated:Copy=c,onQueued:()->Unit={}) {
         val field=when {
             updated.printing!=c.printing -> "printing"
             updated.shelf!=c.shelf -> "binder"
-            updated.foil!=c.foil -> "foil"
             updated.proxy!=c.proxy -> "proxy"
+            updated.foil!=c.foil -> "foil"
             else -> "section"
         }
         val value:Any=when(field) {"printing"->updated.printing;"binder"->updated.shelf;"foil"->updated.foil;"proxy"->updated.proxy;else->updated.section}
         val action=when(delta){1->"+1";-1->"−1";else->"$field → $value"}
         val destination=snapshot.shelves?.find {it.id==c.shelf}?.name ?: c.shelf
         queue("$action · ${c.name} · $destination",mapOf("op" to "edit","target" to (c.record?:c.shelf),
-            "card" to c,"delta" to delta,"field" to field,"value" to value,"foil" to updated.foil))
+            "card" to c,"delta" to delta,"field" to field,"value" to value,"foil" to updated.foil),
+            replacement=updated.takeIf{delta==0 && field in listOf("printing","foil","proxy")},onQueued=onQueued)
     }
     fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="",board:String="") {
         if(ids.size>300) {message="Select up to 300 scans at a time.";return}

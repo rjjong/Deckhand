@@ -27,13 +27,19 @@ data class Edition(@PrimaryKey val key:Int=1,val digest:String,val count:Int,val
 
 data class InspirationHit(val id:String,val name:String,val identity:String?)
 data class SearchHit(val id:String,val oracleId:String?)
+// The catalog stores Commander separately and l/r for legal/restricted in the other formats.
+// Exclude Un-set printings even when they have tournament-legal rules text.
+internal const val SEARCH_LEGAL = """(commander='legal' OR legality GLOB '*[lr]*')
+    AND lower(coalesce(setCode,'')) NOT IN ('ugl','unh','ust','und','unf','punf','sunf')
+    AND lower(edition) NOT IN ('unglued','unhinged','unstable','unsanctioned','unfinity','unfinity sticker sheets')"""
+
 @Dao
 interface OracleDao {
     @RawQuery suspend fun filteredIds(query:androidx.sqlite.db.SupportSQLiteQuery):List<SearchHit>
     @Query("SELECT * FROM OracleRow WHERE id IN (:ids)") suspend fun byIds(ids:List<String>):List<OracleRow>
     @Query("SELECT * FROM OracleRow WHERE (:slot=0 AND commander='banned') OR (:slot>0 AND substr(legality,:slot,1) IN ('b','r')) ORDER BY normalized")
     fun banned(slot:Int):kotlinx.coroutines.flow.Flow<List<OracleRow>>
-    @Query("SELECT * FROM OracleRow WHERE commander='legal' AND id!=:previous ORDER BY RANDOM() LIMIT 1")
+    @Query("SELECT * FROM OracleRow WHERE commander='legal' AND ($SEARCH_LEGAL) AND id!=:previous ORDER BY RANDOM() LIMIT 1")
     suspend fun random(previous:String):OracleRow?
     @Query("SELECT * FROM Edition WHERE `key`=1") suspend fun version():Edition?
     @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
@@ -45,15 +51,17 @@ interface OracleDao {
         ORDER BY normalized=:text DESC, instr(normalized,:text), normalized""")
     suspend fun inspiration(text:String,leaders:Boolean):List<InspirationHit>
     @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
+        AND (:hideIllegal=0 OR ($SEARCH_LEGAL))
         AND (:kind='Any' OR instr(type,:kind)>0)
         AND (:color='' OR (:color='C' AND identity='') OR instr(identity,:color)>0)
         AND (:cost=-1 OR mv=:cost OR (:cost=7 AND mv>=7))
-        AND (:rarity='any' OR rarity=:rarity)
+        AND (:anyRarity OR rarity IN (:rarities))
         AND (:rules='' OR instr(lower(rules),:rules)>0)
         AND (:format='' OR (:format='commander' AND commander='legal')
             OR (:slot>0 AND substr(legality,:slot,1) IN ('l','r')))
         ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
-    suspend fun browse(text:String,kind:String,color:String,cost:Int,rarity:String,rules:String,format:String,slot:Int,offset:Int):List<OracleRow>
+    suspend fun browse(text:String,kind:String,color:String,cost:Int,rarities:Set<String>,rules:String,format:String,slot:Int,offset:Int,
+                       hideIllegal:Boolean=true,anyRarity:Boolean=rarities.isEmpty()):List<OracleRow>
     @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC LIMIT 1")
     suspend fun lookupExact(id:String,name:String):OracleRow?
     @Query("SELECT normalized,identity,eur,foilEur FROM OracleRow WHERE normalized IN (:names)") suspend fun exactMetadata(names:List<String>):List<PriceIdentity>

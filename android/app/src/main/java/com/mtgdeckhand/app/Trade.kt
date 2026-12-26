@@ -135,6 +135,14 @@ internal fun TradeSummary(trade:Trade,giveOnly:Boolean=false,edit:((String,Int,I
 
 @Composable
 fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,friend:GroupMember?=null,close:()->Unit){
+    DisposableEffect(account){
+        account.viewingTrade=true
+        socialWake.trySend(Unit)
+        onDispose{
+            account.viewingTrade=false
+            socialWake.trySend(Unit)
+        }
+    }
     val raw=account.tradePreview?:account.snapshot.trade
     val keys=account.snapshot.trade?.run{(a+b).mapNotNull{it.key()}.distinct()}.orEmpty()
     val quotes=tradeQuotes(keys,account.offline)
@@ -222,8 +230,8 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
     Box(Modifier.pageInsets().padding(horizontal=8.dp)){
         GlassPage(header={
             MobileBar(if(history)"Trade history" else "Trade",::back,linked=!history){
-                if(!history)IconButton(onClick={history=true}){
-                    Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"History",tint=Foreground)
+                if(!history)HeaderIconButton(onClick={history=true}){
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.web_history),"History")
                 }
             }
             if(!history)tabs()
@@ -431,7 +439,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=8.dp)){
         MobileBar(if(original!=null)"Change printing" else if(incoming)"Receive cards" else "Give cards",close,linked=original==null)
         Spacer(Modifier.height(SearchGap))
-        if(original!=null)Text(original.name) else Box(Modifier.fillMaxWidth().padding(horizontal=4.dp).padding(bottom=6.dp)){
+        if(original!=null)Text(original.name) else Box(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)){
             SearchPill(term,{term=it},"Card name…"){}
         }
         if(incoming && original==null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -546,23 +554,33 @@ internal fun TradeCardDetails(cache:OfflineCards,item:TradeItem,close:()->Unit,e
         })
 }
 
+internal fun Trade.balanceLabel():String {
+    if((a+b).any{it.eur==null})return "Price missing"
+    val cents=Math.round(a.amount()*100)-Math.round(b.amount()*100)
+    return when{
+        cents>0 -> "Pay "+(cents/100.0).money()
+        cents<0 -> "Get "+(-cents/100.0).money()
+        else -> "Even trade"
+    }
+}
+
 @Composable
 internal fun TradeFooter(trade:Trade?,canCancel:Boolean,canConfirm:Boolean,cancel:()->Unit,confirm:()->Unit,
                          cancelLabel:String="Cancel trade",confirmLabel:String?="Confirm trade"){
     HorizontalDivider(color=Foreground.copy(.15f))
-    if(trade!=null && (trade.a.isNotEmpty() || trade.b.isNotEmpty())){
-        val diff=trade.a.amount()-trade.b.amount()
-        Text(when{
-            (trade.a+trade.b).any{it.eur==null}->"Price missing"
-            kotlin.math.abs(diff)<.005->"Even trade"
-            diff>0->"I add "+diff.money()
-            else->(trade.partnerName.orEmpty().ifBlank{"They"})+" add "+(-diff).money()
-        },Modifier.fillMaxWidth().padding(top=6.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
-            fontWeight=FontWeight.Bold,fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-    }
-    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween,
-        verticalAlignment=Alignment.CenterVertically){
-        TextButton(enabled=canCancel,onClick=cancel,colors=ButtonDefaults.textButtonColors(contentColor=IssueRed)){Text(cancelLabel)}
-        if(confirmLabel!=null)Button(enabled=canConfirm,onClick=confirm){Text(confirmLabel)}
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart){
+            TextButton(enabled=canCancel,onClick=cancel,contentPadding=PaddingValues(horizontal=4.dp),
+                colors=ButtonDefaults.textButtonColors(contentColor=IssueRed)){Text(cancelLabel,fontSize=13.sp)}
+        }
+        if(trade!=null)Text(trade.balanceLabel(),Modifier.weight(.82f),
+            textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontWeight=FontWeight.Bold,
+            fontSize=13.sp,lineHeight=16.sp)
+        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd){
+            if(confirmLabel!=null)Button(enabled=canConfirm,onClick=confirm,
+                contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
+                Text(confirmLabel,fontSize=13.sp,lineHeight=16.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
     }
 }

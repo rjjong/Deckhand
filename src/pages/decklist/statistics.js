@@ -1100,12 +1100,13 @@ function wireDlPanel(d) {
       const fill = () => {
         if (!inp || !pop) return;
         const q = inp.value.trim().toLowerCase().replace(/\s+/g, '-');
-        const hits = BUDGET_OTAGS.filter((t) => !q || t.includes(q))
+        const tags = f.userTagsOnly ? allAppTags() : [...new Set([...allAppTags(), ...BUDGET_OTAGS])];
+        const hits = tags.filter((t) => !q || t.toLowerCase().replace(/\s+/g, '-').includes(q))
           .slice()
           .sort((a, b) => a.localeCompare(b))
           .slice(0, 400);
         pop.innerHTML = hits
-          .map((t) => `<button type="button" data-dftagpick="${t}">${t}</button>`)
+          .map((t) => `<button type="button" data-dftagpick="${escapeHtml(t).replaceAll('"', '&quot;')}">${escapeHtml(t)}</button>`)
           .join('');
         pop.hidden = !hits.length;
         pop.querySelectorAll('[data-dftagpick]').forEach((o) =>
@@ -1119,6 +1120,10 @@ function wireDlPanel(d) {
           }),
         );
       };
+      document.getElementById('dfUserTagsOnly')?.addEventListener('change', event => {
+        f.userTagsOnly = event.target.checked;
+        if (f.tag) refreshDecklistBox(d);
+      });
       inp?.addEventListener('focus', fill);
       inp?.addEventListener('input', fill);
       inp?.addEventListener('blur', () =>
@@ -1135,6 +1140,8 @@ function wireDlPanel(d) {
     bind('dfText', 'text');
     bind('dfType', 'type');
     bind('dfTag', 'tag');
+    // Only chart selections use rounded, nonland curve buckets.
+    document.getElementById('dfMvVal')?.addEventListener('input', () => { f.curveOnly = false; });
     bind('dfMvVal', 'mvVal');
     document.getElementById('dfGo')?.addEventListener('click', (e) => {
       e.preventDefault();
@@ -1184,21 +1191,17 @@ function wireDlPanel(d) {
         );
       else refreshDecklistBox(d);
     });
-    document.getElementById('dfCurveOnly')?.addEventListener('change', (event) => {
-      f.curveOnly = event.target.checked;
-      state.dlFilterOn = true;
-      refreshDecklistBox(d);
-    });
     wireCSelects(editor);
     for (const [key] of DECK_COPY_FILTERS) {
       _csHandlers['df-' + key] = (value) => {
         f[key] = value;
-        state.dlFilterOn = true;
+        state.dlFilterOn = !!value || !!_deckFilterPredicate(d, f);
         csRerender();
+        if (d.virtual) refreshDecklistBox(d);
       };
     }
     _csHandlers['dfMvOp'] = (v) => {
-      if (state.dlFilter) state.dlFilter.mvOp = v;
+      if (state.dlFilter) Object.assign(state.dlFilter, {mvOp:v, curveOnly:false});
       state.dlFilterOn = true;
       csRerender();
     }; // redraw only — filtering waits for Search

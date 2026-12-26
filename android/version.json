@@ -1,8 +1,187 @@
 {
   "series": "1.0",
-  "code": 74,
+  "code": 95,
   "published": true,
   "history": [
+    {
+      "version": "1.0.36",
+      "date": "2026-12-26",
+      "notes": [
+        "Multiple retries difficult angles and curved edges, skips empty sleeves and suggests when to move back or tilt the phone.",
+        "Clearer views can improve unreviewed printings. A close set symbol match can preselect a printing during review.",
+        "Scanning adapts to your phone’s speed. Turn on Scan debugging to see recognition times."
+      ]
+    },
+    {
+      "version": "1.0.35",
+      "date": "2026-12-26",
+      "notes": [
+        "Multiple saves cards directly to scan history. Tilt the phone to pick up missed cards and review printings later.",
+        "Improved recognition on colored binder pages. Tap Next page after turning the page to count repeated cards again.",
+        "Long reply chains stay readable with one indent and one control below the original comment to show or hide all replies."
+      ]
+    },
+    {
+      "version": "1.0.34",
+      "date": "2026-12-26",
+      "notes": [
+        "Multiple finds and tracks cards as you move the phone. Keep whole cards in view across different binder layouts, including partially filled pages.",
+        "Single shows the latest scan at the top beside the stacked history and flashlight buttons."
+      ]
+    },
+    {
+      "version": "1.0.33",
+      "date": "2026-12-26",
+      "notes": [
+        "Slide from Single to Multiple to scan a 3 × 3 binder page. Multiple is experimental and downloads a matching catalog on first use.",
+        "Review the cards and printings together, then add your selection to scan history."
+      ]
+    },
+    {
+      "version": "1.0.32",
+      "date": "2026-12-26",
+      "notes": [
+        "Header actions stay white, with a dark backing on light themes.",
+        "Ask AI Judge uses your theme color for controls and a gray button for an empty question."
+      ]
+    },
+    {
+      "version": "1.0.31",
+      "date": "2026-12-26",
+      "notes": [
+        "See how much to pay or get between Cancel and Confirm in personal and friend trades."
+      ]
+    },
+    {
+      "version": "1.0.30",
+      "date": "2026-12-26",
+      "notes": [
+        "Playgroup now scrolls behind a frosted title bar."
+      ]
+    },
+    {
+      "version": "1.0.29",
+      "date": "2026-12-26",
+      "notes": [
+        "Shared decks keep house rule explanations inside the format warning dialog."
+      ]
+    },
+    {
+      "version": "1.0.28",
+      "date": "2026-12-26",
+      "notes": [
+        "Comment on public Deckhand decks while signed in, even if the owner isn’t a friend.",
+        "Shared decks explain format violations and house rules. The three-dot menu has a round border.",
+        "Separators make notifications easier to scan."
+      ]
+    },
+    {
+      "version": "1.0.27",
+      "date": "2026-12-26",
+      "notes": [
+        "Open deck filters with the highlighter icon. Tap the mana curve chart to filter by mana value.",
+        "Recent changes label Maybeboard additions and removals.",
+        "Your friends can see which deck you’re editing when its sharing is set to Friends."
+      ]
+    },
+    {
+      "version": "1.0.26",
+      "date": "2026-12-26",
+      "notes": [
+        "View friends from other Deckhand servers in the regular profile layout, set a private nickname and see activity when shared.",
+        "Find the format under the deck title and combos next to the bracket.",
+        "Swipe through card images in longer combos.",
+        "Convert between virtual and normal decks in Deck Actions. Choose spare copies when converting back."
+      ]
+    },
+    {
+      "version": "1.0.25",
+      "date": "2026-12-26",
+      "notes": [
+        "See deck combos and their setup instructions. Two-card combos now count toward Commander bracket estimates.",
+        "Keep Card Details open when changing quantities or switching Proxy.",
+        "Highlight deck filter matches or hide other cards. Find spare, owned and missing cards in virtual decks.",
+        "Jump to the top of Search and hide illegal and Un-set cards by default.",
+        "Scroll the Inspiration search bar with results and filter by multiple mana symbols."
+      ]
+    },
+    {
+      "version": "1.0.24",
+      "date": "2026-12-25",
+      "notes": [
+        "This release updates Change Printing on the web. Android features are unchanged."
+      ]
+    },
+    {
+      "version": "1.0.23",
+      "date": "2026-12-25",
+      "notes": [
+        "Filter cards by multiple rarities at once.",
+        "Create a want list while adding cards.",
+        "Check the Playgroup bell for new and earlier notifications.",
+        "See open trades, quantities and value differences above friends. Trading now shows the correct activity."
+      ]
+    },
+    {
+      "version": "1.0.22",
+      "date": "2026-12-25",
+      "notes": [
+        "Highlight or filter spare, owned or missing cards in virtual decks and see where you keep them. Spare copies exclude cards in Playing."
+      ]
+    },
+    {
+      "version": "1.0.21",
+      "date": "2026-12-25",
+      "notes": [
+        "Personal tags with the same name as a Scryfall tag now work on the web too."
+      ]
+    },
+    {
+      "version": "1.0.20",
+      "date": "2026-12-25",
+      "notes": [
+        "Highlight cards you own in a virtual deck, including other printings.",
+        "Choose spare copies by location, printing and finish when converting to a normal deck.",
+        "Virtual decks lock the Proxy control and explain why adding cards leaves your originals in place.",
+        "New decks use a fillable puzzle piece for virtual mode. Share type choices now show their icons."
+      ]
+    },
+    {
+      "version": "1.0.19",
+      "date": "2026-12-25",
+      "notes": [
+        "Binder tiles show who can view them. Visibility is at the top of Binder settings.",
+        "Browse a friend’s shared binders by cover, then search, filter and sort one binder or all of them."
+      ]
+    },
+    {
+      "version": "1.0.18",
+      "date": "2026-12-25",
+      "notes": [
+        "Find friends by their full User ID across both Deckhand servers once connected. Accept invitations and open friend profiles in Playgroup."
+      ]
+    },
+    {
+      "version": "1.0.17",
+      "date": "2026-12-25",
+      "notes": [
+        "Share a binder with friends from Binder settings and browse shared binders from Profile actions.",
+        "Deck prices update when you switch printing or finish.",
+        "Choose your startup page and color scheme together in Personalization.",
+        "Ban lists and Trade search have more space. Use the three dots to change the ban list format.",
+        "Profile actions are more compact. Removed daily Wants reminders."
+      ]
+    },
+    {
+      "version": "1.0.16",
+      "date": "2026-12-24",
+      "notes": [
+        "See which decks need each proxy in Wants.",
+        "Choose None to turn off grouping in My Decks or the decklist.",
+        "Find Change printing beside the collection count, toggle Proxy with the puzzle piece and open tags beside Trend and Salt.",
+        "My Profile now shows your username and avatar in Playgroup."
+      ]
+    },
     {
       "version": "1.0.15",
       "date": "2026-12-24",

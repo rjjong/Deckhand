@@ -29,7 +29,7 @@ class InspirationUiTest {
         }finally{db.close()}
     }
 
-    @Test fun printingIsBesideAddAndInspirationOpensForTheCurrentCard(){
+    @Test fun printingIsBesideCollectionAndInspirationOpensForTheCurrentCard(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
@@ -66,8 +66,10 @@ class InspirationUiTest {
             Thread.sleep(450)
             val change=Rect().also{waitFor("Change printing").getBoundsInScreen(it)}
             val add=Rect().also{waitFor("Add to…").getBoundsInScreen(it)}
-            assertTrue(change.centerX()<add.centerX())
-            assertEquals(change.centerY(),add.centerY())
+            val collection=Rect().also{waitFor("In collection  0").getBoundsInScreen(it)}
+            assertTrue(change.centerX()>collection.centerX())
+            assertTrue(change.centerY()>add.centerY())
+            assertTrue(kotlin.math.abs(change.centerY()-collection.centerY())<=2)
             click("Card options")
             click("Inspiration")
             assertEquals(card,pick.get())

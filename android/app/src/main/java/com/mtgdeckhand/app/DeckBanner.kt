@@ -4,6 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,12 +34,16 @@ internal fun Modifier.deckBleed()=layout{measurable,constraints->
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:ShelfMetrics,rows:Map<String,OracleRow>,
-                        readOnly:Boolean,command:(String)->Unit,likes:(@Composable ()->Unit)?=null,viewPicker:@Composable ()->Unit){
+                        readOnly:Boolean,command:(String)->Unit,matches:List<DeckCombo> = emptyList(),likes:(@Composable ()->Unit)?=null,
+                        violations:List<String> = emptyList(),waived:List<String> = emptyList(),viewPicker:@Composable ()->Unit){
     val art=deck.coverId ?: cards.firstOrNull{it.section=="Commander"}?.printing ?:
         cards.filter{it.inDeck() && photo(it.printing)!=null}.maxByOrNull{it.eur?:0.0}?.printing
     val base=MaterialTheme.colorScheme.surface
-    val report=remember(deck.format,cards,rows){
-        if(deck.format.equals("commander",true))bracketReport(cards,rows) else null
+    var showCombos by remember(deck.id){mutableStateOf(false)}
+    if(showCombos && matches.isNotEmpty())ComboDialog(matches,cards,rows){showCombos=false}
+    val commander=deck.format.equals("commander",true)
+    val report=remember(commander,cards,rows,matches){
+        if(commander)bracketReport(cards,rows,matches.filter{it.cards.size==2}) else null
     }
     val manual=deck.bracket?.takeIf{it in 1..5}
     var explaining by remember(deck.id){mutableStateOf(false)}
@@ -57,9 +63,9 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
                 color=Foreground.copy(.83f),maxLines=2,overflow=TextOverflow.Ellipsis)
             FlowRow(Modifier.fillMaxWidth().padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
                 verticalArrangement=Arrangement.spacedBy(5.dp),itemVerticalAlignment=Alignment.CenterVertically){
-                val format=(deckFormats[deck.format.lowercase()]?:deck.format)+if(deck.virtual)" · Virtual" else ""
                 val pill=Modifier.background(Foreground.copy(.12f),RoundedCornerShape(20.dp))
-                Text(format,pill.then(edit).padding(horizontal=11.dp,vertical=6.dp),
+                if(matches.isNotEmpty())Text(if(matches.size==1)"1 combo" else "${matches.size} combos",
+                    pill.clickable{showCombos=true}.padding(horizontal=11.dp,vertical=6.dp),
                     fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
                 if(report!=null){
                     val level=manual?:report.estimate
@@ -70,6 +76,20 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     DeckGlyphs(summary.colors.ifEmpty{"C"}.map{it.toString()})
                     likes?.invoke()
+                }
+                if(violations.isNotEmpty()){
+                    var expanded by remember(deck.id){mutableStateOf(false)}
+                    IconButton(onClick={expanded=true},modifier=Modifier.size(36.dp)){
+                        Icon(Icons.Default.Warning,"View format violations",tint=IssueRed)
+                    }
+                    if(expanded) AlertDialog(onDismissRequest={expanded=false},title={Text("Format violations")},
+                        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            violations.filterNot{it in waived}.forEach{Text(it)}
+                            if(waived.isNotEmpty()){
+                                Text("Allowed by the owner’s house rules",fontWeight=FontWeight.Bold)
+                                waived.forEach{Text(it)}
+                            }
+                        }},confirmButton={TextButton(onClick={expanded=false}){Text("Close")}})
                 }
             }
             HorizontalDivider(color=Foreground.copy(.14f))
@@ -107,7 +127,7 @@ internal fun BracketDetails(report:BracketReport,manual:Int?,edit:(()->Unit)?,cl
             val label=if(report.changerCount==1)"Game Changer" else "Game Changers"
             Text("${report.changerCount} $label · ${report.fastCount} fast mana",fontWeight=FontWeight.Bold)
             for(name in report.changers.distinct())Text("• "+name+if(name in report.fast)" · Fast mana" else "")
-            for((label,names) in listOf("Mass land denial" to report.denialCards,"Extra turns" to report.turnCards)){
+            for((label,names) in listOf("Two-card combos" to report.pairs.map{it.cards.joinToString(" + ")},"Mass land denial" to report.denialCards,"Extra turns" to report.turnCards)){
                 if(names.isNotEmpty()){
                     Text(label,fontWeight=FontWeight.Bold)
                     names.distinct().forEach{Text("• $it")}

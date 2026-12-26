@@ -70,7 +70,6 @@ function wireSettingsPage() {
         </label>
         <p>Daily at 13:00 · Amsterdam time</p>
         ${spoilerNoticeFieldsHtml()}
-        ${wantsNoticeFieldsHtml()}
         ${groupAccount() ?
           (window.Notification?.permission === 'granted' ? '' : '<button type="button" class="ghost-btn" id="pgEnableDevice">Enable device notifications</button>') +
           Object.entries(playgroupNotices).map(([key,label]) =>
@@ -85,7 +84,6 @@ function wireSettingsPage() {
         else if (pwaUpdateBuild) showPwaUpdate();
       });
       wireSpoilerNoticeSettings(dialog);
-      wireWantsNoticeSettings(dialog);
       dialog.querySelector('#pgEnableDevice')?.addEventListener('click', async () => {
         if (!window.PushManager || !await requestDeviceNotificationPermission())
           return toast('Enable device notifications for Deckhand first.');
@@ -739,25 +737,25 @@ function menuToolsHtml(preferences = false) {
   if (preferences)
     return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Preferences">
       <div class="settings-section">
-        ${menuCardHtml('settingsAccount', SYNC_ICON, 'Account & Sync', escapeHtml(accountStatusLabel()))}
+        ${menuCardHtml('settingsAccount', ICONS.share, 'Account & Sync', escapeHtml(accountStatusLabel()))}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('personalizationRow', ICONS.settings, 'Personalization', personalizationSummary())}
+        ${menuCardHtml('personalizationRow', ICONS.brush, 'Personalization', personalizationSummary())}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('scannerSettingsRow', SCANNER_ICON, 'Card scanner', 'Recognition, scan speed and repeat detection')}
+        ${menuCardHtml('scannerSettingsRow', ICONS.camera, 'Card scanner', 'Recognition, scan speed and repeat detection')}
       </div>
       <div class="settings-section">
         ${menuCardHtml('lifeTrackerSettingsRow', ICONS.heart, 'Life Tracker', 'Dice theme, turn timer and history')}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('collectionSettingsRow', ICONS.collection, 'Collection', 'Binder and folder display, trade history')}
+        ${menuCardHtml('collectionSettingsRow', ICONS.binder, 'Collection', 'Binder and folder display, trade history')}
       </div>
       <div class="settings-section">
-        ${menuCardHtml('notificationsRow', ICONS.bell, 'Notifications', 'App updates, spoilers and Wants reminders')}
+        ${menuCardHtml('notificationsRow', ICONS.bell, 'Notifications', 'App updates, spoilers and Playgroup activity')}
       </div>
       <div class="settings-section" id="settingsFeedback" ${canSendFeedback() ? '' : 'hidden'}>
-        ${menuCardHtml('settingsFeedbackRow', ICONS.edit, 'Bug report &amp; feedback', 'Report a problem or suggest an improvement')}
+        ${menuCardHtml('settingsFeedbackRow', ICONS.bug, 'Bug report &amp; feedback', 'Report a problem or suggest an improvement')}
       </div>
       ${settingsChangelogHtml()}
     </section>`;

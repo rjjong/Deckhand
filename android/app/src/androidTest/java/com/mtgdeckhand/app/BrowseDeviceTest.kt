@@ -20,10 +20,25 @@ class BrowseDeviceTest {
                 val dir=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
                 assertEquals(listOf(rich),dao.advanced("exam",Criteria(extra=extra),0,dir))
                 assertTrue(dao.advanced("",Criteria(extra=extra.copy(max="1.55")),0,dir).isEmpty())
+                val rarities=setOf("common","mythic")
+                val pair=listOf(rich.copy(id="e",rarity="common"),rich.copy(id="f",rarity="mythic"))
+                dao.insert(pair)
+                assertEquals(pair.toSet(),dao.browse("","Any","",-1,rarities,"","",0,0).toSet())
+                assertEquals(pair.toSet(),dao.advanced("",Criteria(rarities=rarities,extra=extra),0,dir).toSet())
                 assertNotEquals("a",dao.random("a")!!.id)
-                assertEquals(listOf(row),dao.browse("","Creature","U",7,"rare","draw","modern",3,0))
-                assertEquals("b",dao.browse("","Any","C",-1,"any","","commander",0,0).single().id)
-                assertTrue(dao.browse("","Any","",-1,"any","","standard",1,0).isEmpty())
+                val excluded=row.copy(id="excluded",normalized="exclude",name="Exclude",setCode="unf")
+                val banned=excluded.copy(id="banned",commander="banned",legality="nnnnnnnnn",setCode="lea")
+                val restricted=banned.copy(id="restricted",legality="nnnnrnnnn")
+                val examples=listOf(excluded,banned,restricted).map{it.copy(type="Artifact",identity="W")}
+                dao.insert(examples)
+                for(hide in listOf(true,false)){
+                    val expected=if(hide)setOf(examples.last()) else examples.toSet()
+                    assertEquals(expected,dao.browse("exclude","Any","",-1,emptySet(),"","",0,0,hide).toSet())
+                    assertEquals(expected,dao.advanced("exclude",Criteria(hideIllegal=hide),0,dir).toSet())
+                }
+                assertEquals(listOf(row),dao.browse("","Creature","U",7,setOf("rare"),"draw","modern",3,0))
+                assertEquals("b",dao.browse("","Any","C",-1,emptySet(),"","commander",0,0).single().id)
+                assertTrue(dao.browse("","Any","",-1,emptySet(),"","standard",1,0).isEmpty())
             }
         }finally{db.close()}
     }

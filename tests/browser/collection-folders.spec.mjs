@@ -97,6 +97,10 @@ test('Collection headings lead their folders and Unsorted shows only unfiled car
   const binder = page.locator('[data-binderopen="blue"]');
   await expect(binder.locator('.library-tile-art')).toHaveAttribute('src', '/icon-192.png');
   await expect(binder.locator('.binder-glyph-row')).toBeVisible();
+  await expect(binder.locator('.deck-sharing')).toHaveAttribute('aria-label','private');
+  await expect(page.locator('[data-binderopen="__all__"] .deck-sharing')).toHaveCount(0);
+  await page.evaluate(() => { state.collection.binders[0].friendsVisible = true; render(); });
+  await expect(binder.locator('.deck-sharing')).toHaveAttribute('aria-label','friends');
   await expect(binder).toContainText('2 cards');
   await binder.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 120, clientY: 250 });
   await expect(page.locator('#tileMenuPop')).toBeVisible();
@@ -158,6 +162,11 @@ test('Unsorted shows spare copies and removing them leaves Playing copies intact
   await expect(page.locator('#colSelFab')).toHaveText('2');
   await tile.dispatchEvent('pointerup');
   await page.locator('#colSelFab').click();
+  if (await page.evaluate(() => isDesk())) {
+    await expect(page.locator('#fabMenu .fab-action-label')).toHaveText([
+      'Deselect all', 'Select all', 'Add to deck…', 'Add to binder…', 'Add to Wants', 'Add to trade', 'Remove from collection',
+    ]);
+  }
   await page
     .locator('#fabMenu')
     .getByRole('button', { name: /Remove from collection/ })
@@ -679,6 +688,9 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   }
   const fixed = { head: await head.boundingBox(), footer: await footer.boundingBox() };
   await expect(page.locator('#brSave')).toBeInViewport();
+  await expect(editor.locator('.binder-settings-card').first()).toContainText('Visibility');
+  await expect(page.locator('#brFriends')).not.toBeChecked();
+  await page.locator('#brFriends').check();
   await page.locator('#brGroup .br-dd-btn').click();
   await page.locator('#brGroup [data-v="color"]').click();
   await page.locator('#brSort .br-dd-btn').click();
@@ -694,6 +706,7 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(false);
   expect(await page.evaluate(() => state.collection.binders.at(-1))).toMatchObject({
     name: 'New archive',
+    friendsVisible: true,
     view: { group: 'color', sort: 'price', sortDir: 'desc' },
     rules: { rarity: ['rare'] },
   });

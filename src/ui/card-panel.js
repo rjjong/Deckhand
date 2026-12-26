@@ -4,6 +4,10 @@ function cardPanelEnabled() {
 }
 
 function cancelPrintingForCard(openCard) {
+  if (state.overlayStack.at(-1)?.id === 'pricehist' && activeDialog('phOverlay')?.classList.contains('desktop-tool-panel')) {
+    closeOverlayThen(openCard);
+    return true;
+  }
   const printing = document.querySelector('#printOverlay.card-printing-panel:not(.dialog-leaving)');
   if (!printing) return false;
   printing._cancelPrintingThen?.(openCard);

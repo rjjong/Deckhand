@@ -129,6 +129,7 @@ async function wireCollectionAddForm(
       });
       return;
     }
+    if (chosen === '__new_want__') return editWantListName(null, folder => finishAdd(printing, folder));
     if (chosen === '__new__') {
       openInAppPrompt('New binder name', 'Binder name', '', (name) => {
         if (!name?.trim() || !root.isConnected) return;

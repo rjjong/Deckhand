@@ -12,7 +12,7 @@ function menuDownloadHtml() {
   return ios ? '' : `<section class="hub-actions menu-download" aria-label="Android download">
       <a class="hub-card" href="/android/Deckhand.apk" download="Deckhand.apk" style="text-decoration:none">
         <span class="hub-icon">${ICONS.phone}</span>
-        <span class="hub-copy"><strong>Download for Android</strong><small class="l2">ARM64 APK · Account sync available</small></span>
+        <span class="hub-copy"><strong>Download for Android</strong><small class="l2">ARM64 APK · <strong class="apk-recommended">Recommended</strong></small></span>
         <span class="hub-arrow" aria-hidden="true">↓</span>
       </a>
     </section>`;

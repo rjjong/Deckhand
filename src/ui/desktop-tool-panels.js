@@ -17,7 +17,7 @@ const workspacePanelPages = {
   },
   settings: { title: 'Settings', wire: wireSettingsPage },
   formatrules: { title: 'Format rules' },
-  banlists: { title: 'Ban lists' },
+  banlists: { title: 'Ban lists', wire: wireBanList },
 };
 
 // A panel may have its own back steps (printing, rules, etc.). Keep those
@@ -43,6 +43,7 @@ const rightPanelEntries = new Set([
   'detailFilters',
 ]);
 function isLeftPanelEntry(entry) {
+  if (entry.id === 'playgroup') return !!document.querySelector('#pgSheet[data-playgroup-tool].desktop-tool-panel');
   return leftPanelEntries.has(entry.id);
 }
 
@@ -130,7 +131,7 @@ function renderWorkspacePanel(el, page) {
 function desktopToolElements() {
   return [
     ...document.querySelectorAll(
-      '#detailFilterScreen, #advancedSearchScreen, #menuPop.deck-actions-page, #binderRulesSheet, #phOverlay.collection-value-page, #desktopTradePanel, .workspace-tool-overlay, #crOverlay:not(.cr-from-life)',
+      '#detailFilterScreen, #advancedSearchScreen, #menuPop.deck-actions-page, #binderRulesSheet, #phOverlay, #desktopTradePanel, .workspace-tool-overlay, #crOverlay:not(.cr-from-life)',
     ),
   ].concat(
     state.dlPanel === 'dsearch' ? [...document.querySelectorAll('#dlPanelBox.dl-cover')] : [],
@@ -161,6 +162,15 @@ function syncDesktopToolPanels() {
     render();
     openDesktopTradePanel();
   }
+  const playgroup = activeDialog('pgSheet');
+  if (playgroup?.hasAttribute('data-playgroup-tool') && playgroup.classList.contains('workspace-tool-overlay') !== wide) {
+    const content = playgroup.querySelector('.transfer-dialog');
+    content.setAttribute('role', wide ? 'complementary' : 'region');
+    playgroup.classList.toggle('workspace-tool-overlay', wide);
+    if (!wide) {
+      playgroup.classList.remove('desktop-tool-panel', 'workspace-panel-covered');
+    }
+  }
   const tools = desktopToolElements().filter((el) => !el.matches('.leaving, .dialog-leaving'));
   const overlays = [
     ...document.querySelectorAll(
@@ -185,7 +195,7 @@ function syncDesktopToolPanels() {
   });
   for (const el of tools) {
     el.dataset.panelSide = el.matches(
-      '#detailFilterScreen, #advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet, #phOverlay.collection-value-page',
+      '#detailFilterScreen, #advancedSearchScreen, #dlPanelBox, #menuPop, #binderRulesSheet, #phOverlay',
     )
       ? 'right'
       : 'left';
@@ -309,6 +319,7 @@ document.addEventListener('keydown', (event) => {
       'spoilerFilters',
       'inspirationFilters',
       'detailFilters',
+      'playgroup',
       'life-panel',
       'settings-panel',
       'formatrules-panel',

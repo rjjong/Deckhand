@@ -232,15 +232,14 @@ html.desk #desktopTradePanel.desktop-tool-panel > .overlay-inner {
   padding-bottom: 20px;
 }
 #desktopTradePanel .trade-toolbar-shell {
-  padding-block: 16px;
-  flex: none;
+  background: var(--glass-bg);
 }
 #desktopTradePanel .tool-sections {
   grid-template-columns: minmax(0, 1fr);
 }
 /* Keep the collection painted without resizing its potentially large grid.
    The suspension marker still skips background UI scans while history loads. */
-html.desk:has(#phOverlay.collection-value-page) #root[data-render-suspended='price-history'] {
+html.desk:has(#phOverlay.desktop-tool-panel) #root[data-render-suspended='price-history'] {
   content-visibility: visible;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -248,3 +247,155 @@ html.desk:has(#phOverlay.collection-value-page) #root[data-render-suspended='pri
     animation: none !important;
   }
 }
+
+#phOverlay:not(.desktop-tool-panel, .collection-value-page) #phBack { display:none; }
+html.desk #phOverlay.desktop-tool-panel .app-page-subtitle { padding:8px 14px; text-align:center; }
+html.desk #phOverlay.desktop-tool-panel main { min-width:0; }
+html.desk #cardSheetOverlay.card-details-panel:has(~ #phOverlay.desktop-tool-panel:not(.dialog-leaving)) {
+  visibility: hidden;
+}
+
+#pgSheet.desktop-tool-panel > .app-navigation { display: none; }
+html #pgSheet.playgroup-page:not(.desktop-tool-panel) {
+  padding: 0 0 calc(var(--nav-h) + env(safe-area-inset-bottom));
+  background: var(--page-backdrop);
+  color: var(--main-text);
+}
+html #pgSheet.playgroup-page:not(.desktop-tool-panel) > .transfer-dialog {
+  flex: 1;
+  height: auto;
+  max-height: none;
+}
+html #pgSheet.playgroup-page:not(.desktop-tool-panel) .transfer-heading {
+  height: calc(58px + env(safe-area-inset-top));
+  padding-top: calc(8px + env(safe-area-inset-top));
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+}
+html #pgSheet.playgroup-page:not(.desktop-tool-panel):has(.pg-tools) .pg-body {
+  padding-top: calc(70px + env(safe-area-inset-top));
+}
+html #pgSheet.playgroup-page > .transfer-dialog {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+#pgSheet.playgroup-page .pg-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pg-rail-icon {
+  display: grid;
+  position: relative;
+}
+
+.pg-rail-icon .pg-badge {
+  position: absolute;
+  top: -8px;
+  left: 10px;
+  min-width: 17px;
+  padding-inline: 4px;
+  border-radius: 20px;
+  font: 700 11px/17px system-ui, sans-serif;
+  text-align: center;
+  background: #c62837;
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.pg-rail-icon .pg-badge:empty {
+  display: none;
+}
+
+html #pgSheet.playgroup-page .transfer-heading {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 84px;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 6px;
+}
+#pgSheet.playgroup-page .transfer-heading > :is(#pgActions, .pg-tools) { justify-self: end; }
+#pgSheet.playgroup-page .transfer-heading > div:first-of-type {
+  min-width: 0;
+  text-align: center;
+}
+#pgSheet.playgroup-page #pgClose,
+#pgSheet.playgroup-page .pg-return { display: none; }
+#pgSheet.playgroup-page .pg-profile-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--ink-text);
+  padding: 0;
+  background: none;
+  border: none;
+}
+#pgSheet .pg-profile-back svg { width: 22px; height: 22px; }
+html #pgSheet.playgroup-page .transfer-heading h2 {
+  font: 800 18px/1.2 'Cinzel', serif;
+  letter-spacing: .06em;
+  text-align: center;
+}
+
+/* Profile controls sit over artwork in both light and dark themes. */
+html.desk #pgSheet.desktop-tool-panel:has(.pg-profile) .transfer-heading {
+  --ink-text: white;
+  background: rgb(12 14 18 / 48%) !important;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+html.desk #pgSheet .pg-profile .deck-tile-title .nm {
+  font-size: 14px;
+  line-height: 18px;
+}
+#pgSheet.desktop-tool-panel:has(.pg-profile) .transfer-heading :is(button, h2) {
+  color: white;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Keep the glass on the panel itself, including when switching to a profile. */
+html.desk body > #pgSheet.desktop-tool-panel {
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+html.desk #pgSheet.desktop-tool-panel :is(.transfer-dialog, .pg-body, .pg-profile) {
+  background: transparent !important;
+}
+html.desk #pgSheet.desktop-tool-panel .pg-body:has(.pg-actions) {
+  display:flex;
+  flex-direction:column;
+  padding:8px;
+}
+html.desk #pgSheet.desktop-tool-panel .pg-actions {
+  flex:1 0 auto;
+  display:flex;
+  flex-direction:column;
+  padding:0;
+  gap:6px;
+  background:none;
+  border:0;
+}
+#pgSheet.desktop-tool-panel .pg-actions > strong { display:none; }
+#pgSheet.desktop-tool-panel .pg-action small { display:block; margin-top:3px; line-height:1.35; }
+#pgSheet.desktop-tool-panel .pg-action:hover { background:var(--panel-field); }
+#pgSheet.desktop-tool-panel .pg-action.pg-remove {
+  margin-top:auto;
+  border-radius:24px;
+  justify-content:center;
+  min-height:42px;
+}
+#pgSheet.desktop-tool-panel .pg-remove .hub-copy { flex:none; }
+#pgSheet.desktop-tool-panel .pg-remove .hub-icon { color:inherit; background:none; width:auto; height:auto; }

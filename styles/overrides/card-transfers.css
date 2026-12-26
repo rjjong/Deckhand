@@ -15,6 +15,7 @@ html
     #csAddSheet,
     #binderConflict,
     #wantedDeckDialog,
+    #wantListPicker,
     #cardmarketExport,
     #collectionCardMove,
     #cardCollectionLocations,
@@ -22,6 +23,7 @@ html
     #folderPicker,
     #settingsCategoryDialog,
     #sharedCollectionDialog,
+    #sharedViolations,
     #scannerSettingsDialog,
     #scannerDestinationPicker
   )
@@ -52,6 +54,18 @@ html
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+#wantListPicker .card-transfer-body { gap: 6px; }
+#wantListPicker [data-want-target] {
+  flex: none;
+  min-height: 46px;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#wantListPicker .ib { flex: none; color: var(--scheme-accent); }
+#wantListPicker .primary-btn { width: 100%; }
 
 .card-transfer-preview,
 .card-transfer-dialog .acm-fan {

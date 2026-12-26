@@ -63,7 +63,7 @@ function wireAppDialogKeys(el, close, dismiss = close) {
       close();
       return;
     }
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || el.classList.contains('desktop-tool-panel')) return;
     const controls = Array.from(
       el.querySelectorAll(
         'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',

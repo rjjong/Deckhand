@@ -74,6 +74,16 @@ function collectionPrintingLabel(printing) {
     .join(' · ');
 }
 
+function collectionLocationInfo(item, deck) {
+  const binder = item.binder && binderName(item.binder);
+  const name = deck
+    ? deck.name || 'Untitled deck'
+    : binder || (item.binder ? 'All cards' : 'Unsorted');
+  const kind = deck ? 'Deck' : binder ? 'Binder' : 'Collection';
+  const icon = deck ? ICONS.decks : kind === 'Binder' ? ICONS.binder : ICONS.collection;
+  return { name, kind, icon };
+}
+
 function openCollectionCardLocations(sheet, card, trigger) {
   if (reusableDialog('cardCollectionLocations')) return;
   const printings = collectionCardLocations(card);
@@ -87,12 +97,7 @@ function openCollectionCardLocations(sheet, card, trigger) {
     )
     .map(([printKey, printing]) => {
       const rows = [...printing.locations.entries()].map(([key, { item, deck, quantity }]) => {
-        const binder = item.binder && binderName(item.binder);
-        const name = deck
-          ? deck.name || 'Untitled deck'
-          : binder || (item.binder ? 'All cards' : 'Unsorted');
-        const kind = deck ? 'Deck' : binder ? 'Binder' : 'Collection';
-        const icon = deck ? ICONS.decks : kind === 'Binder' ? ICONS.binder : ICONS.collection;
+        const { name, kind, icon } = collectionLocationInfo(item, deck);
         const index = links.push({ printKey, key }) - 1;
         return `<li><a href="${deck ? '#decklist' : '#collection'}" data-collection-location="${index}">
           <span class="ib" aria-hidden="true">${icon}</span>
@@ -156,12 +161,13 @@ function refreshCardCollectionQuantities() {
       !state.collection.items.includes(sheet._collectionItem) ||
       !(Number(sheet._collectionItem?.qty ?? 1) > 0);
   const proxy = sheet.querySelector('#csProxy');
-  if (proxy && sheet._playingDeckCopy) proxy.checked = !!sheet._playingDeckCopy.proxy;
+  if (proxy && sheet._playingDeckCopy) proxy.checked = proxy.ariaDisabled === 'true' || !!sheet._playingDeckCopy.proxy;
   const value = sheet.querySelector('[data-collection-count]');
   if (!value) return;
   const { card } = sheet._cardPanelContext;
   const count = ownedCardStacks(card).reduce((total, item) => total + Number(item.qty ?? 1), 0);
   value.textContent = String(count);
+  value.closest('.deck-card-count [data-collection-locations]')?.setAttribute('aria-label', 'In collection ' + count);
   const decrease = sheet.querySelector('[data-collection-decrease]');
   if (decrease) decrease.disabled = count === 0;
 }
@@ -172,22 +178,33 @@ function cardCollectionLinkHtml() {
   </button>`;
 }
 
-function deckCollectionSummaryHtml(card, proxy) {
+function printingSwitchHtml(id) {
+  return `<button type="button" class="card-print-switch" id="${id}" aria-label="Change printing"
+    title="Change printing">${ICONS.swap}</button>`;
+}
+
+function deckCollectionSummaryHtml(card, controls) {
   if (isCollectionBasicLand(card))
-    return proxy ? `<div class="card-deck-collection-heading">${proxy}</div>` : '';
+    return controls ? `<div class="card-deck-collection-heading">${controls}</div>` : '';
   return `<section class="card-quantity card-deck-collection" aria-label="Collection">
-    <div class="card-deck-collection-heading">${cardCollectionLinkHtml()}${proxy}</div>
+    <div class="card-deck-collection-heading">${cardCollectionLinkHtml()}${controls}</div>
   </section>`;
 }
 
-function cardCollectionQuantityHtml(card) {
-  if (isCollectionBasicLand(card)) return '';
+function cardCollectionQuantityHtml(card, printing, inHeading = false) {
+  if (isCollectionBasicLand(card)) return deckCollectionSummaryHtml(card, printing);
+  const minus = `<button type="button" data-collection-decrease aria-label="Remove one from collection" title="Remove one from collection" disabled>${ICONS.minus}</button>`;
+  const plus = `<button type="button" data-collection-increase aria-label="Add one to collection" title="Add one to collection">${ICONS.plus}</button>`;
+  if (inHeading) return `<div class="deck-card-count card-collection-quantity" role="group" aria-label="In collection">
+    ${minus}
+    <button type="button" class="card-collection-link" data-collection-locations aria-haspopup="dialog" title="View collection locations">
+      <strong data-collection-count aria-live="polite">0</strong>
+    </button>
+    ${plus}${printing}
+  </div>`;
   return `<div class="card-quantity card-collection-quantity">
     ${cardCollectionLinkHtml()}
-    <div>
-      <button type="button" data-collection-decrease aria-label="Remove one from collection" title="Remove one from collection" disabled>${ICONS.minus}</button>
-      <button type="button" data-collection-increase aria-label="Add one to collection" title="Add one to collection">${ICONS.plus}</button>
-    </div>
+    <div>${minus}${plus}${printing}</div>
   </div>`;
 }
 

@@ -198,28 +198,7 @@ function saveCollection() {
     const deck = changedDecks.find((deck) => deck.id === state.activeDeckId);
     if (deck && typeof refreshDecklistBox === 'function') refreshDecklistBox(deck);
   }
-  try {
-    localStorage.setItem(LS_PREFIX + 'collection', JSON.stringify(state.collection));
-  } catch (e) {
-    // Make room: move any decks still in localStorage to the deck store, then retry.
-    (async () => {
-      try {
-        const moves = (state.decksIndex || []).filter((d) => {
-          try {
-            return localStorage.getItem(LS_PREFIX + 'deck:' + d.id) !== null;
-          } catch (err) {
-            return false;
-          }
-        });
-        for (const d of moves) await persistDeck(d);
-        localStorage.setItem(LS_PREFIX + 'collection', JSON.stringify(state.collection));
-      } catch (err) {
-        toast(
-          '\u26A0 Storage is full. Back up your collection from Account & Sync.',
-        );
-      }
-    })();
-  }
+  saveLocalCollection(JSON.stringify(state.collection));
 }
 
 const COL_CONDS = [

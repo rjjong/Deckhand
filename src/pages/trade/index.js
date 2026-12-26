@@ -296,9 +296,12 @@ function paintTradeTabs() {
     }
     content.classList.add('pg-body');
     content.scrollTop=0;
-    footer.replaceChildren();
-    footer.classList.add('trade-room-actions');
-    showFriendOffer(content,t,t,footer);
+    const actions = document.createElement('div');
+    actions.className = 'trade-toolbar trade-room-actions';
+    actions.setAttribute('role','group');
+    actions.setAttribute('aria-label','Trade summary');
+    footer.replaceChildren(actions);
+    showFriendOffer(content,t,t,actions);
   }
   const strip = document.createElement('div');
   strip.className = 'trade-tab-strip';
@@ -344,6 +347,14 @@ function paintTradeTabs() {
   }
 }
 
+function tradeBalanceHtml(receive, give) {
+  const missing = [...receive, ...give].some(item => item.eur == null);
+  const cents = Math.round(tradeSideTotal(receive) * 100) - Math.round(tradeSideTotal(give) * 100);
+  const label = missing ? 'Price missing' : !cents ? trS('Even trade.')
+    : `${cents > 0 ? 'Pay' : 'Get'} <span class="tr-eur">€${(Math.abs(cents) / 100).toFixed(2)}</span>`;
+  return `<div class="trade-verdict" role="status" aria-label="Trade difference">${label}</div>`;
+}
+
 function tradePageHtml() {
   loadTrade();
 
@@ -352,14 +363,7 @@ function tradePageHtml() {
   const allCards = state.trade.a.concat(state.trade.b);
   const missing = allCards.some((it) => it.eur == null);
   const dates = allCards.map(it=>it.guideDate).filter(Boolean).sort();
-  const diff = totA - totB;
-  const even = Math.abs(diff) < 0.005;
   const partner = state.trade.partnerName || 'Other person';
-  const verdict = missing ? "Price missing" : even
-    ? trS('Even trade.')
-    : diff > 0
-      ? `I add <span class="tr-eur">€${diff.toFixed(2)}</span>`
-      : `<span class="trade-verdict-label">${escapeHtml(partner)} adds</span> <span class="tr-eur">€${(-diff).toFixed(2)}</span>`;
   const sideCard = (
     key,
     label,
@@ -372,54 +376,19 @@ function tradePageHtml() {
   return /* HTML */ `<main class="hub-page tools-page trade-page">
     <nav class="trade-tabs" aria-label="Open trades"></nav>
     <div class="trade-toolbar-shell">
-      <div class="panel-card trade-toolbar" role="group" aria-label="Trade summary">
-        <div class="trade-toolbar-actions">
-          <button
-            type="button"
-            id="tradeConfirm"
-            class="trade-confirm"
-            ${!tradeConfirmBusy && (state.trade.a.length || state.trade.b.length) ? '' : ' disabled'}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m5 12 4 4L19 6" />
-            </svg>
-            <span>${trS('Confirm trade')}</span>
-          </button>
-          <button
-            type="button"
-            id="tradeClear"
-            class="trade-confirm trade-clear"
-            aria-label="Clear trade"
-            title="Clear trade"
-            ${!tradeConfirmBusy && tradeOccupied(state.trade) ? '' : ' disabled'}
-          >
-            Cancel trade
-          </button>
-        </div>
-        <div
-          class="trade-verdict ${even ? 'even' : ''}"
-          role="status"
-          aria-label="${'Trade difference'}"
-        >
-          ${verdict}
-        </div>
+      <div class="trade-toolbar trade-room-actions" role="group" aria-label="Trade summary">
+        <button type="button" id="tradeClear" class="trade-cancel" aria-label="Clear trade" title="Clear trade"
+          ${!tradeConfirmBusy && tradeOccupied(state.trade) ? '' : 'disabled'}>Cancel trade</button>
+        ${tradeBalanceHtml(state.trade.a, state.trade.b)}
+        <button type="button" id="tradeConfirm" class="primary-btn"
+          ${!tradeConfirmBusy && allCards.length ? '' : 'disabled'}>${trS('Confirm trade')}</button>
       </div>
     </div>
     <section class="hub-actions tool-sections" aria-label="${'Trade cards'}">
       ${sideCard('a', partner, totA)} ${sideCard('b', 'Me', totB)}
     </section>
     ${missing ? `<p class="hint">${trS('Partial totals. Check the printing and finish of cards without a price.')}</p>` : ''}
-    <p class="hub-footnote">
-      ${dates.length ? 'Cardmarket Price Trend · '+escapeHtml(dates[0]) : 'Estimated prices'}${dates.length < allCards.length ? ' · Includes fallback or unavailable prices' : ''}
-    </p>
+    ${dates.length ? `<p class="hub-footnote">Cardmarket Price Trend · ${escapeHtml(dates[0])}${dates.length < allCards.length ? ' · Includes fallback or unavailable prices' : ''}</p>` : ''}
   </main>`;
 }
 

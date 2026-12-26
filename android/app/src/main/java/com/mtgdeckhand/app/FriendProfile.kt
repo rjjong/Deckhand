@@ -46,6 +46,7 @@ internal fun lastSeen(at:Long,now:Long):String = when {
 internal fun GroupMember.isOnline(now:Long)=seen>0 && now-seen<120_000L
 internal fun GroupMember.bannerId():String? {
     banner?.let{return it}
+    if(remote)return avatarId
     val shared=decks.orEmpty()
     return shared.filter{it.commanderId!=null}.maxByOrNull{it.edited}?.commanderId
         ?: shared.filter{it.coverId!=null}.maxByOrNull{it.edited}?.coverId
@@ -94,9 +95,25 @@ private fun FriendName(player:GroupMember,now:Long,banner:Boolean){
         Text(player.displayName,Modifier.weight(1f,fill=false),fontWeight=FontWeight.Bold,
             fontSize=if(banner)24.sp else 16.sp,lineHeight=if(banner)30.sp else 21.sp,
             color=if(banner)Color.White else Foreground,maxLines=2,overflow=TextOverflow.Ellipsis)
-        Box(Modifier.size(12.dp).semantics{contentDescription=if(online)"Online" else "Offline"}
+        if(!player.remote || player.seen>0)Box(Modifier.size(12.dp).semantics{contentDescription=if(online)"Online" else "Offline"}
             .background(if(online)Color(0xff42dc88) else Color(0xff949699),CircleShape)
             .border(1.dp,Color.Black.copy(.35f),CircleShape))
+    }
+}
+
+@Composable
+internal fun PlayerRow(player:GroupMember,now:Long,action:Modifier,own:Boolean=false,detail:String?=null){
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Glass)
+        .border(1.dp,Foreground.copy(.14f),RoundedCornerShape(16.dp))
+        .then(action)
+        .padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+        PlayerAvatar(player)
+        Column(Modifier.weight(1f).padding(horizontal=12.dp)){
+            FriendName(player,now,false)
+            Text(detail ?: if(own)"My Profile" else if(player.remote && player.seen<=0)player.handle else if(player.isOnline(now))player.activityLabel?:"Online" else "Last online "+lastSeen(player.seen,now),
+                color=Muted,fontSize=12.sp,lineHeight=17.sp)
+        }
+        Text("›",fontSize=22.sp)
     }
 }
 
@@ -106,20 +123,9 @@ internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Uni
     var menu by remember{mutableStateOf(false)}
     var point by remember{mutableStateOf(IntOffset.Zero)}
     Box {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Glass)
-            .border(1.dp,Foreground.copy(.14f),RoundedCornerShape(16.dp))
-            .pointerInput(Unit){awaitEachGesture{
+        PlayerRow(player,now,Modifier.pointerInput(Unit){awaitEachGesture{
                 point=awaitFirstDown(false,PointerEventPass.Initial).position.round()
-            }}.combinedClickable(onClick=open,onLongClickLabel="Friend options",onLongClick={menu=true})
-            .padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-            PlayerAvatar(player)
-            Column(Modifier.weight(1f).padding(horizontal=12.dp)){
-                FriendName(player,now,false)
-                Text(if(player.isOnline(now))player.activityLabel?:"Online" else "Last online "+lastSeen(player.seen,now),
-                    color=Muted,fontSize=12.sp,lineHeight=17.sp)
-            }
-            Text("›",fontSize=22.sp)
-        }
+            }}.combinedClickable(onClick=open,onLongClickLabel="Friend options",onLongClick={menu=true}))
         if(menu)Box(Modifier.offset{point}){
             DropdownMenu(expanded=true,onDismissRequest={menu=false},containerColor=MaterialTheme.colorScheme.surface){
                 @Composable fun action(text:String,icon:Int,fn:()->Unit,danger:Boolean=false){
@@ -127,8 +133,10 @@ internal fun FriendRow(player:GroupMember,now:Long,hasTrade:Boolean,open:()->Uni
                         leadingIcon={Icon(painterResource(icon),null,Modifier.size(19.dp),tint=if(danger)IssueRed else Accent)},
                         onClick={menu=false;fn()})
                 }
-                action(if(hasTrade)"Open trade" else "Request trade",R.drawable.web_trade,trade)
-                action("View Wants",R.drawable.web_heart,wants)
+                if(!player.remote){
+                    action(if(hasTrade)"Open trade" else "Request trade",R.drawable.web_trade,trade)
+                    action("View Wants",R.drawable.web_heart,wants)
+                }
                 action(if(player.nickname.isNullOrBlank())"Add nickname" else "Edit nickname",R.drawable.web_edit,nickname)
                 HorizontalDivider()
                 action("Remove friend",R.drawable.web_trash,remove,true)
@@ -159,24 +167,28 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long){
             }
             if(!player.nickname.isNullOrBlank())fact("Username",player.name)
             if(player.isOnline(now))player.activityLabel?.let{fact("Online",it)}
-            fact("Joined",friendDate(player.joined))
-            fact("Last online",lastSeen(player.seen,now))
-            fact("Last edited deck",latest?.name?:"—")
+            if(player.remote)fact("User ID",player.handle)
+            if(player.joined>0)fact("Joined",if(player.remote)friendDate(player.joined,ZoneId.of("UTC")) else friendDate(player.joined))
+            if(player.remote && player.seen<=0)fact("Status",if(player.joined>0)"Not shared" else "Unavailable")
+            else fact("Last online",lastSeen(player.seen,now))
+            if(!player.remote)fact("Last edited deck",latest?.name?:"—")
         }
     }
 }
 
 @Composable
-internal fun ProfileActions(own:Boolean,friendCount:Int,hasTrade:Boolean,showFriends:()->Unit,wants:()->Unit,
-                            trade:()->Unit,remove:()->Unit,art:()->Unit,avatar:()->Unit={},nickname:()->Unit={}){
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement=Arrangement.spacedBy(10.dp)){
+internal fun ProfileActions(own:Boolean,friendCount:Int,hasTrade:Boolean,showFriends:()->Unit,wants:()->Unit,binders:()->Unit,
+                            trade:()->Unit,remove:()->Unit,art:()->Unit,avatar:()->Unit={},nickname:()->Unit={},remote:Boolean=false){
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=8.dp,vertical=4.dp)){
         if(own)HubRow(R.drawable.web_artwork,"Change avatar","Choose card art or restore your default avatar",avatar)
         else HubRow(R.drawable.web_edit,"Nickname","Only visible to you",nickname)
         if(own)HubRow(R.drawable.web_artwork,"Change banner art","Choose artwork or restore the automatic banner",art)
-        HubRow(R.drawable.web_heart,"View wants","Wanted cards",wants)
-        if(!own)HubRow(R.drawable.web_trade,if(hasTrade)"Open trade" else "Request trade","Trade cards with this player",trade)
-        HubRow(R.drawable.web_friends,"View friends",if(friendCount==1)"1 friend" else "$friendCount friends",showFriends)
+        if(!remote){
+            HubRow(R.drawable.web_heart,"View wants","Wanted cards",wants)
+            HubRow(R.drawable.web_binder,"View binders","Binders shared with friends",binders)
+            if(!own)HubRow(R.drawable.web_trade,if(hasTrade)"Open trade" else "Request trade","Trade cards with this player",trade)
+            HubRow(R.drawable.web_friends,"View friends",if(friendCount==1)"1 friend" else "$friendCount friends",showFriends)
+        }
         if(!own){
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick=remove,modifier=Modifier.fillMaxWidth(),

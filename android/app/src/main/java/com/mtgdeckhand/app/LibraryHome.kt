@@ -124,8 +124,11 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
                 },alignment=Alignment.TopCenter,contentScale=ContentScale.Crop,onError={fallback=2})
             }
         }
-        if(s.deck || s.id.wantListId()!=null){
-            val visibility=s.shareType?:"private"
+        val binder=!s.deck && !folder
+        if(s.deck || binder || s.id.wantListId()!=null){
+            val visibility=if(binder){
+                if(s.binderSettings?.friendsVisible==true)"friends" else "private"
+            }else s.shareType?:"private"
             val icon=when(visibility){"public"->R.drawable.deck_public;"friends"->R.drawable.deck_friends;else->R.drawable.deck_private}
             Row(Modifier.align(Alignment.TopStart).padding(6.dp).background(Color.Black.copy(.7f),CircleShape)
                 .padding(horizontal=6.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
@@ -183,6 +186,7 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
         else->"Modified ↑"
     } else sortPrefs.getString("collectionSort","Creation date ↑")!!)}
     var sorting by remember{mutableStateOf(false)}
+    var grouping by remember{mutableStateOf(sortPrefs.getString("deckLibraryGroup","Format")?:"Format")}
     var collapsed by remember{mutableStateOf(setOf<String>())}
 
     val gallery=LocalGallery.current
@@ -194,9 +198,10 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
     var selected by remember(unfiled,decks){mutableStateOf(emptySet<Copy>())}
     androidx.activity.compose.BackHandler(selected.isNotEmpty()){selected=emptySet()}
     val counts=remember(totals){totals.associateBy{it.shelf}}
-    val groups=remember(shelves,folders,decks,query,sort,counts){
+    val groups=remember(shelves,folders,decks,query,sort,counts,grouping){
         val entries=shelves.filter{it.deck==decks}
-        val sections=if(decks)linkedMapOf("Favorites" to entries.filter{it.fav})+
+        val sections=if(decks && grouping=="None")mapOf("" to entries)
+            else if(decks)linkedMapOf("Favorites" to entries.filter{it.fav})+
             entries.groupBy{deckFormats[it.format.lowercase()]?:it.format}
             else linkedMapOf("Binders" to entries,
                 "Wants" to folders.filter{it.id.isWantFolder()},
@@ -218,9 +223,9 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
     GlassPage(header={
         PageBar(if(decks)"My decks" else "Collection",menu){
             val trading=!decks && account.active
-            IconButton(onClick=if(trading)trade else scan){
+            HeaderIconButton(onClick=if(trading)trade else scan){
                 Icon(painterResource(if(trading)R.drawable.web_trade else R.drawable.web_camera),
-                    if(trading)"Trade" else "Scan cards",tint=Foreground)
+                    if(trading)"Trade" else "Scan cards")
             }
         }
     }){inset->
@@ -236,6 +241,10 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                                     DropdownMenuItem(text={Text(option,color=if(sort==option)Gold else Foreground)},onClick={sort=option;sorting=false;sortPrefs.edit().putString(if(decks)"deckSort" else "collectionSort",option).apply()})
                                 }
                             }
+                        }
+                        if(decks)GroupButton(listOf("Format","None"),grouping){
+                            grouping=it
+                            sortPrefs.edit().putString("deckLibraryGroup",it).apply()
                         }
                     }
                 }
@@ -258,7 +267,7 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                     }
                 }
                 groups.forEach{(label,items)->
-                    item(span={GridItemSpan(maxLineSpan)}){
+                    if(label.isNotEmpty())item(span={GridItemSpan(maxLineSpan)}){
                         CategoryTitle(label,items.size,label in collapsed){
                             collapsed=if(label in collapsed)collapsed-label else collapsed+label
                         }

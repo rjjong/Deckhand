@@ -81,13 +81,13 @@ test.beforeEach(async ({ page, baseURL }) => {
 const totalOwned = (page) =>
   page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0));
 
-test('virtual decks persist, block owned moves and warn before conversion', async ({ page }) => {
+test('virtual decks persist, keep originals in binders and warn before conversion', async ({ page }) => {
   await page.locator('.app-navigation').getByRole('button', { name: 'Decks', exact: true }).click();
   await page.evaluate(() => openModal('newdeck'));
   await page.locator('#newDeckFmtBtn').click();
   await page.locator('[data-ndfmt="modern"]').click();
   await page.locator('#newDeckName').fill('Virtual fixture');
-  await expect(page.locator('label[for="newDeckVirtual"] .virtual-deck-icon')).toBeVisible();
+  await expect(page.locator('label[for="newDeckVirtual"] .proxy-icon')).toBeVisible();
   await page.getByRole('checkbox', { name: /Virtual deck/ }).check();
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const deckId = await page.evaluate(() => state.activeDeckId);
@@ -107,15 +107,18 @@ test('virtual decks persist, block owned moves and warn before conversion', asyn
     openCollectionCardMove({ ...item }, item);
   });
   const picker = page.getByRole('dialog', { name: 'Move to…' });
-  await expect(
-    picker.getByRole('button', { name: /Virtual fixture.*Proxies only/ }),
-  ).toBeDisabled();
-  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await picker.getByRole('button', { name: /Virtual fixture.*Proxies only/ }).click();
+  await expect(page.locator('#iacMessage')).toContainText('physical copies will stay');
+  await page.locator('#iacOk').click();
   await expect(picker).toHaveCount(0);
+  expect(await page.evaluate(id=>[getDeck(id).cards.map(c=>c.proxy),state.collection.items[0].binder],deckId)).toEqual([[true,true],'owned']);
   await page.evaluate((id) => openDeck(id), deckId);
   const actions = page.getByRole('button', { name: 'Deck actions', exact: true });
   await actions.click();
   await page.getByRole('button', { name: /Convert to normal deck/ }).click();
+  const conversion=page.locator('#deckConversion');
+  await expect(conversion).toContainText('Owned binder');
+  await conversion.locator('[data-convert]').click();
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(true);
 
   await page.evaluate(() => {
@@ -304,6 +307,7 @@ test('Inspiration card add menu animates below the art and saves a single want',
       animations: 'disabled',
     });
     await menu.getByText('Add to Wants').click();
+    await page.locator('#wantListPicker').getByText('All wants').click();
     await expect(button).toBeVisible();
   }
   expect(await page.evaluate(() => computeWants().map((w) => [w.name, w.qty, w.cn]))).toEqual([[card.name, 1, '1']]);
@@ -627,7 +631,7 @@ test('loading an older stored deck assigns available inventory and marks only th
   expect(await page.evaluate(() => computeWants()[0].qty)).toBe(1);
 });
 
-test('deck search card heading offers physical, proxy and collection actions', async ({ page }, info) => {
+test('deck search card heading offers physical, proxy and other deck actions', async ({ page }, info) => {
   await page.evaluate(() => {
     state.searchPinnedDeckId = 'a';
     state._pinArm = true;
@@ -642,7 +646,7 @@ test('deck search card heading offers physical, proxy and collection actions', a
   const button = page.locator('#ciAdd');
   const menu = page.locator('#fabMenu');
   await button.click();
-  await expect(menu.locator('.fab-action-label')).toHaveText(['Add to Deck A', 'Proxy to Deck A', 'Add to collection…', 'Add to Wants']);
+  await expect(menu.locator('.fab-action-label')).toHaveText(['Add to Deck A', 'Proxy to Deck A', 'Other decks…']);
   await page.screenshot({path: 'var/previews/pinned-menu-' + info.project.name + '.png'});
   const name = await page.locator('#deckCardName').boundingBox();
   const plus = await button.boundingBox();
@@ -657,9 +661,11 @@ test('deck search card heading offers physical, proxy and collection actions', a
   expect(await page.evaluate(() => getDeck('a').cards.map((c) => c.proxy))).toEqual([false, true]);
   expect(await totalOwned(page)).toBe(1);
   await button.click();
-  await menu.getByText('Add to collection').click();
-  await page.locator('#acAdd').click();
-  await expect(page.locator('#addCollOverlay')).toHaveCount(0);
+  await menu.getByText('Other decks…').click();
+  await expect(page.locator('#deckPickScrim [data-deck="a"]')).toHaveCount(0);
+  await page.locator('#deckPickScrim [data-deck="b"]').click();
+  await expect(page.locator('#deckPickScrim')).toHaveCount(0);
+  expect(await page.evaluate(() => getDeck('b').cards[0].proxy)).toBe(false);
   expect(await totalOwned(page)).toBe(2);
   await page.evaluate(() => closeTopOverlay());
   await page.locator('#unpinBtn').click();
@@ -742,4 +748,129 @@ test('Search follows live pages on demand, ignores duplicates and stale response
   });
   await expect(page.locator('#searchResultsBox .sr-tile')).toHaveCount(1);
   await expect(page.locator('#searchResultsBox .sr-tile')).toHaveAttribute('data-name','Fresh');
+});
+
+test('virtual conversion uses spare printings and keeps occupied copies in Playing', async ({page})=>{
+  await page.evaluate(()=>{
+    const d=getDeck('a');
+    d.virtual=true;
+    d.cards=[{...playingCard,proxy:true},{...playingCard,name:'Different',proxy:true}];
+    getDeck('b').cards=[{...playingCard,proxy:false}];
+    state.collection.items.push({...state.collection.items[0],set:'alt',cn:'2',foil:true,qty:2});
+    saveCollection();
+    openDeck('a');
+  });
+  await page.locator('#dockFilterChev').click();
+  await page.locator('[data-cs="df-collection"]').click();
+  await page.locator('[data-csopt="df-collection"][data-val="spare"]').click();
+  await page.locator('#dfGo').click();
+  await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(1);
+  await expect(page.locator('#decklistBox .vg-card[data-loc="main"]')).toHaveCount(2);
+  await page.evaluate(()=>openCardActionSheet(getDeck('a'),getDeck('a').cards[0],'main',0));
+  const proxy=page.locator('#csProxy');
+  await expect(proxy).toBeChecked();
+  await proxy.scrollIntoViewIfNeeded();
+  await proxy.click({force:true});
+  await expect(proxy).toBeChecked();
+  await expect(page.getByText('This is a virtual deck. All cards must be proxies.')).toBeVisible();
+  await page.evaluate(()=>closeTopOverlay());
+  await page.getByRole('button',{name:'Deck actions',exact:true}).click();
+  await page.locator('#mVirtual').click();
+  const dialog=page.locator('#deckConversion');
+  await expect(dialog.locator('.conversion-row')).toHaveCount(1);
+  await expect(dialog).toContainText('ALT #2 Foil');
+  await dialog.locator('[data-plus]').click();
+  await expect(dialog.locator('[data-plus]')).toBeDisabled();
+  await dialog.locator('[data-convert]').click();
+  expect(await page.evaluate(()=>getDeck('a').cards[0])).toMatchObject({proxy:false,_foilPick:true,set:'alt',collector_number:'2'});
+  expect(await page.evaluate(()=>getDeck('a').cards[1].proxy)).toBe(true);
+  expect(await totalOwned(page)).toBe(3);
+  expect(await page.evaluate(()=>computePlaying().map(c=>c.set).sort())).toEqual(['alt','tst']);
+  expect(await page.evaluate(()=>state.collection.items.find(c=>c.set==='alt' && c.binder)?.qty)).toBe(1);
+});
+
+test('virtual highlighter includes other printings even when the only copy is in Playing', async ({page}) => {
+  await page.evaluate(() => {
+    const d = getDeck('a');
+    d.virtual = true;
+    d.cards = [{...playingCard, set:'alt', collector_number:'2', proxy:true}];
+    getDeck('b').cards = [{...playingCard, proxy:false}];
+    openDeck('a');
+  });
+  await page.locator('#dockFilterChev').click();
+  await page.locator('[data-cs="df-collection"]').click();
+  await page.locator('[data-csopt="df-collection"][data-val="owned"]').click();
+  await page.locator('#dfGo').click();
+  await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(1);
+  expect(await page.evaluate(() => deckConversionChoices(getDeck('a')).length)).toBe(0);
+  await page.locator('#dockSearchBtn').click();
+  await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(0);
+});
+
+test('virtual highlighter distinguishes spare, owned and missing copies without hiding cards',async({page})=>{
+  await page.evaluate(()=>{
+    const deck=getDeck('a');
+    deck.virtual=true;
+    deck.cards=['Playing Adept','Spare','Missing'].map(name=>({...playingCard,name,proxy:true}));
+    getDeck('b').cards=[{...playingCard,proxy:false}];
+    state.collection.items.push({...state.collection.items[0],name:'Spare',set:'alt',cn:'2',foil:true});
+    saveCollection();
+    openDeck('a');
+  });
+  for (const [mode,indices] of [['spare',[1]],['owned',[0,1]],['missing',[2]],['',[]]]){
+    await page.locator('#dockFilterChev').click();
+    await expect(page.locator('#deckFilterBody [title*="not in Playing"]')).toBeVisible();
+    await page.locator('[data-cs="df-collection"]').click();
+    await page.locator('[data-csopt="df-collection"][data-val="'+mode+'"]').click();
+    await page.locator('#dfGo').click();
+    const tiles=page.locator('#decklistBox .vg-card[data-loc="main"]');
+    await expect(tiles).toHaveCount(3);
+    const labels=page.locator('#decklistBox .highlight-location');
+    if(mode==='spare')await expect(labels).toHaveText(['Binder: Owned binder']);
+    else if(mode==='owned'){
+      await expect(labels).toHaveCount(2);
+      await expect(tiles.locator('.highlight-location').filter({hasText:'Deck: Deck B'})).toHaveCount(1);
+    }else await expect(labels).toHaveCount(0);
+    await expect.poll(()=>tiles.evaluateAll(items=>items.filter(t=>t.classList.contains('deck-highlight')).map(t=>+t.dataset.idx).sort())).toEqual(indices);
+  }
+  await expect(page.locator('#dockSearchBtn')).toBeHidden();
+});
+
+test('virtual collection filter switches between hiding and marking matches in every view',async({page},info)=>{
+  await page.evaluate(()=>{
+    const deck=getDeck('a');
+    deck.virtual=true;
+    deck.cards=['Playing Adept','Missing'].map(name=>({...playingCard,name,proxy:true}));
+    getDeck('b').cards=[{...playingCard,proxy:false}];
+    state.collection.items.push({...state.collection.items[0],set:'alt',cn:'2',binder:null});
+    saveCollection();
+    openDeck('a');
+  });
+  const button=page.locator('#dockFilterChev');
+  await button.click();
+  await expect(page.locator('.df-compact > :first-child #dfHighlight')).toBeChecked();
+  const control=page.locator('[data-cs="df-collection"]');
+  await expect(control).toHaveCount(1);
+  await control.click();
+  await expect(page.locator('[data-csopt="df-collection"]')).toHaveText(['Spare cards','Owned cards','Missing cards','Disable']);
+  await page.locator('[data-csopt="df-collection"][data-val="owned"]').click();
+  await page.locator('#dfHighlight').uncheck();
+  await page.locator('#dfGo').click();
+  const tiles=page.locator('#decklistBox .vg-card[data-loc="main"]');
+  for(const mode of ['grid','text','stack']){
+    await page.evaluate(mode=>{setDlView(mode);refreshDecklistBox(getDeck('a'))},mode);
+    await expect(tiles).toHaveCount(1);
+    await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(0);
+    const label=tiles.locator('.highlight-location');
+    await expect(label).toBeVisible();
+    await expect(label).toContainText('Deck: Deck B');
+    await expect(label).toContainText('Unsorted');
+    if(mode==='grid')await tiles.screenshot({path:'var/previews/virtual-location-'+info.project.name+'.png',animations:'disabled'});
+  }
+  await button.click();
+  await expect(page.locator('#dfHighlight')).not.toBeChecked();
+  await page.locator('#dfHighlight').check();
+  await page.locator('#dfGo').click();
+  await expect(tiles).toHaveCount(2);
+  await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(1);
 });

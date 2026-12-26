@@ -89,6 +89,17 @@ test('overview groups decks by format, includes favorite links and always uses t
   await expect(page.locator('[data-id="zulu"]')).toHaveCount(2);
 });
 
+test('mobile deck library can hide format groups and restore them', async ({page},info) => {
+  test.skip(info.project.name !== 'mobile');
+  for (const label of ['None','Format']) {
+    await page.locator('#deckLibraryGroupBtn').click();
+    await page.locator('#tileMenuPop button').filter({hasText:label}).click();
+    await expect(page.locator('.deck-grid').first()).toBeVisible();
+    if (label === 'None') await expect(page.locator('.deck-format-group')).toHaveCount(0);
+    else await expect(page.locator('.deck-format-group').first()).toBeVisible();
+  }
+});
+
 test('deck sorting orders each format, updates with cached prices and survives reload', async ({
   page,
 }) => {
@@ -117,6 +128,21 @@ test('deck sorting orders each format, updates with cached prices and survives r
   await page.evaluate(() => switchPage('decks'));
   expect(await ids(page, 'commander')).toEqual(['zulu', 'alpha']);
   await expect(page.locator('.deck-grid.as-list, #folderViewToggle')).toHaveCount(0);
+});
+
+test('deck price follows each printing, finish and copy after a printing change',async({page})=>{
+  const totals=await page.evaluate(()=>{
+    const d=getDeck('alpha');
+    const card=d.cards[0];
+    const before=libraryDeckPrice(d);
+    const chosen={...card,id:'selected',pin:1,prices:{eur:'4.25',eur_foil:'11'}};
+    d.cards=[chosen,{...chosen,_foilPick:true},card,card];
+    const after=libraryDeckPrice(d);
+    const summary=deckSummaryPriceHtml(d);
+    d.cards[1]={...chosen,id:'regular',prices:{eur:'1.25'}};
+    return [before,after,summary,libraryDeckPrice(d)];
+  });
+  expect(totals).toEqual([2,19.25,'€19.25',9.5]);
 });
 
 test('a saved total survives expired prices and stays visible through all background batches', async ({

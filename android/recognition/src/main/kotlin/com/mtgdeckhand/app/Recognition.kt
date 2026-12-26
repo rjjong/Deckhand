@@ -63,9 +63,9 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
     }
 
     // Inverse perspective map from the unit square directly into the camera image.
-    fun embed(pixels: IntArray, w: Int, h: Int, corners: List<Point>, flip: Boolean): FloatArray? {
+    fun embed(pixels: IntArray, w: Int, h: Int, corners: List<Point>, flip: Boolean, bends:List<Point>?=null): FloatArray? {
         val n=milo.size
-        project(pixels,w,h,corners,flip,n,n){ i,color->milo.pixel(i,color) } ?:return null
+        project(pixels,w,h,corners,flip,n,n,bends=bends){ i,color->milo.pixel(i,color) } ?:return null
         return milo.run().use { result ->
             val vector = FloatArray(128)
             (result[0] as OnnxTensor).floatBuffer.get(vector)
@@ -76,14 +76,26 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
         }
     }
 
-    fun thumbnail(pixels:IntArray,w:Int,h:Int,corners:List<Point>,flip:Boolean):IntArray?{
+    fun thumbnail(pixels:IntArray,w:Int,h:Int,corners:List<Point>,flip:Boolean,bends:List<Point>?=null):IntArray?{
         val image=IntArray(160*224)
-        project(pixels,w,h,corners,flip,160,224){ i,color->image[i]=color } ?:return null
+        project(pixels,w,h,corners,flip,160,224,bends=bends){ i,color->image[i]=color } ?:return null
         return image
     }
 
+    fun symbol(pixels:IntArray,w:Int,h:Int,corners:List<Point>,flip:Boolean,bends:List<Point>?=null):FloatArray?{
+        // Project just the small rectangle around the type line.
+        val area=FloatArray(34*32)
+        project(pixels,w,h,corners,flip,SetSymbol.WIDTH,SetSymbol.HEIGHT,
+            if(flip) 14..47 else 257..290, if(flip) 158..189 else 235..266,bends){ i,rgb ->
+            area[(i/SetSymbol.WIDTH-235)*34+i%SetSymbol.WIDTH-257]=
+                (rgb shr 16 and 255)*.299f+(rgb shr 8 and 255)*.587f+(rgb and 255)*.114f
+        } ?:return null
+        return area
+    }
+
     private inline fun project(pixels:IntArray,w:Int,h:Int,corners:List<Point>,flip:Boolean,
-        width:Int,height:Int,pixel:(Int,Int)->Unit):Unit? {
+        width:Int,height:Int,xRange:IntRange=0 until width,yRange:IntRange=0 until height,
+        bends:List<Point>?=null,pixel:(Int,Int)->Unit):Unit? {
         val (a,b,c,d) = corners
         val dx = a.x-b.x+c.x-d.x
         val dy = a.y-b.y+c.y-d.y
@@ -94,16 +106,25 @@ class Recognition(load: (String) -> ByteArray) : AutoCloseable {
         if (minOf(1+g,1+k,1+g+k) <= 0f) return null
         val ux = b.x*(1+g)-a.x
         val uy = b.y*(1+g)-a.y
-        for (y in 0 until height) {
+        val curved=bends?.takeIf{it.any{offset->offset.x!=0f || offset.y!=0f}}
+        for (y in yRange) {
             val v = y.toFloat()/(height-1)
             val ox = a.x + v*(d.x*(1+k)-a.x)
             val oy = a.y + v*(d.y*(1+k)-a.y)
             val z = 1+k*v
-            for (x in 0 until width) {
+            for (x in xRange) {
                 val u = x.toFloat()/(width-1)
                 val scale = 1f/(z+g*u)
-                val sx = ((ox+u*ux)*scale).roundToInt().coerceIn(0,w-1)
-                val sy = ((oy+u*uy)*scale).roundToInt().coerceIn(0,h-1)
+                var px=(ox+u*ux)*scale
+                var py=(oy+u*uy)*scale
+                if(curved!=null){
+                    val across=4*u*(1-u)
+                    val along=4*v*(1-v)
+                    px+=across*((1-v)*curved[0].x+v*curved[2].x)+along*((1-u)*curved[3].x+u*curved[1].x)
+                    py+=across*((1-v)*curved[0].y+v*curved[2].y)+along*((1-u)*curved[3].y+u*curved[1].y)
+                }
+                val sx=px.roundToInt().coerceIn(0,w-1)
+                val sy=py.roundToInt().coerceIn(0,h-1)
                 val i = y*width+x
                 pixel(if (flip) width*height-1-i else i,pixels[sy*w+sx])
             }

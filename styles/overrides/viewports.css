@@ -437,7 +437,15 @@ html :is(#advancedSearchScreen, #detailFilterScreen).inspiration-filter-screen {
   gap: 12px;
 }
 
-:is(#advancedSearchBody, .detail-fields) .inspiration-filter-list > .bs-row {
+#advancedSearchBody .browse-selects.inspiration-filter-list > .bs-row {
+  min-width: 0;
+  padding: 4px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+:is(#advancedSearchBody, .detail-fields) .inspiration-filter-list:not(.browse-selects) > .bs-row {
   min-width: 0;
   padding: 14px;
   border: 1px solid var(--inspiration-filter-border);
@@ -766,26 +774,121 @@ html .collection-page .collection-value {
 }
 
 .reference-page .reference-list {
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 0;
-}
-
-html .reference-page .settings-row button.sub-fold {
-  color: var(--main-text);
-  -webkit-text-fill-color: currentColor;
-  width: 100%;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.reference-page .settings-row > div {
-  min-width: 0;
-}
-
-.reference-page [data-fmtruletxt],
-.reference-page [data-banbox] {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
+.format-frame {
+  background: var(--main-field);
+  border: 1px solid var(--main-field-line);
+  border-radius: 16px;
+  padding: 13px;
+  color: var(--main-text);
+}
+.format-frame > h2 {
+  margin: 0 0 8px;
+  padding-bottom: 8px;
+  font: 700 13px/1.35 'Cinzel', serif;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: inherit;
+  border-bottom: 1px solid color-mix(in srgb, var(--scheme-accent) 40%, transparent);
+}
+.format-frame > p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.48;
+}
+.reference-page .reference-more {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font: 600 13px/1.3 'Inter', sans-serif;
+  color: var(--main-sub);
+  padding: 6px 0;
+  min-height: 36px;
+  margin: 3px 0 -6px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.reference-more .fold-ico { color: var(--scheme-accent); }
+html .app-titlebar .brand-txt:has(.ban-subtitle) {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+html .app-titlebar .ban-subtitle {
+  color: var(--main-sub);
+  font: 500 12px/1.2 'Inter', sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+html .workspace-tool-overlay .app-titlebar > .ban-format { grid-area: 1 / 3; }
+.ban-search {
+  display: flex;
+  align-items: center;
+  padding: 0 3px 0 14px;
+  gap: 10px;
+  border-radius: 26px;
+  margin: 0 4px;
+  background: var(--main-field);
+  color: var(--main-text);
+  border: 1px solid var(--main-field-line);
+}
+.ban-search:focus-within { border-color: var(--scheme-accent); }
+.ban-search svg { width: 21px; height: 21px; }
+.ban-search > svg { color: var(--main-sub); }
+.ban-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  color: inherit;
+  font: 400 16px/1.35 'Inter', sans-serif;
+  border: 0;
+  padding: 0;
+  outline: 0;
+}
+.ban-search input::placeholder { color: var(--main-sub); }
+.ban-search button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.ban-search button.active { color: var(--scheme-accent); background: var(--scheme-glow); }
+.reference-list .ban-item:not([hidden]) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 4px;
+  font: 500 15px/1.35 'Inter', sans-serif;
+  color: var(--main-text);
+}
+.ban-thumbnail {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 67px;
+  flex: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--main-field);
+}
+.ban-thumbnail > * { grid-area: 1 / 1; }
+.ban-thumbnail svg { width: 22px; height: 22px; color: var(--main-sub); }
+.ban-thumbnail img:not([src]) { visibility: hidden; }
+.ban-item small { color: var(--main-sub); font-size: 12px; margin-left: auto; }
+.ban-item[hidden] { display: none; }
+.ban-empty { color: var(--main-sub); }

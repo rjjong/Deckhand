@@ -145,11 +145,11 @@ private val extraTurn=Regex("""(?:^|[.,:] |\n|\byou |\btarget player )takes? (an
 internal data class BracketReport(
     val changers:List<String>, val fast:List<String>, val denialCards:List<String>,
     val turnCards:List<String>,val multipleTurns:Boolean, val missing:Int,
-    val changerCount:Int,val fastCount:Int
+    val changerCount:Int,val fastCount:Int,val pairs:List<DeckCombo> = emptyList()
 ){
     val estimate=when{
         denialCards.isNotEmpty() || fastCount>3 || changerCount>6 -> 5
-        multipleTurns || fast.isNotEmpty() || changerCount>3 -> 4
+        pairs.isNotEmpty() || multipleTurns || fast.isNotEmpty() || changerCount>3 -> 4
         changers.isNotEmpty() -> 3
         else -> 2
     }
@@ -159,18 +159,19 @@ internal data class BracketReport(
         if(fastCount>3)add("More than three permanent fast mana cards put this deck in bracket 5.")
         if(estimate==4 && fast.isNotEmpty())add("Permanent fast mana starts at bracket 4.")
         if(estimate==4 && changerCount>3)add("Four to six Game Changers put this deck in bracket 4.")
+        if(pairs.isNotEmpty())add("Two-card combos suggest bracket 4 or higher.")
         if(multipleTurns)add("Multiple extra turns suggest bracket 4 or higher.")
         if(estimate==3)add("One to three Game Changers without permanent fast mana fit bracket 3.")
         if(estimate==2)add("No higher bracket conditions detected. Exhibition decks can be set to bracket 1 manually.")
     }
 }
 
-internal fun bracket(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>):Int? {
+internal fun bracket(deck:Shelf,cards:List<Copy>,rows:Map<String,OracleRow>,pairs:List<DeckCombo> = emptyList()):Int? {
     if(deck.format.lowercase()!="commander")return null
-    return deck.bracket?.takeIf{it in 1..5}?:bracketReport(cards,rows).estimate
+    return deck.bracket?.takeIf{it in 1..5}?:bracketReport(cards,rows,pairs).estimate
 }
 
-internal fun bracketReport(cards:List<Copy>,rows:Map<String,OracleRow>):BracketReport {
+internal fun bracketReport(cards:List<Copy>,rows:Map<String,OracleRow>,pairs:List<DeckCombo> = emptyList()):BracketReport {
     val changers=mutableListOf<String>()
     val fast=mutableListOf<String>()
     val denied=mutableListOf<String>()
@@ -202,5 +203,5 @@ internal fun bracketReport(cards:List<Copy>,rows:Map<String,OracleRow>):BracketR
                 name in setOf("Time Stretch","Expropriate","Lighthouse Chronologist"))multiple=true
         }
     }
-    return BracketReport(changers,fast,denied,turns,multiple || turns.size>1,missing,changerCount,fastCount)
+    return BracketReport(changers,fast,denied,turns,multiple || turns.size>1,missing,changerCount,fastCount,pairs)
 }

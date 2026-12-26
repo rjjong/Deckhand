@@ -101,9 +101,8 @@ function renderTagEditor(deck, card, box, signal) {
       )
       .join('');
     const official = oracleTagsFor(card);
-    const locked = new Set(official.map(key));
-    const mine = customCardTags(deck, card.name).filter((tag) => !locked.has(key(tag)));
-    assigned = new Set([...locked, ...mine.map(key)]);
+    const mine = customCardTags(deck, card.name);
+    assigned = new Set(mine.map(key));
     custom.innerHTML =
       mine
         .map(

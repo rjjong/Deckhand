@@ -4,6 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -21,11 +25,74 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 
 data class TradeInvite(val name:String,val handle:String,val id:String,val incoming:Boolean,val state:String,
-    val revision:Int=0,val requestedAt:Long?=null)
+    val revision:Int=0,val requestedAt:Long?=null,
+    val giveCount:Int=0,val receiveCount:Int=0,val differenceCents:Long?=null) {
+    fun summary():String {
+        val difference=differenceCents?.let{
+            val sign=when{it>0->"+";it<0->"−";else->""}
+            sign+"€%.2f".format(kotlin.math.abs(it)/100.0)
+        }?:"—"
+        return "Give $giveCount · Receive $receiveCount · Difference $difference"
+    }
+}
 data class FriendRoom(val id:String,val revision:Int,val state:String,val incoming:Boolean,val confirmed:Boolean,
     val partnerConfirmed:Boolean,val give:List<TradeItem>,val receive:List<TradeItem>,
     val requested:List<String>?=null,val asked:List<String>?=null)
 data class FriendWant(val name:String,val printing:String?,val qty:Int,val foil:Boolean,val available:Boolean,val listIds:List<String>?=null)
+
+data class SharedBinder(val id:String,val name:String,val coverId:String?=null)
+
+@Composable
+private fun SharedBinders(account:AccountModel,player:GroupMember,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit){
+    var reply by remember{mutableStateOf<GroupReply?>(null)}
+    var failed by remember{mutableStateOf(false)}
+    var selected by remember{mutableStateOf<SharedBinder?>(null)}
+    val grid=rememberLazyGridState()
+    LaunchedEffect(player.handle,failed){
+        if(!failed)try{
+            val data=account.group("binders","handle" to player.handle)
+            val rows=data.binderCards.orEmpty()
+            val missing=rows.filter{photo(it.printing.orEmpty())==null}.map{it.name.lowercase()}.distinct()
+            val artwork=missing.chunked(400).flatMap{cache.dao.facts(it)}.associate{it.normalized to it.id}
+            reply=data.copy(binderCards=rows.map{
+                if(photo(it.printing.orEmpty())==null)it.copy(printing=artwork[it.name.lowercase()]) else it
+            })
+        }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
+    }
+    val binders=reply?.binders.orEmpty()
+    val rows=reply?.binderCards.orEmpty()
+    val grouped=remember(rows){rows.groupBy{it.listIds?.firstOrNull()}}
+    val binder=selected
+    if(binder!=null){
+        BackHandler{selected=null}
+        val cards=remember(binder,rows){
+            (if(binder.id.isEmpty())rows else grouped[binder.id].orEmpty()).map{
+                Copy("friend-wants",it.printing.orEmpty(),it.name,qty=it.qty,foil=it.foil)
+            }
+        }
+        CollectionGrid("shared-binders",cards,cache,null,selection=emptySet(),select=null,header={
+            MobileBar(binder.name,{selected=null},subtitle=player.displayName,linked=true)
+        },open=inspect)
+        return
+    }
+    Column(Modifier.statusBarsPadding()){
+        MobileBar("Binders",back,subtitle=player.displayName)
+        when{
+            failed->TextButton(onClick={failed=false}){Text("Couldn’t load binders · Retry")}
+            reply==null->Loading()
+            binders.isEmpty()->Text("No shared binders",color=Muted)
+            else->LazyVerticalGrid(GridCells.Fixed(2),state=grid,contentPadding=PaddingValues(8.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                items(listOf(SharedBinder("","All binders"))+binders,key={it.id}){entry->
+                    val cards=if(entry.id.isEmpty())rows else grouped[entry.id].orEmpty()
+                    val shelf=Shelf(id=entry.id,name=entry.name,coverId=entry.coverId)
+                    val total=Total(entry.id,cards.sumOf{it.qty},cards.firstNotNullOfOrNull{it.printing}.orEmpty())
+                    Artwork(0,shelf,total,true,null,false,open={selected=entry},edit={})
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit,open:(ThreadKey)->Unit,
@@ -43,7 +110,12 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
     var saving by remember{mutableStateOf(false)}
     var artError by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    fun up(){if(tab=="" || directWants)back() else tab=""}
+    fun up(){
+        if(tab=="" || directWants)back() else {
+            wants=null; lists=emptyList(); listId=null; search=""; failed=false
+            tab=""
+        }
+    }
     if(own && art)CoverPicker(Shelf(name="My Profile",coverId=if(avatar)player.avatarId else player.banner),
         account.snapshot.cards.orEmpty()+if(avatar)player.avatarOptions.orEmpty().map{Copy("",it.id,it.name)} else emptyList(),
         {emptyList()},{art=false},avatar){card->
@@ -66,13 +138,16 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
             MobileBar("Profile actions",::up,player.displayName)
             if(saving)Loading(compact=true)
             if(artError)Text("Couldn’t save artwork. Try again.",color=IssueRed)
-            ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},trade,remove,
-                art={if(!saving){avatar=false;art=true}},avatar={if(!saving){avatar=true;art=true}},nickname=nickname)
+            ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},{tab="Binders"},trade,remove,
+                art={if(!saving){avatar=false;art=true}},avatar={if(!saving){avatar=true;art=true}},nickname=nickname,remote=player.remote)
         }
+        "Binders"->key(player.handle){SharedBinders(account,player,cache,inspect,::up)}
         "Wants"->Column(Modifier.statusBarsPadding()){
-            MobileBar("Wants",::up,subtitle=player.displayName,linked=true)
-            LaunchedEffect(player.handle,failed){
+            MobileBar(tab,::up,subtitle=player.displayName,linked=true)
+            LaunchedEffect(player.handle,tab,failed){
                 if(!failed)try{
+                    wants=null
+                    lists=emptyList()
                     val reply=account.group("wants","handle" to player.handle)
                     val rows=reply.wants.orEmpty()
                     lists=reply.wantLists.orEmpty()
@@ -83,15 +158,16 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
                 }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
             }
             Box(Modifier.padding(horizontal=6.dp,vertical=12.dp)){
-                SearchPill(search,{search=it},"Search Wants…"){}
+                SearchPill(search,{search=it},"Search $tab…"){}
             }
             if(lists.isNotEmpty()){
-                val selected=lists.find{it.id==listId}?.name?:"All wants"
-                Choice("Want list",listOf("All wants")+lists.map{it.name},selected){choice->
+                val all="All wants"
+                val selected=lists.find{it.id==listId}?.name?:all
+                Choice("Want list",listOf(all)+lists.map{it.name},selected){choice->
                     listId=lists.find{it.name==choice}?.id
                 }
             }
-            if(failed)TextButton(onClick={failed=false}){Text("Couldn’t load Wants · Retry")}
+            if(failed)TextButton(onClick={failed=false}){Text("Couldn’t load $tab · Retry")}
             else if(wants==null)Loading()
             else if(wants.isNullOrEmpty())Text("No cards wanted",color=Muted)
             else {
@@ -107,10 +183,10 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
             }
         }
         else->GlassPage(modifier=Modifier.deckBleed(),header={MobileBar(if(own)"My Profile" else "Playgroup",::up){
-            IconButton(onClick={tab="Actions"}){Icon(Icons.Default.MoreVert,"Profile actions",tint=Foreground)}
+            HeaderIconButton(onClick={tab="Actions"}){Icon(Icons.Default.MoreVert,"Profile actions")}
         }}){inset->
             Box(Modifier.padding(horizontal=8.dp)){
-                SharedDeckGrid(listOf(player),
+                SharedDeckGrid(if(player.remote)emptyList() else listOf(player),
                     banner={FriendBanner(inset,player,now)},open=open)
             }
         }
@@ -232,7 +308,7 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
         return
     }
     if(inventory!=null){
-        Box(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=SearchGap)){
+        Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=12.dp)){
             SearchPill(query,{query=it},"Search available cards…"){}
         }
         val matches=inventory.filter{it.name.contains(query.trim(),true) && it.qty>(r.give.find{g->g.record==it.record}?.qty?:0)}
@@ -337,7 +413,7 @@ internal fun TradeFriends(account:AccountModel,close:()->Unit,pick:(GroupMember,
     }
     AlertDialog(onDismissRequest=close,title={Text("Invite a friend")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
-            val friends=data?.friends.orEmpty()
+            val friends=data?.friends.orEmpty().filterNot{it.remote}
             when{
                 failed->TextButton(onClick={failed=false}){Text("Couldn’t load friends · Retry")}
                 data==null->Loading()

@@ -18,17 +18,28 @@ private val identities=mapOf("White" to "W","Blue" to "U","Black" to "B","Red" t
 private val types=listOf("Creature","Instant","Sorcery","Artifact","Enchantment","Planeswalker","Land","Battle")
 
 data class Criteria(val type:String="Any",val color:String="Any",val cost:String="Any",
-    val rarity:String="Any",val format:String="Any",val text:String="",val extra:SearchExtras=SearchExtras()) : java.io.Serializable {
+    val rarities:Set<String> = emptySet(),val format:String="Any",val text:String="",val extra:SearchExtras=SearchExtras(),val hideIllegal:Boolean=true) : java.io.Serializable {
     val active get()=this!=Criteria()
     val symbol get()=identities[color].orEmpty()
     val mv get()=cost.take(1).toIntOrNull()?:-1
     val legal get()=deckFormats.entries.find{it.value==format}?.key.orEmpty()
+    fun searchFormat(deckFormat:String?):String = legal.ifEmpty {
+        deckFormat?.lowercase()?.takeIf{hideIllegal && (it=="commander" || it in legalityOrder)}.orEmpty()
+    }
+    fun toggleRarity(label:String):Criteria {
+        val key=label.lowercase()
+        return copy(rarities=if(key in rarities)rarities-key else rarities+key)
+    }
     fun query(name:String)=listOfNotNull(
         name.takeIf{it.isNotBlank()}?.let{"($it)"},
         if(type!="Any") "t:$type" else null,
         if(symbol=="C") "id:c" else if(symbol.isNotEmpty()) "id>=$symbol" else null,
         if(mv==7) "mv>=7" else if(mv>=0) "mv=$mv" else null,
-        if(rarity!="Any") "r:$rarity" else null,
+        when(rarities.size){
+            0 -> null
+            1 -> "r:${rarities.first()}"
+            else -> rarities.joinToString(" OR ","(",")"){"r:$it"}
+        },
         if(legal!="") "f:$legal" else null,
         if(text.isNotBlank()) "o:\""+text.replace("\"","\\\"")+"\"" else null
     ).joinToString(" ")
@@ -38,6 +49,7 @@ data class Criteria(val type:String="Any",val color:String="Any",val cost:String
 fun SearchOptions(current:Criteria,close:()->Unit,apply:(Criteria)->Unit){
     var draft by remember { mutableStateOf(current) }
     ToolPage("Advanced search",close,{draft=Criteria()},{apply(draft.copy(text=draft.text.trim()))}){
+        FilterSwitch("Hide illegal cards and Un-sets",draft.hideIllegal){draft=draft.copy(hideIllegal=it)}
         CriteriaFields(draft,advanced=true){draft=it}
     }
 }
@@ -74,8 +86,7 @@ internal fun CriteriaFields(draft:Criteria,advanced:Boolean=false,change:(Criter
         FilterLabel("Rarity",Modifier.padding(start=3.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             raritySymbols.keys.forEach{label->
-                val active=draft.rarity==label
-                FilterChip(active,{change(draft.copy(rarity=if(active)"Any" else label))},{BinderIcon(label)})
+                FilterChip(label.lowercase() in draft.rarities,{change(draft.toggleRarity(label))},{BinderIcon(label)})
             }
         }
         Choice("Legal in",listOf("Any")+deckFormats.values,draft.format){change(draft.copy(format=it))}
@@ -89,7 +100,7 @@ internal fun Criteria.matches(row:OracleRow?):Boolean{
     return (type=="Any" || type in row.type) && (symbol.isEmpty() ||
         if(symbol=="C")row.identity=="" else symbol in row.identity.orEmpty()) &&
         (mv<0 || row.mv==mv.toDouble() || mv==7 && (row.mv?:0.0)>=7) &&
-        (rarity=="Any" || rarity.equals(row.rarity,true)) && row.rules.contains(text.trim(),true) &&
+        (rarities.isEmpty() || row.rarity?.lowercase() in rarities) && row.rules.contains(text.trim(),true) &&
         (legal.isEmpty() || row.verdict(legal) in listOf('l','r'))
 }
 
@@ -127,7 +138,7 @@ fun arrange(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<Str
 }
 
 @Composable
-fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:(List<Copy>)->Unit,friendNames:Set<String> = emptySet(),header:@Composable ()->Unit,open:(Copy)->Unit){
+fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:((List<Copy>)->Unit)?,friendNames:Set<String> = emptySet(),header:@Composable ()->Unit,open:(Copy)->Unit){
     val prefs=LocalContext.current.getSharedPreferences("collection-view",0)
     var term by rememberSaveable(id){mutableStateOf("")}
     var show by remember {mutableStateOf(false)}
@@ -176,7 +187,7 @@ fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String
     }){inset->
         if(result==null)Loading(Modifier.fillMaxSize().padding(top=inset))
         else if(groups.isEmpty())Text(if(cards.isEmpty())"No cards yet." else "No matches",Modifier.padding(top=inset+12.dp))
-        else key(order,group,term,finish){CardGrid(emptyList(),inset=inset,groups=groups,selection=selection,select=select,deckStyle=false,friendNames=friendNames,open=open,list=list,bottomSpace=true,showPrices=prices)}
+        else key(order,group,term,finish){CardGrid(emptyList(),inset=inset,groups=groups,selection=selection,select=select,deckStyle=false,friendNames=friendNames,open=open,list=list,bottomSpace=true,showPrices=prices && select!=null)}
     }
     if(show)ToolPage("Collection filters",{show=false},reset={
         criteria=Criteria();finish="Any";group=binderGroups[binderView?.group]?:"Type";list=false

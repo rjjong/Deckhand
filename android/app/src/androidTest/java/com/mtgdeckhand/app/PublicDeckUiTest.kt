@@ -82,6 +82,7 @@ class PublicDeckUiTest {
                 }}}
             }
             click("Decks")
+            waitFor("Deck, commander or username…")
             click("Filters")
             click("All formats")
             waitFor("Duel Commander")
@@ -92,12 +93,12 @@ class PublicDeckUiTest {
             click("This month")
             click("All decks")
             click("Complete only")
-            click("Any colors")
-            click("Two colors")
+            click("White")
+            click("Green")
             click("Apply filters")
             assertEquals("modern",applied.get()?.format)
             assertEquals("month",applied.get()?.date)
-            assertEquals(2,applied.get()?.count)
+            assertEquals("GW",applied.get()?.combo)
             assertEquals("complete",applied.get()?.completion)
             inst.runOnMainSync{
                 val cache=androidx.lifecycle.ViewModelProvider(activity)[OfflineCards::class.java]
@@ -109,10 +110,13 @@ class PublicDeckUiTest {
             }
             waitFor("Deck description")
             val title=android.graphics.Rect().also{waitFor("Shared sample").getBoundsInScreen(it)}
-            val author=android.graphics.Rect().also{waitFor("Riley").getBoundsInScreen(it)}
+            val author=android.graphics.Rect().also{waitFor("Modern · Riley").getBoundsInScreen(it)}
             assertTrue(author.top>=title.bottom)
             assertTrue(kotlin.math.abs(title.centerX()-author.centerX())<3)
             assertFalse(nodes(ui.rootInActiveWindow).any{it.contentDescription=="Add"})
+            click("View format violations")
+            waitFor("0 of at least 60 cards")
+            click("Close")
             click("Shared deck actions")
             waitFor("Import deck")
             click("Copy deck list")

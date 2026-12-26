@@ -619,6 +619,10 @@
 .rpill.r-rare { --rarity-color: #d9b24c; }
 .rpill.r-mythic { --rarity-color: #ed6b24; }
 
+html.desk .rpill svg {
+  width: 24px;
+}
+
 .rpill svg {
   fill: var(--rarity-color);
   stroke: #231b18;

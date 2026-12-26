@@ -175,7 +175,7 @@ html .card-details-page main.card-detail {
   background: none;
   flex-shrink: 1;
 }
-.card-quantity button:not(.card-collection-link, .deck-card-tags) {
+.card-quantity button:not(.card-collection-link, .card-print-switch) {
   display: grid;
   place-items: center;
   width: 36px;

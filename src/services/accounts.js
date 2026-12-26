@@ -147,7 +147,9 @@ async function accountPrepareWorkspace(user, includeLocal) {
     }
     for (const key of SYNC_SOURCES) {
       const value = localStorage.getItem(LS_PREFIX + key);
-      if (value !== null) _lsSetRaw.call(localStorage, target + key, value);
+      if (value === null) continue;
+      if (key === 'collection') await commitCollection(value, {key:target + key});
+      else _lsSetRaw.call(localStorage, target + key, value);
     }
     const oldCode = syncState()?.code;
     if (oldCode) {
@@ -199,7 +201,7 @@ function accountWarningHtml() {
   return /* HTML */ `<aside class="account-warning" role="note">
     <strong>${guest ? 'Stored only on this device' : 'Cloud saving needs attention'}</strong>
     <p>
-      ${guest ? 'Your decks and collection are not saved in the cloud. They can be lost if this device or browser data is cleared. Sign in to sync, or keep your own backups.' : 'Your latest changes may only be on this device. Sign in or reconnect to resume syncing, and keep a backup until sync completes.'}
+      ${guest ? 'Your decks and collection are not saved in the cloud. They can be lost if this device or browser data is cleared. Sign in to sync, or keep your own backups.' : escapeHtml(syncIssueLabel() || 'Your latest changes may only be on this device. Sign in or reconnect to resume syncing, and keep a backup until sync completes.')}
     </p>
     <div>
       <button type="button" class="ghost-btn" data-account-open>

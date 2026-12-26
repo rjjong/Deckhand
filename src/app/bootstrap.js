@@ -3,7 +3,7 @@
 /* ========================= INIT ========================= */
 // Load the launch preference before the first page is drawn. Explicit links
 // and launcher shortcuts still open their requested destinations afterwards.
-const initialSettings = loadSettings();
+const initialSettings = loadSettings().then(hydrateCollection);
 const scannerReloadTarget = scannerTakeReloadTarget();
 const initialDeckShare = pendingShareToken();
 

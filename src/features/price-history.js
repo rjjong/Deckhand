@@ -43,7 +43,7 @@ function openPriceHistory(card, key, options = {}) {
   const collectionValue = card._k.startsWith('__col:') || card._k.startsWith('__col_filtered:');
   if (collectionValue) el.classList.add('collection-value-page');
   el.innerHTML = `<div class="overlay-inner">
-    ${overlayCapHtml(title, collectionValue ? `<button type="button" class="header-filter" id="phBack" aria-label="Back to collection">${ICONS.back}</button>` : null, subtitle)}
+    ${overlayCapHtml(title, `<button type="button" class="header-filter" id="phBack" aria-label="${collectionValue ? 'Back to collection' : 'Back to card details'}">${ICONS.back}</button>`, subtitle)}
     <main style="flex:1;overflow-y:auto;padding:16px 14px;" aria-busy="true">${priceHistoryLoadingHtml()}</main>
     ${overlayNavHtml()}
   </div>`;
@@ -367,6 +367,7 @@ function mountPriceGraph(root, points, showCounts, collection) {
 }
 
 function drawPriceGraph(root, pts, showCounts) {
+  const collection = !!root.closest('.collection-value-page');
   // Dates on this page read day-month-year (26-8-2026), matching the app.
   const dmy = (iso) => {
     const p = String(iso).split('-');
@@ -422,7 +423,6 @@ function drawPriceGraph(root, pts, showCounts) {
       ys: pts.map((p) => y(p[1])),
       countYs: pts.map((p) => (showCounts && countOf(p) != null ? countY(countOf(p)) : null)),
     };
-    const collection = !!root.closest('.collection-value-page');
     const grid = collection ? `<g class="ph-grid" stroke="var(--ink-text)" stroke-opacity="0.13" stroke-width="0.7">
       ${[0, 0.25, 0.5, 0.75, 1].map(f => {
         const col = Lp + (W - Lp - Rp) * f;
@@ -456,7 +456,7 @@ function drawPriceGraph(root, pts, showCounts) {
     </svg>
     <div id="phTip" style="position:absolute;display:none;pointer-events:none;background:var(--pop-bg);border:1.5px solid var(--pop-line);border-radius:8px;padding:5px 9px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,0.45);color:var(--ink-text);"></div>
     </div>
-    <p class="hint" style="text-align:center;">${collection ? '' : pts.length + ' daily points · '}€${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}${collection ? '' : '<br><span style="font-size:12px;">Tap the chart to read a day.</span>'}</p>`;
+    <p class="hint" style="text-align:center;">${collection ? '' : pts.length + ' daily points · '}€${Number(pts[0][1]).toFixed(2)} → €${Number(pts[pts.length - 1][1]).toFixed(2)}${collection ? '' : '<br><span style="font-size:12px;">' + (cardPanelEnabled() ? 'Hover over the chart to see each day’s price.' : 'Tap the chart to read a day.') + '</span>'}</p>`;
   }
   root.innerHTML = body;
   // Tap or slide along the line: the nearest day lights up with its date
@@ -505,7 +505,7 @@ function drawPriceGraph(root, pts, showCounts) {
       show(e.clientX);
     });
     box.addEventListener('pointermove', (e) => {
-      if (e.buttons || e.pointerType === 'touch') show(e.clientX);
+      if (e.buttons || e.pointerType === 'touch' || (!collection && e.pointerType === 'mouse')) show(e.clientX);
     });
   }
 }

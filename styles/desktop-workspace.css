@@ -116,6 +116,7 @@ html .app .desktop-only {
     margin: 0;
   }
   html.desk .app > nav.app-navigation .banner-tab {
+    flex: none;
     flex-direction: row;
     justify-content: flex-start;
     height: 44px;
@@ -188,7 +189,7 @@ html .app .desktop-only {
     margin-inline: auto;
     max-width: var(--dw);
   }
-  html.desk #root .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab, #spPickFab) {
+  html.desk #root .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab, #spPickFab) {
     right: max(
       var(--page-gutter),
       calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
@@ -199,7 +200,7 @@ html .app .desktop-only {
     #root
     .app
     > main.card-panel-source[data-card-panel-side='right']
-    :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab, #spPickFab) {
+    :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab, #spPickFab) {
     right: max(
       calc(var(--card-panel-width) + var(--page-gutter)),
       calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
@@ -222,26 +223,26 @@ html .app .desktop-only {
     --deck-section-gap: 14px;
   }
   html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid, .home-news.news-grid),
-  html.desk .inspiration-detail .detail-decks.deck-grid {
+  html.desk :is(.inspiration-detail .detail-decks.deck-grid, .shared-with-me .pg-category .deck-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 166px)), 1fr));
     gap: 14px;
     justify-content: start;
   }
   html.desk #root .app :is(.deck-grid:not(.as-list), .sr-grid, .col-grid) > *,
-  html.desk .inspiration-detail .detail-decks.deck-grid > * {
+  html.desk :is(.inspiration-detail .detail-decks.deck-grid, .shared-with-me .pg-category .deck-grid) > * {
     width: 100%;
     max-width: none;
     min-width: 0;
     margin: 0;
   }
   html.desk #root .app .deck-grid:not(.as-list),
-  html.desk .inspiration-detail .detail-decks.deck-grid {
+  html.desk :is(.inspiration-detail .detail-decks.deck-grid, .shared-with-me .pg-category .deck-grid) {
     --tile-width: 228px;
     gap: 16px;
   }
   html.desk #root .app .deck-grid:not(.as-list) .library-tile,
-  html.desk .inspiration-detail .detail-decks.deck-grid .library-tile {
+  html.desk :is(.inspiration-detail .detail-decks.deck-grid, .shared-with-me .pg-category .deck-grid) .library-tile {
     aspect-ratio: 1.42;
     border-radius: 13px;
     transition:
@@ -249,7 +250,7 @@ html .app .desktop-only {
       box-shadow 0.16s;
   }
   html.desk #root .app .library-tile:hover,
-  html.desk .inspiration-detail .detail-decks.deck-grid .library-tile:hover {
+  html.desk :is(.inspiration-detail .detail-decks.deck-grid, .shared-with-me .pg-category .deck-grid) .library-tile:hover {
     border-color: var(--scheme-accent);
     box-shadow: 0 5px 16px #0003;
   }
@@ -415,33 +416,6 @@ html .app .desktop-only {
       overflow: hidden;
     }
   }
-  /* Keep the general tools within reach when a deck adds up to three links.
-     Very short windows retain the rail's normal scrolling. */
-  @media (max-height: 1080px) {
-    html.desk .app > nav.app-navigation:has(.rail-deck) {
-      padding-block: 8px;
-      gap: 2px;
-    }
-    html.desk .app > nav.app-navigation:has(.rail-deck) > div {
-      gap: 2px;
-    }
-    html.desk .app > nav.app-navigation:has(.rail-deck) .banner-tab {
-      height: clamp(30px, calc((100dvh - var(--app-header-h) - 190px) / 17), 44px);
-    }
-    html.desk .app > nav.app-navigation:has(.rail-deck) .active::before {
-      top: calc(50% - 11px);
-    }
-    html.desk .app > nav.app-navigation:has(.rail-deck) :is(.rail-deck, .rail-tools, .rail-preferences) {
-      margin-block: 6px 0;
-      padding-top: 6px;
-    }
-    html.desk .app > nav.app-navigation:has(.rail-deck) .rail-preferences {
-      margin-top: auto;
-    }
-    html.desk .app > nav.app-navigation:has(.rail-deck) .rail-heading {
-      padding-block: 3px;
-    }
-  }
   @media (max-width: 1199px) {
     html.desk {
       --rail: 76px;
@@ -454,18 +428,6 @@ html .app .desktop-only {
     html.desk .app-header #homeBtn .desktop-only,
     html.desk .app > nav.app-navigation :is(.tab-label, .rail-heading) {
       display: none;
-    }
-  }
-  @media (max-height: 765px) {
-    html.desk .app > nav.app-navigation .banner-tab {
-      height: 36px;
-    }
-    html.desk .app > nav.app-navigation .active::before {
-      top: 7px;
-    }
-    html.desk .app > nav.app-navigation :is(.rail-deck, .rail-tools) {
-      margin-block: 6px;
-      padding-top: 6px;
     }
   }
 }
@@ -595,54 +557,7 @@ dialog.desktop-jump {
   html.desk .workspace-tool-overlay .app-titlebar > #lifeTrackerSettings {
     grid-area: 1 / 3;
   }
-  html.desk .reference-page .reference-list {
-    display: grid;
-    gap: 8px;
-  }
-  html.desk .reference-page .settings-row {
-    background: color-mix(in srgb, var(--main-text) 4%, var(--ink));
-    border: 1px solid var(--main-field-line);
-    border-radius: 14px;
-    padding: 0 15px;
-    margin: 0;
-  }
-  html.desk .reference-page .settings-row:has(.l2:not([hidden])),
-  html.desk .reference-page .settings-row:hover {
-    border-color: var(--scheme-accent);
-  }
-  html.desk .reference-page .settings-row .sub-fold {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 52px;
-    color: var(--main-text);
-    font: 600 15px system-ui;
-  }
-  html.desk .reference-page :is([data-fmtruletxt], [data-banbox]):not([hidden]) {
-    padding: 12px 0 16px;
-    border-top: 1px solid var(--hairline);
-    line-height: 1.55;
-    color: var(--main-sub);
-    font-size: 14px;
-  }
-  html.desk .reference-page .banlist-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-  html.desk .reference-page :is(.ban-item, .ghost-btn) {
-    width: 100%;
-    border: 1px solid var(--main-field-line);
-    border-radius: 9px;
-    padding: 9px;
-    color: var(--main-text);
-    background: var(--desk-hover);
-    white-space: normal;
-    font: 500 13px/1.35 system-ui;
-  }
-  html.desk .reference-page :is(.ban-item, .ghost-btn):hover {
-    background: var(--scheme-glow);
-  }
+
 }
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
   html.desk #tradeAddOverlay .app-titlebar {
@@ -864,7 +779,7 @@ dialog.desktop-jump {
     --tile-width: calc(166px * var(--card-scale));
   }
   html.desk #root .app .deck-grid:not(.as-list),
-  html.desk .inspiration-detail .detail-decks.deck-grid {
+  html.desk :is(.inspiration-detail .detail-decks.deck-grid, .shared-with-me .pg-category .deck-grid) {
     --tile-width: calc(228px * var(--card-scale));
   }
   html.desk .overlay:has(.card-size-slider) .sr-grid > *,
@@ -1208,9 +1123,5 @@ html.desk .shared-with-me main.pg-body {
   max-width: 1740px;
   padding: 18px clamp(16px,1.65vw,32px) 48px;
   gap: 24px;
-}
-html.desk .shared-with-me .pg-category .deck-grid {
-  grid-template-columns: repeat(auto-fill,minmax(230px,1fr));
-  gap: 14px;
 }
 html.desk .shared-with-me .pg-category .deck-tile { padding: 0; }

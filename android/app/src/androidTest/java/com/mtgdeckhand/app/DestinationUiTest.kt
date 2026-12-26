@@ -111,7 +111,7 @@ class DestinationUiTest {
                             val card=if(step==0)Copy("unsorted","name:Test","Test") else Copy("","aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","Test")
                             Destination(Transfer(picks=listOf(card),moving=step==0,wantsOnly=step==3),listOf(bind,red,Shelf("deck:two","Wizards","Commander")),metrics,null,{},allowWants=true,
                                 wantLists=if(step==3)listOf(WantList("test","Cube picks")) else emptyList(),
-                                searchDeck=if(step==2)red.id else null){dest,proxy,foil->
+                                searchDeck=if(step==2)red.id else null,newWantList={}){dest,proxy,foil->
                                 if(!foil && ((step==0 && dest==bind && !proxy) || (step==1 && dest.id=="wants" && !proxy) || (step==2 && dest==red && proxy) || (step==3 && dest.id=="want-list:test" && !proxy)))step++
                             }
                         }else{

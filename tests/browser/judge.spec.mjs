@@ -186,7 +186,7 @@ test('leaving the Judge cancels its streamed request', async ({ page }) => {
   await expect(page.locator('#crOverlay')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.judgeTransport.aborted)).toBe(true);
   await page.evaluate(() => openCROverlay('judge'));
-  await expect(page.locator('#crJudge')).toBeEnabled();
+  await expect(page.locator('#crJudge')).toBeDisabled();
   await expect(page.locator('.cja-stream')).toHaveCount(0);
 });
 

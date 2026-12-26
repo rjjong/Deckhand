@@ -9,10 +9,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 
 // Match src/core/formats.js. White-primary guilds use the light layout.
@@ -73,26 +78,68 @@ fun GuildTheme(content:@Composable ()->Unit){
 }
 
 @Composable
-fun GuildPicker(close:()->Unit){
+private fun PreferenceTile(selected:Boolean,label:String,click:()->Unit,leading:@Composable ()->Unit){
+    Surface(onClick=click,shape=RoundedCornerShape(10.dp),
+        border=BorderStroke(1.dp,if(selected)Accent else MaterialTheme.colorScheme.outlineVariant),
+        color=if(selected)Accent.copy(alpha=.13f) else Foreground.copy(alpha=.035f)){
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=9.dp,vertical=6.dp),
+            verticalAlignment=Alignment.CenterVertically){
+            leading()
+            Text(label,Modifier.weight(1f).padding(start=6.dp),fontSize=13.sp,lineHeight=17.sp,color=Foreground)
+        }
+    }
+}
+
+@Composable
+internal fun PersonalizationDialog(launch:List<String>,start:Int,change:(Int)->Unit,close:()->Unit){
     val choice=LocalChoice.current
     val select=LocalSelect.current
-    AlertDialog(onDismissRequest=close,title={Text("Color scheme")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
-            for(name in listOf("Device")+guilds.keys){
-                val pair=guilds[name]
-                Surface(onClick={select(name)},shape=RoundedCornerShape(14.dp),
-                    border=BorderStroke(1.dp,if(choice==name)Accent else MaterialTheme.colorScheme.outlineVariant),
-                    color=if(choice==name)MaterialTheme.colorScheme.secondaryContainer else Glass){
-                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                        if(pair!=null){
-                            pair.forEach{ManaSymbol(it.toString(),Modifier.size(21.dp))}
-                            Spacer(Modifier.width(6.dp))
+    val icons=listOf(R.drawable.web_decks,R.drawable.web_binder,R.drawable.web_camera,
+        R.drawable.web_search,R.drawable.web_heart,R.drawable.web_spark,R.drawable.web_news)
+    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.padding(12.dp).widthIn(max=480.dp).fillMaxWidth(),shape=RoundedCornerShape(22.dp),
+            color=MaterialTheme.colorScheme.surfaceContainerLow,border=BorderStroke(1.dp,Foreground.copy(.15f))){
+            Column(Modifier.padding(16.dp)){
+                Text("Personalization",style=MaterialTheme.typography.headlineSmall)
+                BoxWithConstraints(Modifier.weight(1f,fill=false).padding(top=12.dp)){
+                    val columns=if(maxWidth>=310.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.15f)2 else 1
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text("Startup page",fontFamily=Cinzel)
+                        Text("Choose which page opens when you launch the app.",fontSize=13.sp,color=Muted)
+                        for(row in listOf(6,0,1,3,5,4,2).chunked(columns)){
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                row.forEach{i->Box(Modifier.weight(1f)){
+                                    PreferenceTile(i==start,if(i==2)"Scan cards" else launch[i],{change(i)}){
+                                        RadioButton(i==start,null,Modifier.size(18.dp))
+                                        Icon(painterResource(icons[i]),null,Modifier.padding(start=5.dp).size(18.dp),tint=Foreground)
+                                    }
+                                }}
+                                if(row.size<columns)Spacer(Modifier.weight(1f))
+                            }
                         }
-                        Text(if(pair==null)"Follow device" else name,Modifier.weight(1f).padding(start=4.dp))
-                        if(choice==name)Text("✓")
+                        HorizontalDivider(Modifier.padding(vertical=4.dp))
+                        Text("Color scheme",fontFamily=Cinzel)
+                        PreferenceTile(choice=="Device","Follow device",{select("Device")}){
+                            RadioButton(choice=="Device",null,Modifier.size(18.dp))
+                        }
+                        for(row in guilds.entries.chunked(columns)){
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                row.forEach{(name,pair)->Box(Modifier.weight(1f)){
+                                    PreferenceTile(choice==name,name,{select(name)}){
+                                        Row(Modifier.size(18.dp).border(1.dp,Muted.copy(.4f),CircleShape).clip(CircleShape)){
+                                            Box(Modifier.fillMaxHeight().weight(1f).background(mainColors.getValue(pair.first())))
+                                            Box(Modifier.fillMaxHeight().weight(1f).background(highlights.getValue(pair.last())))
+                                        }
+                                        Spacer(Modifier.width(5.dp))
+                                        pair.forEach{ManaSymbol(it.toString(),Modifier.size(16.dp))}
+                                    }
+                                }}
+                            }
+                        }
                     }
                 }
+                TextButton(onClick=close,modifier=Modifier.align(Alignment.End)){Text("Done")}
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Done")}})
+    }
 }

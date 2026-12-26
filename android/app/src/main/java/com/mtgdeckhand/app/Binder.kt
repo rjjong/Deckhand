@@ -29,7 +29,7 @@ data class BinderRules(val rarity:List<String> = emptyList(),val color:List<Stri
     }
 }
 internal fun expand(colors:List<String>)=colors.flatMap{if(it=="multi")listOf("2c","3c","4c","5c") else listOf(it)}.distinct()
-data class BinderSettings(val glyphs:List<String> = emptyList(),val view:BinderView=BinderView(),val rules:BinderRules=BinderRules())
+data class BinderSettings(val glyphs:List<String> = emptyList(),val view:BinderView=BinderView(),val rules:BinderRules=BinderRules(),val friendsVisible:Boolean=false)
 internal val binderGroups=linkedMapOf("none" to "None","color" to "Colors","type" to "Type","rarity" to "Rarity","finish" to "Finish")
 internal val binderSorts=linkedMapOf("name" to "Name","mv" to "Mana value","price" to "Lowest price")
 internal fun BinderView.order()=if(sortDir=="desc")when(sort){

@@ -74,7 +74,8 @@ function openFabMenu(
   const options = menu.querySelector('.fab-menu-options');
   const right = Math.max(8, innerWidth - bounds.right);
   const header = document.querySelector('.app-header')?.getBoundingClientRect();
-  const top = Math.max(8, (header?.bottom || 0) + 8);
+  // On short screens let the modal menu use the space over the dimmed header.
+  const top = innerHeight <= 540 ? 8 : Math.max(8, (header?.bottom || 0) + 8);
   Object.assign(close.style, {
     left: bounds.left + 'px',
     top: bounds.top + 'px',

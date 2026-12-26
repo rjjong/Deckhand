@@ -32,6 +32,20 @@ class ChartWindowTest {
         assertEquals(ChartWindow(),ChartWindow().transform(.5,.2,3.0,1))
     }
 
+    @Test fun anySelectedRarityMatches(){
+        val card=OracleRow("a","Example","example","Artifact","","","",rarity="rare")
+        val filter=Criteria().toggleRarity("Rare").toggleRarity("Mythic")
+        assertEquals("(r:rare OR r:mythic)",filter.query(""))
+        assertTrue(filter.matches(card))
+        assertTrue(filter.matches(card.copy(rarity="mythic")))
+        assertFalse(filter.matches(card.copy(rarity="uncommon")))
+        assertFalse(filter.matches(card.copy(rarity=null)))
+        val mythic=filter.toggleRarity("Rare")
+        assertEquals("r:mythic",mythic.query(""))
+        assertFalse(mythic.matches(card))
+        assertFalse(mythic.toggleRarity("Mythic").active)
+    }
+
     @Test fun filtersByLocalFacts(){
         val card=OracleRow("a","Example","example","Artifact Creature","Draw a card","","",mana="{U}",identity="U",mv=1.0,commander="legal")
         val filter=Criteria(type="Artifact",color="Blue",text="draw",format="Commander",cost="1")

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -26,10 +27,28 @@ import androidx.compose.ui.unit.sp
 internal val TitleBarHeight=50.dp
 internal val SearchGap=10.dp
 
+// A dark backing keeps white actions legible on light glass and artwork.
+@Composable
+internal fun HeaderIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val backing = if (Foreground == Color.White) Color.Transparent else Color.Black.copy(alpha = .56f)
+    IconButton(
+        onClick = onClick, modifier = modifier, enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = backing, contentColor = Color.White,
+            disabledContainerColor = backing, disabledContentColor = Color.White.copy(alpha = .45f)
+        ), content = content
+    )
+}
+
 @Composable
 fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,actionWidth:androidx.compose.ui.unit.Dp=48.dp,end:@Composable ()->Unit={}){
     Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
-        IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back",tint=Foreground)}
+        HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back")}
         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(title,fontFamily=Cinzel,fontWeight=FontWeight.Bold,
             fontSize=18.sp,lineHeight=22.sp,letterSpacing=1.4.sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -105,7 +124,7 @@ fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,apply:(()->Unit)
         Surface(Modifier.fillMaxSize()){
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=8.dp)){
                 MobileBar(title,close,subtitle){
-                    if(reset!=null)IconButton(onClick=reset){Icon(Icons.Default.Refresh,"Reset",tint=Foreground)}
+                    if(reset!=null)HeaderIconButton(onClick=reset){Icon(Icons.Default.Refresh,"Reset")}
                 }
                 Box(Modifier.weight(1f)){
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=if(apply!=null)84.dp else 12.dp)){

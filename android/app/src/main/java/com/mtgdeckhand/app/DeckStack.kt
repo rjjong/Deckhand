@@ -31,7 +31,7 @@ internal fun stackEdge(i:Int,focus:Float,height:Int,step:Int)=
     i*step+((i-focus).coerceIn(0f,1f)*(height-step)).roundToInt()
 
 @Composable
-internal fun DeckStack(state:LazyGridState,id:String,cards:List<Copy>,selection:Set<Copy>,
+internal fun DeckStack(state:LazyGridState,id:String,cards:List<Copy>,selection:Set<Copy>,highlight:Map<Copy,String>,highlightMatches:Boolean,
     select:((List<Copy>)->Unit)?,tap:(Copy)->Unit){
     val density=LocalDensity.current
     val space by remember(state){derivedStateOf{state.layoutInfo.viewportEndOffset}}
@@ -75,9 +75,9 @@ internal fun DeckStack(state:LazyGridState,id:String,cards:List<Copy>,selection:
                     }.selectionShade(card in selection)
                     .combinedClickable(onClick={tap(card)},onLongClick=select?.let{pick->{pick(listOf(card))}}),
                     shape=RoundedCornerShape(8.dp),color=Glass,
-                    border=if(card in selection)BorderStroke(2.dp,Gold) else BorderStroke(.7.dp,Accent.copy(.34f))){
+                    border=if(card in selection || (highlightMatches && card in highlight))BorderStroke(2.dp,Gold) else BorderStroke(.7.dp,Accent.copy(.34f))){
                     Box(Modifier.clipToBounds().wrapContentHeight(Alignment.Top,unbounded=true)){
-                        CardArt(card,compact=true,deck=true)
+                        CardArt(card,compact=true,deck=true,location=highlight[card])
                     }
                 }
             }

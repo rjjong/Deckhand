@@ -55,6 +55,7 @@ internal fun BinderIcon(id:String,size:androidx.compose.ui.unit.Dp=18.dp){
 internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(Shelf)->Unit,delete:()->Unit){
     val original=binder.binderSettings?:BinderSettings()
     var name by remember{mutableStateOf(binder.name)}
+    var friendsVisible by remember{mutableStateOf(original.friendsVisible)}
     var icons by remember{mutableStateOf(original.glyphs)}
     var view by remember{mutableStateOf(if(original.view.sort=="added")original.view.copy(sort="name",sortDir="asc") else original.view)}
     var rules by remember{mutableStateOf(original.rules.copy(color=expand(original.rules.color)))}
@@ -93,11 +94,17 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
         Surface(Modifier.fillMaxSize()){
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=8.dp)){
                 MobileBar(if(binder.name.isEmpty())"New binder" else "Binder settings",close){
-                    if(binder.name.isNotEmpty())IconButton(onClick={confirm=true}){
-                        Icon(painterResource(R.drawable.web_trash),"Delete binder",tint=Foreground)
+                    if(binder.name.isNotEmpty())HeaderIconButton(onClick={confirm=true}){
+                        Icon(painterResource(R.drawable.web_trash),"Delete binder")
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
+                    Frame("Visibility"){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text("Friends can view this binder",Modifier.weight(1f))
+                            CompactSwitch(friendsVisible,{friendsVisible=it})
+                        }
+                    }
                     OutlinedTextField(name,{name=it.take(99)},Modifier.fillMaxWidth().padding(vertical=8.dp),
                         label={Text("Binder name")},singleLine=true,shape=RoundedCornerShape(14.dp))
                     Frame("Tile icons"){chips("","WUBRGC".map{it.toString()}+glyphs.keys,icons){icons=it}}
@@ -139,7 +146,7 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(onClick={rules=BinderRules()}){Text("Clear rules")}
                     Button(enabled=name.isNotBlank() && !invalid && clash==null,onClick={
-                        save(binder.copy(name=name.trim(),binderSettings=BinderSettings(icons,view,updated)))
+                        save(binder.copy(name=name.trim(),binderSettings=BinderSettings(icons,view,updated,friendsVisible)))
                     }){Text("Save")}
                 }
             }

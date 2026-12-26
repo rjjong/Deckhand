@@ -147,21 +147,26 @@ internal fun HandTester(cards:List<Copy>,open:(Copy)->Unit){
     }
 }
 
+private val maybeSummary = Regex("""^(Added|Removed) (\d+ × .+) (?:to |from |· )Maybeboard$""")
+
 private fun DeckChange.label():String{
     val action=when(type){
-        "add"->"Added";"remove"->"Removed";"removeMaybe"->"Removed from Maybeboard"
-        "removeSide"->"Removed from Sideboard";"admiral"->"Set commander";"admiralOff"->"Removed commander"
+        "add"->"Added";"remove"->"Removed";"addMaybe"->"Added · Maybe";"removeMaybe"->"Removed · Maybe"
+        "addSide"->"Added to Sideboard";"removeSide"->"Removed from Sideboard";"admiral"->"Set commander";"admiralOff"->"Removed commander"
         "moveBoard"->"Moved to $to";"toMaybe"->"Moved to Maybeboard";"toMain"->"Moved to main deck"
         "companion"->"Set companion";"created"->"Created";"bulk"->"";else->type
     }
-    return listOf(action,name,if(undone)"Undone" else "").filter{it.isNotBlank()}.joinToString(" · ")
+    val description = if(type=="bulk") name.replace(maybeSummary) {
+        "${it.groupValues[1]} · Maybe · ${it.groupValues[2]}"
+    } else name
+    return listOf(action,description,if(undone)"Undone" else "").filter{it.isNotBlank()}.joinToString(" · ")
 }
 
 @Composable
 internal fun StatsHistory(history:List<DeckChange>,cards:List<Copy>,open:(Copy)->Unit){
     var full by remember{mutableStateOf(false)}
     val events=remember(history,cards){history.ifEmpty{
-        cards.filter{it.addedAt>0}.sortedByDescending{it.addedAt}.map{DeckChange(it.shelf,it.addedAt,"add",it.name,it.printing)}
+        cards.filter{it.addedAt>0}.sortedByDescending{it.addedAt}.map{DeckChange(it.shelf,it.addedAt,if(it.section=="Maybeboard")"addMaybe" else "add",it.name,it.printing)}
     }}
     val date=remember{SimpleDateFormat("dd MMM yyyy",Locale.getDefault())}
     val time=remember{SimpleDateFormat("HH:mm",Locale.getDefault())}
@@ -169,7 +174,7 @@ internal fun StatsHistory(history:List<DeckChange>,cards:List<Copy>,open:(Copy)-
         val name=if(e.type=="bulk")e.name.substringAfter(" × ").substringBefore(" · ")
             .replace(Regex(" (to|from) (Sideboard|Maybeboard|Commander|Companion)$"),"") else e.name
         val card=if(e.type=="created")null else cards.find{it.printing==e.printing}?:cards.find{it.name==name && e.printing==null}
-            ?:if(e.printing!=null || name.isNotEmpty() && e.type in listOf("add","remove","bulk"))
+            ?:if(e.printing!=null || name.isNotEmpty() && e.type in listOf("add","remove","addMaybe","removeMaybe","bulk"))
                 Copy("",e.printing?:"name:$name",name) else null
         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.clickable(enabled=card!=null){
             full=false;card?.let(open)

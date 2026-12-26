@@ -1,6 +1,6 @@
 /* Primary add controls and floating, separate speed-dial actions. */
 #sharedSelection[hidden] { display:none !important; }
-html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srSelFab),
+html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab),
 html .deck-fab.reco-fab:not([hidden]),
 html #sharedDeck #sharedSelection:not([hidden]) {
   position: fixed;
@@ -188,7 +188,7 @@ html #fabMenu.leaving {
 
 @media (max-height: 540px) {
   html #fabMenu[aria-label="Selected Wants actions"] .fab-menu-options {
-    gap: 4px;
+    gap: 2px;
     padding-block: 0;
   }
 }

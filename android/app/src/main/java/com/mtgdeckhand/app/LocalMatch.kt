@@ -72,27 +72,17 @@ class LocalMatch(file:File,filters:SetFilter) {
         require(!data.hasRemaining())
     }
     private val batch=ShortArray(128*512)
-    fun match(query:FloatArray):ResultCard? {
-        require(query.size==128)
-        var best=-1
-        var max=Float.NEGATIVE_INFINITY
-        matrix.position(0)
-        for(start in 0 until rows step 512) {
-            val count=minOf(rows-start,512)
-            matrix.get(batch,0,count*128)
-            for(row in 0 until count) {
-                if(offsets[start+row]==0) continue
-                var score=0f
-                val base=row*128
-                for(i in 0 until 128) score+=half[batch[base+i].toInt() and 65535]*query[i]
-                if(score>max) { best=start+row; max=score }
+    fun match(query:FloatArray):ResultCard? = candidates(listOf(query),1).single().firstOrNull()
+
+    fun candidates(queries:List<FloatArray>,limit:Int=5):List<List<ResultCard>> =
+        matchPockets(matrix,offsets,half,batch,queries,limit).map { matches ->
+            matches.map { candidate ->
+                data.position(offsets[candidate.row])
+                val fields=line().split('\t',limit=5)
+                ResultCard(fields[2],fields[4],candidate.score.toDouble(),fields[3],fields[1])
             }
         }
-        if(best<0) return null
-        data.position(offsets[best])
-        val fields=line().split('\t',limit=5)
-        return ResultCard(fields[2],fields[4],max.toDouble(),fields[3])
-    }
+
 }
 
 private val downloadLock=Mutex()

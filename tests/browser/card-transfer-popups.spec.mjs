@@ -212,14 +212,14 @@ test('Deck card actions and selections add to the same named want list without d
   await openDeckCard(page);
   await page.locator('#deckCardOptions').click();
   await page.locator('#cardAddWant').click();
-  await page.locator('#tileMenuPop').getByText('Picks').click();
+  await page.locator('#wantListPicker').getByText('Picks').click();
   await expect.poll(()=>page.evaluate(()=>computeWants('want-list:test').length)).toBe(1);
   await page.evaluate(() => closeTopOverlay());
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
   await page.evaluate(() => {state._dlSel=new Set(['main:0','main:1']);render()});
   await page.locator('#dockAddCards').click();
   await page.getByRole('dialog',{name:'Selected deck card actions'}).getByText('Add to Wants').click();
-  await page.locator('#tileMenuPop').getByText('Picks').click();
+  await page.locator('#wantListPicker').getByText('Picks').click();
   await expect.poll(()=>page.evaluate(()=>computeWants('want-list:test').map(row=>row.qty))).toEqual([1,1]);
   expect(await page.evaluate(()=>transferDeck.cards.length)).toBe(2);
 });

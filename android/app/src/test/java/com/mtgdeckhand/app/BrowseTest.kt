@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BrowseTest {
+    @Test fun proxyDestinationsPreserveDeckNamesAcrossPrintings(){
+        val decks=listOf(Shelf("a","One","commander"),Shelf("b","Two","modern",virtual=true))
+        val copies=mapOf("a" to listOf(Copy("a","x","Petal",proxy=true),Copy("a","y","Petal",proxy=true)),
+            "b" to listOf(Copy("b","z","Petal")))
+        val wants=LocalWants().cards(decks,copies)
+        val card=wantGroups(wants,emptyList()).getValue("proxies").single()
+        assertEquals(3,card.qty)
+        assertEquals("One, Two",card.section)
+    }
+
     @Test fun queries(){
         assertFalse(Criteria().active)
         assertEquals("t:Land id:c mv=0",Criteria(type="Land",color="Colorless",cost="0").query(""))

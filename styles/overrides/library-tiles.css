@@ -114,18 +114,6 @@ html .library-tile .edited:has(> span:only-child:empty) {
   gap: 6px;
 }
 
-/* Anchor to the footer so the symbols follow its top edge as the price changes. */
-.deck-grid:not(.as-list) .deck-tile:is([data-id], .public-deck) .library-tile-details {
-  position: relative;
-}
-
-.deck-grid:not(.as-list) .deck-tile:is([data-id], .public-deck) .library-tile-details .meta {
-  position: absolute;
-  right: 9px;
-  bottom: calc(100% + 6px);
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.9));
-}
-
 .deck-grid:not(.as-list) .deck-tile:is([data-id], .public-deck) .pips-mini svg {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
@@ -215,10 +203,6 @@ html .deck-grid:not(.as-list) .library-tile .library-binder-symbols {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.85));
-}
-
-html .deck-grid:not(.as-list) .library-tile:has(.br-info) .library-tile-heading {
-  padding-right: 40px;
 }
 
 html .deck-grid:not(.as-list) .library-tile.active-marker {
@@ -466,35 +450,34 @@ html .library-cover-dialog footer > button {
 }
 
 .tile-bracket { display: none; }
-html.desk .folder-price.mobile-total { display: none; }
+html .as-list .folder-price.mobile-total { display: none; }
 
-/* The mobile caption has one glass surface, even when the name takes two lines.
-   The two groups of badges share the first grid row above the artwork. */
-html:not(.desk) .deck-grid:not(.as-list) .library-tile-body {
+/* One glass caption below the artwork, with opposing groups of badges above it. */
+html .deck-grid:not(.as-list) .library-tile-body {
   display: grid;
   grid-template: minmax(0, 1fr) auto auto / auto minmax(0, 1fr);
   gap: 0;
   text-align: left;
 }
-html:not(.desk) .deck-grid:not(.as-list) .deck-tile :is(.library-tile-heading, .library-tile-details) {
+html .deck-grid:not(.as-list) .deck-tile :is(.library-tile-heading, .library-tile-details) {
   display: contents;
 }
-html:not(.desk) .deck-grid:not(.as-list) .deck-tile .library-tile-body::before {
+html .deck-grid:not(.as-list) .deck-tile .library-tile-body::before {
   content: '';
   grid-area: 2 / 1 / 4 / -1;
   background: rgb(9 13 18 / .72);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
 }
-html:not(.desk):is([data-theme='light'], [data-main='W']) .deck-grid:not(.as-list) .deck-tile .library-tile-body::before {
+html:is([data-theme='light'], [data-main='W']) .deck-grid:not(.as-list) .deck-tile .library-tile-body::before {
   background: rgb(255 255 255 / .8);
 }
-html:not(.desk) .deck-grid:not(.as-list) .deck-tile-title {
+html .deck-grid:not(.as-list) .deck-tile-title {
   grid-area: 2 / 1 / 3 / -1;
   position: relative;
   padding: 6px 9px 0;
 }
-html:not(.desk) .deck-grid:not(.as-list) .deck-tile .edited {
+html .deck-grid:not(.as-list) .deck-tile .edited {
   grid-area: 3 / 1 / 4 / -1;
   position: relative;
   min-width: 0;
@@ -502,8 +485,8 @@ html:not(.desk) .deck-grid:not(.as-list) .deck-tile .edited {
   line-height: 15px;
   padding: 2px 9px 7px;
 }
-html:not(.desk) .library-tile .deck-modified { font-size: 10px; }
-html:not(.desk) .deck-grid:not(.as-list) .library-tile .library-tile-format {
+html .deck-grid:not(.as-list) .library-tile .deck-modified { font-size: 10px; }
+html .deck-grid:not(.as-list) .library-tile .library-tile-format {
   grid-area: 1 / 1;
   place-self: start;
   border-radius: 20px;
@@ -514,11 +497,11 @@ html:not(.desk) .deck-grid:not(.as-list) .library-tile .library-tile-format {
   gap: 4px;
   font-size: 12px;
 }
-html:not(.desk) .deck-grid:not(.as-list) :is(.tile-format-label, .library-tile-format:not(:has(.deck-sharing))) {
+html .deck-grid:not(.as-list) :is(.tile-format-label, .library-tile-format:not(:has(.deck-sharing))) {
   display: none;
 }
-html:not(.desk) .tile-bracket { display: inline; color: var(--bracket-color, white); }
-html:not(.desk) .deck-grid:not(.as-list) .deck-tile .library-tile-body .library-tile-details .meta {
+html .deck-grid:not(.as-list) .tile-bracket { display: inline; color: var(--bracket-color, white); }
+html .deck-grid:not(.as-list) .deck-tile .library-tile-body .library-tile-details .meta {
   position: static;
   grid-area: 1 / 2;
   place-self: start end;
@@ -527,31 +510,30 @@ html:not(.desk) .deck-grid:not(.as-list) .deck-tile .library-tile-body .library-
   max-width: calc(100% - 10px);
   filter: drop-shadow(0 1px 2px #000);
 }
-html:not(.desk) .library-tile .pips-mini {
+html .deck-grid:not(.as-list) .library-tile .pips-mini {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 3px;
 }
-html:not(.desk) .library-tile .pips-mini svg { width: 15px; height: 15px; }
-html:not(.desk) .deck-grid:not(.as-list) .binder-tile.library-tile .library-tile-heading {
+html .deck-grid:not(.as-list) .library-tile .pips-mini svg { width: 15px; height: 15px; }
+html .deck-grid:not(.as-list) .binder-tile.library-tile .library-tile-heading {
   grid-area: 3 / 1 / 4 / -1;
   padding: 6px 9px 7px;
 }
-html:not(.desk) .deck-grid:not(.as-list) .library-binder-symbols {
+html .deck-grid:not(.as-list) .library-binder-symbols {
   grid-area: 1 / 1 / 2 / -1;
   padding: 9px 7px 0 34px;
 }
-html:not(.desk) .library-tile .br-info { right: auto; left: 7px; }
-html:not(.desk) .deck-grid:not(.as-list) .folder-sub {
+html .deck-grid:not(.as-list) .library-tile .br-info { right: auto; left: 7px; top: 40px; }
+html .deck-grid:not(.as-list) .folder-sub {
   display: flex;
   flex-direction: row-reverse;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1px 5px;
 }
-html:not(.desk) .folder-sub > :only-child { margin-right: auto; }
-html:not(.desk) .folder-price > span { display: none; }
-html:not(.desk) .library-tile .edited > [data-deckprice]:empty { display: inline; }
-html:not(.desk) .library-tile [data-deckprice]:empty::before { content: '—'; }
-html.desk .deck-tile:not([data-id]) .deck-sharing { display: none; }
+html .deck-grid:not(.as-list) .folder-sub > :only-child { margin-right: auto; }
+html .deck-grid:not(.as-list) .folder-price > span { display: none; }
+html .deck-grid:not(.as-list) .library-tile .edited > [data-deckprice]:empty { display: inline; }
+html .deck-grid:not(.as-list) .library-tile [data-deckprice]:empty::before { content: '—'; }

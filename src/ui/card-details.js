@@ -178,13 +178,13 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   const image = infoCardImage(card, colIdx != null || opts.readOnly);
   const art = `<img class="${wbClass(card)}" src="${escapeHtml(image)}" id="ciImg" alt="${escapeHtml(card.name)}"
     draggable="false" style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;">${dfcFlipHtml(card)}`;
-  const quantity = opts.readOnly ? '' : cardCollectionQuantityHtml(card);
+  const countInHeading = panel && collectionItem && !opts.readOnly && !isCollectionBasicLand(card);
+  const quantity = opts.readOnly ? '' : cardCollectionQuantityHtml(
+    card, printingSwitchHtml(colIdx != null ? 'ciPrint2' : 'ciPrint'), countInHeading,
+  );
   const reco = `<button type="button" class="ghost-btn" id="ciReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const similar = `<button type="button" class="ghost-btn" id="ciSimilar"><span class="ib">${ICONS.similar}</span>Similar cards</button>`;
   const share = `<button type="button" class="ghost-btn" id="ciShare"><span class="ib">${ICONS.share}</span>Share</button>`;
-  const printing = opts.readOnly
-    ? ''
-    : `<button type="button" class="ghost-btn" id="${colIdx != null ? 'ciPrint2' : 'ciPrint'}"><span class="ib">${ICONS.swap}</span>Change printing</button>`;
   const move = collectionItem
     ? `<button type="button" class="ghost-btn" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
     : '';
@@ -196,9 +196,6 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   const addButton = colIdx != null || opts.readOnly ? '' :
     `<button type="button" class="card-add-circle" id="ciAdd" aria-label="Add to…" title="Add to…"
       aria-haspopup="dialog" aria-expanded="false" ${!discovery && isBanned(card) ? 'disabled' : ''}>${ICONS.plus}</button>`;
-  const quickAdd = addButton ? `<div class="card-print-add">
-    <button type="button" class="card-print-switch" id="ciPrint" aria-label="Change printing"
-      title="Change printing">${ICONS.swap}</button>${addButton}</div>` : '';
   const wants =
     opts.wantName && (wantListId(state.colFilter.binder) || !playingWantsRequired(opts.wantName))
       ? `<button type="button" class="ghost-btn" id="ciWantRm">Remove from ${wantListId(state.colFilter.binder) ? 'list' : 'Wants'}</button>`
@@ -217,10 +214,10 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     collectionItem,
     readOnly: opts.readOnly,
     art,
-    quantity: '',
-    summary: tradeInfo + quantity + (opts.wantName ? '<div class="want-trade-friends" hidden></div>' : ''),
-    addButton: quickAdd,
-    options: move + (!opts.readOnly && (!discovery || !quickAdd) ? addToWantsButton(card) : '') + (quickAdd ? '' : printing) + trade + share + similar + reco + wants,
+    quantity: countInHeading ? quantity : '',
+    summary: tradeInfo + (countInHeading ? '' : quantity) + (opts.wantName ? '<div class="want-trade-friends" hidden></div>' : ''),
+    addButton,
+    options: move + (!opts.readOnly && (!discovery || !addButton) ? addToWantsButton(card) : '') + trade + share + similar + reco + wants,
     rules,
     neighbors: carousel.neighbors,
     panel,
@@ -332,8 +329,10 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     if (!wantListId(state.colFilter.binder) && playingWantsRequired(nm)) return;
     dismissWantedCards([nm]);
     toast(nm + ' removed from ' + wantFolderTitle(state.colFilter.binder) + '.');
-    closeTopOverlay();
     if (state.screen === 'collection') render();
+    openCardInfo(card, { ...opts, wantName:null, _replace:true }, {
+      scrollTop: el.querySelector('main')?.scrollTop,
+    });
   });
   el.querySelector('#ciAdd')?.addEventListener('click', ({ currentTarget }) => {
     if (!discovery) return openDeckPickPopup(card, 'main', opts.refreshFn, null, true);
@@ -491,7 +490,8 @@ function cardInfoCarousel(el, card, opts, collectionItem) {
    Collection carry that exact printing onward. */
 function openPrintingBrowse(card, opts) {
   openPrintingGrid(card, (chosen) => {
-    setPrintPref(chosen); // 1.18: remembered for THIS place only (Search, this overlay, this page)
+    if (opts?.wantName) changeWantedPrinting(opts.wantName, chosen);
+    else setPrintPref(chosen);
     toast(`Now showing the ${chosen.set_name}${chosen._foilPick ? ' ✨ foil' : ''} printing.`);
     openCardInfo(chosen, Object.assign({}, opts || {}, { _replace: true, _ppApplied: true }));
   });

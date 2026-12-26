@@ -149,7 +149,7 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
     },confirmButton={TextButton(onClick={settings=false}){Text("Done")}})
     if(section.isEmpty()){
         PageBar("Life tracker",menu){
-            IconButton(onClick={settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Foreground)}
+            HeaderIconButton(onClick={settings=true}){Icon(Icons.Default.Settings,"Settings")}
         }
         Column(Modifier.verticalScroll(rememberScrollState())){
             Intro("Ready when you are","Gather your table.","Choose your seats, track every turn, and keep your focus on the game.")
@@ -299,10 +299,10 @@ private fun PlayerName(game:Match,i:Int,store:GameStore,close:()->Unit){
 private fun Timeline(game:Match,play:(Match)->Unit,close:()->Unit){
     MobileBar("History",close,actionWidth=96.dp){
         Row{
-            IconButton(enabled=game.events.isNotEmpty(),onClick={play(game.undo())}){
+            HeaderIconButton(enabled=game.events.isNotEmpty(),onClick={play(game.undo())}){
                 Icon(painterResource(R.drawable.life_undo),"Undo")
             }
-            IconButton(enabled=!game.redoEvents.isNullOrEmpty(),onClick={play(game.redo())}){
+            HeaderIconButton(enabled=!game.redoEvents.isNullOrEmpty(),onClick={play(game.redo())}){
                 Icon(painterResource(R.drawable.life_undo),"Redo",Modifier.scale(-1f,1f))
             }
         }

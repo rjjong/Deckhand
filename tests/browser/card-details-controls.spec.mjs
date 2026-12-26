@@ -213,6 +213,13 @@ test('collection quantities reach zero without closing details, restore the prin
   });
   const sheet = page.locator('#cardSheetOverlay');
   const amount = sheet.locator('[data-collection-count]');
+  const desktop = await page.evaluate(() => cardPanelEnabled());
+  await expect(sheet.locator('.deck-card-heading [data-collection-count]')).toHaveCount(desktop ? 1 : 0);
+  if (desktop) {
+    await expect(sheet.locator('.deck-card-heading .card-collection-quantity > button')).toHaveCount(4);
+    await sheet.locator('.deck-card-summary').screenshot({path:'var/previews/collection-summary-desktop.png',animations:'disabled'});
+    expect(await sheet.locator('.deck-card-heading').evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
+  }
   const minus = sheet.getByRole('button', { name: 'Remove one from collection', exact: true });
   const plus = sheet.getByRole('button', { name: 'Add one to collection', exact: true });
   for (const button of [plus, minus]) {
@@ -336,15 +343,15 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   await expect(group.getByRole('button', { name: 'Inspiration', exact: true })).toBeVisible();
   await expect(group.locator('#ciPrint')).toHaveCount(0);
   // Measure both controls in the same frame while the card sheet slides in.
-  const [printing, add] = await sheet.evaluate(el =>
-    ['#ciPrint', '#ciAdd'].map(id => el.querySelector(id).getBoundingClientRect().toJSON()),
+  const [printing, count] = await sheet.evaluate(el =>
+    ['#ciPrint', '.card-collection-link'].map(id => el.querySelector(id).getBoundingClientRect().toJSON()),
   );
-  expect(printing.x + printing.width).toBeLessThanOrEqual(add.x);
-  expect(printing.y + printing.height/2).toBeCloseTo(add.y + add.height/2, 0);
+  expect(printing.x).toBeGreaterThan(count.x + count.width);
+  expect(printing.y + printing.height/2).toBeCloseTo(count.y + count.height/2, 0);
   await page.keyboard.press('Escape');
   await expect(group).toBeHidden();
   await expect(sheet.locator('[data-cmbbtn]')).toHaveCount(0);
-  await expect(sheet.locator('.card-collection-link + #ciTags')).toHaveCount(1);
+  await expect(sheet.locator('.deck-card-meta .deck-card-prices + #ciTags')).toHaveCount(1);
   await sheet.locator('#ciTags').click();
   const popup = page.getByRole('dialog', { name: 'Tags', exact: true });
   await expect(popup).toBeVisible();
@@ -451,7 +458,8 @@ test('mobile deck card overlay previews neighbors and distinguishes all three sw
   await expect(sheet.locator('#deckCardClose')).toHaveCount(0);
   await options.tap();
   const actions = sheet.getByRole('group', { name: 'Card actions' });
-  await expect(actions.getByRole('button', { name: 'Change printing' })).toBeInViewport();
+  await expect(summary.locator('.playing-proxy-option + #csChangePrinting')).toBeInViewport();
+  await expect(summary.locator('.deck-card-prices + #csTags')).toBeVisible();
   await expect(actions.getByRole('checkbox', { name: 'Proxy' })).toHaveCount(0);
   await expect(actions.getByRole('button', { name: 'Move to sideboard' })).toBeVisible();
   await expect(actions.getByRole('button', { name: 'Similar cards' })).toBeVisible();
@@ -806,7 +814,18 @@ test('official tags stay locked across decks while custom tags can be reused', a
   await expect(popup.locator('.oracle-chips button')).toHaveCount(0);
   await popup.locator('#tagInput').fill('Ramp');
   await popup.locator('#tagInput').press('Enter');
+  await expect(popup.locator('[data-rmtag="Ramp"]')).toBeVisible();
+  expect(await page.evaluate(() => {
+    const d = getDeck('custom');
+    return [d.cards[0],{...d.cards[0],name:'Only official'}].map(
+      card => _deckFilterPredicate(d,{tag:'ramp',userTagsOnly:true})(card),
+    );
+  })).toEqual([true,false]);
+  await popup.locator('#tagInput').fill('ramp');
+  await popup.locator('#tagInput').press('Enter');
   await expect(popup.locator('.tag-feedback')).toContainText('already');
+  await popup.locator('[data-rmtag="Ramp"]').click();
+  await expect(popup.locator('.oracle-chips')).toContainText('ramp');
   await popup.locator('#tagInput').fill('tes');
   await popup.locator('[data-picktag="Tested"]').click();
   await expect(popup.locator('.tag-chips')).toContainText('Tested');

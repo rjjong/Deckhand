@@ -107,7 +107,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   });
   await page.goto(link);
   const view = page.locator('#sharedDeck');
-  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Riley');
+  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
   await expect(view.locator('.deck-banner')).toBeVisible();
@@ -165,7 +165,8 @@ test('a shared link downloads the default decklist before loading and shows alig
       await expect(view.locator('.deck-view-picker, .app-titlebar input[type=search]')).toHaveCount(0);
       await expect(view.locator('.deck-banner h1')).toHaveText('Shared fixture');
       await expect(view.locator('.deck-banner-description')).toHaveText('A shared snapshot');
-      await expect(view.locator('.deck-banner :is(textarea, input, button:not(.bracket-details))')).toHaveCount(0);
+      await expect(view.locator('.deck-banner :is(textarea, input, button:not(.bracket-details, .deck-banner-warning))')).toHaveCount(0);
+      await expect(view.getByRole('button',{name:'View format violations'})).toBeVisible();
       await expect(view.locator('.deck-banner-image')).toHaveAttribute('src', '/icon-192.png?cover=myr');
       await expect(view.locator('.deck-banner-image')).toBeVisible();
       const banner = await view.locator('.deck-banner').boundingBox();
@@ -428,6 +429,7 @@ test('shared decks copy the full list and show destination choices only for sele
   await expect(fab).toBeHidden();
   const header = await view.locator('.app-titlebar').boundingBox();
   const dots = await view.locator('#sharedDeckActions').boundingBox();
+  await expect(view.locator('#sharedDeckActions')).toHaveCSS('border-top-width','1px');
   expect(header.x + header.width - dots.x - dots.width).toBeLessThan(24);
   expect(Math.abs(header.y + header.height/2 - dots.y - dots.height/2)).toBeLessThan(3);
   await page.evaluate(() => {
@@ -436,7 +438,11 @@ test('shared decks copy the full list and show destination choices only for sele
   });
   const search = view.getByRole('searchbox');
   await search.fill('Myr');
-  await (await sharedAction(page, 'Copy deck list')).click();
+  const copy = await sharedAction(page,'Copy deck list');
+  const icons = await page.locator('#tileMenuPop button svg').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));
+  expect(icons.length).toBeGreaterThanOrEqual(3);
+  expect(icons.every(width=>width>=14 && width<=24)).toBe(true);
+  await copy.click();
   expect(await page.evaluate(() => window.copiedDeck)).toBe('Deck Leader\n2 Copper Myr\nTest Spell');
   await search.clear();
   await chooseSharedView(view, 'Tiles');
@@ -453,7 +459,7 @@ test('shared decks copy the full list and show destination choices only for sele
   await page.locator('#dpCancel').click();
   await fab.click();
   await choices.getByText('Add to want list').click();
-  await page.locator('#tileMenuPop').getByText('Cube picks').click();
+  await page.locator('#wantListPicker').getByText('Cube picks').click();
   await expect(fab).toBeHidden();
   expect(await page.evaluate(() => state.collection.wantsManual.filter(row => row.listIds?.includes('test')).length)).toBe(2);
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
@@ -574,4 +580,72 @@ test('shared deck collection import defaults to proxies and reuses owned copies 
     ),
   ).toBe(2);
   await expect(page.locator('#sharedDeck')).toBeVisible();
+});
+
+test('shared name lookups accept legal MTGO printings and still flag digital-only cards', async ({page}) => {
+  const leader={...cards[0],name:'The Master of Keys',color_identity:['W','U','B']};
+  const swamp={...cards[2],name:'Swamp',type_line:'Basic Land — Swamp',color_identity:['B']};
+  const dance={...cards[3],name:'Dance of the Dead',type_line:'Enchantment — Aura',digital:true,
+    games:['mtgo'],set:'me2',set_type:'masters',color_identity:['B'],legalities:{commander:'legal'}};
+  const digital={...dance,name:'Digital Test',set_type:'alchemy',legalities:{commander:'not_legal'}};
+  await page.route('**/api/scryfall/cards/collection', route=>{
+    const names=route.request().postDataJSON().identifiers.map(x=>x.name);
+    return route.fulfill({json:{data:[leader,swamp,dance,digital].filter(card=>names.includes(card.name))}});
+  });
+  const open=async card=>{
+    const payload={n:'Shared test',f:'commander',a:leader.name,c:[card.name,...Array(98).fill(swamp.name)],m:[]};
+    await page.goto('/?deck=r'+Buffer.from(JSON.stringify(payload)).toString('base64url'));
+    await expect(page.locator('#sharedDeckGroups [data-shared-card]').first()).toBeVisible();
+  };
+  await open(dance);
+  const warning=page.locator('#sharedDeck .deck-banner-warning');
+  await expect(warning).toHaveCount(0);
+  await open(digital);
+  await warning.click();
+  const dialog=page.getByRole('dialog',{name:'Format violations'});
+  await expect(dialog).toContainText('Digital Test');
+  await dialog.getByRole('button',{name:'Close format violations'}).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('public decks support signed-in comments and explain format violations independently of house rules', async ({page},info) => {
+  const posts=[];
+  await page.route('**/api/playgroup', route=>{
+    const {op,deck,message}=route.request().postDataJSON();
+    if(op==='comment')posts.push({deck,message});
+    return route.fulfill({json:{comments:posts.map((p,i)=>({...p,name:'Visitor',id:i+1,posted:Date.now(),mine:true})),likes:2,notices:[]}});
+  });
+  const island={...cards[2],name:'Island',type_line:'Basic Land — Island',color_identity:['U']};
+  const hybrid={...cards[3],name:'Hybrid Test',color_identity:['U','R'],mana_cost:'{U/R}',legalities:{commander:'legal'}};
+  const leader={...cards[0],color_identity:['U']};
+  await page.route('**/api/scryfall/cards/collection', route=>route.fulfill({json:{data:[leader,island,hybrid]}}));
+  await page.goto('/');
+  await page.waitForFunction(()=>typeof openSharedDeck==='function');
+  const report=await page.evaluate(([leader,island,hybrid])=>{
+    const deck={name:'Example',format:'commander',admiral:leader,cards:Array(99).fill(island),
+      maybeboard:[],sideboard:[],houseRules:{allowCommanderHybridColors:true}};
+    const legal=sharedDeckLegality(deck);
+    deck.cards[0]=hybrid;
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    openSharedDeck({n:'Example',f:'commander',a:leader.name,c:deck.cards.map(c=>c.name),m:[],houseRules:deck.houseRules},
+      null,null,{id:'published',likes:2});
+    return legal;
+  },[leader,island,hybrid]);
+  expect(report).toBeNull();
+  const view=page.locator('#sharedDeck');
+  const warning=view.locator('.deck-banner-warning');
+  const dialog=page.getByRole('dialog',{name:'Format violations'});
+  await expect(view.locator('.deck-banner')).not.toContainText('matching hybrid mana');
+  await warning.click();
+  await expect(dialog).toContainText('matching hybrid mana');
+  await expect(dialog).toContainText('Hybrid Test');
+  await dialog.getByRole('button',{name:'Done'}).click();
+  await expect(dialog).toBeHidden();
+  await expect(warning).toBeFocused();
+  if(info.project.name==='mobile')await view.locator('[aria-controls=sharedComments]').click();
+  const panel=view.locator('#sharedComments');
+  await panel.getByPlaceholder('Add a comment…').fill('Cool deck');
+  await panel.getByRole('button',{name:'Post comment'}).click();
+  await expect(panel.locator('article')).toContainText('Cool deck');
+  expect(posts).toEqual([{deck:'public:published',message:'Cool deck'}]);
 });

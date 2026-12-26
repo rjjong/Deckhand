@@ -51,6 +51,7 @@ function removeFromWantList(names, folder = state.colFilter?.binder) {
   state.collection.wantsManual = state.collection.wantsManual.filter(card => {
     if (!keys.has(playingNameKey(card.name)) || !card.listIds?.includes(id)) return true;
     card.listIds = card.listIds.filter(item => item !== id);
+    if (card.listAddedAt) delete card.listAddedAt[id];
     return card.unlisted || card.listIds.length;
   });
   saveCollection();
@@ -306,10 +307,10 @@ function openWantsSelectionMenu(anchor) {
   openFabMenu(
     [
       { label: ICONS.trash + (named ? 'Remove from list' : 'Remove from Wants'), fn: remove, danger: true },
-      ...(namedWantLists().some(list => list.id !== named) ? [{
+      {
         label: mIco('heart') + 'Add to want list',
         fn: () => chooseWantList(anchor, rows, () => { state.wantSel = null; render(); }),
-      }] : []),
+      },
       { label: ICONS.close + 'Deselect all', fn: clearWantsSelection },
       { label: ICONS.copy + 'Export to Cardmarket', fn: openCardmarketExport },
       ...(root.querySelector('.want-tile:not(.csel)')

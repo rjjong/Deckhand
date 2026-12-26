@@ -4,7 +4,7 @@ function desktopDestinations() {
     { k: 'home', l: 'News', i: ICONS.home, group: 'home' },
     ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
     { k: 'spoilers', l: 'Spoilers', i: ICONS.spoilers, group: 'library' },
-    ...(ACCOUNT_OWNER ? [{ k:'playgroup', l:'Playgroup'+groupBadge(), i:groupIcon, group:'library' }] : []),
+    ...(ACCOUNT_OWNER ? [{ k:'playgroup', l:'Playgroup', i:groupIcon, group:'library' }] : []),
     { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
     { k: 'lands', l: 'Land Calculator', i: LAND_ICON, group: 'tools' },
     { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },
@@ -20,7 +20,7 @@ function desktopNavGroup(group) {
   const links = desktopDestinations().filter((item) => item.group === group);
   return `<div class="desktop-only rail-${group}">
     ${group === 'tools' ? '<span class="rail-heading">Tools</span>' : ''}
-    ${links.map(({ k, l, i }) => `<button type="button" class="banner-tab${state.screen === k ? ' active' : ''}" data-rail-page="${k}" title="${l}" aria-label="${k === 'life' || k === 'share-app' ? l : 'Open ' + l}"${state.screen === k ? ' aria-current="page"' : ''}>${i}<span class="tab-label">${l}</span>${k === 'settings' && cardPanelEnabled() ? backupBadgeHtml() : ''}</button>`).join('')}
+    ${links.map(({ k, l, i }) => `<button type="button" class="banner-tab${state.screen === k ? ' active' : ''}" data-rail-page="${k}" title="${l}" aria-label="${k === 'life' || k === 'share-app' ? l : 'Open ' + l}"${state.screen === k ? ' aria-current="page"' : ''}>${k === 'playgroup' ? playgroupRailIcon() : i}<span class="tab-label">${l}</span>${k === 'settings' && cardPanelEnabled() ? backupBadgeHtml() : ''}</button>`).join('')}
   </div>`;
 }
 
@@ -57,7 +57,6 @@ function syncDesktopDeckNav(deck) {
 
 function goDesktopDestination(key) {
   if (key === 'share-app') return shareDeckhandApp();
-  if(key==='playgroup')return openPlaygroup();
   if (key.startsWith('deck-')) {
     const deck = state.screen === 'decklist' && getDeck(state.activeDeckId);
     if (!deck) return;
@@ -72,7 +71,7 @@ function goDesktopDestination(key) {
     return;
   }
   // Rail tools share the left edge and leave the right panel in place.
-  if (key === 'judge' || key === 'trade' || Object.hasOwn(workspacePanelPages, key)) {
+  if (key === 'playgroup' || key === 'judge' || key === 'trade' || Object.hasOwn(workspacePanelPages, key)) {
     activatePanelSide('left');
     const current = document.querySelector('[data-rail-page][aria-expanded="true"]');
     if (current?.dataset.railPage === key) {
@@ -81,20 +80,25 @@ function goDesktopDestination(key) {
     }
     dismissLeftPanels();
   }
+  if (key === 'playgroup') {
+    if (activeDialog('pgSheet')?.classList.contains('shared-with-me'))
+      return closeOverlayThen(() => openPlaygroup());
+    return openPlaygroup();
+  }
   if (key === 'judge') openCROverlay();
   else switchPage(key, true);
 }
 
 function syncDesktopLinks(panel) {
   const active = panel?.dataset.deckId ? 'deck-lands' :
-    { desktopTradePanel: 'trade', crOverlay: 'judge' }[panel?.id] ||
+    { pgSheet: 'playgroup', desktopTradePanel: 'trade', crOverlay: 'judge' }[panel?.id] ||
     panel?.id?.replace(/-panel$/, '');
   const nav = document.querySelector('.app > .app-navigation');
   if (!nav || nav.dataset.railPanel === (active || '')) return;
   nav.dataset.railPanel = active || '';
   for (const button of nav.querySelectorAll('[data-rail-page]')) {
     const key = button.dataset.railPage;
-    if (key === 'deck-lands' || key === 'trade' || key === 'judge' || Object.hasOwn(workspacePanelPages, key)) {
+    if (key === 'playgroup' || key === 'deck-lands' || key === 'trade' || key === 'judge' || Object.hasOwn(workspacePanelPages, key)) {
       const expanded = String(key === active);
       if (button.getAttribute('aria-expanded') !== expanded)
         button.setAttribute('aria-expanded', expanded);
@@ -256,7 +260,7 @@ function dockOverlaySearch(overlay) {
 
 const headerOrderHtml = (id, icon, label, value, title) =>
   `<button type="button" id="${id}" class="deck-order" aria-haspopup="menu" aria-label="${title}: ${value}" title="${title}">
-      ${icon}<span>${label} · ${value}</span><svg class="deck-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      ${icon}<span>${label ? label + ' · ' : ''}${value}</span><svg class="deck-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
     </button>`;
 const headerGroupIcon =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8M5 8v8m14-8v8M8 19h8"/><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="16" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/></svg>';
@@ -282,6 +286,12 @@ function updateHeaderSort(button, sort, dir) {
 
 // Build the header before page handlers attach, retaining the existing sort actions.
 function dockPageOrder(field) {
+  if (field.classList.contains('public-deck-order')) {
+    field.insertAdjacentHTML('beforebegin', `<div class="page-order">${headerOrderHtml(
+      'publicDeckSortBtn', SORT_ICON, '', publicDeckSort === 'likes' ? 'Most liked' : 'Newest first', 'Sort public decks'
+    )}</div>`);
+    return;
+  }
   const sort = field.querySelector('#deckSortBtn, #colSortBtn, #srSortBtn');
   if (!sort) return;
   const decks = sort.id === 'deckSortBtn';

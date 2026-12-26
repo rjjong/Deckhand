@@ -81,7 +81,10 @@ test('busy status updates automatically, leaves questions intact and does not ch
   });
   await expect(page.locator('#crJudge')).toHaveAttribute('title', /helping another player/);
   await expect(page.locator('#crCount')).toHaveText('10 left');
-  await expect(page.locator('#crJudge')).toBeEnabled();
+  await expect(page.locator('#crJudge')).toBeDisabled();
+  await page.locator('#crQ').fill('     ');
+  await expect(page.locator('#crJudge')).toBeDisabled();
+  await expect(page.locator('#crJudge')).toHaveCSS('border-radius', '50%');
   await expect(page.locator('#crJudge .judge-button-progress')).toBeVisible();
   await expect(page.locator('#cjAvailability')).toHaveCount(0);
   await page.locator('#crQ').fill('Does a creature with zero toughness die?');
@@ -201,6 +204,7 @@ test('gavel status indicator fits small screens and remains readable in every co
   await page.addStyleTag({
     content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
   });
+  await page.locator('#crQ').fill('Does trample work here?');
   for (const theme of ['dark', 'light'])
     for (const guild of [
       'azorius',
@@ -226,6 +230,18 @@ test('gavel status indicator fits small screens and remains readable in every co
         await page.locator('#crOverlay').evaluate((el) => el.scrollWidth <= el.clientWidth),
       ).toBe(true);
       await expect(page.locator('#crJudge')).toBeInViewport();
+      const accent = await page.locator('#crJudge').evaluate(button =>
+        getComputedStyle(button).getPropertyValue('--scheme-accent').trim());
+      const expected = await page.evaluate(color => {
+        const sample = document.createElement('span');
+        sample.style.color = color;
+        document.body.append(sample);
+        const value = getComputedStyle(sample).color;
+        sample.remove();
+        return value;
+      }, accent);
+      await expect(page.locator('#crJudge')).toHaveCSS('background-color', expected);
+      await expect(page.locator('.cj-ex .hub-icon').first()).toHaveCSS('color', expected);
       const samples = await auditContrast(page, '#crJudge');
       expect(
         samples.filter((sample) => sample.ratio < sample.minimum),

@@ -120,13 +120,13 @@ function histLabel(e) {
     case 'add':
       return { ico: '+', html: `${A} ${nm}` };
     case 'addMaybe':
-      return { ico: '☆', html: `${A} ${nm} to Maybeboard` };
+      return { ico: '☆', html: `${A} · Maybe · ${nm}` };
     case 'addSide':
       return { ico: ICONS.sideboard, html: `${A} ${nm} to Sideboard` };
     case 'remove':
       return { ico: '−', html: `${R} ${nm}` };
     case 'removeMaybe':
-      return { ico: '−', html: `${R} ${nm} from Maybeboard` };
+      return { ico: '−', html: `${R} · Maybe · ${nm}` };
     case 'removeSide':
       return { ico: '−', html: `${R} ${nm} from Sideboard` };
     case 'moveBoard':
@@ -146,7 +146,8 @@ function histLabel(e) {
     case 'companion':
       return { ico: '', html: `${nm} set as companion` };
     case 'bulk':
-      return { ico: '✎', html: nm };
+      // Android stores quantity changes as summaries, including older offline edits.
+      return { ico: '✎', html: nm.replace(/^(Added|Removed) (\d+ × .+) (?:to |from |· )Maybeboard$/, '$1 · Maybe · $2') };
     default:
       return { ico: '•', html: nm || 'Change' };
   }

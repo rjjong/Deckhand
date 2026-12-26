@@ -99,7 +99,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
         when(page){
             "Menu"->GlassPage(header={
                 PageBar(page,close){
-                    IconButton(onClick={page="Settings"}){Icon(Icons.Default.Settings,"Settings",tint=Foreground)}
+                    HeaderIconButton(onClick={page="Settings"}){Icon(Icons.Default.Settings,"Settings")}
                 }
             }){inset->
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(top=inset,bottom=18.dp)){
@@ -132,7 +132,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                     HubRow(R.drawable.web_camera,"Card scanner","Recognition, scan speed and repeat detection"){dialog="Scanner"}
                     HubRow(R.drawable.web_heart,"Life Tracker","Turn timer and saved games"){dialog="Life Tracker"}
                     HubRow(R.drawable.web_binder,"Collection","Card display and trade history"){dialog="Collection"}
-                    HubRow(R.drawable.web_bell,"Notifications","Updates, spoilers, Wants and social alerts"){dialog="Notifications"}
+                    HubRow(R.drawable.web_bell,"Notifications","Updates, spoilers and social alerts"){dialog="Notifications"}
                     HubRow(R.drawable.web_bug,"Bug report & feedback","Report a problem or suggest an improvement"){dialog="Feedback"}
                     HubRow(R.drawable.web_history,"Version & changelog","Android "+BuildConfig.VERSION_NAME){page="Version & changelog"}
                 }
@@ -166,15 +166,11 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
         "Feedback"->FeedbackDialog(account,{dialog=""},{dialog="Account & Sync"})
         "Scanner"->ScanSettings(context.scanOptions(),{dialog=""}){dialog=""}
         "Notifications"->NotificationSettings{dialog=""}
-        "Color"->GuildPicker{dialog="Personalization"}
+        "Personalization"->PersonalizationDialog(launch,start,{start=it;prefs.edit().putInt("start",it).apply()}){dialog=""}
         ""->Unit
         else->AlertDialog(onDismissRequest={dialog=""},title={Text(dialog)},text={
             Column(Modifier.verticalScroll(rememberScrollState())){
                 when(dialog){
-                    "Personalization"->{
-                        Choice("Startup page",launch,launch[start]){start=launch.indexOf(it);prefs.edit().putInt("start",start).apply()}
-                        HubRow(R.drawable.web_spark,"Color scheme",prefs.getString("guild","Device")?:"Device"){dialog="Color"}
-                    }
                     "Life Tracker"->{
                         var timer by remember{mutableStateOf(prefs.getBoolean("timer",false))}
                         Row(verticalAlignment=Alignment.CenterVertically){

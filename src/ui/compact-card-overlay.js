@@ -297,7 +297,6 @@ function wireCompactCard(el, neighbors, onCard, { opening }) {
   const track = main.querySelector('.deck-card-track');
   const stage = track.parentElement;
   const summary = main.querySelector('.deck-card-summary');
-  summary.querySelector('.card-collection-link')?.after(summary.querySelector('.deck-card-tags'));
   const shade = el.querySelector('.deck-card-shade');
   const panel = el.classList.contains('card-details-panel');
   const menus = Array.from(inner.querySelectorAll('.deck-card-menu'), (menu) =>

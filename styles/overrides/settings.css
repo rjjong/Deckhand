@@ -132,7 +132,7 @@
   padding-top:14px;
 }
 :is(#clearLifeHistoryRow,#clearTradeHistoryRow) :is(.hub-icon, strong) {
-  color: var(--danger);
+  color: var(--danger-ink);
 }
 #feedbackPreview img {
   display: block;

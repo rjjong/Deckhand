@@ -1,6 +1,8 @@
 package com.mtgdeckhand.app
 
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 
 import android.content.Intent
 import android.net.Uri
@@ -33,7 +35,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
     MobileBar(page,back,if(page=="Ban lists")deckFormats[format] else null,linked=page=="Ban lists" || page=="Comprehensive Rules"){
         if(page=="Ban lists")Box{
             var show by remember{mutableStateOf(false)}
-            IconButton(onClick={show=true}){Icon(androidx.compose.ui.res.painterResource(R.drawable.web_edit),"Change format",tint=Foreground)}
+            HeaderIconButton(onClick={show=true}){Icon(Icons.Default.MoreVert,"Change format")}
             AnchoredMenu(show,{show=false}){
                 summaries.keys.forEach{id->DropdownMenuItem(text={Text(deckFormats[id]?:id,color=if(format==id)Gold else Foreground)},onClick={format=id;show=false})}
             }
@@ -98,15 +100,17 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
         }
         "Ban lists"->{
             var filter by rememberSaveable{mutableStateOf("All")}
-            SearchPill(query,{query=it},"Card name…"){
-                Box{
-                    var show by remember{mutableStateOf(false)}
-                    IconButton(onClick={show=true}){
-                        Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Filter status",tint=if(filter=="All")Foreground else Gold)
-                    }
-                    AnchoredMenu(show,{show=false}){
-                        listOf("All","Banned","Restricted").forEach{status->
-                            DropdownMenuItem(text={Text(status,color=if(filter==status)Gold else Foreground)},onClick={filter=status;show=false})
+            Box(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)){
+                SearchPill(query,{query=it},"Card name…"){
+                    Box{
+                        var show by remember{mutableStateOf(false)}
+                        IconButton(onClick={show=true}){
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_filter),"Filter status",tint=if(filter=="All")Foreground else Gold)
+                        }
+                        AnchoredMenu(show,{show=false}){
+                            listOf("All","Banned","Restricted").forEach{status->
+                                DropdownMenuItem(text={Text(status,color=if(filter==status)Gold else Foreground)},onClick={filter=status;show=false})
+                            }
                         }
                     }
                 }

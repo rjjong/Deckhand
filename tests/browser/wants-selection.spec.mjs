@@ -411,7 +411,7 @@ test('Wants combines several deck destinations and only fills slots in the chose
   await selectAllWants(page);
   await page.locator('#binderFab').click();
   const actions = page.locator('#fabMenu .fab-action-label');
-  await expect(actions).toHaveText(['Add to deck…','Add to binder…','Add to trade','Export to Cardmarket','Deselect all','Remove from Wants']);
+  await expect(actions).toHaveText(['Add to deck…','Add to binder…','Add to trade','Export to Cardmarket','Deselect all','Add to want list','Remove from Wants']);
   await actions.first().click();
   const dialog=page.locator('#wantedDeckDialog');
   await expect(dialog.locator('.dp-row')).toHaveCount(2);
@@ -443,7 +443,7 @@ test('Wants Add all fills every listed deck once and leaves unrelated Wants inta
   await expect(page.locator('[data-wn="Gamma Sage"]')).toHaveClass(/csel/);
 });
 
-test('Wants bells request permission on the first saved target and settings clear only alerts',async({page},info)=>{
+test('Wants bells request permission on the first saved target and stay manageable per card',async({page},info)=>{
   await page.evaluate(()=>{
     window.promptCount=0;
     Object.defineProperty(window,'Notification',{value:{
@@ -468,34 +468,11 @@ test('Wants bells request permission on the first saved target and settings clea
   }
   expect(await page.evaluate(()=>[window.promptCount,wantsNoticeSettings().system])).toEqual([1,true]);
   await page.screenshot({path:'var/previews/wants-bells-'+info.project.name+'.png'});
-  const settings=async()=>{
-    await page.evaluate(()=>switchPage('settings'));
-    await page.locator('#notificationsRow').click();
-  };
-  const wants=async()=>{
-    await page.locator('.settings-category-done').click();
-    await expect(page.locator('#settingsCategoryDialog')).toHaveCount(0);
-    await page.evaluate(()=>{switchPage('collection');openBinderIn('__wants__')});
-  };
-  await settings();
-  await page.locator('#wantsNotifyEnabled').uncheck();
-  await wants();
-  await expect(bells).toHaveCount(0);
-  await settings();
-  await expect(page.locator('#wantsNotifyEnabled')).not.toBeChecked();
-  const clear=page.locator('#clearWantsAlerts');
-  await expect(clear).toContainText('2 watched cards');
-  await clear.click();
-  await page.locator('#iacCancel').click();
-  await expect(clear).toContainText('2 watched cards');
-  await clear.click();
-  await page.locator('#iacOk').click();
-  await expect(clear).toBeDisabled();
-  await page.locator('#wantsNotifyEnabled').check();
-  await wants();
-  await expect(bells).toHaveCount(3);
-  await expect(page.locator('.want-bell.on')).toHaveCount(0);
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem(PW_KEY)))).toEqual({});
+  await page.locator('[data-wantbell="Alpha Adept"]').click();
+  await page.locator('#pwOff').click();
+  await expect(page.locator('.want-bell.on')).toHaveCount(1);
+  expect(await page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem(PW_KEY))))).toEqual(['Beta Mage']);
+
 });
 
 test('Cardmarket exports all Wants or a selection with exact quantities and splits large lists',async({page})=>{
@@ -566,7 +543,7 @@ test('Collection separates proxy and named wants and lets search add to a list',
   await expect(page.locator('#csPrice [data-card-price]')).toHaveCSS('text-decoration-line','underline');
   await page.locator('#ciAdd').click();
   await page.getByText('Add to Wants',{exact:true}).last().click();
-  await page.locator('#tileMenuPop').getByText('Birthday gifts').click();
+  await page.locator('#wantListPicker').getByText('Birthday gifts').click();
   await expect.poll(()=>page.evaluate(()=>computeWants('want-list:'+state.collection.wantLists[0].id).length)).toBe(1);
   await page.reload();
   await expect.poll(()=>page.evaluate(()=>state.homeLoaded)).toBe(true);
@@ -612,4 +589,44 @@ test('hold a want list to rename, change sharing and confirm removal', async ({p
   await expect(tile).toHaveCount(0);
   expect(await page.evaluate(()=>computeWants().map(c=>c.name).sort())).toEqual(['Alpha Adept','Gamma Sage']);
   await expect(page.locator('[data-binderopen="want-list:b"]')).toContainText('1 card');
+});
+
+test('Wants date order uses additions to the folder and retains the original date on repeat',async({page})=>{
+  await page.evaluate(()=>{
+    state.decksIndex[0].changelog=[{type:'add',name:'Alpha Adept',ts:200}];
+    state.collection.wantLists=[{id:'one',name:'Picks'}];
+    const [b,g]=state.collection.wantsManual;
+    Object.assign(b,{addedAt:300,listIds:['one'],listAddedAt:{one:400}});
+    Object.assign(g,{addedAt:100,listIds:['one'],listAddedAt:{one:500}});
+    addManualWant(b,'want-list:one');
+    render();
+  });
+  async function order(direction,expected){
+    await page.locator('#colSortBtn:visible, .desktop-collection-sort:visible').first().click();
+    await page.locator('#tileMenuPop').getByText('Date added: '+direction+' first').click();
+    await expect.poll(()=>page.locator('.want-tile').evaluateAll(nodes=>nodes.map(el=>el.dataset.wn))).toEqual(expected);
+  }
+  await order('newest',['Beta Mage','Alpha Adept','Gamma Sage']);
+  await order('oldest',['Gamma Sage','Alpha Adept','Beta Mage']);
+  await page.evaluate(()=>openBinderIn('want-list:one'));
+  await order('newest',['Gamma Sage','Beta Mage']);
+});
+
+test('Want list picker creates the first list without losing a selection on cancel',async({page},info)=>{
+  await selectAllWants(page);
+  await chooseWantsAction(page,'Add to want list');
+  const dialog=page.locator('#wantListPicker');
+  await expect(dialog.getByText('All wants')).toBeVisible();
+  await dialog.getByText('New want list').click();
+  await page.locator('#iapCancel').click();
+  await expect(dialog).toBeVisible();
+  await dialog.screenshot({path:'var/previews/want-picker-'+info.project.name+'.png',animations:'disabled'});
+  await dialog.getByText('New want list').click();
+  await page.locator('#iapInput').fill('Presents');
+  await page.locator('#iapOk').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>{
+    const list=state.collection.wantLists[0];
+    return [list.name,computeWants('want-list:'+list.id).filter(c=>c.addedAt>0).length];
+  })).toEqual(['Presents',3]);
 });

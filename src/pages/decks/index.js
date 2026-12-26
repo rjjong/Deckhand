@@ -2,23 +2,18 @@
 
 /* ---------------- HOME / MY DECKS ---------------- */
 
-function deckPriceNames(d) {
-  return [
-    ...new Set(
-      deckLeaders(d)
-        .concat(d.cards || [])
-        .map((card) => card.name),
-    ),
-  ];
-}
-
-function deckPriceFromCache(d, names = deckPriceNames(d)) {
+function deckPriceFromCache(d, cards = deckLeaders(d).concat(d.cards || [])) {
   let total = 0;
-  let complete = names.length > 0;
+  let complete = cards.length > 0;
   let fresh = complete;
   const now = Date.now();
-  for (const name of names) {
-    const hit = state.priceCache[name];
+  for (const card of cards) {
+    const exact = printEur(card);
+    if (exact !== null) {
+      total += exact;
+      continue;
+    }
+    const hit = state.priceCache[card.name];
     const age = now - hit?.t;
     // A card with no listed price is a known answer and contributes zero.
     if (age < SWR_SERVE && (Number.isFinite(hit.v) || hit.v === null)) {
@@ -52,11 +47,12 @@ function forgetLibraryDeckPrice(id) {
   } catch {}
 }
 
-// A total belongs to the unique names it was calculated for. Save it separately
+// Cache the actual copies, printings and finishes. Save the total separately
 // from individual lookup entries so it survives expiry, partial results and reloads.
 function libraryDeckPrice(d) {
-  const names = deckPriceNames(d);
-  const signature = JSON.stringify(names.sort());
+  const cards = deckLeaders(d).concat(d.cards || []);
+  const signature = JSON.stringify(cards.map(c =>
+    [c.name, c.id || c.set, c.collector_number, !!c._foilPick]).sort());
   if (!savedDeckPrices.has(d.id)) {
     let saved = null;
     try {
@@ -68,7 +64,7 @@ function libraryDeckPrice(d) {
   const cached =
     saved?.signature === signature && Number.isFinite(saved.total) ? saved.total : null;
   if (refreshingLibraryDeck === d.id) return cached;
-  const price = deckPriceFromCache(d, names);
+  const price = deckPriceFromCache(d, cards);
   if (!price.complete || (!price.fresh && cached !== null)) return cached;
   if (cached !== price.total) {
     const entry = { signature, total: price.total };
@@ -306,7 +302,7 @@ function commanderBracketReport(deck) {
     const row = _bulkIdx?.byName?.get(card.name.toLowerCase());
     const text = oracleAllText(card).trim() || row?.ot || row?.f?.map((face) => face.ot).join('\n') || '';
     return {text, tags:oracleTagsFor(card)};
-  });
+  }, deckComboMatches(deck).filter(combo => combo.cards.length === 2));
 }
 
 function estimatedCommanderBracket(deck) {
@@ -358,7 +354,7 @@ function libraryDeckGroups(decks, mode) {
 
 function deckFormatGroupsHtml(decks) {
   state.deckGroupCollapsed ||= {};
-  const mode = cardPanelEnabled() ? state.deckLibraryGroup : 'format';
+  const mode = state.deckLibraryGroup || 'format';
   if (mode === 'none')
     return `<div class="deck-grid deck-format-grid">${sortLibraryDecks(decks).map(deckTileHtml).join('')}</div>`;
   const groups = libraryDeckGroups(decks, mode);
@@ -426,8 +422,10 @@ function homeHtml() {
       >
         ${SORT_ICON}
       </button>
+      ${cardPanelEnabled() ? '' : `<button type="button" class="ghost-btn search-tool" id="deckLibraryGroupBtn"
+        aria-label="Group decks" aria-haspopup="menu">${headerGroupIcon}</button>`}
     </div>
-    ${ACCOUNT_OWNER ? '<button class="ghost-btn" id="pgFolder">'+groupIcon+'Shared With Me</button>' : ''}
+    ${ACCOUNT_OWNER ? menuCardHtml('pgFolder', ICONS.library, 'Shared With Me', 'Decks from your playgroup') : ''}
     <button class="deck-fab" id="deckFab" title="New">${ICONS.plus}</button>
     ${
       !state.homeLoaded
@@ -559,7 +557,7 @@ async function sweepDeckPrices() {
         break;
       }
       const d = getDeck(id);
-      if (!d || !deckPriceNames(d).length || deckPriceFromCache(d).fresh) continue;
+      if (!d || (!d.cards?.length && !deckLeaders(d).length) || deckPriceFromCache(d).fresh) continue;
       libraryDeckPrice(d); // preserve an existing complete estimate before refreshing
       refreshingLibraryDeck = id;
       try {
@@ -583,6 +581,19 @@ async function sweepDeckPrices() {
 }
 
 function wireHome() {
+  if (!comboIndex && state.decksIndex.length) loadDeckCombos().then(() => {
+    if (!comboIndex || state.screen !== 'decks') return;
+    for (const tile of document.querySelectorAll('.deck-tile[data-id]')) {
+      const deck = getDeck(tile.dataset.id);
+      const badge = tile.querySelector('.tile-bracket');
+      if (!deck || !badge) continue;
+      const level = deckBracketLevel(deck);
+      badge.dataset.bracket = level;
+      badge.textContent = 'B' + level;
+      badge.setAttribute('aria-label','Bracket ' + level);
+      tile.querySelector('.tile-format-label').textContent = fmtLabelOf('commander') + ' · Bracket ' + level;
+    }
+  });
   clearTimeout(deckTimeTimer);
   // A pending edit may finish its debounced save just after leaving the deck.
   const pending = state.decksIndex.some((deck) => deck._saveStatus === 'saving');
@@ -593,6 +604,15 @@ function wireHome() {
   document.getElementById('deckSortBtn')?.addEventListener('click', (event) => {
     event.stopPropagation();
     openDeckLibrarySortMenu(event.currentTarget);
+  });
+  document.getElementById('deckLibraryGroupBtn')?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openCardSortMenu(event.currentTarget, [['format','asc','Format'], ['none','asc','None']],
+      state.deckLibraryGroup || 'format', 'asc', (mode) => {
+        state.deckLibraryGroup = mode;
+        render();
+        document.getElementById('deckLibraryGroupBtn')?.focus({ preventScroll: true });
+      });
   });
   scheduleDeckPriceSweep();
   document.getElementById('newDeckBtn2')?.addEventListener('click', () => openModal('newdeck'));
@@ -670,7 +690,7 @@ function openDeckTileMenu(id, anchorEl) {
     { label: mIco('copy') + 'Duplicate', fn: () => openDeckTileEdit(d, 'duplicate') },
     { label: mIco('share') + 'Share', separator: true, fn: () => shareDeck(d) },
     ...(groupAccount() ? [{
-      label: mIco('share') + 'Share type', fn: () => openDeckTileEdit(d, 'visibility'),
+      label: mIco('globe') + 'Share type', fn: () => openDeckTileEdit(d, 'visibility'),
     }] : []),
     { label: mIco('swap') + 'Format', fn: () => openDeckTileEdit(d, 'format') },
     {

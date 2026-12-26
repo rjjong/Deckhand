@@ -36,7 +36,10 @@ function playingOwnedCounts() {
 
 function playingDeckCopy(card, proxy = !!card.proxy) {
   const copy = { ...card, proxy };
-  if (proxy) copy._foilPick = false;
+  if (proxy) {
+    copy._foilPick = false;
+    copy._wantedAt = Date.now();
+  } else delete copy._wantedAt;
   delete copy._playingOwned;
   delete copy._playingMovedCondition;
   delete copy._playingMissing;
@@ -52,12 +55,17 @@ function releaseDeckCopyAsProxy(card) {
     '_playingOwned' in card ||
     '_playingMovedCondition' in card ||
     '_playingMissing' in card;
+  if (!card.proxy) card._wantedAt = Date.now();
   card.proxy = true;
   card._foilPick = false;
   delete card._playingOwned;
   delete card._playingMovedCondition;
   delete card._playingMissing;
   return changed;
+}
+
+function virtualAdditionMessage(deck) {
+  return `${deck.name} is a virtual deck. Cards will be added as proxies. Your physical copies will stay in their current collection, binder or deck.`;
 }
 
 function setDeckVirtual(deck, virtual) {
@@ -113,6 +121,7 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
       if (card.proxy !== proxy || !!card._playingMissing !== proxy) {
         card.proxy = proxy;
         if (proxy) {
+          card._wantedAt = Date.now();
           card._foilPick = false;
           card._playingMissing = true;
           delete card._playingOwned;
@@ -317,7 +326,11 @@ function removePlayingDeckCopy(deck, card, { loc, index } = playingDeckSlot(deck
 
 function planCollectionDeckMove(deck, card, item, source, quantity) {
   if (!deck) return { error: 'This deck is no longer available.' };
-  if (deck.virtual) return { error: 'Virtual decks only accept proxies.' };
+  if (deck.virtual) return {
+    copies: Array.from({length:quantity}, () => playingDeckCopy({...card,...colSlimCard(item),pin:1},true)),
+    warning: virtualAdditionMessage(deck),
+    virtual: true,
+  };
   const format = deckFormat(deck);
   const maximum = deckSpec(deck).max;
   let warning = '';
@@ -379,6 +392,12 @@ function transferCollectionCopies(card, item, source, destination, quantity, acc
     destination.type === 'deck' ? planCollectionDeckMove(deck, card, item, source, quantity) : null;
   if (plan?.error) return { error: plan.error };
   if (plan?.warning && plan.warning !== acceptedWarning) return { warning: plan.warning };
+  if (plan?.virtual) {
+    deck.cards.push(...plan.copies);
+    for (const copy of plan.copies) logDeckChange(deck, { type:'add', name:copy.name, card:copy });
+    scheduleSave(deck);
+    return {survivor:item, virtual:true};
+  }
   const slots = source.cards?.slice(0, quantity) || [];
   for (const slot of slots) removePlayingDeckCopy(source.deck, slot);
   if (source.deck) reconcilePartner(source.deck);
@@ -464,6 +483,8 @@ function setPlayingProxy(deck, card, proxy, ownershipOptions) {
     }
     delete card._playingOwned;
   }
+  if (proxy) card._wantedAt = Date.now();
+  else delete card._wantedAt;
   card.proxy = proxy;
   ensurePlayingOwnership(deck, [card], ownershipOptions);
   saveCollection();
@@ -476,7 +497,7 @@ function playingProxyOptionHtml(
   label = 'Use proxies · Add to Wants',
   locked = false,
 ) {
-  return `<label class="playing-proxy-option" for="${id}"><input type="checkbox" id="${id}"${checked || locked ? ' checked' : ''}${locked ? ' disabled' : ''}>${locked || id === 'newDeckVirtual' ? ICONS.virtualDeck : ICONS.proxy}<span>${locked ? 'Virtual deck · Proxies only' : label}</span></label>`;
+  return `<label class="playing-proxy-option" for="${id}"><input type="checkbox" id="${id}"${checked || locked ? ' checked' : ''}${locked ? ' disabled' : ''}>${locked ? ICONS.virtualDeck : ICONS.proxy}<span>${locked ? 'Virtual deck · Proxies only' : label}</span></label>`;
 }
 
 function playingWantsRequired(name) {

@@ -51,6 +51,7 @@ export function configureBinder(rows, binder, options, save, merge, check) {
     check(Array.isArray(values) && values.length <= allowed.length && values.every(v => allowed.includes(v)));
     return [...new Set(values)];
   };
+  if ('friendsVisible' in options) binder.friendsVisible = options.friendsVisible === true;
   binder.glyphs = select(icons,glyphs);
   binder.view = {group:view.group,sort:view.sort,sortDir:view.sortDir};
   const next = {};

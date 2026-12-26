@@ -58,12 +58,13 @@ internal fun DeckFeedSort(mostLiked:Boolean,sort:(Boolean)->Unit){
 
 @Composable
 internal fun PublicDeckGrid(feed:PublicDeckFeed, scroll:LazyGridState, inset:Dp,
-    searching:Boolean=false,open:(String)->Unit) {
+    searching:Boolean=false,top:(@Composable ()->Unit)?=null,open:(String)->Unit) {
     val next=feed.next
     Box(Modifier.fillMaxSize()){
         LazyVerticalGrid(GridCells.Adaptive(144.dp),state=scroll,
             contentPadding=PaddingValues(top=inset,bottom=82.dp),
             horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            if(top!=null)item(key="search",span={GridItemSpan(maxLineSpan)}){top()}
             items(feed.decks,key={it.id}){deck->
                 val external=deck.id.startsWith("mx-")
                 val shelf=Shelf(deck.id,deck.name,deck.format,coverId=deck.coverId,bracket=deck.bracket,shareType="public")
@@ -76,7 +77,7 @@ internal fun PublicDeckGrid(feed:PublicDeckFeed, scroll:LazyGridState, inset:Dp,
                 if(feed.failed)TextButton(onClick=feed::retry){
                     Text(if(next.startsWith("m")) "Couldn’t load Moxfield decks · Retry" else "Couldn’t load public decks · Retry")
                 }else{
-                    LaunchedEffect(next){feed.more(next)}
+                    LaunchedEffect(feed,next){feed.more(next)}
                     Loading(compact=feed.decks.isNotEmpty())
                 }
             }else if(feed.decks.isEmpty())item(span={GridItemSpan(maxLineSpan)}){

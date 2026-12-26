@@ -20,6 +20,8 @@ function backupPayload() {
         ls['admiral_app:' + k.slice(LS_PREFIX.length)] = localStorage.getItem(k);
     }
   } catch (e) {}
+  if (collectionJob || collectionSaveError)
+    ls['admiral_app:collection'] = JSON.stringify(state.collection);
   // Decks live in IndexedDB: written into the same key layout, so the file
   // restores on this version and on older ones alike.
   (state.decksIndex || []).forEach((d) => {
@@ -210,6 +212,7 @@ async function restoreFromFile(file, beforeRestore) {
     _syncQuiet++;
     try {
       await syncFlushDecks();
+      await flushCollection();
       const db = await deckDbOpen();
       if (!accountWorkspaceCurrent()) throw new Error('workspace');
       const restored = Object.fromEntries(
@@ -251,16 +254,21 @@ async function restoreFromFile(file, beforeRestore) {
       }
       try {
         for (const key of prior.keys()) _lsDelRaw.call(localStorage, key);
-        for (const [key, value] of Object.entries(restored))
-          _lsSetRaw.call(localStorage, key, value);
+        for (const [key, value] of Object.entries(restored)) {
+          if (key === collectionKey) await commitCollection(value);
+          else _lsSetRaw.call(localStorage, key, value);
+        }
         if (db)
           await replaceDeckStore(
             db,
             deckKeys.map((key) => [key, portable[key]]),
           );
+        discardCollectionSnapshot(collectionKey, prior.get(collectionKey));
       } catch (error) {
+        discardCollectionSnapshot(collectionKey, collectionPointer());
         for (const key of Object.keys(restored)) _lsDelRaw.call(localStorage, key);
         for (const [key, value] of prior) nativeStorageSet.call(localStorage, key, value);
+        await hydrateCollection();
         throw error;
       }
     } catch (e) {
@@ -412,25 +420,6 @@ function wireMenuTools() {
       : '';
     document.getElementById('fullRulesToggle').textContent =
       (state.settingsFullRulesOpen ? '▾' : '▸') + ' Read the full rules — every mechanic in detail';
-  });
-  document.querySelectorAll('.ban-item').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const name = decodeURIComponent(btn.dataset.name);
-      btn.disabled = true;
-      const orig = btn.textContent;
-      btn.textContent = 'Loading…';
-      try {
-        const res = await sfFetch(SF_BASE + '/cards/named?fuzzy=' + encodeURIComponent(name));
-        if (res.ok) {
-          const card = await res.json();
-          showPreview(cardImageLarge(card), card.border_color === 'white');
-        } else toast("Couldn't find that card on Scryfall.");
-      } catch (e) {
-        toast("Couldn't reach Scryfall.");
-      }
-      btn.disabled = false;
-      btn.textContent = orig;
-    });
   });
   document.querySelectorAll('[data-expand]').forEach((row) => {
     row.addEventListener('click', () => {

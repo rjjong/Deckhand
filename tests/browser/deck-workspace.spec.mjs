@@ -331,7 +331,7 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
   await page.getByRole('button', { name: 'Filter deck cards' }).click();
   await expect(page.locator('#dfMvVal')).toHaveValue('6');
   await expect(page.locator('[data-cs="dfMvOp"]')).toContainText('≥');
-  await expect(page.locator('#dfCurveOnly')).toBeChecked();
+  await expect(page.locator('#dfCurveOnly')).toHaveCount(0);
   await page.locator('#dfMvVal').fill('2');
   const mvRow = page.locator('.adv-row:has(#dfMvVal)');
   const height = await mvRow.evaluate(el => el.offsetHeight);
@@ -352,7 +352,8 @@ test('statistics mana-curve bars open the deck list with editable advanced filte
   await page.getByRole('button', { name: 'Filter deck cards' }).click();
   await expect(page.locator('#dfMvVal')).toHaveValue('0');
   await expect(page.locator('[data-cs="dfMvOp"]')).toContainText('=');
-  await page.locator('#dfCurveOnly').uncheck();
+  await page.locator('#dfMvVal').clear();
+  await page.locator('#dfMvVal').fill('0');
   await page.locator('#dfGo').click();
   expect(await visibleMainCardNames(page)).toEqual([
     'Free relic',
@@ -458,10 +459,10 @@ test('promoting a filtered card refreshes the commander and partner across deck 
       await expect(makeCommander).toBeHidden();
       await revealDeckCardActions(page);
       await expect(makeCommander.locator('..')).toHaveAttribute('id', 'deckCardMenu');
-      const printingIcon = await page.locator('#csChangePrinting .ib svg').boundingBox();
+      const shareIcon = await page.locator('#csShare .ib svg').boundingBox();
       const commanderIcon = await makeCommander.locator('.ib svg').boundingBox();
-      expect(commanderIcon.x).toBeCloseTo(printingIcon.x, 0);
-      expect(commanderIcon.width).toBeCloseTo(printingIcon.width, 0);
+      expect(commanderIcon.x).toBeCloseTo(shareIcon.x, 0);
+      expect(commanderIcon.width).toBeCloseTo(shareIcon.width, 0);
     }
     await makeCommander.click();
     await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
@@ -874,12 +875,16 @@ test('the In deck counter removes commanders and partners without removing owned
   await expect(sheet.locator('[data-deck-count]')).toHaveText('1');
   await expect(sheet.getByRole('button', { name: 'Add one to deck' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'Remove one from deck' }).click();
+  await expect(sheet.locator('[data-deck-count]')).toHaveText('0');
+  await page.evaluate(()=>closeTopOverlay());
   await expect(sheet).toHaveCount(0);
   await expect(zone.getByRole('img', { name: 'Navigator' })).toHaveCount(0);
   await expect(zone.getByRole('img', { name: 'Captain' })).toBeVisible();
   await expectDeckSummary(page, 'Commander', 31);
   await zone.getByRole('img', { name: 'Captain' }).click();
   await sheet.getByRole('button', { name: 'Remove one from deck' }).click();
+  await expect(sheet.locator('[data-deck-count]')).toHaveText('0');
+  await page.evaluate(()=>closeTopOverlay());
   await expect(sheet).toHaveCount(0);
   await expect(zone.locator('img')).toHaveCount(0);
   await expectDeckSummary(page, 'Commander', 30);
@@ -1874,10 +1879,14 @@ test('Deck shortcuts in desktop navigation use the open deck and leave general T
   });
   await expect(similar).toBeVisible();
   const desktopSize = page.viewportSize();
-  for (const height of [768,900]) {
+  for (const height of [680,768,900,1100]) {
     await page.setViewportSize({width:1280,height});
     await nav.screenshot({path:'var/previews/deck-rail-'+height+'.png'});
+    await expect(similar).toHaveCSS('height','44px');
+    await expect(nav).toHaveCSS('padding-top','16px');
+    await nav.locator('.rail-preferences').scrollIntoViewIfNeeded();
     await expect(nav.locator('.rail-preferences')).toBeInViewport({ratio:0.99});
+    await nav.evaluate(el=>el.scrollTop=0);
   }
   await page.setViewportSize(desktopSize);
   const queries = [];
@@ -3125,7 +3134,8 @@ test('Search selection floats above navigation and can add to the pinned maybebo
 });
 
 test('Commander bracket checks current limits, saved flags, land denial and extra turns', async ({page}) => {
-  const values = await page.evaluate(() => {
+  const values = await page.evaluate(async () => {
+    await loadDeckCombos();
     const level = (...names) => estimatedCommanderBracket({
       cards: names.map(name => typeof name === 'string' ? {name,game_changer:false} : name),
       maybeboard: [{name:'Blood Moon'}], sideboard: [{name:'Armageddon'}],
@@ -3148,7 +3158,7 @@ test('Commander bracket checks current limits, saved flags, land denial and extr
       estimatedCommanderBracket({admiral:{name:'Mate'},partner:{name:'Blood Moon'},cards:[]}),
     ];
   });
-  expect(values).toEqual([2, 3,3,4,4,5, 4,4,5, 4, 2,4,4,2,4,2, 5,5,5,2,2,5]);
+  expect(values).toEqual([2, 3,3,4,4,5, 4,4,5, 4, 2,4,4,2,4,2, 5,5,5,2,4,5]);
 });
 
 test('Commander bracket explains the cards counted and ignores the maybeboard',async({page})=>{
@@ -3400,6 +3410,12 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
     await expect(page.locator('#pgSheet .app-titlebar')).toContainText('Shared With Me');
     const title = page.locator('#pgSheet .app-titlebar h1');
     expect((await title.boundingBox()).height).toBeLessThan(32);
+    if (!mobile) {
+      const tile = page.locator('#pgSheet .library-tile').first();
+      await expect(tile).toHaveCSS('aspect-ratio','1.42 / 1');
+      await expect(tile.locator('.tile-format-label')).toBeHidden();
+      await expect(tile.locator('.deck-sharing')).toBeVisible();
+    }
     await page.screenshot({path:`var/previews/shared-with-me-${info.project.name}.png`});
   }
   await expect(toggle).toContainText('Alex');
@@ -3605,4 +3621,80 @@ test('comment alert URL opens the thread on a fresh page after the account loads
   await expect(post).toBeInViewport();
   await expect(page.locator('#pgSheet')).toHaveCount(0);
   await page.screenshot({path:'var/previews/alert-'+info.project.name+'.png',animations:'disabled',scale:'css'});
+});
+
+test('deck combo rows show three cards before scrolling horizontally',async({page})=>{
+  await page.evaluate(()=>{
+    const cards=workspaceDeck.cards.slice(0,4).map(c=>c.name);
+    showDeckCombos([{cards,id:'1-2-3-4',result:'Four cards'}],document.querySelector('#brandTitle'),workspaceDeck);
+  });
+  const row=page.locator('.combo-cards');
+  await expect(row.locator('img')).toHaveCount(4);
+  const widths=await row.evaluate(el=>{
+    const width=el.clientWidth;
+    const third=el.children[2].getBoundingClientRect().right-el.getBoundingClientRect().left;
+    el.scrollLeft=el.scrollWidth;
+    return {third,width,offset:el.scrollLeft,pageOverflow:el.closest('.combo-dialog').scrollWidth-el.closest('.combo-dialog').clientWidth};
+  });
+  expect(Math.abs(widths.third-widths.width)).toBeLessThan(2);
+  expect(widths.offset).toBeGreaterThan(20);
+  expect(widths.pageOverflow).toBeLessThan(2);
+});
+
+test('deck combo count reflects the main deck and preserves a manual bracket',async({page})=>{
+  await page.evaluate(()=>{
+    const d=workspaceDeck;
+    d.format='commander';
+    d.cards[0].name='Exquisite Blood';
+    d.maybeboard=[{...d.cards[1],name:'Sanguine Bond'}];
+    d.sideboard=d.maybeboard.slice();
+    render();
+    return loadDeckCombos();
+  });
+  const button=page.locator('.deck-banner .deck-combos');
+  await expect(button).toHaveCount(0);
+  await page.evaluate(()=>{workspaceDeck.cards.push(workspaceDeck.maybeboard.pop());render()});
+  await expect(button).toHaveText('1 combo');
+  const bracket=page.locator('.deck-banner .bracket-details');
+  await expect(bracket).toHaveText('Bracket 4');
+  await button.click();
+  await expect(page.locator('.combo-dialog')).toContainText('Exquisite Blood + Sanguine Bond');
+  await expect(page.locator('.combo-dialog')).toContainText('Infinite lifegain');
+  await expect(page.locator('.combo-cards img')).toHaveCount(2);
+  await expect(page.locator('.combo-dialog')).not.toContainText('Matches from');
+  expect((await button.boundingBox()).x).toBeLessThan((await bracket.boundingBox()).x);
+  await page.locator('.combo-dialog .primary-btn').click();
+  await expect(page.locator('.combo-dialog')).toHaveCount(0);
+  await bracket.click();
+  await expect(page.locator('.bracket-dialog')).toContainText('Two-card combos');
+  await page.locator('#deckBracket').selectOption('3');
+  await page.locator('.bracket-dialog .primary-btn').click();
+  await expect(bracket).toHaveText('Bracket 3');
+  await page.evaluate(()=>{workspaceDeck.cards.pop();render()});
+  await expect(button).toHaveCount(0);
+});
+
+test('search hides Un-sets and illegal cards and swaps back to top for selection',async({page})=>{
+  await page.evaluate(()=>{
+    switchPage('search');
+    state.searchRan=true;
+    state.searchResults=[...workspaceDeck.cards,
+      {...workspaceDeck.cards[0],name:'Un-set test',set:'unf'},
+      {...workspaceDeck.cards[1],name:'Illegal test',legalities:{commander:'not_legal'}}];
+    renderSearchResultsBox();
+  });
+  expect(await page.evaluate(()=>searchVisiblePool(null).length)).toBe(30);
+  const grid=page.locator('.search-content');
+  await grid.evaluate(el=>el.scrollTop=800);
+  const top=page.locator('#srBackToTop');
+  await expect(top).toBeVisible();
+  await page.evaluate(()=>{state.searchSel=new Map([['test',workspaceDeck.cards[0]]]);updateSearchSelFab()});
+  await expect(top).toBeHidden();
+  await page.evaluate(()=>searchSelClear());
+  await top.click();
+  await expect.poll(()=>grid.evaluate(el=>el.scrollTop)).toBe(0);
+  await page.evaluate(()=>openAdvancedSearch());
+  await expect(page.locator('#advOffColor')).toBeChecked();
+  await page.locator('#advOffColor').evaluate(el=>el.click());
+  expect(await page.evaluate(()=>searchVisiblePool(null).length)).toBe(32);
 });

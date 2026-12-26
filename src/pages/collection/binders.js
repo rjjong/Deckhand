@@ -312,6 +312,9 @@ function binderSortItems(items, sort, sortDir = sort === 'price' ? 'desc' : 'asc
     return items.sort((a, b2) => {
       const x = value(a),
         y = value(b2);
+      // Legacy wants only have their saved order. Keep it reversible for equal or missing dates.
+      if (sort === 'added' && a._wantOrder != null && b2._wantOrder != null)
+        return ((x || 0) - (y || 0) || a._wantOrder - b2._wantOrder) * direction;
       if ((x == null) !== (y == null)) return x == null ? 1 : -1;
       return (x == null ? 0 : (x - y) * direction) || nm(a, b2);
     });
@@ -774,12 +777,13 @@ function openCollectionCoverPicker(id) {
 function collectionFolderTileHtml(id, glyph, binder) {
   const items = collectionFolderItems(id);
   const list = wantListId(id) && namedWantLists().find(entry => entry.id === wantListId(id));
+  const visibility = binder ? (binder.friendsVisible === true ? 'friends' : 'private') : list && (list.shareType ?? 'friends');
   const qty = items.reduce((total, item) => total + (item.qty || 1), 0);
   const eur = collectionTotalValue(items);
   const cover = binder ? binder.coverArt : libraryFolderCovers()['collection:' + id];
   return /* HTML */ `<div class="folder-tile binder-tile library-tile" data-binderopen="${id}">
     ${libraryTileArtHtml(items[0], cover, glyph)}
-    ${list ? `<span class="want-list-sharing">${deckSharingIcon(list.shareType ?? 'friends')}</span>` : ''}
+    ${visibility ? `<span class="want-list-sharing">${deckSharingIcon(visibility)}</span>` : ''}
     <div class="library-tile-body">
       <div class="library-tile-heading">
         <div class="folder-name">${escapeHtml(collectionFolderTitle(id))}</div>
@@ -1263,7 +1267,7 @@ function wantInLabel(it) {
 
 // The printing preview can be changed before acquiring the copy.
 let wantAcquisitionPending = false;
-async function wantGotIt(name) {
+async function wantGotIt(name, collectionOnly = false) {
   if (wantAcquisitionPending) return;
   wantAcquisitionPending = true;
   try {
@@ -1282,7 +1286,7 @@ async function wantGotIt(name) {
       {
         noneFit: true,
         printingCard: card,
-        decks: Array.from(choices.values(), ({ deck }) => deck),
+        decks: collectionOnly ? [] : Array.from(choices.values(), ({ deck }) => deck),
       },
     );
     if (result.cancelled) return;
@@ -1305,7 +1309,36 @@ async function wantGotIt(name) {
   }
 }
 
+// A proxy-generated want has no manual record. Keep its preferred printing
+// separate from both the underlying deck slot and the user's physical copies.
+function changeWantedPrinting(name, chosen) {
+  const slim = slimForCollection(chosen, true);
+  const manual = state.collection.wantsManual.filter(item => item.name === name);
+  for (const item of manual) Object.assign(item,slim);
+  if (manual.length) saveCollection();
+  if (playingWantsRequired(name)) {
+    const prefs = _printPrefs();
+    prefs['wants|' + name] = slim;
+    try { localStorage.setItem(LS_PREFIX + 'printPrefs',JSON.stringify(prefs)); }
+    catch { warnStorageOnce(); }
+  }
+  render();
+}
+
 async function wantCardFor(name) {
+  const preference = _printPrefs()['wants|' + name];
+  const preferred = preference && playingWantsRequired(name) ? preference :
+    state.collection.wantsManual.find(item => item.name === name);
+  if (preferred?.set && preferred.cn) {
+    try {
+      const response = await sfFetch(`${SF_BASE}/cards/${encodeURIComponent(preferred.set)}/${encodeURIComponent(preferred.cn)}`);
+      if (response.ok) {
+        const card = await response.json();
+        if (card.name === name) return {...card, _foilPick:!!preferred.foil};
+      }
+    } catch {}
+    return cardWithLocalText(colSlimCard(preferred));
+  }
   const own = state._wantsSrc && state._wantsSrc.get(name);
   if (own) return own;
   const url = `${SF_BASE}/cards/named?exact=${encodeURIComponent(name)}`;

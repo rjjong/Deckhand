@@ -27,10 +27,13 @@ function refreshDeckBannerArt(deck, img = document.getElementById('deckBannerIma
   else img.removeAttribute('src');
 }
 
+function deckFormatSubtitle(deck) {
+  return fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');
+}
+
 function deckBannerHtml(deck, { readOnly = false, loading = false } = {}) {
   const colors = deckDisplayColors(deck);
-  const issues = loading ? [] : deckDisplayIssues(deck);
-  const format = escapeHtml(fmtLabelOf(deckFormat(deck))) + (deck.virtual ? ' · Virtual' : '');
+  const issues = loading || readOnly ? [] : deckDisplayIssues(deck);
   const description = escapeHtml(deck.description || '');
   // The shared page can sit above an open editor. Only the editor owns
   // the live IDs used by background price updates and editing controls.
@@ -45,16 +48,12 @@ function deckBannerHtml(deck, { readOnly = false, loading = false } = {}) {
             placeholder="Change description">${description}</textarea>`}
       <div class="deck-banner-footer">
         <div class="deck-banner-facts">
-          ${readOnly
-            ? `<span class="deck-banner-format">${format}</span>`
-            : `<button type="button" class="deck-banner-format" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${format}</button>`}
+          ${loading ? '' : comboButtonHtml(deck)}
           ${!loading && deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
           <span${id('deckTitleColors')} class="pips-mini" role="group" aria-label="Deck color identity">${loading ? '' : pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
           <span${id('capDeckCount')}>Cards <strong${id('deckCardCountValue')}>${deckSummaryCount(deck)}</strong></span>
           <span aria-label="Estimated deck value">Cost <strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
-          ${readOnly
-            ? (issues.length ? `<span class="deck-banner-warning ${onlyLandAdvice(issues) ? 'land-advice' : ''}" role="img" aria-label="${warning}" title="${warning}">${ICONS.warn}</span>` : '')
-            : `<button type="button" id="deckBannerWarning" aria-label="View deck issues" aria-haspopup="dialog"
+          ${readOnly ? '' : `<button type="button" id="deckBannerWarning" aria-label="View deck issues" aria-haspopup="dialog"
                 title="${warning}" ${issues.length ? '' : 'hidden'}
                 class="${onlyLandAdvice(issues) ? 'land-advice' : ''}">${ICONS.warn}</button>`}
         </div>
@@ -106,16 +105,15 @@ function deckQuickAddHtml(deck) {
         </details>
       </div>
       <button type="button" class="header-filter" id="dockFilterChev" aria-label="Filter deck cards"
-        title="${cardPanelEnabled() ? 'Highlight matching cards' : 'Filter cards'}"
+        title="Filter or highlight matching cards"
         aria-expanded="${state.dlPanel === 'dsearch'}">
-        ${cardPanelEnabled() ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m15 4 2-2 5 5-2 2-8 8-5-5zM7 12l-3 5 3 3 5-3M5 18l-3 3h6M13 21h9"/>
-        </svg>` : ICONS.filter}
+        </svg>
       </button>`;
 }
 
 function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
-  const format = escapeHtml(fmtLabelOf(deckFormat(deck))) + (deck.virtual ? ' · Virtual' : '');
   const colors = deckDisplayColors(deck);
   const id = name => readOnly ? '' : ` id="${name}"`;
   const description = escapeHtml(deck.description || '');
@@ -126,8 +124,7 @@ function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
         <textarea class="deck-banner-description" id="deckBannerDescription" maxlength="10000" rows="1"
           aria-label="Change description" placeholder="Add description">${description}</textarea>`}
       <div class="deck-banner-facts">
-        ${readOnly ? `<span class="deck-banner-format">${format}</span>` :
-          `<button type="button" class="deck-banner-format" id="deckFormatValue" aria-haspopup="dialog">${format}</button>`}
+        ${comboButtonHtml(deck)}
         ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
         <span${id('deckTitleColors')} class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
       </div>
@@ -160,7 +157,6 @@ function wireDeckOverview(deck) {
     deck.description = description.value;
     scheduleSave(deck);
   };
-  banner.querySelector('#deckFormatValue').onclick = () => openFormatPicker(deck);
   banner.querySelector('#deckBannerChange')?.addEventListener('click', event => changeDeckBannerArt(deck, event.currentTarget));
   if (banner.classList.contains('mobile-overview')) return;
   const toggle = banner.querySelector('#deckListToggle');

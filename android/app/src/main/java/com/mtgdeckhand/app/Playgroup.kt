@@ -56,25 +56,41 @@ data class CommentEvent(val token:String,val body:String,val handle:String,val d
 data class AvatarOption(val name:String,val id:String)
 data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0,val banner:String?=null,
     val avatar:String?=null,val avatarId:String?=null,val avatarOptions:List<AvatarOption>?=null,
-    val nickname:String?=null,val activityLabel:String?=null)
+    val nickname:String?=null,val activityLabel:String?=null,val remote:Boolean=false,val requestId:String?=null)
 data class FriendConnection(val handle:String,val name:String,val status:String)
 data class GroupDeck(val name:String,val id:String,val format:String,val edited:Long,val coverId:String?,val shareType:String?,val bracket:Int?,val commanderId:String?=null,val colors:String?=null)
 data class GroupNote(val handle:String?,val deck:String,val name:String,val count:Int,val target:CommentEvent?=null)
 data class GroupComment(val name:String,val message:String,val posted:Long,val id:Long,val avatar:String?,val canDelete:Boolean,val mine:Boolean,val edited:Long?,
     val replyName:String?,val replyMessage:String?,val branches:List<Boolean>?,val hasReplies:Boolean,val likes:Int=0,val liked:Boolean=false,val replyTo:Long?=null)
 
-// The server sends parents before children, even beyond the visual indentation limit.
-internal fun List<GroupComment>.visibleReplies(collapsed:Set<Long>):List<GroupComment>{
-    if(collapsed.isEmpty())return this
-    val hidden=mutableSetOf<Long>()
-    return filter { post->
-        val hide=post.replyTo in hidden
-        if(hide || post.id in collapsed)hidden.add(post.id)
-        !hide
+internal data class CommentLine(val post:GroupComment,val head:Long,val replyCount:Int,val last:Boolean)
+
+// Keep the server's parent-first order. An absent parent (deleted or outside
+// the loaded page) starts another visible conversation.
+internal fun List<GroupComment>.threadLines():List<CommentLine>{
+    val heads=mutableMapOf<Long,Long>()
+    val counts=mutableMapOf<Long,Int>()
+    val ends=mutableMapOf<Long,Long>()
+    for(post in this){
+        val head=heads[post.replyTo]?:post.id
+        heads[post.id]=head
+        if(head!=post.id){
+            counts[head]=(counts[head]?:0)+1
+            ends[head]=post.id
+        }
+    }
+    return map { post->
+        val head=heads.getValue(post.id)
+        CommentLine(post,head,counts[post.id]?:0,ends[head]==post.id)
     }
 }
 
+internal fun List<CommentLine>.visibleReplies(collapsed:Set<Long>)=
+    filter{it.head==it.post.id || it.head !in collapsed}
+
 internal val GroupMember.displayName get()=nickname?.takeIf{it.isNotBlank()} ?: name.ifBlank{handle}
+data class GroupNotification(val sequence:Long,val body:String,val stamp:Long,val unseen:Boolean,
+    val target:CommentEvent?,val deck:String?,val handle:String?,val room:String?)
 data class TradeCancellation(val room:String,val name:String,val declined:Boolean)
 data class GroupReply(val me:GroupMember?,val pending:Int,val notices:List<GroupNote>?,
     val friends:List<GroupMember>?,val incoming:List<GroupMember>?,val outgoing:List<GroupMember>?,
@@ -82,22 +98,29 @@ data class GroupReply(val me:GroupMember?,val pending:Int,val notices:List<Group
     val events:Map<String,Long>?,val trades:List<TradeInvite>?,val room:FriendRoom?,val stock:List<TradeItem>?,val wants:List<FriendWant>?,val presence:Map<String,Long>?=null,
     val available:List<TradeMatch>?=null,val likes:Int=0,val liked:Boolean=false,val mine:Boolean=false,
     val activity:List<CommentEvent>?=null,val target:CommentEvent?=null,val connections:List<FriendConnection>?=null,val cancellation:TradeCancellation?=null,
+    val binders:List<SharedBinder>?=null,val binderCards:List<FriendWant>?=null,
     val wantLists:List<WantList>?=null,val activities:Map<String,String>?=null,
-    val avatar:String?=null,val nickname:String?=null)
+    val avatar:String?=null,val nickname:String?=null,
+    val unseen:Int?=null,val notifications:List<GroupNotification>?=null,
+    val remoteRevision:String?=null,val profile:GroupMember?=null,val unavailable:List<String>?=null)
 internal data class GroupNav(val account:AccountModel,val go:(String)->Unit)
 internal val LocalGroup=staticCompositionLocalOf<GroupNav?>{null}
-internal fun GroupReply?.badge()=this?.let{it.pending+it.trades.orEmpty().count{t->t.incoming && t.state=="pending"}+it.notices.orEmpty().sumOf{n->n.count}}
+internal fun GroupReply?.badge()=this?.let{it.unseen ?: (it.pending+it.trades.orEmpty().count{t->t.incoming && t.state=="pending"}+it.notices.orEmpty().sumOf{n->n.count})}
     ?.takeIf{it>0}?.let{" ($it)"}.orEmpty()
 
 
 @Composable
 internal fun ShareChoice(value:String,change:(String)->Unit){
-    Choice("Share type",listOf("Private","Friends","Public"),value.replaceFirstChar{it.uppercase()}){change(it.lowercase())}
+    Choice("Share type",listOf("Private","Friends","Public"),value.replaceFirstChar{it.uppercase()},icon={option->
+        val image=when(option){"Friends"->R.drawable.deck_friends;"Public"->R.drawable.deck_public;else->R.drawable.deck_private}
+        Icon(androidx.compose.ui.res.painterResource(image),null,Modifier.padding(start=8.dp).size(18.dp),tint=Foreground)
+    }){change(it.lowercase())}
     if(value=="public")Text("Anyone can view this deck in Inspiration.",color=Muted)
 }
 
 @Composable
-internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openComment:(String)->Unit,screen:String){
+internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openComment:(String)->Unit,screen:String,editingDeck:String?=null){
+    val currentDeck by rememberUpdatedState(editingDeck)
     val currentScreen by rememberUpdatedState(screen)
     PlaygroupNotifications(account.active)
     val context=LocalContext.current
@@ -109,7 +132,9 @@ internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openCommen
                 val last=account.social?.events?.get("comments")?:0L
                 try{
                     val owner=account.accountId ?: break
-                    val status=account.group("status","screen" to currentScreen,"since" to context.commentCursor(owner))
+                    val status=account.group("status","screen" to currentScreen,
+                        "editingDeck" to (if(currentScreen=="edit")currentDeck.orEmpty() else ""),
+                        "since" to context.commentCursor(owner))
                     if(account.accountId==owner)context.socialAlerts(owner,status)
                     val badge=status.badge()
                     val latest=status.notices.orEmpty().mapNotNull{it.target}.maxByOrNull{it.stamp}
@@ -129,7 +154,7 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
     var reply by remember(key){mutableStateOf<GroupComment?>(null)}
     var draft by remember(key){mutableStateOf(TextFieldValue())}
     var collapsed by remember(key){mutableStateOf(emptySet<Long>())}
-    var posts by remember(key){mutableStateOf<List<GroupComment>?>(null)}
+    var posts by remember(key){mutableStateOf<List<CommentLine>?>(null)}
     var error by remember(key){mutableStateOf(false)}
     var busy by remember(key){mutableStateOf(true)}
     val scope=rememberCoroutineScope()
@@ -168,21 +193,21 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                 }
                 else->"comments"
             }
-            posts=account.group(operation,*fields.toTypedArray()).comments
+            posts=account.group(operation,*fields.toTypedArray()).comments?.threadLines()
             if(!focused && key.focus!=null){
-                val index=posts.orEmpty().indexOfFirst{it.id==key.focus && it.posted==key.posted}
+                val index=posts.orEmpty().indexOfFirst{it.post.id==key.focus && it.post.posted==key.posted}
                 if(index>=0)scroll.requestScrollToItem(index)
                 focused=true
             }
             if(updating!=null)editing=null
             if(send){
                 draft=TextFieldValue()
-                reply?.let{collapsed=collapsed-it.id}
+                posts?.find{it.post.id==reply?.id}?.let{collapsed=collapsed-it.head}
                 reply=null
                 val visible=posts.orEmpty().visibleReplies(collapsed)
-                val newest=visible.indexOf(visible.maxByOrNull{it.id})
+                val newest=visible.indexOf(visible.maxByOrNull{it.post.id})
                 scroll.requestScrollToItem(newest.coerceAtLeast(0))
-            }else reply=posts.orEmpty().find{it.id==reply?.id}
+            }else reply=posts.orEmpty().find{it.post.id==reply?.id}?.post
             account.group("status")
         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}
         finally{busy=false}
@@ -191,18 +216,19 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
     LaunchedEffect(reply){if(reply!=null)focus.requestFocus()}
     Column(Modifier.fillMaxSize().padding(top=inset).padding(horizontal=12.dp,vertical=6.dp)){
         if(busy && posts==null)Loading(compact=true)
-        if(focused && posts.orEmpty().none{it.id==key.focus && it.posted==key.posted})
+        if(focused && posts.orEmpty().none{it.post.id==key.focus && it.post.posted==key.posted})
             Text("This comment was removed.",color=Muted)
         if(error)TextButton(onClick={scope.launch{load()}}){Text("Couldn’t update comments · Reload")}
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,contentPadding=PaddingValues(vertical=6.dp)){
             if(posts?.isEmpty()==true)item{Text("No comments yet",color=Muted)}
-            items(posts.orEmpty().visibleReplies(collapsed),key={it.id}){post->
+            items(posts.orEmpty().visibleReplies(collapsed),key={it.post.id}){line->
+                val post=line.post
                 val tags = key(post.message){
                     produceState(emptyList<CardMention>(),cache.edition,cache.supplements){
                         value=cardMentions(post.message){cache.dao.facts(it)}
                     }
                 }
-                CommentRow(post,tags.value,open,!busy,{reply=post},{remove=post},{
+                CommentRow(line,tags.value,open,!busy,{reply=post},{remove=post},{
                     editing=post
                     editText=TextFieldValue(post.message,TextRange(post.message.length))
                     error=false
@@ -252,10 +278,11 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
 }
 
 @Composable
-internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Unit,enabled:Boolean,reply:()->Unit,remove:()->Unit,edit:()->Unit,
+internal fun CommentRow(thread:CommentLine,tags:List<CardMention>,open:(Copy)->Unit,enabled:Boolean,reply:()->Unit,remove:()->Unit,edit:()->Unit,
     highlight:Boolean=false,like:()->Unit={},collapsed:Boolean=false,toggle:()->Unit={}){
     var anchor by remember{mutableStateOf<IntOffset?>(null)}
-    val path=post.branches.orEmpty().takeLast(4)
+    val post=thread.post
+    val isReply=thread.head!=post.id
     val line=Foreground.copy(.22f)
     val indent=22.dp
     val highlightStyle=if(highlight)Modifier.background(Accent.copy(.08f),RoundedCornerShape(12.dp))
@@ -265,17 +292,14 @@ internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Un
         val y=27.dp.toPx()
         val step=indent.toPx()
         val stroke=1.2.dp.toPx()
-        path.forEachIndexed{i,continues->
-            val x=16.dp.toPx()+step*i
-            if(continues || i==path.lastIndex)
-                drawLine(line,Offset(x,0f),Offset(x,if(continues)size.height else y),stroke)
-            if(i==path.lastIndex)drawLine(line,Offset(x,y),Offset(x+step-16.dp.toPx(),y),stroke)
-        }
-        if(post.hasReplies && !collapsed && path.size<4){
-            val x=16.dp.toPx()+step*path.size
+        val x=16.dp.toPx()
+        if(isReply){
+            drawLine(line,Offset(x,0f),Offset(x,if(thread.last)y else size.height),stroke)
+            drawLine(line,Offset(x,y),Offset(step,y),stroke)
+        }else if(thread.replyCount>0 && !collapsed){
             drawLine(line,Offset(x,y+17.dp.toPx()),Offset(x,size.height),stroke)
         }
-    }.padding(start=indent*path.size)){
+    }.padding(start=if(isReply)indent else 0.dp)){
         Row(Modifier.fillMaxWidth().semantics{
             if(enabled)onLongClick("Comment options"){anchor=IntOffset.Zero;true}
         }.pointerInput(enabled){
@@ -291,7 +315,7 @@ internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Un
                         fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     Text(editedAgo(post.posted,System.currentTimeMillis())+if(post.edited!=null)" · edited" else "",fontSize=12.sp,color=Muted)
                 }
-                if(post.replyName!=null && (path.isEmpty() || post.branches.orEmpty().size>4))
+                if(post.replyName!=null && post.replyTo!=thread.head)
                     Text("↳ @"+post.replyName,color=Muted,fontSize=12.sp)
                 val message=buildAnnotatedString{
                     append(post.message)
@@ -307,12 +331,14 @@ internal fun CommentRow(post:GroupComment,tags:List<CardMention>,open:(Copy)->Un
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(!post.mine || post.likes>0)LikeCount("comment",post.likes,post.liked,post.mine,enabled,like)
                     Spacer(Modifier.weight(1f))
-                    Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).padding(vertical=10.dp,horizontal=5.dp),
+                    Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).heightIn(min=48.dp)
+                        .wrapContentHeight().padding(horizontal=5.dp),
                         fontWeight=FontWeight.SemiBold,fontSize=13.sp)
-                    if(post.hasReplies)Text(if(collapsed)"▸  Show replies" else "▾  Hide replies",
-                        Modifier.clickable(onClick=toggle).padding(vertical=10.dp,horizontal=5.dp),
-                        fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp)
                 }
+                if(thread.replyCount>0)Text(
+                    (if(collapsed)"▸ See more replies" else "▾ See less replies")+" (${thread.replyCount})",
+                    Modifier.clickable(onClick=toggle).heightIn(min=48.dp).wrapContentHeight(),
+                    fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp)
             }
         }
         anchor?.let{point->
@@ -371,11 +397,66 @@ internal fun SharedDeckGrid(friends:List<GroupMember>,banner:(@Composable ()->Un
 }
 
 @Composable
+private fun NotificationHistory(account:AccountModel,now:Long,open:(GroupNotification)->Unit){
+    var items by remember{mutableStateOf<List<GroupNotification>?>(null)}
+    var attempt by remember{mutableIntStateOf(0)}
+    var failed by remember{mutableStateOf(false)}
+    LaunchedEffect(attempt){
+        failed=false
+        try{
+            val rows=account.group("notifications").notifications.orEmpty()
+            items=rows
+            if(rows.any{it.unseen}){
+                account.group("seen-notifications","through" to rows.first().sequence.toString())
+                socialWake.trySend(Unit)
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){failed=true}
+    }
+    if(failed)TextButton(onClick={attempt++}){Text("Couldn’t update notifications · Retry")}
+    val rows=items
+    if(rows==null){if(!failed)Loading(compact=true);return}
+    if(rows.isEmpty())Text("No notifications yet.",color=Muted,modifier=Modifier.padding(16.dp))
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)){
+        items(rows,key={it.sequence}){note->
+            if(note.sequence!=rows.first().sequence) HorizontalDivider(color=Foreground.copy(.14f),modifier=Modifier.padding(bottom=6.dp))
+            val shape=RoundedCornerShape(14.dp)
+            val highlight=if(note.unseen)Modifier.background(Accent.copy(.12f)).border(1.dp,Accent.copy(.4f),shape) else Modifier
+            Column(Modifier.fillMaxWidth().clip(shape).then(highlight).clickable{open(note)}.padding(14.dp)){
+                Text(note.body,fontSize=14.sp)
+                Text((if(note.unseen)"New · " else "")+lastSeen(note.stamp,now),fontSize=12.sp,color=Muted)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlaygroupList(back:()->Unit,count:Int,populated:Boolean,notifications:()->Unit,add:()->Unit,
+                           rows:@Composable ColumnScope.()->Unit){
+    GlassPage(modifier=Modifier.deckBleed(),header={
+        MobileBar("Playgroup",back,actionWidth=if(populated)88.dp else 48.dp){
+            Row{
+                HeaderIconButton(onClick=notifications,modifier=Modifier.size(44.dp)){
+                    BadgedBox(badge={if(count>0)Badge{Text(count.toString())}}){
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.web_bell),"Notifications",Modifier.size(23.dp))
+                    }
+                }
+                if(populated)HeaderIconButton(onClick=add,modifier=Modifier.size(44.dp)){Icon(Icons.Default.Add,"Add friends")}
+            }
+        }
+    }){inset->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top=inset+8.dp,bottom=8.dp)
+            .padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=rows)
+    }
+}
+
+@Composable
 internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolean,invite:String?,open:(Copy)->Unit,close:()->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<GroupReply?>(null)}
     var adding by remember{mutableStateOf(invite!=null)}
+    var notifications by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf(invite.orEmpty())}
     var matches by remember{mutableStateOf<List<GroupMember>?>(null)}
     var target by remember{mutableStateOf<ThreadKey?>(null)}
@@ -390,7 +471,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     var confirm by remember{mutableStateOf<GroupMember?>(null)}
     editing?.let{player->
         FriendNicknameDialog(player,{editing=null}){value->
-            val result=account.group("friend-nickname","handle" to player.handle,"nickname" to value)
+            val result=account.group("friend-nickname","handle" to player.handle,"nickname" to value,"requestId" to player.requestId.orEmpty())
             fun renamed(p:GroupMember)=if(p.handle==player.handle)p.copy(nickname=result.nickname) else p
             data=data?.copy(friends=data?.friends?.map(::renamed))
             profile=profile?.let(::renamed)
@@ -399,16 +480,21 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     }
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf(false)}
-    fun run(op:String="list",handle:String=""){
+    var peerOffline by remember{mutableStateOf(false)}
+    fun run(op:String="list",handle:String="",requestId:String?=null){
         if(busy)return
         busy=true
         error=false
         scope.launch{
             try{
-                if(op!="search")data=account.group(op,"handle" to handle)
+                if(op!="search"){
+                    data=if(requestId!=null)account.group(op,"handle" to handle,"requestId" to requestId)
+                        else account.group(op,"handle" to handle)
+                    peerOffline=false
+                }
                 if(op=="request" || op=="accept"){adding=false;query=""}
                 matches=if(op=="search" || op=="list" && invite!=null && adding)
-                    account.group("search","query" to query.trim().removePrefix("@")).matches else null
+                    account.group("search","query" to query.trim().removePrefix("@")).also{peerOffline=!it.unavailable.isNullOrEmpty()}.matches else null
             }catch(e:CancellationException){throw e}catch(_:Exception){error=true}
             finally{busy=false}
         }
@@ -420,17 +506,34 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     val now by produceState(System.currentTimeMillis()){
         while(isActive){delay(15000);value=System.currentTimeMillis()}
     }
-    fun currentPlayer(p:GroupMember)=p.copy(seen=maxOf(p.seen,status?.presence?.get(p.handle)?:0L),
-        activityLabel=if(status?.activities!=null)status.activities[p.handle] else p.activityLabel)
+    fun currentPlayer(p:GroupMember):GroupMember {
+        val seen=status?.presence?.get(p.handle) ?: return p
+        return p.copy(seen=if(p.remote)seen else maxOf(p.seen,seen),activityLabel=status.activities?.get(p.handle))
+    }
+    // A just-accepted request can precede the first list refresh.
+    LaunchedEffect(profile?.requestId){
+        val friend=profile ?: return@LaunchedEffect
+        if(!friend.remote || friend.joined>0)return@LaunchedEffect
+        try{
+            val details=account.group("profile","handle" to friend.handle,"requestId" to requireNotNull(friend.requestId)).profile
+            if(details!=null && profile?.requestId==friend.requestId){
+                val updated=details.copy(nickname=profile?.nickname)
+                profile=updated
+                data=data?.copy(friends=data?.friends?.map{if(it.requestId==friend.requestId)updated else it})
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){ /* Keep nickname and removal available when the peer is offline. */ }
+    }
     LaunchedEffect(status,adding,profile,target){
         val loaded=data
         if(loaded!=null && status!=null && !folder && !adding && profile==null && target==null &&
-            (loaded.pending!=status.pending || loaded.trades!=status.trades || loaded.notices!=status.notices))run()
+            (loaded.remoteRevision!=status.remoteRevision || loaded.pending!=status.pending || loaded.trades!=status.trades || loaded.notices!=status.notices))run()
     }
     fun back(){
         if(target!=null){target=null;run()}
         else if(trading){trading=false;profile=null;run()}
         else if(profile!=null){profile=null;directWants=false}
+        else if(notifications){notifications=false;run()}
         else close()
     }
     BackHandler{back()}
@@ -440,10 +543,13 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         TradeWindow(account,cache,room,friend,::back)
         return
     }
-    Column(Modifier.fillMaxSize().pageInsets().then(if(target?.handle.isNullOrEmpty() && target?.focus==null && (target!=null || profile==null || trading))Modifier.statusBarsPadding() else Modifier).padding(horizontal=8.dp)){
+    val glassList=!folder && !notifications && target==null && profile==null
+    val needsStatusPadding=!glassList && target?.handle.isNullOrEmpty() && target?.focus==null &&
+        (target!=null || profile==null || trading)
+    Column(Modifier.fillMaxSize().pageInsets().then(if(needsStatusPadding)Modifier.statusBarsPadding() else Modifier).padding(horizontal=8.dp)){
         val t=target
         if(t!=null){
-            if(t.handle.isEmpty() && t.focus==null){
+            if(!notifications && t.handle.isEmpty() && t.focus==null){
                 MobileBar("Comments",::back)
                 Discussion(account,t,0.dp,cache,open)
             }else SharedPreview(cache,{requireNotNull(account.group("deck","handle" to t.handle,"deck" to t.deck).payload)},::back,open,t)
@@ -459,14 +565,30 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                 }){data=it}
             return@Column
         }
-        val populated=data?.let{!it.friends.isNullOrEmpty() || !it.incoming.isNullOrEmpty() || !it.outgoing.isNullOrEmpty()}==true
-        MobileBar(if(folder)"Shared With Me" else "Playgroup",::back){
-            if(!folder && populated)IconButton(onClick={adding=true}){Icon(Icons.Default.Add,"Add friends",tint=Foreground)}
+        if(notifications){
+            MobileBar("Notifications",::back)
+            NotificationHistory(account,now){note->
+                val friend=data?.friends?.find{it.handle==note.handle}
+                when{
+                    note.target!=null->target=note.target.thread()
+                    note.deck!=null->target=ThreadKey("",note.deck)
+                    friend!=null->{
+                        profile=friend
+                        trading=note.room!=null && data?.trades?.any{it.id==note.room}==true
+                    }
+                    else->back()
+                }
+            }
+            return@Column
         }
-        if(busy)Loading(compact=true)
-        if(error)TextButton(onClick={run()}){Text("Couldn’t complete request · Reload")}
-        val group=data?:return@Column
+        @Composable fun progress(){
+            if(busy)Loading(compact=true)
+            if(error)TextButton(onClick={run()}){Text("Couldn’t complete request · Reload")}
+        }
         if(folder){
+            MobileBar("Shared With Me",::back)
+            progress()
+            val group=data?:return@Column
             val shared=group.friends.orEmpty().filter{!it.decks.isNullOrEmpty()}
             val nav=LocalGroup.current
             if(shared.isEmpty())Column(Modifier.fillMaxWidth().padding(top=40.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -475,17 +597,32 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             }else SharedDeckGrid(shared){target=it}
             return@Column
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        val populated=data?.let{!it.friends.isNullOrEmpty() || !it.incoming.isNullOrEmpty() || !it.outgoing.isNullOrEmpty()}==true
+        PlaygroupList(::back,(status?:data)?.unseen?:0,populated,{notifications=true},{adding=true}){
+            progress()
+            val group=data?:return@PlaygroupList
+            if(!group.unavailable.isNullOrEmpty())Text("Peer connection pending. Some changes may take longer.",color=Muted)
             group.me?.let{me->
-                OutlinedButton(onClick={directWants=false;profile=me},modifier=Modifier.fillMaxWidth()){
-                    Text("My Profile")
+                PlayerRow(me,now,Modifier.clickable{directWants=false;profile=me},own=true)
+            }
+            val trades=group.trades.orEmpty().filter{it.state=="active"}
+            if(trades.isNotEmpty())CategoryLabel("Open trades · "+trades.size)
+            trades.forEach{offer->
+                group.friends?.find{it.handle==offer.handle}?.let{friend->
+                    PlayerRow(currentPlayer(friend),now,Modifier.clickable{
+                        profile=friend
+                        trading=true
+                    },detail=offer.summary())
                 }
             }
             @Composable fun player(p:GroupMember,action:String,label:String){
                 Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                    Text(p.displayName,Modifier.weight(1f))
-                    OutlinedButton(enabled=!busy,onClick={run(action,p.handle)}){Text(label)}
-                    if(action=="accept")TextButton(onClick={run("remove",p.handle)}){Text("Decline")}
+                    Column(Modifier.weight(1f)){
+                        Text(p.displayName)
+                        if(p.remote)Text(p.handle,fontSize=12.sp,color=Muted)
+                    }
+                    OutlinedButton(enabled=!busy,onClick={run(action,p.handle,p.requestId)}){Text(label)}
+                    if(action=="accept")TextButton(onClick={run("remove",p.handle,p.requestId)}){Text("Decline")}
                 }
             }
             @Composable fun addFriends(){
@@ -495,13 +632,15 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                     TextButton(enabled=!own && query.isNotBlank() && !busy,onClick=::search){Text("Find")}
                 }
                 if(own)Text("This is your User id.",color=Muted)
+                else if(peerOffline)Text("Couldn’t check @deckhand. Try again later.",color=Muted)
                 else if(matches?.isEmpty()==true)Text("No player found.",color=Muted)
                 matches?.filter{it.handle!=group.me?.handle}?.forEach{p->
                     if((group.incoming.orEmpty()+group.outgoing.orEmpty()+group.friends.orEmpty()).none{it.handle==p.handle})
                         player(p,"request","Add")
                     else Text(p.displayName+" is already connected or requested.")
                 }
-                Text("Your User id · "+group.me?.handle,color=Muted,fontSize=13.sp)
+                Text("Your User id · "+group.me?.handle+"@mtgdeckhand",color=Muted,fontSize=13.sp)
+                Text("Complete 16-digit hex IDs are also checked on @deckhand. Names stay local.",color=Muted,fontSize=12.sp)
                 OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
                     val link="https://mtgdeckhand.com/share?invite="+group.me?.handle
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),"Invite a friend"))
@@ -514,11 +653,8 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                     if(error)Text("Couldn’t complete request.",color=IssueRed)
                 }
             },confirmButton={TextButton(onClick={adding=false}){Text("Close")}})
-            group.notices?.forEach{note->HubRow(R.drawable.web_bell,note.name,note.target?.body?:"${note.count} new comments or reactions"){
-                target=note.target?.thread()?:ThreadKey(note.handle.orEmpty(),note.deck)
-            }}
-            group.trades.orEmpty().forEach{offer->
-                HubRow(R.drawable.web_bell,offer.name,when{offer.state=="active"->"Continue trade";offer.incoming->"Trade request";else->"Trade sent"}){
+            group.trades.orEmpty().filter{it.state=="pending"}.forEach{offer->
+                HubRow(R.drawable.web_bell,offer.name,if(offer.incoming)"Trade request" else "Trade sent"){
                     profile=group.friends?.find{it.handle==offer.handle}
                     trading=profile!=null
                 }
@@ -538,7 +674,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         }
     }
     confirm?.let{p->AlertDialog(onDismissRequest={confirm=null},title={Text("Remove ${p.displayName} from your playgroup?")},
-        confirmButton={TextButton(onClick={confirm=null;profile=null;directWants=false;run("remove",p.handle)}){Text("Remove")}},
+        confirmButton={TextButton(onClick={confirm=null;profile=null;directWants=false;run("remove",p.handle,p.requestId)}){Text("Remove")}},
         dismissButton={TextButton(onClick={confirm=null}){Text("Cancel")}})}
 }
 

@@ -8,6 +8,281 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.149",
+    d: "2026-12-26",
+    en: [
+      "The Android binder scanner handles reflections and curved pages better, checks uncertain printings again and adapts to your phone’s processing speed."
+    ],
+    android: [
+      "Multiple retries difficult angles and curved edges, skips empty sleeves and suggests when to move back or tilt the phone.",
+      "Clearer views can improve unreviewed printings. A close set symbol match can preselect a printing during review.",
+      "Scanning adapts to your phone’s speed. Turn on Scan debugging to see recognition times."
+    ],
+  },
+  {
+    v: "2.4.148",
+    d: "2026-12-26",
+    en: [
+      "Replies share one indent. See who each reply is addressed to and expand or collapse the entire conversation beneath the original comment.",
+      "The Android binder scanner saves matches directly to history as you change angles and finds card edges more reliably on colored pages."
+    ],
+    android: [
+      "Multiple saves cards directly to scan history. Tilt the phone to pick up missed cards and review printings later.",
+      "Improved recognition on colored binder pages. Tap Next page after turning the page to count repeated cards again.",
+      "Long reply chains stay readable with one indent and one control below the original comment to show or hide all replies."
+    ],
+  },
+  {
+    v: "2.4.147",
+    d: "2026-12-26",
+    en: [
+      "The Android scanner now finds cards automatically across different binder layouts. Single shows scanned cards beside the camera controls."
+    ],
+    android: [
+      "Multiple finds and tracks cards as you move the phone. Keep whole cards in view across different binder layouts, including partially filled pages.",
+      "Single shows the latest scan at the top beside the stacked history and flashlight buttons."
+    ],
+  },
+  {
+    v: "2.4.146",
+    d: "2026-12-26",
+    en: [
+      "The Android update adds experimental live scanning for 3 × 3 binder pages. Switch between Single and Multiple at the bottom of the camera."
+    ],
+    android: [
+      "Slide from Single to Multiple to scan a 3 × 3 binder page. Multiple is experimental and downloads a matching catalog on first use.",
+      "Review the cards and printings together, then add your selection to scan history."
+    ],
+  },
+  {
+    v: "2.4.145",
+    d: "2026-12-26",
+    en: [
+      "Playgroup opens as a full page on mobile. Header actions stay white on both web layouts.",
+      "Ask AI Judge uses your theme color. The round gavel stays gray until your question is ready.",
+      "Read format summaries at a glance and search ban lists by format, card name or status."
+    ],
+    android: [
+      "Header actions stay white, with a dark backing on light themes.",
+      "Ask AI Judge uses your theme color for controls and a gray button for an empty question."
+    ]
+  },
+  {
+    v: "2.4.144",
+    d: "2026-12-26",
+    en: [
+      "Personal and friend trades now share a compact bottom bar. Pay or Get shows the difference between the two offers.",
+      "Removed the waiting message and the generic estimated prices note on the web."
+    ],
+    android: ["See how much to pay or get between Cancel and Confirm in personal and friend trades."]
+  },
+  {
+    v: "2.4.143",
+    d: "2026-12-26",
+    en: [
+      "Playgroup now scrolls behind a frosted title bar.",
+      "Desktop profile titles now blur the artwork and decks scrolling underneath. Profile deck boxes show the format below a smaller deck name."
+    ],
+    android: ["Playgroup now scrolls behind a frosted title bar."]
+  },
+  {
+    v: "2.4.142",
+    d: "2026-12-26",
+    en: [
+      "Shared decks recognize legal cards such as Dance of the Dead even when a lookup returns a Magic Online printing.",
+      "Select a shared deck’s warning icon to see format violations and house rules in a popup."
+    ],
+    android: [
+      "Shared decks keep house rule explanations inside the format warning dialog."
+    ]
+  },
+  {
+    v: "2.4.141",
+    d: "2026-12-26",
+    en: [
+      "Anyone signed in can comment on public Deckhand decks. Earlier friends-only conversations stay private.",
+      "Shared decks flag format violations and explain which cards the owner’s house rules allow. The three-dot menu has a round border and smaller icons.",
+      "Desktop profiles have a translucent backdrop and clearer actions. Notifications have separators.",
+      "In Inspiration, the desktop deck size slider now sits to the left of the tabs."
+    ],
+    android: [
+      "Comment on public Deckhand decks while signed in, even if the owner isn’t a friend.",
+      "Shared decks explain format violations and house rules. The three-dot menu has a round border.",
+      "Separators make notifications easier to scan."
+    ]
+  },
+  {
+    v: "2.4.140",
+    d: "2026-12-26",
+    en: [
+      "Decks, binders and collections now show names and details below the artwork, with badges above. Shared With Me uses the same desktop sizing as My Decks.",
+      "Desktop sidebar buttons stay the same size in shorter windows. In Inspiration’s Decks tab, search, filters, sorting and tile size are in the desktop header.",
+      "Deck filters are simpler, with a highlighter icon on mobile. Recent changes label Maybeboard additions and removals.",
+      "Your friends can see which deck you’re editing when its sharing is set to Friends."
+    ],
+    android: [
+      "Open deck filters with the highlighter icon. Tap the mana curve chart to filter by mana value.",
+      "Recent changes label Maybeboard additions and removals.",
+      "Your friends can see which deck you’re editing when its sharing is set to Friends."
+    ]
+  },
+  {
+    v: "2.4.139",
+    d: "2026-12-26",
+    en: [
+      "Friends from another Deckhand server now use the same profile banner and nickname actions. Online status and activity appear when their server shares them.",
+      "Find the deck format under the title and combos directly before the bracket.",
+      "See the cards in each combo side by side. Swipe or scroll across longer combos."
+    ],
+    android: [
+      "View friends from other Deckhand servers in the regular profile layout, set a private nickname and see activity when shared.",
+      "Find the format under the deck title and combos next to the bracket.",
+      "Swipe through card images in longer combos.",
+      "Convert between virtual and normal decks in Deck Actions. Choose spare copies when converting back."
+    ]
+  },
+  {
+    v: "2.4.138",
+    d: "2026-12-26",
+    en: [
+      "See detected combos in the deck banner and open their setup instructions. Two-card combos now count toward Commander bracket estimates.",
+      "Keep Card Details open when changing quantities or switching Proxy.",
+      "Jump to the top of Search when no cards are selected. Hide illegal and Un-set cards by default.",
+      "Pick multiple mana symbols in the simplified Inspiration filters."
+    ],
+    android: [
+      "See deck combos and their setup instructions. Two-card combos now count toward Commander bracket estimates.",
+      "Keep Card Details open when changing quantities or switching Proxy.",
+      "Highlight deck filter matches or hide other cards. Find spare, owned and missing cards in virtual decks.",
+      "Jump to the top of Search and hide illegal and Un-set cards by default.",
+      "Scroll the Inspiration search bar with results and filter by multiple mana symbols."
+    ]
+  },
+  {
+    v: "2.4.137",
+    d: "2026-12-25",
+    en: [
+      "Change Printing shows where you keep each copy, including binders and decks.",
+      "Desktop printing tiles align set icons and prices on the right. Foil-only printings have a checked, disabled Foil button."
+    ],
+    android: ["This release updates Change Printing on the web. Android features are unchanged."]
+  },
+  {
+    v: "2.4.136",
+    d: "2026-12-25",
+    en: [
+      "Choose or create a want list while adding cards. Date added now sorts manual wants, individual lists and proxies.",
+      "Open the Playgroup bell for recent comments, likes and requests. Unseen activity is highlighted.",
+      "See open trades above friends with card counts and the value difference. Friends see Trading cards while you trade.",
+      "Profiles fit two decks per row. Desktop Playgroup panels have centered titles and a back arrow.",
+      "Share type uses the public globe. Desktop trade controls match mobile.",
+      "Desktop rarity symbols are wider in filters and binders."
+    ],
+    android: [
+      "Filter cards by multiple rarities at once.",
+      "Create a want list while adding cards.",
+      "Check the Playgroup bell for new and earlier notifications.",
+      "See open trades, quantities and value differences above friends. Trading now shows the correct activity."
+    ]
+  },
+  {
+    v: "2.4.135",
+    d: "2026-12-25",
+    en: [
+      "Highlight or filter spare, owned or missing cards in virtual decks. See which binders and decks hold them across printings.",
+      "Open Playgroup and profiles in the left desktop panel. The icon shows unread comments and pending requests.",
+      "Adjust collection counts beside the printing in desktop card details and find grouped selection actions.",
+      "Right-click a deck card to edit its tags.",
+      "Choose foil below the artwork on desktop. Foil-only printings select that finish automatically."
+    ],
+    android: [
+      "Highlight or filter spare, owned or missing cards in virtual decks and see where you keep them. Spare copies exclude cards in Playing."
+    ]
+  },
+  {
+    v: "2.4.134",
+    d: "2026-12-25",
+    en: [
+      "Right-click cards in your decks, collection or Wants on desktop for quick actions.",
+      "Replace a proxy with a spare copy from a binder or add a new copy when none are available.",
+      "Open Trend Price in the right panel and return to the same card.",
+      "Create personal tags with Scryfall names and filter a deck by user tags only."
+    ],
+    android: [
+      "Personal tags with the same name as a Scryfall tag now work on the web too."
+    ]
+  },
+  {
+    v: "2.4.133",
+    d: "2026-12-25",
+    en: [
+      "Highlight cards you own in a virtual deck, including other printings.",
+      "Choose spare copies by location, printing and finish when converting to a normal deck.",
+      "Virtual decks lock the Proxy control and explain why adding cards leaves your originals in place.",
+      "New decks use a fillable puzzle piece for virtual mode. Share type choices now show their icons."
+    ]
+  },
+  {
+    v: "2.4.132",
+    d: "2026-12-25",
+    en: [
+      "Large collections now use more browser storage so cloud saving can finish when localStorage fills up.",
+      "Account & Sync distinguishes browser storage problems from connection errors.",
+      "Binder tiles show who can view them. Visibility is at the top of Binder settings.",
+      "Browse a friend’s shared binders by cover, then search, filter and sort one binder or all of them."
+    ],
+    android: [
+      "Binder tiles show who can view them. Visibility is at the top of Binder settings.",
+      "Browse a friend’s shared binders by cover, then search, filter and sort one binder or all of them."
+    ],
+  },
+  {
+    v: "2.4.131",
+    d: "2026-12-25",
+    en: [
+      "Playgroup supports exact User ID searches, invitations and friend profiles across the two Deckhand servers once both are connected.",
+      "Your full address ends in @mtgdeckhand. Username searches stay on your own server."
+    ],
+    android: [
+      "Find friends by their full User ID across both Deckhand servers once connected. Accept invitations and open friend profiles in Playgroup."
+    ],
+  },
+  {
+    v: "2.4.130",
+    d: "2026-12-25",
+    en: [
+      "Share individual binders with friends from Binder settings. Binders stay private until you choose to share them.",
+      "Open View binders in Profile actions to browse a friend’s shared cards.",
+      "Deck prices now reflect the printing, finish and number of copies.",
+      "Settings uses the Android icons. The Android download is marked Recommended, and Trade search has more space.",
+      "Removed the Wants notification setting. Individual price alerts are still available on the web."
+    ],
+    android: [
+      "Share a binder with friends from Binder settings and browse shared binders from Profile actions.",
+      "Deck prices update when you switch printing or finish.",
+      "Choose your startup page and color scheme together in Personalization.",
+      "Ban lists and Trade search have more space. Use the three dots to change the ban list format.",
+      "Profile actions are more compact. Removed daily Wants reminders."
+    ],
+  },
+  {
+    v: "2.4.129",
+    d: "2026-12-24",
+    en: [
+      "Change printing beside the collection count. Tap the puzzle piece to toggle Proxy. Tags sit beside Trend and Salt.",
+      "Choose None to turn off grouping in My Decks or the decklist.",
+      "My Profile now shows your username and avatar in Playgroup.",
+      "Shared With Me has a new shortcut on the web. Mobile Settings icons follow your color scheme.",
+      "Android shows which decks need each card in Proxies.",
+    ],
+    android: [
+      "See which decks need each proxy in Wants.",
+      "Choose None to turn off grouping in My Decks or the decklist.",
+      "Find Change printing beside the collection count, toggle Proxy with the puzzle piece and open tags beside Trend and Salt.",
+      "My Profile now shows your username and avatar in Playgroup.",
+    ],
+  },
+  {
     v: "2.4.128",
     d: "2026-12-24",
     en: [

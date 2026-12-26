@@ -31,18 +31,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Unit) {
+fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Unit) =
+    Choice(label,values,selected,null,choose)
+
+@Composable
+fun Choice(label:String,values:List<String>,selected:String,icon: (@Composable (String)->Unit)?,choose:(String)->Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(Modifier.fillMaxWidth().clickable{menu=true}.heightIn(min=44.dp).padding(horizontal=3.dp),
             verticalAlignment=Alignment.CenterVertically){
             FilterLabel(label,Modifier.weight(1f))
             Text(selected,Modifier.widthIn(max=140.dp),color=if(selected=="Any")Muted else Foreground,fontSize=13.sp)
+            icon?.invoke(selected)
             Icon(Icons.Default.KeyboardArrowDown,null,Modifier.size(20.dp),tint=Muted)
         }
         AnchoredMenu(menu,{menu=false}) {
             values.forEach { option ->
-                DropdownMenuItem(text={Text(option)},onClick={menu=false;choose(option)})
+                DropdownMenuItem(text={Row(verticalAlignment=Alignment.CenterVertically){Text(option);icon?.invoke(option)}},onClick={menu=false;choose(option)})
             }
         }
     }
@@ -50,17 +55,12 @@ fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},open:(Copy)->Unit) {
+fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},highlightCards:(CollectionHighlight)->Map<String,String> = {emptyMap()},open:(Copy)->Unit) {
+    var filters by rememberSaveable(deck.id,deck.virtual){mutableStateOf(DeckFilters())}
     var term by rememberSaveable {mutableStateOf("")}
-    var panel by rememberSaveable {mutableStateOf("")}
-    var type by rememberSaveable {mutableStateOf("Any")}
-    var board by rememberSaveable {mutableStateOf("All")}
-    var finish by rememberSaveable {mutableStateOf("Any")}
-    var color by rememberSaveable {mutableStateOf("Any")}
-    var value by rememberSaveable {mutableStateOf("Any")}
+    var showFilters by rememberSaveable {mutableStateOf(false)}
     val orders=listOf("Name ↑","Name ↓","Mana value ↑","Mana value ↓","Price ↑","Price ↓")
     var order by rememberSaveable {mutableStateOf(orders.first())}
-    var chart by rememberSaveable { mutableStateOf("") }
     val availableGroups=if(readOnly)deckGroups-"User tags" else deckGroups
     val prefs=LocalContext.current.getSharedPreferences("deck-view",0)
     var group by remember(deck.id){mutableStateOf(prefs.getString(deck.id,"Type")?.takeIf{it in availableGroups}?:"Type")}
@@ -83,37 +83,42 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     val summary=remember(cards,rows){
         metrics(cards,rows.mapValues{(_,r)->PriceIdentity(r.normalized,r.identity,r.eur,r.foilEur)},true)
     }
-    val stats=remember(deck,cards,rows,deck.houseRules){analyze(deck,cards,rows)}
-    val identity=linkedMapOf("White" to 'W',"Blue" to 'U',"Black" to 'B',"Red" to 'R',"Green" to 'G')
-    val visible=remember(cards,rows,term,type,board,finish,color,value,order,chart,deck.format){
-        val filtered=cards.filter { card ->
-            val row=rows[card.name.lowercase()]
-            card.name.contains(term,true) &&
-                (chart.isEmpty() || card.inDeck() && row!=null && matchesChart(row,chart)) &&
-                (type=="Any" || row?.type?.contains(type)==true) &&
-                (board=="All" || board==card.section.ifEmpty{"Main"}) &&
-                (finish=="Any" || (finish=="Proxy" && card.proxy) || (finish=="Physical" && !card.proxy) ||
-                    (finish=="Foil" && card.foil)) &&
-                (color=="Any" || (color=="Colorless" && row?.identity=="") ||
-                    identity[color]?.let{row?.identity?.contains(it)}==true) &&
-                (value=="Any" || row?.mv?.toInt()?.coerceAtMost(7)==value.take(1).toIntOrNull())
-        }
+    val stats=remember(deck,cards,rows,deck.houseRules,readOnly){
+        analyze(if(readOnly)deck.copy(houseRules=null) else deck,cards,rows)
+    }
+    val waived=remember(stats,deck,cards,rows,readOnly){
+        if(!readOnly || stats.issues.isEmpty() || deck.houseRules.isNullOrEmpty()) emptyList()
+        else stats.issues - analyze(deck,cards,rows).issues.toSet()
+    }
+    val matching=remember(cards,term,rows,order){
+        val filtered=cards.filter{it.name.contains(term.trim(),true)}
         val sections=listOf("Commander","","Companion","Sideboard","Maybeboard")
         val comparator=if(order.startsWith("Price"))deckPriceOrder(rows,order.endsWith("↓")) else compareBy<Copy>{if(order.startsWith("Mana"))rows[it.name.lowercase()]?.mv?:Double.MAX_VALUE else 0.0}
             .thenBy{it.name.lowercase()}
         filtered.sortedWith(compareBy<Copy>{sections.indexOf(it.section)}.then(if(!order.startsWith("Price") && order.endsWith("↓"))comparator.reversed() else comparator))
     }
-    val filtered=chart.isNotEmpty() || type!="Any" || board!="All" || color!="Any" || finish!="Any" || value!="Any" || order!=orders.first()
-    fun clearFilters(){
-        type="Any";board="All";color="Any";finish="Any";value="Any";order=orders.first();chart="";term=""
+    val building=buildingTags(if(filters.tag.isNotBlank() || showFilters)"Building tags" else group,rows)
+    @Composable fun matches(criteria:DeckFilters):Map<Copy,String>{
+        val locations=remember(criteria.collection,highlightCards){
+            if(criteria.collection==CollectionHighlight.Disabled)emptyMap() else highlightCards(criteria.collection)
+        }
+        return remember(matching,criteria,rows,tags,building,locations){
+            deckMatches(matching,criteria,rows,tags,building,locations)
+        }
     }
-    val building=buildingTags(group,rows)
+    val highlight=matches(filters)
+    val visible=if(!filters.active || filters.highlight)matching else matching.filter{it in highlight}
+    fun clearFilters(){
+        filters=DeckFilters()
+        term=""
+    }
     val groups=remember(visible,group,rows,tags,view,building){
         val main=visible.filter{it.section.isEmpty()}
         val sections=linkedMapOf<String,List<Copy>>()
         for(section in listOf("Commander","Companion","Main","Sideboard","Maybeboard")){
             if(section=="Main"){
-                if(group=="Type")sections.putAll(deckTypeGroups(main,rows))
+                if(group=="None"){if(main.isNotEmpty())sections[""]=main}
+                else if(group=="Type")sections.putAll(deckTypeGroups(main,rows))
                 else if(group=="Building tags")sections.putAll(byBuildingTag(main,rows,building))
                 else if(group=="User tags"){
                     val grouped=main.flatMap{c->tags[c.name].orEmpty().ifEmpty{listOf("Untagged")}.map{"Tag · $it" to c}}
@@ -131,7 +136,19 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
         sections
     }
     val account=LocalGroup.current?.account
-    val discussion=thread ?: if(!readOnly && account?.active==true && deck.shareType in listOf("friends","public"))ThreadKey("",deck.id) else null
+    val discussion=thread ?: when {
+        account?.active!=true -> null
+        publication!=null -> ThreadKey("", "public:"+publication.id)
+        !readOnly && deck.shareType in listOf("friends","public") -> ThreadKey("",deck.id)
+        else -> null
+    }
+    val assets=androidx.compose.ui.platform.LocalContext.current.assets
+    val comboCommander=deck.format.equals("commander",true)
+    val comboMatches by key(deck.id,comboCommander,cards){
+        produceState(emptyList<DeckCombo>()){
+            if(cards.isNotEmpty())value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){combos(assets)?.matches(cards,comboCommander).orEmpty()}
+        }
+    }
     // The banner scrolls out of the lazy grid. Keep the request alive until the deck closes.
     val likeButton:(@Composable ()->Unit)?=if(account!=null && (discussion!=null || publication!=null))
         key(account.accountId,discussion,publication?.id){rememberDeckLikes(account,discussion,publication,likesChanged)}
@@ -146,16 +163,21 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     BackHandler(pager.currentPage!=0){scope.launch{pager.animateScrollToPage(0)}}
     GlassPage(modifier=Modifier.deckBleed(),header={
         Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
-            IconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks",tint=Foreground)}
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+            HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks")}
+            val format=(deckFormats[deck.format.lowercase()]?:deck.format)+if(deck.virtual)" · Virtual" else ""
+            val subtitle=listOfNotNull(format,sharedBy?.takeIf{it.isNotBlank()}).joinToString(" · ")
+            Column(Modifier.weight(1f).then(if(readOnly) Modifier else Modifier.clickable(onClickLabel="Edit deck format"){command("Overview")}),
+                horizontalAlignment=Alignment.CenterHorizontally){
                 Text(deck.name,fontFamily=Cinzel,
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
-                    letterSpacing=1.4.sp,maxLines=if(sharedBy==null)2 else 1,overflow=TextOverflow.Ellipsis)
-                if(sharedBy!=null)Text(sharedBy,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    letterSpacing=1.4.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             if(readOnly)Box{
                 var menu by remember(deck.id){mutableStateOf(false)}
-                IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Shared deck actions",tint=Foreground)}
+                HeaderIconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Shared deck actions",
+                    Modifier.size(40.dp).background(Foreground.copy(.08f),RoundedCornerShape(20.dp))
+                        .border(1.dp,Foreground.copy(.15f),RoundedCornerShape(20.dp)).padding(8.dp))}
                 AnchoredMenu(menu,{menu=false}){
                     if(canImport)DropdownMenuItem(text={Text("Import deck")},
                         leadingIcon={Icon(painterResource(R.drawable.web_imp),null,tint=Accent)},
@@ -165,7 +187,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                         onClick={menu=false;command("Copy deck list")})
                 }
             }else Box{
-                IconButton(onClick={actions=true}){
+                HeaderIconButton(onClick={actions=true}){
                     when{
                         stats.issues.isNotEmpty() || landAdvice!=null->{
                             val issues=stats.issues.isNotEmpty()
@@ -173,9 +195,9 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             val color=if(issues)IssueRed else WarningYellow
                             Icon(Icons.Default.Warning,"Deck actions · $warning",
                                 Modifier.size(36.dp).background(color.copy(.20f),RoundedCornerShape(12.dp))
-                                    .border(1.dp,color,RoundedCornerShape(12.dp)).padding(6.dp),tint=Foreground)
+                                    .border(1.dp,color,RoundedCornerShape(12.dp)).padding(6.dp))
                         }
-                        else->Icon(Icons.Default.MoreVert,"Deck actions",tint=Foreground)
+                        else->Icon(Icons.Default.MoreVert,"Deck actions")
                     }
                 }
             }
@@ -206,6 +228,12 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
             }
             HubRow(R.drawable.web_artwork,"Change artwork","Choose a card for the banner"){actions=false;command("Artwork")}
             HubRow(R.drawable.web_settings,"Deck settings","House rules and deck options"){actions=false;command("Settings")}
+            HubRow(if(deck.virtual)R.drawable.web_decks else R.drawable.web_proxy,
+                if(deck.virtual)"Convert to normal deck" else "Convert to virtual deck",
+                if(deck.virtual)"Choose spare copies from your collection" else "Use proxies for every card"){
+                actions=false
+                command("Convert")
+            }
             TextButton(onClick={actions=false;command("Delete")},modifier=Modifier.fillMaxWidth()){
                 Icon(painterResource(R.drawable.web_trash),null,Modifier.size(20.dp),tint=IssueRed)
                 Text("Delete deck",Modifier.padding(start=8.dp),color=IssueRed)
@@ -234,9 +262,10 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                     tabs.indexOf("Comments")->if(discussion!=null && account!=null && pager.settledPage==page)
                         Discussion(account,discussion,if(page==2)0.dp else inset,cache,open)
                     1->DeckStatistics(stats,inset,cards,rows,history,open,commanderFormat(deck.format)){key->
-                        term="";type="Any";board="All";color="Any";finish="Any";selection=emptySet()
-                        chart=if(" · " in key)key else ""
-                        value=if(chart.isEmpty())key else "Any"
+                        term=""
+                        selection=emptySet()
+                        filters=if(" · " in key)DeckFilters(highlight=false,chart=key)
+                            else DeckFilters(highlight=false,mana=if(key=="7+")">=7" else key,curveOnly=true)
                         scope.launch{pager.animateScrollToPage(0)}
                     }
                     2->{
@@ -245,11 +274,12 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                         else Inspiration(cache,false,leaders,cards,{},open,add=addIdeas,sourceDeck=deck)
                     }
                     else->Box(Modifier.fillMaxSize()){
-                        CardGrid(visible,gutter=8.dp,groups=groups,selection=selection,select={chosen->
+                        CardGrid(visible,gutter=8.dp,groups=groups,highlight=highlight,highlightMatches=filters.highlight,selection=selection,select={chosen->
                             selection=if(selection.containsAll(chosen))selection-chosen.toSet() else selection+chosen
                         },list=view=="List",facts=rows,stack=view=="Stacks",open=open,top={
                             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command,likes=likeButton){
+                                DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command,matches=comboMatches,likes=likeButton,
+                                    violations=if(readOnly)stats.issues else emptyList(),waived=waived){
                                     Box{
                                         var choosing by remember{mutableStateOf(false)}
                                         TextButton(onClick={choosing=true}){
@@ -262,11 +292,11 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                     }
                                 }
                                 SearchPill(term,{term=it},"Search this deck…"){
-                                    if(filtered || term.isNotBlank())IconButton(onClick=::clearFilters,modifier=Modifier.size(40.dp)){
+                                    if(filters.active || term.isNotBlank())IconButton(onClick=::clearFilters,modifier=Modifier.size(40.dp)){
                                         Icon(Icons.Default.Refresh,"Reset filters",tint=Foreground)
                                     }
-                                    IconButton(onClick={panel="Filters"}){
-                                        Icon(painterResource(R.drawable.web_filter),"Filters",Modifier.size(25.dp),tint=Foreground)
+                                    IconButton(onClick={showFilters=true}){
+                                        Icon(painterResource(R.drawable.web_highlighter),"Filters",Modifier.size(25.dp),tint=Foreground)
                                     }
                                     Box{
                                         IconButton(onClick={sorting=true}){SortGlyph()}
@@ -276,7 +306,12 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                     }
                                     GroupButton(availableGroups,group){group=it;prefs.edit().putString(deck.id,it).apply()}
                                 }
-                                if(chart.isNotEmpty())TextButton(onClick={chart=""}){Text("$chart  ×")}
+                                if(filters.active)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),
+                                    verticalAlignment=Alignment.CenterVertically){
+                                    val label=if(filters.highlight)"highlighted" else "matching"
+                                    Text("${highlight.keys.sumOf{it.qty}} $label",color=if(filters.highlight)Gold else Foreground,fontSize=13.sp)
+                                    if(filters.chart.isNotEmpty())TextButton(onClick={clearFilters()}){Text("${filters.chart}  ×")}
+                                }
                                 if(visible.isEmpty())Text(if(cards.isEmpty())"Search or scan cards to start building." else "No cards match.",Modifier.padding(12.dp))
                             }
                         })
@@ -340,26 +375,12 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                 dismissButton={TextButton(onClick={action=""}){Text("Cancel")}})
         }
     }
-    if(panel.isNotEmpty())ToolPage(panel,{panel=""},reset=if(panel=="Filters")::clearFilters else null,apply=if(panel=="Filters")({panel=""})else null){
-        Frame("Display"){
-            when(panel) {
-                "Filters" -> {
-                    if(chart.isNotEmpty())TextButton(onClick={chart=""}){Text("$chart  ×")}
-                    Choice("View",views,view,::changeView)
-                    Choice("Group",availableGroups,group){
-                        group=it;prefs.edit().putString(deck.id,it).apply()
-                    }
-                    Choice("Board",listOf("All","Main","Commander","Companion","Sideboard","Maybeboard"),board){board=it}
-                }
-            }
-        }
-        Frame("Card properties"){
-                    Choice("Type",listOf("Any","Creature","Artifact","Enchantment","Instant","Sorcery","Land","Planeswalker","Battle"),type){type=it}
-                    ManaOptions(color,value,{color=it},{value=it})
-                    Choice("Copies",listOf("Any","Proxy","Physical","Foil"),finish){finish=it}
-                    Choice("Sort",orders,order){order=it}
-                    Text("Matching cards · ${visible.sumOf{it.qty}}")
-        }
+    if(showFilters)DeckFilterPage(filters,deck.virtual,readOnly,
+        count={draft->if(draft.active)matches(draft).keys.sumOf{it.qty} else matching.sumOf{it.qty}},
+        close={showFilters=false}){
+        filters=it
+        selection=emptySet()
+        showFilters=false
     }
 }
 
@@ -499,7 +520,7 @@ private fun DistributionChart(title:String,counts:Map<String,Int>,mana:Boolean,f
 
 internal val IssueRed=Color(0xffef4545)
 internal val WarningYellow=Color(0xffffc43a)
-private val deckGroups=listOf("Type","Mana value","Color identity","Finish","User tags","Building tags")
+private val deckGroups=listOf("None","Type","Mana value","Color identity","Finish","User tags","Building tags")
 internal val collectionGroups=listOf("None","Type","Colors","Rarity","Mana value","Finish")
 
 @Composable

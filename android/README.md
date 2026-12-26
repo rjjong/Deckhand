@@ -4,6 +4,18 @@ This native Android app lives alongside the desktop and mobile web app. Scans ar
 
 The camera preview uses CameraX, separate from a 720p analysis stream. Tap to focus. The analyzer drops stale frames and runs CollectorVision Fastweb and Milo on a single worker using ONNX Runtime. Only a normalized vector goes to the existing HTTPS catalog lookup. Thumbnails load from Scryfall. The reported local time covers image conversion and inference, and lookup covers the network round trip. Neither includes camera startup or waiting for the first usable frame.
 
+### Multiple (experimental)
+
+Slide to Multiple or tap it and hold the phone above a binder page. Keep all four corners of each card visible. The scanner looks for individual card outlines anywhere in the preview and uses neighboring cards to estimate gaps when a sleeve hides an edge. Pages can have different row and column counts or empty pockets. Up to 24 cards can be tracked at once, including duplicate printings. If cards are too small or glare obscures the artwork, move closer and scan one section at a time.
+
+Multiple requests a 1080p camera stream and uses brightness and color to find card edges. Matching uses the full-resolution crops and the on-device catalog even when Single uses server matching. The first use downloads about 41 MB if the catalog is missing. To refresh it, save scanner settings with device matching enabled. The scanner retries weak matches with different crops and orientations.
+
+Recognized cards go straight to scan history. Tilt the phone to pick up missed cards. The scanner remembers the largest number of copies of each card seen together on this page. Keep duplicate copies in view together so they can be counted separately. After turning the page, tap Next page to count the same cards again. The option to ignore repeat printings still applies across the whole session.
+
+For uncertain results, Multiple retries with a wider crop, estimates the curve of each card edge, and reduces reflected light. A clearer view can improve the saved printing of an unreviewed single copy. Open history or tap a card label to compare the scan with its suggested printing. During first review, a clear match against the displayed Scryfall set symbols can preselect a printing. Manual selections take precedence. The camera thumbnails and printing suggestions are kept for the latest 120 scans in this session. Scan history is saved locally until you remove the scans or transfer them.
+
+The scanner measures time on the phone and reuses stable outlines briefly to keep the preview responsive. Turn on Scan debugging to see the rolling times for finding card edges, cropping and matching a batch of up to three cards. Match includes catalog lookup. First and the highest simultaneous card count are timed from the first detected card, excluding camera startup. Next page resets the page timings. These measurements stay on your device.
+
 ## Build
 
 Use Node.js 24, JDK 21, Android SDK platform 36 and build tools 35.0.0. Set ANDROID_HOME or create an ignored android/local.properties with sdk.dir. From the repository root run these commands.

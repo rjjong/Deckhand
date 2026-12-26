@@ -1,3 +1,10 @@
+.menu-download .hub-card .hub-copy .l2 .apk-recommended {
+  display:inline;
+  font:inherit;
+  font-weight:600;
+  color:var(--gold);
+}
+
 /* One visual header for main pages, full-screen tools, and filter panels. */
 
 :root {
@@ -198,22 +205,28 @@ html.desk .app-header #brandTitle:has(.search-deck-subtitle) {
   color: var(--main-sub);
 }
 
-/* Mobile toolbar controls stay neutral over the glass header. */
-html:not(.desk) body .app-titlebar > button:not(.brand-txt),
-html:not(.desk) body .app-titlebar :is(.header-filter, .cap-tools > button, #capNoteBtn, #deckActionsWarning) {
+/* Keep actions neutral over glass, including panels and floating page headers. */
+html body :is(.app-titlebar, .card-details-panel-heading, .advanced-search-header,
+              .transfer-heading, .tool-panel-heading) :is(
+    .header-filter, .cap-tools > button, #capNoteBtn, #desktopBackToDeck, #crOpenRules, #deckCardOptions, #tradeHistory,
+    .transfer-close, .pg-profile-back, .pg-tools button, #pgActions
+  ),
+html body .app-titlebar > button:not(.brand-txt) {
   color: white !important;
   -webkit-text-fill-color: currentColor;
 }
-html:not(.desk):is([data-main="W"], [data-theme="light"]) .app-titlebar
-  :is(.header-filter, .cap-tools > button, .header-menu:not(:has(img))) {
+html:is([data-main="W"], [data-theme="light"]) body
+  :is(.app-titlebar, .card-details-panel-heading, .advanced-search-header, .transfer-heading, .tool-panel-heading)
+  :is(.header-filter, .cap-tools > button, #capNoteBtn, #crOpenRules, #desktopBackToDeck,
+      .header-menu:not(:has(img)), #deckCardOptions, #tradeHistory, .transfer-close, .pg-profile-back, .pg-tools button, #pgActions) {
   background: rgb(0 0 0 / .56) !important;
-  border-radius: 50%;
+  border-radius: 24px;
 }
-html:not(.desk) .menu-page .hub-icon {
+html:not(.desk) :is(.menu-page, .settings-page, .decks-page #pgFolder) .hub-icon {
   color: var(--scheme-accent);
   background: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
 }
-html:not(.desk) .menu-page .hub-arrow { color: var(--scheme-accent); }
+html:not(.desk) :is(.menu-page, .settings-page, .decks-page #pgFolder) .hub-arrow { color: var(--scheme-accent); }
 
 html:not(.desk) #pgSheet.shared-with-me .app-titlebar h1 {
   margin: 0;

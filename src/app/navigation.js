@@ -587,7 +587,8 @@ function renderInner() {
       header.prepend(page.querySelector('.inspiration-tabs'));
     }
     const order = header?.querySelector('.page-order');
-    if (order) order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
+    if (state.screen === 'browse' && order) header.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
+    else if (order) order.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
     else if (state.screen === 'spoilers' || (state.screen === 'browse' && _inspTab !== 'decks')) {
       header?.insertAdjacentHTML('afterbegin', cardSizeSliderHtml());
     }
@@ -619,6 +620,7 @@ function renderInner() {
     else if (state.screen === 'search') wireSearchPage();
     else if (state.screen === 'browse') wireBrowsePage();
     else if (state.screen === 'settings') wireSettingsPage();
+    else if (state.screen === 'banlists') wireBanList(root);
     else if (state.screen === 'lands') {
       const body = document.getElementById('landPage');
       const deck = state.landDeckId && getDeck(state.landDeckId);
@@ -801,6 +803,8 @@ function browseCapSelHtml() {
 }
 
 function workspaceHeaderActions(page) {
+  if (page === 'banlists')
+    return `<button type="button" class="header-filter ban-format" aria-label="Change format" title="Change format">${ICONS.dots}</button>`;
   if (page === 'life')
     return `<button type="button" id="lifeTrackerSettings" class="header-filter" aria-label="Life Tracker Settings" title="Life Tracker Settings">${ICONS.settings}</button>`;
   return page === 'draft' && state.draft?.phase !== 'setup'
@@ -864,13 +868,16 @@ function navHtml() {
             height="36"
           />${cardPanelEnabled() ? '' : backupBadgeHtml()}<span class="desktop-only">Deckhand</span>
         </button>
-        <${desktop ? 'div' : 'button type="button" data-app-home aria-label="Go to home" title="Go to home"'}
-          class="brand-txt two-line"
+        <${desktop || deck ? 'div' : 'button type="button" data-app-home aria-label="Go to home" title="Go to home"'}
+          class="brand-txt${deck ? '' : ' two-line'}"
           id="brandTitle"
         >
-          <span id="brandTitleInner">${capInner}</span>
+          ${deck ? `<div class="deck-header-name">
+            ${desktop ? `<span id="brandTitleInner">${capInner}</span>` : `<button type="button" id="brandTitleInner" data-app-home title="Go to home">${capInner}</button>`}
+            <button type="button" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${escapeHtml(deckFormatSubtitle(deck))}</button>
+          </div>` : `<span id="brandTitleInner">${capInner}</span>`}
           ${target ? `<span class="search-deck-subtitle">Adding for ${escapeHtml(target.name)}</span>` : ''}
-        </${desktop ? 'div' : 'button'}>
+        </${desktop || deck ? 'div' : 'button'}>
         <div class="cap-tools">
           ${netChipHtml()}
           ${state.screen === 'menu' ? `<button type="button" id="menuSettings" class="header-filter" aria-label="Settings" title="Settings">${ICONS.settings}</button>` : ''}
@@ -1053,6 +1060,7 @@ document.addEventListener('click', (e) => {
 })();
 
 function wireNav() {
+  document.getElementById('deckFormatValue')?.addEventListener('click', () => openFormatPicker(getDeck(state.activeDeckId)));
   const bt = document.getElementById('brandTitle');
   if (bt) {
     const t = bt.textContent;
@@ -1086,16 +1094,6 @@ function needDeckHtml(msg) {
     <p>${msg}</p>
     <button id="goDecksBtn">Go to My Decks</button>
   </div>`;
-}
-
-function banListsBodyHtml() {
-  const labels = Object.fromEntries(FORMAT_RULES.map(([id, label]) => [id, label]));
-  return EXTRAS_FMT_ORDER.filter((id) => labels[id])
-    .map(
-      (id) =>
-        `<div class="settings-row" data-banfmt="${id}" style="cursor:pointer;flex-wrap:wrap;"><div style="flex:1;"><button type="button" class="l1 sub-fold" aria-expanded="false">${labels[id]}${foldIcoHtml(false)}</button><div class="l2" data-banbox="${id}" hidden></div></div></div>`,
-    )
-    .join('');
 }
 
 function wireNeedDeck() {

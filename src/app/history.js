@@ -400,6 +400,10 @@ initialSettings.then(() => {
   try {
     ensureCmdrBans();
   } catch (e) {}
+}, () => {
+  // Never reconcile an unreadable library as an empty collection.
+  appReady();
+  toast('Could not open the saved collection. Reload Deckhand without clearing site data.');
 });
 
 function closeDeckListPanel() {

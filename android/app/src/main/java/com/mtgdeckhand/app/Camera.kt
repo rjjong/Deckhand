@@ -6,6 +6,7 @@ import android.util.Size
 import android.view.MotionEvent
 import androidx.camera.core.*
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -26,7 +27,12 @@ import retrofit2.Call
 
 private val PRINTING = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}",RegexOption.IGNORE_CASE)
 data class Lookup(val embedding: FloatArray, val model: String = MILO, val filters:SetFilter=SetFilter())
-data class ResultCard(val cardId: String?, val cardName: String?, val score: Double, val secondaryId: String?)
+data class ResultCard(val cardId: String?, val cardName: String?, val score: Double, val secondaryId: String?,
+                      val setCode:String?=null) {
+    fun valid(threshold:Float) = cardId?.removeSuffix("_back")?.matches(PRINTING)==true &&
+        !cardName.isNullOrBlank() && score in threshold.toDouble()..1.01 &&
+        !cardName.equals("Blank Card",true) && secondaryId!="d3e7bc24-c2b0-4be3-b9d9-8a8d23b93bc7"
+}
 data class Reply(val match: ResultCard?)
 interface Catalog {
     @POST("api/scanner/lookup") fun match(@Body query: Lookup): Call<Reply>
@@ -127,9 +133,7 @@ private class Analyzer(
                 response.body()?.match
             }
             val id = hit?.cardId?.removeSuffix("_back")
-            if (hit == null || id == null || !PRINTING.matches(id) || hit.cardName.isNullOrBlank() ||
-                hit.score !in options.threshold.toDouble()..1.01 || hit.cardName.equals("Blank Card",true) ||
-                hit.secondaryId == "d3e7bc24-c2b0-4be3-b9d9-8a8d23b93bc7") {
+            if (hit == null || id == null || !hit.valid(options.threshold)) {
                 flipped = !flipped
                 report(Frame(border,"Looking for a match…"))
                 return
@@ -137,7 +141,7 @@ private class Analyzer(
             previous = vector
             if (lastId != id) {
                 lastId = id
-                val scan = Scan(printing=id,name=hit.cardName,score=hit.score,
+                val scan = Scan(printing=id,name=requireNotNull(hit.cardName),score=hit.score,
                     inferenceMs=infer,lookupMs=elapsedRealtime()-lookup)
                 val thumbnail=model.thumbnail(pixels,w,h,corners,flipped)?.let{
                     android.graphics.Bitmap.createBitmap(it,160,224,android.graphics.Bitmap.Config.RGB_565)
@@ -163,7 +167,7 @@ private class Analyzer(
 }
 
 @Composable
-fun CameraFeed(modifier: Modifier, options:ScanOptions, history:()->Unit, ready: (Camera?) -> Unit, update: (Frame) -> Unit, save: (Scan,android.graphics.Bitmap?) -> Unit) {
+internal fun CameraFeed(modifier: Modifier, options:ScanOptions, binder:BinderSession?, history:()->Unit, ready: (Camera?) -> Unit, update: (Frame) -> Unit, save: (Scan,android.graphics.Bitmap?) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = remember(context) { PreviewView(context).apply {
@@ -171,19 +175,25 @@ fun CameraFeed(modifier: Modifier, options:ScanOptions, history:()->Unit, ready:
         scaleType = PreviewView.ScaleType.FILL_CENTER
     } }
     AndroidView(factory = { view }, modifier = modifier)
-    DisposableEffect(view,lifecycle,options) {
-        val scanner = Analyzer(context.applicationContext,options,update,save)
-        scanner.prepare()
+    DisposableEffect(view,lifecycle,options,binder) {
+        val single = if(binder==null) Analyzer(context.applicationContext,options,update,save) else null
+        val multiple = binder?.let{BinderAnalyzer(context.applicationContext,options,it)}
+        single?.prepare()
+        multiple?.prepare()
         var disposed = false
         var provider: ProcessCameraProvider? = null
         val preview = Preview.Builder().build()
         val analysis = ImageAnalysis.Builder()
-            .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
-                ResolutionStrategy(Size(1280,720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+            .setResolutionSelector(ResolutionSelector.Builder().apply {
+                if(binder!=null)setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+            }.setResolutionStrategy(
+                ResolutionStrategy(if(binder==null)Size(1280,720) else Size(1920,1080),
+                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
             ).build())
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-            .setOutputImageRotationEnabled(true).build()
+            .setOutputImageFormat(if(binder==null)ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888
+                else ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+            .setOutputImageRotationEnabled(binder==null).build()
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             view.doOnLayout {
@@ -195,7 +205,8 @@ fun CameraFeed(modifier: Modifier, options:ScanOptions, history:()->Unit, ready:
                     preview.targetRotation = rotation
                     analysis.targetRotation = rotation
                     preview.surfaceProvider = view.surfaceProvider
-                    analysis.setAnalyzer(scanner.worker, scanner)
+                    if(single!=null)analysis.setAnalyzer(single.worker,single)
+                    else if(multiple!=null)analysis.setAnalyzer(multiple.worker,multiple)
                     val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(analysis)
                         .setViewPort(requireNotNull(view.viewPort)).build()
                     val camera = source.bindToLifecycle(lifecycle,CameraSelector.DEFAULT_BACK_CAMERA,group)
@@ -212,7 +223,10 @@ fun CameraFeed(modifier: Modifier, options:ScanOptions, history:()->Unit, ready:
                         }
                         true
                     }
-                } catch (_: Exception) { update(Frame(message="Couldn’t open rear camera")) }
+                } catch (_: Exception) {
+                    if(binder==null)update(Frame(message="Couldn’t open rear camera"))
+                    else {binder.status="Couldn’t open rear camera";binder.failure=true}
+                }
             }
         },ContextCompat.getMainExecutor(context))
         onDispose {
@@ -220,7 +234,9 @@ fun CameraFeed(modifier: Modifier, options:ScanOptions, history:()->Unit, ready:
             ready(null)
             analysis.clearAnalyzer()
             provider?.unbind(preview,analysis)
-            scanner.stop()
+            view.setOnTouchListener(null)
+            single?.stop()
+            multiple?.stop()
         }
     }
 }

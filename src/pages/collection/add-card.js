@@ -98,6 +98,7 @@ function openAddManyToCollection(cards, onDone) {
   document.getElementById('acCancel')?.addEventListener('click', closeTopOverlay);
   document.getElementById('acAdd')?.addEventListener('click', () => {
     const chosen = document.getElementById('acBinder').value || null;
+    if (chosen === '__new_want__') return editWantListName(null, finish);
     if (chosen === '__new__') {
       openInAppPrompt('New binder name', 'Binder name', '', (name) => {
         if (!name || !name.trim()) return;
@@ -190,7 +191,7 @@ function addCardsToDeckQuiet(d, cards, maybe = false) {
   return added;
 }
 
-function openMultiDeckChooser(cards, onDone, maybe = false) {
+function openMultiDeckChooser(cards, onDone, maybe = false, fromCollection = false) {
   let el = document.getElementById('deckPickPopup');
   if (!el) {
     el = document.createElement('div');
@@ -218,10 +219,16 @@ function openMultiDeckChooser(cards, onDone, maybe = false) {
     row.addEventListener('click', () => {
       close();
       const d = getDeck(row.dataset.deck);
-      const copies = cards.map((card) =>
-        playingDeckCopy(card, el.querySelector('#multiDeckProxy').checked),
-      );
-      if (d && addCardsToDeckQuiet(d, copies, maybe) && onDone) onDone();
+      if (!d) return;
+      const add = () => {
+        if (getDeck(d.id) !== d) return toast('Deck changed. Please try again.');
+        const copies = cards.map(card => playingDeckCopy(card, !!d.virtual || el.querySelector('#multiDeckProxy').checked));
+        if (addCardsToDeckQuiet(d, copies, maybe)) onDone?.();
+      };
+      if (fromCollection && d.virtual)
+        openInAppConfirm(virtualAdditionMessage(d), ok => { if (ok && d.virtual) add(); },
+          {title:'Add as proxies?', ok:'Add', icon:'proxy'});
+      else add();
     }),
   );
 }

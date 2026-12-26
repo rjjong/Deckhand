@@ -25,6 +25,7 @@ async function setup() {
   };
   const context = vm.createContext({
     state,
+    window: { addEventListener() {} },
     deckLeaders: (deck) => [deck.admiral, deck.partner].filter(Boolean),
     deckFormat: (deck) => deck.format || 'commander',
     cardImageMed: () => '/icon-192.png',
@@ -45,7 +46,8 @@ async function setup() {
     'src/services/price-history.js',
     'src/services/collection-storage.js',
     'shared/playing.cjs',
-  'src/pages/collection/playing.js',
+    'src/pages/collection/playing.js',
+    'src/pages/collection/binders.js',
     'src/pages/collection/index.js',
     'src/pages/collection/wants.js',
     'src/core/deck-cards.js',
@@ -152,7 +154,15 @@ test('converting to virtual releases owned copies and leaves every deck slot as 
     { type: 'deck', id: deck.id },
     1,
   );
-  assert.match(move.error, /only accept proxies/);
+  assert.match(move.warning, /virtual deck.*proxies.*stay/);
+  assert.equal(deck.cards.at(-1).name, 'New card');
+  const added = context.transferCollectionCopies(
+    deck.admiral, state.collection.items[0], {}, { type: 'deck', id: deck.id }, 1, move.warning,
+  );
+  assert.equal(added.virtual, true);
+  assert.equal(deck.cards.at(-1).name, state.collection.items[0].name);
+  assert.equal(deck.cards.at(-1).proxy, true);
+  assert.equal(context.computePlaying().length, 0);
   assert.equal(JSON.stringify(state.collection.items), owned);
 
   context.setDeckVirtual(deck, false);

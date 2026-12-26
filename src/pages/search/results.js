@@ -168,8 +168,8 @@ function renderSearchResultsBox() {
   }
   // Deck-pinned searches show only cards that can actually join the deck;
   // without a deck, the chosen Format hides what is not legal there (1.5).
-  // "Show everything" in the Advanced filter opens the door again --
-  // filtered at render time, so flipping it needs no new Scryfall query.
+  // The legality switch in Advanced filters applies at render time,
+  // so flipping it needs no new Scryfall query.
   let srPool = searchVisiblePool(d);
   // Keep one paginated grid and use the same order for swiping through cards.
   const headings = new Map();
@@ -193,7 +193,7 @@ function renderSearchResultsBox() {
       ${
         state.searchResults.length
           ? trS(
-              'Every match is off-color or not legal here — turn on “Show everything” under Advanced filters to see them.',
+              'These matches are hidden. Turn off “Hide illegal cards and Un-sets” in Advanced filters to see them.',
             )
           : state.searchFormat && state.searchFormat !== 'any'
             ? `${'Nothing legal in ' + escapeHtml(fmtLabelOf(state.searchFormat)) + ' matches this search — the Format filter is set to ' + escapeHtml(fmtLabelOf(state.searchFormat)) + '.'}<button type="button" class="ghost-btn" id="srAllFmts" style="display:block;width:100%;margin-top:10px;">${trS('Search all formats')}</button>`

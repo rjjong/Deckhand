@@ -74,7 +74,7 @@ private fun Context.scheduleAlerts(){
     scheduleSocialAlerts()
     val jobs=getSystemService(JobScheduler::class.java)
     val prefs=alertPrefs()
-    if(listOf("spoilers","wants","updates").none{prefs.getBoolean(it,false)}){
+    if(listOf("spoilers","updates").none{prefs.getBoolean(it,false)}){
         jobs.cancel(JOB)
         return
     }
@@ -98,7 +98,6 @@ class DailyAlerts:JobService(){
                     .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Deckhand").setContentText(text)
                     .setContentIntent(tap).setAutoCancel(true).build())
             }
-            if(prefs.getBoolean("wants",false) && prefs.getInt("wanted",0)>0)post(1,"You have cards on your Wants list.")
             if(prefs.getBoolean("spoilers",false))try{
                 val ids=api.spoilerIds().cards.orEmpty().distinctBy{it.name?.lowercase()}.mapNotNull{it.id}.toSet()
                 val known=prefs.getStringSet("seen",null)
@@ -129,20 +128,10 @@ internal fun Context.sawSpoilers(ids:Set<String>){
 }
 
 @Composable
-fun RememberWants(account:AccountModel){
-    val context=LocalContext.current
-    LaunchedEffect(account.active,account.snapshot.rev){
-        if(!account.active && account.busy)return@LaunchedEffect
-        val qty=account.snapshot.cards.orEmpty().filter{it.shelf=="wants"}.sumOf{it.qty}
-        context.alertPrefs().edit().putInt("wanted",if(account.active)qty else 0).apply()
-    }
-}
-
-@Composable
 fun NotificationSettings(close:()->Unit){
     val context=LocalContext.current
     val prefs=context.alertPrefs()
-    val choices=mapOf("updates" to "Android updates","spoilers" to "Unseen spoilers","wants" to "Wants reminders")+socialTypes
+    val choices=mapOf("updates" to "Android updates","spoilers" to "Unseen spoilers")+socialTypes
     var enabled by remember{mutableStateOf(choices.keys.filter{prefs.getBoolean(it,it in socialTypes)}.toSet())}
     var denied by remember{mutableStateOf(false)}
     fun save(){
@@ -155,7 +144,7 @@ fun NotificationSettings(close:()->Unit){
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){if(it)save() else denied=true}
     AlertDialog(onDismissRequest=close,title={Text("Notifications")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
-            Text("Daily check around 13:00 Amsterdam time. Android may delay delivery. Wants uses your last synced list.")
+            Text("Daily check around 13:00 Amsterdam time. Android may delay delivery.")
             choices.forEach{(key,label)->
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(label,Modifier.weight(1f))

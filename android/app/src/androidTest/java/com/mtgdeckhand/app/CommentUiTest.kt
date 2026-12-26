@@ -118,21 +118,20 @@ class CommentUiTest {
             val tags=runBlocking{cardMentions(post.message){listOf(OracleRow("ring","Sol Ring","sol ring","","","",""))}}
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface(Modifier.padding(40.dp)){
-                    CommentRow(post,tags,{clicked.set(it.name)},true,{clicked.set("reply")},{},{},highlight=true,like={clicked.set("like")},toggle={clicked.set("toggle")})
+                    CommentRow(CommentLine(post,post.id,3,false),tags,{clicked.set(it.name)},true,{clicked.set("reply")},{},{},highlight=true,like={clicked.set("like")},toggle={clicked.set("toggle")})
                 }}}
             }
             tap("0")
             assertEquals("like",clicked.get())
             tap("Reply")
             assertEquals("reply",clicked.get())
-            tap("▾  Hide replies")
+            tap("▾ See less replies (3)")
             assertEquals("toggle",clicked.get())
             val visible=nodes(ui.rootInActiveWindow)
             fun bounds(text:String)=Rect().also{box->visible.first{it.text?.toString()==text}.getBoundsInScreen(box)}
             val reply=bounds("Reply")
-            val fold=bounds("▾  Hide replies")
-            assertTrue(fold.left>=reply.right)
-            assertTrue(kotlin.math.abs(reply.centerY()-fold.centerY())<=1)
+            val fold=bounds("▾ See less replies (3)")
+            assertTrue("Thread control $fold overlaps Reply $reply",fold.top>=reply.bottom)
             tap("@Sol Ring")
             assertEquals("Sol Ring",clicked.get())
         }finally{

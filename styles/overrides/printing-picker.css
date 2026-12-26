@@ -160,10 +160,44 @@ html #printOverlay .pp-foil {
     sans-serif;
 }
 
-#printOverlay span.pp-foil {
-  filter: grayscale(1);
-  opacity: .8;
-  pointer-events: none;
+#printOverlay .pp-unavailable {
+  display: none;
+}
+
+html #printOverlay .pp-foil:disabled {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--main-text) 7%, var(--ink));
+  color: var(--main-sub);
+  cursor: default;
+  transform: none;
+}
+
+#printOverlay .pp-locations {
+  display: grid;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#printOverlay .pp-location {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+#printOverlay .pp-location :is(.ib, svg) {
+  width: 15px;
+  height: 15px;
+  color: var(--main-sub);
+}
+
+#printOverlay .pp-location b {
+  font-weight: 500;
+  color: var(--main-sub);
 }
 
 #printOverlay :is(.printing-action, .ta-tile, button.pp-foil):focus-visible {
@@ -174,5 +208,71 @@ html #printOverlay .pp-foil {
 @media (min-width: 700px) {
   html #printOverlay .pp-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Desktop keeps the finish choice visible without covering the card art. */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  html.desk #printOverlay .pp-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  html.desk #printOverlay .pp-wrap .ta-tile {
+    height: auto;
+    flex: 1;
+  }
+
+  html.desk #printOverlay .st-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: baseline;
+    gap: 6px;
+    padding: 10px;
+  }
+
+  html.desk #printOverlay .tp-set {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  html.desk #printOverlay .tp-set :is(.set-ico, .set-chip) {
+    order: 1;
+    margin-left: auto;
+  }
+
+  html.desk #printOverlay .tp-sub {
+    margin: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+
+  html.desk #printOverlay .st-price {
+    padding: 0;
+    margin: 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  html.desk #printOverlay .pp-locations {
+    grid-column: 1 / -1;
+  }
+
+  html.desk #printOverlay .pp-foil {
+    display: block;
+    position: static;
+    text-align: center;
+    border-radius: 10px;
+    font-size: 13px;
+    border-color: var(--scheme-accent);
+  }
+
+  html.desk #printOverlay button.pp-foil:enabled:hover {
+    background: var(--scheme-glow);
   }
 }

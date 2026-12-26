@@ -81,7 +81,7 @@ class SearchUiTest {
         fun tap(label:String,hold:Boolean=false){
             val action=if(hold)AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
             repeat(45){
-                var node=nodes(ui.rootInActiveWindow).find{if(label.toIntOrNull()!=null)it.text?.toString()==label else it.text?.contains(label)==true}
+                var node=nodes(ui.rootInActiveWindow).find{if(label.toIntOrNull()!=null)it.text?.toString()==label else it.text?.contains(label)==true || it.contentDescription==label}
                 while(node!=null){
                     if(node.actionList.any{it.id==action}){
                         assertTrue(node.performAction(action))
@@ -115,6 +115,7 @@ class SearchUiTest {
                 all.firstOrNull{it.isScrollable}?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 Thread.sleep(320)
             }
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.contentDescription=="Back to top"})
             tap("Result 30.")
             assertEquals(1,requests.get())
             tap("2")
@@ -124,6 +125,11 @@ class SearchUiTest {
             tap("1")
             tap("Add to deck")
             assertEquals(listOf(cards.last()) to true,added.last())
+            tap("Back to top")
+            assertTrue((1..30).any{
+                Thread.sleep(100)
+                nodes(ui.rootInActiveWindow).any{it.text?.contains("Result 1.")==true}
+            })
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

@@ -279,11 +279,11 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   const reco = `<button class="ghost-btn" id="csReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
   const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
-  const _prt = `<button class="ghost-btn" id="csChangePrinting" style="width:100%;"><span class="ib">${ICONS.swap}</span>${trS('Change printing')}</button>`;
-  const _tag = `<button class="ghost-btn" id="csTags" style="width:100%;"><span class="ib">${ICONS.tag}</span>${trS('Tags')}</button>`;
   const proxy =
     deckCopy && (d.virtual || !isCollectionBasicLand(deckCopy))
-      ? playingProxyOptionHtml('csProxy', !!deckCopy.proxy, 'Proxy', !!d.virtual)
+      ? `<label class="playing-proxy-option" for="csProxy">
+          <input type="checkbox" id="csProxy"${deckCopy.proxy || d.virtual ? ' checked' : ''}${d.virtual ? ' aria-disabled="true"' : ''}>
+          ${ICONS.proxy}<span>Proxy</span></label>`
       : '';
   let boardAction = '';
   const canCompanion = deckCopy && !isCommandSlot(loc) && companionEligible(deckCopy);
@@ -325,12 +325,12 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     art,
     quantity: cardDeckQuantityHtml(d, card, loc),
     options:
-      (deckCopy ? _prt + boardAction + companionAction + makeCommander + (panel ? addPartner : '') : '') +
+      (deckCopy ? boardAction + companionAction + makeCommander + (panel ? addPartner : '') : '') +
       addToWantsButton(card) +
       _shr +
       _sim +
       reco,
-    summary: deckCollectionSummaryHtml(card, proxy),
+    summary: deckCollectionSummaryHtml(card, proxy + (deckCopy ? printingSwitchHtml('csChangePrinting') : '')),
     rules:
       cardSheetRulesHtml(card) +
       (addPartner && !panel
@@ -352,7 +352,13 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
     .getElementById('dcImg')
     ?.addEventListener('click', () => showCardPreview(card, cardImageLarge(card)));
   wireCollectionCardLocations(el, card);
+  el.querySelector('#csProxy')?.addEventListener('click', event => {
+    if (!d.virtual) return;
+    event.preventDefault();
+    toast('This is a virtual deck. All cards must be proxies.');
+  });
   el.querySelector('#csProxy')?.addEventListener('change', (event) => {
+    if (d.virtual) return;
     setPlayingProxy(d, deckCopy, event.target.checked);
     renderCardSheet(d, deckCopy, loc, idx, { scrollTop: el.querySelector('main').scrollTop });
     refreshDecklistBox(d);
@@ -391,7 +397,12 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
       removePlayingDeckCopy(d, deckCopy, { loc });
       reconcilePartner(d);
       scheduleSave(d);
-      closeOverlayThen(() => refreshDecklistBox(d));
+      refreshDecklistBox(d);
+      // A partner may have taken the vacated command slot. Keep showing
+      // the removed card, with its current main-deck count.
+      renderCardSheet(d, card, 'main', d.cards.findIndex(c => c.name === card.name), {
+        scrollTop: el.querySelector('main').scrollTop,
+      });
       return;
     }
     const pool = deckBoard(d, loc);

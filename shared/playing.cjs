@@ -71,5 +71,27 @@ function* allocatePlayingCopies(owned, physical) {
   }
 }
 
+// Match an existing deck slot to the chosen physical printing without
+// replacing its board, commander role or card rules with an inventory row.
+function assignOwnedPrinting(slot, item) {
+  const id = String(item.img || '').match(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/i)?.[0];
+  const different = slot.set !== item.set || String(slot.collector_number) !== String(item.cn) ||
+    (id && id !== slot.id);
+  if (different) {
+    for (const key of ['id','image_uris','prices','img','border_color','finishes','set_name','rarity'])
+      delete slot[key];
+    if (slot.card_faces) slot.card_faces = slot.card_faces.map(({image_uris, ...face}) => face);
+  }
+  if (item.eur != null) slot.prices = { ...slot.prices, [item.foil ? 'eur_foil' : 'eur']:String(item.eur) };
+  if (id) slot.id = id;
+  if (item.img) slot.image_uris = { small:item.img, normal:item.img, large:item.img };
+  for (const key of ['set_name','rarity','border_color']) if (item[key]) slot[key] = item[key];
+  Object.assign(slot, {
+    set:item.set || '', collector_number:String(item.cn || ''), eur:item.eur ?? null,
+    _foilPick:!!item.foil, proxy:false, pin:1, _playingMovedCondition:item.cond || 'NM',
+  });
+  for (const key of ['_playingOwned','_playingMissing','_wantsDismissed']) delete slot[key];
+}
+
 if (typeof module !== 'undefined' && module.exports)
-  module.exports = { playingNameKey, allocatePlayingCopies };
+  module.exports = { playingNameKey, allocatePlayingCopies, assignOwnedPrinting };

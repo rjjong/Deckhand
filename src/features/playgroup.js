@@ -34,8 +34,9 @@ function fillSharedDeckTile(tile, d, meta) {
   const bracket = d.format?.toLowerCase() === 'commander' ? d.bracket : null;
   const format = fmtLabelOf(d.format) + (bracket ? ' · Bracket ' + bracket : '');
   tile.setAttribute('aria-label', [d.name, d.format, meta].filter(Boolean).join(' · '));
+  const caption = meta ?? fmtLabelOf(d.format);
   tile.innerHTML = libraryTileArtHtml(null, cover, ICONS.decks) +
-    deckTileBodyHtml(d.name, format, typeof d.colors === 'string' ? [...(d.colors || 'C')] : null, escapeHtml(meta),
+    deckTileBodyHtml(d.name, format, typeof d.colors === 'string' ? [...(d.colors || 'C')] : null, escapeHtml(caption),
       deckSharingIcon(d.shareType || (tile.classList.contains('public-deck') ? 'public' : 'friends')), '',
       bracket);
   const image = tile.querySelector('img');
@@ -44,7 +45,7 @@ function fillSharedDeckTile(tile, d, meta) {
 
 function visibilityHtml(value = 'friends') {
   if (!groupAccount()) return '';
-  return `<label class="pg-visibility">Share type<select data-nsel="native" id="deckShareType">
+  return `<label class="pg-visibility">Share type<select id="deckShareType">
     ${['private', 'friends', 'public'].map((v) => `<option value="${v}" ${v === value ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}${v === 'public' ? ' · Anyone in Inspiration' : ''}</option>`).join('')}
   </select></label>`;
 }
@@ -53,11 +54,13 @@ async function groupCall(op, data = {}) {
   const result = await fetch('/api/playgroup', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-csrf-token': accountSession.csrf },
-    body: JSON.stringify({ op, ...data }),
+    body: JSON.stringify({ op, ...data, federation:'friends-v1' }),
   });
   if (!result.ok)
     throw Error(
-      result.status === 409 ? 'Offer changed. Review it before trying again.'
+      result.status === 503 ? 'The other Deckhand server is unavailable.'
+        : result.status === 409 && data.handle?.endsWith('@deckhand') ? 'Friend request changed. Reopen Playgroup to refresh.'
+        : result.status === 409 ? 'Offer changed. Review it before trying again.'
         : result.status === 422 ? 'A card is no longer available. Remove it from the offer.'
         : result.status === 404
         ? 'Unavailable. Check your friendship and deck sharing.'
@@ -67,13 +70,25 @@ async function groupCall(op, data = {}) {
     );
   return result.json();
 }
+function playgroupUnseen(data) {
+  return data.unseen ?? (data.pending + (data.trades||[]).filter(t=>t.incoming && t.state==='pending').length +
+    data.notices.reduce((n, x) => n + x.count, 0));
+}
+function paintPlaygroupBell(button, count) {
+  button.setAttribute('aria-label', count ? `Notifications, ${count} unseen` : 'Notifications');
+  button.querySelector('.pg-badge').textContent = count || '';
+}
 function groupBadge() {
   const n = groupStatus?.count;
   return n && groupAccount() ? ' (' + n + ')' : '';
 }
+function playgroupRailIcon() {
+  const count = groupAccount() && groupStatus?.count;
+  return `<span class="pg-rail-icon">${groupIcon}<span class="pg-badge" aria-live="polite">${count || ''}</span></span>`;
+}
 function playgroupScreen() {
   if (document.getElementById('cardScannerOverlay')) return 'scan';
-  if (tradeViewOpen()) return 'trade';
+  if (tradeViewOpen() || document.querySelector('#pgSheet .friend-trade-status')) return 'trade';
   if (document.getElementById('pgSheet')) return 'group';
   if (state.screen === 'decklist') return state.builderTab === 'inspiration' ? 'inspiration' : 'edit';
   return ({decks:'decks', collection:'collection', search:'search', browse:'inspiration',
@@ -82,7 +97,11 @@ function playgroupScreen() {
 async function refreshPlaygroup() {
   if (!groupAccount() || document.hidden) return;
   try {
-    const data = await groupCall('status', {screen:playgroupScreen(), ...(document.getElementById('pgSheet') && {presence:'1'})});
+    const screen = playgroupScreen();
+    const deck = screen === 'edit' && getDeck(state.activeDeckId);
+    const data = await groupCall('status', {screen,
+      ...(deck?.shareType === 'friends' && {editingDeck:'deck:' + deck.id}),
+      ...(document.getElementById('pgSheet') && {presence:'1'})});
     if (!groupStatus) queueDailyPush();
     if (openPlaygroupFromAlert) {
       openPlaygroupFromAlert = false;
@@ -102,7 +121,9 @@ async function refreshPlaygroup() {
     }
     if (sheet && !sheet.querySelector('dialog[open], .pg-comments, .pg-profile:not([hidden]), .pg-actions,input:focus'))
       sheet.dispatchEvent(new CustomEvent('playgroup-status',{detail:data}));
-    const count = data.pending + (data.trades||[]).filter(t=>t.incoming && t.state==='pending').length + data.notices.reduce((n, x) => n + x.count, 0);
+    const count = playgroupUnseen(data);
+    const bell = sheet?.querySelector('#pgBell');
+    if (bell) paintPlaygroupBell(bell, count);
     const latest = data.notices.map(n=>n.target).filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0];
     if (latest && latest.token !== commentAlertToken && latest.stamp > (groupStatus?.events?.comments || 0)) {
       if (enabledSocialNotices().includes('comments')) {
@@ -119,15 +140,21 @@ async function refreshPlaygroup() {
         box.append(open);
       }
     } else if (!latest && count && groupStatus?.count !== count)
-      toast('Playgroup · ' + count + ' new request(s) or comment(s)');
+      toast('Playgroup · ' + count + (count === 1 ? ' new notification' : ' new notifications'));
     const changed = JSON.stringify(groupStatus?.trades) !== JSON.stringify(data.trades);
     groupStatus = { ...data, count };
     if (changed && tradeViewOpen()) paintTradeTabs();
     if (data.cancellation) showTradeCancellation(data.cancellation);
     else promptIncomingTrade(data.trades || []);
-    document
-      .querySelectorAll('#pgRow strong,[data-rail-page="playgroup"] .tab-label')
-      .forEach((x) => (x.textContent = 'Playgroup' + groupBadge()));
+    const menuLabel = document.querySelector('#pgRow strong');
+    if (menuLabel) menuLabel.textContent = 'Playgroup' + groupBadge();
+    const rail = document.querySelector('[data-rail-page="playgroup"]');
+    if (rail) {
+      const badge = rail.querySelector('.pg-badge');
+      if (badge && badge.textContent !== String(count || '')) badge.textContent = count || '';
+      rail.setAttribute('aria-label', 'Open Playgroup' + groupBadge());
+      rail.title = 'Playgroup' + groupBadge();
+    }
     const handle = document.querySelector('#pgHandle');
     if (handle) handle.value = data.me.handle;
     const tabs = document.querySelector('.deck-workspace .builder-tabs');
@@ -215,9 +242,9 @@ function promptIncomingTrade(rooms) {
 function groupTime(at) {
   return at ? new Date(at).toLocaleString() : '—';
 }
-function friendDate(stamp) {
+function friendDate(stamp, utc = false) {
   if (!stamp || !Number.isFinite(new Date(stamp).getTime())) return '—';
-  return new Date(stamp).toLocaleDateString('en-GB', { day:'2-digit', month:'long', year:'numeric' });
+  return new Date(stamp).toLocaleDateString('en-GB', { day:'2-digit', month:'long', year:'numeric', ...(utc && {timeZone:'UTC'}) });
 }
 function friendLastSeen(stamp) {
   const days = Math.floor((Date.now() - stamp) / 86400000);
@@ -238,9 +265,18 @@ function playerAvatar(el, player) {
 function updateFriendPresence(row, seen, activity) {
   const online = seen > 0 && Date.now() - seen < 120000;
   const dot = row.querySelector('.pg-presence');
+  const unknown = row.dataset.peer && !seen;
+  dot.hidden = !!unknown;
+  if (unknown) {
+    const label = row.querySelector('.pg-when');
+    if (label) label.textContent = 'Status';
+    row.querySelector('.pg-seen').textContent = label ? 'Not shared' : row.dataset.friend;
+    return;
+  }
   dot.classList.toggle('online', online);
   dot.title = online ? 'Online' : 'Offline';
   dot.setAttribute('aria-label', dot.title);
+  if (row.classList.contains('pg-trade')) return;
   row.querySelector('.pg-seen').textContent = row.classList.contains('pg-person')
     ? (online ? activity || 'Online' : 'Last online ' + friendLastSeen(seen))
     : online && activity ? activity : friendLastSeen(seen);
@@ -253,25 +289,31 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   const root = document.createElement('div');
   root.id = 'pgSheet';
   const fullPage = folder;
-  root.className = fullPage ? 'overlay shared-with-me' : 'deckpick-scrim card-transfer-backdrop';
+  const playgroup = !folder && !tradePicker && !direct;
+  root.className = fullPage ? 'overlay shared-with-me'
+    : playgroup ? 'overlay playgroup-page' : 'deckpick-scrim card-transfer-backdrop';
   const heading = tradePicker ? 'Invite a friend' : folder ? 'Shared With Me' : 'Playgroup';
   root.innerHTML = fullPage ? `<div class="overlay-inner">
     ${appTitlebarHtml('topbar', `<button type="button" class="header-filter" id="pgClose" aria-label="Back to decks">${ICONS.back}</button>
       <h1>${heading}</h1>`)}
     <main class="pg-body"><div role="status">Loading…</div></main>
     ${cardPanelEnabled() ? '' : overlayNavHtml()}</div>`
-    : `<section class="deckpick transfer-dialog" role="dialog" aria-modal="true" aria-label="${heading}">
+    : `<section ${playgroup ? 'class="transfer-dialog" role="region"' : 'class="deckpick transfer-dialog" role="dialog" aria-modal="true"'} aria-label="${heading}">
     ${transferHeaderHtml(heading, '', 'pgClose', '', 'Close')}
-    <div class="transfer-body pg-body"><div role="status">Loading…</div></div></section>`;
+    <div class="transfer-body pg-body"><div role="status">Loading…</div></div></section>${playgroup ? overlayNavHtml() : ''}`;
   let wantObserver;
   brSheetOpen(root, 'playgroup', () => wantObserver?.disconnect(), !!invite);
+  if (playgroup) {
+    root.dataset.playgroupTool = '';
+    syncCardPanelLayout();
+  }
   root.onclick = (event) => {
     if (event.target === root) brSheetClose('playgroup');
   };
-  if (fullPage) wireOverlayNav(root);
+  if (fullPage || playgroup) wireOverlayNav(root);
   else wireAppDialogKeys(root, () => brSheetClose('playgroup'));
-  root.querySelector('#pgClose').onclick = () => brSheetClose('playgroup');
-  root.querySelector('#pgClose').focus({ preventScroll: true });
+  const close = root.querySelector('#pgClose');
+  close.onclick = () => brSheetClose('playgroup');
   const body = root.querySelector('.pg-body');
   const button = groupButton;
   const section = title => groupSection(body,title);
@@ -279,15 +321,30 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const row = document.createElement('div');
     row.className = 'pg-row';
     row.innerHTML = `<span>${escapeHtml(p.nickname || p.name || p.handle)}</span>`;
-    for (const [text, op] of actions) button(row, text, () => load(op, { handle: p.handle }));
+    if (p.remote) {
+      const id = document.createElement('small');
+      id.textContent = p.handle;
+      row.firstChild.append(document.createElement('br'), id);
+    }
+    for (const [text, op] of actions) button(row, text, () => load(op, { handle:p.handle, requestId:p.requestId }));
     container.append(row);
   }
   const headingBar = root.querySelector('.transfer-heading');
-  if (headingBar) {
-    const profileBack = button(headingBar, '‹', () => load(), 'pg-profile-back');
-    profileBack.setAttribute('aria-label', 'Back to Playgroup');
-    headingBar.prepend(profileBack);
+  let goBack = () => close.click();
+  const panelBack = headingBar && button(headingBar, '', () => goBack(), 'pg-profile-back');
+  function setHeading(title, back, label = 'Back') {
+    if (!headingBar) return;
+    headingBar.querySelector('h2').textContent = title;
+    headingBar.querySelector('.pg-tools')?.remove();
+    goBack = back || (() => close.click());
+    panelBack.setAttribute('aria-label', label);
   }
+  if (panelBack) {
+    panelBack.innerHTML = ICONS.back;
+    headingBar.prepend(panelBack);
+    setHeading(heading);
+  }
+  (playgroup ? panelBack : close).focus({preventScroll:true});
   let listEvents = new AbortController();
   async function load(op = 'list', fields = {}) {
     listEvents.abort();
@@ -295,8 +352,10 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const data = await groupCall(op, fields);
     wantObserver?.disconnect();
     root.querySelector('#pgAdd, #pgActions')?.remove();
+    setHeading(heading);
     body.replaceChildren();
     if (tradePicker) {
+      data.friends = data.friends.filter(p=>!p.remote);
       const picker = section('Playgroup');
       const info = document.createElement('small');
       info.textContent = data.friends.length
@@ -310,13 +369,55 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       }
       return;
     }
+    function playerButton(p, own = false, trade = null) {
+      const row = document.createElement('button');
+      row.className = trade ? 'pg-trade' : own ? 'pg-self' : 'pg-toggle pg-person';
+      if (!own) row.dataset.friend = p.handle;
+      if (p.remote) row.dataset.peer = '1';
+      const name = p.nickname || p.name || p.handle;
+      row.innerHTML = `<span class="pg-initial" aria-hidden="true"></span>
+        <span class="pg-person-text"><strong>${escapeHtml(name)}<i class="pg-presence" role="img"></i></strong>
+        <small class="${trade ? 'pg-offer' : 'pg-seen'}"></small></span><span aria-hidden="true">›</span>`;
+      playerAvatar(row.querySelector('.pg-initial'), p);
+      if (trade) {
+        const cents = trade.differenceCents;
+        const value = cents == null ? '—' :
+          (cents > 0 ? '+' : cents < 0 ? '−' : '') + '€' + (Math.abs(cents) / 100).toFixed(2);
+        row.querySelector('.pg-offer').textContent =
+          `Give ${trade.giveCount} · Receive ${trade.receiveCount} · Difference ${value}`;
+        updateFriendPresence(row, p.seen, p.activityLabel);
+      } else if (own) {
+        row.querySelector('.pg-presence').remove();
+        row.querySelector('.pg-seen').textContent = 'My Profile';
+      } else updateFriendPresence(row, p.seen, p.activityLabel);
+      body.append(row);
+      return row;
+    }
     if (!folder) {
-      if (data.me) button(body, 'My Profile', () => showProfile(data.me, null, true), 'ghost-btn pg-self');
+      const tools = document.createElement('div');
+      tools.className = 'pg-tools';
+      close.before(tools);
+      const bell = button(tools, '', () => showNotifications(data), 'transfer-close');
+      bell.id = 'pgBell';
+      bell.innerHTML = `<span class="pg-rail-icon">${ICONS.bell}<span class="pg-badge"></span></span>`;
+      paintPlaygroupBell(bell, playgroupUnseen(data));
+      if (data.me) playerButton(data.me, true).onclick = () => showProfile(data.me, null, true);
+      const activeTrades = (data.trades || []).filter(t => t.state === 'active');
+      if (activeTrades.length) {
+        body.insertAdjacentHTML('beforeend', `<h3 class="pg-friends-title">Open trades · ${activeTrades.length}</h3>`);
+        for (const trade of activeTrades) {
+          const friend = data.friends.find(p => p.handle === trade.handle) || trade;
+          playerButton(friend, false, trade).onclick = () => openTrade(friend, trade);
+        }
+      }
       const add = section('Add friends');
       add.insertAdjacentHTML(
         'beforeend',
         '<form class="pg-row"><input required maxlength="50" placeholder="User id or username" aria-label="User id or username"><button class="primary-btn">Find</button></form><div class="pg-results"></div>',
       );
+      const note = document.createElement('small');
+      note.textContent = data.me.handle + '@mtgdeckhand · Complete 16-digit hex IDs are also checked on @deckhand. Names stay local.';
+      add.append(note);
       const result = add.querySelector('.pg-results');
       const search = async () => {
         const query = add.querySelector('input').value.trim().replace(/^@/, '');
@@ -324,16 +425,17 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
           result.textContent = 'This is your User id.';
           return;
         }
-        const { matches } = await groupCall('search', { query });
-        result.textContent = matches.length ? '' : 'No player found.';
+        const { matches, unavailable } = await groupCall('search', { query });
+        if (query !== add.querySelector('input').value.trim().replace(/^@/, '')) return;
+        result.textContent = unavailable?.length ? 'Couldn’t check @deckhand. Try again later.' : matches.length ? '' : 'No player found.';
         for (const p of matches) {
           const inList = (list) => list.some((f) => f.handle === p.handle);
           if (inList(data.friends) || inList(data.outgoing))
-            result.textContent = 'Already connected or requested.';
+            result.append(document.createTextNode((p.remote ? p.handle + ' · ' : '') + 'Already connected or requested.'));
           else
             userRow(
               result,
-              p,
+              data.incoming.find(f=>f.handle===p.handle) || p,
               inList(data.incoming) ? [['Accept', 'accept']] : [['Add', 'request']],
             );
         }
@@ -359,13 +461,13 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         dialog.append(add);
         button(add, 'Close', () => dialog.close());
         body.append(dialog);
-        const plus = button(root.querySelector('.transfer-heading'), '+', () => {
+        const plus = button(tools, '+', () => {
           dialog.showModal();
           add.querySelector('input').focus();
         }, 'transfer-close');
         plus.id = 'pgAdd';
         plus.setAttribute('aria-label', 'Add friends');
-        root.querySelector('#pgClose').before(plus);
+
         if (invite) dialog.showModal();
       }
       if (invite) {
@@ -386,18 +488,11 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         const box = section('Sent requests');
         data.outgoing.forEach((p) => userRow(box, p, [['Cancel', 'remove']]));
       }
-      if (data.notices.length) {
-        const box = section('Comments and reactions');
-        for (const note of data.notices)
-          button(box, note.target?.body || note.name + ' · ' + note.count, () => {
-            if (note.target) closeOverlayThen(() => openCommentAlert(note.target.token));
-            else openGroupComments(box, note.handle || '', note.deck);
-          });
-      }
     }
     if (!folder) {
       // Only replace an idle list. A live trade polls its own revision separately.
-      const snapshot = d => JSON.stringify([d.pending,d.trades,d.notices]);
+      if (data.unavailable?.length) body.insertAdjacentHTML('beforeend','<small>Peer connection pending. Some changes may take longer.</small>');
+      const snapshot = d => JSON.stringify([d.pending,d.trades,d.notices,d.remoteRevision,d.unavailable]);
       const changed = event => {
         if (snapshot(data) !== snapshot(event.detail)) {
           root.removeEventListener('playgroup-status',changed);
@@ -406,10 +501,11 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       };
       root.addEventListener('playgroup-status',changed,{signal:listEvents.signal});
     }
-    if (!folder && data.trades?.length) {
-      const requests = section('Trades');
-      for (const t of data.trades) {
-        const label = t.state === 'active' ? 'Continue trade' : t.incoming ? 'Trade request' : 'Request sent';
+    const pendingTrades = (data.trades || []).filter(t => t.state === 'pending');
+    if (!folder && pendingTrades.length) {
+      const requests = section('Trade requests');
+      for (const t of pendingTrades) {
+        const label = t.incoming ? 'Trade request' : 'Request sent';
         button(requests,t.name+' · '+label,()=>openTrade(t,t));
       }
     }
@@ -425,24 +521,27 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         deckCategory(body, p, p.nickname || p.name || p.handle);
         continue;
       }
-      const row = document.createElement('button');
-      row.className = 'pg-toggle pg-person';
-      row.dataset.friend = p.handle;
-      const name = p.nickname || p.name || p.handle;
-      row.innerHTML = `<span class="pg-initial" aria-hidden="true"></span>
-        <span class="pg-person-text"><strong>${escapeHtml(name)}<i class="pg-presence" role="img"></i></strong>
-        <small class="pg-seen"></small></span><span aria-hidden="true">›</span>`;
-      playerAvatar(row.querySelector('.pg-initial'), p);
-      updateFriendPresence(row, p.seen, p.activityLabel);
-      body.append(row);
+      const row = playerButton(p);
       const trade = data.trades?.find(t => t.handle === p.handle);
       const options = pointer => openTileMenu(row, [
+        ...(p.remote ? [] : [
         {label:mIco('trade')+(trade ? 'Open trade' : 'Request trade'), fn:()=>openTrade(p,trade)},
         {label:mIco('heart')+'View Wants', fn:()=>viewWants(p).catch(e=>toast(e.message))},
+        ]),
         {label:ICONS.edit+(p.nickname ? 'Edit nickname' : 'Add nickname'), fn:()=>editNickname(p)},
         {label:mIco('trash')+'Remove friend', danger:true, fn:()=>removeFriend(p)},
       ], pointer || {});
-      wireLibraryTile(row, options, () => showProfile(p, trade), true);
+      wireLibraryTile(row, options, () => {
+        showProfile(p,trade);
+        if (!p.remote || p.joined) return;
+        const banner = body.querySelector('.pg-banner');
+        groupCall('profile',{handle:p.handle,requestId:p.requestId}).then(({profile})=>{
+          Object.assign(p,profile);
+          if (banner.isConnected) showProfile(p,trade);
+        }).catch(()=>{
+          if (banner.isConnected) banner.querySelector('.pg-seen').textContent = 'Unavailable';
+        });
+      }, true);
       row.onkeydown = event => {
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault();
@@ -457,7 +556,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     openInAppPrompt('Nickname for ' + (p.name || p.handle), 'Only visible to you', p.nickname || '', async value => {
       if (value === null) return;
       try {
-        const result = await groupCall('friend-nickname', {handle:p.handle, nickname:value.trim()});
+        const result = await groupCall('friend-nickname', {handle:p.handle, requestId:p.requestId, nickname:value.trim()});
         p.nickname = result.nickname;
         if (root.isConnected) back ? back() : await load();
       } catch (e) { toast(e.message); }
@@ -470,12 +569,57 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   }
   function removeFriend(p) {
     openInAppConfirm('Remove ' + (p.nickname || p.name || p.handle) + ' from your playgroup?', yes => {
-      if (yes) load('remove', {handle:p.handle}).catch(e=>toast(e.message));
+      if (yes) load('remove', {handle:p.handle,requestId:p.requestId}).catch(e=>toast(e.message));
     }, {ok:'Remove', danger:true});
+  }
+  async function showNotifications(data) {
+    listEvents.abort();
+    setHeading('Notifications', () => load(), 'Back to Playgroup');
+    body.replaceChildren();
+    button(body,'‹ Back to Playgroup',()=>load(),'pg-return');
+    const page = document.createElement('div');
+    page.className = 'pg-notifications';
+    page.textContent = 'Loading…';
+    body.append(page);
+    body.scrollTop = 0;
+    let notifications;
+    try {
+      ({notifications} = await groupCall('notifications'));
+    } catch (e) {
+      page.textContent = e.message;
+      button(page, 'Retry', () => showNotifications(data));
+      return;
+    }
+    if (!page.isConnected) return;
+    page.textContent = notifications.length ? '' : 'No notifications yet.';
+    for (const note of notifications) {
+      if (page.childElementCount) page.append(document.createElement('hr'));
+      const row = button(page, '', () => {
+        if (note.target) return closeOverlayThen(() => openCommentAlert(note.target.token));
+        if (note.deck) {
+          const deck = getDeck(note.deck.slice(5));
+          if (!deck) return toast('This deck is no longer available.');
+          return closeOverlayThen(() => openDeck(deck.id,true));
+        }
+        const trade = note.room && data.trades?.find(t => t.id === note.room);
+        if (trade) return openTrade(trade,trade);
+        const friend = data.friends.find(p => p.handle === note.handle);
+        if (friend) return showProfile(friend, data.trades?.find(t => t.handle === friend.handle));
+        return load();
+      }, 'pg-notification');
+      row.classList.toggle('unseen', note.unseen);
+      const icon = note.kind.includes('like') ? ICONS.heart : note.room ? ICONS.trade : note.target ? ICONS.bell : groupIcon;
+      row.innerHTML = `<span aria-hidden="true">${icon}</span><span>${escapeHtml(note.body)}
+        <small>${note.unseen ? 'New · ' : ''}${escapeHtml(relTime(note.stamp))}</small></span>`;
+    }
+    if (notifications.some(n => n.unseen)) {
+      await groupCall('seen-notifications', {through:notifications[0].sequence});
+      void refreshPlaygroup();
+    }
   }
   async function viewWants(p, back, own = false) {
     const {wants, wantLists = []} = await groupCall('wants', {handle:p.handle});
-    if (root.isConnected) showWants(p.nickname || p.name || p.handle, wants, back, own, wantLists);
+    if (root.isConnected) showProfileCards(p.nickname || p.name || p.handle, wants, back, own, wantLists);
   }
   function deckCategory(parent, p, title) {
     const box = document.createElement('section');
@@ -498,7 +642,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         if (fullPage) openSharedDeck(payload, tile, target);
         else closeOverlayThen(() => openSharedDeck(payload, null, target));
       }, 'deck-tile library-tile');
-      fillSharedDeckTile(tile, d, folder && d.edited ? relTime(d.edited) : '');
+      fillSharedDeckTile(tile, d, folder ? (d.edited ? relTime(d.edited) : '') : null);
     }
   }
   function showConnections(player, updateCount) {
@@ -574,24 +718,27 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     wantObserver?.disconnect();
     root.querySelector('#pgAdd, #pgActions')?.remove();
     body.replaceChildren();
+    setHeading(own ? 'My Profile' : 'Profile', () => load(), 'Back to Playgroup');
     const profile = document.createElement('div');
     profile.className = 'pg-profile';
     body.append(profile);
     // The server returns only shared decks, newest edits first.
     p.decks ??= [];
     const latest = p.decks[0];
-    const id = p.banner || p.decks.find(d=>d.commanderId)?.commanderId || p.decks.find(d=>d.coverId)?.coverId;
+    const id = p.banner || (p.remote && p.avatarId) || p.decks.find(d=>d.commanderId)?.commanderId || p.decks.find(d=>d.coverId)?.coverId;
     profile.innerHTML = `<section class="pg-banner">
       <div class="pg-profile-name"><span class="pg-initial" aria-hidden="true"></span><h3>${escapeHtml(p.nickname || p.name || p.handle)}<i class="pg-presence" role="img"></i></h3></div>
       <dl>
         ${p.nickname ? `<dt>Username</dt><dd>${escapeHtml(p.name)}</dd>` : ''}
-        <dt>Joined</dt><dd>${friendDate(p.joined)}</dd>
+        ${p.remote ? `<dt>User ID</dt><dd>${escapeHtml(p.handle)}</dd>` : ''}
+        ${p.joined ? `<dt>Joined</dt><dd>${friendDate(p.joined,p.remote)}</dd>` : ''}
         <dt class="pg-when">Last online</dt><dd class="pg-seen"></dd>
-        <dt>Last edited deck</dt><dd>${escapeHtml(latest?.name || '—')}</dd>
+        ${p.remote ? '' : `<dt>Last edited deck</dt><dd>${escapeHtml(latest?.name || '—')}</dd>`}
       </dl>
     </section>`;
     const banner = profile.querySelector('.pg-banner');
     banner.dataset.friend = p.handle;
+    if (p.remote) banner.dataset.peer = '1';
     playerAvatar(banner.querySelector('.pg-initial'), p);
     if (id) {
       const image = new Image();
@@ -606,7 +753,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     more.setAttribute('aria-label','Profile actions');
     more.innerHTML = ICONS.dots;
     root.querySelector('#pgClose').before(more);
-    deckCategory(profile, p, 'Shared decks');
+    if (!p.remote) deckCategory(profile, p, 'Shared decks');
     body.scrollTop = 0;
 
     function showActions() {
@@ -614,12 +761,16 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       body.replaceChildren();
       body.scrollTop = 0;
       const back = () => showProfile(p, trade, own);
+      setHeading('Profile actions', back, 'Back to profile');
       button(body, '‹ Back to profile', back, 'pg-return');
       const actions = section(p.nickname || p.name || p.handle);
       actions.classList.add('pg-actions');
-      function action(label, icon, fn) {
-        const row = button(actions, label, fn);
-        row.insertAdjacentHTML('afterbegin',icon);
+      function action(label, icon, fn, detail = '') {
+        const row = button(actions, '', fn, 'pg-action');
+        row.setAttribute('aria-label', label);
+        row.innerHTML = `<span class="hub-icon" aria-hidden="true">${icon}</span>
+          <span class="hub-copy"><strong>${escapeHtml(label)}</strong>${detail ? `<small>${detail}</small>` : ''}</span>`;
+        if (detail) row.insertAdjacentHTML('beforeend','<span class="hub-arrow" aria-hidden="true">›</span>');
         return row;
       }
       function artwork(avatar) {
@@ -641,15 +792,22 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         });
       }
       if (own) {
-        action('Change avatar', ICONS.image, () => artwork(true));
-        action('Change banner art', ICONS.image, () => artwork(false));
-      } else action(p.nickname ? 'Edit nickname' : 'Add nickname', ICONS.edit, () => editNickname(p, back));
-      action('View wants', ICONS.heart, () => viewWants(p,back,own));
-      if (!own) action(trade ? 'Open trade' : 'Request trade', ICONS.trade, () => openTrade(p,trade));
-      const friends = action('View friends', groupIcon, () => showConnections(p,updateCount));
-      const count = document.createElement('span');
+        action('Change avatar', ICONS.image, () => artwork(true), 'Choose card art or restore your default avatar');
+        action('Change banner art', ICONS.image, () => artwork(false), 'Choose artwork or restore the automatic banner');
+      } else action(p.nickname ? 'Edit nickname' : 'Add nickname', ICONS.edit, () => editNickname(p, back), 'Only visible to you');
+      if (p.remote) {
+        action('Remove friend', ICONS.trash, () => removeFriend(p)).classList.add('pg-remove');
+        return;
+      }
+      action('View wants', ICONS.heart, () => viewWants(p,back,own), 'Wanted cards');
+      action('View binders', ICONS.binder, async () => {
+        const {binders,binderCards} = await groupCall('binders', {handle:p.handle});
+        if (actions.isConnected) showBinderGallery(p.nickname || p.name || p.handle, binderCards, back, binders);
+      }, 'Binders shared with friends');
+      if (!own) action(trade ? 'Open trade' : 'Request trade', ICONS.trade, () => openTrade(p,trade), 'Trade cards with this player');
+      const friends = action('View friends', groupIcon, () => showConnections(p,updateCount), 'Friends');
+      const count = friends.querySelector('small');
       count.className = 'pg-friend-count';
-      friends.append(count);
       function updateCount(n) {
         p.friendCount = n;
         count.textContent = n === 1 ? '1 friend' : n + ' friends';
@@ -658,30 +816,97 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       if (!own) action('Remove friend', ICONS.trash, () => removeFriend(p)).classList.add('pg-remove');
     }
   }
-  function showWants(name, rows, back, own, lists) {
+  function showBinderGallery(name, rows, back, binders) {
+    listEvents.abort();
+    wantObserver?.disconnect();
+    root.querySelector('#pgAdd, #pgActions')?.remove();
+    body.replaceChildren();
+    button(body, '‹ Back to profile', back, 'pg-return');
+    setHeading('Binders', back, 'Back to profile');
+    const page = section('Binders');
+    page.classList.add('pg-wants', 'pg-category');
+    const subtitle = document.createElement('small');
+    subtitle.textContent = name;
+    page.append(subtitle);
+    body.scrollTop = 0;
+    if (!binders.length) {
+      page.insertAdjacentHTML('beforeend', '<small>No shared binders.</small>');
+      return;
+    }
+    const grid = document.createElement('div');
+    grid.className = 'deck-grid';
+    page.append(grid);
+    const groups = new Map(binders.map(b => [b.id, []]));
+    for (const card of rows) {
+      for (const id of card.listIds || []) groups.get(id)?.push(card);
+    }
+    for (const binder of [{name:'All binders'}, ...binders]) {
+      const cards = binder.id ? groups.get(binder.id) : rows;
+      const qty = cards.reduce((sum,c) => sum + c.qty, 0);
+      const tile = button(grid, binder.name, () => {
+        const scroll = body.scrollTop;
+        showProfileCards(name, cards, () => {
+          showBinderGallery(name, rows, back, binders);
+          body.scrollTop = scroll;
+        }, true, [], binder.name);
+      }, 'binder-tile library-tile');
+      const id = binder.coverId || cards.find(c => /^[0-9a-f-]{36}$/i.test(c.printing))?.printing;
+      const cover = id ? {image:`https://cards.scryfall.io/art_crop/front/${id[0]}/${id[1]}/${id}.jpg`} : null;
+      tile.innerHTML = libraryTileArtHtml(null, cover, ICONS.binder) +
+        `<span class="library-tile-body"><span class="library-tile-heading">
+          <span class="folder-name">${escapeHtml(binder.name)}</span>
+          <span class="folder-sub">${qty} ${qty === 1 ? 'card' : 'cards'}</span>
+        </span></span>`;
+      const image = tile.querySelector('img');
+      if (image) image.onerror = () => { image.hidden = true; };
+      else if (cards.length) bulkCardByName(cards[0].name).then(card => {
+        if (tile.isConnected && card?.id)
+          tile.querySelector('.library-tile-placeholder').outerHTML =
+            libraryTileArtHtml(bulkToCardish(card), null, ICONS.binder);
+      }).catch(() => {});
+    }
+  }
+  function showProfileCards(name, rows, back, own, lists, binderName = '') {
+    wantObserver?.disconnect();
     listEvents.abort();
     root.querySelector('#pgAdd, #pgActions')?.remove();
     body.replaceChildren();
-    button(body, back ? '‹ Back to profile' : '‹ Back to Playgroup', back || (() => load()), 'pg-return');
-    const page = section('Wants');
+    const label = binderName ? 'Back to binders' : back ? 'Back to profile' : 'Back to Playgroup';
+    const parent = back || (() => load());
+    button(body, '‹ ' + label, parent, 'pg-return');
+    const title = binderName || 'Wants';
+    setHeading(title, parent, label);
+    const page = section(title);
+    const emptyLabel = binderName ? 'No cards in this binder.' : 'No cards wanted.';
     const subtitle = document.createElement('small');
     subtitle.textContent = name;
     page.append(subtitle);
     page.classList.add('pg-wants', 'wants-page');
-    if (!rows.length && !lists.length) {
+    if (!binderName && !rows.length && !lists.length) {
       page.insertAdjacentHTML('beforeend', '<small>No cards wanted.</small>');
       return;
     }
     page.insertAdjacentHTML('beforeend', `<div class="pg-row pg-want-search">
-      <input type="search" aria-label="Search Wants" placeholder="Search Wants…">
-      ${lists.length ? '<select aria-label="Want list" data-nsel="native"><option value="">All wants</option></select>' : ''}
+      <input type="search" aria-label="Search ${binderName ? "binder" : title}" placeholder="Search ${binderName ? "binder" : title}…">
+      ${lists.length ? `<select aria-label="Want list" data-nsel="native"><option value="">All wants</option></select>` : ''}
+      ${binderName ? `<button type="button" class="ghost-btn pg-binder-filter" aria-label="Filter binder" aria-expanded="false">${ICONS.filter}</button>
+      <button type="button" class="ghost-btn pg-binder-sort" aria-label="Sort binder">${SORT_ICON}</button>` : ''}
       </div>
-      ${own ? '' : '<small>✓ Spare copy in your collection</small>'}<div class="pg-want-grid"></div>
+      ${binderName ? `<div class="pg-row pg-binder-filters" hidden>
+        <select data-nsel="native" aria-label="Finish"><option value="">All finishes</option><option value="foil">Foil</option><option value="regular">Regular</option></select>
+        <select data-nsel="native" aria-label="Card type" hidden><option value="">All types</option>
+          ${['Artifact','Battle','Creature','Enchantment','Instant','Land','Planeswalker','Sorcery'].map(t => '<option>'+t+'</option>').join('')}</select>
+        <select data-nsel="native" aria-label="Color identity" hidden><option value="">All colors</option>
+          ${['White','Blue','Black','Red','Green','Colorless'].map((c,i) => `<option value="${'WUBRGC'[i]}">${c}</option>`).join('')}</select>
+        <button type="button" class="ghost-btn">Reset</button>
+      </div>` : ''}
+      ${own || binderName ? '' : '<small>✓ Spare copy in your collection</small>'}<div class="pg-want-grid"></div>
       <small class="pg-wants-empty"></small>`);
-    const select = page.querySelector('select');
+    const select = page.querySelector('.pg-want-search select');
     for (const list of lists) select.add(new Option(list.name, list.id));
     const grid = page.querySelector('.pg-want-grid');
-    grid.innerHTML = rows.sort((a,b) => a.name.localeCompare(b.name)).map(c => {
+    rows = [...rows].sort((a,b) => a.name.localeCompare(b.name));
+    grid.innerHTML = rows.map(c => {
       const id = c.printing;
       const img = /^[0-9a-f-]{36}$/i.test(id) ? `https://cards.scryfall.io/normal/front/${id[0]}/${id[1]}/${id}.jpg` : '';
       return wantsTileHtml({ ...c, img }, false, true);
@@ -703,14 +928,65 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     };
     const search = page.querySelector('input');
     const empty = page.querySelector('.pg-wants-empty');
+    const filters = page.querySelector('.pg-binder-filters');
+    const filterButton = page.querySelector('.pg-binder-filter');
+    const sortButton = page.querySelector('.pg-binder-sort');
+    let sort = 'name', direction = 'asc';
+    const facts = c => _bulkIdx?.byName.get(c.name.toLowerCase());
     const filter = () => {
       const query = playingNameKey(search.value);
       const id = select?.value;
+      const finish = filters?.querySelector('[aria-label="Finish"]').value;
+      const type = filters?.querySelector('[aria-label="Card type"]').value;
+      const color = filters?.querySelector('[aria-label="Color identity"]').value;
+      const active = !!(finish || type || color);
+      filterButton?.classList.toggle('active', active);
       tiles.forEach((tile,i) => {
-        tile.hidden = !!(id && !rows[i].listIds?.includes(id)) || !playingNameKey(rows[i].name).includes(query);
+        const c = rows[i];
+        tile.hidden = !!(id && !c.listIds?.includes(id)) || !playingNameKey(c.name).includes(query) ||
+          !!(finish && c.foil !== (finish === 'foil')) ||
+          !!(type && !facts(c)?.tl?.includes(type)) ||
+          !!(color && (!facts(c) || (color === 'C' ? !!facts(c).ci : !facts(c).ci?.includes(color))));
       });
-      empty.textContent = tiles.some(tile => !tile.hidden) ? '' : query ? 'No matching cards.' : 'No cards wanted.';
+      empty.textContent = tiles.some(tile => !tile.hidden) ? '' : query || active ? 'No matching cards.' : emptyLabel;
     };
+    if (binderName) {
+      const order = () => {
+        const sign = direction === 'asc' ? 1 : -1;
+        const value = c => sort === 'qty' ? c.qty : facts(c)?.mv;
+        const indices = rows.map((_,i) => i).sort((i,j) => {
+          const a = rows[i], b = rows[j];
+          const byName = a.name.localeCompare(b.name);
+          if (sort === 'name') return sign * byName;
+          const x = value(a), y = value(b);
+          if ((x == null) !== (y == null)) return x == null ? 1 : -1;
+          return sign * (x - y) || byName;
+        });
+        grid.replaceChildren(...indices.map(i => tiles[i]));
+      };
+      sortButton.onclick = () => openCardSortMenu(sortButton, [
+        ['name','asc','Name A → Z'], ['name','desc','Name Z → A'],
+        ['qty','desc','Most copies'], ['qty','asc','Fewest copies'],
+        ...(_bulkIdx ? [['mv','asc','Mana value: low → high'], ['mv','desc','Mana value: high → low']] : []),
+      ], sort, direction, (key,dir) => {
+        sort = key;
+        direction = dir;
+        sortButton.classList.toggle('active', key !== 'name' || dir !== 'asc');
+        order();
+      });
+      filterButton.onclick = () => {
+        filters.hidden = !filters.hidden;
+        filterButton.setAttribute('aria-expanded', String(!filters.hidden));
+      };
+      filters.onchange = filter;
+      filters.querySelector('button').onclick = () => {
+        filters.querySelectorAll('select').forEach(field => field.value = '');
+        filter();
+      };
+      bulkIndexReady().then(index => {
+        if (index && page.isConnected) filters.querySelectorAll('[hidden]').forEach(field => field.hidden = false);
+      }).catch(() => {});
+    }
     search.oninput = filter;
     if (select) select.onchange = filter;
     filter();
@@ -722,7 +998,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const heading=root.querySelector('.transfer-heading h2');
     const subtitle=document.createElement('p');
     if (heading) {
-      heading.textContent='Trade';
+      setHeading('Trade');
       subtitle.textContent=player.name || player.handle;
       heading.after(subtitle);
     }
@@ -925,7 +1201,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
     } else if (room.state==='cancelled') offer.textContent='Trade cancelled.';
     else {
       if (active) {
-        offer.textContent=room.partnerConfirmed?'Your friend confirmed.':'Waiting for your friend to confirm.';
+        if (room.partnerConfirmed) offer.textContent='Your friend confirmed.';
         offer.className='friend-trade-offer';
       } else offer.textContent='Trade completed · Both collections updated.';
       for (const [label,cards] of [['Receive',room.receive],['Give',room.give]]) {
@@ -947,8 +1223,10 @@ function showFriendOffer(body,player,invite,footer,label,back) {
             if(e.target===line && (e.key==='Enter'||e.key===' ')){e.preventDefault();inspect();}
           };
           if (active && label==='Give') {
-            button(line,'−',()=>send('remove',c.record));
-            button(line,'+',()=>send('add',c.record));
+            const minus = button(line,'−',()=>send('remove',c.record),'trade-step');
+            const plus = button(line,'+',()=>send('add',c.record),'trade-step');
+            minus.setAttribute('aria-label', 'Remove one ' + c.name);
+            plus.setAttribute('aria-label', 'Add one ' + c.name);
           }
         }
         if(active && !inbound){
@@ -957,7 +1235,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
         }
       }
       if (active && !room.requested?.length && !room.asked?.length && (room.give.length || room.receive.length)) {
-        if (room.confirmed) button(actions,'Withdraw confirmation',()=>send('withdraw'));
+        if (room.confirmed) button(actions,'Withdraw confirmation',()=>send('withdraw'),'primary-btn');
         else button(actions,'Confirm trade',()=>{
           const revision=room.revision;
           openInAppConfirm('Both collections change when both players confirm. Editing clears both confirmations. Confirm this offer?',yes=>{
@@ -981,6 +1259,7 @@ function showFriendOffer(body,player,invite,footer,label,back) {
     }
     if (active || room.state==='pending')
       actions.prepend(button(actions,room.state==='pending' && room.incoming?'Decline':'Cancel trade',()=>send('cancel'),'trade-cancel'));
+    if (active) actions.querySelector('.trade-cancel').insertAdjacentHTML('afterend', tradeBalanceHtml(room.receive,room.give));
     if(active && !actions.querySelector('.primary-btn') && !room.confirmed)
       button(actions,'Confirm trade',()=>{},'primary-btn').disabled=true;
   }
@@ -996,7 +1275,7 @@ async function openCommentAlert(token) {
     const {target} = await groupCall('open-alert',{token});
     const {handle,deck,comment,posted} = target;
     const id = deck.slice(5);
-    const own = !handle && getDeck(id);
+    const own = !handle && deck.startsWith('deck:') && getDeck(id);
     if (own && groupSharing(own)) {
       pendingDeckComment = {deck,comment,posted};
       openDeck(id,true);
@@ -1045,13 +1324,6 @@ function deckLikeButton(target, count, onChange) {
   return button;
 }
 
-function openGroupComments(box, handle, deck) {
-  box.querySelector('.pg-comments')?.remove();
-  const panel = document.createElement('section');
-  panel.className = 'pg-comments';
-  box.append(panel);
-  wireGroupComments(panel, { handle, deck });
-}
 function wireGroupComments(panel, target, lazy = false) {
   if (lazy && pendingDeckComment?.deck === target.deck) {
     target = pendingDeckComment;
@@ -1107,17 +1379,32 @@ function wireGroupComments(panel, target, lazy = false) {
   const preview = panel.querySelector('.pg-reply');
   const collapsed = new Set();
   let posts = [];
+  // The server returns each parent before its replies. Keep that order and the
+  // direct addressee, but give the whole conversation one indentation level.
+  function threadRows(comments) {
+    const parents = new Map();
+    return comments.map(comment => {
+      const parent = parents.get(comment.replyTo);
+      const head = parent && parents.get(parent.head);
+      const row = { ...comment, head:head?.id ?? comment.id, replyCount:0 };
+      parents.set(row.id, row);
+      if (head) {
+        head.replyCount++;
+        head.lastReply = row.id;
+        row.parentName = comment.replyName || parent.name;
+      }
+      return row;
+    }).map(row => ({...row, last:parents.get(row.head).lastReply === row.id}));
+  }
   function applyCollapsed() {
-    const hidden = new Set();
     posts.forEach((post,i) => {
       const row = list.children[i];
-      row.hidden = hidden.has(post.replyTo);
-      const folded = collapsed.has(post.id);
-      if (row.hidden || folded) hidden.add(post.id);
+      const folded = collapsed.has(post.head);
+      row.hidden = folded && post.id !== post.head;
       const toggle = row.querySelector('.pg-fold');
       if (toggle) {
         toggle.setAttribute('aria-expanded', String(!folded));
-        toggle.textContent = folded ? '▸ Show replies' : '▾ Hide replies';
+        toggle.textContent = (folded ? '▸ See more replies' : '▾ See less replies') + ' (' + post.replyCount + ')';
         const stem = row.querySelector('.pg-stem');
         if (stem) stem.hidden = folded;
       }
@@ -1135,21 +1422,20 @@ function wireGroupComments(panel, target, lazy = false) {
     const item = document.createElement('article');
     item.tabIndex = 0;
     item.dataset.comment = c.id;
-    const branches = (c.branches || []).slice(-4);
-    item.style.setProperty('--depth', branches.length);
+    const isReply = c.id !== c.head;
+    item.style.setProperty('--depth', isReply ? 1 : 0);
     item.setAttribute('aria-haspopup','menu');
-    item.innerHTML = `${branches.map((more,i) =>
-      `<i aria-hidden="true" class="pg-guide${i===branches.length-1?' elbow':''}${more?' more':''}" style="--level:${i}"></i>`).join('')}
-      ${c.hasReplies && branches.length<4 ? '<i aria-hidden="true" class="pg-stem"></i>' : ''}
+    item.innerHTML = `${isReply ? `<i aria-hidden="true" class="pg-guide elbow${c.last ? '' : ' more'}"></i>` : ''}
+      ${c.replyCount ? '<i aria-hidden="true" class="pg-stem"></i>' : ''}
       <div class="pg-avatar" aria-hidden="true"></div>
       <div class="pg-post">
         <div class="pg-byline"><b>@${escapeHtml(c.name)}</b><time>${relTime(c.posted)}${c.edited ? ' · edited' : ''}</time></div>
-        ${c.replyTo && (!branches.length || c.branches.length>4) ? `<small>↳ @${escapeHtml(c.replyName)}</small>` : ''}
+        ${c.replyTo && c.replyTo !== c.head && (c.parentName || c.replyName) ? `<small>↳ @${escapeHtml(c.parentName || c.replyName)}</small>` : ''}
         <p>${escapeHtml(c.message)}</p>
         <button type="button" class="pg-like" aria-pressed="${!!c.liked}" aria-label="${c.mine?'Comment likes':c.liked?'Unlike comment':'Like comment'} · ${Number(c.likes || 0)}" ${c.mine?(c.likes?'disabled':'disabled hidden'):''}>${ICONS.heart}<span>${Number(c.likes || 0)}</span></button>
         <div class="pg-response-actions"><button class="pg-reply-action" type="button">Reply</button></div>
       </div>`;
-    if (c.hasReplies) {
+    if (c.replyCount) {
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'pg-fold';
@@ -1158,7 +1444,7 @@ function wireGroupComments(panel, target, lazy = false) {
         if (!collapsed.delete(c.id)) collapsed.add(c.id);
         applyCollapsed();
       };
-      item.querySelector('.pg-response-actions').append(toggle);
+      item.querySelector('.pg-post').append(toggle);
     }
     const like = item.querySelector('.pg-like');
     like.onpointerdown = event => event.stopPropagation();
@@ -1228,14 +1514,14 @@ function wireGroupComments(panel, target, lazy = false) {
         field.readOnly = false;
         field.value = '';
         fitComposer();
-        collapsed.delete(replyTo);
+        collapsed.delete(posts.find(c => c.id === replyTo)?.head);
         reply(null);
       } else if (replyTo && !data.comments.some(c=>c.id===replyTo)) {
         replyTo = undefined;
         preview.hidden = true;
       }
       const top = deleting || editing || reaction ? list.scrollTop : 0;
-      posts = data.comments;
+      posts = threadRows(data.comments);
       list.replaceChildren(...posts.map(commentRow));
       applyCollapsed();
       if (!_bulkIdx && data.comments.some(c => c.message.includes('@'))) bulkIndexReady().catch(() => {});

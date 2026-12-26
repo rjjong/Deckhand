@@ -93,7 +93,7 @@ internal fun Modifier.foil(c:Copy):Modifier{
 }
 
 @Composable
-internal fun CardArt(c:Copy,compact:Boolean,deck:Boolean){
+internal fun CardArt(c:Copy,compact:Boolean,deck:Boolean,location:String?=null){
     var attempt by remember(c.printing){mutableIntStateOf(0)}
     val corners=if(compact)RoundedCornerShape(8.dp) else RoundedCornerShape(6)
     Box(Modifier.fillMaxWidth().aspectRatio(.715f).clip(corners)){
@@ -110,6 +110,10 @@ internal fun CardArt(c:Copy,compact:Boolean,deck:Boolean){
                 .padding(horizontal=6.dp,vertical=2.dp)
             if(c.qty>1)Text("×${c.qty}",Modifier.align(Alignment.TopEnd).then(badge),color=Color.White,fontSize=12.sp)
             if(c.proxy)ProxyIcon(Modifier.align(Alignment.BottomStart).then(badge))
+            if(!location.isNullOrEmpty())Text(location,
+                Modifier.align(Alignment.BottomCenter).padding(bottom=30.dp).then(badge),
+                color=Gold,fontSize=12.sp,lineHeight=16.sp,maxLines=2,
+                overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

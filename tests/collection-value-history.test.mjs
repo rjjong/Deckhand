@@ -9,6 +9,7 @@ const sources = await Promise.all(
     'src/services/price-history.js',
     'src/features/prices-and-rules.js',
     'src/services/collection-storage.js',
+    'src/services/collection-database.js',
     'src/pages/collection/index.js',
   ].map((path) => readFile(new URL('../' + path, import.meta.url), 'utf8')),
 );
@@ -31,6 +32,8 @@ function setup() {
     state,
     Date: ClockDate,
     LS_PREFIX: 'test:',
+    nativeStorageGet: (key) => stored.get(key) || null,
+    window: { addEventListener() {} },
     localStorage: { getItem: (k) => stored.get(k) || null, setItem: (k, v) => stored.set(k, v) },
     setTimeout: (fn) => {
       timers.set(++timerId, fn);

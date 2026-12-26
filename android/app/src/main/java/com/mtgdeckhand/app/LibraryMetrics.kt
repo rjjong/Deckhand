@@ -36,7 +36,8 @@ internal fun libraryMetrics(cache:OfflineCards,groups:Map<String,List<Copy>>,she
     // Favorites and quantity changes reuse the same catalog rows.
     val metadata=remember(cache.edition,cache.supplements){java.util.concurrent.ConcurrentHashMap<String,PriceIdentity>()}
     val details=remember(cache.edition,cache.supplements){java.util.concurrent.ConcurrentHashMap<String,OracleRow>()}
-    val dir=androidx.compose.ui.platform.LocalContext.current.cacheDir
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val dir=context.cacheDir
     val labels by produceState<Map<String,List<String>>>(emptyMap(),cache.edition,cache.supplements){
         value=withContext(Dispatchers.IO){
             // Read the tag file once per catalog, never on a quantity or favorite change.
@@ -59,7 +60,9 @@ internal fun libraryMetrics(cache:OfflineCards,groups:Map<String,List<Copy>>,she
                 val cards=groups[id].orEmpty()
                 val deck=decks[id]
                 val total=metrics(cards,metadata,deck!=null)
-                if(deck==null)total else total.copy(bracket=bracket(deck,cards,details),
+                val pairs=if(deck?.format.equals("commander",true) && deck?.bracket==null && cards.isNotEmpty())
+                    combos(context.assets)?.matches(cards,true,pairsOnly=true).orEmpty() else emptyList()
+                if(deck==null)total else total.copy(bracket=bracket(deck,cards,details,pairs),
                     landAdvice=if(deck.houseRules?.get("suppressLandWarning")==true)null else landWarning(deck.format,landFacts(cards,details,tags,deck.landSettings?.mdfc!=false),deck.landSettings?:LandSettings()),
                     warning=analyze(deck,cards,details).issues.isNotEmpty())
             }

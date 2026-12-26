@@ -59,7 +59,8 @@ html.desk
     :is(
       .app-titlebar,
       .card-details-panel-heading,
-      .transfer-heading,
+      /* Playgroup content scrolls behind the title, over the panel glass. */
+      .transfer-heading:not(:where(#pgSheet .transfer-heading)),
       .app-page-subtitle,
       .hub-intro,
       .hub-footnote,
@@ -225,6 +226,7 @@ html:not(.desk) .app > main.trade-page > .trade-tabs {
 html:not(.desk) .app > main.trade-page > .trade-tabs::before {
   top: calc(-1 * var(--app-header-h));
 }
+html #desktopTradePanel main.trade-page .trade-toolbar,
 html:not(.desk) .app > main.trade-page .trade-toolbar {
   background: transparent !important;
   border: none;
@@ -295,7 +297,20 @@ html:not(.desk) #sharedDeck .deck-inline-search .app-search-field {
 #sharedDeck .page-order {
   display: none;
 }
-#sharedDeck #sharedDeckActions svg { transform: rotate(90deg); }
+html #sharedDeck .app-titlebar #sharedDeckActions {
+  display:inline-grid;
+  place-items:center;
+  box-sizing:border-box;
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  border:1px solid var(--hairline, var(--line));
+  background:color-mix(in srgb, var(--main-text) 8%, transparent);
+  color:var(--main-text);
+  padding:0;
+}
+html #sharedDeck .app-titlebar #sharedDeckActions:hover { background:var(--desk-hover); }
+#sharedDeck #sharedDeckActions svg { width:20px; height:20px; transform:rotate(90deg); }
 #sharedDeck [data-shared-card] {
   -webkit-touch-callout: none;
   user-select: none;
@@ -354,11 +369,10 @@ html.desk.dual-panels {
       .panel-card:not(.df-compact),
       .hub-card:not(.life-start-button),
       .adv-row:not(.filter-screen .adv-row),
-      .inspiration-filter-list > .bs-row,
+      .inspiration-filter-list:not(.browse-selects) > .bs-row,
       .land-setting,
       .cr-bar,
       .card-detail-summary,
-      .trade-toolbar,
       .deck-settings-group,
       .scanner-setting-toggle,
       .settings-row,
@@ -385,7 +399,7 @@ html.desk.dual-panels {
       select,
       textarea,
       input:is([type='text'], [type='number'], [type='search'])
-    ):not(.active, [aria-pressed='true']) {
+    ):not(.active, [aria-pressed='true'], :where(.ban-search input)) {
     background-color: var(--panel-field) !important;
     border-color: var(--panel-line);
     color: var(--main-text);
@@ -591,6 +605,7 @@ html .deck-reco-filters .cselect-btn {
   -webkit-touch-callout: none;
 }
 html #menuBtn[hidden],
+html #srBackToTop[hidden],
 html #srSelFab[hidden] {
   display: none !important;
 }

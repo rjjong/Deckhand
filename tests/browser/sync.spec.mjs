@@ -497,3 +497,133 @@ test('deck ownership waits for collection sync pages and restores automatically 
     owned: 1,
   });
 });
+
+test('cloud saving recovers space from replaceable price cache when applying a download',async({page})=>{
+  await prepare(page);
+  await seed(page,'Room');
+  await link(page);
+  const result=await page.evaluate(async()=>{
+    clearTimeout(_syncTimer);
+    const cache=LS_PREFIX+'prices';
+    const spare='test-fill';
+    localStorage.setItem(cache,JSON.stringify({price:'x'.repeat(160000)}));
+    let low=0, high=6000000;
+    while(high-low>512){
+      const size=Math.floor((high+low)/2);
+      try { localStorage.setItem(spare,'x'.repeat(size)); low=size; }
+      catch(e){if(e.name!=='QuotaExceededError')throw e; high=size;}
+    }
+    const change={t:Date.now(),v:JSON.stringify({name:'New card',qty:1,details:'a'.repeat(12000)})};
+    const key=syncItemKey(JSON.parse(change.v));
+    await syncCall({op:'sync',since:syncState().rev,changes:{[key]:change}});
+    const applied=await syncRun();
+    const error=syncState().err;
+    localStorage.removeItem(spare);
+    return {applied,error,items:state.collection.items.map(c=>c.name).sort(),decks:state.decksIndex.map(d=>d.name)};
+  });
+  expect(result.error).toBeNull();
+  expect(result.applied).toBeGreaterThan(0);
+  expect(result.items).toEqual(['New card','Room card']);
+  expect(result.decks).toEqual(['Room deck']);
+});
+
+test('oversized collections survive sync, reload, offline edits and backup without leaking across accounts',async({page,context})=>{
+  await prepare(page);
+  await seed(page,'Spill');
+  await link(page);
+  await page.evaluate(async()=>{
+    clearTimeout(_syncTimer);
+    const changes={};
+    for(let i=0;i<32;i++){
+      const bytes=crypto.getRandomValues(new Uint8Array(36000));
+      const card={name:'Spill '+i,set:'set',cn:String(i),qty:1,details:btoa(String.fromCharCode(...bytes))};
+      changes[syncItemKey(card)]={t:Date.now(),v:JSON.stringify(card)};
+    }
+    await syncCall({op:'sync',since:syncState().rev,changes});
+  });
+  await syncNow(page);
+  const check=()=>page.evaluate(()=>({
+    idb:!!collectionPointer(),cards:state.collection.items.length,
+    backup:JSON.parse(backupPayload().ls['admiral_app:collection']).items.length,
+    pending:Object.keys(syncPending()).length,err:syncState().err,
+  }));
+  expect(await check()).toEqual({idb:true,cards:33,backup:33,pending:0,err:null});
+  await page.reload();
+  await page.waitForFunction(()=>state.homeLoaded);
+  expect(await check()).toEqual({idb:true,cards:33,backup:33,pending:0,err:null});
+  await context.setOffline(true);
+  await page.evaluate(async()=>{
+    const card=state.collection.items.find(i=>i.name==='Spill 1');
+    card.qty=7;
+    saveCollection();
+    card.qty=8;
+    saveCollection();
+    await flushCollection();
+  });
+  await context.setOffline(false);
+  await syncNow(page);
+  expect(await page.evaluate(async()=>{
+    const saved=await syncCall({op:'sync',since:0});
+    const card=state.collection.items.find(i=>i.name==='Spill 1');
+    return JSON.parse(saved.changes[syncItemKey(card)].v).qty;
+  })).toBe(8);
+  await page.evaluate(()=>openAccountSheet());
+  await page.locator('#accountLogout').click();
+  await page.waitForFunction(()=>!ACCOUNT_OWNER && state.homeLoaded);
+  expect(await page.evaluate(()=>state.collection.items.length)).toBe(1);
+  await link(page);
+  expect(await page.evaluate(()=>state.collection.items.find(i=>i.name==='Spill 1').qty)).toBe(8);
+});
+
+test('an edit during a collection download wins and the remaining changes retry',async({page})=>{
+  await prepare(page);
+  await seed(page,'Concurrent');
+  await link(page);
+  await page.evaluate(async()=>{
+    clearTimeout(_syncTimer);
+    const card={name:'Download',qty:1};
+    await syncCall({op:'sync',since:syncState().rev,changes:{[syncItemKey(card)]:{t:Date.now(),v:JSON.stringify(card)}}});
+    const original=commitCollection;
+    commitCollection=async(value,options)=>{
+      commitCollection=original;
+      state.collection.items[0].qty=12;
+      saveCollection();
+      options.validate();
+      return original(value,options);
+    };
+    await syncRun();
+  });
+  await syncNow(page);
+  const items=await page.evaluate(()=>state.collection.items.map(i=>[i.name,i.qty]).sort());
+  expect(items).toEqual([['Concurrent card',12],['Download',1]]);
+});
+
+test('a failed IndexedDB collection commit keeps the previous data and revision for retry',async({page})=>{
+  await prepare(page);
+  await seed(page,'Durable');
+  await link(page);
+  const prior=await page.evaluate(async()=>{
+    clearTimeout(_syncTimer);
+    const rev=syncState().rev;
+    const card={name:'Download',qty:1};
+    await syncCall({op:'sync',since:rev,changes:{[syncItemKey(card)]:{t:Date.now(),v:JSON.stringify(card)}}});
+    const original=nativeStorageGet.call(localStorage,collectionKey);
+    const marker=collectionMarker+crypto.randomUUID();
+    await collectionTransaction('readwrite',s=>s.put(unpackWorkspaceJSON(original),collectionKey+marker));
+    nativeStorageSet.call(localStorage,collectionKey,marker);
+    await hydrateCollection();
+    const transaction=collectionTransaction;
+    collectionTransaction=async()=>{throw new DOMException('Full','QuotaExceededError');};
+    await syncRun();
+    collectionTransaction=transaction;
+    return {
+      unchanged:rev===syncState().rev && marker===collectionPointer(), issue:syncIssueLabel(),
+      local:JSON.parse(localStorage.getItem(collectionKey)).items.length
+    };
+  });
+  expect(prior.unchanged).toBe(true);
+  expect(prior.issue).toContain('out of space');
+  expect(prior.local).toBe(1);
+  await syncNow(page);
+  expect(await page.evaluate(()=>state.collection.items.length)).toBe(2);
+});

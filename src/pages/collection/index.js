@@ -198,7 +198,7 @@ function wantFolderTitle(folder) {
   return namedWantLists().find(list => list.id === wantListId(folder))?.name || 'All wants';
 }
 
-function editWantListName(list = null) {
+function editWantListName(list = null, onCreated) {
   openInAppPrompt(list ? 'Rename want list' : 'New want list', 'List name', list?.name || '', value => {
     const name = value?.trim();
     if (!name) return;
@@ -215,15 +215,17 @@ function editWantListName(list = null) {
     }
     const id = crypto.randomUUID();
     (state.collection.wantLists ??= []).push({ id, name, shareType: 'friends', createdAt: Date.now() });
+    const folder = 'want-list:' + id;
+    if (onCreated) return onCreated(folder);
     saveCollection();
-    openBinderIn('want-list:' + id);
+    openBinderIn(folder);
   }, { maxLength: 80, confirmLabel: list ? 'Save' : 'Create' });
 }
 
 function wantListOptions() {
   return '<optgroup label="Wants"><option value="__wants__">All wants</option>' +
     namedWantLists().map(list => `<option value="want-list:${list.id}">${escapeHtml(list.name)}</option>`).join('') +
-    '</optgroup>';
+    '<option value="__new_want__">＋ New want list…</option></optgroup>';
 }
 
 function addManualWant(slim, folder = '__wants__') {
@@ -234,9 +236,11 @@ function addManualWant(slim, folder = '__wants__') {
   if (id && !namedWantLists().some(list => list.id === id)) return;
   collection.wantsExclude = collection.wantsExclude.filter((name) => playingNameKey(name) !== key);
   const existing = collection.wantsManual.find((w) => playingNameKey(w.name) === key);
-  const entry = existing || { ...slim };
+  const now = Date.now();
+  const entry = existing || { ...slim, addedAt: now };
   // Older manual wants have no memberships and remain wanted independently.
   if (id) {
+    if (!entry.listIds?.includes(id)) entry.listAddedAt = { ...entry.listAddedAt, [id]: now };
     entry.unlisted = !!(existing && (existing.unlisted || !existing.listIds?.length));
     entry.listIds = Array.from(new Set([...(entry.listIds || []), id]));
   } else if (entry.listIds?.length) entry.unlisted = true;
@@ -245,17 +249,32 @@ function addManualWant(slim, folder = '__wants__') {
 }
 
 function chooseWantList(anchor, cards, done) {
+  if (!cards.length || reusableDialog('wantListPicker')) return;
+  const root = document.createElement('div');
+  root.id = 'wantListPicker';
+  root.className = 'overlay card-transfer-backdrop';
+  const summary = cards.length === 1 ? cards[0].name : cards.length + ' cards';
+  const targets = ['__wants__', ...namedWantLists().map(list => 'want-list:' + list.id)];
+  root.innerHTML = cardTransferDialogHtml('Add to Wants', summary,
+    targets.map(folder => `<button type="button" class="ghost-btn" data-want-target="${folder}">
+      ${mIco('heart')}<span>${escapeHtml(wantFolderTitle(folder))}</span></button>`).join(''),
+    `<button type="button" class="primary-btn">${ICONS.plus}New want list</button>`);
+  brSheetOpen(root, root.id, () => {
+    if (anchor?.isConnected) anchor.focus({ preventScroll: true });
+  });
+  const close = () => brSheetClose(root.id);
+  wireCardTransferDialog(root, close);
   const save = folder => {
-    for (const card of cards) addManualWant({ ...card, extraCopy: true }, folder);
+    for (const { _wantOrder, decks, manual, ...card } of cards)
+      addManualWant({ ...card, extraCopy: true }, folder);
     saveCollection();
-    toast((cards.length === 1 ? cards[0].name : cards.length + ' cards') + ' added to ' + wantFolderTitle(folder) + '.');
+    close();
+    toast(summary + ' added to ' + wantFolderTitle(folder) + '.');
     done?.();
   };
-  if (!namedWantLists().length) return save('__wants__');
-  const targets = ['__wants__', ...namedWantLists().map(list => 'want-list:' + list.id)];
-  openTileMenu(anchor, targets.map(folder => ({
-    label: mIco('heart') + escapeHtml(wantFolderTitle(folder)), fn: () => save(folder)
-  })));
+  for (const button of root.querySelectorAll('[data-want-target]'))
+    button.onclick = () => save(button.dataset.wantTarget);
+  root.querySelector('.primary-btn').onclick = () => editWantListName(null, save);
 }
 
 function selectionWantActions(anchor, cards, done, label = 'Add to Wants') {
@@ -288,7 +307,24 @@ function computeWants(folder) {
   const excluded = new Set((state.collection.wantsExclude || []).map(playingNameKey));
   const map = new Map();
   const src = (state._wantsSrc = new Map());
-  const take = (card, decks, qty, manual = false) => {
+  // Older proxy slots predate _wantedAt. Index each deck's journal only once.
+  const journals = new Map();
+  function wantedSince({card, deck}) {
+    if (card._wantedAt) return card._wantedAt;
+    if (!journals.has(deck)) {
+      const dates = new Map();
+      for (const change of deck.changelog || []) {
+        if (change?.undone || !change?.ts) continue;
+        if (!['add','addMaybe','addSide','admiral','partner'].includes(change.type) &&
+            !(change.type === 'bulk' && change.name?.startsWith('Added '))) continue;
+        const key = playingNameKey(change.card?.name || change.name || '');
+        if (!dates.has(key)) dates.set(key, change.ts);
+      }
+      journals.set(deck, dates);
+    }
+    return journals.get(deck).get(playingNameKey(card.name)) || card.addedAt || deck.createdAt;
+  }
+  const take = (card, decks, qty, addedAt, manual = false) => {
     if (!card?.name || qty < 1 || isCollectionBasicLand(card)) return;
     const key = playingNameKey(card.name);
     // Deck proxies are always wanted; exclusions only apply to manual wants.
@@ -299,6 +335,8 @@ function computeWants(folder) {
     if (existing) {
       existing.qty = Math.max(existing.qty, qty);
       existing.manual ||= manual;
+      if (listId && manual || addedAt && (!existing.addedAt || addedAt < existing.addedAt))
+        existing.addedAt = addedAt;
       for (const name of decks) if (!existing.decks.includes(name)) existing.decks.push(name);
       return;
     }
@@ -323,6 +361,8 @@ function computeWants(folder) {
             : brItemEur({ name: card.name }),
       decks,
       manual,
+      addedAt,
+      _wantOrder: map.size,
     });
   };
   for (const [key, entry] of playingDeckDemand()) {
@@ -330,14 +370,15 @@ function computeWants(folder) {
     const proxies = entry.proxies.filter(({ card }) => !card._wantsDismissed);
     const sources = proxies.concat(missing ? entry.physical : []);
     const decks = Array.from(new Set(sources.map(({ deck }) => deck.name || 'Untitled deck')));
-    take(sources[0]?.card || entry.card, decks, missing + proxies.length);
+    const dates = sources.map(wantedSince).map(value => new Date(value).getTime()).filter(time => time > 0);
+    take(sources[0]?.card || entry.card, decks, missing + proxies.length, dates.length ? Math.min(...dates) : null);
   }
   if (folder === '__proxies__') return Array.from(map.values());
   const members = new Set();
   for (const card of state.collection.wantsManual || []) {
     if (listId && card.listIds?.includes(listId)) members.add(playingNameKey(card.name));
     if (card.extraCopy || !(owned.get(playingNameKey(card.name)) > 0))
-      take(card, [], card.qty || 1, true);
+      take(card, [], card.qty || 1, (listId && card.listAddedAt?.[listId]) || card.addedAt, true);
   }
   return Array.from(map.values()).filter(card => !listId || members.has(playingNameKey(card.name)));
 }
@@ -406,6 +447,7 @@ function collectionAdvancedPanelHtml() {
 }
 
 function wantsTileHtml(it, showAlerts, readOnly = false) {
+  if (!readOnly && it.decks?.length) it = { ...it, ..._printPrefs()['wants|' + it.name] };
   const name = escapeHtml(it.name);
   const selected = !readOnly && state.wantSel?.has(playingNameKey(it.name));
   const tag = readOnly ? 'button' : 'div';
@@ -849,90 +891,92 @@ function wireCollectionPage() {
   if (sf) wireColSelFab(sf);
   function openColSelMenu(anchor) {
     const n = colSelQty();
-    openFabMenu(
-      [
-        {
-          label: `<span class="ib">${ICONS.selectAll}</span>` + trS('Select all'),
-          fn: () => {
-            state.colSel = new Set(collectionGridIndices());
-            const y = pageScroller().scrollTop;
+    const selectAll = {
+      label: `<span class="ib">${ICONS.selectAll}</span>` + trS('Select all'),
+      fn: () => {
+        state.colSel = new Set(collectionGridIndices());
+        const y = pageScroller().scrollTop;
+        render();
+        pageScroller().scrollTo(0, y);
+      },
+    };
+    const binder = {
+      label: mIco('folder') + trS('Add to binder…'),
+      fn: () => {
+        const locations = new Set(collectionSelectedRows().map(({item}) => item.binder || ''));
+        openBindersPop(
+          anchor,
+          (bid) => {
+            collectionSelectedRows().forEach(({ item, qty }) =>
+              collectionMoveCopies(item, qty, bid),
+            );
+            state.colSel = null;
+            saveCollection();
+            toast(trS('Moved.'));
             render();
-            pageScroller().scrollTo(0, y);
           },
-        },
-        {
-          label: mIco('folder') + trS('Add to binder…'),
-          fn: () => {
-            const locations = new Set(collectionSelectedRows().map(({item}) => item.binder || ''));
-            openBindersPop(
-              anchor,
-              (bid) => {
-                collectionSelectedRows().forEach(({ item, qty }) =>
-                  collectionMoveCopies(item, qty, bid),
-                );
-                state.colSel = null;
-                saveCollection();
-                toast(trS('Moved.'));
-                render();
-              },
-              false,
-              locations.size === 1 ? [...locations][0] : undefined,
+          false,
+          locations.size === 1 ? [...locations][0] : undefined,
+        );
+      },
+    };
+    const deck = {
+      label: ICONS.decks + trS('Add to deck…'),
+      fn: async () => {
+        const selection = state.colSel;
+        const cards = await Promise.all(collectionSelectedRows().map(async ({item}) => {
+          const card = await bulkCardByName(item.name).catch(() => null);
+          return {
+            ...card, ...colSlimCard(item),
+            type_line: card?.type_line || item.type_line,
+            color_identity: card?.color_identity ?? item.colors,
+            legalities: card?.legalities || { commander:item.legal_cmd, standard:item.legal_std },
+          };
+        }));
+        if (state.colSel === selection && cards.length) openMultiDeckChooser(cards, colSelClear, false, true);
+      },
+    };
+    const trade = {
+      label: ICONS.trade + 'Add to trade',
+      fn: () => {
+        if (addInventoryToTrade('b', collectionSelectedRows())) colSelClear();
+      },
+    };
+    const remove = {
+      label: mIco('trash') + trS('Remove from collection'),
+      danger: true,
+      fn: () => {
+        const q = 'Remove ' + n + ' card' + (n === 1 ? '' : 's') + ' from your collection?';
+        openInAppConfirm(
+          q,
+          (ok) => {
+            if (!ok) return;
+            const removed = new Set();
+            collectionSelectedRows().forEach(({ item, qty }) => {
+              item.qty = Math.max(0, Number(item.qty ?? 1) - qty);
+              if (!item.qty) removed.add(item);
+            });
+            state.collection.items = state.collection.items.filter(
+              (item) => !removed.has(item),
             );
+            state.colSel = null;
+            saveCollection();
+            render();
           },
-        },
-        {
-          label: ICONS.decks + trS('Add to deck…'),
-          fn: async () => {
-            const selection = state.colSel;
-            const cards = await Promise.all(collectionSelectedRows().map(async ({item}) => {
-              const card = await bulkCardByName(item.name).catch(() => null);
-              return {
-                ...card, ...colSlimCard(item),
-                type_line: card?.type_line || item.type_line,
-                color_identity: card?.color_identity ?? item.colors,
-                legalities: card?.legalities || { commander:item.legal_cmd, standard:item.legal_std },
-              };
-            }));
-            if (state.colSel === selection && cards.length) openMultiDeckChooser(cards, colSelClear);
-          },
-        },
-        {
-          label: ICONS.trade + 'Add to trade',
-          fn: () => {
-            if (addInventoryToTrade('b', collectionSelectedRows())) colSelClear();
-          },
-        },
-        ...selectionWantActions(anchor, collectionSelectedRows().map(({item}) => colSlimCard(item)), colSelClear),
-        {
-          label: mIco('trash') + trS('Remove from collection'),
-          danger: true,
-          fn: () => {
-            const q = 'Remove ' + n + ' card' + (n === 1 ? '' : 's') + ' from your collection?';
-            openInAppConfirm(
-              q,
-              (ok) => {
-                if (!ok) return;
-                const removed = new Set();
-                collectionSelectedRows().forEach(({ item, qty }) => {
-                  item.qty = Math.max(0, Number(item.qty ?? 1) - qty);
-                  if (!item.qty) removed.add(item);
-                });
-                state.collection.items = state.collection.items.filter(
-                  (item) => !removed.has(item),
-                );
-                state.colSel = null;
-                saveCollection();
-                render();
-              },
-              { danger: true, ok: trS('Delete') },
-            );
-          },
-        },
-        {
-          label: `<span class="ib">${ICONS.close}</span>` + trS('Deselect all'),
-          fn: () => colSelClear(),
-        },
-      ],
+          { danger: true, ok: trS('Delete') },
+        );
+      },
+    };
+    const deselect = {
+      label: `<span class="ib">${ICONS.close}</span>` + trS('Deselect all'),
+      fn: () => colSelClear(),
+    };
+    const wants = selectionWantActions(anchor, collectionSelectedRows().map(({item}) => colSlimCard(item)), colSelClear);
+    // The speed dial renders from the + button upwards.
+    openFabMenu(
+      isDesk()
+        ? [remove, trade, ...wants, binder, deck, selectAll, deselect]
+        : [selectAll, binder, deck, trade, ...wants, remove, deselect],
       anchor,
       { label: 'Selected cards', closeLabel: 'Close selection menu' },
     );

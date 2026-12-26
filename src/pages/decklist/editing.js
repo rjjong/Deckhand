@@ -467,9 +467,10 @@ function refreshCapDeckCount(d) {
   }
   const bracket = document.querySelector('#builderBody .bracket-details');
   if (bracket) refreshBracketButton(bracket, deck);
+  wireComboDetails(document.getElementById('builderBody'), deck);
   const format = document.getElementById('deckFormatValue');
   if (format)
-    format.textContent = fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');
+    format.textContent = deckFormatSubtitle(deck);
   const value = document.getElementById('deckCardCountValue');
   if (value) value.textContent = deckSummaryCount(deck);
   const side = document.getElementById('quickSide');
@@ -530,28 +531,43 @@ function syncDeckFilterControls(deck) {
   if (!button) return;
   document.getElementById('dockSearchBtn').hidden = !state.dlFilterOn;
   button.classList.toggle('active', !!state.dlFilterOn);
-  if (!cardPanelEnabled()) return;
-  const matches = deckHighlightActive() && _deckFilterPredicate(deck, state.dlFilter);
-  if (!matches) {
+  const locations = state.dlFilterOn && deckHighlightLocations(deck, state.dlFilter?.collection);
+  const filtered = deckHighlightActive(deck) && _deckFilterPredicate(deck, state.dlFilter, locations);
+  if (!locations && !filtered) {
     delete button.dataset.matches;
-    document.querySelectorAll('.deck-highlight').forEach(tile => tile.classList.remove('deck-highlight'));
+    document.querySelectorAll('.deck-workspace .deck-highlight').forEach(tile => tile.classList.remove('deck-highlight'));
+    document.querySelectorAll('.deck-workspace .highlight-location').forEach(badge => badge.remove());
     return;
   }
   // One tile can contain multiple printings, and a card can appear under several tags.
   const hits = new Set();
   for (const tile of document.querySelectorAll('.deck-workspace .vg-card[data-select-cards]')) {
     let highlight = false;
+    let label = '';
     for (const key of tile.dataset.selectCards.split(' ')) {
       const [loc, idx] = key.split(':');
       const card = deckSelectionCard(deck, loc, Number(idx));
-      if (card && matches(card)) {
-        highlight = true;
-        hits.add(key);
+      if (!card || (filtered && !filtered(card))) continue;
+      if (locations) {
+        const places = locations.get(playingNameKey(card.name));
+        if (!places) continue;
+        label = [...places].join(' · ');
       }
+      highlight = true;
+      hits.add(key);
     }
-    tile.classList.toggle('deck-highlight', highlight);
+    tile.classList.toggle('deck-highlight', !!filtered && highlight);
+    const current = tile.querySelector('.highlight-location');
+    if (!label) current?.remove();
+    else if (current?.textContent !== label) {
+      const badge = current || document.createElement('span');
+      badge.className = 'highlight-location';
+      badge.textContent = badge.title = label;
+      if (!current) (tile.querySelector('.vr-n') || tile).append(badge);
+    }
   }
-  button.dataset.matches = hits.size;
+  if (filtered) button.dataset.matches = hits.size;
+  else delete button.dataset.matches;
 }
 
 function wireDeckFilterControls(root, d) {

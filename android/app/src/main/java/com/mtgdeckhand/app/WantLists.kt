@@ -61,12 +61,13 @@ internal data class LocalWants(val lists:List<WantList> = emptyList(),val manual
 
     fun cards(shelves:List<Shelf>,groups:Map<String,List<Copy>>):List<Copy>{
         val byName=manual.associate{it.name.lowercase() to Copy("wants",it.printing,it.name).apply{listIds=it.lists.toList()}}.toMutableMap()
+        val names=mutableMapOf<String,MutableSet<String>>()
         for(deck in shelves.filter{it.deck})for(card in groups[deck.id].orEmpty()){
             if(!(card.proxy || deck.virtual) || basicLandName.matches(card.name))continue
             val key=card.name.lowercase()
             val old=byName[key]
             val count=(old?.proxyQty?:0)+card.qty
-            byName[key]=Copy("wants",card.printing,card.name,qty=count).apply{
+            byName[key]=Copy("wants",card.printing,card.name,section=names.getOrPut(key){linkedSetOf()}.apply{add(deck.name)}.joinToString(", "),qty=count).apply{
                 proxyQty=count
                 listIds=old?.listIds
             }

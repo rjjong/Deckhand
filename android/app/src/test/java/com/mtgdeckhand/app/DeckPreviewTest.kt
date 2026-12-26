@@ -10,6 +10,16 @@ class DeckPreviewTest {
     private fun edit(delta:Int)=PendingEdit("edit","{}",emptyList(),preview=DeckPreview(deck.id,card=card,delta=delta))
     private fun favorite(on:Boolean)=PendingEdit("fav","{}",emptyList(),preview=DeckPreview(deck.id,on))
 
+    @Test fun changingOnePrintingPricesTheNewFinishImmediately(){
+        val old=card.copy(qty=2).also{it.eur=2.0}
+        val picked=old.copy(printing="xyz",foil=true).also{it.eur=7.5}
+        val change=PendingEdit("printing","{}", emptyList(), preview=DeckPreview(deck.id,card=old,replacement=picked))
+        val before=snapshot.copy(cards=listOf(old))
+        val after=Workspace(before,listOf(change)).preview().cards!!
+        assertEquals(listOf(1,1),after.map{it.qty})
+        assertEquals(9.5,metrics(after,emptyMap(),true).price)
+        assertEquals(2,old.qty)
+    }
     @Test fun rapidTapsAndPartialAcknowledgement(){
         val edits=listOf(edit(1),edit(1),edit(-1),edit(1))
         val shown=Workspace(snapshot,edits).preview()

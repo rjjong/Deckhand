@@ -6,11 +6,34 @@ const SYNC_URL = '/api/sync';
 const nativeStorageGet = Storage.prototype.getItem;
 const nativeStorageSet = Storage.prototype.setItem;
 function _lsSetRaw(key, value) {
-  nativeStorageSet.call(
-    this,
-    key,
-    this === window.localStorage ? packWorkspaceJSON(key, value) : value,
-  );
+  const local = this === window.localStorage;
+  const stored = local ? packWorkspaceJSON(key, value) : value;
+  try {
+    nativeStorageSet.call(this, key, stored);
+  } catch (error) {
+    // Prefer the active account's library and sync markers over rebuildable
+    // price lookups. Keep price history, other workspaces and backups intact.
+    if (
+      !local ||
+      error.name !== 'QuotaExceededError' ||
+      typeof key !== 'string' ||
+      !key.startsWith(LS_PREFIX)
+    )
+      throw error;
+    const source = key.slice(LS_PREFIX.length);
+    if (
+      !SYNC_KEYS.has(source) &&
+      !['syncState', 'syncMeta'].includes(source) &&
+      !source.startsWith('deck:')
+    )
+      throw error;
+    _lsDelRaw.call(this, LS_PREFIX + 'prices');
+    for (let i = this.length - 1; i >= 0; i--) {
+      const cached = this.key(i);
+      if (cached?.startsWith(LS_PREFIX + 'deckPrice:')) _lsDelRaw.call(this, cached);
+    }
+    nativeStorageSet.call(this, key, stored);
+  }
 }
 const _lsDelRaw = Storage.prototype.removeItem;
 let _syncQuiet = 0,
@@ -120,6 +143,12 @@ function syncTrackStorage(source, before, after) {
 try {
   Storage.prototype.getItem = function (key) {
     const value = nativeStorageGet.call(this, key);
+    if (
+      this === window.localStorage &&
+      key === collectionKey &&
+      value?.startsWith(collectionMarker)
+    )
+      return readCollectionSnapshot(value);
     return this === window.localStorage && workspaceJSON.test(key)
       ? unpackWorkspaceJSON(value)
       : value;
@@ -166,8 +195,15 @@ async function syncCall(body, _unused, signal) {
       signal: controller.signal,
       cache: 'no-store',
     });
-    const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.error || 'http ' + response.status);
+    let result;
+    try {
+      result = await response.json();
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      // A proxy error page is not a corrupt record in the local library.
+      throw new Error(response.ok ? 'sync_response' : 'http ' + response.status);
+    }
+    if (!response.ok || !result?.ok) throw new Error(result?.error || 'http ' + response.status);
     return result;
   } finally {
     clearTimeout(timeout);
@@ -212,10 +248,11 @@ async function syncReadSnapshot() {
       Object.entries(syncMeta()).filter(([key]) => key.startsWith('deck:')),
     );
     persisted = await deckDbAll();
+    await flushCollection();
     const after = JSON.stringify(
       Object.entries(syncMeta()).filter(([key]) => key.startsWith('deck:')),
     );
-    if (!deckStorageJobs.size && before === after) break;
+    if (!deckStorageJobs.size && !collectionJob && before === after) break;
   }
   const snapshot = syncSnapshot();
   // IndexedDB is authoritative for saved decks, including edits from another
@@ -333,6 +370,8 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
   }
   // Re-read after asynchronous deck writes so an edit made while they were
   // saving is considered before applying collection/settings/game records.
+  await flushCollection();
+  syncSessionValid(linked, generation);
   const snapshot = syncSnapshot(),
     sources = new Set();
   for (const [key, change] of Object.entries(rest)) {
@@ -346,7 +385,22 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
       applied++;
     }
   }
+  if (sources.has('collection')) {
+    const value = syncRestoreStorage('collection', snapshot, localStorage.getItem(collectionKey));
+    const edit = collectionEdit;
+    const clock = _syncClock;
+    await commitCollection(value, {
+      validate() {
+        syncSessionValid(linked, generation);
+        if (edit !== collectionEdit || clock !== _syncClock) throw new Error('collection_changed');
+      },
+    });
+    syncSessionValid(linked, generation);
+    if (edit !== collectionEdit) throw new Error('collection_changed');
+    state.collection = loadCollection();
+  }
   for (const source of sources) {
+    if (source === 'collection') continue;
     const value = syncRestoreStorage(source, snapshot, localStorage.getItem(LS_PREFIX + source));
     if (value == null) _lsDelRaw.call(localStorage, LS_PREFIX + source);
     else _lsSetRaw.call(localStorage, LS_PREFIX + source, value);
@@ -356,7 +410,6 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
     meta[key] = change.del ? { t: change.t, d: 1 } : { t: change.t };
     linked.sent[key] = change.t;
   }
-  if (sources.has('collection')) state.collection = loadCollection();
   if (sources.has('collectionTrends')) {
     _collectionTrends = null;
     refreshCollectionHistoryPage();
@@ -504,8 +557,23 @@ async function syncRun(why = 'manual') {
     return applied;
   } catch (error) {
     if (generation === _syncGeneration && syncState() === linked) {
-      linked.err = error.name === 'AbortError' ? 'connection' : error.message;
-      syncSaveState();
+      if (error.message === 'collection_changed') {
+        syncSoon(500);
+        return null;
+      }
+      linked.err =
+        error.name === 'AbortError'
+          ? 'sync_timeout'
+          : error.name === 'QuotaExceededError'
+            ? 'local_quota'
+            : error.message || 'sync_failed';
+      try {
+        syncSaveState();
+      } catch (storageError) {
+        // A full browser store can also prevent persisting the error itself.
+        if (storageError.name === 'QuotaExceededError') linked.err = 'local_quota';
+        syncPaintStatus();
+      }
       if (
         ['signin_required', 'csrf'].includes(error.message) &&
         Date.now() - _syncSessionRefreshAt > 60000
@@ -536,6 +604,33 @@ function syncIssueLabel() {
     return 'Sign in again to resume cloud saving. Local changes are kept.';
   if (['change', 'size', 'revision'].includes(linked.err))
     return accountErrorMessage({ message: linked.err });
+  if (linked.err === 'collection_storage')
+    return 'Could not open the saved collection. Keep this tab open and make a backup.';
+  if (linked.err === 'local_quota' || /exceeded the quota/i.test(linked.err))
+    return 'This browser is out of space for Deckhand. Make a backup before freeing space. Do not clear site data.';
+  if (linked.err === 'sync_timeout')
+    return 'Cloud saving timed out. Deckhand will retry automatically.';
+  if (linked.err === 'store' || linked.err === 'server')
+    return 'Sync could not connect to cloud storage. Deckhand will retry automatically.';
+  if (linked.err === 'sync_response' || /^http [0-9]{3}$/.test(linked.err))
+    return (
+      'Unexpected cloud response' +
+      (linked.err === 'sync_response' ? '' : ' (' + linked.err + ')') +
+      '. Deckhand will retry automatically.'
+    );
+  if (
+    [
+      'Invalid collection',
+      'Invalid collection card',
+      'Invalid collection history',
+      'Invalid binder',
+      'Invalid folders',
+      'Invalid settings',
+      'Invalid saved games',
+      'Invalid saved game',
+    ].includes(linked.err)
+  )
+    return linked.err + ' in browser storage. Save a backup before making changes.';
   return 'Sync could not connect. Your local changes are kept for retry.';
 }
 
@@ -555,7 +650,8 @@ function syncUnlink() {
 
 async function syncStart() {
   await accountRefresh();
-  if ((groupInvite || commentAlertToken || requestedTrade) && !accountSession) openAccountSheet('login');
+  if ((groupInvite || commentAlertToken || requestedTrade) && !accountSession)
+    openAccountSheet('login');
   void refreshPlaygroup();
   if (accountSession?.user?.id === ACCOUNT_OWNER) {
     await accountBindSync();

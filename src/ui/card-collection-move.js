@@ -1,5 +1,5 @@
 // Move selected owned copies between their current deck or binder and a new location.
-function openCollectionCardMove(card, item, onMoved) {
+function openCollectionCardMove(card, item, onMoved, only = null) {
   if (!state.collection.items.includes(item) || !(Number(item.qty ?? 1) > 0)) return;
   if (reusableDialog('collectionCardMove')) return;
   const playingOnly = state.colFilter.binder === '__playing__';
@@ -19,7 +19,7 @@ function openCollectionCardMove(card, item, onMoved) {
     aria-modal="true"
     aria-labelledby="collectionMoveTitle"
   >
-    <h4 id="collectionMoveTitle">Move to…</h4>
+    <h4 id="collectionMoveTitle">${only === 'deck' ? 'Add to deck' : only === 'binder' ? 'Move to binder' : 'Move to…'}</h4>
     <p class="dp-sub">${escapeHtml(item.name)}</p>
     ${
       sources.length > 1
@@ -40,10 +40,10 @@ function openCollectionCardMove(card, item, onMoved) {
     </div>
     <p class="dp-sub" id="collectionMoveStatus" role="status" hidden></p>
     <div class="deckpick-list">
-      <h5 class="collection-move-label">Binders</h5>
+      ${only === 'deck' ? '' : `<h5 class="collection-move-label">Binders</h5>
       ${state.collection.binders.map((binder) => row('binder', binder.id, binder.name, ICONS.binder)).join('')}
-      ${row('binder', '', 'Unsorted', ICONS.collection)}
-      <h5 class="collection-move-label">Decks</h5>
+      ${row('binder', '', 'Unsorted', ICONS.collection)}`}
+      ${only === 'binder' ? '' : `<h5 class="collection-move-label">Decks</h5>
       ${
         state.decksIndex
           .slice()
@@ -61,7 +61,7 @@ function openCollectionCardMove(card, item, onMoved) {
             ),
           )
           .join('') || '<p class="hint">No decks yet.</p>'
-      }
+      }`}
     </div>
     <button type="button" class="dp-cancel" id="collectionMoveCancel">Cancel</button>
   </section>`;
@@ -128,7 +128,7 @@ function openCollectionCardMove(card, item, onMoved) {
     paintDestinations();
   });
   updateSource();
-  if (checking) {
+  if (checking && only !== 'binder') {
     fetchCollectionCard(item)
       .then((full) => {
         if (playingNameKey(full?.name) === playingNameKey(item.name)) moveCard = full;
@@ -145,6 +145,7 @@ function openCollectionCardMove(card, item, onMoved) {
       if (closing || button.disabled) return;
       const source = selectedSource();
       const destination = locationFor(button);
+      const virtualTarget = destination.type === 'deck' && !!getDeck(destination.id)?.virtual;
       const name =
         destination.type === 'deck'
           ? getDeck(destination.id)?.name
@@ -164,14 +165,16 @@ function openCollectionCardMove(card, item, onMoved) {
         status.hidden = false;
       };
       const confirmMove = (warning) => {
-        const prompt = sourceNotice || `Move ${amount} of ${item.name} to ${name}?`;
+        const virtual = destination.type === 'deck' && getDeck(destination.id)?.virtual;
+        const prompt = virtual ? '' : sourceNotice || `Move ${amount} of ${item.name} to ${name}?`;
         const message = warning ? `${prompt} ${warning}` : prompt;
         openInAppConfirm(
           message,
           (confirmed) => {
             if (confirmed) move(warning);
           },
-          { title: 'Move card?', ok: 'Move', icon: 'swap' },
+          virtual ? { title:'Add as proxy?', ok:'Add', icon:'proxy' } :
+            { title: 'Move card?', ok: 'Move', icon: 'swap' },
         );
       };
       const move = (acceptedWarning) => {
@@ -189,11 +192,11 @@ function openCollectionCardMove(card, item, onMoved) {
         const changedSlots = source.cards
           ?.slice(0, quantity)
           .some((slot, index) => live?.cards?.[index] !== slot);
-        if (!live || live.quantity < quantity || !exists || changedSlots) {
+        if (!live || live.quantity < quantity || !exists || changedSlots || (virtualTarget && !exists.virtual)) {
           showError('The available copies or locations changed. Reopen Move to… and try again.');
           return;
         }
-        const { survivor, error, warning } = transferCollectionCopies(
+        const { survivor, error, warning, virtual } = transferCollectionCopies(
           moveCard,
           item,
           live,
@@ -210,7 +213,7 @@ function openCollectionCardMove(card, item, onMoved) {
           confirmMove(warning);
           return;
         }
-        toast(`Moved ${amount} from ${source.name} to ${name}.`);
+        toast(virtual ? `Added to ${name} as ${quantity === 1 ? 'a proxy' : 'proxies'}.` : `Moved ${amount} from ${source.name} to ${name}.`);
         afterClose = () => onMoved(survivor);
         close();
       };

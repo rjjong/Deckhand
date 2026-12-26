@@ -447,6 +447,9 @@ test('wide scanner keeps live camera and dual-image history side by side with re
   expect(reference.x).toBeGreaterThanOrEqual(capture.x + capture.width);
   for (const width of [900, 1280, 1800]) {
     await page.setViewportSize({ width, height: 900 });
+    // The media-query change event switches the title height and navigation together.
+    // Wait for that layout before measuring the camera and header in separate calls.
+    await page.waitForFunction(() => isDesk() === matchMedia('(min-width: 1000px)').matches);
     await root.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
     const stage = await root.locator('.scanner-camera-stage').boundingBox(),
       history = await panel.boundingBox(),

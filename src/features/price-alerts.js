@@ -74,15 +74,6 @@ async function requestDeviceNotificationPermission() {
   }
 }
 
-function refreshWantsBells() {
-  const enabled = wantsNoticeSettings().enabled;
-  document.querySelectorAll('.want-tile[data-wn]').forEach(tile => {
-    const image = tile.querySelector('.want-img');
-    image.querySelector('[data-wantbell]')?.remove();
-    if (enabled) image.insertAdjacentHTML('beforeend', pwPillHtml(tile.dataset.wn));
-  });
-}
-
 function pwSave() {
   try {
     localStorage.setItem(PW_KEY, JSON.stringify(pwAll()));

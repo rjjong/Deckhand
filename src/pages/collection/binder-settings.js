@@ -45,6 +45,13 @@ function openBinderRules(b, isNew) {
       <button type="button" class="header-filter" id="brBack" aria-label="Back to binder">${ICONS.back}</button>`)}
     <main class="binder-settings-body">
       ${toolPanelHeadingHtml(ICONS.binder, escapeHtml(b.name), 'Choose the binder layout, tile icons and optional auto-fill rules.')}
+      <section class="binder-settings-card" aria-labelledby="brSharingTitle">
+        <h2 id="brSharingTitle">Visibility</h2>
+        <label class="scanner-setting-toggle" for="brFriends">
+          <span>Friends can view this binder</span>
+          <input type="checkbox" id="brFriends" ${b.friendsVisible === true ? 'checked' : ''}>
+        </label>
+      </section>
       <section class="binder-settings-card" aria-labelledby="brIconsTitle">
         <h2 id="brIconsTitle">Tile icons</h2>
         <div class="br-chips">
@@ -231,6 +238,7 @@ function openBinderRules(b, isNew) {
       return;
     }
     keepGlyphs();
+    b.friendsVisible = el.querySelector('#brFriends').checked;
     const rules = {
       rarity: r.rarity.slice(),
       color: r.color.slice(),

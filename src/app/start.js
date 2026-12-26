@@ -32,7 +32,8 @@ resolveLegalSets()
   .then(() => checkForNewSets())
   .catch(() => {});
 
-loadDecksIndex().then(async () => {
+initialSettings.then(async () => {
+  await loadDecksIndex();
   if (state.screen === 'decks') render();
   syncStart();
   if (initialDeckShare) {
@@ -46,4 +47,4 @@ loadDecksIndex().then(async () => {
       openDeck(scannerReloadTarget.deckId);
     openCardScanner(scannerReloadTarget);
   }
-});
+}, () => { /* The startup view reports collection read failures. */ });

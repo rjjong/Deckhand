@@ -1,3 +1,4 @@
+import { createFederation } from './services/federation.mjs';
 import { createPlaygroup } from './services/playgroup.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -59,6 +60,6 @@ export function openStorage(path) {
     };
   }
   const sync = createSyncStorage(db);
-  return { store, sync, accounts: createAccountsStorage(db), playgroup:createPlaygroup(db, sync), deckShares: createDeckShareStorage(db),
+  return { store, sync, federation:options=>createFederation(db,options), accounts: createAccountsStorage(db), playgroup:createPlaygroup(db, sync), deckShares: createDeckShareStorage(db),
     close: () => db.close(), healthy: () => db.prepare('SELECT 1').get() };
 }

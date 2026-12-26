@@ -7,7 +7,7 @@ function settingsChangelogEntries() {
 
 function settingsChangelogHtml() {
   return /* HTML */ `<div class="settings-section settings-changelog">
-    ${menuCardHtml('settingsChangelogRow', ICONS.list, 'Version &amp; changelog', `Version ${escapeHtml(APP_VERSION)} · ${escapeHtml(changelogDate(APP_DATE))}`)}
+    ${menuCardHtml('settingsChangelogRow', ICONS.history, 'Version &amp; changelog', `Version ${escapeHtml(APP_VERSION)} · ${escapeHtml(changelogDate(APP_DATE))}`)}
   </div>`;
 }
 
