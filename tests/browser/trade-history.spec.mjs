@@ -336,7 +336,7 @@ test('Change printing preserves quantity and reserves only available collection 
   await expect(page.locator('#printOverlay')).toBeVisible();
 });
 
-test('Playgroup invitation opens a shared trade from the partner prompt and preserves the personal draft', async ({page})=>{
+test('Playgroup invitation opens a shared trade from the partner prompt and preserves the personal draft', async ({page},info)=>{
   const requests=[];
   await page.route('**/api/playgroup',route=>{
     const body=route.request().postDataJSON();
@@ -356,6 +356,13 @@ test('Playgroup invitation opens a shared trade from the partner prompt and pres
   });
   await page.locator('#pgSheet .pg-toggle').click();
   await page.locator('#pgActions').click();
+  if(info.project.name==='mobile'){
+    await expect(page.locator('.pg-subtitle')).toHaveText('Alex');
+    await expect(page.locator('.pg-actions > strong')).toBeHidden();
+    await expect(page.getByText('Only visible to you')).toBeVisible();
+    await expect(page.locator('.pg-actions .pg-remove')).toHaveCSS('border-radius','24px');
+    await page.screenshot({path:'var/previews/profile-actions-mobile.png',scale:'css'});
+  }
   await page.locator('#pgSheet').getByText('View wants',{exact:true}).click();
   const grid=page.locator('.pg-want-grid');
   await expect(grid.locator('.want-tile')).toHaveCount(2);
@@ -368,6 +375,13 @@ test('Playgroup invitation opens a shared trade from the partner prompt and pres
   const search = page.getByPlaceholder('Search Wants…');
   const filter = page.getByRole('combobox',{name:'Want list'});
   await expect(page.locator('.pg-want-search')).toHaveCSS('margin-top','12px');
+  if(info.project.name==='mobile'){
+    await expect(page.locator('.pg-subtitle')).toHaveText('Alex');
+    await expect(page.locator('.pg-wants > strong')).toBeHidden();
+    await expect(page.locator('.pg-search-symbol')).toBeVisible();
+    expect((await filter.boundingBox()).y).toBeGreaterThan((await search.boundingBox()).y+40);
+    await page.screenshot({path:'var/previews/profile-wants-mobile.png',scale:'css'});
+  }
   await filter.selectOption('list');
   await expect(grid.locator('.want-tile:visible')).toHaveCount(1);
   await search.fill('glass');
@@ -375,6 +389,10 @@ test('Playgroup invitation opens a shared trade from the partner prompt and pres
   await filter.selectOption('');
   await expect(grid.locator('.want-tile:visible')).toHaveCount(1);
   await expect(grid.locator('.pg-spare')).toBeHidden();
+  if(info.project.name==='mobile'){
+    await page.locator('.pg-search-clear').click();
+    await expect(grid.locator('.want-tile:visible')).toHaveCount(2);
+  }
   if(await page.locator('#pgClose').isVisible())await page.locator('#pgClose').click();
   else {
     await page.locator('.pg-profile-back').click();
@@ -613,6 +631,11 @@ test('Playgroup keeps deep replies aligned and folds the whole conversation belo
   await expect(fold).toContainText('See less replies (4)');
   const body=await post(1).locator('p').boundingBox();
   expect((await fold.boundingBox()).y).toBeGreaterThanOrEqual(body.y+body.height);
+  const reply=await post(1).locator('.pg-reply-action').boundingBox();
+  const toggle=await fold.boundingBox();
+  expect(toggle.x+toggle.width).toBeLessThanOrEqual(reply.x);
+  expect(Math.abs(toggle.y+toggle.height/2-reply.y-reply.height/2)).toBeLessThan(1);
+  expect(toggle.x-body.x).toBeLessThan(80);
   await expect(post(6).locator('small')).toHaveText('↳ @Sam');
   const first=await post(2).locator('p').boundingBox();
   const deep=await post(6).locator('p').boundingBox();
@@ -647,8 +670,11 @@ test('Playgroup searches exact peer IDs and opens a restricted friend profile', 
   await pg.getByPlaceholder('User id or username').fill(player.handle);
   await pg.getByRole('button',{name:'Find',exact:true}).click();
   await pg.locator('.pg-results').getByText('Add',{exact:true}).click();
-  await pg.locator('.pg-person').filter({hasText:player.handle}).click();
+  await pg.locator('.pg-person').filter({hasText:player.name}).click();
+  await expect(pg.locator('.transfer-heading h2')).toHaveText('Profile');
   await expect(pg.locator('.pg-banner')).toContainText('Joined');
+  await expect(pg.locator('.pg-banner')).not.toContainText(player.handle);
+  await expect(pg.locator('.pg-banner')).not.toContainText('User ID');
   await expect(pg.locator('.pg-banner')).toContainText('Not shared');
   await expect(pg.locator('.pg-presence')).toBeHidden();
   seen=Date.now();
@@ -667,6 +693,40 @@ test('Playgroup searches exact peer IDs and opens a restricted friend profile', 
   await pg.getByRole('button',{name:/Back to profile/i}).filter({visible:true}).first().click();
   await pg.getByRole('button',{name:/Back to Playgroup|Close/}).filter({visible:true}).first().click();
   await expect(pg.locator('.pg-person')).toContainText(player.name);
+});
+
+test('Playgroup lets a friend introduce players from the other Deckhand app',async({page})=>{
+  const friend={handle:'mage-222222222222',name:'Alex',decks:[],friendCount:3};
+  const peer={handle:'0123456789abcdef@deckhand',name:'Taylor',remote:true};
+  const pending={handle:'abcdef0123456789@deckhand',name:'Chris',remote:true,requestId:'my-request'};
+  const calls=[];
+  await page.route('**/api/playgroup',route=>{
+    const data=route.request().postDataJSON();
+    if(['accept','request'].includes(data.op))calls.push(data);
+    return route.fulfill({json:{me:{handle:'mage-0123456789ab',name:'Me'},pending:0,notices:[],incoming:[],outgoing:[],trades:[],
+      friends:[friend,...(data.op==='accept'?[pending]:[])],
+      connections:[{name:'Me',handle:'mage-0123456789ab',status:'self'},
+        {...peer,status:'available'},{...pending,status:'incoming'}]}});
+  });
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    openPlaygroup();
+  });
+  const pg=page.locator('#pgSheet');
+  await pg.locator('.pg-person').click();
+  await pg.locator('#pgActions').click();
+  await pg.getByText('3 friends').click();
+  const list=pg.locator('.pg-connections');
+  await expect(list).toContainText(peer.name);
+  await expect(list).not.toContainText('@deckhand');
+  await list.getByRole('button',{name:'Add friend'}).click();
+  await expect(list).toContainText('Request sent');
+  await list.getByRole('button',{name:'Accept'}).click();
+  await expect(list.getByText('Friends',{exact:true})).toBeVisible();
+  expect(calls).toEqual([
+    {op:'request',handle:peer.handle,federation:'friends-v1'},
+    {op:'accept',handle:pending.handle,requestId:pending.requestId,federation:'friends-v1'},
+  ]);
 });
 
 test('Notifications bell shows unread history once and open trades use friend rows',async({page},info)=>{

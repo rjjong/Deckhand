@@ -74,20 +74,34 @@ async function buildShareUrl(payload, author = '') {
   return base + '?deck=' + token;
 }
 
+const storedDeckCode = /^s[A-Za-z0-9_-]{22}$/;
+const localInviteId = /^mage-[0-9a-f]{12}$/;
+const peerInviteId = /^[0-9a-fA-F]{16}@deckhand$/;
+
+function peerShareUrl(code) {
+  const origin = 'https://deckhand.stefvandervelden.workers.dev';
+  if (localInviteId.test(code)) return origin + '/d/' + code;
+  if (storedDeckCode.test(code)) return origin + '/?ds=' + code;
+  return null;
+}
+
+function peerShareLink(code) {
+  const href = peerShareUrl(code);
+  return href ? `<a class="ghost-btn peer-share-link" href="${href}" target="_blank" rel="noopener noreferrer">Open in Deckhand</a>` : '';
+}
+
 async function decodeShareToken(token) {
-  // Messaging apps wrap, truncate, and decorate pasted links — strip anything
-  // that can't be part of a token (spaces, newlines, trailing ellipsis/
-  // punctuation) before decoding, so a cleanly copied link always survives.
-  token = String(token || '').replace(/[^A-Za-z0-9_-]/g, '');
-  const kind = token[0];
-  if (kind === 's') {
-    if (!/^s[A-Za-z0-9_-]{22}$/.test(token)) throw new Error('Invalid deck link');
+  if (storedDeckCode.test(token)) {
     const response = await fetch('/api/deck-share/' + token.slice(1), {
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error('Shared deck unavailable');
     return (await response.json()).payload;
   }
+  // Keep accepting wrapped legacy inline decks. Never repair a server ID.
+  token = String(token || '').replace(/[^A-Za-z0-9_-]/g, '');
+  const kind = token[0];
+  if (kind === 's') throw new Error('Invalid deck link');
   const bytes = b64urlDecode(token.slice(1));
   if (kind !== 'd' && kind !== 'g') return JSON.parse(new TextDecoder().decode(bytes));
   const compression = kind === 'd' ? 'deflate-raw' : 'gzip';
@@ -232,8 +246,10 @@ async function openDeckShareDialog(deck) {
 
 function pendingShareToken() {
   try {
-    const q = new URL(location.href).searchParams.get('deck');
-    if (q) return q;
+    const params = new URL(location.href).searchParams;
+    const decks = params.getAll('deck');
+    if (decks.length > 1 || (decks.length && (params.has('invite') || params.has('share_text')))) return null;
+    if (decks[0]) return decks[0];
   } catch (e) {}
   const h = location.hash || '';
   if (h.startsWith('#deck=')) return h.slice(6); // legacy links keep working
@@ -261,19 +277,18 @@ async function checkShareLink(token) {
   } catch (e) {
     console.error('share decode failed', e);
     appReady();
-    toast(
-      /^s[A-Za-z0-9_-]{22}$/.test(token)
-        ? 'This shared deck is unavailable. Check your connection or ask for a new link.'
-        : 'This deck link arrived incomplete. Ask the sender for a new link.',
-      5000,
-    );
+    if (storedDeckCode.test(token)) {
+      openInAppConfirm('Check your connection or ask for a new link.', (open) => {
+        if (open) window.open(peerShareUrl(token), '_blank', 'noopener,noreferrer');
+      }, { title: 'This shared deck is unavailable.', ok: 'Open in Deckhand', cancel: 'Close', icon: 'decks' });
+    } else toast('This deck link arrived incomplete. Ask the sender for a new link.', 5000);
     return;
   }
   const url = new URL(location.href);
   url.searchParams.set('deck', token);
   url.hash = '';
   history.replaceState(history.state, '', url);
-  openSharedDeck(payload);
+  openSharedDeck(payload, null, null, null, token);
 }
 
 /* Close the top overlay, then run `fn` only after the history-driven close has

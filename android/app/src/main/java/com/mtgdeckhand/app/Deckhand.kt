@@ -54,7 +54,7 @@ private val wantsDestination=Shelf("wants","Add to Wants")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()->Unit={},screen:Int=0,tradeRequest:String?=null,consumeTrade:()->Unit={},consumed:()->Unit={},sharedId:String?=null,dismissShare:()->Unit={},openComment:(String)->Unit={}) {
+fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:String?=null,consumePage:()->Unit={},screen:Int=0,tradeRequest:String?=null,consumeTrade:()->Unit={},consumed:()->Unit={},sharedId:String?=null,dismissShare:()->Unit={},openComment:(String)->Unit={}) {
     val context = LocalContext.current
     val db = model.library
     val localShelves by remember { db.shelves() }.collectAsStateWithLifecycle(emptyList())
@@ -66,7 +66,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
     var socialPage by remember(account.email){mutableStateOf("")}
     var commentFocus by remember(account.email){mutableStateOf<ThreadKey?>(null)}
     val alertToken=sharedId?.takeIf{it.startsWith("comment:")}?.removePrefix("comment:")
-    val invitation=sharedId?.takeIf{it.startsWith("invite:")}?.removePrefix("invite:")
+    val invitation=sharedId?.takeIf{it.startsWith("invite:")}?.removePrefix("invite:")?.takeIf{it.isPlaygroupInvite()}
     val snapshot=account.displaySnapshot
     val shelves=if(cloud) snapshot.shelves.orEmpty() else localShelves
     val cloudCards=remember(snapshot.rev,snapshot.cards) { snapshot.cards.orEmpty().groupBy { it.shelf } }
@@ -327,12 +327,14 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
     var hub by rememberSaveable{mutableStateOf(if(start==6 && sharedId==null && screen==0)"News" else "")}
     fun showMenu(){hub="Menu"}
     LaunchedEffect(screen){if(screen!=0)hub=""}
-    LaunchedEffect(webPage,account.busy){
+    var linkedList by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(webPage,importText,account.busy){
         val page=webPage?:return@LaunchedEffect
         if(account.busy && page in accountLinkPages)return@LaunchedEffect
         consumePage()
         navigate{
             hub="";socialPage="";inspect=null;edit=null;pending=null;cardIdeas=null
+            linkedList=importText
             trading=false;tradeInvite=null;preferred=null;location=null;seeSpoilers=false
             when(page){
                 "decks","decklist"->tab=0
@@ -352,7 +354,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
     }
     val gameStore:GameStore?=if(tab==4)viewModel<GameStore>() else null
     LaunchedEffect(sharedId){
-        if(sharedId!=null){inspect=null;pending=null;edit=null;trading=false;backups=false}
+        if(sharedId!=null){inspect=null;pending=null;edit=null;trading=false;backups=false;socialPage="";linkedList=null}
     }
     val immersive=socialPage.isEmpty() && !trading && sharedId==null && (tab==2 || gameStore?.tableOpen==true && gameStore.games.current!=null) && hub.isEmpty()
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -375,7 +377,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
             if(cloud)IncomingTrade(account,tradeRequest,consumeTrade){invite->
                 socialPage="";dismissShare();hub="";inspect=null;edit=null;pending=null
                 cardIdeas=null;tradeInvite=invite;trading=true
-            }else if(tradeRequest!=null && !account.busy)AccountSheet(account,{},consumeTrade)
+            }else if(tradeRequest!=null && !account.busy)AccountSheet(account,{},close=consumeTrade)
             CompositionLocalProvider(LocalCardTransfer provides {transfer->
                 if(transfer.wantsOnly && transfer.wantCards().isEmpty())perform("No eligible cards for Wants"){}
                 else if(!transfer.wantsOnly && transfer.picks.any{photo(it.printing)==null})
@@ -386,7 +388,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
                 else perform("Imported ${deck.name}"){db.importBackup(Batch(listOf(deck),copies))}
                 socialPage=""
                 if(sharedId!=null)dismissShare()
-                hub="";location=null;tab=0
+                linkedList=null;hub="";location=null;tab=0
             }){
             val focusCard=cardIdeas
             if(focusCard!=null)key(focusCard){
@@ -399,7 +401,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
                     hub="";socialPage="";tab=0;inspect=null;edit=null;pending=null;trading=false
                 }
                 if(!cloud){
-                    if(account.busy)Loading() else AccountSheet(account,{},dismissShare)
+                    if(account.busy)Loading() else AccountSheet(account,{},close=dismissShare)
                 }else Column(Modifier.pageInsets().padding(horizontal=8.dp)){
                     CommentDestination(account,offlineCards,alertToken,dismissShare,{inspect=it}){thread->
                         location=thread.deck
@@ -407,7 +409,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
                         dismissShare()
                     }
                 }
-            }else if(invitation!=null && !cloud)AccountSheet(account,{},dismissShare)
+            }else if(invitation!=null && !cloud)AccountSheet(account,{},invite=invitation,close=dismissShare)
             else if(cloud && (invitation!=null || socialPage.isNotEmpty()))key(account.email,invitation,socialPage){
                 PlaygroupPage(account,offlineCards,socialPage=="folder",invitation,{inspect=it}){
                     socialPage=""
@@ -416,7 +418,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
             }else if(sharedId!=null)key(sharedId){
                 BackHandler{dismissShare()}
                 Column(Modifier.pageInsets().padding(horizontal=8.dp)){
-                    SharedPreview(offlineCards,{fetchSharedDeck(sharedId)},dismissShare,{inspect=it})
+                    SharedPreview(offlineCards,{fetchSharedDeck(sharedId)},dismissShare,{inspect=it},shareCode="s$sharedId")
                 }
             }else if(trading && cloud)key(tradeInvite?.id){TradeWindow(account,offlineCards,tradeInvite){trading=false}}
             else if(hub.isNotEmpty())key(hub){MobileHub(account,offlineCards,hub,{inspect=it},{backups=true},{trading=true},
@@ -445,7 +447,13 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
                     4 -> Life(account,offlineCards,::showMenu,requireNotNull(gameStore))
                     else -> Column(Modifier.pageInsets().padding(horizontal=8.dp)) {
                         val decks=tab==0
-                        var tool by remember(current?.id,account.email){mutableStateOf("")}
+                        val preview=remember(linkedList){linkedList?.let(::sharedTextDeck)}
+                        if(preview!=null){
+                            BackHandler{linkedList=null}
+                            key(preview){SharedPreview(offlineCards,{preview},{linkedList=null},{inspect=it})}
+                            return@Column
+                        }
+                        var tool by remember(current?.id,account.email,linkedList){mutableStateOf("")}
                         BackHandler(tool.isNotEmpty()){tool=""}
                         if(tool=="Lands"){
                             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.safeDrawing))
@@ -460,10 +468,12 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
                             },save={if(cloud)account.rename(it) else perform(""){db.rename(it)}}){tool=""}
                             return@Column
                         }
-                        if(tool=="Import")ImportDeck(offlineCards,cloud,{tool=""}){deck,copies,proxy->
-                            tool=""
-                            if(cloud)account.importDeck(deck,copies,proxy)
-                            else perform("Imported ${deck.name}"){db.importBackup(Batch(listOf(deck),copies))}
+                        if(tool=="Import" || linkedList!=null)key(linkedList){
+                            ImportDeck(offlineCards,cloud,{tool="";linkedList=null},initialText=linkedList){deck,copies,proxy->
+                                tool="";linkedList=null
+                                if(cloud)account.importDeck(deck,copies,proxy)
+                                else perform("Imported ${deck.name}"){db.importBackup(Batch(listOf(deck),copies))}
+                            }
                         }
                         if(current!=null) {
                             val cards=if(cloud || current.id.isWantFolder()) groups[current.id].orEmpty() else
@@ -549,7 +559,7 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,consumePage:()-
             }
             SnackbarHost(snack,Modifier.align(Alignment.BottomCenter))
         }
-        if(!immersive && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0)TabBar(if(cardIdeas!=null)5 else if(hub.isEmpty() && sharedId==null)tab else -1){index->navigate{cardIdeas=null;socialPage="";dismissShare();trading=false;hub="";tab=index;location=null;preferred=null}}
+        if(!immersive && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0)TabBar(if(cardIdeas!=null)5 else if(hub.isEmpty() && sharedId==null)tab else -1){index->navigate{cardIdeas=null;socialPage="";linkedList=null;dismissShare();trading=false;hub="";tab=index;location=null;preferred=null}}
     }
     batch?.let { b ->
         AlertDialog(onDismissRequest={batch=null},title={Text("Import local copies?")},

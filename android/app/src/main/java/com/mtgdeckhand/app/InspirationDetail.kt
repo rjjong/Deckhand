@@ -135,7 +135,7 @@ internal class DeckImport(val cloud:Boolean,val save:(Shelf,List<Copy>,Boolean)-
 internal val LocalDeckImport=staticCompositionLocalOf<DeckImport?>{null}
 
 @Composable
-internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:()->Unit,open:(Copy)->Unit,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={}){
+internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:()->Unit,open:(Copy)->Unit,thread:ThreadKey?=null,publication:PublicDeck?=null,shareCode:String?=null,likesChanged:(Int)->Unit={}){
     var attempt by remember{mutableIntStateOf(0)}
     var error by remember{mutableStateOf(false)}
     var deck by remember{mutableStateOf<SharedList?>(null)}
@@ -150,6 +150,7 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
     if(data==null){
         Column(Modifier.statusBarsPadding()){
             MobileBar("Shared deck",back)
+            PeerShareButton(shareCode,Modifier.fillMaxWidth())
             if(error)TextButton(onClick={attempt++}){Text("Couldn’t load the deck · Retry")}
             else Loading()
         }
@@ -170,11 +171,11 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
     }
     val ready=cards
     if(ready==null){
-        Column(Modifier.statusBarsPadding()){MobileBar(data.n,back,author);Loading()}
+        Column(Modifier.statusBarsPadding()){MobileBar(data.n,back,author);PeerShareButton(shareCode,Modifier.fillMaxWidth());Loading()}
     }else DeckTools(shelf,ready,cache,emptyMap(),null,remember(data){data.journal.orEmpty().map{it.preview()}},{_,_->},back,
         {action->when(action){
             "Import deck"->importing=true
             "Copy deck list"->clipboard.setText(androidx.compose.ui.text.AnnotatedString(data.exportText()))
-        }},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,thread=thread,publication=publication,likesChanged=likesChanged,open=open)
+        }},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,thread=thread,publication=publication,likesChanged=likesChanged,shareCode=shareCode,open=open)
     if(importing && importer!=null)ImportDeck(cache,importer.cloud,{importing=false},initial=data,save=importer.save)
 }

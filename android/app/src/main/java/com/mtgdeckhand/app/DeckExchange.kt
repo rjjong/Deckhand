@@ -65,7 +65,7 @@ fun SharedList.exportText():String{
 }
 
 data class DeckLine(val name:String,val board:String)
-fun parseList(text:String):List<DeckLine>{
+fun parseList(text:String,numberedOnly:Boolean=false):List<DeckLine>{
     val cards=mutableListOf<DeckLine>()
     var board=""
     val sections=mapOf("commander" to "Commander","commanders" to "Commander","deck" to "",
@@ -75,18 +75,35 @@ fun parseList(text:String):List<DeckLine>{
     for(raw in text.lineSequence()){
         val line=raw.trim().removePrefix("\uFEFF")
         if(line.isBlank())continue
-        val title=line.removePrefix("//").trim().trimEnd(':').lowercase()
+        val title=(if(numberedOnly)line else line.removePrefix("//").trim()).removeSuffix(":").lowercase()
         if(title in sections){board=sections.getValue(title);continue}
-        if(line.startsWith("//") || line.startsWith("#"))continue
+        if(!numberedOnly && (line.startsWith("//") || line.startsWith("#")))continue
         val match=count.matchEntire(line)
+        if(numberedOnly)require(match!=null && match.groupValues[1].length<=3)
         val qty=match?.groupValues?.get(1)?.toIntOrNull()?:1
         require(qty in 1..300 && cards.size+qty<=300){"Import up to 300 cards."}
-        val name=(match?.groupValues?.get(2)?:line).replace(edition,"").trim()
+        val rawName=(match?.groupValues?.get(2)?:line).trim()
+        if(numberedOnly)require(rawName.length in 1..200 && rawName.none{it<' ' || it=='<' || it=='>'})
+        val name=rawName.replace(edition,"").trim()
         repeat(qty){cards.add(DeckLine(name,board))}
     }
     require(cards.isNotEmpty()){"Enter a deck list."}
     require(cards.count{it.board=="Commander"}<=2 && cards.count{it.board=="Companion"}<=1){"Check commander and companion counts."}
     return cards
+}
+
+// A cross-app list contains no deck ID or title. Keep it entirely in the
+// read-only viewer until the user chooses Import deck.
+internal fun sharedTextDeck(text:String):SharedList? {
+    if(text.length !in 1..65536 || '\u0000' in text || Regex("https?://",RegexOption.IGNORE_CASE).containsMatchIn(text))return null
+    val lines=try{parseList(text,numberedOnly=true)}catch(_:IllegalArgumentException){return null}
+    val boards=lines.groupBy({it.board},{it.name})
+    val main=boards[""]?:return null
+    val leaders=boards["Commander"].orEmpty()
+    val companion=boards["Companion"].orEmpty()
+    return SharedList("Shared deck",if(leaders.isEmpty())"" else "commander",
+        leaders.firstOrNull(),leaders.getOrNull(1),companion.firstOrNull(),main,
+        boards["Sideboard"].orEmpty(),boards["Maybeboard"].orEmpty()+companion)
 }
 
 @Composable
@@ -189,12 +206,12 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
 }
 
 @Composable
-fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedList?=null,save:(Shelf,List<Copy>,Boolean)->Unit){
+fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedList?=null,initialText:String?=null,save:(Shelf,List<Copy>,Boolean)->Unit){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var name by remember{mutableStateOf(initial?.n?.take(99)?:"Imported deck")}
-    var format by remember{mutableStateOf(initial?.f?.takeIf{it in deckFormats}?:"commander")}
-    var text by remember{mutableStateOf(initial?.exportText().orEmpty())}
+    var format by remember{mutableStateOf(initial?.f?.takeIf{it.isEmpty() || it in deckFormats}?:"commander")}
+    var text by remember{mutableStateOf(initialText ?: initial?.exportText().orEmpty())}
     var proxy by remember{mutableStateOf(true)}
     var sharing by remember{mutableStateOf("friends")}
     var busy by remember{mutableStateOf(false)}
@@ -224,7 +241,7 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
     AlertDialog(onDismissRequest=close,title={Text("Import deck")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             OutlinedTextField(name,{name=it.take(99)},label={Text("Deck name")},singleLine=true)
-            Choice("Format",deckFormats.values.toList(),deckFormats.getValue(format)){label->format=deckFormats.entries.first{it.value==label}.key}
+            Choice("Format",deckFormats.values.toList(),deckFormats[format]?:"Choose a format"){label->format=deckFormats.entries.first{it.value==label}.key}
             OutlinedTextField(text,{text=it.take(65536);preview=null;message=""},enabled=!busy,
                 minLines=3,maxLines=6,label={Text("Deck list or Deckhand link")})
             TextButton(enabled=!busy,onClick={open.launch(arrayOf("text/plain","application/octet-stream"))}){Text("Open text file")}
@@ -234,7 +251,7 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
             if(message.isNotEmpty())Text(message,color=Gold)
             preview?.let{Text("${it.size} cards · ${it.distinctBy{r->r.id}.size} unique",color=Mint)}
         }
-    },confirmButton={Button(enabled=!busy && name.isNotBlank(),onClick={
+    },confirmButton={Button(enabled=!busy && name.isNotBlank() && format in deckFormats,onClick={
         val rows=preview
         if(rows!=null){
             val deck=Shelf(name=name.trim(),format=format,shareType=if(cloud)sharing else null)

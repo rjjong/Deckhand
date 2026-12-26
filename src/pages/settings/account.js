@@ -135,6 +135,7 @@ function openAccountSheet(mode, token, startup = false) {
         </div>`
             : `${['login', 'register'].includes(mode) ? '' : `<p>${mode === 'verify' ? 'Confirm your email address to enable cloud saving.' : mode === 'reset' ? 'This changes your password and signs out your other sessions.' : 'Your decks and collection stay available on this device while you are offline.'}</p>`}
       <form id="accountForm" class="account-form">
+        ${mode === 'login' && !inviteShown ? peerShareLink(groupInvite) : ''}
         ${
           ['login', 'register'].includes(mode)
             ? `<button type="button" class="account-google" id="accountGoogle" hidden><img src="./assets/images/google-g.svg" width="20" height="20" alt="" />${mode === 'register' ? 'Sign up with Google' : 'Sign in with Google'}</button>
@@ -212,7 +213,10 @@ function openAccountSheet(mode, token, startup = false) {
     const finishLogin = async (result, includeLocal) => {
       accountSessionGeneration++;
       accountSession = result;
-      if (!(await accountPrepareWorkspace(result.user, includeLocal))) draw('profile');
+      if (await accountPrepareWorkspace(result.user, includeLocal)) return;
+      if (groupInvite && !inviteShown) {
+        closeOverlayThen(() => refreshPlaygroup());
+      } else draw('profile');
     };
     googleButton?.addEventListener('click', () => {
       pendingGoogle?.();

@@ -8,6 +8,35 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.151",
+    d: "2026-12-26",
+    en: [
+      "Open a deck from the other Deckhand app in a read-only preview. Choose Import deck to save a copy.",
+      "Find and invite players from both apps in a friend’s list. Profiles now show names without user IDs.",
+      "Expand or collapse a whole comment thread beside Reply."
+    ],
+    android: [
+      "Preview linked deck lists before choosing Import deck.",
+      "Invite players from the other Deckhand app through a friend’s list. Profiles now show names without user IDs.",
+      "Find the thread controls next to Reply."
+    ],
+  },
+  {
+    v: "2.4.150",
+    d: "2026-12-26",
+    en: [
+      "Mobile web profiles now match Android’s action menu, Wants and binder layouts.",
+      "Invitations from @deckhand find the player in Playgroup after sign-in. Choose Add to send a request.",
+      "Use Open in Deckhand on local invitations and shared deck links, even when signed out.",
+      "Android opens linked deck lists in Import deck for review."
+    ],
+    android: [
+      "Invitations from @deckhand find the player in Playgroup after sign-in. Choose Add to send a request.",
+      "Open local invitations and shared decks in the other Deckhand app without signing in.",
+      "Review linked deck lists in Import deck before saving."
+    ],
+  },
+  {
     v: "2.4.149",
     d: "2026-12-26",
     en: [

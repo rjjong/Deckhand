@@ -7,14 +7,22 @@ let requestedTrade = new URL(location.href).searchParams.get('tradeRequest');
 const dismissedTrades = new Set();
 const commentAlertToken = new URL(location.href).searchParams.get('commentEvent');
 let pendingDeckComment = null;
-const inviteParam = new URL(location.href).searchParams.get('invite');
 const groupInvite = (() => {
-  const link = /^mage-[0-9a-f]{12}$/.test(inviteParam) ? inviteParam : null;
+  const params = new URL(location.href).searchParams;
+  const ids = params.getAll('invite');
+  if (params.has('deck') || location.hash.startsWith('#deck=') || ids.length > 1 ||
+      ['share_text', 'share_title', 'share_url'].some(key => params.has(key))) return null;
+  // An explicit account, notification or launcher link has its own destination.
+  if (!ids.length && (accountIncomingLink || ['go','commentEvent','tradeRequest','card'].some(key => params.has(key)))) return null;
+  const valid = id => localInviteId.test(id) || peerInviteId.test(id);
+  if (ids.length && !valid(ids[0])) return null;
+  const link = ids[0]?.toLowerCase();
   try {
     if (link) sessionStorage.setItem('pendingPlaygroupInvite', link);
-    return sessionStorage.getItem('pendingPlaygroupInvite');
+    const pending = sessionStorage.getItem('pendingPlaygroupInvite');
+    return valid(pending) ? pending : null;
   } catch {
-    return link;
+    return link || null;
   }
 })();
 let inviteShown = false;
@@ -96,6 +104,10 @@ function playgroupScreen() {
 }
 async function refreshPlaygroup() {
   if (!groupAccount() || document.hidden) return;
+  if (groupInvite && !inviteShown && !document.getElementById('pgSheet')) {
+    inviteShown = true;
+    openPlaygroup(false, groupInvite);
+  }
   try {
     const screen = playgroupScreen();
     const deck = screen === 'edit' && getDeck(state.activeDeckId);
@@ -166,16 +178,6 @@ async function refreshPlaygroup() {
       groupSharing(getDeck(state.activeDeckId) || {})
     )
       render();
-    if (groupInvite && !inviteShown && /^mage-[0-9a-f]{12}$/.test(groupInvite)) {
-      inviteShown = true;
-      try {
-        sessionStorage.removeItem('pendingPlaygroupInvite');
-      } catch {}
-      const url = new URL(location.href);
-      url.searchParams.delete('invite');
-      history.replaceState(history.state, '', url);
-      openPlaygroup(false, groupInvite);
-    }
   } catch {}
 }
 setInterval(refreshPlaygroup, 10000);
@@ -270,7 +272,7 @@ function updateFriendPresence(row, seen, activity) {
   if (unknown) {
     const label = row.querySelector('.pg-when');
     if (label) label.textContent = 'Status';
-    row.querySelector('.pg-seen').textContent = label ? 'Not shared' : row.dataset.friend;
+    row.querySelector('.pg-seen').textContent = label ? 'Not shared' : 'Status not shared';
     return;
   }
   dot.classList.toggle('online', online);
@@ -332,9 +334,17 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
   const headingBar = root.querySelector('.transfer-heading');
   let goBack = () => close.click();
   const panelBack = headingBar && button(headingBar, '', () => goBack(), 'pg-profile-back');
-  function setHeading(title, back, label = 'Back') {
+  function setHeading(title, back, label = 'Back', player = '') {
     if (!headingBar) return;
-    headingBar.querySelector('h2').textContent = title;
+    const h2 = headingBar.querySelector('h2');
+    h2.textContent = title;
+    headingBar.querySelector('.pg-subtitle')?.remove();
+    if (player) {
+      const subtitle = document.createElement('p');
+      subtitle.className = 'pg-subtitle';
+      subtitle.textContent = player;
+      h2.after(subtitle);
+    }
     headingBar.querySelector('.pg-tools')?.remove();
     goBack = back || (() => close.click());
     panelBack.setAttribute('aria-label', label);
@@ -419,6 +429,12 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       note.textContent = data.me.handle + '@mtgdeckhand · Complete 16-digit hex IDs are also checked on @deckhand. Names stay local.';
       add.append(note);
       const result = add.querySelector('.pg-results');
+      if (invite) {
+        result.insertAdjacentHTML('afterend', peerShareLink(invite));
+        const peerLink = add.querySelector('.peer-share-link');
+        const input = add.querySelector('input');
+        if (peerLink) input.oninput = () => { peerLink.hidden = input.value !== groupInvite; };
+      }
       const search = async () => {
         const query = add.querySelector('input').value.trim().replace(/^@/, '');
         if (query.toLowerCase() === data.me.handle.toLowerCase()) {
@@ -472,8 +488,14 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       }
       if (invite) {
         add.querySelector('input').value = invite;
+        try {
+          sessionStorage.removeItem('pendingPlaygroupInvite');
+          const url = new URL(location.href);
+          url.searchParams.delete('invite');
+          history.replaceState(history.state, '', url);
+        } catch {}
         invite = '';
-        await search();
+        await search().catch(e => { result.textContent = e.message; });
       }
       if (data.incoming.length) {
         const box = section('Friend requests');
@@ -674,7 +696,9 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       const action = button(row, accept ? 'Accept' : 'Add friend', async () => {
         message.textContent = '';
         try {
-          const result = await groupCall(accept ? 'accept' : 'request', {handle:person.handle});
+          const result = await groupCall(accept ? 'accept' : 'request', {
+            handle:person.handle, ...(accept && person.requestId && {requestId:person.requestId}),
+          });
           const matches = p => p.handle === person.handle;
           person.status = result.friends.some(matches) ? 'friend' :
             result.incoming.some(matches) ? 'incoming' : 'outgoing';
@@ -697,7 +721,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
           row.className = 'pg-row';
           const name = document.createElement('span');
           name.textContent = person.name;
-          if (person.name !== person.handle) {
+          if (!person.remote && person.name !== person.handle) {
             const handle = document.createElement('small');
             handle.textContent = person.handle;
             name.append(handle);
@@ -730,7 +754,6 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       <div class="pg-profile-name"><span class="pg-initial" aria-hidden="true"></span><h3>${escapeHtml(p.nickname || p.name || p.handle)}<i class="pg-presence" role="img"></i></h3></div>
       <dl>
         ${p.nickname ? `<dt>Username</dt><dd>${escapeHtml(p.name)}</dd>` : ''}
-        ${p.remote ? `<dt>User ID</dt><dd>${escapeHtml(p.handle)}</dd>` : ''}
         ${p.joined ? `<dt>Joined</dt><dd>${friendDate(p.joined,p.remote)}</dd>` : ''}
         <dt class="pg-when">Last online</dt><dd class="pg-seen"></dd>
         ${p.remote ? '' : `<dt>Last edited deck</dt><dd>${escapeHtml(latest?.name || '—')}</dd>`}
@@ -761,7 +784,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       body.replaceChildren();
       body.scrollTop = 0;
       const back = () => showProfile(p, trade, own);
-      setHeading('Profile actions', back, 'Back to profile');
+      setHeading('Profile actions', back, 'Back to profile', p.nickname || p.name || p.handle);
       button(body, '‹ Back to profile', back, 'pg-return');
       const actions = section(p.nickname || p.name || p.handle);
       actions.classList.add('pg-actions');
@@ -822,7 +845,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     root.querySelector('#pgAdd, #pgActions')?.remove();
     body.replaceChildren();
     button(body, '‹ Back to profile', back, 'pg-return');
-    setHeading('Binders', back, 'Back to profile');
+    setHeading('Binders', back, 'Back to profile', name);
     const page = section('Binders');
     page.classList.add('pg-wants', 'pg-category');
     const subtitle = document.createElement('small');
@@ -875,22 +898,24 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const parent = back || (() => load());
     button(body, '‹ ' + label, parent, 'pg-return');
     const title = binderName || 'Wants';
-    setHeading(title, parent, label);
+    setHeading(title, parent, label, name);
     const page = section(title);
     const emptyLabel = binderName ? 'No cards in this binder.' : 'No cards wanted.';
     const subtitle = document.createElement('small');
     subtitle.textContent = name;
     page.append(subtitle);
     page.classList.add('pg-wants', 'wants-page');
-    if (!binderName && !rows.length && !lists.length) {
-      page.insertAdjacentHTML('beforeend', '<small>No cards wanted.</small>');
-      return;
-    }
-    page.insertAdjacentHTML('beforeend', `<div class="pg-row pg-want-search">
-      <input type="search" aria-label="Search ${binderName ? "binder" : title}" placeholder="Search ${binderName ? "binder" : title}…">
-      ${lists.length ? `<select aria-label="Want list" data-nsel="native"><option value="">All wants</option></select>` : ''}
-      ${binderName ? `<button type="button" class="ghost-btn pg-binder-filter" aria-label="Filter binder" aria-expanded="false">${ICONS.filter}</button>
-      <button type="button" class="ghost-btn pg-binder-sort" aria-label="Sort binder">${SORT_ICON}</button>` : ''}
+    page.insertAdjacentHTML('beforeend', `<div class="pg-card-controls">
+      <div class="pg-row pg-want-search">
+        <div class="pg-search-pill">
+          <span class="pg-search-symbol" aria-hidden="true">${ICONS.search}</span>
+          <input type="search" aria-label="Search ${binderName ? "binder" : title}" placeholder="Search ${binderName ? "binder" : title}…">
+          <button type="button" class="pg-search-clear" aria-label="Clear search" hidden>${ICONS.close}</button>
+          ${binderName ? `<button type="button" class="ghost-btn pg-binder-filter" aria-label="Filter binder" aria-expanded="false">${ICONS.filter}</button>
+          <button type="button" class="ghost-btn pg-binder-sort" aria-label="Sort binder">${SORT_ICON}</button>` : ''}
+        </div>
+        ${lists.length ? `<label class="pg-list-picker"><span>Want list</span>
+          <select aria-label="Want list" data-nsel="native"><option value="">All wants</option></select></label>` : ''}
       </div>
       ${binderName ? `<div class="pg-row pg-binder-filters" hidden>
         <select data-nsel="native" aria-label="Finish"><option value="">All finishes</option><option value="foil">Foil</option><option value="regular">Regular</option></select>
@@ -900,7 +925,9 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
           ${['White','Blue','Black','Red','Green','Colorless'].map((c,i) => `<option value="${'WUBRGC'[i]}">${c}</option>`).join('')}</select>
         <button type="button" class="ghost-btn">Reset</button>
       </div>` : ''}
-      ${own || binderName ? '' : '<small>✓ Spare copy in your collection</small>'}<div class="pg-want-grid"></div>
+      ${own || binderName || !rows.length ? '' : '<small class="pg-spare-hint">✓ Spare copy in your collection</small>'}
+      </div>
+      <div class="pg-want-grid"></div>
       <small class="pg-wants-empty"></small>`);
     const select = page.querySelector('.pg-want-search select');
     for (const list of lists) select.add(new Option(list.name, list.id));
@@ -927,6 +954,8 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
       if (img?.src) showPreview(img.src, false, { quickClose: true, alt: img.alt });
     };
     const search = page.querySelector('input');
+    const clear = page.querySelector('.pg-search-clear');
+    clear.onclick = () => { search.value = ''; filter(); search.focus(); };
     const empty = page.querySelector('.pg-wants-empty');
     const filters = page.querySelector('.pg-binder-filters');
     const filterButton = page.querySelector('.pg-binder-filter');
@@ -935,6 +964,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const facts = c => _bulkIdx?.byName.get(c.name.toLowerCase());
     const filter = () => {
       const query = playingNameKey(search.value);
+      clear.hidden = !search.value;
       const id = select?.value;
       const finish = filters?.querySelector('[aria-label="Finish"]').value;
       const type = filters?.querySelector('[aria-label="Card type"]').value;
@@ -1432,8 +1462,10 @@ function wireGroupComments(panel, target, lazy = false) {
         <div class="pg-byline"><b>@${escapeHtml(c.name)}</b><time>${relTime(c.posted)}${c.edited ? ' · edited' : ''}</time></div>
         ${c.replyTo && c.replyTo !== c.head && (c.parentName || c.replyName) ? `<small>↳ @${escapeHtml(c.parentName || c.replyName)}</small>` : ''}
         <p>${escapeHtml(c.message)}</p>
-        <button type="button" class="pg-like" aria-pressed="${!!c.liked}" aria-label="${c.mine?'Comment likes':c.liked?'Unlike comment':'Like comment'} · ${Number(c.likes || 0)}" ${c.mine?(c.likes?'disabled':'disabled hidden'):''}>${ICONS.heart}<span>${Number(c.likes || 0)}</span></button>
-        <div class="pg-response-actions"><button class="pg-reply-action" type="button">Reply</button></div>
+        <div class="pg-response-actions">
+          <button type="button" class="pg-like" aria-pressed="${!!c.liked}" aria-label="${c.mine?'Comment likes':c.liked?'Unlike comment':'Like comment'} · ${Number(c.likes || 0)}" ${c.mine?(c.likes?'disabled':'disabled hidden'):''}>${ICONS.heart}<span>${Number(c.likes || 0)}</span></button>
+          <button class="pg-reply-action" type="button">Reply</button>
+        </div>
       </div>`;
     if (c.replyCount) {
       const toggle = document.createElement('button');
@@ -1444,7 +1476,7 @@ function wireGroupComments(panel, target, lazy = false) {
         if (!collapsed.delete(c.id)) collapsed.add(c.id);
         applyCollapsed();
       };
-      item.querySelector('.pg-post').append(toggle);
+      item.querySelector('.pg-reply-action').before(toggle);
     }
     const like = item.querySelector('.pg-like');
     like.onpointerdown = event => event.stopPropagation();

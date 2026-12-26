@@ -85,6 +85,7 @@ function deckSummaryPriceHtml(d) {
 
 function deckSummaryCount(d) {
   const count = d.cards.length + deckLeaders(d).length;
+  if (d.unformatted) return String(count);
   return `${count} / ${deckTotal(d)}`;
 }
 

@@ -57,7 +57,7 @@ data class AvatarOption(val name:String,val id:String)
 data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0,val banner:String?=null,
     val avatar:String?=null,val avatarId:String?=null,val avatarOptions:List<AvatarOption>?=null,
     val nickname:String?=null,val activityLabel:String?=null,val remote:Boolean=false,val requestId:String?=null)
-data class FriendConnection(val handle:String,val name:String,val status:String)
+data class FriendConnection(val handle:String,val name:String,val status:String,val remote:Boolean=false,val requestId:String?=null)
 data class GroupDeck(val name:String,val id:String,val format:String,val edited:Long,val coverId:String?,val shareType:String?,val bracket:Int?,val commanderId:String?=null,val colors:String?=null)
 data class GroupNote(val handle:String?,val deck:String,val name:String,val count:Int,val target:CommentEvent?=null)
 data class GroupComment(val name:String,val message:String,val posted:Long,val id:Long,val avatar:String?,val canDelete:Boolean,val mine:Boolean,val edited:Long?,
@@ -330,15 +330,16 @@ internal fun CommentRow(thread:CommentLine,tags:List<CardMention>,open:(Copy)->U
                 Text(message,Modifier.padding(top=4.dp),fontSize=15.sp,lineHeight=21.sp)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(!post.mine || post.likes>0)LikeCount("comment",post.likes,post.liked,post.mine,enabled,like)
-                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.weight(1f)){
+                        if(thread.replyCount>0)Text(
+                            (if(collapsed)"▸ See more replies" else "▾ See less replies")+" (${thread.replyCount})",
+                            Modifier.clickable(onClick=toggle).heightIn(min=48.dp).wrapContentHeight().padding(end=5.dp),
+                            fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp,lineHeight=17.sp)
+                    }
                     Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).heightIn(min=48.dp)
                         .wrapContentHeight().padding(horizontal=5.dp),
                         fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                 }
-                if(thread.replyCount>0)Text(
-                    (if(collapsed)"▸ See more replies" else "▾ See less replies")+" (${thread.replyCount})",
-                    Modifier.clickable(onClick=toggle).heightIn(min=48.dp).wrapContentHeight(),
-                    fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp)
             }
         }
         anchor?.let{point->
@@ -493,8 +494,14 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                     peerOffline=false
                 }
                 if(op=="request" || op=="accept"){adding=false;query=""}
-                matches=if(op=="search" || op=="list" && invite!=null && adding)
-                    account.group("search","query" to query.trim().removePrefix("@")).also{peerOffline=!it.unavailable.isNullOrEmpty()}.matches else null
+                if(op=="search" || op=="list" && invite!=null && adding){
+                    val entered=query
+                    val result=account.group("search","query" to entered.trim().removePrefix("@"))
+                    if(query==entered){
+                        peerOffline=!result.unavailable.isNullOrEmpty()
+                        matches=result.matches
+                    }
+                }else matches=null
             }catch(e:CancellationException){throw e}catch(_:Exception){error=true}
             finally{busy=false}
         }
@@ -639,6 +646,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                         player(p,"request","Add")
                     else Text(p.displayName+" is already connected or requested.")
                 }
+                if(query==invite)PeerShareButton(invite,Modifier.fillMaxWidth())
                 Text("Your User id · "+group.me?.handle+"@mtgdeckhand",color=Muted,fontSize=13.sp)
                 Text("Complete 16-digit hex IDs are also checked on @deckhand. Names stay local.",color=Muted,fontSize=12.sp)
                 OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={

@@ -36,13 +36,17 @@ initialSettings.then(async () => {
   await loadDecksIndex();
   if (state.screen === 'decks') render();
   syncStart();
+  if (initialSharedList) {
+    openSharedDeck(initialSharedList);
+    return;
+  }
   if (initialDeckShare) {
     checkShareLink(initialDeckShare);
     return;
   }
   setTimeout(appReady, 1500);
-  maybeShowChangelog();
-  if (scannerReloadTarget && !accountIncomingLink) {
+  if (!groupInvite) maybeShowChangelog();
+  if (scannerReloadTarget && !accountIncomingLink && !groupInvite) {
     if (scannerReloadTarget.mode === 'deck' && getDeck(scannerReloadTarget.deckId))
       openDeck(scannerReloadTarget.deckId);
     openCardScanner(scannerReloadTarget);

@@ -131,7 +131,8 @@ class CommentUiTest {
             fun bounds(text:String)=Rect().also{box->visible.first{it.text?.toString()==text}.getBoundsInScreen(box)}
             val reply=bounds("Reply")
             val fold=bounds("▾ See less replies (3)")
-            assertTrue("Thread control $fold overlaps Reply $reply",fold.top>=reply.bottom)
+            assertTrue("Thread control $fold should be next to Reply $reply",
+                fold.right<=reply.left && kotlin.math.abs(fold.centerY()-reply.centerY())<=2)
             tap("@Sol Ring")
             assertEquals("Sol Ring",clicked.get())
         }finally{

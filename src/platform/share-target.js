@@ -2,10 +2,46 @@
 
 /* ---- Android share sheet → Deckhand (share_target, v2.51.589) ----
    The WebAPK registers as a share target; shared text arrives as
-   ?share_text=…&share_url=…. Classify it and route: a decklist opens the
-   paste-a-list sheet prefilled, a Scryfall link or card name opens that
+   ?share_text=…&share_url=…. Numbered lists open in the shared viewer.
+   Other lists open the paste sheet, a Scryfall link or card name opens that
    card, a deck-site link opens the paste sheet with the link as source.
    Mode isolation: every flow below already builds for the CURRENT fleet. */
+
+// Deckhand's cross-app link carries quantities and names, optionally preceded
+// by a Commander section. Only preview lists we can read in their entirety.
+function sharedTextDeck(text) {
+  if (!text || text.length > 65536 || /\0|https?:\/\//i.test(text)) return null;
+  const leaders = [], cards = [], side = [], maybe = [], companion = [];
+  const sections = new Map([
+    ['commander', leaders], ['commanders', leaders], ['deck', cards], ['main', cards],
+    ['mainboard', cards], ['sideboard', side], ['maybeboard', maybe], ['companion', companion],
+  ]);
+  let board = cards, total = 0;
+  for (const raw of text.split(/\r\n?|\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const section = sections.get(line.replace(/:$/, '').toLowerCase());
+    if (section) {
+      board = section;
+      continue;
+    }
+    const match = /^(\d{1,3})x?\s+(.+)$/i.exec(line);
+    if (!match) return null;
+    const qty = Number(match[1]);
+    const rawName = match[2].trim();
+    total += qty;
+    if (!qty || total > 300 || rawName.length > 200 || /[<>\x00-\x1f]/.test(rawName)) return null;
+    const name = rawName.replace(/\s+\([a-zA-Z0-9]+\)\s+\S+(?:\s+\*F\*)?$/, '').trim();
+    if (!name) return null;
+    board.push(...Array(qty).fill(name));
+  }
+  if (!cards.length || leaders.length > 2 || companion.length > 1) return null;
+  return {
+    n:'Shared deck', f:leaders.length ? 'commander' : '', a:leaders[0], a2:leaders[1],
+    c:cards, s:side, m:maybe.concat(companion), cp:companion[0],
+  };
+}
+
 function classifyShared(text) {
   const t = String(text || '').trim();
   if (!t) return { kind: 'none' };
@@ -87,7 +123,8 @@ try {
     try {
       history.replaceState(history.state, '', location.pathname + location.hash);
     } catch (e) {}
-    if (_sharedRaw)
+    if (_sharedRaw && !initialSharedList && !initialDeckShare && _sp.getAll('share_text').length <= 1 &&
+        !_sp.has('invite') && !_sp.has('deck'))
       setTimeout(() => {
         try {
           handleSharedIncoming(_sharedRaw);

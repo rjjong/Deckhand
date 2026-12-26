@@ -55,7 +55,7 @@ fun Choice(label:String,values:List<String>,selected:String,icon: (@Composable (
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},highlightCards:(CollectionHighlight)->Map<String,String> = {emptyMap()},open:(Copy)->Unit) {
+fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,shareCode:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},highlightCards:(CollectionHighlight)->Map<String,String> = {emptyMap()},open:(Copy)->Unit) {
     var filters by rememberSaveable(deck.id,deck.virtual){mutableStateOf(DeckFilters())}
     var term by rememberSaveable {mutableStateOf("")}
     var showFilters by rememberSaveable {mutableStateOf(false)}
@@ -164,7 +164,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     GlassPage(modifier=Modifier.deckBleed(),header={
         Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
             HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks")}
-            val format=(deckFormats[deck.format.lowercase()]?:deck.format)+if(deck.virtual)" · Virtual" else ""
+            val format=(deckFormats[deck.format.lowercase()]?:deck.format.ifBlank{"Format unspecified"})+if(deck.virtual)" · Virtual" else ""
             val subtitle=listOfNotNull(format,sharedBy?.takeIf{it.isNotBlank()}).joinToString(" · ")
             Column(Modifier.weight(1f).then(if(readOnly) Modifier else Modifier.clickable(onClickLabel="Edit deck format"){command("Overview")}),
                 horizontalAlignment=Alignment.CenterHorizontally){
@@ -279,7 +279,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                         },list=view=="List",facts=rows,stack=view=="Stacks",open=open,top={
                             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                                 DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command,matches=comboMatches,likes=likeButton,
-                                    violations=if(readOnly)stats.issues else emptyList(),waived=waived){
+                                    violations=if(readOnly && deck.format.isNotEmpty())stats.issues else emptyList(),waived=waived){
                                     Box{
                                         var choosing by remember{mutableStateOf(false)}
                                         TextButton(onClick={choosing=true}){
@@ -291,6 +291,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                         }
                                     }
                                 }
+                                PeerShareButton(shareCode,Modifier.fillMaxWidth())
                                 SearchPill(term,{term=it},"Search this deck…"){
                                     if(filters.active || term.isNotBlank())IconButton(onClick=::clearFilters,modifier=Modifier.size(40.dp)){
                                         Icon(Icons.Default.Refresh,"Reset filters",tint=Foreground)

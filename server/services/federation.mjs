@@ -4,6 +4,9 @@ import { failure, transport, uuid } from './federation-transport.mjs';
 
 const localId = /^mage-[0-9a-f]{12}@mtgdeckhand$/;
 const peerId = /^[0-9a-f]{16}@deckhand$/;
+// The other server uses the bare player ID when a display name is unavailable.
+const peerName = (handle, name) =>
+  !name || [handle, handle.split('@')[0]].includes(name.trim().toLowerCase()) ? 'Deckhand player' : name;
 const art = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const nameOK = (s) =>
   typeof s === 'string' && s.trim() && Array.from(s).length <= 80 && !/[\x00-\x1f\x7f]/.test(s);
@@ -346,6 +349,7 @@ export function createFederation(db, { env, fetchImpl, accounts, push }) {
       ![
         'list',
         'status',
+        'connections',
         'request',
         'accept',
         'remove',
@@ -389,7 +393,7 @@ export function createFederation(db, { env, fetchImpl, accounts, push }) {
           const p = await readProfile(edge);
           if (active(home,handle)?.id !== requestId) return fail(404);
           if (!p) return fail(503);
-          return ok({profile:{...p,requestId,nickname:nickname(requestId)}});
+          return ok({profile:{...p,name:peerName(handle,p.name),requestId,nickname:nickname(requestId)}});
         }
         if (op === 'remove')
           run(
@@ -412,7 +416,33 @@ export function createFederation(db, { env, fetchImpl, accounts, push }) {
     }
     const result = handleLocal(remote ? { op: 'list' } : input);
     const body = result.json;
-    if (!wire || result.status !== 200 || !body.me) return result;
+    if (!wire || result.status !== 200) return result;
+    if (op === 'connections') {
+      // handleLocal verified that this is the viewer or an accepted local friend.
+      // Only the viewer's own incoming request can be acted on from this list.
+      const peers = db.prepare(`SELECT e.peer AS handle, e.name,
+          CASE WHEN mine.state='accepted' THEN 'friend'
+               WHEN mine.incoming=1 THEN 'incoming' WHEN mine.incoming=0 THEN 'outgoing'
+               ELSE 'available' END AS status,
+          CASE WHEN mine.incoming=1 AND mine.state='pending' THEN mine.id END AS requestId
+        FROM peer_edges e LEFT JOIN peer_edges mine
+          ON mine.home=? AND mine.peer=e.peer AND mine.state!='removed'
+        WHERE e.home=? AND e.state='accepted'`).all(home, handle+'@mtgdeckhand');
+      for (const p of peers) body.connections.push({
+        handle:p.handle, name:peerName(p.handle,p.name), remote:true, status:p.status,
+        ...(p.requestId && {requestId:p.requestId}),
+      });
+      if (peers.length) body.connections.sort((a,b) => a.name.localeCompare(b.name) || a.handle.localeCompare(b.handle));
+      return result;
+    }
+    if (!body.me) return result;
+    if (body.friends?.length) {
+      const counts = db.prepare(`SELECT home, count(*) AS n FROM peer_edges
+        WHERE state='accepted' AND home IN (SELECT value FROM json_each(?)) GROUP BY home`)
+        .all(JSON.stringify(body.friends.map(p => p.handle+'@mtgdeckhand')));
+      const byHome = new Map(counts.map(row => [row.home,row.n]));
+      for (const p of body.friends) p.friendCount += byHome.get(p.handle+'@mtgdeckhand') || 0;
+    }
 
     const edges = db
       .prepare("SELECT e.*,n.nickname FROM peer_edges e LEFT JOIN peer_nicknames n ON e.id=n.edge WHERE e.home=? AND e.state!='removed' ORDER BY e.id")
@@ -429,7 +459,7 @@ export function createFederation(db, { env, fetchImpl, accounts, push }) {
         body.presence[e.peer] = profile?.seen || 0;
         if (profile?.activityLabel) body.activities[e.peer] = profile.activityLabel;
       }
-      body[key]?.push({ handle:e.peer, name:e.name, ...profile, nickname:e.nickname,
+      body[key]?.push({ handle:e.peer, ...profile, name:peerName(e.peer,profile?.name || e.name), nickname:e.nickname,
         requestId:e.id, remote:true, decks:[] });
       if (e.attempts === -1 || e.delivery) body.unavailable = ['deckhand'];
     }

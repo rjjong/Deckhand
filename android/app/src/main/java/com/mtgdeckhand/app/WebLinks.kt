@@ -5,6 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 
 internal val webHubPages=mapOf(
     "news" to "News","menu" to "Menu","settings" to "Settings","changelog" to "Version & changelog",
@@ -13,7 +18,33 @@ internal val webHubPages=mapOf(
     "formatrules" to "Format rules","formats" to "Format rules","banlists" to "Ban lists"
 )
 internal val accountLinkPages=setOf("playgroup","sharedwithme","trade","playing","wants")
-internal data class LinkDestination(val page:String?=null,val shared:String?=null,val trade:String?=null)
+internal data class LinkDestination(val page:String?=null,val shared:String?=null,val trade:String?=null,val importText:String?=null)
+private val storedDeckCode=Regex("s[A-Za-z0-9_-]{22}")
+private val localInviteId=Regex("mage-[a-f0-9]{12}")
+private val peerInviteId=Regex("[a-fA-F0-9]{16}@deckhand")
+internal fun String.isPlaygroupInvite()=matches(localInviteId) || matches(peerInviteId)
+
+internal fun peerShareUrl(code:String?):String? {
+    val origin="https://deckhand.stefvandervelden.workers.dev"
+    return when {
+        code==null -> null
+        code.matches(localInviteId) -> "$origin/d/$code"
+        code.matches(storedDeckCode) -> "$origin/?ds=$code"
+        else -> null
+    }
+}
+
+@Composable
+internal fun PeerShareButton(code:String?,modifier:Modifier=Modifier) {
+    val url=peerShareUrl(code) ?: return
+    val context=LocalContext.current
+    OutlinedButton(modifier=modifier,onClick={
+        try { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
+        catch(_:ActivityNotFoundException) {
+            android.widget.Toast.makeText(context,"No browser available.",android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) { Text("Open in Deckhand") }
+}
 internal fun Uri.isDeckhandLink()=scheme in listOf("https","http") && encodedAuthority.equals("mtgdeckhand.com",true)
 internal fun Uri.browserOnly()=path.orEmpty().let{it.startsWith("/api/") || it.startsWith("/android/") ||
     it.startsWith("/.well-known/") || it.startsWith("/assets/")} ||
@@ -21,8 +52,18 @@ internal fun Uri.browserOnly()=path.orEmpty().let{it.startsWith("/api/") || it.s
 
 internal fun Uri.deckhandDestination():LinkDestination{
     require(isDeckhandLink())
-    getQueryParameter("deck")?.takeIf{it.matches(Regex("s[a-zA-Z0-9_-]{22}"))}?.let{return LinkDestination(shared=it.drop(1))}
-    getQueryParameter("invite")?.takeIf{it.matches(Regex("mage-[a-f0-9]{12}"))}?.let{return LinkDestination(shared="invite:$it")}
+    // Compare decoded keys too so duplicate/ambiguous share targets never choose a user.
+    val targets=encodedQuery.orEmpty().split('&').map{Uri.decode(it.substringBefore('='))}
+        .filter{it=="invite" || it=="deck" || it=="share_text"}
+    when(targets.singleOrNull()){
+        "deck" -> getQueryParameter("deck")?.takeIf{it.matches(storedDeckCode)}
+            ?.let{return LinkDestination(shared=it.drop(1))}
+        "invite" -> getQueryParameter("invite")?.takeIf{it.isPlaygroupInvite()}
+            ?.let{return LinkDestination(shared="invite:${it.lowercase()}")}
+        "share_text" -> if(path.isNullOrEmpty() || path=="/")
+            getQueryParameter("share_text")?.takeIf{it.isNotBlank() && it.length<=65536 && '\u0000' !in it}
+                ?.let{return LinkDestination(page="decks",importText=it)}
+    }
     getQueryParameter("commentEvent")?.takeIf{it.matches(Regex("[a-f0-9]{24}"))}?.let{return LinkDestination(shared="comment:$it")}
     getQueryParameter("tradeRequest")?.takeIf{it.matches(Regex("[a-f0-9-]{36}"))}?.let{return LinkDestination(trade=it)}
     val route=getQueryParameter("go")?:fragment?.takeIf{it.isNotBlank()}?:pathSegments.firstOrNull().orEmpty()

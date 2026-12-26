@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolsTest{
+    @Test fun crossAppDeckPreview(){
+        val deck=requireNotNull(sharedTextDeck("Commander\r\n1 Alpha\r\n1 Beta\r\n\r\nDeck\r\n2 Island\r\n1 Fire // Ice"))
+        assertEquals("commander",deck.f)
+        assertEquals(listOf("Alpha","Beta"),deck.boards()["Commander"])
+        assertEquals(listOf("Island","Island","Fire // Ice"),deck.c)
+        assertEquals(deck,sharedTextDeck(deck.exportText()))
+        assertEquals("",sharedTextDeck("4 Lightning Bolt\n20 Mountain")?.f)
+        assertEquals(listOf("A+B & C"),sharedTextDeck("1 A+B & C")?.c)
+        for(raw in listOf("1 Island\nunknown line","Commander\n1 Sol Ring","Commander\n3 Island\nDeck\n2 Mountain",
+            "0 Island","999999999999999 Island","299 Forest\n2 Plains","1 <script>","1 https://example.test","Admiral\n1 A\nDeck\n1 B"))
+            assertNull(raw,sharedTextDeck(raw))
+    }
     @Test fun shareOnlyRecentCardChanges(){
         val log=(1L..40L).map{DeckChange("private",it,"add","Island",null)}
         val recent=(log+DeckChange("private",41,"created","Deck",null)).sharedChanges()

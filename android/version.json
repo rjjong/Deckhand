@@ -1,8 +1,26 @@
 {
   "series": "1.0",
-  "code": 95,
+  "code": 97,
   "published": true,
   "history": [
+    {
+      "version": "1.0.38",
+      "date": "2026-12-26",
+      "notes": [
+        "Preview linked deck lists before choosing Import deck.",
+        "Invite players from the other Deckhand app through a friend’s list. Profiles now show names without user IDs.",
+        "Find the thread controls next to Reply."
+      ]
+    },
+    {
+      "version": "1.0.37",
+      "date": "2026-12-26",
+      "notes": [
+        "Invitations from @deckhand find the player in Playgroup after sign-in. Choose Add to send a request.",
+        "Open local invitations and shared decks in the other Deckhand app without signing in.",
+        "Review linked deck lists in Import deck before saving."
+      ]
+    },
     {
       "version": "1.0.36",
       "date": "2026-12-26",

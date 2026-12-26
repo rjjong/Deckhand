@@ -1827,6 +1827,35 @@ for (const v2 of [false,true]) test('Playgroup federation signs both ways and is
   assert.equal(status.presence[remote],profile.seen || 0);
   assert.equal(calls.length,before);
   assert.equal((await local('wants',{handle:remote})).status,403);
+  if (v2) {
+    const viewer=await f.register('mutual@example.test','Viewer');
+    const browse=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},viewer,'/api/playgroup');
+    const viewerId=(await browse('status')).body.me.handle;
+    const target={handle:home.split('@')[0]};
+    const connections=()=>browse('connections',target);
+    assert.equal((await connections()).status,403);
+    await browse('request',target);
+    assert.equal((await connections()).status,403);
+    await local('accept',{handle:viewerId});
+    const list=async()=> (await connections()).body.connections.find(p=>p.remote);
+    const expected={name:'Other',handle:remote,remote:true,status:'available'};
+    assert.deepEqual(await list(),expected);
+    assert.equal((await browse('list')).body.friends[0].friendCount,2);
+    assert.equal((await local('connections',target)).body.connections.length,2);
+    assert.equal((await browse('connections',{handle:remote})).status,403);
+    const invitation=(await browse('request',{handle:remote})).body.outgoing[0];
+    assert.deepEqual(await list(),{...expected,status:'outgoing'});
+    await browse('remove',invitation);
+    const ownRequest=randomUUID();
+    const fromPeer={...event,handle:viewerId+'@mtgdeckhand',requestId:ownRequest};
+    assert.equal((await send('/friendships',fromPeer)).state,'pending');
+    assert.deepEqual(await list(),{...expected,status:'incoming',requestId:ownRequest});
+    assert.equal((await browse('accept',friend)).status,409);
+    await browse('accept',await list());
+    assert.deepEqual(await list(),{...expected,status:'friend'});
+    await browse('remove',target);
+    assert.equal((await connections()).status,403);
+  }
   assert.equal((await send('/friendships',{...pair,op:'remove'})).state,'removed');
   assert.equal((await send('/friendships',event)).state,'removed');
   assert.equal((await send('/players/profile',pair)).status,403);
@@ -1850,8 +1879,10 @@ for (const v2 of [false,true]) test('Playgroup federation signs both ways and is
   assert.deepEqual(delayed.body.unavailable,['deckhand']);
   assert.equal(delayed.body.friends.length,0);
   offline=false;
+  player.name=remote.split('@')[0];
   await local('accept',{handle:remote,requestId:fresh.requestId});
   assert.equal((await local('list')).body.friends.length,1);
+  assert.equal((await local('profile',{handle:remote,requestId:fresh.requestId})).body.profile.name,'Deckhand player');
   assert.ok(f.app.storage.accounts.deleteAccount(session.user.id));
   assert.equal((await send('/players/lookup',{handle:home})).player,null);
   assert.equal((await send('/friendships',fresh)).state,'removed');

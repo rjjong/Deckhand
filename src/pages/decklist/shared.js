@@ -90,8 +90,11 @@ function sharedCardSnapshot(payload, resolved) {
     typeof name === 'string' && name.trim() ? { ...(resolved.get(norm(name)) || { name }) } : null;
   return {
     name: normalizeDeckName(typeof payload.n === 'string' ? payload.n : '', 'Shared deck'),
-    format:
-      typeof payload.f === 'string' && Object.hasOwn(FMT_SPEC, payload.f) ? payload.f : 'commander',
+    // Use constructed boards for a list without a leader. It has no format
+    // verdict or size target until the person importing it chooses a format.
+    ...(payload.f === '' ? { format:CONSTRUCTED_FMTS[0], unformatted:true } : {
+      format:typeof payload.f === 'string' && Object.hasOwn(FMT_SPEC, payload.f) ? payload.f : 'commander',
+    }),
     admiral: find(payload.a),
     partner: find(payload.a2),
     companion: find(payload.cp)?.name || null,
@@ -178,6 +181,11 @@ function openSharedCollectionDialog(view, deck, incomplete) {
     'Add to collection',
     deck.name,
     `<p class="shared-collection-detail">Save a copy in your Decks. Proxies go to Wants. To use owned copies and add any missing cards to Playing, uncheck Use proxies.</p>
+    ${deck.unformatted ? `<label class="transfer-label" for="sharedImportFormat">Format</label>
+      <select class="col-filter-input" id="sharedImportFormat" data-nsel="native">
+        <option value="" selected disabled>Choose a format</option>
+        ${FMT_ORDER.map(key => `<option value="${key}">${escapeHtml(fmtLabelOf(key))}</option>`).join('')}
+      </select>` : ''}
     ${playingProxyOptionHtml('sharedCollectionProxy', true, 'Use proxies')}
     ${incomplete ? '<p class="shared-collection-detail">Some card details are unavailable. You can add them as proxies.</p>' : ''}
     <p id="sharedCollectionStatus" role="status" hidden></p>`,
@@ -194,9 +202,13 @@ function openSharedCollectionDialog(view, deck, incomplete) {
   let copy = null;
   let saving = false;
   state.overlayStack.at(-1).beforeClose = () => !saving;
-  proxy.addEventListener('change', () => {
-    add.disabled = incomplete && !proxy.checked;
-  });
+  const format = dialog.querySelector('#sharedImportFormat');
+  const updateAdd = () => {
+    add.disabled = (incomplete && !proxy.checked) || format?.value === '';
+  };
+  proxy.addEventListener('change', updateAdd);
+  format?.addEventListener('change', updateAdd);
+  updateAdd();
   dialog.querySelector('#sharedCollectionCancel').addEventListener('click', closeTopOverlay);
   wireCardTransferDialog(dialog);
   add.addEventListener('click', async () => {
@@ -204,6 +216,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
     saving = true;
     add.disabled = true;
     proxy.disabled = true;
+    if (format) format.disabled = true;
     status.hidden = false;
     status.textContent = 'Saving deck…';
     try {
@@ -212,6 +225,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
           playingDeckCopy(card, proxy.checked && !isCollectionBasicLand(card));
         copy = {
           ...deck,
+          format: format?.value || deck.format,
           id: uid(),
           admiral: deck.admiral ? makeCopy(deck.admiral) : null,
           partner: deck.partner ? makeCopy(deck.partner) : null,
@@ -223,6 +237,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
+        delete copy.unformatted;
         copy.creation = deckCreationSnapshot(copy);
       }
       // Make the deck durable before writing inventory for it. Reconciliation
@@ -340,7 +355,7 @@ function showSharedLegality(panel, deck) {
   };
 }
 
-function openSharedDeck(payload, trigger = null, target = null, publication = null) {
+function openSharedDeck(payload, trigger = null, target = null, publication = null, shareCode = null) {
   if (publication && groupAccount() && !target) target = {deck:'public:' + publication.id};
   const source = trigger?.closest('.inspiration-detail, .shared-with-me, .inspiration-page');
   if (source) source.inert = true;
@@ -381,7 +396,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     url.searchParams.delete('deck');
     history.replaceState(history.state, '', url);
   };
-  const subtitle = [deckFormatSubtitle(deck),deck.author].filter(Boolean).join(' · ');
+  const subtitle = [deck.unformatted ? 'Format unspecified' : deckFormatSubtitle(deck),deck.author].filter(Boolean).join(' · ');
   el.innerHTML = /* HTML */ `<div class="overlay-inner deck-workspace">
     ${overlayCapHtml(deck.name,
       `<button type="button" class="header-filter" id="sharedDeckActions" aria-label="Shared deck actions" aria-haspopup="dialog">${ICONS.dots}</button>`,
@@ -611,8 +626,10 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     cardsPanel.innerHTML = wide
       ? deckBannerHtml(deck, { readOnly: true, loading })
       : mobileDeckOverviewHtml(deck, mode, true);
-    if (!loading) showSharedLegality(cardsPanel,deck);
+    if (!loading && !deck.unformatted) showSharedLegality(cardsPanel,deck);
     if (like) cardsPanel.querySelector('.deck-banner-facts .pips-mini').after(like);
+    if (storedDeckCode.test(shareCode))
+      cardsPanel.querySelector('.deck-banner-footer, .deck-banner-facts').insertAdjacentHTML('beforeend', peerShareLink(shareCode));
     const image = cardsPanel.querySelector('.deck-banner-image');
     image.onerror = () => { image.hidden = true; };
     refreshDeckBannerArt(deck, image);

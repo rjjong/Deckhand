@@ -651,6 +651,15 @@ test('Shared binder gallery opens only visible cards and supports filters, sorti
   await expect(tiles.locator('.folder-name')).toHaveText(['All binders','Blue','Empty','Other']);
   await expect(tiles.nth(1).locator('img')).toHaveAttribute('src',/abcdef01/);
   await expect(tiles.first()).toContainText('6 cards');
+  if(info.project.name==='mobile'){
+    await expect(page.locator('.pg-subtitle')).toBeVisible();
+    await expect(panel.locator(':scope > strong')).toBeHidden();
+    const [a,b,c]=await tiles.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect()));
+    expect(a.y).toBe(b.y);
+    expect(c.y).toBeGreaterThan(a.y);
+    expect(a.width/a.height).toBeCloseTo(1.1,1);
+    await page.screenshot({path:'var/previews/profile-binders-mobile.png',scale:'css'});
+  }
   await panel.screenshot({path:`var/previews/shared-binders-${info.project.name}.png`,scale:'css'});
   await tiles.first().click();
   const cards=panel.locator('.want-tile:visible .l1');
@@ -664,6 +673,7 @@ test('Shared binder gallery opens only visible cards and supports filters, sorti
   await expect(cards).toHaveText(['Sol Ring','Arcane Signet']);
   await panel.getByLabel('Filter binder').click();
   await panel.getByLabel('Finish').selectOption('foil');
+  if(info.project.name==='mobile')await page.screenshot({path:'var/previews/profile-cards-mobile.png',scale:'css'});
   await panel.screenshot({path:`var/previews/shared-cards-${info.project.name}.png`,scale:'css'});
   await expect(cards).toHaveText(['Sol Ring']);
   await panel.getByLabel('Search binder').fill('signet');

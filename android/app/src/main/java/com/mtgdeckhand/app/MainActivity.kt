@@ -51,7 +51,9 @@ import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
     private var sharedId by mutableStateOf<String?>(null)
-    private var webPage by mutableStateOf<String?>(null)
+    private var webLink by mutableStateOf<LinkDestination?>(null)
+    private val pendingInvite by lazy { getSharedPreferences("pending-playgroup",MODE_PRIVATE) }
+    private fun forgetInvite(){ pendingInvite.edit().remove("invite").apply() }
     private fun receiveLink(intent:Intent){
         val uri=intent.data?:return
         intent.data=null
@@ -66,7 +68,10 @@ class MainActivity : ComponentActivity() {
         }
         val link=uri.deckhandDestination()
         sharedId=link.shared
-        webPage=link.page
+        webLink=link.takeIf{it.page!=null}
+        // Google sign-in may return to a new process. Keep only the validated ID.
+        val invite=link.shared?.removePrefix("invite:")?.takeIf{it.isPlaygroupInvite()}
+        pendingInvite.edit().putString("invite",invite).apply()
         tradeRequest=link.trade
     }
     private var tradeRequest by mutableStateOf<String?>(null)
@@ -95,7 +100,8 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sharedId=savedInstanceState?.getString("deckLink")
+        sharedId=savedInstanceState?.getString("deckLink") ?: pendingInvite.getString("invite",null)
+            ?.takeIf{it.isPlaygroupInvite()}?.let{"invite:$it"}
         receiveAlert(intent)
         receiveLink(intent)
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext)
@@ -113,7 +119,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             GuildTheme {
                 UpdatePrompt(updateRequest)
-                Surface(Modifier.fillMaxSize()) { Deckhand(webPage=webPage,consumePage={webPage=null},screen=screen,tradeRequest=tradeRequest,consumeTrade={tradeRequest=null},consumed={screen=0},sharedId=sharedId,dismissShare={sharedId=null},openComment={sharedId="comment:$it"}) }
+                LaunchedEffect(sharedId,account.active){
+                    if(account.active && sharedId?.startsWith("invite:")==true)forgetInvite()
+                }
+                Surface(Modifier.fillMaxSize()) {
+                    Deckhand(webPage=webLink?.page,importText=webLink?.importText,consumePage={webLink=null},
+                        screen=screen,tradeRequest=tradeRequest,consumeTrade={tradeRequest=null},consumed={screen=0},
+                        sharedId=sharedId,dismissShare={sharedId=null;forgetInvite()},openComment={sharedId="comment:$it"})
+                }
             }
         }
     }

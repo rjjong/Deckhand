@@ -46,8 +46,17 @@ class FriendProfileUiTest {
             val bell=bounds("Notifications")
             assertTrue(bell.right<=bounds("Add friends").left)
             assertTrue(waitFor{it.isScrollable}.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
-            Thread.sleep(800)
-            assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()=="Friend 0" && it.isVisibleToUser})
+            // Wait for a later row to enter the viewport. Compose can keep
+            // scrolled-off nodes in the accessibility tree during animation.
+            val screen=activity.resources.displayMetrics.heightPixels
+            waitFor{node->node.text?.toString()=="Friend 18" && Rect().also(node::getBoundsInScreen).let{
+                it.top>=title.bottom && it.bottom<=screen && !it.isEmpty
+            }}
+            val first=nodes(ui.rootInActiveWindow).find{it.text?.toString()=="Friend 0" && it.isVisibleToUser}
+            if(first!=null){
+                val rect=Rect().also(first::getBoundsInScreen)
+                assertTrue("First friend still visible at $rect",rect.isEmpty || rect.bottom<=0)
+            }
             assertEquals(title,bounds("Playgroup"))
             assertEquals(bell,bounds("Notifications"))
         }finally{inst.runOnMainSync{activity.finish()}}
@@ -78,8 +87,8 @@ class FriendProfileUiTest {
         val friend=GroupMember("a","Alex",1,1,emptyList(),3)
         val reply=com.google.gson.Gson().fromJson("""{"connections":[
           {"name":"My profile","handle":"b","status":"self"},
-          {"name":"Chris","handle":"c","status":"available"},
-          {"name":"Drew","handle":"d","status":"incoming"}
+          {"name":"Chris","handle":"000000000000000c@deckhand","remote":true,"status":"available"},
+          {"name":"Drew","handle":"000000000000000d@deckhand","remote":true,"status":"incoming","requestId":"own-request"}
         ]}""",GroupReply::class.java)
         val calls=java.util.concurrent.CopyOnWriteArrayList<String>()
         try{
@@ -87,9 +96,9 @@ class FriendProfileUiTest {
                 activity.setContent{GuildTheme{Surface{
                     var show by remember{mutableStateOf(false)}
                     ProfileActions(false,3,false,{show=true},{},{},{},{},art={})
-                    if(show)FriendConnections(friend,{show=false},{},{} ){op,handle->
-                        calls.add(op+handle)
-                        if(op=="accept")reply.copy(friends=listOf(friend.copy(handle="d"))) else reply
+                    if(show)FriendConnections(friend,{show=false},{},{} ){op,handle,requestId->
+                        calls.add(op+handle+requestId.orEmpty())
+                        if(op=="accept")reply.copy(friends=listOf(friend.copy(handle=handle))) else reply
                     }
                 }}}
             }
@@ -102,7 +111,7 @@ class FriendProfileUiTest {
             waitFor("Friends")
             click("Close")
             waitFor("3 friends")
-            assertEquals(listOf("connectionsa","requestc","acceptd"),calls)
+            assertEquals(listOf("connectionsa","request000000000000000c@deckhand","accept000000000000000d@deckhandown-request"),calls)
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
                     var editing by remember{mutableStateOf(false)}
@@ -126,7 +135,8 @@ class FriendProfileUiTest {
                 activity.setContent{GuildTheme{Surface{FriendBanner(0.dp,peer,10)}}}
             }
             waitFor("Not shared")
-            waitFor(peer.handle)
+            waitFor("Alex")
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString() in listOf(peer.handle,"User ID")})
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
                     FriendBanner(0.dp,peer.copy(seen=10,activityLabel="Trading cards"),10)

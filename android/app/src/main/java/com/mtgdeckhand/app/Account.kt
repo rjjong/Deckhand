@@ -56,10 +56,12 @@ internal val accountApi by lazy {
 class AccountModel internal constructor(
     app:android.app.Application,
     readSession:(WorkspaceStore)->Session?,
+    private val groupRequest:suspend (Session,Map<String,String>)->GroupReply =
+        {session,data->accountApi.group(session.cookie,session.csrf,data)},
     private val request:suspend (Session,Map<String,Any>)->Snapshot
 ) : androidx.lifecycle.AndroidViewModel(app) {
     constructor(app:android.app.Application):this(app,WorkspaceStore::session,
-        {session,data->accountApi.exchange(session.cookie,session.csrf,data)})
+        request={session,data->accountApi.exchange(session.cookie,session.csrf,data)})
     private val store=WorkspaceStore(app)
     private val gson=com.google.gson.Gson()
     private var session by mutableStateOf<Session?>(null)
@@ -84,7 +86,7 @@ class AccountModel internal constructor(
         val params=mutableMapOf("op" to op,"federation" to "friends-v1",*fields)
         if(op=="status" && viewingPlaygroup)params["presence"]="1"
         if(op=="status" && viewingTrade)params["screen"]="trade"
-        val reply=accountApi.group(s.cookie,s.csrf,params)
+        val reply=groupRequest(s,params)
         check(s.owner==session?.owner)
         if(reply.me!=null)social=reply
         return reply
@@ -461,7 +463,7 @@ private fun AccountFields(account:AccountModel,username:String,change:(String)->
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AccountSheet(account:AccountModel,backup:()->Unit,close:()->Unit){
+fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:()->Unit){
     var name by remember(account.email,account.username){mutableStateOf(account.username)}
     var deleting by remember(account.email){mutableStateOf(false)}
     var confirmation by remember(deleting){mutableStateOf("")}
@@ -493,6 +495,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,close:()->Unit){
                     color=if(account.offline)Gold else Mint)
                 AccountFields(account,name){name=it}
             }
+            if(!account.active)PeerShareButton(invite,Modifier.fillMaxWidth())
             AccountRow(account)
             HubRow(R.drawable.web_export,"Backup & restore","Save a copy or import a backup",backup)
             if(account.active)FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)){

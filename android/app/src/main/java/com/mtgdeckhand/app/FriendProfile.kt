@@ -110,7 +110,7 @@ internal fun PlayerRow(player:GroupMember,now:Long,action:Modifier,own:Boolean=f
         PlayerAvatar(player)
         Column(Modifier.weight(1f).padding(horizontal=12.dp)){
             FriendName(player,now,false)
-            Text(detail ?: if(own)"My Profile" else if(player.remote && player.seen<=0)player.handle else if(player.isOnline(now))player.activityLabel?:"Online" else "Last online "+lastSeen(player.seen,now),
+            Text(detail ?: if(own)"My Profile" else if(player.remote && player.seen<=0)"Status not shared" else if(player.isOnline(now))player.activityLabel?:"Online" else "Last online "+lastSeen(player.seen,now),
                 color=Muted,fontSize=12.sp,lineHeight=17.sp)
         }
         Text("›",fontSize=22.sp)
@@ -167,7 +167,6 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long){
             }
             if(!player.nickname.isNullOrBlank())fact("Username",player.name)
             if(player.isOnline(now))player.activityLabel?.let{fact("Online",it)}
-            if(player.remote)fact("User ID",player.handle)
             if(player.joined>0)fact("Joined",if(player.remote)friendDate(player.joined,ZoneId.of("UTC")) else friendDate(player.joined))
             if(player.remote && player.seen<=0)fact("Status",if(player.joined>0)"Not shared" else "Unavailable")
             else fact("Last online",lastSeen(player.seen,now))
@@ -202,7 +201,7 @@ internal fun ProfileActions(own:Boolean,friendCount:Int,hasTrade:Boolean,showFri
 
 @Composable
 internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Unit,
-                               updated:(GroupReply)->Unit,group:suspend (String,String)->GroupReply){
+                               updated:(GroupReply)->Unit,group:suspend (String,String,String?)->GroupReply){
     var people by remember{mutableStateOf<List<FriendConnection>?>(null)}
     var error by remember{mutableStateOf("")}
     var pending by remember{mutableStateOf<String?>(null)}
@@ -211,7 +210,7 @@ internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Un
     LaunchedEffect(player.handle,attempt){
         error=""
         try{
-            val rows=requireNotNull(group("connections",player.handle).connections)
+            val rows=requireNotNull(group("connections",player.handle,null).connections)
             people=rows
             count(rows.size)
         }catch(e:CancellationException){throw e}
@@ -224,7 +223,7 @@ internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Un
         scope.launch{
             try{
                 val op=if(person.status=="incoming")"accept" else "request"
-                val reply=group(op,person.handle)
+                val reply=group(op,person.handle,person.requestId)
                 updated(reply)
                 val status=when{
                     reply.friends.orEmpty().any{it.handle==person.handle}->"friend"
@@ -255,7 +254,7 @@ internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Un
                             horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Column(Modifier.weight(1f)){
                                 Text(person.name,color=Foreground,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                if(person.name!=person.handle)Text(person.handle,color=Muted,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                if(!person.remote && person.name!=person.handle)Text(person.handle,color=Muted,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                             when(person.status){
                                 "available","incoming"->OutlinedButton(enabled=pending==null,onClick={connect(person)},

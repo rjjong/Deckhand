@@ -609,6 +609,20 @@ html .deck-workspace .mobile-overview {
 .mobile-overview #deckBannerDescription::placeholder { color:var(--main-sub); opacity:1; }
 .mobile-overview .deck-banner-facts { flex:0 0 auto; gap:7px; font-size:12px; }
 .mobile-overview .deck-banner-facts button { margin:0; min-height:34px; }
+.ghost-btn.peer-share-link {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 auto;
+  min-height:40px;
+  padding-inline:14px;
+  text-decoration:none;
+}
+.ghost-btn.peer-share-link[hidden] { display:none; }
+.pg-box .peer-share-link, #accountBody .peer-share-link { width:100%; }
+.pg-box .peer-share-link { margin-block:6px; }
+.deck-banner .peer-share-link { background:color-mix(in srgb,var(--ink) 80%,transparent); color:var(--main-text); }
+.mobile-overview .peer-share-link { margin-inline-start:auto; }
 .mobile-deck-metrics {
   display:flex;
   align-items:center;
@@ -963,7 +977,6 @@ html.desk .stats-history .hist-txt {
 html.desk .stats-history .ht-s { font-size: 12px; margin: 0; }
 html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
 
-.pg-chat { container: comments / inline-size; }
 .pg-post p { overflow-wrap: anywhere; }
 .pg-chat .pg-post :is(.pg-card, .pg-reply-action) {
   background: none;
@@ -983,22 +996,13 @@ html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
 .pg-chat .pg-response-actions {
   display:flex;
   align-items:center;
-  justify-content:flex-end;
-  gap:12px;
-  float:right;
+  justify-content:flex-start;
+  gap:10px;
 }
 .pg-chat .pg-post .pg-reply-action {
+  margin-inline-start:auto;
   padding:9px 0;
   font:600 13px/1.3 Inter,system-ui,sans-serif;
-}
-@container comments (min-width: 640px) {
-  html.desk .pg-chat article { padding-right: 88px; }
-  html.desk .pg-chat .pg-response-actions {
-    position:absolute;
-    top:50%;
-    transform:translateY(-50%);
-    right:12px;
-  }
 }
 .name-suggest .ns-opt:is(:hover, .active) { background: var(--hl); }
 
@@ -1073,7 +1077,7 @@ html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
 #pgSheet .pg-actions .pg-remove svg { color:inherit; }
 .pg-chat article[hidden],.pg-chat .pg-stem[hidden] { display:none !important; }
 .pg-chat .pg-post .pg-fold {
-  display:block; clear:both; font:600 13px/1.3 Inter,system-ui,sans-serif; padding:9px 0;
+  min-width:0; text-align:left; font:600 13px/1.3 Inter,system-ui,sans-serif; padding:9px 0;
   color:var(--brass); border:0; background:none; cursor:pointer;
 }
 .pg-connections .pg-box { max-height:80dvh; display:flex; flex-direction:column; }

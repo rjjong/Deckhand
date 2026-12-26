@@ -182,7 +182,7 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
                 else CardGrid(cards,spareNames=spare,showPrices=false,open=inspect)
             }
         }
-        else->GlassPage(modifier=Modifier.deckBleed(),header={MobileBar(if(own)"My Profile" else "Playgroup",::up){
+        else->GlassPage(modifier=Modifier.deckBleed(),header={MobileBar(if(own)"My Profile" else "Profile",::up){
             HeaderIconButton(onClick={tab="Actions"}){Icon(Icons.Default.MoreVert,"Profile actions")}
         }}){inset->
             Box(Modifier.padding(horizontal=8.dp)){
@@ -191,8 +191,9 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
             }
         }
     }
-    if(friendsOpen)FriendConnections(player,{friendsOpen=false},{friendCount=it},updated){op,handle->
-        account.group(op,"handle" to handle)
+    if(friendsOpen)FriendConnections(player,{friendsOpen=false},{friendCount=it},updated){op,handle,requestId->
+        if(requestId!=null)account.group(op,"handle" to handle,"requestId" to requestId)
+        else account.group(op,"handle" to handle)
     }
 }
 

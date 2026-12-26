@@ -94,7 +94,8 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
             }
             HorizontalDivider(color=Foreground.copy(.14f))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                for((title,value) in listOf("Cards" to "$count / $target","Cost" to summary.label())){
+                val countLabel=if(readOnly && deck.format.isEmpty())count.toString() else "$count / $target"
+                for((title,value) in listOf("Cards" to countLabel,"Cost" to summary.label())){
                     Column(Modifier.weight(1f).padding(vertical=8.dp)){
                         Text(title,fontSize=11.sp,lineHeight=14.sp,color=Muted)
                         Text(value,fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)

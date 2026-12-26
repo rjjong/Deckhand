@@ -463,7 +463,7 @@ function wantsTileHtml(it, showAlerts, readOnly = false) {
       ${showAlerts ? pwPillHtml(it.name) : ''}
       ${available ? '<span class="pg-spare" aria-hidden="true">✓</span>' : ''}
     </div>
-    <div class="col-tile-info"><div class="l1">${name}</div>
+    <div class="col-tile-info"><div class="l1"${readOnly ? ` data-qty="${Number(it.qty) || 1}"` : ''}>${name}</div>
       ${detail ? `<div class="l2 want-in">${detail}</div>` : ''}
     </div>
     ${selected ? '<span class="csel-mark">✓</span>' : ''}
