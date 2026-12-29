@@ -7,6 +7,6 @@ export const screens = new Map(Object.entries({
   }));
 
 export function activityCode(player, now = Date.now()) {
-  return now - player.active_at < 120000 && now - player.seen < 120000 && screens.has(player.activity)
+  return !player.hide_activity && now - player.active_at < 120000 && now - player.seen < 120000 && screens.has(player.activity)
     ? player.activity : null;
 }

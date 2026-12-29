@@ -93,3 +93,24 @@ test('request and sync validation reject malformed or unbounded set filters', ()
   const records = syncProjectStorage('settings:app', JSON.stringify(settings));
   assert.deepEqual(JSON.parse(syncRestoreStorage('settings:app', records)), settings);
 });
+
+test('ghost scans rank booster printings including eligible inserts and card backs', async () => {
+  const {boosterPool} = await import('../server/scanner/booster-pools.mjs');
+  const pool = boosterPool('otj');
+  const catalog = {records:[
+    ['otj','4f8dc511-e307-4412-bb79-375a6077312d'],
+    ['otj','ddec615b-537a-4fef-a2a7-9bdf74c0192a'],
+    ['otp','fbd897e0-0f6b-4a35-9f33-a16d85ddfad8'],
+    ['spg','11130547-391b-4fe7-8821-ef9514f6073f'],
+    ['spg','3d5073a2-4839-4f33-bda4-6f0a98d3739b'],
+    ['otj','4f8dc511-e307-4412-bb79-375a6077312d_back'],
+    ['new','unlisted']
+  ].map(([set,id])=>({metadata:{set},id}))};
+  const filter={boosterSet:'otj',excludedSets:['otj','otp']};
+  assert.ok(scannerSetFiltersValid(filter));
+  for (const boosterSet of [123,'OTJ','../xyz','a'.repeat(11)])
+    assert.equal(scannerSetFiltersValid({boosterSet}),false);
+  assert.deepEqual([...scannerAllowedRows(catalog,filter,pool)],[1,0,1,1,0,1,0]);
+  assert.deepEqual([...scannerAllowedRows(catalog,{boosterSet:'new'})],[0,0,0,0,0,0,1]);
+  assert.deepEqual([...scannerAllowedRows(catalog)],[1,1,1,1,1,1,1]);
+});

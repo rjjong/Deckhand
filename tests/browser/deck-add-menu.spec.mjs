@@ -164,12 +164,45 @@ test('binder destination excludes a single source and allows mixed locations',as
     await page.locator('#fabMenu').getByText('Add to binder…').click();
   };
   await choose();
-  await expect(page.locator('#bindersPop button[data-pick]:disabled')).toHaveCount(1);
-  await page.evaluate(()=>{document.body.click();state.colSel=new Set([0,1]);render()});
+  await expect(page.locator('#binderPicker button[data-pick]:disabled')).toHaveCount(1);
+  await expect(page.locator('#binderPicker [role="dialog"]')).toBeVisible();
+  await page.locator('#binderPicker .card-transfer-close').click();
+  await expect(page.locator('#binderPicker')).toHaveCount(0);
+  await page.evaluate(()=>{state.colSel=new Set([0,1]);render()});
   await choose();
-  await expect(page.locator('#bindersPop button[data-pick]:disabled')).toHaveCount(0);
-  await page.locator('#bindersPop [data-pick="bound"]').click();
+  await expect(page.locator('#binderPicker button[data-pick]:disabled')).toHaveCount(0);
+  await page.locator('#binderPicker [data-pick="bound"]').click();
   expect(await page.evaluate(()=>state.collection.items.map(i=>[i.binder,i.qty,!!i.foil]).sort())).toEqual([['bound',1,false],['bound',2,true]]);
+});
+
+test('Unsorted has compact destination rows and can create a private binder',async ({page})=>{
+  await page.evaluate(()=>{ switchPage('collection'); });
+  const tile=page.locator('.col-tile').first();
+  await tile.dispatchEvent('pointerdown',{pointerType:'touch'});
+  await expect(page.locator('#colSelFab')).toBeVisible();
+  await tile.dispatchEvent('pointerup');
+  for(const [name,id] of [['Wants','wantListPicker'],['binder','binderPicker']]){
+    await page.locator('#colSelFab').click();
+    await page.locator('#fabMenu').getByText('Add to '+name+'…').click();
+    const picker=page.locator('#'+id);
+    await expect(picker.locator('[role="dialog"]')).toBeVisible();
+    await expect(picker.locator('[data-create] svg')).toHaveCSS('height','20px');
+    expect((await picker.locator('[data-create]').boundingBox()).height).toBeLessThan(56);
+    if(name==='Wants') {
+      await picker.locator('.card-transfer-close').click();
+      await expect(picker).toHaveCount(0);
+    }else{
+      await picker.locator('[data-create]').click();
+      const friends=page.locator('#inAppPrompt input[type=checkbox]');
+      await expect(friends).not.toBeChecked();
+      await page.locator('#iapInput').fill('Personal');
+      await page.locator('#iapOk').click();
+      await expect.poll(()=>page.evaluate(()=>{
+        const binder=state.collection.binders.find(b=>b.name==='Personal');
+        return binder && !binder.friendsVisible && state.collection.items.some(c=>c.binder===binder.id);
+      })).toBe(true);
+    }
+  }
 });
 
 test('Collection multiselect shares the circular animated actions and preserves selection on close', async ({
@@ -187,12 +220,13 @@ test('Collection multiselect shares the circular animated actions and preserves 
   await page.locator('#colSelFab').click();
   await expect(page.getByRole('dialog', { name: 'Selected cards', exact: true })).toBeVisible();
   await expect(page.locator('#fabMenu .fab-action')).toHaveText([
+    'Select all',
     'Deselect all',
-    'Remove from collection',
-    'Add to trade',
     'Add to deck…',
     'Add to binder…',
-    'Select all',
+    'Add to Wants…',
+    'Add to trade',
+    'Remove from collection',
   ]);
   expect(
     await page

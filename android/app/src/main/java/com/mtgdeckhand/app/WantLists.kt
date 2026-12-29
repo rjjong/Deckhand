@@ -35,9 +35,9 @@ internal fun wantGroups(all:List<Copy>,lists:List<WantList>):Map<String,List<Cop
     for(list in lists)put(list.folder().id,all.filter{list.id in it.listIds.orEmpty()})
 }
 
-internal data class LocalWant(val name:String,val printing:String,val lists:Set<String>,val unlisted:Boolean)
+internal data class LocalWant(val name:String,val printing:String,val lists:Set<String>,val unlisted:Boolean,val qty:Int=1)
 internal data class LocalWants(val lists:List<WantList> = emptyList(),val manual:List<LocalWant> = emptyList()){
-    fun update(cards:List<Copy>,listId:String?,remove:Boolean=false):LocalWants {
+    fun update(cards:List<Copy>,listId:String?,remove:Boolean=false,importQuantities:Boolean=false):LocalWants {
         val byName=manual.associateBy{it.name.lowercase()}.toMutableMap()
         for(card in cards){
             val key=card.name.lowercase()
@@ -48,7 +48,9 @@ internal data class LocalWants(val lists:List<WantList> = emptyList(),val manual
                 if(listId==null || left.isEmpty() && !old.unlisted)byName.remove(key)
                 else byName[key]=old.copy(lists=left)
             }else{
-                byName[key]=LocalWant(card.name,card.printing,old?.lists.orEmpty()+listOfNotNull(listId),old?.unlisted==true || listId==null)
+                val count=maxOf(old?.qty?:1,if(importQuantities)card.qty else 1)
+                byName[key]=LocalWant(card.name,if(importQuantities)old?.printing?:card.printing else card.printing,
+                    old?.lists.orEmpty()+listOfNotNull(listId),old?.unlisted==true || listId==null,count)
             }
         }
         return copy(manual=byName.values.toList())
@@ -60,14 +62,14 @@ internal data class LocalWants(val lists:List<WantList> = emptyList(),val manual
     })
 
     fun cards(shelves:List<Shelf>,groups:Map<String,List<Copy>>):List<Copy>{
-        val byName=manual.associate{it.name.lowercase() to Copy("wants",it.printing,it.name).apply{listIds=it.lists.toList()}}.toMutableMap()
+        val byName=manual.associate{it.name.lowercase() to Copy("wants",it.printing,it.name,qty=it.qty.coerceAtLeast(1)).apply{listIds=it.lists.toList()}}.toMutableMap()
         val names=mutableMapOf<String,MutableSet<String>>()
         for(deck in shelves.filter{it.deck})for(card in groups[deck.id].orEmpty()){
             if(!(card.proxy || deck.virtual) || basicLandName.matches(card.name))continue
             val key=card.name.lowercase()
             val old=byName[key]
             val count=(old?.proxyQty?:0)+card.qty
-            byName[key]=Copy("wants",card.printing,card.name,section=names.getOrPut(key){linkedSetOf()}.apply{add(deck.name)}.joinToString(", "),qty=count).apply{
+            byName[key]=Copy("wants",card.printing,card.name,section=names.getOrPut(key){linkedSetOf()}.apply{add(deck.name)}.joinToString(", "),qty=maxOf(count,old?.qty?:0)).apply{
                 proxyQty=count
                 listIds=old?.listIds
             }

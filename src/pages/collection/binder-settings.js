@@ -1,4 +1,20 @@
 // Collection binder settings: a full-screen editor with a scrollable body.
+function promptNewBinder(done, initial = '') {
+  let visibility;
+  openInAppPrompt('New binder name', 'Binder name', initial, value => {
+    const name = value?.trim();
+    done(name ? {id:'bnd_' + crypto.randomUUID(), createdAt:Date.now(), name, friendsVisible:visibility.checked} : null);
+  }, {
+    setup(input) {
+      const label = document.createElement('label');
+      label.className = 'scanner-setting-toggle';
+      label.innerHTML = '<span>Friends can view this binder</span><input type="checkbox">';
+      visibility = label.querySelector('input');
+      input.after(label);
+    }
+  });
+}
+
 function openBinderRules(b, isNew) {
   if (document.getElementById('binderRulesSheet')) return;
   const r = JSON.parse(JSON.stringify(b.rules || {}));

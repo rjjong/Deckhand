@@ -1,8 +1,189 @@
 {
   "series": "1.0",
-  "code": 97,
+  "code": 118,
   "published": true,
   "history": [
+    {
+      "version": "1.0.59",
+      "date": "2026-12-29",
+      "notes": [
+        "Join a Booster Draft as a guest with a username. You can return to your seat on the same device. The Local draft shortcut is hidden in Limited Events.",
+        "Choosing a set updates the booster size. Ghost scans use that set’s booster printings, including bonus cards where available.",
+        "Save or create an event from the fixed header and schedule it with the updated date and time picker.",
+        "Seats are shuffled automatically. The pick timer starts off, and a pause icon appears beside the clock when paused. Opened boosters stay hidden during picks.",
+        "Enter match results with just the win and draw counters. Finishing the event locks the scores."
+      ]
+    },
+    {
+      "version": "1.0.58",
+      "date": "2026-12-29",
+      "notes": [
+        "Request a trade with a friend on Stef’s Deckhand from Playgroup, a shared binder or Wants.",
+        "Review offers, counter, and check the combined balance. Finish your side to update your collection and trade history.",
+        "Choose whether to share Wants with these friends in My Profile. Sharing starts off."
+      ]
+    },
+    {
+      "version": "1.0.57",
+      "date": "2026-12-29",
+      "notes": [
+        "Scan or search for every card in each ghost booster. You and the organizer can review the saved lists in event history, even after returning the cards.",
+        "Limited Events now shows the set, time and location on a full-width banner beneath the frosted header.",
+        "See active events and unread Playgroup notifications on the main menu icons. Limited Events sits above Trade and News follows Land Calculator."
+      ]
+    },
+    {
+      "version": "1.0.56",
+      "date": "2026-12-29",
+      "notes": [
+        "Open Limited Events to host a Booster Draft or Sealed prerelease. Invite Playgroup friends, share a QR code or add guests.",
+        "Follow synchronized picks, deck construction and rounds. Open Life Tracker from your matchup and hold the round timer to turn it toward the other player.",
+        "Enter results and see Swiss standings. Organizers can adjust time, tables and scores.",
+        "When ghosting is enabled, ghost players photograph each opened booster. Organizers review the photos and confirm returned cards after play.",
+        "Skipping a high roll now keeps the winning player highlighted.",
+        "Updated the deck combo catalog."
+      ]
+    },
+    {
+      "version": "1.0.55",
+      "date": "2026-12-29",
+      "notes": [
+        "Sync errors and changes that need review now send technical details and stack traces to the developer. Reports exclude your email, deck names and card data.",
+        "Reports retry in the background. Edits that succeed on automatic retry stay quiet."
+      ]
+    },
+    {
+      "version": "1.0.54",
+      "date": "2026-12-29",
+      "notes": [
+        "Life, poison and commander damage adjustments fade after 2.5 seconds. Opening player options or changing another player’s score keeps the original timer.",
+        "History groups rapid changes over the same interval as the table.",
+        "The chosen player stays highlighted while the starting player or Highest Roll result is shown, even if you skip the animation."
+      ]
+    },
+    {
+      "version": "1.0.53",
+      "date": "2026-12-29",
+      "notes": [
+        "Poison and commander damage now adjust the right counters. Holding minus only removes the amount recorded.",
+        "Commander damage uses 16 in Pauper Commander, 21 in Commander and is disabled in Duel Commander.",
+        "Life changes stay visible when you open player options. Simultaneous taps, counter updates and turn changes keep the latest score.",
+        "Optionally ignore repeat card names for 500 ms in scanner settings. Separate binder pockets are rechecked after the pause.",
+        "Updated the deck combo catalog."
+      ]
+    },
+    {
+      "version": "1.0.52",
+      "date": "2026-12-29",
+      "notes": [
+        "Select scans and tap + to create a deck or add them to an existing deck in one step.",
+        "An unrelated sync conflict no longer blocks a new deck. Tap Review sync conflict to see the pending change and your options.",
+        "Adds to decks, binders and Wants can wait for a background refresh. Scans keep duplicate quantities in Wants and mixed selections keep their foil finishes."
+      ]
+    },
+    {
+      "version": "1.0.51",
+      "date": "2026-12-28",
+      "notes": [
+        "Friends’ Wants show card images without repeated names. Hide activity is first in My Profile actions.",
+        "Open a matching friend’s Deckhand discussion from Inspiration. Public comments require support from the creator’s server."
+      ]
+    },
+    {
+      "version": "1.0.50",
+      "date": "2026-12-28",
+      "notes": [
+        "Online status appears on avatars. Hide your activity in Profile actions or copy your User ID in Add friends.",
+        "Discuss shared decks across apps and open replies and likes from notifications.",
+        "Browse shared binders when both apps support it. New binders start private and existing visibility stays unchanged."
+      ]
+    },
+    {
+      "version": "1.0.49",
+      "date": "2026-12-28",
+      "notes": [
+        "View friends now works across Deckhand apps when both servers support friend lists. Send or accept requests directly from the list."
+      ]
+    },
+    {
+      "version": "1.0.48",
+      "date": "2026-12-28",
+      "notes": [
+        "A friend’s Wants now shows the cards without captions. A badge below the mana cost shows how many copies they want when it’s more than one."
+      ]
+    },
+    {
+      "version": "1.0.47",
+      "date": "2026-12-28",
+      "notes": [
+        "Hold cards in a friend’s Wants and tap + to add them to your Wants or offer spare copies in a trade.",
+        "Open a wanted card and use + to start or update a trade.",
+        "Flip double-sided cards using the button halfway down the left edge of the card."
+      ]
+    },
+    {
+      "version": "1.0.46",
+      "date": "2026-12-28",
+      "notes": [
+        "This release updates the desktop trade layout. Android functionality is unchanged."
+      ]
+    },
+    {
+      "version": "1.0.45",
+      "date": "2026-12-28",
+      "notes": [
+        "New binders are visible to friends by default. You can make them private before saving.",
+        "Select spare cards from a friend’s Wants to start or update a trade.",
+        "Select all matching cards and add spare copies to your trade from the collection menu."
+      ]
+    },
+    {
+      "version": "1.0.44",
+      "date": "2026-12-28",
+      "notes": [
+        "Accept a friend’s trade to add requested spare cards to your offer for review. You can remove them before confirming.",
+        "Tap a trading partner’s name to open their profile and browse the binders they share."
+      ]
+    },
+    {
+      "version": "1.0.43",
+      "date": "2026-12-28",
+      "notes": [
+        "Use + in All wants or a named want list to import a pasted list, TXT or CSV file.",
+        "Turn a detected land strategy on or off with one switch. Your deck keeps its land offset either way."
+      ]
+    },
+    {
+      "version": "1.0.42",
+      "date": "2026-12-28",
+      "notes": [
+        "See published brackets and visibility for shared decks on supported servers.",
+        "Removed the Deckhand prefix in Inspiration and the border around the shared deck menu."
+      ]
+    },
+    {
+      "version": "1.0.41",
+      "date": "2026-12-28",
+      "notes": [
+        "Discover public decks from Stef’s Deckhand in Inspiration.",
+        "View a deck creator’s profile and invite them to your playgroup. The profile menu now has a borderless icon."
+      ]
+    },
+    {
+      "version": "1.0.40",
+      "date": "2026-12-27",
+      "notes": [
+        "View friends’ shared decks across compatible Deckhand servers from their profile or Shared With Me."
+      ]
+    },
+    {
+      "version": "1.0.39",
+      "date": "2026-12-27",
+      "notes": [
+        "Mark basic lands as proxies without blocking sync for the rest of the selection. For a pending proxy change, choose Apply change in Account & Sync.",
+        "Deckhand now warns you before a basic land can block a binder addition."
+      ]
+    },
     {
       "version": "1.0.38",
       "date": "2026-12-26",

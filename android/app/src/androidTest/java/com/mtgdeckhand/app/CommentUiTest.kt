@@ -113,7 +113,7 @@ class CommentUiTest {
             Thread.sleep(250)
         }
         val clicked=AtomicReference("")
-        val post=GroupComment("Mage","@Sol Ring",System.currentTimeMillis(),1,null,false,false,null,null,null,null,true)
+        val post=GroupComment("Mage","@Sol Ring",System.currentTimeMillis(),"1",null,false,false,null,null,null,null,true)
         try{
             val tags=runBlocking{cardMentions(post.message){listOf(OracleRow("ring","Sol Ring","sol ring","","","",""))}}
             inst.runOnMainSync{

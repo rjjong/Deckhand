@@ -76,6 +76,48 @@ test.beforeEach(async ({ page }) => {
   }, cards);
 });
 
+test('importing a want list reviews quantities and never changes owned cards or proxies',async ({page})=>{
+  await page.route('**/cards/collection', route => route.fulfill({ json: { data: [
+    ...cards, {...cards[2],name:'Island',type_line:'Basic Land — Island'}
+  ] } }));
+  const before = await page.evaluate(() => {
+    state.collection.wantLists=[{id:'picks',name:'Picks & gifts'}];
+    openBinderIn('want-list:picks');
+    return [state.collection.items,state.decksIndex];
+  });
+  await page.locator('#binderFab').click();
+  await page.locator('#bfImport').click();
+  const dialog=page.locator('#colImportOverlay');
+  await expect(dialog).toContainText('Picks & gifts');
+  await expect(dialog.locator('#ciBinder,#ciExport')).toHaveCount(0);
+  await dialog.locator('#ciText').fill('2 Alpha Adept\n1x Alpha Adept\nBeta Mage\nIsland\nUnknown');
+  await dialog.locator('#ciGo').click();
+  await expect(dialog.locator('#ciReport')).toContainText('4 cards');
+  await expect(dialog.locator('#ciReport')).toContainText('Island, Unknown');
+  await expect(page.locator('.want-tile')).toHaveCount(0);
+  await dialog.locator('#ciGo').click();
+  await expect(page.locator('.want-tile')).toHaveCount(2);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>computeWants('want-list:picks').map(c=>c.qty))).toEqual([3,3]);
+  await page.evaluate(()=>openBinderIn('__wants__'));
+  await page.locator('#binderFab').click();
+  await page.locator('#bfImport').click();
+  await dialog.locator('#ciFile').setInputFiles({name:'cards.csv',mimeType:'text/csv',
+    buffer:Buffer.from('Name,Quantity\nGamma Sage,5\nAlpha Adept,2')});
+  await expect(dialog.locator('#ciText')).toHaveValue(/Gamma Sage,5/);
+  await dialog.locator('#ciGo').click();
+  await expect(dialog.locator('#ciGo')).toHaveText('Import cards');
+  await dialog.locator('#ciGo').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>Object.fromEntries(state.collection.wantsManual.map(c=>[c.name,c.qty]))))
+    .toEqual({'Alpha Adept':3,'Beta Mage':3,'Gamma Sage':5});
+  expect(await page.evaluate(()=>[state.collection.items,state.decksIndex])).toEqual(before);
+  await page.evaluate(()=>openBinderIn('__proxies__'));
+  await page.locator('#binderFab').click();
+  await expect(page.locator('#bfCardmarket')).toBeVisible();
+  await expect(page.locator('#bfImport')).toHaveCount(0);
+});
+
 async function selectAllWants(page) {
   const first = page.locator('.want-tile').first();
   const box = await first.boundingBox();

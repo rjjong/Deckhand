@@ -17,6 +17,7 @@ function normalizeScannerSettings(value = {}) {
       : fallback;
   return {
     scannerIgnoreSession: value?.scannerIgnoreSession === true,
+    scannerNameCooldown: value?.scannerNameCooldown === true,
     scannerIdThreshold: number('scannerIdThreshold', 0.6, 0, 1),
     scannerCornerThreshold: number('scannerCornerThreshold', 0.02, 0, 1),
     scannerIntervalMs: Math.round(number('scannerIntervalMs', 200, 100, 10000)),

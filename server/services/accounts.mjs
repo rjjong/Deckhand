@@ -23,7 +23,7 @@ export function normalizeEmail(value) {
     ? email
     : null;
 }
-function normalizeUsername(value) {
+export function normalizeUsername(value) {
   if (value == null) return null;
   if (typeof value !== 'string') return undefined;
   const name = value.normalize('NFC').trim();

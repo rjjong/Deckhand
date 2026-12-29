@@ -75,8 +75,12 @@ internal fun DungeonSheet(game:Match,initial:Int,scores:List<Score>,store:GameSt
     }
     fun venture(room:String){
         if(current==null || room !in choices)return
-        store.play(game.venture(player,current,room))
-        if(dungeons.getValue(current).getValue(room).isEmpty())view=null
+        store.update(game.started){
+            val latest=it.scores()[player]
+            if(latest.dungeon!=score.dungeon || latest.room!=score.room)return@update it
+            if(dungeons.getValue(current).getValue(room).isEmpty())view=null
+            it.venture(player,current,room)
+        }
     }
     Dialog(onDismissRequest={if(view!=null)view=null else close()},properties=DialogProperties(usePlatformDefaultWidth=false)){
         Surface(Modifier.padding(8.dp).widthIn(max=500.dp).fillMaxWidth(),shape=RoundedCornerShape(24.dp)){
@@ -118,11 +122,13 @@ internal fun DungeonSheet(game:Match,initial:Int,scores:List<Score>,store:GameSt
                     }
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically){
-                    FilterChip(score.initiative,{store.change(TurnEvent(player,"Initiative",if(score.initiative)-1 else 1))},
+                    FilterChip(score.initiative,{store.update(game.started){
+                        it.change(TurnEvent(player,"Initiative",if(it.scores()[player].initiative)-1 else 1))
+                    }},
                         label={Text("Initiative")},leadingIcon={Icon(painterResource(R.drawable.life_initiative),null,Modifier.size(21.dp))})
                     Spacer(Modifier.weight(1f))
                     if(score.dungeon!=null)OutlinedButton(onClick={
-                        store.change(TurnEvent(player,"Dungeon",dungeon=score.dungeon))
+                        store.update(game.started){it.change(TurnEvent(player,"Dungeon",dungeon=score.dungeon))}
                         view=null
                     }){Text("Leave")}
                 }

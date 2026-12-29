@@ -21,6 +21,7 @@ let state = {
   hideUpdateNotices: false,
   hideCollectionFolderPrices: false,
   scannerIgnoreSession: false,
+  scannerNameCooldown: false,
   scannerIdThreshold: 0.6,
   scannerCornerThreshold: 0.02,
   scannerIntervalMs: 200,

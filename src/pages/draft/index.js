@@ -41,13 +41,14 @@ function draftNew(keep) {
     players: k.players || [],
     seats: [],
     packSize: k.packSize || 14,
+    setCode: k.setCode || '',
     packs: 3,
     bo: k.bo || 3,
     rounds: k.rounds || 3,
     roundsAuto: k.roundsAuto !== false,
     roundMin: k.roundMin || 50,
     buildMin: k.buildMin || 30,
-    pickTimer: k.pickTimer !== false,
+    pickTimer: k.pickTimer === true,
     pick: null,
     build: null,
     rs: [],
@@ -408,7 +409,7 @@ function draftPaintClock() {
   const el = document.getElementById('drClock');
   if (!el || !t) return;
   const left = drTLeft(t);
-  el.textContent = draftClockFmt(left);
+  el.textContent = draftClockFmt(left) + (t.mode === 'pick' && t.pausedLeft != null ? ' ⏸' : '');
   el.classList.toggle('low', left > 0 && left <= (d.phase === 'drafting' ? 5000 : 300000));
   const bar = document.getElementById('drBar');
   if (bar)
@@ -448,6 +449,7 @@ function draftPageHtml() {
       <span class="hub-eyebrow">DRAFT TOOLS</span>
       <h1>${intro[0]}</h1>
       <p>${intro[1]}</p>
+      ${d.phase === 'setup' ? '<a class="ghost-btn dr-join" href="/g/draft">Join a draft with a code</a>' : ''}
     </section>
     ${draftTopHtml(d)}
     <section class="hub-actions tool-sections" aria-label="${'Draft tools'}">
@@ -580,6 +582,10 @@ function draftPhaseHtml(d) {
       </div>
       <div class="panel-card">
         ${toolPanelHeadingHtml(ICONS.settings, 'Settings', 'Set up your draft')}
+        <label class="dr-set">
+          <span class="l1">Set</span>
+          <select id="drSet" aria-label="Magic set"><option value="">Mixed sets</option></select>
+        </label>
         <div class="dr-set">
           <div>
             <div class="l1">${'Pack size'}</div>
@@ -588,6 +594,7 @@ function draftPhaseHtml(d) {
           ${seg(d.packSize, [
             [14, '14', 'pack14'],
             [15, '15', 'pack15'],
+            ...(![undefined, 14, 15].includes(boosterSizes[d.setCode]) ? [[boosterSizes[d.setCode], boosterSizes[d.setCode], 'pack-auto']] : []),
           ])}
         </div>
         <div class="dr-set">
@@ -651,9 +658,6 @@ function draftPhaseHtml(d) {
             <span class="dr-arrow">↻</span>${'Pack 1 and 3: left'}<br />${'Pack 2: right'}
           </div>
         </div>
-        <button type="button" class="ghost-btn" data-dr="reshuffle" style="width:100%;">
-          ⇄ ${'Shuffle the seats'}
-        </button>
       </div>
       <div class="panel-card">
         <div class="panel-h">${'Round 1'}</div>
@@ -857,10 +861,11 @@ function draftOpenLife(a, b) {
 function draftResultMenu(anchor, d, i) {
   const r = d.rs[d.rs.length - 1],
     mt = r && r.matches[i];
-  if (!mt || mt.b == null) return;
+  if (d.phase !== 'rounds' || !mt || mt.b == null) return;
   const A = escapeHtml(draftName(d, mt.a)),
     B = escapeHtml(draftName(d, mt.b));
   const set = (aw, bw, dd) => () => {
+    if (d.phase !== 'rounds') return;
     mt.res = aw == null ? null : { aw, bw, d: dd || 0 };
     draftSave();
     render();
@@ -981,11 +986,9 @@ function draftAction(act, el) {
       save();
       return;
     case 'pack14':
-      d.packSize = 14;
-      save();
-      return;
     case 'pack15':
-      d.packSize = 15;
+    case 'pack-auto':
+      d.packSize = act === 'pack-auto' ? boosterSizes[d.setCode] : Number(act.slice(4));
       save();
       return;
     case 'ptimer-on':
@@ -1009,10 +1012,6 @@ function draftAction(act, el) {
       draftRememberNames(d.players.map((p) => p.name));
       d.seats = draftShuffle(d.players.map((p) => p.id));
       draftGo('seating');
-      return;
-    case 'reshuffle':
-      d.seats = draftShuffle(d.seats);
-      save();
       return;
     case 'draft-start':
       d.pick = {
@@ -1195,6 +1194,7 @@ function draftAction(act, el) {
           state.draft = draftNew({
             players: d.players.map((p) => ({ id: p.id, name: p.name, dropped: false })),
             packSize: d.packSize,
+            setCode: d.setCode,
             bo: d.bo,
             rounds: d.rounds,
             roundsAuto: d.roundsAuto,
@@ -1228,6 +1228,25 @@ function wireDraftPage() {
     if (!b || b.disabled || !main.contains(b)) return;
     draftAction(b.dataset.dr, b);
   });
+  const setPicker = main.querySelector('#drSet');
+  if (setPicker) {
+    resolveLegalSets().then(() => {
+      if (!setPicker.isConnected) return;
+      const sets = limitedSets(state.allSetsRaw || []);
+      for (const set of sets) setPicker.add(new Option(set.name, set.code));
+      const d = state.draft;
+      if (d.setCode && !sets.some(s => s.code === d.setCode))
+        setPicker.add(new Option(d.setCode.toUpperCase(), d.setCode));
+      setPicker.value = d.setCode || '';
+      enhanceSelects(setPicker.parentElement);
+      setPicker.onchange = () => {
+        d.setCode = setPicker.value;
+        d.packSize = sets.find(s => s.code === d.setCode)?.size || 14;
+        draftSave();
+        render();
+      };
+    });
+  }
   const inp = document.getElementById('drName');
   inp?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {

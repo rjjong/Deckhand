@@ -57,11 +57,24 @@ fun Hero(){
 }
 
 @Composable
-fun HubRow(icon:Int,label:String,hint:String,click:()->Unit){
+fun HubRow(icon:Int,label:String,hint:String,click:()->Unit)=HubRow(icon,label,hint,0,click)
+
+@Composable
+internal fun HubRow(icon:Int,label:String,hint:String,count:Int,click:()->Unit){
     Surface(onClick=click,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(18.dp),
         border=BorderStroke(.8.dp,Foreground.copy(.17f)),color=Glass){
         Row(Modifier.padding(14.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(painterResource(icon),null,Modifier.size(40.dp).background(Accent.copy(.12f),RoundedCornerShape(11.dp)).padding(10.dp),tint=Accent)
+            Box(Modifier.size(40.dp)){
+                Icon(painterResource(icon),null,Modifier.fillMaxSize().background(Accent.copy(.12f),RoundedCornerShape(11.dp)).padding(10.dp),tint=Accent)
+                if(count>0)Row(Modifier.align(Alignment.TopEnd).offset(8.dp,(-9).dp)
+                    .background(androidx.compose.ui.graphics.Color(0xffbf323b),CircleShape)
+                    .padding(horizontal=5.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                    Icon(painterResource(R.drawable.web_bell),"Notifications",Modifier.size(11.dp),tint=androidx.compose.ui.graphics.Color.White)
+                    Text(if(count>99)"99+" else count.toString(),fontSize=11.sp,lineHeight=14.sp,maxLines=1,
+                        fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color.White)
+                }
+            }
             Column(Modifier.weight(1f).padding(horizontal=12.dp)){
                 Text(label,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 if(hint.isNotBlank())Text(hint,color=Muted,fontSize=12.sp,lineHeight=18.sp)
@@ -87,6 +100,7 @@ fun LocalReminder(account:AccountModel,backup:()->Unit){
 fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Copy)->Unit,backup:()->Unit,
     trade:()->Unit,close:()->Unit){
     val context=LocalContext.current
+    val limited=LocalLimited.current
     var page by remember{mutableStateOf(initial)}
     var dialog by remember{mutableStateOf("")}
     val prefs=context.getSharedPreferences("navigation",0)
@@ -106,11 +120,13 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                     Hero()
                     if(!account.active)LocalReminder(account,backup)
                     val nav=LocalGroup.current
-                    if(account.active)HubRow(R.drawable.web_friends,"Playgroup"+account.social.badge(),"Friends, trades and comments"){nav?.go("friends")}
+                    if(account.active)HubRow(R.drawable.web_friends,"Playgroup","Friends, trades and comments",account.social.badgeCount()){nav?.go("friends")}
+                    HubRow(R.drawable.web_draft,"Limited Events","Booster Draft, Sealed and prereleases",limited?.events?.count{it.active}?:0){
+                        if(limited!=null)limited.open("") else page="Draft"
+                    }
                     HubRow(R.drawable.web_trade,"Trade","Compare cards and confirm a trade"){if(account.active)trade() else dialog="Account & Sync"}
-                    HubRow(R.drawable.web_news,"News","Latest Magic news"){page="News"}
                     HubRow(R.drawable.web_lands,"Land Calculator","Calculate basic lands from mana symbols"){page="Lands"}
-                    HubRow(R.drawable.web_draft,"Draft tools","Seats, timers, pairings and standings"){page="Draft"}
+                    HubRow(R.drawable.web_news,"News","Latest Magic news"){page="News"}
                     HubRow(R.drawable.web_gavel,"Ask AI Judge","Look up rules and ask a question"){page="Judge"}
                     HubRow(R.drawable.web_library,"Format rules","Read the rules for each format"){page="Format rules"}
                     HubRow(R.drawable.web_ban,"Ban lists","Check banned and restricted cards"){page="Ban lists"}

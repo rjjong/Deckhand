@@ -53,7 +53,7 @@ internal fun BinderIcon(id:String,size:androidx.compose.ui.unit.Dp=18.dp){
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(Shelf)->Unit,delete:()->Unit){
-    val original=binder.binderSettings?:BinderSettings()
+    val original=binder.binderSettings?:BinderSettings(friendsVisible=false)
     var name by remember{mutableStateOf(binder.name)}
     var friendsVisible by remember{mutableStateOf(original.friendsVisible)}
     var icons by remember{mutableStateOf(original.glyphs)}

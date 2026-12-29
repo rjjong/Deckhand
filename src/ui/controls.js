@@ -402,14 +402,6 @@ document.addEventListener(
       }
       return;
     }
-    const bp = document.getElementById('bindersPop');
-    if (bp) {
-      if (!inside('#bindersPop')) {
-        swallow();
-        bp.remove();
-      }
-      return;
-    }
     const pd = Array.from(document.querySelectorAll('.pd-panel')).find((p) => !p.hidden);
     if (pd) {
       if (!inside('.pd')) {

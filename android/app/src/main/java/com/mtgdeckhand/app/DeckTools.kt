@@ -55,7 +55,7 @@ fun Choice(label:String,values:List<String>,selected:String,icon: (@Composable (
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,shareCode:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},highlightCards:(CollectionHighlight)->Map<String,String> = {emptyMap()},open:(Copy)->Unit) {
+fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>,landAdvice:String?,history:List<DeckChange>,addIdeas:(List<Copy>,String)->Unit,back:()->Unit,command:(String)->Unit,bulk:(List<Copy>,String)->Unit,readOnly:Boolean=false,sharedBy:String?=null,shareCode:String?=null,canImport:Boolean=false,thread:ThreadKey?=null,publication:PublicDeck?=null,likesChanged:(Int)->Unit={},highlightCards:(CollectionHighlight)->Map<String,String> = {emptyMap()},viewCreator:(()->Unit)?=null,open:(Copy)->Unit) {
     var filters by rememberSaveable(deck.id,deck.virtual){mutableStateOf(DeckFilters())}
     var term by rememberSaveable {mutableStateOf("")}
     var showFilters by rememberSaveable {mutableStateOf(false)}
@@ -150,7 +150,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
         }
     }
     // The banner scrolls out of the lazy grid. Keep the request alive until the deck closes.
-    val likeButton:(@Composable ()->Unit)?=if(account!=null && (discussion!=null || publication!=null))
+    val likeButton:(@Composable ()->Unit)?=if(account!=null && publication?.id?.startsWith("stef-")!=true && discussion?.requestId==null && (discussion!=null || publication!=null))
         key(account.accountId,discussion,publication?.id){rememberDeckLikes(account,discussion,publication,likesChanged)}
     else null
     val tabs=listOf("Decklist","Stats")+ (if(readOnly)emptyList() else listOf("Inspiration")) + (if(discussion==null)emptyList() else listOf("Comments"))
@@ -175,10 +175,13 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
             }
             if(readOnly)Box{
                 var menu by remember(deck.id){mutableStateOf(false)}
-                HeaderIconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Shared deck actions",
-                    Modifier.size(40.dp).background(Foreground.copy(.08f),RoundedCornerShape(20.dp))
-                        .border(1.dp,Foreground.copy(.15f),RoundedCornerShape(20.dp)).padding(8.dp))}
+                IconButton(onClick={menu=true}){
+                    Icon(Icons.Default.MoreVert,"Shared deck actions",tint=Color.White)
+                }
                 AnchoredMenu(menu,{menu=false}){
+                    if(viewCreator!=null)DropdownMenuItem(text={Text("View profile")},
+                        leadingIcon={Icon(painterResource(R.drawable.web_friends),null,tint=Accent)},
+                        onClick={menu=false;viewCreator()})
                     if(canImport)DropdownMenuItem(text={Text("Import deck")},
                         leadingIcon={Icon(painterResource(R.drawable.web_imp),null,tint=Accent)},
                         onClick={menu=false;command("Import deck")})

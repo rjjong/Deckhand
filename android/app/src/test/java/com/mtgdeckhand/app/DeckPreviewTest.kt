@@ -10,6 +10,21 @@ class DeckPreviewTest {
     private fun edit(delta:Int)=PendingEdit("edit","{}",emptyList(),preview=DeckPreview(deck.id,card=card,delta=delta))
     private fun favorite(on:Boolean)=PendingEdit("fav","{}",emptyList(),preview=DeckPreview(deck.id,on))
 
+    @Test fun basicLandProxyAdviceIsSpecificToRejectedDeckEdits(){
+        val reason="Basic lands aren't tracked in binders."
+        val single=PendingEdit("edit","""{"op":"edit","target":"deck:1","field":"proxy","value":true}""",emptyList())
+        val bulk=single.copy(payload="""{"op":"bulk","target":"deck:1","action":"Proxies"}""")
+        val binder=single.copy(payload="""{"op":"add","target":"binder:1"}""")
+        assertTrue(single.reviewMessage(reason).contains("Apply change"))
+        assertEquals(single.reviewMessage(reason),bulk.reviewMessage(reason))
+        assertEquals(reason,binder.reviewMessage(reason))
+        assertEquals("Concurrent edit",bulk.reviewMessage("Concurrent edit"))
+        assertTrue(Transfer(card=card).containsBasicLand())
+        assertTrue(Transfer(picks=listOf(card.copy(name="Snow-Covered Island"))).containsBasicLand())
+        assertTrue(Transfer(scans=listOf(Scan(1,"xyz","Wastes",1.0,1,1))).containsBasicLand())
+        assertFalse(Transfer(card=card.copy(name="Tropical Island")).containsBasicLand())
+    }
+
     @Test fun changingOnePrintingPricesTheNewFinishImmediately(){
         val old=card.copy(qty=2).also{it.eur=2.0}
         val picked=old.copy(printing="xyz",foil=true).also{it.eur=7.5}

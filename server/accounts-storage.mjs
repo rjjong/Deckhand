@@ -14,6 +14,13 @@ export function createAccountsStorage(db) {
       message TEXT NOT NULL, version TEXT NOT NULL, created_at INTEGER NOT NULL,
       title TEXT NOT NULL DEFAULT '', image BLOB
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS sync_reports (
+      id INTEGER PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      signature TEXT NOT NULL, created_at INTEGER NOT NULL,
+      title TEXT NOT NULL, message TEXT, due INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS sync_report_time ON sync_reports(created_at);
     CREATE TABLE IF NOT EXISTS account_sessions (
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       csrf TEXT NOT NULL, expires_at INTEGER NOT NULL
@@ -189,6 +196,30 @@ export function createAccountsStorage(db) {
     addFeedback(accountId, {kind, title, message, version, image = null}) {
       db.prepare('INSERT INTO feedback (account_id, kind, title, message, version, created_at, image) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(accountId, kind, title, message, version, Date.now(), image);
+    },
+    queueSyncReport(accountId, {signature, title, message}, now) {
+      return transaction(() => {
+        const since = now - 3600000;
+        // Bound mail volume per failure, player and deployment, independently
+        // of the quota for manually submitted feedback.
+        if (db.prepare('SELECT 1 FROM sync_reports WHERE account_id=? AND signature=? AND created_at>?')
+          .get(accountId,signature,since)) return false;
+        if (db.prepare('SELECT count(*) AS n FROM sync_reports WHERE created_at>? AND account_id=?')
+          .get(since,accountId).n >= 6 ||
+          db.prepare('SELECT count(*) AS n FROM sync_reports WHERE created_at>?').get(since).n >= 60) return false;
+        db.prepare('INSERT INTO sync_reports(account_id,signature,created_at,title,message,due) VALUES(?,?,?,?,?,?)')
+          .run(accountId,signature,now,title,message,now);
+        return true;
+      });
+    },
+    nextSyncReport(now) {
+      db.prepare('DELETE FROM sync_reports WHERE created_at<=? OR (message IS NULL AND created_at<=?)')
+        .run(now-86400000,now-3600000);
+      return db.prepare('SELECT id,title,message,attempts FROM sync_reports WHERE message IS NOT NULL AND due<=? ORDER BY due,id LIMIT 1').get(now);
+    },
+    finishSyncReport(id, retryAt) {
+      if (retryAt) db.prepare('UPDATE sync_reports SET attempts=attempts+1,due=? WHERE id=?').run(retryAt,id);
+      else db.prepare('UPDATE sync_reports SET message=NULL WHERE id=?').run(id);
     },
     limit(key, maximum, windowMs, now) {
       clean.run(now);

@@ -246,35 +246,44 @@ function addManualWant(slim, folder = '__wants__') {
   } else if (entry.listIds?.length) entry.unlisted = true;
   if (slim.extraCopy || id) entry.extraCopy = true;
   if (!existing) collection.wantsManual.push(entry);
+  return entry;
+}
+
+function openCollectionPicker(id, anchor, title, summary, rows, newLabel, choose, create) {
+  if (reusableDialog(id)) return;
+  const root = document.createElement('div');
+  root.id = id;
+  root.className = 'overlay card-transfer-backdrop destination-picker';
+  root.innerHTML = cardTransferDialogHtml(title, summary, rows,
+    `<button type="button" class="destination-row" data-create>${mIco('plus')}${escapeHtml(newLabel)}</button>`);
+  brSheetOpen(root, id, () => {
+    if (anchor?.isConnected) anchor.focus({ preventScroll: true });
+  });
+  const close = () => brSheetClose(id);
+  wireCardTransferDialog(root, close);
+  for (const button of root.querySelectorAll('[data-pick]'))
+    button.onclick = () => { close(); choose(button.dataset.pick); };
+  root.querySelector('[data-create]').onclick = () => create(value => {
+    close();
+    choose(value);
+  });
 }
 
 function chooseWantList(anchor, cards, done) {
-  if (!cards.length || reusableDialog('wantListPicker')) return;
-  const root = document.createElement('div');
-  root.id = 'wantListPicker';
-  root.className = 'overlay card-transfer-backdrop';
+  if (!cards.length) return;
   const summary = cards.length === 1 ? cards[0].name : cards.length + ' cards';
   const targets = ['__wants__', ...namedWantLists().map(list => 'want-list:' + list.id)];
-  root.innerHTML = cardTransferDialogHtml('Add to Wants', summary,
-    targets.map(folder => `<button type="button" class="ghost-btn" data-want-target="${folder}">
-      ${mIco('heart')}<span>${escapeHtml(wantFolderTitle(folder))}</span></button>`).join(''),
-    `<button type="button" class="primary-btn">${ICONS.plus}New want list</button>`);
-  brSheetOpen(root, root.id, () => {
-    if (anchor?.isConnected) anchor.focus({ preventScroll: true });
-  });
-  const close = () => brSheetClose(root.id);
-  wireCardTransferDialog(root, close);
   const save = folder => {
     for (const { _wantOrder, decks, manual, ...card } of cards)
       addManualWant({ ...card, extraCopy: true }, folder);
     saveCollection();
-    close();
     toast(summary + ' added to ' + wantFolderTitle(folder) + '.');
     done?.();
   };
-  for (const button of root.querySelectorAll('[data-want-target]'))
-    button.onclick = () => save(button.dataset.wantTarget);
-  root.querySelector('.primary-btn').onclick = () => editWantListName(null, save);
+  openCollectionPicker('wantListPicker', anchor, 'Add to Wants', summary,
+    targets.map(folder => `<button type="button" class="destination-row" data-pick="${escapeHtml(folder).replace(/"/g, '&quot;')}">
+      ${mIco('heart')}<span>${escapeHtml(wantFolderTitle(folder))}</span></button>`).join(''),
+    'New want list', save, pick => editWantListName(null, pick));
 }
 
 function selectionWantActions(anchor, cards, done, label = 'Add to Wants') {
@@ -446,9 +455,13 @@ function collectionAdvancedPanelHtml() {
   </div>`;
 }
 
-function wantsTileHtml(it, showAlerts, readOnly = false) {
+function wantsTileHtml(it, showAlerts, readOnly = false, friendWants = false) {
   if (!readOnly && it.decks?.length) it = { ...it, ..._printPrefs()['wants|' + it.name] };
-  const name = escapeHtml(it.name);
+  const name = escapeHtml(it.name).replace(/"/g, '&quot;');
+  const qty = Number(it.qty) || 1;
+  const badge = friendWants
+    ? `<span class="pg-want-qty" aria-hidden="true">${ICONS.decks}${qty}</span>`
+    : `<span class="vg-qty">×${qty}</span>`;
   const selected = !readOnly && state.wantSel?.has(playingNameKey(it.name));
   const tag = readOnly ? 'button' : 'div';
   const attrs = readOnly ? 'type="button"' : `data-wn="${name}" tabindex="0" role="group"`;
@@ -456,16 +469,16 @@ function wantsTileHtml(it, showAlerts, readOnly = false) {
   const detail = readOnly ? (it.foil ? 'Foil' : '') :
     (it.eur != null ? `<span class="wi-eur">€${it.eur.toFixed(2)}</span>` : '') + wantInLabel(it);
   return `<${tag} class="sr-tile col-tile want-tile${selected ? ' csel' : ''}" ${attrs}
-    aria-label="${name}${selected ? ', selected' : ''}${available ? ', spare copy in your collection' : ''}">
+    aria-label="${name}${friendWants ? ', '+qty+' wanted'+(it.foil ? ', foil' : '') : ''}${selected ? ', selected' : ''}${available ? ', spare copy in your collection' : ''}">
     <div class="want-img">
       <img loading="lazy" decoding="async" class="${it.border_color === 'white' ? 'wb-card' : ''}" ${it.img ? `src="${escapeHtml(it.img)}"` : ''} alt="${name}">
-      ${it.qty > 1 ? `<span class="vg-qty">×${it.qty}</span>` : ''}
+      ${qty > 1 ? badge : ''}
       ${showAlerts ? pwPillHtml(it.name) : ''}
       ${available ? '<span class="pg-spare" aria-hidden="true">✓</span>' : ''}
     </div>
-    <div class="col-tile-info"><div class="l1"${readOnly ? ` data-qty="${Number(it.qty) || 1}"` : ''}>${name}</div>
+    ${friendWants ? '' : `<div class="col-tile-info"><div class="l1"${readOnly ? ` data-qty="${qty}"` : ''}>${name}</div>
       ${detail ? `<div class="l2 want-in">${detail}</div>` : ''}
-    </div>
+    </div>`}
     ${selected ? '<span class="csel-mark">✓</span>' : ''}
   </${tag}>`;
 }
@@ -625,7 +638,10 @@ function wireCollectionPage() {
     }
     if (isWantFolder(bid)) {
       openFabMenu([
-        ...(bid === '__proxies__' ? [] : [['bfAddCard', mIco('search') + 'Add card', openCollectionCardSearch]]),
+        ...(bid === '__proxies__' ? [] : [
+          ['bfAddCard', mIco('search') + 'Add card', openCollectionCardSearch],
+          ['bfImport', mIco('file') + 'Import cards', () => openCollectionImport(bid)],
+        ]),
         ['bfCardmarket', ICONS.copy + 'Export to Cardmarket', openCardmarketExport],
       ], e.currentTarget);
       return;
@@ -680,9 +696,8 @@ function wireCollectionPage() {
           'fabAddBinder',
           `<span class="ib">${ICONS.collection}</span>${trS('New binder')}`,
           () => {
-            openInAppPrompt('New binder name', 'Binder name', '', (name) => {
-              if (name && name.trim()) {
-                const nb = { id: 'bnd_' + Date.now().toString(36), name: name.trim() };
+            promptNewBinder(nb => {
+              if (nb) {
                 state.collection.binders.push(nb);
                 saveCollection();
                 openBinderIn(nb.id);
@@ -901,11 +916,13 @@ function wireCollectionPage() {
       },
     };
     const binder = {
-      label: mIco('folder') + trS('Add to binder…'),
+      label: mIco('binder') + trS('Add to binder…'),
       fn: () => {
-        const locations = new Set(collectionSelectedRows().map(({item}) => item.binder || ''));
-        openBindersPop(
-          anchor,
+        const selected = collectionSelectedRows();
+        const locations = new Set(selected.map(({item}) => item.binder || ''));
+        openBinderPicker(
+          anchor, selected.length === 1 ? selected[0].item.name : n + ' cards',
+          locations.size === 1 ? [...locations][0] : undefined,
           (bid) => {
             collectionSelectedRows().forEach(({ item, qty }) =>
               collectionMoveCopies(item, qty, bid),
@@ -915,8 +932,6 @@ function wireCollectionPage() {
             toast(trS('Moved.'));
             render();
           },
-          false,
-          locations.size === 1 ? [...locations][0] : undefined,
         );
       },
     };
@@ -971,12 +986,10 @@ function wireCollectionPage() {
       label: `<span class="ib">${ICONS.close}</span>` + trS('Deselect all'),
       fn: () => colSelClear(),
     };
-    const wants = selectionWantActions(anchor, collectionSelectedRows().map(({item}) => colSlimCard(item)), colSelClear);
+    const wants = selectionWantActions(anchor, collectionSelectedRows().map(({item}) => colSlimCard(item)), colSelClear, 'Add to Wants…');
     // The speed dial renders from the + button upwards.
     openFabMenu(
-      isDesk()
-        ? [remove, trade, ...wants, binder, deck, selectAll, deselect]
-        : [selectAll, binder, deck, trade, ...wants, remove, deselect],
+      [remove, trade, ...wants, binder, deck, deselect, selectAll],
       anchor,
       { label: 'Selected cards', closeLabel: 'Close selection menu' },
     );

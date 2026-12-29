@@ -44,6 +44,7 @@ android {
     androidResources { noCompress += 'onnx' }
     sourceSets.androidTest.assets.srcDir '../../assets/scanner/generated/6138910aedad/assets/samples'
     sourceSets.main.assets.srcDir '../../assets/combos'
+    sourceSets.main.assets.srcDir '../../assets/limited'
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('scanner')
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('tableAssets')
     packaging.resources.excludes += ['META-INF/AL2.0', 'META-INF/LGPL2.1']

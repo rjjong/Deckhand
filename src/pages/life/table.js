@@ -30,7 +30,7 @@ function wireLifeCenterButton(button) {
     render();
   };
   const holdCenter = () => {
-    if (state.lifeTurnTimer) {
+    if (lifeTableTimerEnabled()) {
       passLifeTurn();
       return;
     }
@@ -155,7 +155,7 @@ function lifeBadgeHtml(p, idx) {
     if (j !== idx && v > hi) {
       hi = v;
       from = j;
-    }
+    } else if (j !== idx && v === hi) from = -1;
   });
   const col = from >= 0 ? PLAYER_COLORS[from % PLAYER_COLORS.length].base : '';
   const poison =
@@ -169,19 +169,36 @@ function lifeBadgeHtml(p, idx) {
   return poison + cmd || '\u2620';
 }
 
-/* The running −N (left of a number) or +N (right of it) that fades a moment
-   after the tapping stops -- life, poison and commander damage alike. */
-function ldeltaHtml(v, fresh, plusSide) {
-  v = v || 0;
-  if (plusSide)
-    return /* HTML */ `<span
-      class="ldelta plus ${v > 0 ? 'show' : ''} ${v > 0 && fresh ? 'pop' : ''}"
-      >${v > 0 ? '+' + v : ''}</span
-    >`;
-  return /* HTML */ `<span
-    class="ldelta minus ${v < 0 ? 'show' : ''} ${v < 0 && fresh ? 'pop' : ''}"
-    >${v < 0 ? '\u2212' + Math.abs(v) : ''}</span
-  >`;
+function ldeltaHtml(change, plusSide) {
+  const side = plusSide ? 'plus' : 'minus';
+  const now = Date.now();
+  if (change?.turn !== (state.life.turnNum || 1) || (change.amount > 0) !== !!plusSide ||
+      !Number.isFinite(change.at) || now < change.at || now - change.at >= LIFE_STREAK_MS)
+    return `<span class="ldelta ${side}"></span>`;
+  const text = (plusSide ? '+' : '−') + Math.abs(change.amount);
+  return `<span class="ldelta ${side} show${change.fresh ? ' pop' : ''}"
+    data-expires="${change.at + LIFE_STREAK_MS}">${text}</span>`;
+}
+
+// Expire only the labels. Rebuilding the table here interrupts other fingers,
+// triggers autosaves and can restart a different seat's animation.
+let lifeDeltaTimer;
+function expireLifeDeltas() {
+  clearTimeout(lifeDeltaTimer);
+  const now = Date.now();
+  let next = Infinity;
+  for (const label of document.querySelectorAll('#lifeGrid .ldelta[data-expires]')) {
+    const remaining = Number(label.dataset.expires) - now;
+    if (remaining <= 0 || remaining > LIFE_STREAK_MS) {
+      label.classList.remove('show', 'pop');
+      label.textContent = '';
+      delete label.dataset.expires;
+    } else if (remaining <= 250) {
+      label.classList.remove('show', 'pop');
+      next = Math.min(next, remaining);
+    } else next = Math.min(next, remaining - 250);
+  }
+  if (Number.isFinite(next)) lifeDeltaTimer = setTimeout(expireLifeDeltas, next);
 }
 
 function lifeRolesHtml(p) {
@@ -356,6 +373,15 @@ function lifeCardHtml(p, idx, count) {
   // Damage-entry mode: one player is tallying what they've taken, so every
   // *other* player's card becomes a tappable commander damage counter.
   if (focus !== null && !open) {
+    if (!lethalDmg() || state.life.settings.admiralDamage === false) {
+      return `<div class="life-cell">
+        <div class="life-card-v2" data-idx="${idx}" data-rot="${rot}" style="${style}">
+          <div class="dmg-overlay">
+            <div class="life-player-footer">${lifePlayerNameHtml(p, idx, false)}</div>
+          </div>
+        </div>
+      </div>`;
+    }
     const fp = players[focus];
     const taken = (fp.dmg && fp.dmg[idx]) || 0;
     return /* HTML */ `<div class="life-cell">
@@ -368,9 +394,9 @@ function lifeCardHtml(p, idx, count) {
           ${lifeTapZoneHtml('minus', 'data-dmgside="minus"', 'Remove commander damage')}
           ${lifeTapZoneHtml('plus', 'data-dmgside="plus"', 'Add commander damage')}
           <div class="lval-row">
-            ${ldeltaHtml((fp._dmgDelta || {})[idx], !!(fp._dmgFresh || {})[idx])}
+            ${ldeltaHtml(fp._scoreChanges?.[idx])}
             <div class="dmg-ov-val">${cmdrDmgSvg(26)}${taken}</div>
-            ${ldeltaHtml((fp._dmgDelta || {})[idx], !!(fp._dmgFresh || {})[idx], true)}
+            ${ldeltaHtml(fp._scoreChanges?.[idx], true)}
           </div>
         </div>
       </div>
@@ -395,8 +421,10 @@ function lifeCardHtml(p, idx, count) {
           <div class="life-player-footer">${lifePlayerNameHtml(p, idx, false)}</div>
           ${
             pz
-              ? `<div class="lval-row">${ldeltaHtml(p._pzDelta, p._pzFresh)}<div class="lval2 pz-val ${p.poison >= 10 ? 'danger' : ''}" aria-label="Poison ${p.poison}">${phyrexianSvg(26)}${p.poison}</div>${ldeltaHtml(p._pzDelta, p._pzFresh, true)}</div>`
-              : `<div class="pz-label" style="max-width:80%;white-space:normal;text-transform:none;">${trS('Tap another player to count the damage you took from them.')}</div>`
+              ? `<div class="lval-row">${ldeltaHtml(p._scoreChanges?.poison)}<div class="lval2 pz-val ${p.poison >= 10 ? 'danger' : ''}" aria-label="Poison ${p.poison}">${phyrexianSvg(26)}${p.poison}</div>${ldeltaHtml(p._scoreChanges?.poison, true)}</div>`
+              : lethalDmg() && S.admiralDamage !== false
+                ? `<div class="pz-label" style="max-width:80%;white-space:normal;text-transform:none;">${trS('Tap another player to count the damage you took from them.')}</div>`
+                : ''
           }
           ${lifeCounterPickerHtml(p, idx)}
           <div class="lf-extras">
@@ -457,15 +485,9 @@ function lifeCardHtml(p, idx, count) {
         ${lifePlayerFooterHtml(p, idx)}
         ${p.dg ? `<div class="ldungeon">${DUNGEON_SVG}<span>${escapeHtml(p.dg.room)}</span></div>` : ''}
         <div class="lval-row">
-          <span
-            class="ldelta minus ${p._delta < 0 ? 'show' : ''} ${p._delta < 0 && p._deltaFresh ? 'pop' : ''}"
-            >${p._delta < 0 ? '−' + Math.abs(p._delta) : ''}</span
-          >
+          ${ldeltaHtml(p._scoreChanges?.life)}
           <button type="button" class="lval2" data-setlife="${idx}" title="Tap for options · Hold to set life">${p.life}</button>
-          <span
-            class="ldelta plus ${p._delta > 0 ? 'show' : ''} ${p._delta > 0 && p._deltaFresh ? 'pop' : ''}"
-            >${p._delta > 0 ? '+' + p._delta : ''}</span
-          >
+          ${ldeltaHtml(p._scoreChanges?.life, true)}
         </div>
         <button
           class="submenu-toggle lbadge"
@@ -505,6 +527,7 @@ function renderLifeGrid() {
   box.style.gridTemplateAreas = lay.areas.map((r) => `"${r}"`).join(' ');
   box.style.gridAutoRows = '';
   box.innerHTML = players.map((p, i) => lifeCardHtml(p, i, players.length)).join('');
+  expireLifeDeltas();
   const focused = box.querySelector('.life-card-v2.focused');
   if (focused?.dataset.idx !== previousOptions) {
     const controls = focused
@@ -513,9 +536,7 @@ function renderLifeGrid() {
     controls?.classList.add('life-options-fade');
   }
   players.forEach((p) => {
-    delete p._deltaFresh;
-    delete p._pzFresh;
-    delete p._dmgFresh;
+    for (const change of Object.values(p._scoreChanges || {})) change.fresh = false;
   });
   Array.from(box.children).forEach((cell, i) => {
     cell.style.gridArea = 'abcdefgh'[i] || 'auto';
@@ -625,8 +646,8 @@ function layoutLifeCards() {
         gy = hub ? hub.y : gr.top + gr.height / 2;
       const dx = cr.left + cr.width / 2 - gx;
       const dy = cr.top + cr.height / 2 - gy;
-      const C = state.lifeTurnTimer ? 80 : 70,
-        D = state.lifeTurnTimer ? 65 : 58;
+      const C = lifeTableTimerEnabled() ? 80 : 70,
+        D = lifeTableTimerEnabled() ? 65 : 58;
       let clip = '';
       const steps = Math.round((((rot % 360) + 360) % 360) / 90) % 4;
       // 1.39: only a card that TOUCHES the cog gets a cut -- the nearest
@@ -692,13 +713,23 @@ function wireTapHold(el, onTap, onHold, holdMs = 550, repeatMs = 0) {
   // window until release, even when the new score has already been painted.
   let tracking = false;
   let suppressClick = false;
+  const canScore = () => {
+    const table = state.life;
+    return state.lifeOpen && !document.hidden && !table.spinning && !closeLifeRoll &&
+      !table.menuOpen && !table.historyOpen && !table.settingsOpen && !table.diceOpen;
+  };
   el.addEventListener('pointerdown', (down) => {
-    if (tracking || down.button !== 0) return;
+    if (tracking || down.button !== 0 || (repeatMs && !canScore())) return;
     tracking = true;
     suppressClick = false;
     const table = state.life;
     const seats = table?.players;
     const focus = table?.expandedIdx;
+    const turn = table?.turnNum;
+    const overlay = state.overlayStack.at(-1);
+    const stillScoring = () =>
+      canScore() && state.life === table && table.players === seats &&
+      table.expandedIdx === focus && table.turnNum === turn && state.overlayStack.at(-1) === overlay;
     const listeners = new AbortController();
     const options = { signal: listeners.signal, capture: true };
     const stop = (event) => {
@@ -707,6 +738,12 @@ function wireTapHold(el, onTap, onHold, holdMs = 550, repeatMs = 0) {
       listeners.abort();
       tracking = false;
       if (event?.type !== 'pointerup') suppressClick = true;
+      // Only the primary finger is guaranteed a click. Count each released
+      // pointer even if another player has already replaced the grid.
+      if (repeatMs && !suppressClick) {
+        suppressClick = true;
+        if (stillScoring()) onTap();
+      }
       // Touch browsers can deliver the synthetic click to a *new* score button.
       if (suppressClick && event?.type === 'pointerup' && down.pointerType === 'touch') {
         const cancel = (click) => {
@@ -720,8 +757,7 @@ function wireTapHold(el, onTap, onHold, holdMs = 550, repeatMs = 0) {
       }
     };
     const repeat = () => {
-      if (repeatMs && (!state.lifeOpen || state.life !== table || table.players !== seats ||
-          table.expandedIdx !== focus || document.hidden)) return stop();
+      if (repeatMs && !stillScoring()) return stop();
       suppressClick = true;
       onHold();
       navigator.vibrate?.(15);
@@ -736,7 +772,7 @@ function wireTapHold(el, onTap, onHold, holdMs = 550, repeatMs = 0) {
       window.addEventListener(type, stop, options);
   });
   el.addEventListener('click', event => {
-    if (!suppressClick || !event.detail) onTap();
+    if (repeatMs ? !event.detail && canScore() : !event.detail || !suppressClick) onTap();
   });
   el.addEventListener('contextmenu', event => event.preventDefault());
 }
@@ -864,7 +900,7 @@ function wireLifeGrid() {
       500,
     );
   });
-  document.querySelectorAll('.dmg-overlay').forEach((ov) => {
+  document.querySelectorAll('.dmg-overlay[data-dmgfrom]').forEach((ov) => {
     const from = +ov.dataset.dmgfrom;
     const focus = state.life.expandedIdx;
     if (focus === null) return;

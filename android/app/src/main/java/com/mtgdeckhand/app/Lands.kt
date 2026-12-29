@@ -42,6 +42,7 @@ internal fun referenceFile(dir:File,tags:Boolean):File{
 private fun landStrategyTag(it:String)=it.contains("landfall") || it in listOf("lands-matter","land-count-matters","extra-land","play-additional-land","discard-outlet-land","sacrifice-outlet-land","lands-in-graveyard-matter","synergy-land-graveyard","recursion-land")
 
 internal fun loadTags(dir:File,ids:Set<String>?):Map<String,List<String>>{
+    if(ids?.isEmpty()==true)return emptyMap()
     val file=referenceFile(dir,true)
     val gson=Gson()
     val result=mutableMapOf<String,List<String>>()
@@ -124,15 +125,15 @@ private fun landTarget(facts:LandFacts,base:Int,strategy:Int,curve:Boolean,credi
 
 data class LandSettings(val curve:Boolean=true,val mdfc:Boolean=true,val factor:Float=.35f,
     val ramp:Boolean=true,val strategy:Boolean?=null,val offset:Int?=null){
-    fun overrideOffset(default:Int)=when(strategy){
-        false->0
-        true->offset?:if(default<0)-2 else 2
-        null->null
-    }
+    // Leave the preference unset until the player toggles it. Commander tags can arrive later.
+    fun strategyEnabled(detected:Int)=strategy ?: (detected!=0)
+    fun strategyOffset(detected:Int)=offset ?: detected.takeIf{it!=0} ?: 2
+    fun adjustment(detected:Int)=if(strategyEnabled(detected))strategyOffset(detected) else 0
+    fun blocksRamp(detected:Int)=strategyEnabled(detected) && detected>=0
+    fun rampCredit(facts:LandFacts)=if(blocksRamp(facts.strategy) || !ramp)0.0
+        else round(factor.toDouble()*facts.ramp.size*100)/100
     fun target(facts:LandFacts,base:Int):Int{
-        val adjustment=overrideOffset(facts.strategy)?:facts.strategy
-        val credit=if(adjustment>0 || !ramp)0.0 else round(factor.toDouble()*facts.ramp.size*100)/100
-        return landTarget(facts,base,adjustment,curve,credit,mdfc)
+        return landTarget(facts,base,adjustment(facts.strategy),curve,rampCredit(facts),mdfc)
     }
 }
 
@@ -164,9 +165,9 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
     var modal by remember{mutableStateOf(initial.mdfc)}
     var factor by remember{mutableFloatStateOf(initial.factor)}
     var ramp by remember{mutableStateOf(initial.ramp)}
-    var override by remember{mutableStateOf(initial.strategy)}
-    var chosen by remember{mutableStateOf(initial.offset)}
-    val settings=LandSettings(curve,modal,factor,ramp,override,chosen)
+    var strategyChoice by remember(deck?.id){mutableStateOf(initial.strategy)}
+    var chosen by remember(deck?.id){mutableStateOf(initial.offset)}
+    val settings=LandSettings(curve,modal,factor,ramp,strategyChoice,chosen)
     val latest by rememberUpdatedState(settings)
     val latestDeck by rememberUpdatedState(deck)
     DisposableEffect(deck?.id){
@@ -187,8 +188,9 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
     }
     val facts=remember(rows,tags,manual,modal,cards){if(deck==null)LandFacts(manual) else landFacts(cards,rows,tags,modal)}
     val base=landBase(format)
-    val strategy=settings.overrideOffset(facts.strategy)?:facts.strategy
-    val credit=if(strategy>0 || !ramp)0.0 else round(factor.toDouble()*facts.ramp.size*100)/100
+    val strategyEnabled=settings.strategyEnabled(facts.strategy)
+    val offset=settings.strategyOffset(facts.strategy)
+    val credit=settings.rampCredit(facts)
     val target=settings.target(facts,base)
     val counts=distribute(facts,target)
     MobileBar("Land calculator",close)
@@ -256,17 +258,18 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
                 LandAdjustment("Mana curve",if(curve)facts.curve.toDouble() else 0.0){
                     AdjustmentSwitch("Average %.2f".format(facts.average),curve){curve=it}
                 }
-                LandAdjustment(if(facts.strategy<0)"Cost ignorer" else "Land strategy",strategy.toDouble()){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        IconButton(enabled=strategy> -10,onClick={override=true;chosen=strategy-1}){Text("−")}
-                        Text("%+d".format(strategy))
-                        IconButton(enabled=strategy<15,onClick={override=true;chosen=strategy+1}){Text("+")}
-                        TextButton(onClick={override=null;chosen=null}){Text("Auto")}
-                        TextButton(onClick={override=false;chosen=null}){Text("Off")}
+                val strategyName=if(facts.strategy<0)"Cost-ignoring strategy" else "Land strategy"
+                LandAdjustment(strategyName,settings.adjustment(facts.strategy).toDouble()){
+                    AdjustmentSwitch("Enable "+strategyName.lowercase(),strategyEnabled){strategyChoice=it}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text("Land offset",Modifier.weight(1f),fontSize=13.sp,color=if(strategyEnabled)Foreground else Muted)
+                        IconButton(enabled=strategyEnabled && offset> -10,onClick={chosen=offset-1}){Text("−")}
+                        Text("%+d".format(offset),color=if(strategyEnabled)Foreground else Muted)
+                        IconButton(enabled=strategyEnabled && offset<15,onClick={chosen=offset+1}){Text("+")}
                     }
                 }
                 LandAdjustment("Ramp reduction",-credit){
-                    if(strategy>0)Text("Off for land strategies",fontSize=13.sp,color=Muted)
+                    if(settings.blocksRamp(facts.strategy))Text("Off for land strategies",fontSize=13.sp,color=Muted)
                     else{
                         AdjustmentSwitch("${facts.ramp.size} cards × %.2f".format(factor),ramp){ramp=it}
                         if(ramp){

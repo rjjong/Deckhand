@@ -153,6 +153,24 @@
   font-size: 14px;
 }
 
+.draft-main .dr-join {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 10px 14px;
+  text-decoration: none;
+}
+
+#drSet + .nsel-btn {
+  max-width: 75%;
+  min-width: 0;
+  padding: 9px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+}
+
 .dr-set {
   display: flex;
   align-items: center;

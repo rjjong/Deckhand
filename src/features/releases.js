@@ -8,6 +8,274 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.172",
+    d: "2026-12-29",
+    en: [
+      "Join a Booster Draft by QR code, link or event code. Enter a username and wait for the organizer to approve your seat. No account is needed when guests are allowed.",
+      "Selecting a set fills in the booster size. Seats are shuffled automatically and the pick timer starts off."
+    ],
+    android: [
+      "Join a Booster Draft as a guest with a username. You can return to your seat on the same device. The Local draft shortcut is hidden in Limited Events.",
+      "Choosing a set updates the booster size. Ghost scans use that set’s booster printings, including bonus cards where available.",
+      "Save or create an event from the fixed header and schedule it with the updated date and time picker.",
+      "Seats are shuffled automatically. The pick timer starts off, and a pause icon appears beside the clock when paused. Opened boosters stay hidden during picks.",
+      "Enter match results with just the win and draw counters. Finishing the event locks the scores."
+    ]
+  },
+  {
+    v: "2.4.171",
+    d: "2026-12-29",
+    en: [
+      "Trade with friends on Stef’s Deckhand. Pick shared binder cards, offer spare copies, and review or counter a request in Playgroup.",
+      "Each player finishes separately. Deckhand checks your spare copies before updating your collection and trade history.",
+      "Wants sharing with the other app is off by default. Turn it on in My Profile under Profile actions."
+    ],
+    android: [
+      "Request a trade with a friend on Stef’s Deckhand from Playgroup, a shared binder or Wants.",
+      "Review offers, counter, and check the combined balance. Finish your side to update your collection and trade history.",
+      "Choose whether to share Wants with these friends in My Profile. Sharing starts off."
+    ]
+  },
+  {
+    v: "2.4.170",
+    d: "2026-12-29",
+    en: [
+      "Android Limited Events now save ghost players’ booster lists for return checks and later review."
+    ],
+    android: [
+      "Scan or search for every card in each ghost booster. You and the organizer can review the saved lists in event history, even after returning the cards.",
+      "Limited Events now shows the set, time and location on a full-width banner beneath the frosted header.",
+      "See active events and unread Playgroup notifications on the main menu icons. Limited Events sits above Trade and News follows Land Calculator."
+    ]
+  },
+  {
+    v: "2.4.169",
+    d: "2026-12-29",
+    en: [
+      "Android players can now run Booster Draft and Sealed events with friends, shared timers, pairings and standings.",
+      "Updated the deck combo catalog."
+    ],
+    android: [
+      "Open Limited Events to host a Booster Draft or Sealed prerelease. Invite Playgroup friends, share a QR code or add guests.",
+      "Follow synchronized picks, deck construction and rounds. Open Life Tracker from your matchup and hold the round timer to turn it toward the other player.",
+      "Enter results and see Swiss standings. Organizers can adjust time, tables and scores.",
+      "When ghosting is enabled, ghost players photograph each opened booster. Organizers review the photos and confirm returned cards after play.",
+      "Skipping a high roll now keeps the winning player highlighted.",
+      "Updated the deck combo catalog."
+    ]
+  },
+  {
+    v: "2.4.168",
+    d: "2026-12-29",
+    en: [
+      "Sync failures now send technical details and stack traces to the Deckhand developer automatically. Reports exclude your email, deck names and card data.",
+      "Reports retry in the background when you reconnect. Repeated errors are grouped to limit duplicate emails."
+    ],
+    android: [
+      "Sync errors and changes that need review now send technical details and stack traces to the developer. Reports exclude your email, deck names and card data.",
+      "Reports retry in the background. Edits that succeed on automatic retry stay quiet."
+    ]
+  },
+  {
+    v: "2.4.167",
+    d: "2026-12-29",
+    en: [
+      "Life, poison and commander damage adjustments disappear 2.5 seconds after the last tap. Each counter has its own timer.",
+      "Correcting lethal damage or poison returns a player to turn order once all defeat conditions are cleared.",
+      "Saved games remember the turn timer. Hiding the tab pauses the clock and saves your latest change.",
+      "Starting player and Highest Roll animations block accidental score changes during the spin."
+    ],
+    android: [
+      "Life, poison and commander damage adjustments fade after 2.5 seconds. Opening player options or changing another player’s score keeps the original timer.",
+      "History groups rapid changes over the same interval as the table.",
+      "The chosen player stays highlighted while the starting player or Highest Roll result is shown, even if you skip the animation."
+    ]
+  },
+  {
+    v: "2.4.166",
+    d: "2026-12-29",
+    en: [
+      "Life Tracker keeps each player’s last change visible through player options and handles simultaneous taps. A new count starts after a pause or turn change.",
+      "Restarting saves the final tap. New saved games keep their format and timer information for Android.",
+      "Scanner settings can ignore repeat card names for 500 ms, including different printings.",
+      "Deck combo detection uses the latest Commander Spellbook catalog."
+    ],
+    android: [
+      "Poison and commander damage now adjust the right counters. Holding minus only removes the amount recorded.",
+      "Commander damage uses 16 in Pauper Commander, 21 in Commander and is disabled in Duel Commander.",
+      "Life changes stay visible when you open player options. Simultaneous taps, counter updates and turn changes keep the latest score.",
+      "Optionally ignore repeat card names for 500 ms in scanner settings. Separate binder pockets are rechecked after the pause.",
+      "Updated the deck combo catalog."
+    ]
+  },
+  {
+    v: "2.4.165",
+    d: "2026-12-29",
+    en: [
+      "Create a deck directly from Android scan history. Basic lands stay proxies in virtual decks.",
+      "Mixed selections keep their foil finishes when synced from Android."
+    ],
+    android: [
+      "Select scans and tap + to create a deck or add them to an existing deck in one step.",
+      "An unrelated sync conflict no longer blocks a new deck. Tap Review sync conflict to see the pending change and your options.",
+      "Adds to decks, binders and Wants can wait for a background refresh. Scans keep duplicate quantities in Wants and mixed selections keep their foil finishes."
+    ]
+  },
+  {
+    v: "2.4.164",
+    d: "2026-12-28",
+    en: [
+      "Join your friend’s original Deckhand discussion from Inspiration when the public deck can be matched. Other visitors can join once the creator’s server enables public comments.",
+      "Hide activity now appears first in My Profile actions."
+    ],
+    android: [
+      "Friends’ Wants show card images without repeated names. Hide activity is first in My Profile actions.",
+      "Open a matching friend’s Deckhand discussion from Inspiration. Public comments require support from the creator’s server."
+    ]
+  },
+  {
+    v: "2.4.163",
+    d: "2026-12-28",
+    en: [
+      "See online status on each friend’s avatar. In My Profile, open Profile actions to hide your current activity while staying visible online.",
+      "Copy your full User ID from Add friends.",
+      "Comment, reply and like comments on shared decks across Deckhand apps. Reply and like notifications take you back to the conversation.",
+      "Browse friends’ shared binders when both apps support it. New binders start private. Existing sharing settings stay the same."
+    ],
+    android: [
+      "Online status appears on avatars. Hide your activity in Profile actions or copy your User ID in Add friends.",
+      "Discuss shared decks across apps and open replies and likes from notifications.",
+      "Browse shared binders when both apps support it. New binders start private and existing visibility stays unchanged."
+    ]
+  },
+  {
+    v: "2.4.162",
+    d: "2026-12-28",
+    en: [
+      "Open a friend’s profile and choose View friends to meet players from either Deckhand app once both servers support friend lists.",
+      "Send a friend request or accept an invitation directly from the list."
+    ],
+    android: [
+      "View friends now works across Deckhand apps when both servers support friend lists. Send or accept requests directly from the list."
+    ]
+  },
+  {
+    v: "2.4.161",
+    d: "2026-12-28",
+    en: [
+      "A friend’s Wants now shows the cards without captions. A badge marks multiple copies, and selected cards have a full outline.",
+      "On desktop, browse two columns and right-click to add a card to your Wants or offer a spare in a trade.",
+      "Card details opened from a friend’s Wants on desktop show your collection count without the + and − controls."
+    ],
+    android: [
+      "A friend’s Wants now shows the cards without captions. A badge below the mana cost shows how many copies they want when it’s more than one."
+    ]
+  },
+  {
+    v: "2.4.160",
+    d: "2026-12-28",
+    en: [
+      "Hold cards in a friend’s Wants and tap + to add them to your Wants or offer spare copies in a trade.",
+      "Open a wanted card and use + to start or update a trade.",
+      "On desktop, find your friend’s name and the want list filter in the header."
+    ],
+    android: [
+      "Hold cards in a friend’s Wants and tap + to add them to your Wants or offer spare copies in a trade.",
+      "Open a wanted card and use + to start or update a trade.",
+      "Flip double-sided cards using the button halfway down the left edge of the card."
+    ]
+  },
+  {
+    v: "2.4.159",
+    d: "2026-12-28",
+    en: ["On desktop, your friend’s name now lines up with “Me” on the left of the trade panel."],
+    android: ["This release updates the desktop trade layout. Android functionality is unchanged."]
+  },
+  {
+    v: "2.4.158",
+    d: "2026-12-28",
+    en: [
+      "New binders are visible to friends by default. You can make them private before saving.",
+      "Select spare cards from a friend’s Wants to start or update a trade.",
+      "Choose binders and Wants lists in compact dialogs, with selection actions in the same order as Android.",
+      "The trading partner’s name now aligns with the right edge on desktop."
+    ],
+    android: [
+      "New binders are visible to friends by default. You can make them private before saving.",
+      "Select spare cards from a friend’s Wants to start or update a trade.",
+      "Select all matching cards and add spare copies to your trade from the collection menu."
+    ]
+  },
+  {
+    v: "2.4.157",
+    d: "2026-12-28",
+    en: [
+      "Accept a friend’s trade to add requested spare cards to your offer for review. You can remove them before confirming.",
+      "Open a friend’s profile from their name in Trade and use the standard Change printing icon on offered cards."
+    ],
+    android: [
+      "Accept a friend’s trade to add requested spare cards to your offer for review. You can remove them before confirming.",
+      "Tap a trading partner’s name to open their profile and browse the binders they share."
+    ]
+  },
+  {
+    v: "2.4.156",
+    d: "2026-12-28",
+    en: [
+      "Use + in All wants or a named want list to import a pasted list, TXT or CSV file.",
+      "The land calculator starts with your commander’s strategy and remembers your switch and land offset per deck."
+    ],
+    android: [
+      "Use + in All wants or a named want list to import a pasted list, TXT or CSV file.",
+      "Turn a detected land strategy on or off with one switch. Your deck keeps its land offset either way."
+    ]
+  },
+  {
+    v: "2.4.155",
+    d: "2026-12-28",
+    en: [
+      "See the published bracket and visibility of decks from friends on supported servers.",
+      "Inspiration shows the creator’s name without the Deckhand prefix."
+    ],
+    android: [
+      "See published brackets and visibility for shared decks on supported servers.",
+      "Removed the Deckhand prefix in Inspiration and the border around the shared deck menu."
+    ]
+  },
+  {
+    v: "2.4.154",
+    d: "2026-12-28",
+    en: [
+      "Discover public decks from Stef’s Deckhand alongside local decks in Inspiration.",
+      "Open a creator’s profile from a shared deck to browse their decks or send a friend request."
+    ],
+    android: [
+      "Discover public decks from Stef’s Deckhand in Inspiration.",
+      "View a deck creator’s profile and invite them to your playgroup. The profile menu now has a borderless icon."
+    ]
+  },
+  {
+    v: "2.4.153",
+    d: "2026-12-27",
+    en: [
+      "Open shared decks from friends on other Deckhand servers in their profile or Shared With Me once both servers support deck sharing."
+    ],
+    android: [
+      "View friends’ shared decks across compatible Deckhand servers from their profile or Shared With Me."
+    ]
+  },
+  {
+    v: "2.4.152",
+    d: "2026-12-27",
+    en: [
+      "Mark basic lands as proxies in your deck, individually or in a selection. The markers sync across devices and stay out of your collection and Wants."
+    ],
+    android: [
+      "Mark basic lands as proxies without blocking sync for the rest of the selection. For a pending proxy change, choose Apply change in Account & Sync.",
+      "Deckhand now warns you before a basic land can block a binder addition."
+    ],
+  },
+  {
     v: "2.4.151",
     d: "2026-12-26",
     en: [

@@ -36,10 +36,9 @@ function playingOwnedCounts() {
 
 function playingDeckCopy(card, proxy = !!card.proxy) {
   const copy = { ...card, proxy };
-  if (proxy) {
-    copy._foilPick = false;
-    copy._wantedAt = Date.now();
-  } else delete copy._wantedAt;
+  if (proxy) copy._foilPick = false;
+  if (proxy && !isCollectionBasicLand(card)) copy._wantedAt = Date.now();
+  else delete copy._wantedAt;
   delete copy._playingOwned;
   delete copy._playingMovedCondition;
   delete copy._playingMissing;
@@ -55,7 +54,7 @@ function releaseDeckCopyAsProxy(card) {
     '_playingOwned' in card ||
     '_playingMovedCondition' in card ||
     '_playingMissing' in card;
-  if (!card.proxy) card._wantedAt = Date.now();
+  if (!card.proxy && !isCollectionBasicLand(card)) card._wantedAt = Date.now();
   card.proxy = true;
   card._foilPick = false;
   delete card._playingOwned;
@@ -96,14 +95,16 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
         card._foilPick = false;
         changed.add(deck);
       }
+      // Basics have no inventory demand. Clear legacy automatic proxies, keep manual ones.
       if (
         isCollectionBasicLand(card) &&
-        (card.proxy || card._playingMissing || card._playingOwned || card._wantsDismissed)
+        (card._playingMissing || card._playingOwned || card._wantsDismissed || card._wantedAt)
       ) {
-        card.proxy = false;
+        if (card._playingMissing) card.proxy = false;
         delete card._playingMissing;
         delete card._playingOwned;
         delete card._wantsDismissed;
+        delete card._wantedAt;
         changed.add(deck);
       }
     }
@@ -464,6 +465,12 @@ function ensurePlayingOwnership(deck, cards, { cond = 'NM' } = {}) {
 function setPlayingProxy(deck, card, proxy, ownershipOptions) {
   if (deck.virtual) return;
   if (!!card.proxy === proxy && !card._playingMissing) return;
+  if (isCollectionBasicLand(card)) {
+    if (proxy) releaseDeckCopyAsProxy(card);
+    else card.proxy = false;
+    scheduleSave(deck);
+    return;
+  }
   delete card._playingMissing;
   delete card._wantsDismissed;
   if (proxy && card._playingOwned) {

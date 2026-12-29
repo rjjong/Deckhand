@@ -179,7 +179,7 @@ internal fun SearchResults(cards:List<Copy>,more:Boolean,next:()->Unit,inset:and
 
 @Composable
 fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<String,List<Copy>> = mapOf("" to cards),autoLoad:Boolean=false,
-    selection:Set<Copy> = emptySet(),select:((List<Copy>)->Unit)?=null,deckStyle:Boolean=select!=null,list:Boolean=false,stack:Boolean=false,inset:androidx.compose.ui.unit.Dp=0.dp,top:(@Composable ()->Unit)?=null,bottomSpace:Boolean=false,showPrices:Boolean=true,captions:Boolean=true,state:LazyGridState=rememberLazyGridState(),gutter:androidx.compose.ui.unit.Dp=0.dp,facts:Map<String,OracleRow> = emptyMap(),spareNames:Set<String> = emptySet(),friendNames:Set<String> = emptySet(),highlight:Map<Copy,String> = emptyMap(),highlightMatches:Boolean=true,open:(Copy)->Unit) {
+    selection:Set<Copy> = emptySet(),select:((List<Copy>)->Unit)?=null,deckStyle:Boolean=select!=null,list:Boolean=false,stack:Boolean=false,inset:androidx.compose.ui.unit.Dp=0.dp,top:(@Composable ()->Unit)?=null,bottomSpace:Boolean=false,showPrices:Boolean=true,captions:Boolean=true,wantedQuantities:Boolean=false,state:LazyGridState=rememberLazyGridState(),gutter:androidx.compose.ui.unit.Dp=0.dp,facts:Map<String,OracleRow> = emptyMap(),spareNames:Set<String> = emptySet(),friendNames:Set<String> = emptySet(),highlight:Map<Copy,String> = emptyMap(),highlightMatches:Boolean=true,open:(Copy)->Unit) {
     val gallery=LocalGallery.current
     var collapsed by remember { mutableStateOf(setOf<String>()) }
     fun tap(c:Copy){
@@ -249,6 +249,17 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
                     Box {
                         CardArt(c,false,deckStyle,location=location)
                         TradeBadge(c.name in spareNames,c.name in friendNames)
+                        if(wantedQuantities && c.qty>1){
+                            Column(Modifier.matchParentSize().padding(end=7.dp),horizontalAlignment=Alignment.End){
+                                Spacer(Modifier.fillMaxHeight(.12f))
+                                Row(Modifier.background(Color.Black.copy(.82f),RoundedCornerShape(12.dp))
+                                    .padding(horizontal=7.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,
+                                    horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Icon(painterResource(R.drawable.web_decks),"Copies wanted",Modifier.size(15.dp),tint=Color.White)
+                                    Text(c.qty.toString(),color=Color.White,fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                     if(!deckStyle && captions){
                         CardCaption(c,showPrices)
@@ -267,7 +278,7 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck:Boolean,leaders:Boolean,virtual:Boolean,hasCompanion:Boolean,sideboard:Boolean,editable:Boolean,localCount:Int,binders:List<Shelf>,account:AccountModel?,locate:(String)->Unit,change:(Copy)->Unit,close:()->Unit,add:()->Unit,adjust:(Int)->Unit,tradeFriends:List<GroupMember> = emptyList(),
-    startTrade:(TradeInvite)->Unit={},removeWant:((Copy)->Unit)?=null,onAddPrinting:((CardData?)->Unit)?=null,inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
+    startTrade:(TradeInvite)->Unit={},allowFriendAdd:Boolean=false,removeWant:((Copy)->Unit)?=null,onAddPrinting:((CardData?)->Unit)?=null,inspire:((Copy)->Unit)?=null,tradeOptions:(@Composable (CardData?)->Unit)?=null) {
     val destinations=binders.filterNot{it.id==(c.location?:c.shelf)}
     // Prefetch neighboring catalog rows only. Fetch full printing details for the settled card.
     val nearby=remember{mutableStateMapOf<String,OracleRow>()}
@@ -311,8 +322,9 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
             }catch(e:CancellationException){throw e}catch(_:Exception){ /* Unranked or offline. */ }
         }.value
     }
-    var back by remember(c.printing){mutableStateOf(false)}
-    CardCarousel(gallery,c,info,back,slide,close){
+    val doubleSided=hasCardBack(info?.layout?:oracle?.layout)
+    var back by remember(c.printing,doubleSided){mutableStateOf(false)}
+    CardCarousel(gallery,c,info,back,slide,close,flip=if(doubleSided)({back=!back})else null){
                 var menu by remember{mutableStateOf("")}
                 val history=c.shelf=="trade-history"
                 val friendWants=c.shelf=="friend-wants"
@@ -322,7 +334,6 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                 val give=c.qty>0 && c.record?.startsWith("collection-item:")==true && !c.inUse && c.shelf!="playing"
                 val receive=(c.shelf.isEmpty() || c.shelf=="wants") && photo(c.printing)!=null
                 var incomingFoil by remember(c.printing){mutableStateOf(c.foil)}
-                val doubleSided=(info?.layout?:oracle?.layout) in listOf("transform","modal_dfc","reversible_card","double_faced_token","art_series")
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(history)Spacer(Modifier.size(38.dp)) else Box{
                         IconButton(onClick={menu="actions"},modifier=Modifier.size(38.dp)){Icon(Icons.Default.MoreVert,"Card options")}
@@ -377,7 +388,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                         IconButton(enabled=c.qty>0 && !c.inUse,onClick={adjust(-1)},modifier=Modifier.size(38.dp)){Text("−",fontSize=22.sp)}
                         Text(c.qty.toString(),fontWeight=FontWeight.Bold)
                         IconButton(enabled=c.section!="Commander" && c.section!="Companion",onClick={adjust(1)},modifier=Modifier.size(38.dp)){Text("+",fontSize=22.sp)}
-                    }else if(friendWants || history)Spacer(Modifier.size(38.dp))
+                    }else if((friendWants && !allowFriendAdd) || history)Spacer(Modifier.size(38.dp))
                     else IconButton(onClick={if(onAddPrinting!=null)onAddPrinting(info) else add()},modifier=Modifier.size(38.dp)){Icon(Icons.Default.Add,"Add to…",tint=Gold)}
                 }
                 HorizontalDivider(color=Accent.copy(.32f))
@@ -429,7 +440,6 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     Text("SALT",Modifier.padding(start=16.dp),color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
                     Text(salt?.let{"  %.2f".format(it)}?:"  —",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    if(doubleSided)IconButton(onClick={back=!back}){Icon(Icons.Default.Refresh,if(back)"Show front" else "Show back",tint=Gold)}
                     tagButton()
                 }
                 tradeOptions?.invoke(info)

@@ -131,9 +131,8 @@ async function wireCollectionAddForm(
     }
     if (chosen === '__new_want__') return editWantListName(null, folder => finishAdd(printing, folder));
     if (chosen === '__new__') {
-      openInAppPrompt('New binder name', 'Binder name', '', (name) => {
-        if (!name?.trim() || !root.isConnected) return;
-        const binder = { id: 'bnd_' + Date.now().toString(36), name: name.trim() };
+      promptNewBinder(binder => {
+        if (!binder || !root.isConnected) return;
         state.collection.binders.push(binder);
         finishAdd(printing, binder.id);
       });

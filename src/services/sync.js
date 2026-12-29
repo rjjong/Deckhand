@@ -28,6 +28,7 @@ function _lsSetRaw(key, value) {
     )
       throw error;
     _lsDelRaw.call(this, LS_PREFIX + 'prices');
+    _lsDelRaw.call(this, LS_PREFIX + 'syncDiagnostics');
     for (let i = this.length - 1; i >= 0; i--) {
       const cached = this.key(i);
       if (cached?.startsWith(LS_PREFIX + 'deckPrice:')) _lsDelRaw.call(this, cached);
@@ -195,15 +196,18 @@ async function syncCall(body, _unused, signal) {
       signal: controller.signal,
       cache: 'no-store',
     });
+    const failure = message => Object.assign(new Error(message), {
+      status: response.status, ref: response.headers?.get?.('x-deckhand-sync-ref'),
+    });
     let result;
     try {
       result = await response.json();
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       // A proxy error page is not a corrupt record in the local library.
-      throw new Error(response.ok ? 'sync_response' : 'http ' + response.status);
+      throw failure(response.ok ? 'sync_response' : 'http ' + response.status);
     }
-    if (!response.ok || !result?.ok) throw new Error(result?.error || 'http ' + response.status);
+    if (!response.ok || !result?.ok) throw failure(result?.error || 'http ' + response.status);
     return result;
   } finally {
     clearTimeout(timeout);
@@ -463,9 +467,12 @@ async function syncRun(why = 'manual') {
     return null;
   _syncBusy = true;
   _syncController = new AbortController();
+  syncReport(linked);
+  let stage = 'persist', pendingCount = 0;
   let applied = 0;
   try {
     await syncFlushDecks();
+    stage = 'prepare';
     const captured = await syncReadSnapshot();
     const snapshot = captured.values;
     syncSessionValid(linked, generation);
@@ -490,9 +497,12 @@ async function syncRun(why = 'manual') {
       linked.collectionTrendsVersion = 1;
     }
     const pending = syncPending(snapshot, captured.meta);
-    if (!Object.keys(pending).length) {
+    pendingCount = Object.keys(pending).length;
+    if (!pendingCount) {
+      stage = 'probe';
       const probe = await syncCall({ op: 'probe' }, null, _syncController.signal);
       syncSessionValid(linked, generation);
+      stage = 'apply';
       if (probe.rev === linked.rev) {
         const migrated = await migrateLegacyDeckHouseRules();
         syncSessionValid(linked, generation);
@@ -504,6 +514,7 @@ async function syncRun(why = 'manual') {
         return migrated;
       }
     }
+    stage = 'prepare';
     const parcels = [];
     let parcel = {},
       bytes = 0;
@@ -521,8 +532,10 @@ async function syncRun(why = 'manual') {
     const since = linked.rev || 0;
     let response;
     for (const changes of parcels) {
+      stage = pendingCount ? 'upload' : 'download';
       response = await syncCall({ op: 'sync', since, changes }, null, _syncController.signal);
       syncSessionValid(linked, generation);
+      stage = 'apply';
       applied += await syncApply({ ...response.changes, ...response.current }, linked, generation);
       for (const [key, value] of Object.entries(changes))
         linked.sent[key] = Math.max(linked.sent[key] || 0, value.t);
@@ -530,6 +543,7 @@ async function syncRun(why = 'manual') {
     }
     let pages = 0;
     while (response.more) {
+      stage = 'download';
       if (++pages > 100) throw new Error('pagination');
       response = await syncCall(
         { op: 'sync', since, after: response.more },
@@ -537,6 +551,7 @@ async function syncRun(why = 'manual') {
         _syncController.signal,
       );
       syncSessionValid(linked, generation);
+      stage = 'apply';
       applied += await syncApply(response.changes, linked, generation);
       syncSaveState();
     }
@@ -574,6 +589,8 @@ async function syncRun(why = 'manual') {
         if (storageError.name === 'QuotaExceededError') linked.err = 'local_quota';
         syncPaintStatus();
       }
+      if (error.message !== 'cancelled' && !_syncController?.signal.aborted)
+        syncReport(linked, error, stage, pendingCount);
       if (
         ['signin_required', 'csrf'].includes(error.message) &&
         Date.now() - _syncSessionRefreshAt > 60000

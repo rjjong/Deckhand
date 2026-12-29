@@ -81,6 +81,7 @@ const SYNC_SETTING_FIELDS = [
   // Keep old account records readable so existing decks can inherit these once.
   ...LEGACY_DECK_HOUSE_RULES,
   'scannerIgnoreSession',
+  'scannerNameCooldown',
   'scannerIdThreshold',
   'scannerCornerThreshold',
   'scannerIntervalMs',
@@ -341,6 +342,7 @@ function syncRecordValid(key, raw) {
       key === 'setting:allowBannedDeckCards' ||
       key === 'setting:enableCommanderSideboards' ||
       key === 'setting:scannerIgnoreSession' ||
+      key === 'setting:scannerNameCooldown' ||
       key === 'setting:scannerShowFramerate' ||
       key === 'setting:scannerLocalMatching' ||
       key === 'setting:scannerExcludeTheList' ||

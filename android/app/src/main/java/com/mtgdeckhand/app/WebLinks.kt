@@ -52,6 +52,9 @@ internal fun Uri.browserOnly()=path.orEmpty().let{it.startsWith("/api/") || it.s
 
 internal fun Uri.deckhandDestination():LinkDestination{
     require(isDeckhandLink())
+    Regex("/g/draft-([A-HJ-NP-Z2-9]{8})").matchEntire(encodedPath.orEmpty())?.let{
+        return LinkDestination(page="limited:"+it.groupValues[1])
+    }
     // Compare decoded keys too so duplicate/ambiguous share targets never choose a user.
     val targets=encodedQuery.orEmpty().split('&').map{Uri.decode(it.substringBefore('='))}
         .filter{it=="invite" || it=="deck" || it=="share_text"}

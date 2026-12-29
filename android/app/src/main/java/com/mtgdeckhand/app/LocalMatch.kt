@@ -15,10 +15,10 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class SetFilter(val excludeTheList:Boolean=true,val excludePromoSets:Boolean=true,
-                     val excludedSets:List<String> = emptyList())
+                     val excludedSets:List<String> = emptyList(),val boosterSet:String?=null)
 data class ScanOptions(val filters:SetFilter=SetFilter(),val threshold:Float=.6f,val corner:Float=.02f,
                        val interval:Int=100,val unique:Boolean=false,val debug:Boolean=false,
-                       val vibrate:Boolean=true,val local:Boolean=false)
+                       val vibrate:Boolean=true,val local:Boolean=false,val nameCooldown:Boolean=false)
 
 fun Context.scannerPrefs()=getSharedPreferences("scanner",Context.MODE_PRIVATE)
 fun Context.scanOptions()=runCatching {
@@ -26,9 +26,20 @@ fun Context.scanOptions()=runCatching {
 }.getOrNull() ?: ScanOptions()
 fun Context.catalogFile()=File(noBackupFilesDir,"scanner.dh1")
 
+internal fun Context.boosterRows()=assets.open("booster-pools.tsv").bufferedReader()
+
+internal fun Context.localScanner(filters:SetFilter):LocalMatch {
+    val pool=filters.boosterSet?.let{code->
+        boosterRows().useLines{rows->
+            rows.firstOrNull{it.startsWith("$code\t")}?.substringAfterLast('\t')?.split(',')?.toHashSet()
+        }
+    }
+    return LocalMatch(catalogFile(),filters,pool)
+}
+
 // Keep the large matrix file-backed. Only the offsets and allowed rows are
 // resident on the heap. Decode the winning card's metadata after scoring.
-class LocalMatch(file:File,filters:SetFilter) {
+class LocalMatch(file:File,filters:SetFilter,pool:Set<String>?=null) {
     private val data=FileInputStream(file).channel.use {
         require(it.size() in 1..220_000_000L)
         it.map(FileChannel.MapMode.READ_ONLY,0,it.size()).order(ByteOrder.LITTLE_ENDIAN)
@@ -58,13 +69,22 @@ class LocalMatch(file:File,filters:SetFilter) {
             val flags=data.get().toInt()-48
             require(flags in 0..3 && data.get()==9.toByte())
             while(data.get()!=9.toByte()) require(data.position()-start<64)
-            val skip=if(excluded.isEmpty()) false else {
+            val skip=if(pool!=null){
+                // The printing ID follows the set code. Both faces use the front ID in MTGJSON.
+                val idStart=data.position()
+                while(data.get()!=9.toByte())require(data.position()-idStart<80)
+                val bytes=ByteArray(data.position()-idStart-1)
+                data.position(idStart)
+                data.get(bytes)
+                String(bytes,Charsets.UTF_8).removeSuffix("_back") !in pool
+            }else if(excluded.isEmpty() && filters.boosterSet==null) false else {
                 val n=data.position()-start-3
                 data.position(start+2)
                 val code=ByteArray(n)
                 data.get(code)
                 data.get()
-                String(code,Charsets.UTF_8).lowercase() in excluded
+                val set=String(code,Charsets.UTF_8).lowercase()
+                if(filters.boosterSet!=null)set!=filters.boosterSet else set in excluded
             }
             if(!skip && (flags and mask)==0) offsets[i]=start
             while(data.get()!=10.toByte()) require(data.position()-start<4096)

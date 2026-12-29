@@ -20,7 +20,7 @@ internal fun detailSlides(gallery:List<Copy>,rows:List<Copy>):List<Copy>{
 }
 
 internal fun Workspace.preview():Snapshot {
-    if(conflict.isNotEmpty() || changes.isEmpty())return snapshot
+    if(conflict.isNotEmpty() || changes.isEmpty() || changes.first().reviewAfter!=null)return snapshot
     val favorites=mutableMapOf<String,Boolean>()
     val quantities=mutableMapOf<Copy,Int>()
     val replacements=mutableMapOf<Copy,Copy>()

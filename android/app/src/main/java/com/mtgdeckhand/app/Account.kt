@@ -35,11 +35,17 @@ data class AccountReply(val csrf:String?, val user:Identity?,val unlinkCode:Stri
 data class Identity(val id:String,val email:String,val username:String?=null)
 data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false,val wantLists:List<WantList>?=null)
 interface AccountApi {
+    @POST("api/events/guest") suspend fun guestEvent(@Header("x-draft-guest") key:String,
+        @Body body:Map<String,@JvmSuppressWildcards Any>):LimitedReply
+    @POST("api/events") suspend fun limited(@Header("Cookie") cookie:String,
+        @Header("x-csrf-token") csrf:String,@Body body:Map<String,@JvmSuppressWildcards Any>):LimitedReply
     @POST("api/playgroup") suspend fun group(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):GroupReply
     @POST("api/account") suspend fun login(@Body credentials:Map<String,String>):Response<AccountReply>
     @POST("api/feedback") suspend fun sendFeedback(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<Unit>
+    @POST("api/sync-report") suspend fun reportSyncIssue(@Header("Cookie") cookie:String,
+        @Header("x-csrf-token") csrf:String,@Body body:SyncDiagnostic):Response<Unit>
     @POST("api/account") suspend fun manage(@Header("Cookie") cookie:String,
         @Header("x-csrf-token") csrf:String,@Body body:Map<String,String>):Response<AccountReply>
     @POST("api/library") suspend fun exchange(@Header("Cookie") cookie:String,
@@ -58,16 +64,20 @@ class AccountModel internal constructor(
     readSession:(WorkspaceStore)->Session?,
     private val groupRequest:suspend (Session,Map<String,String>)->GroupReply =
         {session,data->accountApi.group(session.cookie,session.csrf,data)},
+    reportRequest:suspend (Session,SyncDiagnostic)->Int = {_,_->202},
     private val request:suspend (Session,Map<String,Any>)->Snapshot
 ) : androidx.lifecycle.AndroidViewModel(app) {
     constructor(app:android.app.Application):this(app,WorkspaceStore::session,
+        reportRequest={session,data->accountApi.reportSyncIssue(session.cookie,session.csrf,data).code()},
         request={session,data->accountApi.exchange(session.cookie,session.csrf,data)})
+    private val reports=SyncReports(app,viewModelScope,reportRequest)
     private val store=WorkspaceStore(app)
     private val gson=com.google.gson.Gson()
     private var session by mutableStateOf<Session?>(null)
     private var workspace by mutableStateOf(Workspace())
     internal val accountId get()=session?.owner
     val email get()=session?.email.orEmpty()
+    internal fun limitedSession()=session
     internal fun sessionCookie()=session?.cookie
     val username get()=session?.username.orEmpty()
     internal var viewingPlaygroup=false
@@ -99,6 +109,7 @@ class AccountModel internal constructor(
     private var syncing=false
     val pending get()=workspace.changes
     val conflict get()=workspace.conflict
+    var reviewRequested by mutableStateOf(false)
     var busy by mutableStateOf(false)
         private set
     var offline by mutableStateOf(false)
@@ -114,11 +125,16 @@ class AccountModel internal constructor(
         }
     }
     private suspend fun restore(saved:Session) {
-        workspace=withContext(Dispatchers.IO){store.load(saved.owner)}
+        workspace=try { withContext(Dispatchers.IO){store.load(saved.owner)} }
+        catch(e:Exception){ reports.failure(saved,"load",e,"read",0,0); throw e }
         persisted=workspace
         session=saved
     }
+    private fun report(stage:String,error:Exception,operation:String="sync",reason:String?=null) {
+        session?.let { reports.failure(it,stage,error,operation,snapshot.rev,pending.size,reason) }
+    }
     private suspend fun clear() {
+        reviewRequested=false
         session=null
         social=null
         writes.withLock { withContext(Dispatchers.IO){store.signOut()} }
@@ -136,32 +152,48 @@ class AccountModel internal constructor(
         val next=workspace
         if(next===persisted)return@withLock
         try { withContext(Dispatchers.IO){store.save(owner,next)} }
-        catch(e:java.io.IOException) {throw IllegalStateException("Local save failed",e)}
+        catch(e:Exception) {
+            report("persist",e)
+            if(e is java.io.IOException)throw IllegalStateException("Local save failed",e)
+            throw e
+        }
         persisted=next
     }
-    private suspend fun exchange(data:Map<String,Any>):Snapshot {
+    private suspend fun exchange(data:Map<String,Any>,revision:Long=snapshot.rev):Snapshot {
         val s=requireNotNull(session)
-        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || snapshot.wantLists==null || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else snapshot.rev))
+        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || snapshot.wantLists==null || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else revision))
         offline=false
-        if(result.shelves!=null)return result
+        if(result.shelves!=null){
+            check(result.cards!=null && result.rev>=revision)
+            return result
+        }
         if(data["tradeOnly"]==true){
             check(result.rev==snapshot.rev+1 && result.trade!=null)
             return snapshot.copy(rev=result.rev,trade=result.trade)
         }
+        // Only a no-change read can omit the library. An incomplete write
+        // response must never acknowledge an edit or consume its scan history.
+        check(data["op"]=="read" && result.rev==snapshot.rev)
         return snapshot
     }
     private suspend fun sync(send:Boolean=true) {
         syncing=true
         try {
+            if(send)session?.let { reports.retry(it) }
             persist()
             if(send)flush()
         } finally {syncing=false}
     }
     private suspend fun refreshSnapshot(){
-        val fresh=exchange(mapOf("op" to "read"))
+        val fresh=try { exchange(mapOf("op" to "read")) }
+            catch(e:Exception){report("read",e,"read");throw e}
         if(fresh!==snapshot){
-            val review=if(pending.isNotEmpty() && conflict.isEmpty() && fresh.rev!=snapshot.rev)
+            val review=if(conflict.isEmpty() && fresh.rev!=snapshot.rev && pending.any{!it.canRetryAfter(snapshot,fresh)})
                 "Review the updated library before continuing." else conflict
+            if(review.isNotEmpty() && conflict.isEmpty()){
+                report("review",IllegalStateException(),"read","conflict")
+                reviewRequested=true
+            }
             checkpoint(workspace.copy(snapshot=fresh,conflict=review))
         }
     }
@@ -170,32 +202,53 @@ class AccountModel internal constructor(
         while(pending.isNotEmpty() && conflict.isEmpty()) {
             val edit=pending.first()
             persist()
-            val json=com.google.gson.JsonParser.parseString(edit.payload).asJsonObject
+            val json=try { com.google.gson.JsonParser.parseString(edit.payload).asJsonObject }
+                catch(e:Exception){report("prepare",e);throw e}
+            val operation=json["op"]?.takeIf{it.isJsonPrimitive}?.asString ?: "sync"
             val data=json.entrySet().associate { it.key to it.value } + ("requestId" to edit.token)
-            val result=try { exchange(data) }
+            var baseRev=snapshot.rev
+            val result=try {
+                try { exchange(data) } catch(stale:HttpException) {
+                    // A second device can update the library while the camera is open.
+                    // Retry once with the same receipt, never overwrite a changed deck.
+                    if(stale.code()!=409)throw stale
+                    val fresh=exchange(mapOf("op" to "read"))
+                    if(!edit.canRetryAfter(snapshot,fresh) ||
+                        (edit.reviewAfter==null && pending.drop(1).any{!it.canRetryAfter(snapshot,fresh)}))throw stale
+                    baseRev=fresh.rev
+                    exchange(data,baseRev)
+                }
+            }
             catch(e:HttpException) {
-                if(e.code() !in listOf(400,409,413,422)) throw e
-                val reason=e.response()?.errorBody()?.string().orEmpty()
+                if(e.code() !in listOf(400,409,413,422)){report("write",e,operation);throw e}
+                val reason=runCatching { e.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+                report("write",e,operation,listOf("playing","virtual","commander","basic","printing",
+                    "duplicate","format","missing").firstOrNull { it in reason })
                 val why=when {
                     e.code()==409 -> "The library changed on another device. Check the latest cards before applying."
                     e.code()==413 -> "Account storage limit reached."
                     "playing" in reason -> "This copy is in use. Remove it from the deck first."
                     "virtual" in reason -> "Virtual decks only allow proxies."
                     "commander" in reason -> "Check the commander slots."
-                    "basic" in reason -> "Basic lands aren't tracked in binders."
+                    "basic" in reason -> "Basic lands can only be saved to decks."
+                    "printing" in reason -> "A printing wasn’t found. Check the selected card versions."
+                    "duplicate" in reason -> "A want list with this name already exists."
                     "format" in reason -> "Choose a supported format."
                     "missing" in reason -> "This copy or destination is no longer available."
                     else -> "This change was rejected. Check the card and destination."
                 }
                 checkpoint(workspace.copy(conflict=why))
-                message="Review changes in Decks or Collection."
+                reviewRequested=true
                 refreshSnapshot()
                 return
             }
-            if(edit.scans.isNotEmpty()) consume(edit.scans)
+            catch(e:Exception){report("write",e,operation);throw e}
+            if(edit.scans.isNotEmpty())try { consume(edit.scans) }
+                catch(e:Exception){report("scan",e,operation);throw e}
             val rest=pending.drop(1)
-            val changed=rest.isNotEmpty() && result.rev!=snapshot.rev+1
-            checkpoint(Workspace(result,rest,if(changed) "Review the updated library before continuing." else ""))
+            val changed=rest.isNotEmpty() && result.rev!=baseRev+1
+            if(changed && edit.reviewAfter==null)report("review",IllegalStateException(),operation,"conflict")
+            checkpoint(Workspace(result,rest,edit.reviewAfter ?: if(changed) "Review the updated library before continuing." else ""))
         }
     }
     private fun runAction(block:suspend ()->Unit) {
@@ -314,11 +367,16 @@ class AccountModel internal constructor(
     }
     private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList(),replacement:Copy?=null,onQueued:()->Unit={}) {
         if(!active || snapshot.rev<0) {message="Refresh the account library first.";return}
-        if(conflict.isNotEmpty()) {message="Review pending changes first.";return}
-        if(scans.isNotEmpty() && pending.any { it.scans.any { scan -> scan in scans } }) {
-            message="Some of those scans are already pending.";return
+        if(scans.isNotEmpty() && pending.any { it.scans.any { scan -> scans.any{it.id==scan.id} } }) {
+            if(conflict.isNotEmpty())reviewRequested=true
+            else message="Some of those scans are already pending."
+            return
         }
         val target=data["target"] as? String
+        if(pending.firstOrNull()?.reviewAfter!=null && conflict.isEmpty()){
+            message="Wait for the deck to sync before making another change."
+            return
+        }
         val preview=when {
             target==null || !target.startsWith("deck:") -> null
             replacement!=null -> DeckPreview(target,card=data["card"] as Copy,replacement=replacement)
@@ -327,12 +385,20 @@ class AccountModel internal constructor(
                 DeckPreview(target,card=data["card"] as Copy,delta=data["delta"] as Int)
             else -> null
         }
-        if(busy && (!syncing || preview==null)){
+        val addition=(data["op"]=="add" && data["acquire"]!=true) ||
+            (data["op"]=="want" && data["remove"]!=true) || data["op"]=="create" || data["op"]=="import"
+        if(busy && (!syncing || conflict.isNotEmpty() || (preview==null && !addition))){
             message="Sync in progress. Try again shortly."
             return
         }
         val edit=PendingEdit(label,gson.toJson(data),scans,preview=preview)
-        workspace=workspace.copy(changes=pending+edit)
+        if(conflict.isNotEmpty()){
+            if(!edit.independentDeckWrite() || (target!=null && pending.any{it.targetId()==target})){
+                reviewRequested=true
+                return
+            }
+            workspace=Workspace(snapshot,listOf(edit.copy(reviewAfter=conflict))+pending)
+        }else workspace=workspace.copy(changes=pending+edit)
         onQueued()
         if(!busy)runAction{sync(send=!offline)}
         else viewModelScope.launch {
@@ -341,9 +407,10 @@ class AccountModel internal constructor(
         }
     }
     fun resolve(apply:Boolean)=runAction {
+        reviewRequested=false
         val remaining=if(apply) pending else pending.drop(1)
         val reviewNext=!apply && remaining.isNotEmpty()
-        checkpoint(workspace.copy(changes=remaining,conflict=if(reviewNext) "Review the next change." else ""))
+        checkpoint(workspace.copy(changes=remaining,conflict=if(reviewNext) pending.first().reviewAfter ?: "Review the next change." else ""))
         sync()
     }
     fun importDeck(s:Shelf,cards:List<Copy>,proxy:Boolean)=queue("Import ${s.name}",mapOf(
@@ -352,6 +419,14 @@ class AccountModel internal constructor(
     private fun options(s:Shelf):Map<String,Any> = if(!s.deck) s.binderSettings?.let{mapOf("binderSettings" to it)}.orEmpty() else mapOf(
         "shareType" to (s.shareType?:"private"),"description" to s.description.orEmpty(),"bracket" to (s.bracket?:0),"fav" to s.fav,"virtual" to s.virtual,"houseRules" to s.houseRules.orEmpty()) + s.landSettings?.let{mapOf("landSettings" to it)}.orEmpty()
     fun create(s:Shelf)=queue("Create ${s.name}",mapOf("op" to "create","name" to s.name,"format" to s.format)+options(s))
+    fun createFromScans(s:Shelf,scans:List<Scan>){
+        require(s.deck && scans.isNotEmpty())
+        if(scans.size>300){message="Select up to 300 scans at a time.";return}
+        if(scans.any{photo(it.printing)==null}){message="Choose an exact printing for each scan.";return}
+        queue("Create ${s.name} with ${scans.size} scans",mapOf("op" to "import","name" to s.name,
+            "format" to s.format.lowercase(),"proxy" to s.virtual,"boards" to scans.map{""},
+            "ids" to scans.map{it.printing})+options(s),scans)
+    }
     fun convertDeck(s:Shelf,picks:Map<Copy,Int>){
         val chosen=picks.map{(copy,qty)->mapOf("record" to requireNotNull(copy.record),"qty" to qty)}
         queue("Convert ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,
@@ -372,8 +447,9 @@ class AccountModel internal constructor(
         }
         try {
             tradePreview=snapshot.trade?.previewEdit(action,fields,preview)
-            val result=exchange(fields+mapOf("op" to "trade","action" to action,
-                "tradeOnly" to (action!="confirm"),"requestId" to java.util.UUID.randomUUID().toString()))
+            val result=try { exchange(fields+mapOf("op" to "trade","action" to action,
+                "tradeOnly" to (action!="confirm"),"requestId" to java.util.UUID.randomUUID().toString())) }
+                catch(e:Exception){report("trade",e,"trade");throw e}
             tradePreview=null
             if(action=="confirm"){
                 checkpoint(Workspace(result))
@@ -407,11 +483,15 @@ class AccountModel internal constructor(
     fun editWantList(list:WantList)=queue("Edit want list",mapOf(
         "op" to "editWantList","listId" to list.id,"name" to list.name,"shareType" to list.visibility))
     fun deleteWantList(id:String)=queue("Delete want list",mapOf("op" to "deleteWantList","listId" to id))
-    fun addWants(cards:List<Copy>,listId:String?=null,scans:List<Scan> = emptyList(),newListName:String?=null){
+    fun addWants(cards:List<Copy>,listId:String?=null,scans:List<Scan> = emptyList(),newListName:String?=null,importQuantities:Boolean=false){
         if(cards.size !in 1..300){message="Select up to 300 cards.";return}
         queue("Add to Wants",buildMap {
             put("op","want")
-            put("cards",cards.map{mapOf("name" to it.name,"printing" to it.printing)})
+            put("cards",cards.map{card->buildMap{
+                put("name",card.name)
+                put("printing",card.printing)
+                if(importQuantities)put("qty",card.qty)
+            }})
             if(newListName!=null)put("newListName",newListName)
             else if(listId!=null)put("listId",listId)
         },scans)
@@ -445,10 +525,13 @@ class AccountModel internal constructor(
             "card" to c,"delta" to delta,"field" to field,"value" to value,"foil" to updated.foil),
             replacement=updated.takeIf{delta==0 && field in listOf("printing","foil","proxy")},onQueued=onQueued)
     }
-    fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="",board:String="") {
+    fun add(target:Shelf,ids:List<String>,proxy:Boolean,foil:Boolean,scans:List<Scan>,acquire:Boolean=false,acquireDeck:String="",board:String="",foils:List<Boolean>?=null) {
+        if(ids.isEmpty()){message="No cards selected.";return}
+        require(foils==null || foils.size==ids.size)
         if(ids.size>300) {message="Select up to 300 scans at a time.";return}
         if(ids.any { photo(it)==null }) {message="Find the exact printing in Search to add this card.";return}
-        queue("Add ${ids.size} to ${target.name}",mapOf("op" to "add","target" to target.id,"ids" to ids,"proxy" to proxy,"foil" to foil,"acquire" to acquire,"acquireDeck" to acquireDeck,"board" to board),scans)
+        queue("Add ${ids.size} to ${target.name}",mapOf("op" to "add","target" to target.id,"ids" to ids,"proxy" to proxy,"foil" to foil,"acquire" to acquire,"acquireDeck" to acquireDeck,"board" to board)+
+            foils?.let{mapOf("foils" to it)}.orEmpty(),scans)
     }
 }
 
@@ -498,6 +581,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
             if(!account.active)PeerShareButton(invite,Modifier.fillMaxWidth())
             AccountRow(account)
             HubRow(R.drawable.web_export,"Backup & restore","Save a copy or import a backup",backup)
+            if(account.active)Text("Sync errors automatically send technical details and stack traces to the Deckhand developer. Card data is excluded.",color=Muted,fontSize=12.sp)
             if(account.active)FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)){
                 OutlinedButton(enabled=!account.busy,onClick={deleting=true},
                     border=BorderStroke(1.dp,IssueRed),contentPadding=PaddingValues(horizontal=12.dp)){
@@ -516,6 +600,41 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
 
 private const val MIN_PASSWORD_LENGTH = 10
 internal fun validNewPassword(value:String) = value.codePointCount(0,value.length) in MIN_PASSWORD_LENGTH..128
+
+// Earlier servers rejected deck proxy edits with the same error as binder additions.
+// Explain how to retry a saved edit without replaying it over newer changes.
+internal fun PendingEdit.reviewMessage(conflict:String):String {
+    if(conflict!="Basic lands aren't tracked in binders.")return conflict
+    val proxyEdit=runCatching {
+        val data=com.google.gson.JsonParser.parseString(payload).asJsonObject
+        data["target"]?.asString?.startsWith("deck:")==true && when(data["op"]?.asString){
+            "edit"->data["field"]?.asString=="proxy" && data["value"]?.asBoolean==true
+            "bulk"->data["action"]?.asString=="Proxies"
+            else->false
+        }
+    }.getOrDefault(false)
+    return if(proxyEdit)"Basic lands can now be marked as proxies. Choose Apply change to retry this deck edit."
+        else conflict
+}
+
+@Composable
+internal fun SyncReview(account:AccountModel) {
+    if(!account.reviewRequested || account.conflict.isEmpty())return
+    val edit=account.pending.firstOrNull() ?: return
+    val dismiss={account.reviewRequested=false}
+    AlertDialog(onDismissRequest=dismiss,title={Text("Review sync conflict")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text(edit.label,color=Gold)
+            Text(edit.reviewMessage(account.conflict))
+            if(edit.scans.isNotEmpty())Text("Skipping cancels this transfer. The scans stay in history.")
+            if(account.offline)Text("Reconnect to apply this change.")
+        }},
+        confirmButton={TextButton(enabled=!account.busy && !account.offline,onClick={account.resolve(true)}){Text("Apply change")}},
+        dismissButton={Row {
+            TextButton(onClick=dismiss){Text("Later")}
+            TextButton(enabled=!account.busy,onClick={account.resolve(false)}){Text("Skip change")}
+        }})
+}
 
 @Composable
 fun AccountRow(account:AccountModel,compact:Boolean=false) {
@@ -538,7 +657,8 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text("${account.pending.size} pending · ${account.pending.first().label}",color=Gold)
                 if(review) {
-                    Text(account.conflict)
+                    val next=account.pending.first()
+                    Text(remember(next,account.conflict){next.reviewMessage(account.conflict)})
                     Row {
                         TextButton(enabled=!account.busy,onClick={account.resolve(false)}) {Text("Skip change")}
                         TextButton(enabled=!account.busy && !account.offline,onClick={account.resolve(true)}) {Text("Apply change")}

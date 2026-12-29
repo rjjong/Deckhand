@@ -37,6 +37,8 @@ test('scanner preferences save, survive reload and keep other app preferences', 
   const ignore = page.locator('#scannerIgnoreSession');
   await expect(page.locator('#scannerDebounceSeconds')).toHaveCount(0);
   await expect(ignore).not.toBeChecked();
+  await expect(page.locator('#scannerNameCooldown')).not.toBeChecked();
+  await page.locator('#scannerNameCooldown').check();
   await ignore.check();
   for (const [id, value] of [
     ['scannerIdThreshold', '0.75'],
@@ -61,6 +63,7 @@ test('scanner preferences save, survive reload and keep other app preferences', 
     lifeTableDefaults: {},
     lifeTurnTimer: false,
     scannerIgnoreSession: true,
+    scannerNameCooldown: true,
     scannerIdThreshold: 0.75,
     scannerCornerThreshold: 0.08,
     scannerIntervalMs: 1000,
@@ -75,6 +78,7 @@ test('scanner preferences save, survive reload and keep other app preferences', 
   await openSettings(page);
   await expect(page.locator('#scannerDebounceSeconds')).toHaveCount(0);
   await expect(ignore).toBeChecked();
+  await expect(page.locator('#scannerNameCooldown')).toBeChecked();
   await expect(page.locator('#scannerIdThreshold')).toHaveValue('0.75');
   await expect(page.locator('#scannerCornerThreshold')).toHaveValue('0.08');
   await expect(page.locator('#scannerIntervalMs')).toHaveValue('1000');
@@ -219,6 +223,33 @@ test('session filtering preserves different printings and signals ready cards wi
   await expect(visibleNames).toHaveText(['Opt', 'Sol Ring', 'Sol Ring']);
   await expect(page.locator('#testScannerLog #scannerLogCount')).toHaveText('3 cards');
   expect(await page.evaluate(() => scanHaptics)).toEqual([70, 70, 70]);
+});
+
+test('name cooldown uses scan time when two printings resolve out of order',async ({page})=>{
+  const start=Date.now();
+  await page.clock.setFixedTime(start);
+  await page.evaluate(()=>{
+    const root=document.createElement('div');
+    root.innerHTML='<span id="scannerLogCount"></span><p id="scannerLogEmpty"></p><ul id="scannerDetections"></ul>';
+    document.body.append(root);
+    window.feedback=[];
+    scannerResolveCard=({cardId})=>cardId==='a'
+      ? new Promise(resolve=>{window.finishFirst=()=>resolve({id:'a',name:'Opt'})})
+      : {id:cardId,name:'Opt'};
+    window.scans=scannerCreateLog(root,{
+      signal:new AbortController().signal,settings:{scannerNameCooldown:true},
+      onAccepted:card=>feedback.push(card.id),
+    });
+    scans.append({cardId:'a'});
+  });
+  await page.clock.setFixedTime(start+499);
+  await page.evaluate(()=>scans.append({cardId:'b'}));
+  await page.clock.setFixedTime(start+500);
+  await page.evaluate(()=>scans.append({cardId:'c'}));
+  await page.clock.setFixedTime(start+5000);
+  await page.evaluate(()=>finishFirst());
+  await expect(page.locator('#scannerLogCount')).toHaveText('2 cards');
+  expect(await page.evaluate(()=>{scans.refresh();return feedback})).toEqual(['a','c']);
 });
 
 test('set exclusions default on, support searching by name/code and persist per-set choices', async ({

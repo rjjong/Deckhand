@@ -19,6 +19,9 @@ export function createMailer(env, fetchImpl = fetch) {
   return {
     ready,
     async send({ to, kind, url, report }) {
+      if (kind === 'sync-report') {
+        return deliver({ to: [to], subject: '[Deckhand] Sync issue — ' + report.title, text: report.message });
+      }
       if (kind === 'feedback') {
         const category = report.kind === 'bug' ? 'Bug report' : 'Feedback';
         return deliver({

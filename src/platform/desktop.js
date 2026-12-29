@@ -149,6 +149,8 @@ document.addEventListener(
       return;
     } // 1.45
     if (!pcFinePointer()) return;
+    // Friend Wants handles its own menu with the current trade and spare copies.
+    if (isDesk() && e.target.closest?.('.pg-friend-wants .want-tile')) return;
     const tile = e.target.closest?.('.sr-tile, .reco-admiral img, img[data-mpcard]');
     if (tile?.inspirationCard && cardPanelEnabled()) {
       e.preventDefault();

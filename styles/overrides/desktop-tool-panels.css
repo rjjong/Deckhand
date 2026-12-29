@@ -356,7 +356,7 @@ html.desk #pgSheet.desktop-tool-panel:has(.pg-profile) .transfer-heading {
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
-html.desk #pgSheet .pg-profile .deck-tile-title .nm {
+html.desk :is(#pgSheet,#deckCreator) .pg-profile .deck-tile-title .nm {
   font-size: 14px;
   line-height: 18px;
 }
@@ -519,7 +519,6 @@ html:not(.desk) #pgSheet.playgroup-page {
     text-align:end;
     font-size:13px;
   }
-  .pg-spare-hint { padding-block:0 8px; font-size:13px; }
   .pg-want-grid { grid-template-columns:repeat(auto-fill,minmax(min(130px,46%),1fr)); gap:12px 10px; }
   .pg-want-grid .want-tile {
     overflow:hidden;
@@ -531,4 +530,38 @@ html:not(.desk) #pgSheet.playgroup-page {
   .pg-want-grid .l1 { font:600 14px/17px Inter,system-ui,sans-serif; }
   .pg-want-grid .l1::before { content:attr(data-qty) ' × '; }
   .pg-wants-empty:empty { display:none; }
+}
+
+#pgSheet .pg-want-options, #pgSheet #pgWantFab[hidden] { display:none; }
+#pgSheet .transfer-dialog:has(.pg-friend-wants) { position:relative; }
+#pgSheet #pgWantFab {
+  position:absolute;
+  right:14px;
+  bottom:14px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  width:54px;
+  height:54px;
+}
+#pgSheet #pgWantFab svg { width:24px; height:24px; }
+#pgSheet .pg-friend-wants { padding-bottom:78px; }
+#pgSheet .pg-friend-wants .want-tile { user-select:none; -webkit-touch-callout:none; }
+#pgSheet .pg-friend-wants .want-tile[aria-pressed=true] .want-img img { filter:brightness(.7); }
+html.desk #pgSheet:has(.pg-friend-wants) {
+  .pg-subtitle {
+    display:block;
+    margin:0;
+    font:400 12px/16px Inter,system-ui,sans-serif;
+    color:var(--main-sub);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .pg-want-options { display:grid; place-items:center; }
+  .pg-body { display:block; padding-inline:12px; }
+  .pg-friend-wants { padding-inline:0; border:0; background:none; }
+  .pg-card-controls, .pg-wants-empty:empty { display:none; }
+  .pg-want-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .pg-want-grid button.want-tile { border:0; background:none; box-shadow:none; }
 }

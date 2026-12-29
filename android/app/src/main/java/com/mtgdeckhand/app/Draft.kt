@@ -17,11 +17,11 @@ import kotlin.math.*
 
 data class Pairing(val a:String,val b:String?,val result:String=if(b==null)"A" else "")
 data class DraftState(val seats:List<String>,val rounds:List<List<Pairing>> = emptyList(),
-    val size:Int=14,val step:Int=0,val end:Long=0,val remaining:Int=0){
+    val size:Int=14,val step:Int=0,val end:Long=0,val remaining:Int=0,val untimed:Boolean=false){
     val maxRounds get()=ceil(log2(seats.size.toDouble())).toInt()
     val pack get()=step/size+1
     val left get()=size-step%size
-    val seconds get()=if(left==1)60+30*(pack-1) else listOf(0,0,5,5,5,10,10,15,20,20,25,25,30,35,40,40)[left]
+    val seconds get()=if(left==1)60+30*(pack-1) else listOf(0,0,5,5,5,10,10,15,20,20,25,25,30,35,40,40)[left.coerceAtMost(15)]
     fun advance(now:Long):DraftState{
         val next=copy(step=step+1,end=0,remaining=0)
         return if(end==0L || next.left==size || next.step>=3*size-1)next else next.copy(end=now+next.seconds*1000)
@@ -65,6 +65,8 @@ fun DraftTools(close:()->Unit){
     fun save(next:DraftState?){draft=next;prefs.edit().putString("active",next?.let{gson.toJson(it)}).apply()}
     var names by remember{mutableStateOf(prefs.getString("players","").orEmpty())}
     var size by remember{mutableIntStateOf(14)}
+    var setName by remember{mutableStateOf("Mixed sets")}
+    var pickTimer by remember{mutableStateOf(false)}
     var reset by remember{mutableStateOf(false)}
     val d=draft
     MobileBar("Draft tools",close){
@@ -93,7 +95,7 @@ fun DraftTools(close:()->Unit){
     key(phase){
     Column(Modifier.verticalScroll(rememberScrollState())){
         Intro("Draft tools",listOf("Gather your pod.","Find your seat.","Make your picks.","Play the round.","See the results.")[phase],
-            listOf("Add 2–16 players, choose your pack size and shuffle the seats.","Settle around the table and get ready to pass the packs.",
+            listOf("Add 2–16 players and choose your pack size. Seats are assigned at random.","Settle around the table and get ready to pass the packs.",
                 "Follow the pack direction and keep the table moving.","Check your pairing and record each result.","Your final standings and match results.")[phase])
         if(d==null){
             val players=names.lines().map{it.trim()}.filter{it.isNotBlank()}
@@ -120,10 +122,12 @@ fun DraftTools(close:()->Unit){
                 }
             }
             Frame{
-                Choice("Cards per pack",listOf("12","13","14","15"),size.toString()){size=it.toInt()}
+                EventSetPicker(setName,bundledSets()){setName=it.name;size=it.size}
+                EventCounter("Cards per booster",size,5..24){size=it}
+                EventToggle("Pick timer",pickTimer){pickTimer=it}
                 Button(enabled=valid && combined.size>=2,modifier=Modifier.fillMaxWidth(),onClick={
-                    update(combined);save(DraftState(combined.shuffled(),size=size))
-                }){Text("Shuffle seats")}
+                    update(combined);save(DraftState(combined.shuffled(),size=size,untimed=!pickTimer))
+                }){Text("Seat the players")}
             }
         }else if(d.rounds.isEmpty()){
             var now by remember{mutableLongStateOf(System.currentTimeMillis())}
@@ -133,12 +137,20 @@ fun DraftTools(close:()->Unit){
                     save(d.advance(d.end))
                 }
             }
-            if(d.step<3*d.size-1){
+            if(d.untimed && d.pack<=3){
+                Frame("Pack ${d.pack} of 3"){
+                    Text(if(d.pack==2)"Pass right" else "Pass left",color=Gold)
+                    if(d.pack<3)EventAction("Open next booster"){save(d.copy(step=d.step+d.size))}
+                }
+            }else if(!d.untimed && d.step<3*d.size-1){
                 val time=if(d.end>0)max(0,((d.end-now+999)/1000).toInt()) else d.remaining.takeIf{it>0}?:d.seconds
                 Frame("Pick timer"){
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 Text("Pack ${d.pack} · "+if(d.left==1)"Review" else "Pick ${d.size-d.left+1} · Pass "+if(d.pack==2)"right" else "left",color=Gold)
-                Text("%02d:%02d".format(time/60,time%60),fontFamily=Cinzel,fontSize=44.sp,lineHeight=54.sp,fontWeight=FontWeight.Bold)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("%02d:%02d".format(time/60,time%60),fontFamily=Cinzel,fontSize=44.sp,lineHeight=54.sp,fontWeight=FontWeight.Bold)
+                    if(d.remaining>0)Icon(androidx.compose.ui.res.painterResource(R.drawable.event_pause),"Paused",Modifier.size(32.dp),tint=Gold)
+                }
                 Row{
                     Button(onClick={
                         now=System.currentTimeMillis()

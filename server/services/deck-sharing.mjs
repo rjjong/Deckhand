@@ -50,6 +50,7 @@ export async function publishDeckShare(body, req, { storage, accounts, env }) {
     f: f ?? 'commander',
     ...(Object.keys(houseRules).length ? { houseRules } : {}),
     by: user?.verified_at ? user.username || '' : '',
+    ...(user?.verified_at && { creator: storage.playgroup.creatorHandle(user.id) }),
   };
   const id = storage.deckShares.save(record);
   const url = new URL('/share?deck=s' + id, origin.origin).href;

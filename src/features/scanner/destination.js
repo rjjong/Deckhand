@@ -105,11 +105,10 @@ function openScannerDestinationPicker(batch, { signal, returnFocus, onChoose, on
   el.querySelector('#scannerNewBinder').onclick = () => {
     if (!current()) return;
     el.inert = true;
-    openInAppPrompt('New binder name', 'Binder name', '', (name) => {
+    promptNewBinder(binder => {
       if (!current()) return;
       el.inert = false;
-      if (!name?.trim()) return;
-      const binder = { id: 'bnd_' + crypto.randomUUID(), createdAt: Date.now(), name: name.trim() };
+      if (!binder) return;
       state.collection.binders.push(binder);
       choose({ type: 'binder', id: binder.id });
     });

@@ -46,13 +46,15 @@ internal fun HeaderIconButton(
 }
 
 @Composable
-fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,actionWidth:androidx.compose.ui.unit.Dp=48.dp,end:@Composable ()->Unit={}){
+fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,actionWidth:androidx.compose.ui.unit.Dp=48.dp,
+              onSubtitleClick:(()->Unit)?=null,end:@Composable ()->Unit={}){
     Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
         HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back")}
         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(title,fontFamily=Cinzel,fontWeight=FontWeight.Bold,
             fontSize=18.sp,lineHeight=22.sp,letterSpacing=1.4.sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(subtitle!=null)Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(subtitle!=null)Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis,
+                modifier=if(onSubtitleClick==null)Modifier else Modifier.clickable(onClick=onSubtitleClick))
         }
         Box(Modifier.size(actionWidth,48.dp),contentAlignment=Alignment.Center){end()}
     }

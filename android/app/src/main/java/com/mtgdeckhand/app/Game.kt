@@ -14,12 +14,50 @@ import kotlin.random.Random
 data class TurnEvent(val player:Int,val kind:String,val amount:Int=1,val from:Int=-1,val dungeon:String?=null,val room:String?=null,
     val at:Long=0,val turn:Int=0)
 
+internal data class ScoreTarget(val player:Int,val kind:String,val from:Int=-1)
+internal const val SCORE_STREAK_MS=2500L
+internal data class ScoreStreak(val amount:Int,val at:Long){
+    fun remainingMs(now:Long):Long{
+        val age=now-at
+        return if(age in 0 until SCORE_STREAK_MS)SCORE_STREAK_MS-age else 0
+    }
+}
+
+// Keep tap sequences separate by recipient, counter and attacking commander.
+// Replaying the current turn also handles undo/redo and reopening player options.
+internal fun Match.lastChanges():Map<ScoreTarget,ScoreStreak>{
+    val changes=mutableMapOf<ScoreTarget,ScoreStreak>()
+    fun record(key:ScoreTarget,amount:Int,at:Long){
+        val last=changes[key]
+        val continued=last!=null && (last.amount>0)==(amount>0) && last.remainingMs(at)>0
+        changes[key]=ScoreStreak(if(continued)last.amount+amount else amount,at)
+    }
+    for(e in events){
+        if(e.turn!=turn || e.at<=0)continue
+        record(ScoreTarget(e.player,e.kind,e.from),e.amount,e.at)
+        if(e.kind=="Commander")record(ScoreTarget(e.player,"Life"),-e.amount,e.at)
+    }
+    return changes
+}
+
+internal fun Match.adjust(target:ScoreTarget,step:Int,now:Long):Match{
+    val (player,kind,from)=target
+    // A repeated press can arrive before Compose has painted the preceding step.
+    val amount=if(step>=0 || kind=="Life")step else {
+        val score=scores()[player]
+        val count=if(kind=="Poison")score.poison else score.damage[from] ?: 0
+        step.coerceAtLeast(-count)
+    }
+    if(amount==0)return this
+    return change(TurnEvent(player,kind,amount,from,at=now,turn=turn))
+}
+
 // Group display rows only. Undo still operates on individual taps.
 internal fun List<TurnEvent>.timeline():List<TurnEvent>{
     val rows=mutableListOf<TurnEvent>()
     for(event in this){
         val last=rows.lastOrNull()
-        if(last!=null && last.at>0 && event.at-last.at in 0L..1999L &&
+        if(last!=null && last.at>0 && event.at-last.at in 0 until SCORE_STREAK_MS &&
             event.turn==last.turn && event.player==last.player && event.from==last.from &&
             event.kind==last.kind && event.kind in listOf("Life","Poison","Commander") &&
             (event.amount>0)==(last.amount>0)){
@@ -33,8 +71,14 @@ data class Match(val names:List<String>,val start:Int,val started:Long=System.cu
     val events:List<TurnEvent> = emptyList(),val format:String?=null,
     val counters:Map<Int,Map<String,Int>>?=null,val active:Int=0,val turnSince:Long=0,
     val initial:List<Score>?=null,val elapsed:Long=0,val layout:String?=null,val turnNum:Int=1,
-    val redoEvents:List<TurnEvent>?=null){
+    val redoEvents:List<TurnEvent>?=null,val eventTable:String?=null){
     val turn get()=turnNum.coerceAtLeast(1)
+    internal fun withRandomStarter(random:Random=Random.Default)=copy(active=random.nextInt(names.size))
+    val commanderDamageLimit get()=when(format){
+        "Commander" -> 21
+        "Pauper Commander" -> 16
+        else -> 0
+    }
     fun pause(now:Long)=if(turnSince>0)copy(elapsed=(now-turnSince).coerceAtLeast(1),turnSince=0) else this
     fun resume(now:Long)=if(elapsed>0)copy(turnSince=now-elapsed,elapsed=0) else this
     fun checkpoint(now:Long):Map<String,Any> = mapOf(
@@ -121,10 +165,10 @@ data class Match(val names:List<String>,val start:Int,val started:Long=System.cu
         return players
     }
 }
-internal fun defeatedSeats(scores:List<Score>,auto:Boolean,poison:Boolean,commander:Boolean):Set<Int> =
+internal fun defeatedSeats(scores:List<Score>,auto:Boolean,poison:Boolean,damageLimit:Int):Set<Int> =
     scores.indices.filterTo(mutableSetOf()){i->
         val s=scores[i]
-        auto && (s.life<=0 || poison && s.poison>=10 || commander && s.damage.values.any{it>=21})
+        auto && (s.life<=0 || poison && s.poison>=10 || damageLimit>0 && s.damage.values.any{it>=damageLimit})
     }
 
 data class Score(var life:Int,var poison:Int=0,var monarch:Boolean=false,var initiative:Boolean=false,
@@ -144,12 +188,12 @@ data class Games(val current:Match?=null,val previous:List<Match> = emptyList())
     fun restore(game:Match)=Games(game,previous-game)
 }
 
-class GameStore(app:Application):AndroidViewModel(app){
+open class GameStore @JvmOverloads constructor(app:Application,fileName:String="life-games.json"):AndroidViewModel(app){
     private val prefs=app.getSharedPreferences("players",0)
     var tableOpen by mutableStateOf(false)
     var opening:Long?=null
     fun start(match:Match){
-        val newGame=match.copy(active=Random.nextInt(match.names.size))
+        val newGame=match.withRandomStarter()
         opening=newGame.started
         save(games.finish().copy(current=newGame))
         tableOpen=true
@@ -168,7 +212,7 @@ class GameStore(app:Application):AndroidViewModel(app){
         prefs.edit().remove("use:$name").remove("time:$name").apply()
         known=savedNames()
     }
-    private val file=AtomicFile(File(app.filesDir,"life-games.json"))
+    private val file=AtomicFile(File(app.filesDir,fileName))
     private val gson=Gson()
     private val saves=Channel<Games>(Channel.CONFLATED)
     var games by mutableStateOf(Games())
@@ -199,10 +243,14 @@ class GameStore(app:Application):AndroidViewModel(app){
     }
     fun save(next:Games){games=next;saves.trySend(next)}
     fun play(match:Match)=save(games.copy(current=match))
-    fun change(event:TurnEvent){games.current?.let{
-        val timed=event.kind in listOf("Life","Poison","Commander")
-        play(it.change(if(timed)event.copy(at=System.currentTimeMillis(),turn=it.turn) else event))
-    }}
+    // UI callbacks can share a rendered frame. Never write that older frame over
+    // another player's change, or apply a pending gesture to a restarted game.
+    fun update(started:Long,edit:(Match)->Match){
+        val current=games.current ?: return
+        if(current.started!=started)return
+        val next=edit(current)
+        if(next!==current)play(next)
+    }
 }
 
 internal fun drawRoll(sides:Int,players:Int,random:Random=Random.Default):TableRoll =

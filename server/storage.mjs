@@ -1,3 +1,4 @@
+import { createLimitedEvents } from './services/limited-events.mjs';
 import { createFederation } from './services/federation.mjs';
 import { createPlaygroup } from './services/playgroup.mjs';
 import { mkdirSync } from 'node:fs';
@@ -60,6 +61,8 @@ export function openStorage(path) {
     };
   }
   const sync = createSyncStorage(db);
-  return { store, sync, federation:options=>createFederation(db,options), accounts: createAccountsStorage(db), playgroup:createPlaygroup(db, sync), deckShares: createDeckShareStorage(db),
+  const accounts=createAccountsStorage(db);
+  const playgroup=createPlaygroup(db,sync);
+  return { store, sync, events:createLimitedEvents(db), federation:options=>createFederation(db,{...options,playgroup,sync}), accounts, playgroup, deckShares: createDeckShareStorage(db),
     close: () => db.close(), healthy: () => db.prepare('SELECT 1').get() };
 }

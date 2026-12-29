@@ -39,17 +39,15 @@ function openCardContextMenu(tile, event) {
         if (!live()) return toast('This card has changed. Choose it again.');
         action();
       });
-    if (deck.virtual || !isCollectionBasicLand(card)) {
-      edit('proxy', card.proxy || deck.virtual ? 'Replace proxy' : 'Make proxy', () => {
-        if (deck.virtual) return toast('This is a virtual deck. All cards must be proxies.');
-        if (card.proxy) {
-          const choices = deckConversionChoices(deck, [card]);
-          if (choices.length) return chooseProxyReplacement(deck, card, choices, live);
-        }
-        setPlayingProxy(deck, card, !card.proxy);
-        refreshDecklistBox(deck);
-      });
-    }
+    edit('proxy', card.proxy || deck.virtual ? 'Replace proxy' : 'Make proxy', () => {
+      if (deck.virtual) return toast('This is a virtual deck. All cards must be proxies.');
+      if (card.proxy) {
+        const choices = deckConversionChoices(deck, [card]);
+        if (choices.length) return chooseProxyReplacement(deck, card, choices, live);
+      }
+      setPlayingProxy(deck, card, !card.proxy);
+      refreshDecklistBox(deck);
+    });
     edit('swap', 'Change printing', () => openPrintingPicker(deck, card, loc, index, true));
     edit('tag', 'Change tags', () => openCardTagPopup(deck, card, tile));
     const maybe = loc === 'maybe';

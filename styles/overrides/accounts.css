@@ -110,6 +110,7 @@
   flex: none;
   padding: 10px 16px;
 }
+.account-dialog .sync-disclosure,
 .account-backups p,
 .account-sync-status p {
   color: var(--main-sub);

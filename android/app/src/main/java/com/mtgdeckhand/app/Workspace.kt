@@ -18,7 +18,55 @@ import javax.crypto.spec.GCMParameterSpec
 
 data class Session(val owner:String,val email:String,val cookie:String,val csrf:String,val username:String?=null)
 data class PendingEdit(val label:String,val payload:String,val scans:List<Scan>,
-    val token:String=UUID.randomUUID().toString(),val preview:DeckPreview?=null)
+    val token:String=UUID.randomUUID().toString(),val preview:DeckPreview?=null,
+    // An independent deck creation or scan can finish before a paused edit.
+    // Restore the original review even after restarting the app offline.
+    val reviewAfter:String?=null) {
+    private fun fields()=com.google.gson.JsonParser.parseString(payload).asJsonObject
+    fun targetId()=fields()["target"]?.asString
+    fun independentDeckWrite():Boolean {
+        val data=fields()
+        return when(data["op"]?.asString){
+            "create" -> !data["format"]?.asString.isNullOrBlank()
+            "import" -> scans.isNotEmpty()
+            "add" -> scans.isNotEmpty() && data["target"]?.asString?.startsWith("deck:")==true
+            else -> false
+        }
+    }
+    // Only rebase additions. Never replay a removal, an acquisition of a proxy,
+    // or an edit to a copy against a library the player hasn't reviewed.
+    fun canRetryAfter(before:Snapshot,after:Snapshot):Boolean {
+        val data=fields()
+        val op=data["op"]?.asString
+        if(op=="create" || op=="import")return independentDeckWrite()
+        if(before.cards==null || after.cards==null || before.shelves==null || after.shelves==null)return false
+        if(op=="want" && data["remove"]?.asBoolean!=true && !data.has("newListName")){
+            val list=data["listId"]?.asString
+            if(list!=null){
+                val old=before.wantLists?.find{it.id==list} ?: return false
+                if(old!=after.wantLists?.find{it.id==list})return false
+            }
+            val names=data["cards"]?.asJsonArray?.map{it.asJsonObject["name"].asString.lowercase()}?.toSet()
+                ?: setOf(data["name"]?.asString?.lowercase() ?: return false)
+            fun affected(cards:List<Copy>)=cards.filter{it.shelf=="wants" && it.name.lowercase() in names}
+                .associateBy({it.name.lowercase()},{Triple(it,it.listIds,it.proxyQty)})
+            return affected(before.cards)==affected(after.cards)
+        }
+        if(op!="add" || data["acquire"]?.asBoolean==true)return false
+        val id=targetId() ?: return false
+        if(id=="unsorted"){
+            // Unsorted can automatically route to a binder.
+            if(before.shelves.filterNot{it.deck}!=after.shelves.filterNot{it.deck})return false
+        }else{
+            val target=before.shelves.find{it.id==id} ?: return false
+            if(after.shelves.find{it.id==id}!=target)return false
+        }
+        val ids=data["ids"]?.asJsonArray?.map{it.asString}?.toSet() ?: return false
+        fun affected(cards:List<Copy>)=cards.filter{it.shelf==id ||
+            (it.printing in ids && (it.shelf=="all" || it.shelf=="playing"))}
+        return affected(before.cards)==affected(after.cards)
+    }
+}
 data class Workspace(val snapshot:Snapshot=Snapshot(-1,null,null),
     val changes:List<PendingEdit> = emptyList(),val conflict:String="")
 

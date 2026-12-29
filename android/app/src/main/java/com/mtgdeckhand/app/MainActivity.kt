@@ -133,24 +133,27 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfer: (List<Scan>) -> Unit) {
+fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transfer: (List<Scan>) -> Unit) {
     val context = LocalContext.current
-    var options by remember { mutableStateOf(context.scanOptions()) }
+    val pack=model as? BoosterScans
+    var savedOptions by remember { mutableStateOf(context.scanOptions()) }
+    val options=pack?.options(savedOptions)?:savedOptions
     var settings by remember { mutableStateOf(false) }
     val photos=remember { mutableStateMapOf<Long,android.graphics.Bitmap>() }
     val details=remember { mutableStateMapOf<Long,PocketHit>() }
     val page=remember { BinderPage() }
     var reviewId by remember { mutableStateOf<Long?>(null) }
     val seen=remember { mutableSetOf<String>() }
+    val cooldown=remember(options.nameCooldown){if(options.nameCooldown)ScanNameCooldown() else null}
     var multiple by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     fun storePhoto(id:Long,photo:android.graphics.Bitmap){
         if(photos.size>=120 && id !in photos)photos.keys.minOrNull()?.let{photos.remove(it);details.remove(it)}
         photos[id]=photo
     }
-    var ignored by remember { mutableStateOf<Scan?>(null) }
+    var ignored by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ignored){delay(1400);ignored=null}
-    if(settings) ScanSettings(options,{settings=false}){options=it;settings=false}
+    if(settings) ScanSettings(savedOptions,{settings=false},boosterSet=options.filters.boosterSet){savedOptions=it;settings=false}
     fun permitted() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(permitted()) }
     var requested by rememberSaveable { mutableStateOf(false) }
@@ -161,6 +164,13 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
     }
     val scans by model.scans.collectAsStateWithLifecycle()
     var history by remember { mutableStateOf(false) }
+    fun review(){
+        if(pack!=null)transfer(pack.scans.value) else history=true
+    }
+    BackHandler(pack!=null){review()}
+    LaunchedEffect(pack,scans.size){
+        if(pack!=null && scans.size>=pack.limit)review()
+    }
     LaunchedEffect(history){if(!history)reviewId=null}
     var camera by remember { mutableStateOf<Camera?>(null) }
     var frame by remember { mutableStateOf(Frame(message = "Preparing scanner…")) }
@@ -184,7 +194,8 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
     BackHandler(history) { history = false }
     Column(Modifier.safeDrawingPadding()) {
         val dispatcher=androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-        MobileBar(if(history)"Scan history" else "Scan cards",{dispatcher?.onBackPressed()},subtitle=destination){
+        MobileBar(if(history)"Scan history" else "Scan cards",{dispatcher?.onBackPressed()},
+            subtitle=if(pack==null)destination else "$destination · ${pack.base+scans.size} / ${pack.size}"){
             HeaderIconButton(onClick={settings=true;torch=false}){
                 Icon(Icons.Default.Settings,"Scanner settings")
             }
@@ -196,10 +207,10 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                     slideOutVertically { -direction*it/3 } + fadeOut()
             }) { showLog ->
             if(settings) Box(Modifier.fillMaxSize())
-            else if (showLog) HistoryPage(scans, model, options.debug, photos, details, reviewId, page::review, owned, destination, {history=false}, transfer)
+            else if (showLog && model is ScanModel) HistoryPage(scans, model, options.debug, photos, details, reviewId, page::review, owned, destination, {history=false}, transfer)
             else if (!granted) {
                 Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
-                    TextButton(onClick={history=true}){Text("Scan history · ${scans.size}")}
+                    TextButton(onClick=::review){Text(if(pack==null)"Scan history · ${scans.size}" else "Review pack")}
                     Text("Scan with your camera", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(12.dp))
                     if(options.local) Text("Matching runs on your phone.") else Text("Photos stay on this phone. Deckhand sends a card fingerprint to mtgdeckhand.com for matching.")
@@ -222,7 +233,7 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                     LaunchedEffect(binder,hits,page.writing,page.failed,page.count){
                         var notified=false
                         val found=hits.map{it.scan}
-                        page.add(found,options.unique,seen,model::savePage){index,id->
+                        fun saveHit(index:Int,id:Long){
                             val hit=hits[index]
                             storePhoto(id,hit.photo)
                             details[id]=hit
@@ -232,6 +243,13 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                                     VibrationEffect.createOneShot(60,VibrationEffect.DEFAULT_AMPLITUDE))
                             }
                         }
+                        // A second pocket can genuinely contain another copy. Check
+                        // again only while these same cards are still in view.
+                        while(true){
+                            val wait=page.add(found,options.unique,seen,model::savePage,::saveHit,cooldown)
+                            if(wait==0L)break
+                            delay(wait)
+                        }
                         page.improve(found,options.unique,seen,{i->
                             hits[i].candidates.drop(1).none{found[i].score-it.score<.06}
                         },model::improve){index,id->
@@ -240,9 +258,11 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                         }
                     }
                 }
-                CameraFeed(Modifier.fillMaxSize(),options,binder, {history=true;latest=null;torch=false}, { camera = it }, { frame = it }) { scan,photo ->
-                    if(!seen.add(scan.printing) && options.unique) ignored=scan
+                CameraFeed(Modifier.fillMaxSize(),options,binder, {review();latest=null;torch=false}, { camera = it }, { frame = it }) { scan,photo ->
+                    if(options.unique && scan.printing in seen) ignored="Already scanned this printing"
+                    else if((cooldown?.acceptOrWait(scan.name) ?: 0L)>0L) ignored="Same name within 500 ms · ignored"
                     else {
+                        seen.add(scan.printing)
                         ignored=null
                         model.save(scan){id->
                             if(photo!=null)storePhoto(id,photo)
@@ -253,7 +273,7 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                     BinderOverlay(binder,options.debug){id->
                         val hits=binder.hits
                         reviewId=page.existing(hits.map{it.scan}).getOrNull(hits.indexOfFirst{it.index==id})?.id
-                        history=true
+                        review()
                         torch=false
                     }
                 }else {
@@ -274,7 +294,7 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                 }
                 ScannerTopControls(if(binder==null)latest else null,scans.size,options.debug,owned,
                     if(camera?.cameraInfo?.hasFlashUnit()==true)torch else null,
-                    openHistory={history=true;latest=null;torch=false},
+                    openHistory={review();latest=null;torch=false},
                     toggleTorch={torch=it;camera?.cameraControl?.enableTorch(it)})
                 Column(Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -285,8 +305,12 @@ fun Scanner(model: ScanModel, owned:Map<String,Int>,destination:String?, transfe
                             Modifier.background(Glass,RoundedCornerShape(8.dp)).padding(8.dp))
                         if(ignored!=null || options.debug || frame.message !in setOf("Preparing scanner…","Ready","Scanned · move to the next card","Reading card…","Looking for a match…"))
                         Surface(shape = RoundedCornerShape(22.dp),color = Glass) {
-                            Text(if(ignored!=null) "Already scanned this printing" else frame.message,Modifier.padding(horizontal=16.dp,vertical=10.dp),fontSize=14.sp)
+                            Text(ignored ?: frame.message,Modifier.padding(horizontal=16.dp,vertical=10.dp),fontSize=14.sp)
                         }
+                    }
+                    if(pack!=null)Button(onClick=::review,
+                        colors=ButtonDefaults.buttonColors(containerColor=ButtonGold,contentColor=Color.Black)){
+                        Text("Review pack · ${pack.base+scans.size} / ${pack.size}")
                     }
                     ScannerSwitch(multiple){value->
                         if(value!=multiple){

@@ -11,6 +11,7 @@ import { idOf } from '../server/services/sync.mjs';
 import { createAccountService, normalizeEmail } from '../server/services/accounts.mjs';
 import { openStorage } from '../server/storage.mjs';
 import { createMailer } from '../server/mail.mjs';
+import { createSyncReports } from '../server/services/sync-reports.mjs';
 import syncRecords from '../shared/sync-records.cjs';
 
 const password = 'My very long testing password!';
@@ -79,6 +80,100 @@ async function fixture(t, options = {}) {
   };
   return { app, directory, base, messages, call, token, register, login };
 }
+
+const diagnostic = {
+  platform:'android', version:'1.0.55', operation:'edit', stage:'write', reason:'rejected',
+  status:400, revision:19, pending:3, at:Date.now(), type:'HttpException',
+  trace:'AccountModel.flush (Account.kt:213)\nInvalid: private@example.test\nhttps://secret.test/?token=priv',
+};
+
+test('sync reports require a verified session and CSRF, join only the actor’s stack and route to the owner',async t=>{
+  const initial=await fixture(t);
+  const owner=await initial.register('developer@example.test');
+  const player=await initial.register('player@example.test');
+  const other=await initial.register('other@example.test');
+  await initial.app.close();
+  const emails=[];
+  const env={PUBLIC_URL:'https://mtgdeckhand.com',SYNC_REPORT_OWNER:owner.user.id,
+    EMAIL_FROM:'sender@example.test',RESEND_API_KEY:'test'};
+  const f=await fixture(t,{databasePath:join(initial.directory,'app.sqlite'),env,
+    mailer:createMailer(env,async (_,request)=>{
+      emails.push(JSON.parse(request.body));
+      return Response.json({ok:true});
+    })});
+  const submit=(session,extra={})=>f.call({...diagnostic,...extra},session,'/api/sync-report');
+  assert.equal((await submit(null)).status,401);
+  assert.equal((await submit({...player,csrf:'no'})).status,403);
+  assert.equal((await submit(player,{trace:'a'.repeat(5001)})).status,400);
+  const bad=await f.call({op:'edit',rev:null,name:'Secret deck'},player,'/api/library');
+  assert.equal(bad.status,400);
+  const ref=bad.headers.get('x-deckhand-sync-ref');
+  assert.ok(ref);
+  assert.equal(emails.length,0);
+  assert.equal((await submit(other,{ref})).status,202);
+  assert.doesNotMatch(emails[0].text,/Server stack trace/);
+  const report={ref,to:'wrong@example.test',message:'Unfiltered user content'};
+  assert.equal((await submit(player,report)).status,202);
+  assert.equal((await submit(player,report)).status,202);
+  assert.equal(emails.length,2);
+  const sent=emails[1];
+  assert.deepEqual(sent.to,['developer@example.test']);
+  assert.equal(sent.reply_to,undefined);
+  assert.match(sent.text,/android 1\.0\.55/);
+  assert.match(sent.text,/Pending changes  3/);
+  assert.match(sent.text,/AccountModel.flush \(Account.kt:213\)/);
+  assert.match(sent.text,/Server stack trace[\s\S]+library.mjs:/);
+  assert.doesNotMatch(sent.text,/@|https:|Secret deck|private|Unfiltered|file:|token/);
+  const invalid=await f.call({op:'sync',changes:{bad:{}}},player,'/api/sync');
+  assert.equal(invalid.status,400);
+  assert.equal((await submit(player,{platform:'web',version:'2.4.168',stage:'upload',operation:'sync',
+    ref:invalid.headers.get('x-deckhand-sync-ref'),reason:'change',trace:'syncRun (sync.js:600:3)'})).status,202);
+  assert.match(emails[2].text,/Server stack trace[\s\S]+app.mjs:/);
+});
+
+test('sync reports queue mail retries, deduplicate noisy failures, and suppress recovered stale writes',async t=>{
+  const f=await fixture(t);
+  const owner=await f.register('dev@example.test');
+  const player=await f.register('syncer@example.test');
+  const user=player.user;
+  const db=f.app.storage.accounts;
+  let time=Date.now(), attempts=0;
+  const messages=[];
+  const mailer={ready:true,async send(msg){
+    if(++attempts===1)throw new Error('test delivery failure');
+    messages.push(msg);
+  }};
+  const options={db,owner:owner.user.id,mailer,now:()=>time};
+  const service=createSyncReports(options);
+  assert.equal(service.submit(user,diagnostic),202);
+  await service.flush();
+  assert.equal(attempts,1);
+  assert.equal(messages.length,0);
+  const restarted=createSyncReports(options);
+  assert.equal(restarted.submit(user,diagnostic),202);
+  await restarted.flush();
+  assert.equal(attempts,1);
+  time+=60001;
+  await restarted.flush();
+  assert.equal(messages.length,1);
+  assert.equal(db.nextSyncReport(time),undefined);
+  let ref;
+  const res={setHeader:(k,v)=>{ref=v}};
+  restarted.capture(res,user,'add',409,new Error('revision'));
+  time+=60000;
+  await restarted.flush();
+  assert.equal(messages.length,1);
+  restarted.capture(res,user,'add',500,new Error('secret data'));
+  time+=31000;
+  await restarted.flush();
+  assert.equal(messages.length,2);
+  assert.match(messages[1].report.message,/HTTP 500/);
+  assert.doesNotMatch(messages[1].report.message,/secret data/);
+  assert.equal(restarted.submit(user,{...diagnostic,ref,status:500,operation:'add'}),202);
+  await restarted.flush();
+  assert.equal(messages.length,2);
+  assert.equal(createSyncReports({...options,owner:'missing'}).submit(user,diagnostic),503);
+});
 
 test('Android push registration follows session, device and opt-in settings',async t=>{
   const f=await fixture(t);
@@ -644,6 +739,55 @@ test('offline library operations survive a lost reply and reject concurrent web 
   assert.equal((await web({})).body.changes['deck:a'].del,1);
 });
 
+test('Android sync keeps explicit basic land proxies in the deck without tracking inventory', async t => {
+  const forest = {id:'7286819f-6c57-4503-898c-528786ad86e9',name:'Forest',type_line:'Basic Land — Forest'};
+  const snow = {name:'Snow-Covered Island',type_line:'Basic Snow Land — Island'};
+  const spell = {name:'Scrying Glass',type_line:'Artifact'};
+  const f = await fixture(t,{fetchImpl:async()=>Response.json({data:[forest]})});
+  const user = await f.register('landproxy@example.test');
+  const target = 'deck:a';
+  const deck = {id:'a',name:'Lands',cards:[forest,forest,forest,spell],sideboard:[snow,{name:'Wastes'}]};
+  await f.call({op:'sync',changes:{[target]:{v:JSON.stringify(deck),t:1}}},user,'/api/sync');
+  let snap = {rev:-1};
+  const request = data => f.call({rev:snap.rev,...data},user,'/api/library');
+  async function send(data) {
+    const res = await request(data);
+    assert.equal(res.status,200,JSON.stringify(res.body));
+    snap = res.body;
+  }
+  const cards = () => snap.cards.filter(c => c.shelf===target);
+  const forests = proxy => cards().find(c => c.name==='Forest' && c.proxy===proxy);
+  await send({op:'read'});
+  await send({op:'edit',target,card:forests(false),delta:0,field:'proxy',value:true});
+  assert.equal(forests(false).qty,2);
+  assert.equal(forests(true).qty,1);
+  await send({op:'edit',target,card:forests(true),delta:1});
+  assert.equal(forests(true).qty,2);
+  await send({op:'bulk',target,selection:cards(),action:'Proxies'});
+  assert.equal(forests(true).qty,4);
+  assert.ok(cards().every(c => c.proxy));
+  assert.deepEqual(snap.cards.filter(c => c.shelf!==target).map(c => [c.shelf,c.name]),[['wants',spell.name]]);
+  await send({op:'edit',target,card:forests(true),delta:0,field:'proxy',value:false});
+  assert.equal(forests(true).qty,3);
+  assert.equal(forests(false).qty,1);
+  await send({op:'add',target,ids:[forest.id],proxy:true});
+  assert.equal(forests(true).qty,4);
+  const web = (await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  const saved = JSON.parse(web[target].v);
+  assert.equal(saved.cards.filter(c => c.name==='Forest' && c.proxy).length,4);
+  assert.deepEqual(saved.sideboard.filter(c => c.proxy).map(c => c.name),[snow.name,'Wastes']);
+  assert.ok(!Object.keys(web).some(k => k.startsWith('collection-item:')));
+  const blocked = await request({op:'add',target:'unsorted',ids:[forest.id]});
+  assert.equal(blocked.status,422);
+  assert.equal(blocked.body.error,'basic');
+  await send({op:'rename',target,name:deck.name,format:'commander',virtual:true});
+  const locked = await request({op:'edit',target,card:forests(true),delta:0,field:'proxy',value:false});
+  assert.equal(locked.status,422);
+  assert.equal(locked.body.error,'virtual');
+  await send({op:'import',name:'From a list',format:'modern',ids:[forest.id],boards:[''],proxy:true});
+  assert.equal(snap.cards.find(c => c.shelf!==target && c.name==='Forest').proxy,false);
+});
+
 test('Android collection edits preserve stacks, web tags and proxy demand',async t=>{
   const id='7286819f-6c57-4503-898c-528786ad86e9',alt='7286819f-6c57-4503-898c-528786ad86ea';
   const name='Scrying Glass';
@@ -798,6 +942,59 @@ test('Android trades share web drafts, reserve spare stock, and confirm once at 
   await send({...target,action:'historyRemove'});
   assert.deepEqual(snap.trade.history,[]);
   assert.deepEqual(snap.cards,copies);
+});
+
+test('Android batch additions preserve each finish across binder, deck and web sync',async t=>{
+  const id='7286819f-6c57-4503-898c-528786ad86e9';
+  const card={id,name:'Sample',type_line:'Artifact',set:'uds',collector_number:'137',finishes:['nonfoil','foil'],
+    image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}};
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:[card]})});
+  const user=await f.register('mixed-batch@example.test');
+  const lib=body=>f.call(body,user,'/api/library');
+  const initial=(await lib({op:'read',rev:-1})).body;
+  const binder=(await lib({op:'create',rev:initial.rev,name:'Binder',format:''})).body;
+  const target=binder.shelves[0].id;
+  const batch={op:'add',ids:[id,id],foils:[true,false],foil:false,proxy:false};
+  for(const foils of [[true],[true,'false']])
+    assert.equal((await lib({...batch,target,rev:binder.rev,foils})).status,400);
+  const saved=(await lib({...batch,target,rev:binder.rev})).body;
+  assert.deepEqual(saved.cards.filter(c=>c.shelf===target).map(c=>c.foil).sort(),[false,true]);
+  const created=(await lib({op:'create',rev:saved.rev,name:'Mixed',format:'modern'})).body;
+  const deck=created.shelves.find(s=>s.name==='Mixed').id;
+  const added=(await lib({...batch,target:deck,rev:created.rev})).body;
+  for(const shelf of ['all','playing',deck])
+    assert.deepEqual(added.cards.filter(c=>c.shelf===shelf).map(c=>[c.foil,c.qty]).sort(),[[false,1],[true,1]]);
+  const web=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  assert.deepEqual(JSON.parse(web[deck].v).cards.map(c=>c._foilPick),[true,false]);
+});
+
+test('Android scans create a second deck directly and retry without adding duplicate inventory',async t=>{
+  const land={id:'0000419b-0bba-4488-8f7a-6194544ce91e',name:'Island',type_line:'Basic Land — Island',set:'lea',collector_number:'1'};
+  const spell={id:'7286819f-6c57-4503-898c-528786ad86e9',name:'Sample',type_line:'Artifact',set:'uds',collector_number:'137'};
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:[land,spell]})});
+  const user=await f.register('scanned-deck@example.test');
+  const lib=body=>f.call(body,user,'/api/library');
+  const initial=(await lib({op:'read',rev:-1})).body;
+  const first=(await lib({op:'create',rev:initial.rev,name:'First',format:'commander'})).body;
+  const scan={op:'import',name:'Second',format:'commander',shareType:'friends',description:'From history',
+    virtual:false,proxy:false,ids:[land.id,land.id,spell.id],boards:['','',''],requestId:land.id};
+  assert.equal((await lib({...scan,rev:initial.rev})).status,409);
+  const retry={...scan,rev:first.rev};
+  const saved=(await lib(retry)).body;
+  assert.equal(saved.shelves.length,2);
+  const second=saved.shelves.find(s=>s.name==='Second');
+  assert.equal(second.description,scan.description);
+  assert.equal(second.shareType,'friends');
+  assert.equal(saved.cards.filter(c=>c.shelf===second.id).reduce((n,c)=>n+c.qty,0),3);
+  assert.deepEqual(saved.cards.filter(c=>c.shelf==='playing').map(c=>c.name),['Sample']);
+  assert.ok(!saved.cards.some(c=>c.shelf==='unsorted'));
+  assert.deepEqual((await lib(retry)).body,saved);
+  const virtual=(await lib({...scan,name:'Virtual',requestId:spell.id,rev:saved.rev,virtual:true,proxy:true})).body;
+  const web=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  const cards=JSON.parse(web[virtual.shelves.find(s=>s.name==='Virtual').id].v).cards;
+  assert.equal(cards.length,3);
+  assert.ok(cards.every(c=>c.proxy));
+  assert.equal(virtual.cards.find(c=>c.shelf==='all').qty,1);
 });
 
 test('Android deck import keeps all boards and rolls back unresolved printings',async t=>{
@@ -955,6 +1152,8 @@ test('Android binder rules sync with web, file new copies and preserve owned qua
   await send('create',{name:'Blue',binderSettings});
   const target=snap.shelves[0].id;
   assert.deepEqual(snap.shelves[0].binderSettings,binderSettings);
+  await send('rename',{target,name:'Blue',binderSettings:{...binderSettings,friendsVisible:false}});
+  assert.deepEqual(snap.shelves[0].binderSettings,binderSettings);
   await send('rename',{target,name:'Blue',binderSettings:{...binderSettings,friendsVisible:true}});
   await send('cover',{target,printing:id,name:card.name});
   assert.equal(snap.shelves[0].coverId,id);
@@ -1070,6 +1269,15 @@ test('Avatar and foreground activity are shared with friends, aliases stay priva
   assert.deepEqual(await presence(b),{[handle]:'Editing deck: Cycling Legends'});
   assert.equal((await pg(b,'list')).body.friends[0].activityLabel,'Editing deck: Cycling Legends');
   assert.deepEqual(await presence(c),{});
+  await pg(a,'activity-privacy',{hide:'yes'});
+  await pg(a,'status',{screen:'edit',editingDeck:'deck:test'});
+  assert.deepEqual(await presence(b),{});
+  const hiddenMember=(await pg(b,'list')).body.friends[0];
+  assert.equal(hiddenMember.activityLabel,undefined);
+  assert.equal(hiddenMember.hideActivity,undefined);
+  assert.ok(hiddenMember.seen>0);
+  await pg(a,'activity-privacy',{hide:'no'});
+  await pg(a,'status',{screen:'edit',editingDeck:'deck:test'});
   await save('private',2);
   assert.deepEqual(await presence(b),{[handle]:'Editing a deck'});
   await save('public',3);
@@ -1338,6 +1546,9 @@ test('want list ownership, sharing, rename and deletion sync with the account li
   const second=snap.wantLists.find(l=>l.name==='Other');
   await send('editWantList',{listId:first.id,name:'other'},422);
   const card=name=>({name,printing:'name:'+name});
+  await send('want',{cards:[{...card('Brainstorm'),qty:4}],listId:first.id});
+  await send('want',{cards:[{...card('Brainstorm'),qty:2}],listId:first.id});
+  await send('want',{cards:[{...card('Bad'),qty:-1}],listId:first.id},400);
   await send('want',{...card('Bolt')});
   await send('want',{cards:[card('Bolt'),card('Brainstorm'),card('Island Sanctuary')],listId:first.id});
   await send('want',{...card('Brainstorm'),listId:second.id});
@@ -1346,6 +1557,7 @@ test('want list ownership, sharing, rename and deletion sync with the account li
   const wants=snap.cards.filter(c=>c.shelf==='wants');
   assert.deepEqual(wants.map(c=>c.name),['Brainstorm']);
   assert.deepEqual(wants[0].listIds,[second.id]);
+  assert.equal(wants[0].qty,4);
   const records=(await f.call({op:'sync',changes:{}},user,'/api/sync')).body.changes;
   assert.equal(records['want-list:'+first.id].del,1);
   assert.equal(records['want:Bolt'].del,1);
@@ -1445,6 +1657,64 @@ test('Playgroup trades require both players to approve the same offer and exchan
   assert.equal((await trade(b,'accept',r)).status,403);
 });
 
+test('Friend Wants offers verify stock and visibility, update one room and leave inventory alone',async t=>{
+  const one='7286819f-6c57-4503-898c-528786ad86e9',two='7286819f-6c57-4503-898c-528786ad86ea';
+  const cards=[one,two].map((id,i)=>({id,name:['Scrying Glass','Lotus Petal'][i],type_line:'Artifact',set:'uds',collector_number:String(137+i),prices:{eur:'1.21'},image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}}));
+  const f=await fixture(t,{fetchImpl:async()=>Response.json({data:cards})});
+  const a=await f.register('a@example.test','Alpha'),b=await f.register('b@example.test','Bravo');
+  const pg=(user,op,extra={})=>f.call({op,...extra},user,'/api/playgroup');
+  const ah=(await pg(a,'status')).body.me.handle,bh=(await pg(b,'status')).body.me.handle;
+  const trade=(user,action,room={},extra={})=>pg(user,'trade',{handle:user===a?bh:ah,action,room:room.id,revision:room.revision,...extra});
+  assert.equal((await trade(a,'request')).status,403);
+  assert.equal((await pg(b,'wants',{handle:ah})).status,403);
+  await pg(a,'request',{handle:bh});
+  assert.ok((await pg(b,'alerts')).body.events.friends);
+  await pg(b,'accept',{handle:ah});
+  const library=(user,op='read',extra={})=>f.call({op,rev:-1,...extra},user,'/api/library');
+  const add=async(user,id)=>library(user,'add',{ids:[id],target:'unsorted',rev:(await library(user)).body.rev});
+  const offer=(names,room={})=>trade(b,'offer',room,{offerNames:names});
+  const wants=async()=> (await pg(b,'wants',{handle:ah})).body;
+  await add(b,two);
+  const created=(await library(a,'createWantList',{name:'Draft',rev:(await library(a)).body.rev})).body;
+  const listId=created.wantLists[0].id;
+  await library(a,'want',{rev:created.rev,cards:cards.map(c=>({name:c.name,printing:c.id})),listId});
+  assert.equal((await wants()).wants.length,2);
+  const visibility=async shareType=>library(a,'editWantList',{listId,shareType,rev:(await library(a)).body.rev});
+  await visibility('private');
+  assert.equal((await offer('Lotus Petal')).status,422);
+  await visibility('friends');
+  assert.equal((await offer(['Lotus Petal','Scrying Glass'])).status,422);
+  assert.deepEqual((await wants()).trades,[]);
+  await add(b,one);
+  let r=(await offer('Lotus Petal')).body.room;
+  assert.equal(r.state,'pending');
+  assert.equal(r.give.length,1);
+  assert.equal((await offer('Lotus Petal')).status,409);
+  r=(await trade(a,'accept',r)).body.room;
+  assert.equal(r.receive[0].name,'Lotus Petal');
+  assert.equal(r.receive[0].record,undefined);
+  r=(await trade(a,'confirm',r)).body.room;
+  assert.ok(r.confirmed);
+  const [active]=(await wants()).trades;
+  assert.equal(active.revision,r.revision);
+  r=(await offer(['Lotus Petal','Scrying Glass'],active)).body.room;
+  assert.equal(r.partnerConfirmed,false);
+  assert.deepEqual(r.give.map(c=>[c.name,c.qty]),[['Lotus Petal',1],['Scrying Glass',1]]);
+  assert.equal((await offer('Lotus Petal',active)).status,409);
+  await trade(b,'cancel',r);
+  const request=(await trade(a,'request')).body.room;
+  r=(await trade(b,'accept',request,{offerNames:'Lotus Petal\nScrying Glass'})).body.room;
+  assert.equal(r.state,'active');
+  assert.equal(r.give.length,2);
+  const prior=(await library(b)).body;
+  const records=prior.cards.filter(c=>c.shelf==='all').map(c=>c.record);
+  assert.equal(records.length,2);
+  const draft=(await library(b,'trade',{action:'addCollection',records,rev:prior.rev})).body;
+  assert.equal(draft.trade.b.length,2);
+  assert.equal((await library(b,'trade',{action:'addCollection',records,rev:draft.rev})).status,422);
+  assert.deepEqual((await library(b)).body.cards,prior.cards);
+});
+
 test('Wants trade matches and shared offers alongside more than four personal drafts',async t=>{
   const one='7286819f-6c57-4503-898c-528786ad86e9',two='7286819f-6c57-4503-898c-528786ad86ea';
   const cards=[one,two].map((id,i)=>({id,name:['Scrying Glass','Lotus Petal'][i],type_line:'Artifact',set:'uds',collector_number:String(137+i),prices:{eur:'1.21'},image_uris:{normal:'https://cards.scryfall.io/normal/front/7/2/'+id+'.jpg'}}));
@@ -1472,8 +1742,29 @@ test('Wants trade matches and shared offers alongside more than four personal dr
   assert.equal((await trade(a,'request',{}, {want:'Not wanted'})).status,422);
   let r=(await trade(a,'request',{}, {want:'Lotus Petal'})).body.room;
   assert.deepEqual(r.requested,['Lotus Petal']);
+  assert.equal((await pg(b,'status')).body.trades[0].requestedCount,1);
+  // A second request becomes unavailable between the invitation and acceptance.
+  await add(b,one);
+  await library(a,'want',{rev:(await library(a)).body.rev,name:'Scrying Glass',printing:one});
+  r=(await trade(a,'request',{}, {want:'Scrying Glass'})).body.room;
+  const prior=(await library(b)).body;
+  const record=prior.cards.find(c=>c.shelf==='all' && c.name==='Scrying Glass').record;
+  assert.equal((await library(b,'removeCollection',{rev:prior.rev,selection:[{record,qty:1}]})).status,200);
   r=(await trade(b,'accept',r)).body.room;
-  assert.deepEqual(r.asked,['Lotus Petal']);
+  assert.deepEqual(r.asked,['Scrying Glass']);
+  r=(await trade(b,'dismiss',r,{direction:'asked',name:'Scrying Glass'})).body.room;
+  assert.deepEqual(r.asked,[]);
+  assert.deepEqual(r.give.map(c=>[c.name,c.qty]),[['Lotus Petal',1]]);
+  assert.equal(r.confirmed,false);
+  assert.equal((await library(b)).body.cards.find(c=>c.shelf==='all').qty,1);
+  const received=(await trade(a,'view',r)).body.room;
+  assert.deepEqual(received.requested,[]);
+  assert.equal(received.receive[0].record,undefined);
+  r=(await trade(b,'remove',r,{record:r.give[0].record})).body.room;
+  assert.deepEqual(r.give,[]);
+  assert.equal((await trade(b,'confirm',r)).status,409);
+  r=(await trade(a,'request',{}, {want:'Lotus Petal'})).body.room;
+  assert.deepEqual(r.requested,['Lotus Petal']);
   r=(await trade(b,'dismiss',r,{direction:'asked',name:'Lotus Petal'})).body.room;
   const again=(await trade(a,'request',{}, {want:'Lotus Petal'})).body.room;
   assert.equal(again.id,r.id);
@@ -1539,6 +1830,222 @@ test('Trade offers from outside the collection and web sync both respect the act
   assert.equal((await trade(a,'confirm',r)).body.room.state,'completed');
   assert.equal((await library(a)).body.cards.find(c=>c.shelf==='all').name,'Scrying Glass');
   assert.equal((await library(b)).body.cards.find(c=>c.shelf==='all').qty,2);
+});
+
+test('Deck creator profiles follow visibility and friendships without trusting a supplied author', async (t) => {
+  const f = await fixture(t);
+  const a = await f.register('creator@example.test', 'Alpha');
+  const b = await f.register('viewer@example.test', 'Beta');
+  const pg = async (user, op, handle) =>
+    (await f.call({ op, handle }, user, '/api/playgroup')).body;
+  const viewer = (await pg(b, 'status')).me.handle;
+  const handle = (await pg(a, 'status')).me.handle;
+  const get = (path) => f.call(null, null, '/api/' + path);
+  const save = async (id, shareType, t) => {
+    const v = JSON.stringify({
+      name: id,
+      id,
+      shareType,
+      cards: [{ name: 'Mountain' }],
+      format: 'modern',
+    });
+    assert.equal(
+      (await f.call({ op: 'sync', changes: { ['deck:' + id]: { t, v } } }, a, '/api/sync')).status,
+      200,
+    );
+  };
+  const time = Date.now() - 10000;
+  await save('Everyone', 'public', time);
+  await save('Friends', 'friends', time);
+  await save('Secret', 'private', time);
+  const [tile] = (await get('public-decks')).body.decks;
+  const profile = (ref) => get('deck-creators/' + ref);
+  const {
+    body: { profile: p },
+  } = await profile(tile.id);
+  assert.equal(p.handle, handle);
+  assert.equal(p.publicOnly, true);
+  assert.equal(p.name, 'Alpha');
+  assert.deepEqual(
+    p.decks.map((x) => x.id),
+    [tile.id],
+  );
+  assert.doesNotMatch(JSON.stringify(p), /Secret|Friends|example\.test|seen|activity|joined/);
+  const share = async (user) => {
+    const result = await f.call(
+      { n: 'Snapshot', c: ['Island'], m: [], creator: viewer, by: 'Beta' },
+      user,
+      '/api/deck-share',
+    );
+    return new URL(result.body.url).searchParams.get('deck');
+  };
+  const code = await share(a);
+  assert.equal((await profile(code)).body.profile.handle, handle);
+  assert.equal((await profile(await share(null))).status, 404);
+  assert.equal((await profile(handle)).status, 404);
+  assert.equal((await pg(b, 'request', handle)).outgoing[0].handle, handle);
+  assert.equal((await pg(b, 'list')).friends.length, 0);
+  assert.equal((await profile(code)).body.profile.decks.length, 1);
+  await pg(a, 'accept', viewer);
+  const friend = (await pg(b, 'list')).friends[0];
+  assert.equal(friend.handle, handle);
+  assert.deepEqual(friend.decks.map((d) => d.name).sort(), ['Everyone', 'Friends']);
+  await save('Everyone', 'private', time + 5000);
+  assert.equal((await profile(tile.id)).status, 404);
+  assert.deepEqual((await profile(code)).body.profile.decks, []);
+});
+
+test('Inspiration mixes public Deckhand decks with local results and keeps peer content anonymous and read-only', async (t) => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const env = {
+    PUBLIC_URL: 'https://mtgdeckhand.com',
+    FEDERATION_SIGNING_KEY_B64: privateKey
+      .export({ format: 'der', type: 'pkcs8' })
+      .toString('base64'),
+    FEDERATION_PEER_KEY_B64: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+  };
+  const cards = Array.from({ length: 27 }, (_, i) => ({
+    id: (i + 1).toString(16).padStart(32, '0'),
+    n: 'Whirl ' + i,
+    cmdr: 'Zed',
+    by: i < 2 ? 'Player' : 'Another',
+    likes: 30 - i,
+    ci: 'R',
+    fmt: 'modern',
+  }));
+  cards[0].fmt = 'commander';
+  cards[0].bracket = 4;
+  cards[2].fmt = 'admiral';
+  cards[16].ci = '';
+  let offline = false,
+    identified = false,
+    supported = true;
+  const requests = [];
+  const fetchImpl = async (url, options) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith('/info'))
+      return Response.json({
+        server: u.hostname,
+        version: 1,
+        capabilities: supported ? ['friends-v1', 'decks-v1'] : ['friends-v1'],
+      });
+    requests.push({ url: u, options });
+    if (offline) throw Error('offline');
+    if (u.pathname === '/api/public') {
+      const second = !!u.searchParams.get('cur');
+      return Response.json({
+        ok: true,
+        decks: second ? cards.slice(24) : cards.slice(0, 24),
+        next: second ? '' : '7.10',
+      });
+    }
+    const row = cards.find((d) => u.pathname === '/api/public/' + d.id);
+    if (!row) return Response.json({ ok: false }, { status: 404 });
+    return Response.json({
+      ok: true,
+      id: row.id,
+      by: row.by,
+      bracket: row.bracket,
+      pid: identified ? '0123456789abcdef' : null,
+      deck: {
+        name: row.n,
+        fk: row.fmt,
+        desc: 'Description',
+        pid: 'invalid',
+        x: { c: ['Mountain', 'Mountain'], m: ['Forest'], notes: 'secret', by: 'Forged' },
+      },
+    });
+  };
+  const f = await fixture(t, { env, fetchImpl });
+  const owner = await f.register('feed@example.test', 'Local');
+  const get = (path) => f.call(null, null, '/api/' + path);
+  const list = async (query = '') => (await get('public-decks?' + query)).body;
+  const changes = {};
+  for (let i = 0; i < 16; i++) {
+    const id = 'local' + i;
+    changes['deck:' + id] = {
+      t: Date.now(),
+      v: JSON.stringify({
+        id,
+        name: id,
+        shareType: 'public',
+        format: 'modern',
+        cards: [{ name: 'Plains' }],
+      }),
+    };
+  }
+  assert.equal((await f.call({ op: 'sync', changes }, owner, '/api/sync')).status, 200);
+  const first = await list();
+  const id = 'stef-' + cards[0].id;
+  assert.equal(first.decks[1].id, id);
+  assert.equal(first.decks[1].bracket, 4);
+  for (const sort of ['new', 'likes']) {
+    const all = [];
+    let cursor = '';
+    do {
+      const page = await list('sort=' + sort + '&cursor=' + cursor);
+      assert.ok(page.decks.length <= 12);
+      all.push(...page.decks);
+      cursor = page.next;
+      assert.ok(all.length <= 42);
+    } while (cursor);
+    assert.equal(new Set(all.map((d) => d.id)).size, 42);
+    assert.equal(
+      all.some((d) => d.format === 'admiral'),
+      false,
+    );
+    if (sort === 'likes')
+      assert.deepEqual(
+        all.map((d) => d.likes),
+        all.map((d) => d.likes).sort((a, b) => b - a),
+      );
+  }
+  assert.equal((await list('q=Zed&format=modern&color=R')).decks.length, 12);
+  assert.equal((await list('q=Whirl&color=U')).decks.length, 0);
+  assert.equal((await list('q=Whirl&color=C')).decks.length, 1);
+  assert.equal((await list('q=Whirl&color=3')).decks.length, 0);
+  const {
+    body: { payload },
+  } = await get('public-decks/' + id);
+  assert.deepEqual(payload.c, ['Mountain', 'Mountain']);
+  assert.deepEqual(payload.m, ['Forest']);
+  assert.equal(payload.ds, 'Description');
+  assert.equal(payload.by, 'Player');
+  assert.equal(payload.bracket, 4);
+  assert.doesNotMatch(JSON.stringify(payload), /secret|Forged|pid/);
+  assert.equal((await get('public-decks/stef-' + cards[2].id)).status, 404);
+  const creator = async () => (await get('deck-creators/' + id)).body.profile;
+  assert.equal((await creator()).handle, '');
+  assert.equal((await creator()).decks.length, 2);
+  identified = true;
+  cards[0].pid = '0123456789abcdef';
+  cards[1].pid = '1111111111111111';
+  const p = await creator();
+  assert.equal(p.handle, '0123456789abcdef@deckhand');
+  assert.equal(p.decks[0].bracket, 4);
+  assert.deepEqual(
+    p.decks.map((d) => d.id),
+    [id],
+  );
+  offline = true;
+  assert.ok((await list()).decks.every((d) => d.name.startsWith('local')));
+  assert.equal((await get('public-decks/' + id)).status, 503);
+  assert.equal((await get('public-decks/stef-invalid')).status, 404);
+  assert.ok(
+    requests.every(
+      ({ url, options }) =>
+        url.origin === 'https://deckhand.stefvandervelden.workers.dev' &&
+        !options.headers &&
+        !options.body &&
+        options.redirect === 'error',
+    ),
+  );
+  supported = false;
+  const noSupport = await fixture(t, { env, fetchImpl });
+  requests.length = 0;
+  await noSupport.call(null, null, '/api/public-decks');
+  assert.equal(requests.length, 0);
 });
 
 test('Inspiration lists only published decks, newest first, and revokes access immediately', async (t) => {
@@ -1744,6 +2251,252 @@ test('The public feed backfills previously published decks once in creation orde
   assert.deepEqual(reopen(), page);
 });
 
+test('decks-v1 signs both directions, checks every read, and never discloses private decks',async t=>{
+  const {generateKeyPairSync,randomUUID}=await import('node:crypto');
+  const {createSigner,createVerifier,httpbis}=await import('http-message-signatures');
+  const {signedPost}=await import('../server/services/federation-transport.mjs');
+  const self=generateKeyPairSync('ed25519'),peer=generateKeyPairSync('ed25519');
+  const key=createSigner(peer.privateKey,'ed25519','deckhand-1');
+  const env={PUBLIC_URL:'https://mtgdeckhand.com',
+    FEDERATION_SIGNING_KEY_B64:self.privateKey.export({format:'der',type:'pkcs8'}).toString('base64'),
+    FEDERATION_PEER_KEY_B64:peer.publicKey.export({format:'der',type:'spki'}).toString('base64')};
+  const remote='0123456789abcdef@deckhand', requestId=randomUUID();
+  const art=randomUUID(), calls=[];
+  const item={id:'remote.1',name:'Ruby',format:'modern',commanders:[],colors:'R',
+    bracket:null,artworkId:art,updatedAt:123};
+  const detail={name:item.name,format:item.format,description:'Red deck',cards:[
+    {name:'Mountain',quantity:2,board:'main'},{name:'Forest',quantity:1,board:'maybeboard'},
+    {name:'Lurrus',quantity:1,board:'companion'}]};
+  let mode='ready',hold;
+  const fetchImpl=async(url,req)=>{
+    const u=new URL(url);
+    assert.equal(u.host,'deckhand.stefvandervelden.workers.dev');
+    if(u.pathname.endsWith('/info'))return Response.json({server:u.host,version:1,capabilities:['friends-v1','decks-v1']});
+    const valid=await httpbis.verifyMessage({keyLookup:async p=>p.keyid==='mtgdeckhand-1'?
+      {id:p.keyid,algs:['ed25519'],verify:createVerifier(self.publicKey,'ed25519')}:null},req);
+    assert.equal(valid,true);
+    const data=JSON.parse(req.body);
+    if(u.pathname.endsWith('/friendships'))return Response.json({requestId,state:'accepted'});
+    calls.push({path:u.pathname,data});
+    if(mode==='offline')throw new Error('test outage');
+    if(mode==='hold')await new Promise(resolve=>{hold=resolve});
+    if(mode==='large')return Response.json({...detail,description:'a'.repeat(1024*1024)});
+    if(mode==='bad')return Response.json({...detail,cards:[{name:'Test',quantity:5001,board:'main'}]});
+    if(mode==='missing')return new Response(null,{status:404});
+    if(u.pathname.endsWith('/decks')){
+      assert.equal(req.headers.prefer,'include="shareType"');
+      return Response.json({decks:[item,{...item,id:'hidden',format:'admiral'}]});
+    }
+    assert.equal(req.headers.prefer,'include="bracket"');
+    if(data.deckId==='hidden')return Response.json({...detail,format:'admiral'});
+    return Response.json({...detail,description:'x'.repeat(4500)});
+  };
+  const f=await fixture(t,{env,fetchImpl});
+  const session=await f.register('decks-peer@example.test','Local');
+  const local=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},session,'/api/playgroup');
+  const home=(await local('list')).body.me.handle+'@mtgdeckhand';
+  const pair={requestId,actor:remote,handle:home},friend={handle:remote,requestId};
+  const sign=(path,data)=>signedPost(key,env.PUBLIC_URL+'/federation/v1'+path,data);
+  const post=async req=>{
+    const r=await fetch(f.base+new URL(req.url).pathname,req);
+    assert.match(r.headers.get('cache-control'),/no-store/);
+    return {status:r.status,...await r.json()};
+  };
+  const send=async(path,data)=>post(await sign(path,data));
+  const list=()=>send('/players/decks',pair);
+  const read=deckId=>send('/players/deck',{...pair,deckId});
+  const view=(deck=item.id)=>local('deck',{...friend,deck});
+  const info=await fetch(f.base+'/federation/v1/info');
+  assert.ok((await info.json()).capabilities.includes('decks-v1'));
+  const save=async(records,t=1)=>{
+    const changes=Object.fromEntries(records.map(d=>['deck:'+d.id,{v:JSON.stringify({cards:[],...d}),t}]));
+    assert.equal((await f.call({op:'sync',changes},session,'/api/sync')).status,200);
+  };
+  const deck={id:'a',name:'A',format:'commander',shareType:'friends',description:'Table deck',
+    updatedAt:100,bracket:3,admiral:{name:'Lead',id:art,color_identity:['R','W']},partner:{name:'Two',colors:['U']},
+    cards:[{name:'Hill',proxy:true},{name:'Hill'}],sideboard:[{name:'Side'}],companion:'Cat',
+    maybeboard:[{name:'Cat'},{name:'Later'}],notes:'secret'};
+  await save([deck,{id:'p',name:'Secret',shareType:'private',updatedAt:300},
+    {id:'b',name:'B',format:'modern',shareType:'public',updatedAt:200,cards:[]}]);
+  const denied=async()=>{
+    assert.equal((await list()).status,403);
+    assert.equal((await read('deck:a')).status,403);
+    assert.equal((await local('decks',friend)).status,403);
+    assert.equal((await view()).status,403);
+  };
+  await denied();
+  assert.equal((await send('/friendships',{...pair,op:'request',name:'Robin'})).state,'pending');
+  await denied();
+  await local('accept',friend);
+  assert.equal(calls.length,0);
+  const signed=await sign('/players/decks',pair);
+  assert.equal((await post({...signed,body:signed.body+' '})).status,403);
+  assert.deepEqual(await post(signed),{status:200,decks:[
+    {id:'deck:b',name:'B',format:'modern',commanders:[],colors:null,bracket:null,artworkId:null,updatedAt:200},
+    {id:'deck:a',name:'A',format:'commander',commanders:['Lead','Two'],colors:'WUR',bracket:3,artworkId:art,updatedAt:100},
+  ]});
+  assert.equal((await post(signed)).status,403);
+  assert.equal((await send('/players/decks',{...pair,requestId:randomUUID()})).status,403);
+  assert.equal((await send('/players/decks',{...pair,actor:'abcdef0123456789@deckhand'})).status,403);
+  assert.equal((await send('/players/decks',{...pair,extra:true})).status,400);
+  assert.equal((await read('../deck:a')).status,400);
+  const missing=await read('deck:absent');
+  assert.equal(missing.status,404);
+  assert.deepEqual(await read('deck:p'),missing);
+  const other=await f.register('other-owner@example.test','Another owner');
+  const record={v:JSON.stringify({...deck,id:'other',shareType:'public'}),t:1};
+  assert.equal((await f.call({op:'sync',changes:{'deck:other':record}},other,'/api/sync')).status,200);
+  assert.deepEqual(await read('deck:other'),missing);
+  assert.equal((await f.call({op:'deck',federation:'friends-v1',...friend,deck:item.id},other,'/api/playgroup')).status,403);
+  const card=(name,board,quantity=1)=>({name,board,quantity});
+  assert.deepEqual(await read('deck:a'),{status:200,name:'A',format:'commander',description:'Table deck',
+    updated:new Date(100).toISOString(),cards:[{...card('Lead','commander'),scryfallId:art},card('Two','commander'),
+    card('Hill','main',2),card('Side','sideboard'),card('Cat','companion'),card('Later','maybeboard')]});
+  await save([{...deck,shareType:'private'}],2);
+  assert.deepEqual(await read('deck:a'),missing);
+  assert.deepEqual((await list()).decks.map(d=>d.id),['deck:b']);
+  await save(Array.from({length:82},(_,i)=>({id:'extra'+i,name:'Test',shareType:'friends',updatedAt:500+i})));
+  const many=await list();
+  assert.equal(many.decks.length,80);
+  assert.equal(many.decks[0].updatedAt,581);
+  assert.equal(many.decks.at(-1).updatedAt,502);
+  assert.deepEqual((await local('decks',friend)).body.decks.map(d=>[d.id,d.shareType]),[[item.id,'friends']]);
+  item.shareType='public';
+  assert.equal((await local('decks',friend)).body.decks[0].shareType,'public');
+  item.shareType='private';
+  assert.equal((await local('decks',friend)).status,503);
+  delete item.shareType;
+  const outgoing={actor:home,handle:remote,requestId};
+  assert.deepEqual(calls.at(-1),{path:'/federation/v1/players/decks',data:outgoing});
+  const reply=await view();
+  assert.match(reply.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(reply.body.payload,{n:'Ruby',f:'modern',by:'Robin',ds:'x'.repeat(4500),a:null,a2:null,
+    c:['Mountain','Mountain'],s:['Lurrus'],cp:'Lurrus',m:['Forest']});
+  assert.deepEqual(calls.at(-1),{path:'/federation/v1/players/deck',data:{...outgoing,deckId:item.id}});
+  detail.bracket=3;
+  assert.equal((await view()).body.payload.bracket,3);
+  delete detail.bracket;
+  assert.equal((await view('hidden')).status,404);
+  assert.equal((await view('bad id')).status,400);
+  mode='missing';
+  assert.equal((await view()).status,404);
+  for(mode of ['bad','large','offline'])assert.equal((await view()).status,503);
+  assert.equal((await local('decks',friend)).status,503);
+  assert.equal((await local('list')).body.friends[0].handle,remote);
+  mode='ready';
+  assert.equal((await view()).status,200);
+  mode='hold';
+  const inFlight=view();
+  for(let i=0;i<100 && !hold;i++)await new Promise(r=>setTimeout(r,5));
+  assert.ok(hold);
+  assert.equal((await send('/friendships',{...pair,op:'remove'})).state,'removed');
+  hold();
+  assert.equal((await inFlight).status,403);
+  const before=calls.length;
+  await denied();
+  assert.equal(calls.length,before);
+});
+
+test('connections-v1 checks both directions, resolves viewer relationships and drops stale lists',async t=>{
+  const {generateKeyPairSync,randomUUID}=await import('node:crypto');
+  const {createSigner,createVerifier,httpbis}=await import('http-message-signatures');
+  const {signedPost}=await import('../server/services/federation-transport.mjs');
+  const self=generateKeyPairSync('ed25519'),peer=generateKeyPairSync('ed25519');
+  const key=createSigner(peer.privateKey,'ed25519','deckhand-1');
+  const env={PUBLIC_URL:'https://mtgdeckhand.com',
+    FEDERATION_SIGNING_KEY_B64:self.privateKey.export({format:'der',type:'pkcs8'}).toString('base64'),
+    FEDERATION_PEER_KEY_B64:peer.publicKey.export({format:'der',type:'spki'}).toString('base64')};
+  const owner='0123456789abcdef@deckhand',third='1111111111111111@deckhand';
+  const calls=[];
+  let response,paused;
+  const fetchImpl=async(url,req)=>{
+    const u=new URL(url);
+    assert.equal(u.host,'deckhand.stefvandervelden.workers.dev');
+    if(u.pathname.endsWith('/info'))return Response.json({server:u.host,version:1,capabilities:['friends-v1','connections-v1']});
+    const valid=await httpbis.verifyMessage({keyLookup:async p=>p.keyid==='mtgdeckhand-1'?
+      {id:p.keyid,algs:['ed25519'],verify:createVerifier(self.publicKey,'ed25519')}:null},req);
+    assert.equal(valid,true);
+    const data=JSON.parse(req.body);
+    if(u.pathname.endsWith('/lookup'))return Response.json({player:{handle:data.handle,name:data.handle===owner?'Robin':'Noor'}});
+    if(u.pathname.endsWith('/friendships'))return Response.json({requestId:data.requestId,state:{accept:'accepted',remove:'removed',request:'pending'}[data.op]});
+    assert.equal(u.pathname,'/federation/v1/players/connections');
+    calls.push(data);
+    if(paused)await paused();
+    return response ? Response.json(response) : new Response(null,{status:503});
+  };
+  const f=await fixture(t,{env,fetchImpl});
+  const info=await fetch(f.base+'/federation/v1/info');
+  assert.ok((await info.json()).capabilities.includes('connections-v1'));
+  const player=async name=>{
+    const session=await f.register(name.toLowerCase()+'@example.test',name);
+    const call=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},session,'/api/playgroup');
+    const handle=(await call('list')).body.me.handle;
+    return {call,handle,home:handle+'@mtgdeckhand'};
+  };
+  const sam=await player('Sam'),kim=await player('Kim'),alex=await player('Alex');
+  async function send(path,body){
+    const req=await signedPost(key,env.PUBLIC_URL+'/federation/v1'+path,body);
+    const r=await fetch(f.base+new URL(req.url).pathname,req);
+    assert.equal(r.headers.get('cache-control'),'no-store');
+    return {status:r.status,...await r.json()};
+  }
+  const requestId=randomUUID();
+  const pair={requestId,actor:owner,handle:sam.home};
+  const target={handle:owner,requestId};
+  const read=(fields={})=>send('/players/connections',{...pair,...fields});
+  const browse=()=>sam.call('connections',target);
+  assert.equal((await read()).status,403);
+  await send('/friendships',{...pair,op:'request',name:'Robin'});
+  assert.equal((await read()).status,403);
+  assert.equal((await browse()).status,403);
+  await sam.call('accept',target);
+  assert.equal((await read({requestId:randomUUID()})).status,403);
+  assert.equal((await read({actor:third})).status,403);
+  assert.equal((await read({version:2})).status,400);
+  assert.equal((await kim.call('connections',target)).status,403);
+  assert.equal(calls.length,0);
+  await sam.call('friend-nickname',{...target,nickname:'Private nickname'});
+  await kim.call('request',{handle:sam.handle});
+  assert.deepEqual(await read(),{status:200,connections:[{handle:owner,name:'Robin'}]});
+  await sam.call('accept',{handle:kim.handle});
+  assert.deepEqual((await read()).connections.sort((a,b)=>a.name.localeCompare(b.name)),[
+    {handle:kim.home,name:'Kim'},{handle:owner,name:'Robin'}]);
+  assert.equal((await browse()).status,503);
+  assert.deepEqual(calls[0],{actor:sam.home,handle:owner,requestId});
+  for(const entry of [{handle:owner,name:'Robin'},{handle:third,name:'Noor',requestId},
+    {handle:'unknown@other',name:'Noor'},{handle:third,name:'x@example.test'}]){
+    response={connections:[entry]};
+    assert.equal((await browse()).status,503);
+  }
+  const noor={handle:third,name:'Noor'};
+  response={connections:[noor,noor]};
+  assert.equal((await browse()).status,503);
+  response={connections:[{handle:sam.home,name:'Wrong'},{handle:kim.home,name:'Wrong'},
+    {handle:alex.home,name:'Forged introduction'},noor]};
+  const incoming=randomUUID();
+  await send('/friendships',{...pair,handle:kim.home,requestId:incoming,op:'request',name:'Robin'});
+  const me={name:'Sam',handle:sam.handle,status:'self'};
+  assert.deepEqual((await browse()).body.connections,[{...noor,remote:true,status:'available'},me]);
+  await kim.call('accept',{handle:owner,requestId:incoming});
+  const invite=randomUUID();
+  await send('/friendships',{...pair,actor:third,requestId:invite,op:'request',name:'Noor'});
+  assert.deepEqual((await browse()).body.connections,[
+    {handle:kim.handle,name:'Kim',status:'friend'},{...noor,remote:true,status:'incoming',requestId:invite},me]);
+  await sam.call('accept',{handle:third,requestId:invite});
+  assert.equal((await browse()).body.connections[1].status,'friend');
+  await kim.call('remove',{handle:owner,requestId:incoming});
+  assert.equal((await browse()).body.connections.length,2);
+  const started=Promise.withResolvers(),release=Promise.withResolvers();
+  paused=()=>{started.resolve();return release.promise};
+  const slow=browse();
+  await started.promise;
+  await sam.call('remove',target);
+  release.resolve();
+  assert.equal((await slow).status,403);
+  assert.equal((await read()).status,403);
+  assert.equal((await browse()).status,403);
+});
+
 for (const v2 of [false,true]) test('Playgroup federation signs both ways and isolates peer profiles ' + (v2?'v2':'v1'),async t=>{
   const {generateKeyPairSync,randomUUID}=await import('node:crypto');
   const {createSigner,createVerifier,httpbis}=await import('http-message-signatures');
@@ -1812,11 +2565,23 @@ for (const v2 of [false,true]) test('Playgroup federation signs both ways and is
   const presence=(await send('/players/profile',{...pair,version:2})).player;
   assert.equal(presence.activity,'search');
   assert.ok(presence.seen > 0);
+  assert.equal((await local('activity-privacy',{hide:'yes'})).body.hideActivity,true);
+  await local('status',{screen:'trade'});
+  const hiddenPresence=(await send('/players/profile',{...pair,version:2})).player;
+  assert.equal(hiddenPresence.activity,null);
+  assert.ok(hiddenPresence.seen>0);
+  assert.equal((await local('list')).body.me.hideActivity,true);
+  await local('activity-privacy',{hide:'no'});
+  await local('status',{screen:'search'});
+  assert.equal((await send('/players/profile',{...pair,version:2})).player.activity,'search');
   assert.deepEqual(Object.keys(presence).sort(),['activity','avatarId','bannerId','handle','joined','name','seen']);
   assert.equal((await send('/players/profile',{...pair,version:3})).status,400);
   const friend={handle:remote,requestId};
   assert.equal((await local('profile',friend)).body.profile.joined,1700000000000);
   const before=calls.length;
+  assert.deepEqual((await local('connections',friend)).body,{connections:[],unsupported:true});
+  assert.deepEqual((await local('decks',friend)).body,{decks:[],unsupported:true});
+  assert.equal((await local('deck',{...friend,deck:'deck:absent'})).status,404);
   assert.equal((await local('friend-nickname',{...friend,nickname:'Game night'})).body.nickname,'Game night');
   const profile=(await local('list')).body.friends[0];
   assert.equal(profile.nickname,'Game night');
@@ -1985,4 +2750,551 @@ test('Public deck comments use revocable IDs and protect friends-only conversati
   assert.equal((await pg(b,'open-alert',{token:target.token})).status,404);
   assert.deepEqual((await pg(b,'status')).body.notices,[]);
   assert.equal((await pg(a,'delete-comment',{...ref,deck})).status,200);
+});
+
+test('comments-v1 and binders-v1 enforce fresh authorization and share only visible data',async t=>{
+  const {generateKeyPairSync,randomUUID}=await import('node:crypto');
+  const {createSigner,createVerifier,httpbis}=await import('http-message-signatures');
+  const {signedPost}=await import('../server/services/federation-transport.mjs');
+  const self=generateKeyPairSync('ed25519'),peer=generateKeyPairSync('ed25519');
+  const key=createSigner(peer.privateKey,'ed25519','deckhand-1');
+  const env={PUBLIC_URL:'https://mtgdeckhand.com',
+    FEDERATION_SIGNING_KEY_B64:self.privateKey.export({format:'der',type:'pkcs8'}).toString('base64'),
+    FEDERATION_PEER_KEY_B64:peer.publicKey.export({format:'der',type:'spki'}).toString('base64')};
+  const remote='0123456789abcdef@deckhand', requestId=randomUUID();
+  const calls=[];
+  const fetchImpl=async(url,req)=>{
+    const u=new URL(url);
+    assert.equal(u.host,'deckhand.stefvandervelden.workers.dev');
+    if(u.pathname.endsWith('/info'))return Response.json({server:u.host,version:1,capabilities:['friends-v1','decks-v1','comments-v1','binders-v1']});
+    const valid=await httpbis.verifyMessage({keyLookup:async p=>p.keyid==='mtgdeckhand-1'?
+      {id:p.keyid,algs:['ed25519'],verify:createVerifier(self.publicKey,'ed25519')}:null},req);
+    assert.equal(valid,true);
+    const data=JSON.parse(req.body);
+    if(u.pathname.endsWith('/friendships'))return Response.json({requestId,state:'accepted'});
+
+    calls.push({path:u.pathname,data});
+    if(u.pathname.endsWith('/comment-notice'))return Response.json({noticeId:data.noticeId});
+    if(u.pathname.endsWith('/binders'))return Response.json({binders:[
+      {id:'blue',name:'Blue',quantity:1,artworkId:null,updatedAt:123}]});
+    if(u.pathname.endsWith('/binder'))return Response.json({id:'blue',name:'Blue',complete:false,
+      cards:[{name:'Island',scryfallId:null,set:null,collectorNumber:null,quantity:1,foil:false}]});
+    return Response.json({comments:[{id:'ext.42',name:'Remote',avatarId:null,byOwner:true,mine:false,
+      message:'Hello',createdAt:100,editedAt:null,replyTo:null,likes:1,liked:false}]});
+  };
+  const f=await fixture(t,{env,fetchImpl});
+  const session=await f.register('social-peer@example.test','Local');
+  const local=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},session,'/api/playgroup');
+  const home=(await local('list')).body.me.handle+'@mtgdeckhand';
+  const pair={requestId,actor:remote,handle:home},friend={handle:remote,requestId};
+  const sign=(path,data)=>signedPost(key,env.PUBLIC_URL+'/federation/v1'+path,data);
+  const post=async req=>{
+    const r=await fetch(f.base+new URL(req.url).pathname,req);
+    assert.match(r.headers.get('cache-control'),/no-store/);
+    return {status:r.status,...await r.json()};
+  };
+  const send=async(path,data)=>post(await sign(path,data));
+  const caps=(await (await fetch(f.base+'/federation/v1/info')).json()).capabilities;
+  for(const name of ['binders-v1','comments-v1'])assert.ok(caps.includes(name));
+  const deck={id:'a',name:'A',format:'modern',shareType:'friends',cards:[]};
+  const binder={id:'blue',name:'Blue',friendsVisible:true};
+  const card={name:'Lotus Petal',set:'tmp',cn:'294',binder:'blue',cond:'NM',foil:false,qty:2,eur:8};
+  const foil={...card,foil:true},hidden={...card,binder:'red'};
+  const save=(entries,t)=>f.call({op:'sync',changes:Object.fromEntries(entries.map(([k,v])=>[k,{t,v:JSON.stringify(v)}]))},session,'/api/sync');
+  assert.equal((await save([['deck:a',deck],['binder:blue',binder],['binder:red',{id:'red',name:'Private'}],
+    ...[card,foil,hidden].map(c=>[syncRecords.syncItemKey(c),c])],1)).status,200);
+  const read=(deckId='deck:a')=>send('/players/comments',{...pair,deckId});
+  const mutate=(op,data)=>send('/players/comment',{...pair,deckId:'deck:a',op,...data});
+  const binders=()=>send('/players/binders',pair);
+  const detail=(binderId='binder:blue')=>send('/players/binder',{...pair,binderId});
+  const message={postId:randomUUID(),name:'Robin',message:'Try @Island',replyTo:null,avatarId:null};
+  assert.equal((await read()).status,403);
+  assert.equal((await send('/friendships',{...pair,op:'request',name:'Robin'})).state,'pending');
+  assert.equal((await mutate('post',message)).status,403);
+  assert.equal((await binders()).status,403);
+  await local('accept',friend);
+  const list=await binders();
+  assert.equal(list.binders.length,1);
+  assert.equal(list.binders[0].quantity,4);
+  const cards=await detail();
+  assert.equal(cards.complete,true);
+  assert.deepEqual(cards.cards.sort((a,b)=>a.foil-b.foil),[false,true].map(foil=>({
+    name:card.name,set:card.set,collectorNumber:card.cn,quantity:2,foil,scryfallId:null})));
+  assert.deepEqual(await detail('binder:red'),await detail('binder:no'));
+  assert.equal((await detail('binder:red')).status,404);
+  assert.equal((await local('binders',friend)).body.binders[0].qty,1);
+  const fetched=(await local('binder',{...friend,binderId:'blue'})).body;
+  assert.equal(fetched.complete,false);
+  assert.equal(fetched.binderCards[0].name,'Island');
+  assert.equal((await mutate('post',{...message,replyTo:'missing'})).status,400);
+  const initial=await mutate('post',message);
+  assert.equal(initial.status,200);
+  assert.deepEqual(await mutate('post',message),initial);
+  const row=initial.comments[0],commentId=row.id;
+  assert.equal(row.mine,true);
+  assert.equal(row.byOwner,false);
+  assert.ok(!JSON.stringify(row).includes(remote));
+  assert.equal((await mutate('like',{commentId})).status,400);
+  assert.equal((await mutate('edit',{commentId,message:'Edited'})).comments[0].message,'Edited');
+  const owner=await local('comment',{deck:'deck:a',message:'Ok',replyTo:commentId});
+  assert.equal(owner.status,200);
+  const reply=(await read()).comments[0];
+  assert.equal(reply.replyTo,commentId);
+  assert.equal(reply.byOwner,true);
+  assert.equal((await mutate('edit',{commentId:reply.id,message:'No'})).status,404);
+  assert.equal((await mutate('like',{commentId:reply.id})).comments[0].likes,1);
+  assert.equal((await mutate('like',{commentId:reply.id})).comments[0].likes,1);
+  const external={...friend,deck:'external',threaded:'1'};
+  assert.equal((await local('comments',external)).body.comments[0].id,'ext.42');
+  const postId=randomUUID();
+  assert.equal((await local('comment',{...external,message:'Works',replyTo:'ext.42',postId})).status,200);
+  assert.deepEqual(calls.at(-1).data,{actor:home,handle:remote,requestId,deckId:'external',
+    name:'Local',avatarId:null,op:'post',message:'Works',replyTo:'ext.42',postId});
+  const notice={...pair,noticeId:randomUUID(),kind:'reply',deckName:'Deck',name:'Third player',deckId:'external',commentId:'ext.42'};
+  for(let i=0;i<2;i++)assert.deepEqual(await send('/players/comment-notice',notice),{status:200,noticeId:notice.noticeId});
+  const events=(await local('alerts',{since:0})).body.activity.filter(e=>e.requestId===requestId);
+  assert.equal(events.length,1);
+  assert.equal((await local('open-alert',{token:events[0].token})).body.target.comment,'ext.42');
+  for(let i=0;i<65 && !calls.some(c=>c.data.noticeId);i++)await new Promise(r=>setTimeout(r,100));
+  const sent=calls.find(c=>c.data.noticeId)?.data;
+  assert.equal(sent?.commentId,reply.id);
+  assert.equal(sent.kind,'reply');
+  assert.ok(!('message' in sent));
+  assert.equal((await mutate('delete',{commentId})).comments[0].replyTo,null);
+  assert.equal((await mutate('post',message)).comments.length,1);
+  await mutate('post',{...message,postId:randomUUID()});
+  await save([['deck:a',{...deck,shareType:'private'}],['binder:blue',{...binder,friendsVisible:false}]],2);
+  assert.deepEqual(await read(),await read('deck:missing'));
+  assert.equal((await read()).status,404);
+  assert.equal((await mutate('delete',{commentId})).status,404);
+  assert.equal((await detail()).status,404);
+  assert.deepEqual((await binders()).binders,[]);
+  await save([['deck:a',deck]],3);
+  assert.equal((await read()).comments.length,2);
+  assert.equal((await send('/friendships',{...pair,op:'remove'})).state,'removed');
+  assert.equal((await read()).status,403);
+  assert.equal((await local('comments',external)).status,403);
+  assert.equal((await detail()).status,403);
+  assert.equal((await send('/players/comment-notice',notice)).status,403);
+  const remaining=(await local('comments',{deck:'deck:a'})).body.comments;
+  assert.equal(remaining.length,1);
+  assert.equal(remaining[0].likes,0);
+});
+
+test('migrating local comments retains references and does not recycle ids',async()=>{
+  const {discussionSchema}=await import('../server/services/federated-comments.mjs');
+  const db=new DatabaseSync(':memory:');
+  try {
+    db.exec("PRAGMA foreign_keys=ON; CREATE TABLE accounts(id TEXT PRIMARY KEY); INSERT INTO accounts VALUES('me');"+
+      "CREATE TABLE deck_comments(id INTEGER PRIMARY KEY,owner TEXT,deck TEXT,author TEXT NOT NULL REFERENCES accounts(id),"+
+      "message TEXT,posted INTEGER,unread INTEGER,public_post INTEGER,reply_to INTEGER REFERENCES deck_comments(id),edited INTEGER);"+
+      "INSERT INTO deck_comments VALUES(7,'me','deck:a','me','Hi',1,0,1,NULL,NULL),(9,'me','deck:a','me','Reply',2,0,1,7,3);"+
+      "CREATE TABLE likes(comment INTEGER REFERENCES deck_comments(id) ON DELETE CASCADE); INSERT INTO likes VALUES(9);");
+    discussionSchema(db);
+    discussionSchema(db);
+    assert.equal(db.prepare('SELECT comment FROM likes').get().comment,9);
+    assert.equal(db.prepare('SELECT reply_to FROM deck_comments WHERE id=9').get().reply_to,7);
+    db.exec('DELETE FROM deck_comments WHERE id=7');
+    assert.equal(db.prepare('SELECT reply_to FROM deck_comments WHERE id=9').get().reply_to,null);
+    db.exec('DELETE FROM deck_comments');
+    assert.equal(db.prepare('SELECT * FROM likes').get(),undefined);
+    assert.equal(db.prepare("INSERT INTO deck_comments(owner,deck,author,message,posted,unread) VALUES('me','d','me','Hi',4,0)").run().lastInsertRowid,10);
+    assert.equal(db.prepare('PRAGMA foreign_key_check').get(),undefined);
+  } finally {db.close()}
+});
+
+for(const publicApi of [false,true])test('Inspiration public comments via '+(publicApi?'public-comments-v1':'verified friend match'),async t=>{
+  const publicId='a'.repeat(32),deck='public:stef-'+publicId;
+  let mode='normal';
+  const {generateKeyPairSync,randomUUID}=await import('node:crypto');
+  const {createSigner,createVerifier,httpbis}=await import('http-message-signatures');
+  const {signedPost}=await import('../server/services/federation-transport.mjs');
+  const self=generateKeyPairSync('ed25519'),peer=generateKeyPairSync('ed25519');
+  const key=createSigner(peer.privateKey,'ed25519','deckhand-1');
+  const env={PUBLIC_URL:'https://mtgdeckhand.com',
+    FEDERATION_SIGNING_KEY_B64:self.privateKey.export({format:'der',type:'pkcs8'}).toString('base64'),
+    FEDERATION_PEER_KEY_B64:peer.publicKey.export({format:'der',type:'spki'}).toString('base64')};
+  const remote='0123456789abcdef@deckhand', requestId=randomUUID();
+  const calls=[];
+  const fetchImpl=async(url,req)=>{
+    const u=new URL(url);
+    assert.equal(u.host,'deckhand.stefvandervelden.workers.dev');
+    if(u.pathname.endsWith('/info'))return Response.json({server:u.host,version:1,
+      capabilities:['friends-v1','decks-v1','comments-v1',...(publicApi?['public-comments-v1']:[])]});
+    if(u.pathname==='/api/public/'+publicId){
+      assert.ok(!publicApi);
+      return Response.json({ok:true,id:publicId,handle:remote,by:'Robin',deck:{name:'Blue',fk:'modern',fc:[{n:'Island',q:2}]}});
+    }
+    const valid=await httpbis.verifyMessage({keyLookup:async p=>p.keyid==='mtgdeckhand-1'?
+      {id:p.keyid,algs:['ed25519'],verify:createVerifier(self.publicKey,'ed25519')}:null},req);
+    assert.equal(valid,true);
+    const data=JSON.parse(req.body);
+    if(u.pathname.endsWith('/friendships'))return Response.json({requestId,state:'accepted'});
+
+    calls.push({path:u.pathname,data});
+    const row={id:'internal.42',name:'Blue',format:'modern',shareType:mode==='hidden'?'friends':'public',
+      colors:null,bracket:null,artworkId:null,updatedAt:null,commanders:[]};
+    if(u.pathname.endsWith('/players/decks'))return Response.json({decks:mode==='duplicate'?[row,{...row,id:'second'}]:[row]});
+    if(u.pathname.endsWith('/players/deck'))return Response.json({name:'Blue',format:'modern',description:'',
+      cards:[{name:'Island',quantity:mode==='changed'?3:2,board:'main'}]});
+    if(mode==='gone')return Response.json({error:'not_found'},{status:404});
+    return Response.json({comments:[{id:'ext.42',name:'Remote',avatarId:null,byOwner:true,mine:false,
+      message:'Hello',createdAt:100,editedAt:null,replyTo:null,likes:1,liked:false}]});
+  };
+  const f=await fixture(t,{env,fetchImpl});
+  const session=await f.register('social-peer@example.test','Local');
+  const local=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},session,'/api/playgroup');
+  const home=(await local('list')).body.me.handle+'@mtgdeckhand';
+  const pair={requestId,actor:remote,handle:home},friend={handle:remote,requestId};
+  const sign=(path,data)=>signedPost(key,env.PUBLIC_URL+'/federation/v1'+path,data);
+  const post=async req=>{
+    const r=await fetch(f.base+new URL(req.url).pathname,req);
+    assert.match(r.headers.get('cache-control'),/no-store/);
+    return {status:r.status,...await r.json()};
+  };
+  const send=async(path,data)=>post(await sign(path,data));
+  const read=()=>local('comments',{deck,threaded:'1'});
+  assert.equal((await local('comments',{deck:deck+'!'})).status,400);
+  if(!publicApi){
+    assert.equal((await read()).body.reason,'friends-only');
+    await send('/friendships',{...pair,op:'request',name:'Robin'});
+    assert.equal((await read()).body.reason,'friends-only');
+    await local('accept',friend);
+    for(mode of ['duplicate','changed','hidden'])assert.equal((await read()).body.reason,'unmatched');
+    assert.equal(calls.filter(c=>c.path.endsWith('/comments')).length,0);
+    mode='normal';
+  }
+  const first=await read();
+  assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal(first.body.comments[0].id,'ext.42');
+  const route=publicApi?'/federation/v1/public/comment':'/federation/v1/players/comment';
+  assert.equal(calls.at(-1).path,route+'s');
+  const target=publicApi?{actor:home,publicId}:{actor:home,...friend,deckId:'internal.42'};
+  assert.deepEqual(calls.at(-1).data,target);
+  const postId=randomUUID(),threadRevision=first.body.threadRevision;
+  assert.ok(threadRevision);
+  const write=rev=>local('comment',{deck,message:'Try this',postId,threadRevision:rev,actor:remote,handle:remote,requestId:randomUUID()});
+  assert.equal((await write('stale')).status,409);
+  assert.equal((await write(threadRevision)).status,200);
+  assert.equal(calls.at(-1).path,route);
+  assert.deepEqual(calls.at(-1).data,{...target,op:'post',message:'Try this',postId,replyTo:null,name:'Local',avatarId:null});
+  if(publicApi){
+    mode='gone';
+    assert.equal((await read()).status,404);
+  }else{
+    await local('remove',friend);
+    assert.equal((await write(threadRevision)).body.reason,'friends-only');
+  }
+  assert.equal(calls.filter(c=>c.path===route).length,1);
+});
+
+test('Limited events require a session and invalidate live views without broadcasting private data', {timeout:15000},async t=>{
+  const {WebSocket}=await import('ws');
+  const {once}=await import('node:events');
+  const f=await fixture(t);
+  const session=await f.register('draft-organizer@example.test');
+  const other=await f.register('draft-joiner@example.test');
+  const call=(body,s)=>f.call(body,s,'/api/events');
+  assert.equal((await call({op:'list'})).status,401);
+  assert.equal((await call({op:'list'},{...session,csrf:'no'})).status,403);
+  const ws=new WebSocket(f.base.replace(/^http/,'ws')+'/api/events/live',
+    {headers:{cookie:session.cookie,'x-csrf-token':session.csrf}});
+  try {
+    await once(ws,'open');
+    const changed=once(ws,'message');
+    const response=await call({op:'create',kind:'sealed',name:'Local prerelease'},session);
+    assert.equal(response.status,200);
+    assert.equal(String((await changed)[0]),'update');
+    const {id}=response.body.event;
+    assert.equal((await call({op:'list'},other)).body.events.length,0);
+    const requested=once(ws,'message');
+    const joined=await call({op:'join',id},other);
+    assert.equal(joined.body.event.status,'requested');
+    assert.equal(String((await requested)[0]),'update');
+    const lobby=(await call({op:'get',id},session)).body.event;
+    assert.equal(lobby.players.length,2);
+    assert.equal((await call({op:'start',id,rev:lobby.rev},other)).status,403);
+    const approved=await call({op:'approve',id,seat:joined.body.event.me,rev:lobby.rev},session);
+    assert.equal(approved.status,200);
+    const started=await call({op:'start',id,rev:approved.body.event.rev},session);
+    assert.equal(started.body.event.phase,'build');
+    const otherEvent=(await call({op:'list'},other)).body.events[0];
+    assert.equal(otherEvent.ends,started.body.event.ends);
+    const alerts=await f.call({op:'alerts'},other,'/api/playgroup');
+    assert.ok(alerts.body.eventAlerts.some(n=>n.code===id && n.kind==='start'));
+  }finally{ws.terminate();}
+});
+
+test('Limited event archive resolves paper printings and persists independently from a library',async t=>{
+  const id='8d615022-b079-4973-bed7-c7c64b7660ee';
+  let request;
+  const f=await fixture(t,{fetchImpl:async(url,options)=>{
+    if(!String(url).endsWith('/cards/collection'))throw Error('Unexpected request');
+    request=JSON.parse(options.body);
+    return Response.json({data:[{id,name:'Fixture',set_name:'Test',collector_number:'123',games:['paper'],finishes:['foil']}]});
+  }});
+  const session=await f.register('booster@example.test');
+  let e;
+  const call=async(op,fields={})=>{
+    const result=await f.call({op,id:e?.id,rev:e?.rev,...fields},session,'/api/events');
+    assert.equal(result.status,200,op);
+    e=result.body.event||e;
+    return result.body;
+  };
+  await call('create',{kind:'sealed',setCode:'abc',name:'Draft night',size:8,packs:1,ghosting:true});
+  await call('guest',{name:'Guest',ghost:true});
+  const seat=e.players.at(-1).id;
+  await call('start');
+  await call('record',{seat,pack:1,cards:Array(8).fill({id,name:'Untrusted',foil:false})});
+  assert.deepEqual(request,{identifiers:[{id}]});
+  const receipt=e.players.at(-1).archive[0].id;
+  await call('next');
+  await call('finish');
+  await call('returned',{seat});
+  const {cards}=await call('pack',{receipt});
+  assert.deepEqual(cards,Array(8).fill({id,name:'Fixture',setName:'Test',number:'123',foil:true}));
+  await f.app.close();
+  const storage=openStorage(join(f.directory,'app.sqlite'));
+  try{
+    const reply=await storage.events.handle(session.user,{op:'pack',id:e.id,receipt});
+    assert.deepEqual(reply.cards,cards);
+  }finally{storage.close();}
+});
+
+test('trades-v1 signed offers, replay, recovery, private Wants and local inventory settlement',async t=>{
+  const {generateKeyPairSync,randomUUID}=await import('node:crypto');
+  const {createSigner,createVerifier,httpbis}=await import('http-message-signatures');
+  const {signedPost}=await import('../server/services/federation-transport.mjs');
+  const self=generateKeyPairSync('ed25519'),peer=generateKeyPairSync('ed25519');
+  const key=createSigner(peer.privateKey,'ed25519','deckhand-1');
+  const env={PUBLIC_URL:'https://mtgdeckhand.com',
+    FEDERATION_SIGNING_KEY_B64:self.privateKey.export({format:'der',type:'pkcs8'}).toString('base64'),
+    FEDERATION_PEER_KEY_B64:peer.publicKey.export({format:'der',type:'spki'}).toString('base64')};
+  const remote='ab0123456789cdef@deckhand',requestId=randomUUID();
+  const id=randomUUID(), sol={name:'Sol Ring',scryfallId:id,collectorNumber:'396',set:'cmm',quantity:1,foil:false};
+  const lotus={name:'Lotus Petal',scryfallId:null,collectorNumber:'294',set:'tmp',quantity:1,foil:false};
+  const seen=[],copies=new Map();
+  let offline=false,conflict=false;
+  const fetchImpl=async(url,req)=>{
+    const u=new URL(url);
+    if(u.pathname==='/cards/collection')return Response.json({data:[{id,name:sol.name,set:'cmm',
+      collector_number:'396',prices:{eur:'2'},image_uris:{normal:'https://cards.scryfall.io/normal/front/0/1/'+id+'.jpg'}}]});
+    assert.equal(u.host,'deckhand.stefvandervelden.workers.dev');
+    if(u.pathname.endsWith('/info'))return Response.json({server:u.host,version:1,capabilities:['friends-v1','trades-v1','wants-v1','binders-v1']});
+    const valid=await httpbis.verifyMessage({keyLookup:async p=>p.keyid==='mtgdeckhand-1'?
+      {id:p.keyid,algs:['ed25519'],verify:createVerifier(self.publicKey,'ed25519')}:null},req);
+    assert.equal(valid,true);
+    const d=JSON.parse(req.body),path=u.pathname.split('/').pop();
+    if(path==='friendships')return Response.json({requestId,state:'accepted'});
+    if(path==='profile')return Response.json({player:null});
+    assert.equal(d.requestId,requestId);
+    assert.equal(d.handle,remote);
+    seen.push({path,d});
+    if(offline)throw Error('offline');
+    if(path==='binders')return Response.json({binders:[{id:'one',name:'One',quantity:1,updatedAt:123,artworkId:null}]});
+    if(path==='binder')return Response.json({id:'one',name:'One',complete:true,cards:[sol]});
+    if(path==='wants')return Response.json({complete:true,cards:[{name:lotus.name,quantity:1,scryfallId:null}]});
+    if(path==='trades')return Response.json({trades:[...copies.values()]});
+    if(path==='trade-update')return Response.json({tradeId:d.trade.tradeId,revision:d.trade.revision});
+    assert.equal(path,'trade');
+    if(d.op==='propose'){
+      const trade={from:d.actor,to:d.handle,tradeId:d.tradeId,counterOf:d.counterOf,state:'open',
+        want:d.want,give:d.give,note:d.note,revision:1,createdAt:100,updatedAt:100,finished:[]};
+      copies.set(d.tradeId,trade);
+      return Response.json({trade});
+    }
+    const before=copies.get(d.tradeId);
+    if(conflict){
+      conflict=false;
+      const trade={...before,revision:before.revision+1,finished:[remote]};
+      copies.set(d.tradeId,trade);
+      return Response.json({trade},{status:409});
+    }
+    const trade={...before,revision:before.revision+1,finished:[remote,d.actor],state:'done'};
+    return Response.json({trade});
+  };
+  let f=await fixture(t,{env,fetchImpl});
+  const session=await f.register('federated-trader@example.test','Local');
+  const local=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},session,'/api/playgroup');
+  const home=(await local('list')).body.me.handle+'@mtgdeckhand';
+  const pair={requestId,actor:remote,handle:home},friend={handle:remote,requestId};
+  const act=(action,fields={})=>local('peer-trade',{...friend,action,...fields});
+  const send=async(path,data)=>{
+    const req=await signedPost(key,env.PUBLIC_URL+'/federation/v1'+path,data);
+    const res=await fetch(f.base+new URL(req.url).pathname,req);
+    assert.match(res.headers.get('cache-control'),/no-store/);
+    return {status:res.status,...await res.json()};
+  };
+  const propose={...pair,op:'propose',tradeId:randomUUID(),eventId:randomUUID(),counterOf:null,want:[lotus],give:[sol],note:'Friday'};
+  const action=d=>send('/players/trade',d);
+  const list=()=>send('/players/trades',pair);
+  const wants=()=>send('/players/wants',pair);
+  const caps=await (await fetch(f.base+'/federation/v1/info')).json();
+  assert.ok(caps.capabilities.includes('trades-v1') && caps.capabilities.includes('wants-v1'));
+  assert.equal((await action(propose)).status,403);
+  assert.equal((await send('/friendships',{...pair,op:'request',name:'Robin'})).status,200);
+  assert.equal((await wants()).status,403);
+  await local('accept',friend);
+  const spare={name:lotus.name,set:'tmp',cn:'294',foil:false,cond:'NM',qty:3,eur:8};
+  const ck=syncRecords.syncItemKey(spare);
+  const changes=Object.fromEntries([[ck,spare],['want:Sol%20Ring',{name:sol.name,id,qty:1}],
+    ['want-list:hidden',{id:'hidden',name:'Hidden',shareType:'private'}],
+    ['want:Secret',{name:'Secret',listIds:['hidden'],qty:1}]].map(([k,v])=>[k,{t:1,v:JSON.stringify(v)}]));
+  assert.equal((await f.call({op:'sync',changes},session,'/api/sync')).status,200);
+  const library=async()=> (await f.call({op:'sync',since:0},session,'/api/sync')).body.changes;
+  assert.equal((await wants()).status,404);
+  assert.equal((await local('peer-wants-sharing',{enabled:'true'})).status,200);
+  assert.deepEqual((await wants()).cards,[{name:sol.name,quantity:1,scryfallId:id}]);
+  assert.equal((await local('wants',friend)).body.wants[0].available,true);
+  const matches=(await act('matches')).body;
+  assert.deepEqual(matches.peerCards,[{...sol,needed:true}]);
+  const cat=(await act('catalog')).body;
+  assert.ok(cat.tradeStock[0].needed && cat.peerCards[0].needed);
+  assert.equal((await local('peer-wants-sharing',{enabled:'false'})).status,200);
+  assert.equal((await wants()).status,404);
+  assert.equal((await action({...propose,give:[{...sol,price:8}]})).status,400);
+  assert.equal((await action({...propose,requestId:randomUUID()})).status,403);
+  assert.equal((await action({...propose,want:[],give:[]})).status,400);
+  const room=propose.tradeId;
+  assert.equal((await action(propose)).trade.state,'open');
+  assert.equal((await action(propose)).trade.revision,1);
+  assert.equal((await list()).trades.length,1);
+  assert.equal((await local('status')).body.trades.at(-1).id,room);
+  assert.equal((await local('notifications')).body.notifications.filter(n=>n.room===room).length,1);
+  assert.equal((await act('accept',{room,revision:'1'})).status,200);
+  assert.equal(JSON.parse((await library())[ck].v).qty,3);
+  const withdraw={...pair,tradeId:room,op:'withdraw',eventId:randomUUID(),revision:1};
+  const race=await action(withdraw);
+  assert.equal(race.status,409);
+  assert.equal(race.trade.state,'accepted');
+  const finish={...withdraw,op:'finish',revision:2};
+  assert.deepEqual((await action(finish)).trade.finished,[remote]);
+  assert.deepEqual((await action(finish)).trade.finished,[remote]);
+  assert.equal((await act('remove',{room,side:'give',line:'0',revision:3})).status,409);
+  assert.equal(JSON.parse((await library())[ck].v).qty,3);
+  const done=await act('finish',{room,revision:3});
+  assert.equal(done.status,200);
+  assert.equal(done.body.peerOffers[0].state,'done');
+  assert.equal((await act('finish',{room,revision:3})).status,200);
+  assert.equal(JSON.parse((await library())[ck].v).qty,2);
+  assert.equal(JSON.parse((await library()).trade.v).history.length,1);
+  const big={...propose,tradeId:randomUUID(),eventId:randomUUID(),give:Array(45).fill(sol)};
+  assert.equal((await action(big)).status,200);
+  assert.equal((await send('/players/trades',{...pair,extra:'a'.repeat(4100)})).status,400);
+  assert.equal((await action({...big,note:'x'.repeat(65536)})).status,400);
+  assert.equal((await act('decline',{room:big.tradeId,revision:1})).status,200);
+  const other={...propose,tradeId:randomUUID(),eventId:randomUUID()};
+  await action(other);
+  const counter={room:other.tradeId,revision:1,want:[sol],give:[lotus],note:'Yes'};
+  offline=true;
+  const out=await act('counter',counter);
+  assert.equal(out.status,200);
+  const pending=out.body.peerOffers.find(t=>t.counterOf===other.tradeId);
+  assert.equal(pending.sending,'propose');
+  const directory=f.directory;
+  await f.app.close();
+  const db=new DatabaseSync(join(directory,'app.sqlite'));
+  db.exec('UPDATE peer_trade_queue SET due=0');
+  db.close();
+  offline=false;
+  f=await fixture(t,{env,fetchImpl,databasePath:join(directory,'app.sqlite')});
+  const resumed=await act('view');
+  assert.equal(resumed.status,200);
+  assert.equal(seen.filter(x=>x.path==='trade-update').at(-1).d.trade.state,'countered');
+  const sent=seen.filter(x=>x.path==='trade').at(-1).d;
+  assert.equal(sent.tradeId,pending.tradeId);
+  assert.deepEqual(sent.give,[lotus]);
+  const adopted={...copies.get(sent.tradeId),state:'accepted',revision:2};
+  const update=trade=>send('/players/trade-update',{...pair,trade});
+  assert.equal((await update({...adopted,tradeId:randomUUID()})).status,404);
+  assert.equal((await update({...adopted,give:[sol]})).status,400);
+  assert.equal((await update({...adopted,finished:[home]})).status,400);
+  assert.equal((await update(adopted)).revision,2);
+  assert.equal((await update(copies.get(sent.tradeId))).revision,2);
+  copies.set(sent.tradeId,adopted);
+  conflict=true;
+  const settled=await act('finish',{room:sent.tradeId,revision:2});
+  assert.equal(settled.status,200);
+  assert.ok(settled.body.peerOffers.find(t=>t.tradeId===sent.tradeId).applied);
+  assert.equal(JSON.parse((await library())[ck].v).qty,1);
+  assert.equal(JSON.parse((await library()).trade.v).history.length,2);
+  const over=await act('propose',{give:[lotus,lotus],want:[]});
+  assert.equal(over.status,422);
+  // A local edit while a finish is queued must not consume a playing copy.
+  const offered=await act('propose',{give:[lotus],want:[sol]});
+  const mutable=offered.body.peerOffers.find(o=>o.state==='open');
+  const agreed={...copies.get(mutable.tradeId),state:'accepted',revision:2};
+  copies.set(agreed.tradeId,agreed);
+  assert.equal((await update(agreed)).status,200);
+  offline=true;
+  const wait=await act('finish',{room:agreed.tradeId,revision:2});
+  assert.equal(wait.body.peerOffers.find(o=>o.tradeId===agreed.tradeId).sending,'finish');
+  const deck={id:'a',name:'Now in play',format:'modern',cards:[{name:lotus.name,set:'tmp',collector_number:'294'}]};
+  const changeDeck=async(cards,stamp)=>f.call({op:'sync',changes:{'deck:a':{t:stamp,v:JSON.stringify({...deck,cards})}}},session,'/api/sync');
+  assert.equal((await changeDeck(deck.cards,1000)).status,200);
+  const retry=new DatabaseSync(join(directory,'app.sqlite'));
+  retry.exec('UPDATE peer_trade_queue SET due=0');
+  retry.close();
+  offline=false;
+  const alerted=(await act('view')).body.peerOffers.find(o=>o.tradeId===agreed.tradeId);
+  assert.equal(alerted.error,'stock');
+  assert.equal(alerted.applied,false);
+  assert.equal(JSON.parse((await library())[ck].v).qty,1);
+  assert.equal(JSON.parse((await library()).trade.v).history.length,2);
+  const attempts=seen.filter(x=>x.d.tradeId===agreed.tradeId && x.d.op==='finish');
+  assert.equal(attempts.length,2);
+  assert.equal(attempts[0].d.eventId,attempts[1].d.eventId);
+  assert.equal((await changeDeck([],1001)).status,200);
+  assert.equal((await act('finish',{room:agreed.tradeId,revision:alerted.revision})).status,200);
+  assert.equal(JSON.parse((await library()).trade.v).history.length,3);
+  assert.equal((await act('propose',{want:[lotus],give:[]})).status,200);
+  await local('remove',friend);
+  assert.equal((await list()).status,403);
+  assert.equal((await action(propose)).status,403);
+  assert.equal((await act('view')).status,403);
+  assert.ok(!(await local('status')).body.trades.length);
+});
+
+test('draft guests require a username, approval and their private device key',async t=>{
+  const f=await fixture(t);
+  const host=await f.register('guest-draft@example.test','Host');
+  const organize=async(op,fields={})=>{
+    const result=await f.call({op,...fields},host,'/api/events');
+    assert.equal(result.status,200,JSON.stringify(result.body));
+    return result.body.event;
+  };
+  const draft={name:'Draft night',kind:'draft',pickTimer:true};
+  const {id}=await organize('create',{...draft,guests:false});
+  const key=randomBytes(16).toString('hex');
+  const guest=(op,fields={},token=key)=>f.call({op,id,...fields},null,'/api/events/guest',{'x-draft-guest':token});
+  assert.equal((await guest('get',{},'invalid')).status,401);
+  assert.equal((await guest('create',draft)).status,403);
+  assert.equal((await guest('join',{username:'Ada'})).status,403);
+  await organize('settings',{...draft,id,rev:1});
+  for(const username of [undefined,'   ','@player','\u200b','a'.repeat(33)])
+    assert.equal((await guest('join',{username})).status,400);
+  assert.equal((await guest('join',{username:'host'})).status,409);
+  const waiting=(await guest('join',{username:' Ada '})).body.event;
+  assert.equal(waiting.status,'requested');
+  assert.deepEqual(waiting.players,[]);
+  assert.equal((await guest('approve',{seat:waiting.me})).status,403);
+  const accepted=await organize('approve',{id,rev:waiting.rev,seat:waiting.me});
+  assert.equal(accepted.players.at(-1).name,'Ada');
+  assert.equal(accepted.players.at(-1).accountless,true);
+  assert.ok(!JSON.stringify(accepted).includes(key));
+  const other=randomBytes(16).toString('hex');
+  assert.equal((await guest('get',{seat:waiting.me},other)).body.event.status,'visitor');
+  assert.equal((await guest('list')).body.events[0].me,waiting.me);
+  assert.equal((await guest('list',{},other)).body.events.length,0);
+  assert.equal((await f.call({op:'transfer',id,rev:accepted.rev,seat:waiting.me},host,'/api/events')).status,403);
+  const started=await organize('start',{id,rev:accepted.rev});
+  assert.equal((await guest('get',{},other)).status,404);
+  const opening=await organize('next',{id,rev:started.rev});
+  await organize('next',{id,rev:opening.rev});
+  const ready={id,pack:1,pick:1,ready:true};
+  await organize('ready',ready);
+  assert.equal((await guest('ready',ready)).body.event.pick,2);
+  assert.equal((await guest('start')).status,403);
+  const sealed=await organize('create',{kind:'sealed',name:'Prerelease'});
+  assert.equal((await guest('join',{id:sealed.id,username:'Ada'})).status,403);
 });

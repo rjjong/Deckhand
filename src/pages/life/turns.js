@@ -15,6 +15,7 @@ function wireLifeTurnSettings(dialog) {
 
 function setLifeTurnTimerEnabled(enabled) {
   state.lifeTurnTimer = enabled;
+  delete state.life.settings.turnTimer;
   persistSettings();
   syncLifeTurnTimer();
   if (state.lifeOpen && state.life.setupDone) lifeAutosave();
@@ -27,7 +28,7 @@ function lifeActivePlayer() {
 
 function passLifeTurn() {
   const table = state.life;
-  if (!state.lifeTurnTimer || !table.setupDone || table.spinning) return;
+  if (!lifeTableTimerEnabled() || !table.setupDone || table.spinning || document.hidden) return;
   // Follow the right edge down and the left edge up. A seat spanning both
   // columns appears just once, including at the short ends of a table.
   const rows = lifeLayout().areas.map((row) => row.split(' '));
@@ -43,6 +44,7 @@ function passLifeTurn() {
   setLifeTurn(next);
   if (current >= 0) table.turnNum++;
   else table.startIdx = next;
+  if (table.players.some((player) => player._scoreChanges)) renderLifeGrid();
   syncLifeTurnTimer();
   lifeAutosave();
 }
@@ -59,10 +61,11 @@ function paintLifeCenterButton() {
   const center = document.getElementById('lifeCogBtn');
   if (!center) return;
   const menuOpen = state.life.menuOpen;
-  const active = state.lifeTurnTimer ? lifeActivePlayer() : null;
+  const timed = lifeTableTimerEnabled();
+  const active = timed ? lifeActivePlayer() : null;
   const title = menuOpen
     ? 'Leave Life Tracker'
-    : state.lifeTurnTimer
+    : timed
       ? 'Menu · hold to pass the turn'
       : 'Menu · hold to leave';
   center.title = title;
@@ -71,13 +74,13 @@ function paintLifeCenterButton() {
   if (menuOpen) center.removeAttribute('aria-description');
   else if (active) center.setAttribute('aria-description', `${active.name} is active. ${title}.`);
   else center.setAttribute('aria-description', title);
-  center.querySelector('.life-turn-display').hidden = !state.lifeTurnTimer;
+  center.querySelector('.life-turn-display').hidden = !timed;
   paintLifeTurnRotation();
   center.querySelector('.life-turn-number').textContent = `Turn ${state.life.turnNum || 1}`;
 }
 
 function paintLifeTurnRotation() {
-  if (!state.lifeTurnTimer || !lifeActivePlayer()) return;
+  if (!lifeTableTimerEnabled() || !lifeActivePlayer()) return;
   const center = document.getElementById('lifeCogBtn');
   if (!center) return;
   const { turnIdx } = state.life;
@@ -103,7 +106,7 @@ let lifeTurnTick = null;
 
 function syncLifeTurnTimer() {
   const table = state.life;
-  const active = state.lifeOpen && state.lifeTurnTimer && lifeActivePlayer();
+  const active = state.lifeOpen && !document.hidden && lifeTableTimerEnabled() && lifeActivePlayer();
   if (active) {
     if (table.turnStartedAt == null) table.turnStartedAt = Date.now();
     lifeTurnTick ??= setInterval(paintLifeTurnTime, 250);

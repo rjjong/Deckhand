@@ -23,7 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
 
 @Composable
-fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=viewModel()){
+fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=viewModel(),event:LimitedEvent?=null,returnToRound:(()->Unit)?=null){
     var panel by rememberSaveable {mutableStateOf("")}
     var selected by rememberSaveable {mutableIntStateOf(0)}
     val games=store.games
@@ -48,7 +48,8 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
     var poison by remember{mutableStateOf(prefs.getBoolean("trackPoison",true))}
     var damage by remember{mutableStateOf(prefs.getBoolean("trackDamage",true))}
     var auto by remember{mutableStateOf(prefs.getBoolean("autoKill",true))}
-    BackHandler(game!=null && panel.isEmpty()){store.tableOpen=false}
+    fun leaveTable(){store.tableOpen=false;returnToRound?.invoke()}
+    BackHandler(game!=null && panel.isEmpty()){leaveTable()}
     BackHandler(panel.isNotEmpty(),onBack=close)
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=if(game==null)8.dp else 2.dp)){
         if(store.error.isNotEmpty())Text(store.error,color=Gold)
@@ -58,46 +59,43 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
             return@Column
         }
         if(panel=="Timeline" && game!=null){
-            Timeline(game,store::play,close)
+            Timeline(game,store,close)
             return@Column
         }
         if(game==null){
-            Setup(games,store,account,menu)
+            if(event==null)Setup(games,store,account,menu)
         }else{
             androidx.lifecycle.compose.LifecycleStartEffect(game.started){
-                fun transition(update:(Match)->Match){
-                    val current=store.games.current
-                    if(current!=null && current.started==game.started){
-                        val changed=update(current)
-                        if(changed!==current)store.play(changed)
-                    }
-                }
-                transition{it.resume(System.currentTimeMillis())}
-                onStopOrDispose{transition{it.pause(System.currentTimeMillis())}}
+                store.update(game.started){it.resume(System.currentTimeMillis())}
+                onStopOrDispose{store.update(game.started){it.pause(System.currentTimeMillis())}}
             }
             var roll by remember(game.started){mutableStateOf(
                 if(store.opening==game.started)TableRoll(0,game.active,true) else null)}
             var highlight by remember(game.started){mutableStateOf<Int?>(null)}
             Box(Modifier.fillMaxSize()){
                 LifeTable(game,scores,store,poison,damage,auto,
-                    {index,action->selected=index;panel=action},{selected=it;panel="Name"},{panel=it},highlight,roll?.seatRoll==true)
+                    {index,action->selected=index;panel=action},{if(event==null){selected=it;panel="Name"}},{if(event!=null && it=="End")leaveTable() else panel=it},highlight,roll?.seatRoll==true,
+                    blocked=roll!=null || panel.isNotEmpty(),roundEvent=event)
                 roll?.let{attempt->
                     key(attempt){
                         TableRollOverlay(game,attempt,{highlight=it},{
                             if(attempt.first){
                                 store.opening=null
-                                if(game.turnSince>0)store.play(game.copy(turnSince=System.currentTimeMillis()))
+                                store.update(game.started){if(it.turnSince>0)it.copy(turnSince=System.currentTimeMillis()) else it}
                             }
-                        },{roll=drawRoll(attempt.sides,game.names.size)},{roll=null})
+                        },{roll=drawRoll(attempt.sides,game.names.size)},{highlight=null;roll=null})
                     }
                 }
             }
             when(panel){
                 "Settings"->AlertDialog(onDismissRequest=close,title={Text("Game settings")},text={
                     Column(Modifier.verticalScroll(rememberScrollState())){
-                        Row(verticalAlignment=Alignment.CenterVertically){
+                        if(event!=null)Text("Hold the round timer to turn it toward the other player.",color=Muted)
+                        else Row(verticalAlignment=Alignment.CenterVertically){
                             Text("Turn timer",Modifier.weight(1f))
-                            CompactSwitch(game.turnSince>0,{store.play(game.copy(turnSince=if(it)System.currentTimeMillis() else 0))})
+                            CompactSwitch(game.turnSince>0,{enabled->store.update(game.started){
+                                it.copy(turnSince=if(enabled)System.currentTimeMillis() else 0,elapsed=0)
+                            }})
                         }
                         @Composable fun toggle(key:String,title:String,value:Boolean,change:(Boolean)->Unit){
                             Row(verticalAlignment=Alignment.CenterVertically){
@@ -106,7 +104,7 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                             }
                         }
                         toggle("autoKill","Auto-kill",auto){auto=it}
-                        if(game.format?.contains("Commander")==true)toggle("trackDamage","Commander damage",damage){damage=it}
+                        if(game.commanderDamageLimit>0)toggle("trackDamage","Commander damage",damage){damage=it}
                         toggle("trackPoison","Track poison",poison){poison=it}
                         if(game.turnSince>0){
                             Text("Hold the timer to pass the turn.",color=Muted,fontSize=13.sp)
@@ -119,8 +117,8 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                 "End","Restart"->AlertDialog(onDismissRequest=close,title={Text("$panel game?")},
                     text={Text("This game will be saved on this device.")},
                     confirmButton={Button(onClick={
-                        if(panel=="End")store.save(games.finish())
-                        else store.start(Match(game.names,game.start,format=game.format,layout=game.layout,turnSince=if(game.turnSince>0)System.currentTimeMillis() else 0))
+                        if(panel=="End")store.save(store.games.finish())
+                        else store.start(Match(game.names,game.start,format=game.format,layout=game.layout,turnSince=if(game.turnSince>0)System.currentTimeMillis() else 0,eventTable=game.eventTable))
                         close()
                     }){Text(panel)}},dismissButton={TextButton(onClick=close){Text("Resume")}})
             }
@@ -288,21 +286,24 @@ private fun PlayerName(game:Match,i:Int,store:GameStore,close:()->Unit){
             }
         }
     },confirmButton={TextButton(onClick={
-        val current=store.games.current
-        if(name.isNotBlank() && name.trim()!=game.names[i])store.rememberName(name.trim())
-        if(current!=null && name.isNotBlank())store.play(current.copy(names=current.names.toMutableList().apply{set(i,name.trim())}))
+        val next=name.trim()
+        if(next.isNotEmpty())store.update(game.started){current->
+            if(current.names[i]==next)return@update current
+            store.rememberName(next)
+            current.copy(names=current.names.toMutableList().apply{set(i,next)})
+        }
         close()
     }){Text("Done")}})
 }
 
 @Composable
-private fun Timeline(game:Match,play:(Match)->Unit,close:()->Unit){
+private fun Timeline(game:Match,store:GameStore,close:()->Unit){
     MobileBar("History",close,actionWidth=96.dp){
         Row{
-            HeaderIconButton(enabled=game.events.isNotEmpty(),onClick={play(game.undo())}){
+            HeaderIconButton(enabled=game.events.isNotEmpty(),onClick={store.update(game.started){it.undo()}}){
                 Icon(painterResource(R.drawable.life_undo),"Undo")
             }
-            HeaderIconButton(enabled=!game.redoEvents.isNullOrEmpty(),onClick={play(game.redo())}){
+            HeaderIconButton(enabled=!game.redoEvents.isNullOrEmpty(),onClick={store.update(game.started){it.redo()}}){
                 Icon(painterResource(R.drawable.life_undo),"Redo",Modifier.scale(-1f,1f))
             }
         }

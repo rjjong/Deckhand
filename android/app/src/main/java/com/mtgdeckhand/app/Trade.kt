@@ -134,7 +134,7 @@ internal fun TradeSummary(trade:Trade,giveOnly:Boolean=false,edit:((String,Int,I
 }
 
 @Composable
-fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,friend:GroupMember?=null,close:()->Unit){
+fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,friend:GroupMember?=null,open:(Copy)->Unit,close:()->Unit){
     DisposableEffect(account){
         account.viewingTrade=true
         socialWake.trySend(Unit)
@@ -159,14 +159,14 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
     var inviting by remember{mutableStateOf(false)}
     var room by remember{mutableStateOf(initial)}
     var newFriend by remember{mutableStateOf(friend.takeIf{initial==null})}
-    val rooms=account.social?.trades.orEmpty()
+    val rooms=account.social?.trades.orEmpty().distinctBy{it.handle}
     val ready=!account.busy && account.pending.isEmpty() && !account.offline
     LaunchedEffect(account.email){
         try{account.group("status")}catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){}
     }
     val activeRoom=room?.let{selected->rooms.find{it.id==selected.id}?:selected}
-    val player=newFriend?:activeRoom?.let{GroupMember(it.handle,it.name,0,0,null)}
+    val player=newFriend?:activeRoom?.let{GroupMember(it.handle,it.name,0,0,null,remote=it.remote,requestId=it.requestId)}
     @Composable fun tabs(){
         val visible=if(activeRoom!=null && rooms.none{it.handle==activeRoom.handle})rooms+activeRoom else rooms
         TradeTabs(draft,visible,activeRoom?.id,ready,
@@ -194,9 +194,14 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
         newFriend=friend.takeIf{invite==null}
     }
     if(player!=null){
+        var profile by remember(player.handle){mutableStateOf(false)}
+        if(profile){
+            PlaygroupPage(account,cache,false,null,open,{profile=false},tradeProfile=player.handle)
+            return
+        }
         Column(Modifier.fillMaxSize().pageInsets().statusBarsPadding().padding(horizontal=8.dp)){
             key(player.handle){
-                FriendTrade(account,cache,player,activeRoom,close,selected={room=it;newFriend=null},tabs={tabs()})
+                FriendTrade(account,cache,player,activeRoom,close,{profile=true},selected={room=it;newFriend=null},tabs={tabs()})
             }
         }
         return
@@ -356,11 +361,12 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
 
 @Composable
 internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:Boolean,
-                      rename:()->Unit,add:()->Unit,change:(Int)->Unit,linked:Boolean=false,inspect:(Int)->Unit,adjust:(Int,Int)->Unit){
+                      partnerAction:()->Unit,add:()->Unit,change:(Int)->Unit,linked:Boolean=false,inspect:(Int)->Unit,adjust:(Int,Int)->Unit){
     Frame{
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Icon(painterResource(if(incoming)R.drawable.web_imp else R.drawable.web_export),null,Modifier.size(22.dp),tint=Gold)
-            Column(Modifier.weight(1f).padding(horizontal=8.dp).clickable(enabled=incoming && !linked && ready,onClick=rename)){
+            Column(Modifier.weight(1f).padding(horizontal=8.dp).clickable(enabled=incoming && (linked || ready),
+                onClickLabel=if(linked)"View profile" else "Edit trading partner",onClick=partnerAction)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(name,Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
                     if(incoming && !linked)Icon(painterResource(R.drawable.web_edit),"Edit trading partner",Modifier.padding(start=5.dp).size(16.dp),tint=Gold)

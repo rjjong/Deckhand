@@ -35,6 +35,8 @@ internal const val SEARCH_LEGAL = """(commander='legal' OR legality GLOB '*[lr]*
 
 @Dao
 interface OracleDao {
+    @Query("SELECT id FROM OracleRow WHERE setCode=:code COLLATE NOCASE AND type NOT LIKE '%Land%' ORDER BY length(number),number LIMIT 1")
+    suspend fun limitedArtwork(code:String):String?
     @RawQuery suspend fun filteredIds(query:androidx.sqlite.db.SupportSQLiteQuery):List<SearchHit>
     @Query("SELECT * FROM OracleRow WHERE id IN (:ids)") suspend fun byIds(ids:List<String>):List<OracleRow>
     @Query("SELECT * FROM OracleRow WHERE (:slot=0 AND commander='banned') OR (:slot>0 AND substr(legality,:slot,1) IN ('b','r')) ORDER BY normalized")

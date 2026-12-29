@@ -129,20 +129,29 @@ test('collection folders, binders, values, CSV export and Wants exclude legacy b
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(20);
 });
 
-test('basic lands remain addable to decks without collection controls, proxies or inventory creation', async ({
+test('basic lands keep manual proxy markers without collection controls or inventory creation', async ({
   page,
 }) => {
   await page.evaluate(() => {
     openDeck('lands-deck');
     openCardActionSheet(getDeck('lands-deck'), getDeck('lands-deck').cards[0], 'main', 0);
   });
-  await expect(page.locator('#cardSheetOverlay .card-collection-quantity, #csProxy')).toHaveCount(
-    0,
-  );
+  await expect(page.locator('#cardSheetOverlay .card-collection-quantity')).toHaveCount(0);
+  const proxy = page.locator('#csProxy');
+  await expect(proxy).not.toBeChecked();
+  await proxy.check();
+  await expect(proxy).toBeChecked();
   await page.locator('#csAddOne').click();
   await expect(page.locator('#csAddSheet')).toHaveCount(0);
   await expect(page.locator('#cardSheetOverlay')).toBeVisible();
   await expect(page.locator('[data-deck-count]')).toHaveText('2');
+  expect(await page.evaluate(() => {
+    const deck = getDeck('lands-deck');
+    reconcilePlayingOwnership(deck);
+    return deck.cards.filter(isCollectionBasicLand).map(c => c.proxy);
+  })).toEqual([true, true, false, true]);
+  await proxy.uncheck();
+  await expect(proxy).not.toBeChecked();
   expect(await page.evaluate(() => getDeck('lands-deck').cards.length)).toBe(6);
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(20);
   expect(await page.evaluate(() => computeWants().map((card) => card.name))).toEqual([
@@ -153,14 +162,38 @@ test('basic lands remain addable to decks without collection controls, proxies o
     openCardInfo(basicFixture);
   });
   await page.locator('#ciAdd').click();
-  await expect(page.locator('#fabMenu .fab-action-label')).toHaveText(['Add to deck…']);
-  await page.locator('#fabMenu').getByText('Add to deck…').click();
+  await expect(page.locator('#fabMenu .fab-action-label')).toHaveText(['Add to deck…', 'Proxy to deck…']);
+  await page.locator('#fabMenu').getByText('Proxy to deck…').click();
   await expect(page.locator('#deckPickScrim [data-tocollection]')).toHaveCount(0);
   await page.locator('#deckPickScrim [data-deck="lands-deck"]').click();
   expect(await page.evaluate(() => getDeck('lands-deck').cards.length)).toBe(7);
+  expect(await page.evaluate(() => getDeck('lands-deck').cards.at(-1).proxy)).toBe(true);
   expect(
     await page.evaluate(() => collectionTrackedItems().reduce((sum, item) => sum + item.qty, 0)),
   ).toBe(3);
+});
+
+test('Make proxies keeps a mixed land selection in the deck, with only nonbasics in Wants', async ({page}) => {
+  await page.evaluate(() => openDeck('lands-deck'));
+  await page.locator('.cat-head[data-cat="Lands"]').click({ delay: 550 });
+  await page.locator('#dockAddCards').click();
+  await page.getByRole('button', { name: 'Make proxies', exact: true }).click();
+  expect(await page.evaluate(() => {
+    reconcilePlayingOwnership();
+    return {
+      proxies: getDeck('lands-deck').cards.map(card => card.proxy),
+      wants: computeWants().map(card => card.name).sort(),
+      quantities: state.collection.items.map(item => item.qty),
+    };
+  })).toEqual({
+    proxies: [true, true, true, true, true],
+    wants: ['Hallowed Fountain', 'Watery Grave'],
+    quantities: [20, 5, 6, 2, 1],
+  });
+  await page.evaluate(() => persistDeck(getDeck('lands-deck')));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => getDeck('lands-deck')?.cards.map(c => c.proxy)))
+    .toEqual([true, true, true, true, true]);
 });
 
 test('collection scans skip basic lands while deck scans retain them without registering ownership', async ({

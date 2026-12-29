@@ -14,6 +14,7 @@ function backupPayload() {
         k.indexOf(LS_PREFIX) === 0 &&
         k !== LS_PREFIX + 'syncState' &&
         k !== LS_PREFIX + 'syncMeta' &&
+        k !== LS_PREFIX + 'syncDiagnostics' &&
         k !== LS_PREFIX + 'workspaceReady' &&
         k !== LS_PREFIX + 'migrationNotice'
       )
@@ -173,7 +174,7 @@ async function restoreFromFile(file, beforeRestore) {
     for (const [key, value] of Object.entries(payload.ls)) {
       if (!key.startsWith('admiral_app:')) continue;
       const name = key.slice('admiral_app:'.length);
-      if (['syncState', 'syncMeta', 'workspaceReady', 'migrationNotice'].includes(name)) continue;
+      if (['syncState', 'syncMeta', 'syncDiagnostics', 'workspaceReady', 'migrationNotice'].includes(name)) continue;
       portable[LS_PREFIX + name] = value;
     }
     payload.ls = portable;

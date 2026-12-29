@@ -74,8 +74,7 @@ function scannerSettingsFieldsHtml(prefix = '') {
       <span
         ><strong>Ignore previously scanned printings</strong
         ><small
-          >Log each exact printing once per session. Other sets and artwork are scanned
-          separately.</small
+          >Log each exact printing once per session.</small
         ></span
       >
       <input
@@ -83,6 +82,12 @@ function scannerSettingsFieldsHtml(prefix = '') {
         type="checkbox"
         ${settings.scannerIgnoreSession ? ' checked' : ''}
       />
+    </label>
+    <label class="scanner-setting-toggle" for="${prefix}scannerNameCooldown">
+      <span><strong>Ignore the same card name for 500 ms</strong>
+        <small>Includes different printings. Other cards scan immediately.</small></span>
+      <input id="${prefix}scannerNameCooldown" type="checkbox"
+        ${settings.scannerNameCooldown ? ' checked' : ''} />
     </label>
     <label class="scanner-setting-toggle" for="${prefix}scannerLocalMatching">
       <span
@@ -176,6 +181,7 @@ function wireScannerSettings(root = document, prefix = '') {
   for (const key of [
     'scannerShowFramerate',
     'scannerIgnoreSession',
+    'scannerNameCooldown',
     'scannerLocalMatching',
     'scannerExcludeTheList',
     'scannerExcludePromoSets',

@@ -143,8 +143,8 @@ function captureTableEdit() {
   return {
     entries: state.life.history.slice(),
     winner: state.life._winLogged,
-    seats: state.life.players.map(({life,poison,dmg,defeated,initiative,monarch,dg,dgDone}) =>
-      ({life,poison,dmg:dmg.slice(),defeated,initiative,monarch,dg,dgDone:{...dgDone}})),
+    seats: state.life.players.map(({life,poison,dmg,defeated,initiative,monarch,dg,dgDone,_scoreChanges}) =>
+      ({life,poison,dmg:dmg.slice(),defeated,initiative,monarch,dg,dgDone:{...dgDone},_scoreChanges})),
   };
 }
 function recordTableEdit() {
@@ -163,9 +163,6 @@ function stepTableEdit(action) {
   saved.seats.forEach((seat,index) => {
     const player = state.life.players[index];
     Object.assign(player,seat);
-    delete player._delta;
-    delete player._pzDelta;
-    delete player._dmgDelta;
   });
   const scroll = document.querySelector('.life-history-scroll');
   const left = scroll.scrollLeft;

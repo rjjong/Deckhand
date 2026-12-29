@@ -135,7 +135,7 @@ internal class DeckImport(val cloud:Boolean,val save:(Shelf,List<Copy>,Boolean)-
 internal val LocalDeckImport=staticCompositionLocalOf<DeckImport?>{null}
 
 @Composable
-internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:()->Unit,open:(Copy)->Unit,thread:ThreadKey?=null,publication:PublicDeck?=null,shareCode:String?=null,likesChanged:(Int)->Unit={}){
+internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:()->Unit,open:(Copy)->Unit,thread:ThreadKey?=null,publication:PublicDeck?=null,shareCode:String?=null,returnToCreator:(()->Unit)?=null,likesChanged:(Int)->Unit={}){
     var attempt by remember{mutableIntStateOf(0)}
     var error by remember{mutableStateOf(false)}
     var deck by remember{mutableStateOf<SharedList?>(null)}
@@ -157,7 +157,19 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
         return
     }
     val author=data.by?.takeIf{it.isNotBlank()}?:publication?.author?.takeIf{it.isNotBlank()}
-    val shelf=remember(data){Shelf("preview",data.n,data.f,houseRules=data.houseRules,description=data.ds)}
+    val source=publication?.id ?: shareCode?.takeIf{data.creator!=null}
+        ?: thread?.deck?.takeIf{it.startsWith("public:")}?.removePrefix("public:")
+    val handle=thread?.handle?.takeIf{it.isNotEmpty()}
+    val account=LocalGroup.current?.account
+    var profile by remember{mutableStateOf(false)}
+    if(profile && account!=null){
+        DeckCreatorPage(account,cache,source,handle,open){profile=false}
+        return
+    }
+    val shelf=remember(data,publication?.bracket){
+        Shelf("preview",data.n,data.f,houseRules=data.houseRules,description=data.ds,
+            bracket=(data.bracket ?: publication?.bracket)?.takeIf{it in 1..5})
+    }
     val cards by produceState<List<Copy>?>(null,data){
         val boards=data.boards()
         val facts=try{resolveIdeas(cache,boards.values.flatten())}
@@ -176,6 +188,9 @@ internal fun SharedPreview(cache:OfflineCards,load:suspend ()->SharedList,back:(
         {action->when(action){
             "Import deck"->importing=true
             "Copy deck list"->clipboard.setText(androidx.compose.ui.text.AnnotatedString(data.exportText()))
-        }},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,thread=thread,publication=publication,likesChanged=likesChanged,shareCode=shareCode,open=open)
+        }},{_,_->},readOnly=true,sharedBy=author,canImport=importer!=null,
+        viewCreator=returnToCreator ?: if(account!=null && (source!=null || handle!=null))({profile=true}) else null,
+        thread=thread?.takeIf{it.requestId==null || data.federatedComments},publication=publication,
+        likesChanged=likesChanged,shareCode=shareCode,open=open)
     if(importing && importer!=null)ImportDeck(cache,importer.cloud,{importing=false},initial=data,save=importer.save)
 }

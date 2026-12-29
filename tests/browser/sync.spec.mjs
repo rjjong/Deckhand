@@ -48,9 +48,15 @@ test('a rejected sync explains the server validation error and retries the same 
   await expect(page.locator('#accountSheet')).toHaveCount(0);
   await page.evaluate(() => openAccountSheet('profile'));
   let rejected = true;
+  const diagnostics = [];
+  await page.route('**/api/sync-report', route => {
+    diagnostics.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { ok: true } });
+  });
   await page.route('**/api/sync', (route) =>
     rejected
-      ? route.fulfill({ status: 400, json: { ok: false, error: 'change' } })
+      ? route.fulfill({ status: 400, headers: { 'x-deckhand-sync-ref': '00000000-1234-4456-8123-123456789012' },
+        json: { ok: false, error: 'change' } })
       : route.continue(),
   );
   await page.evaluate(async () => {
@@ -68,6 +74,16 @@ test('a rejected sync explains the server validation error and retries the same 
   expect(await page.evaluate(() => state.decksIndex[0].name)).toBe('Pending retry deck');
   expect(await page.evaluate(() => state.collection.items[0].qty)).toBe(9);
   expect(await page.evaluate(() => syncState().err)).toBe('change');
+  await expect.poll(() => diagnostics.length).toBe(1);
+  expect(diagnostics[0]).toMatchObject({
+    platform:'web', stage:'upload', operation:'sync', reason:'change', status:400,
+    ref:'00000000-1234-4456-8123-123456789012',
+  });
+  expect(diagnostics[0].pending).toBeGreaterThan(0);
+  expect(diagnostics[0].trace).toContain('syncCall (');
+  expect(JSON.stringify(diagnostics)).not.toMatch(/https?:|@|Pending retry deck|RetryPreference|csrf|cookie/i);
+  await page.evaluate(() => syncRun('manual'));
+  expect(diagnostics).toHaveLength(1);
   expect(await page.evaluate(() => Object.keys(syncPending()).length)).toBeGreaterThan(0);
   rejected = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -602,6 +618,11 @@ test('a failed IndexedDB collection commit keeps the previous data and revision 
   await prepare(page);
   await seed(page,'Durable');
   await link(page);
+  const reports=[];
+  await page.route('**/api/sync-report',route=>{
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({status:reports.length===1 ? 503 : 202,json:{}});
+  });
   const prior=await page.evaluate(async()=>{
     clearTimeout(_syncTimer);
     const rev=syncState().rev;
@@ -624,6 +645,15 @@ test('a failed IndexedDB collection commit keeps the previous data and revision 
   expect(prior.unchanged).toBe(true);
   expect(prior.issue).toContain('out of space');
   expect(prior.local).toBe(1);
+  await expect.poll(()=>reports.length).toBe(1);
+  expect(reports[0]).toMatchObject({stage:'apply',reason:'local_quota',type:'QuotaExceededError'});
+  expect(reports[0].trace).toContain('syncApply');
+  await expect.poll(()=>page.evaluate(()=>syncReportRetryAt>0)).toBe(true);
+  expect(await page.evaluate(()=>Object.keys(backupPayload().ls).some(k=>k.endsWith('syncDiagnostics')))).toBe(false);
+  await page.evaluate(()=>{syncReportRetryAt=0;syncReportQueue=undefined;});
   await syncNow(page);
+  await expect.poll(()=>reports.length).toBe(2);
+  expect(reports[1]).toEqual(reports[0]);
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem(LS_PREFIX+'syncDiagnostics'))).toBeNull();
   expect(await page.evaluate(()=>state.collection.items.length)).toBe(2);
 });

@@ -60,25 +60,29 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // A collection copy is a physical printing — never "upgrade" it to the
   // remembered one; that made the sheet disagree with the binder tile.
   if (!opts._ppApplied && !opts.readOnly && opts.colIdx == null) {
-    const pp = printPrefFor(card);
+    // A friend's list supplies a printing ID but no set, rules or price.
+    // Load that printing without changing the viewer's saved preference.
+    const pp = opts.friendWants ? {id:card.id,f:card._foilPick} : printPrefFor(card);
     if (pp) {
       opts._ppApplied = true;
       // Generation guard: if the person swipes on before this arrives, a late
       // resolve must not flash the old card back onto the sheet.
       const myGen = _cardSheetGen;
-      sfFetch(SF_BASE + '/cards/' + pp.id)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((full) => {
+      const lookup = pp.id
+        ? sfFetch(SF_BASE + '/cards/' + pp.id).then(r => r.ok ? r.json() : null)
+        : wantCardFor(card.name);
+      lookup.then((full) => {
           if (
             full &&
             full.name === card.name &&
             _cardSheetGen === myGen &&
+            !(opts.friendWants && activeFabMenu) &&
             document.getElementById('cardSheetOverlay')
           ) {
             // Pref records from before prices rode along lack .p — tiles then
             // wore this printing's art with the canonical printing's price.
             // The full card is in hand right here: refresh the record once.
-            if (pp.p == null && !pp.f) setPrintPref(full);
+            if (!opts.friendWants && pp.p == null && !pp.f) setPrintPref(full);
             openCardInfo(
               { ...full, _foilPick: !!pp.f },
               Object.assign({}, opts, { _replace: true }),
@@ -162,7 +166,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   // Keep the originating deck through printing changes and card navigation.
   if (!opts.deckId && state.screen === 'decklist' && state.builderTab === 'inspiration')
     opts.deckId = state.activeDeckId;
-  const pinned = opts.deckId
+  const pinned = opts.friendWants ? null : opts.deckId
     ? getDeck(opts.deckId)
     : state.searchPinnedDeckId && state.screen !== 'browse'
       ? getDeck(state.searchPinnedDeckId)
@@ -175,13 +179,14 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   el.classList.add('deck-card-overlay');
   el._playingDeckCopy = null;
   const carousel = cardInfoCarousel(el, card, opts, collectionItem);
-  const image = infoCardImage(card, colIdx != null || opts.readOnly);
+  const image = infoCardImage(card, colIdx != null || opts.readOnly || opts.friendWants);
   const art = `<img class="${wbClass(card)}" src="${escapeHtml(image)}" id="ciImg" alt="${escapeHtml(card.name)}"
     draggable="false" style="width:100%;box-shadow:0 12px 30px rgba(0,0,0,0.4);cursor:pointer;">${dfcFlipHtml(card)}`;
   const countInHeading = panel && collectionItem && !opts.readOnly && !isCollectionBasicLand(card);
-  const quantity = opts.readOnly ? '' : cardCollectionQuantityHtml(
-    card, printingSwitchHtml(colIdx != null ? 'ciPrint2' : 'ciPrint'), countInHeading,
-  );
+  const printing = printingSwitchHtml(colIdx != null ? 'ciPrint2' : 'ciPrint');
+  const quantity = opts.readOnly ? '' : opts.friendWants && isDesk()
+    ? deckCollectionSummaryHtml(card, printing)
+    : cardCollectionQuantityHtml(card, printing, countInHeading);
   const reco = `<button type="button" class="ghost-btn" id="ciReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const similar = `<button type="button" class="ghost-btn" id="ciSimilar"><span class="ib">${ICONS.similar}</span>Similar cards</button>`;
   const share = `<button type="button" class="ghost-btn" id="ciShare"><span class="ib">${ICONS.share}</span>Share</button>`;
@@ -189,7 +194,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     ? `<button type="button" class="ghost-btn" id="ciMove"><span class="ib">${ICONS.decks}</span>Move to…</button>`
     : '';
   const discovery =
-    pinned ||
+    opts.friendWants || pinned ||
     state.screen === 'search' ||
     state.screen === 'browse' ||
     state.overlayStack.some(({ id }) => ['reco', 'cardReco', 'metaDeck'].includes(id));
@@ -207,7 +212,7 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
   const offer = opts.tradeItem;
   const tradeInfo = offer ? `<div class="trade-print-review"><span>${escapeHtml([
     offer.set?.toUpperCase(),offer.cn && '#'+offer.cn,offer.foil?'Foil':'Nonfoil'
-  ].filter(Boolean).join(' · '))}</span>${opts.changeTrade?'<button class="ghost-btn" id="ciOfferPrint">Change printing or finish</button>':''}</div>` : '';
+  ].filter(Boolean).join(' · '))}</span>${opts.changeTrade ? printingSwitchHtml('ciOfferPrint') : ''}</div>` : '';
   const rules = cardSheetRulesHtml(card);
   if (activeFabMenu && el.contains(activeFabMenu.anchor)) closeFabMenu({ immediate: true });
   el.innerHTML = compactCardHtml(card, {
@@ -340,10 +345,12 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
     const add = (icon, label, fn) =>
       choices.push({ label: mIco(icon) + escapeHtml(label), fn, disabled: !fn });
     const basic = isCollectionBasicLand(card);
+    if (opts.friendWants?.spare.has(card.name))
+      add('trade', opts.friendWants.tradeLabel, () => opts.friendWants.offer(card.name));
     if (!pinned) {
       const pick = (proxy) => openDeckPickPopup(card, 'main', opts.refreshFn, null, false, proxy);
       add('decks', 'Add to deck…', () => pick(false));
-      if (!basic) add('proxy', 'Proxy to deck…', () => pick(true));
+      add('proxy', 'Proxy to deck…', () => pick(true));
       if (companionEligible(card))
         add('shield', 'Set as companion…', () => openDeckPickPopup(card, 'companion', opts.refreshFn));
     } else {
@@ -372,8 +379,8 @@ function openCardInfo(card, opts, { scrollTop = null } = {}) {
           refresh();
         });
       } else {
-        if (!pinned.virtual || basic) add('decks', 'Add to ' + pinned.name, () => addCopy(false));
-        if (!basic) add('proxy', 'Proxy to ' + pinned.name, () => addCopy(true));
+        if (!pinned.virtual) add('decks', 'Add to ' + pinned.name, () => addCopy(false));
+        add('proxy', 'Proxy to ' + pinned.name, () => addCopy(true));
       }
     }
     if (pinned && state.screen === 'search' && state.searchPinnedDeckId === pinned.id) {
@@ -417,7 +424,7 @@ function cardInfoCarousel(el, card, opts, collectionItem) {
             {
               card: entry,
               index,
-              image: infoCardImage(entry, opts.readOnly),
+              image: infoCardImage(entry, opts.readOnly || opts.friendWants),
             },
           ]
         : [],
@@ -430,7 +437,7 @@ function cardInfoCarousel(el, card, opts, collectionItem) {
         (slot) => slot.card === card || (card.id && slot.card.id === card.id),
       );
     if (position < 0) position = slots.findIndex((slot) => slot.card.name === card.name);
-    open = (slot) => display(slot.card, { poolIdx: slot.index });
+    open = (slot) => display(opts.friendWants ? cardWithLocalText(slot.card) : slot.card, { poolIdx: slot.index });
   } else if (Array.isArray(opts.tradeItems)) {
     slots = opts.tradeItems.map(item => ({ item, image: item.img || '' }));
     position = slots.findIndex(slot => slot.item === opts.tradeItem);

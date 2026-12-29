@@ -49,6 +49,32 @@ does not move local data. Export a backup and restore it at the new address, or
 sign in to the same account when both origins use this server. Server backups
 only contain browser data that has actually reached synchronization.
 
+## Limited Events on Android
+
+The service shares the app database and account sessions. No extra container
+or public port is needed. Forward authenticated POST requests to `/api/events`
+and allow WebSocket upgrades at `/api/events/live`. The Android client sends
+the session cookie and CSRF header on both. The socket only signals that data
+has changed. Clients fetch the current state again and poll if disconnected.
+The existing Android push configuration delivers invitations and pairings.
+
+The server stores event deadlines in Unix milliseconds. Expired picks and
+review periods advance from those deadlines after a restart. Starting a new
+booster, pairing a round and ending the event require the organizer. Keep the
+host clock synchronized. Event operations are separate from library sync.
+
+Ghost players scan or search for each card before passing a booster or
+building a Sealed deck. The organizer handles guests without phones.
+Each booster must contain the configured number of cards, including duplicate
+copies. The service validates printing IDs with the card catalog, then saves
+the ordered list and finishes in `limited_packs` under the event, seat and
+pack number. A corrected list replaces the earlier one during pack entry.
+The player and current organizer can retrieve it from event history, even
+after cancellation or return confirmation. Event deletion removes its lists.
+
+Use Android 1.0.57 or later to record packs. Photos from earlier events remain
+readable until return confirmation. The server accepts no new photo uploads.
+
 ## Accounts and recovery email
 
 Account signup requires a verified sending domain and a Resend sending API key.
@@ -70,6 +96,24 @@ mode 0600. It does not print the key or copy it into a release. Deploy the accou
 release (or recreate its app container) afterward to load the settings. Development
 can use the same environment keys locally; `.env` remains ignored by Git. Never
 paste account passwords or API keys into chat or commit them.
+
+For automatic sync diagnostics set `SYNC_REPORT_OWNER` in the server's private
+`.env` to the developer's `accounts.id` and redeploy. The server looks up the
+verified email at delivery. An empty value disables delivery. Manual feedback
+continues to use the support inbox. Never put this ID in a client build.
+
+Signed-in clients submit a small technical report through `POST /api/sync-report`
+using their existing session and CSRF token. Reports include a failure code,
+operation, stage, version, revision, pending count and filtered stack frames.
+They exclude exception messages, user emails, credentials and library contents.
+The server can attach its own stack for five minutes using an opaque reference
+bound to the player's account. Server errors without a client report are queued
+after 30 seconds. A revision conflict resolved by automatic retry stays silent.
+
+Clients retry failed submissions on a later sync for up to 24 hours. The SQLite
+outbox retries mail failures for up to 24 hours, clearing message text on success.
+Matching reports are suppressed for an hour. Delivery is capped at six distinct
+reports per player and 60 across the server in an hour.
 
 Users create an account under **Menu → Account & sync**, verify their email,
 then sign in on each device. Passwords are salted scrypt hashes in SQLite, never

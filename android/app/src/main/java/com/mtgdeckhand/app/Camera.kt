@@ -73,7 +73,7 @@ private class Analyzer(
 
     fun prepare() = worker.execute {
         try {
-            if(options.local) local=LocalMatch(context.catalogFile(),options.filters)
+            if(options.local) local=context.localScanner(options.filters)
             engine = Recognition { context.assets.open(it).use { stream -> stream.readBytes() } }
             report(Frame())
         } catch (_: Exception) {

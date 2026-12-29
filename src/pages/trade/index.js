@@ -291,7 +291,7 @@ function paintTradeTabs() {
       title.classList.add('has-deck-subtitle');
       const subtitle=title.parentElement.querySelector('.trade-user') || document.createElement('span');
       subtitle.className='deck-title-subtitle trade-user';
-      subtitle.textContent=t.name || t.handle;
+      subtitle.replaceChildren(tradeProfileButton(t));
       title.after(subtitle);
     }
     content.classList.add('pg-body');
@@ -322,7 +322,14 @@ function paintTradeTabs() {
   const personal = saved.map((t,index)=>({name:t.partnerName, open:()=>changeTradeTab(index)}));
   personal.splice(current.activeTab || 0,0,{name:current.partnerName,open:selected ? renderTradeView : null});
   personal.forEach(({name,open},i)=>tab(name || (i===0 ? 'My trade' : 'Trade '+(i+1)),open));
-  for (const t of rooms) tab(t.name || t.handle,selected===t ? null : ()=>{
+  const visiblePeers=new Set();
+  for (const t of rooms.filter(t=>{
+    if(!t.remote)return true;
+    if(selected?.handle===t.handle)return selected===t;
+    if(visiblePeers.has(t.handle))return false;
+    visiblePeers.add(t.handle);
+    return true;
+  })) tab(t.name || t.handle,selected===t ? null : ()=>{
     if (tradeConfirmBusy) return;
     openRoom(t);
     paintTradeTabs();

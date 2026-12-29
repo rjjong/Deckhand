@@ -49,28 +49,35 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 
-data class ThreadKey(val handle:String,val deck:String,val focus:Long?=null,val posted:Long?=null)
-data class CommentEvent(val token:String,val body:String,val handle:String,val deck:String,val comment:Long,val posted:Long,val stamp:Long){
-    fun thread()=ThreadKey(handle,deck,comment,posted)
+data class ThreadKey(val handle:String,val deck:String,val focus:String?=null,val posted:Long?=null,val requestId:String?=null)
+internal suspend fun AccountModel.friendDeck(key:ThreadKey):SharedList{
+    val fields=mutableListOf("handle" to key.handle,"deck" to key.deck)
+    key.requestId?.let{fields.add("requestId" to it)}
+    return requireNotNull(group("deck",*fields.toTypedArray()).payload)
+}
+data class CommentEvent(val token:String,val body:String,val handle:String,val deck:String,val comment:String,val posted:Long,val stamp:Long,val requestId:String?=null){
+    fun thread()=ThreadKey(handle,deck,comment,posted,requestId)
 }
 data class AvatarOption(val name:String,val id:String)
 data class GroupMember(val handle:String,val name:String,val seen:Long,val joined:Long,val decks:List<GroupDeck>?,val friendCount:Int=0,val banner:String?=null,
     val avatar:String?=null,val avatarId:String?=null,val avatarOptions:List<AvatarOption>?=null,
-    val nickname:String?=null,val activityLabel:String?=null,val remote:Boolean=false,val requestId:String?=null)
+    val nickname:String?=null,val activityLabel:String?=null,val remote:Boolean=false,val requestId:String?=null,
+    val publicOnly:Boolean=false,val hideActivity:Boolean=false,val canTrade:Boolean=false,
+    val canViewWants:Boolean=false,val sharePeerWants:Boolean=false)
 data class FriendConnection(val handle:String,val name:String,val status:String,val remote:Boolean=false,val requestId:String?=null)
 data class GroupDeck(val name:String,val id:String,val format:String,val edited:Long,val coverId:String?,val shareType:String?,val bracket:Int?,val commanderId:String?=null,val colors:String?=null)
 data class GroupNote(val handle:String?,val deck:String,val name:String,val count:Int,val target:CommentEvent?=null)
-data class GroupComment(val name:String,val message:String,val posted:Long,val id:Long,val avatar:String?,val canDelete:Boolean,val mine:Boolean,val edited:Long?,
-    val replyName:String?,val replyMessage:String?,val branches:List<Boolean>?,val hasReplies:Boolean,val likes:Int=0,val liked:Boolean=false,val replyTo:Long?=null)
+data class GroupComment(val name:String,val message:String,val posted:Long,val id:String,val avatar:String?,val canDelete:Boolean,val mine:Boolean,val edited:Long?,
+    val replyName:String?,val replyMessage:String?,val branches:List<Boolean>?,val hasReplies:Boolean,val likes:Int=0,val liked:Boolean=false,val replyTo:String?=null)
 
-internal data class CommentLine(val post:GroupComment,val head:Long,val replyCount:Int,val last:Boolean)
+internal data class CommentLine(val post:GroupComment,val head:String,val replyCount:Int,val last:Boolean)
 
 // Keep the server's parent-first order. An absent parent (deleted or outside
 // the loaded page) starts another visible conversation.
 internal fun List<GroupComment>.threadLines():List<CommentLine>{
-    val heads=mutableMapOf<Long,Long>()
-    val counts=mutableMapOf<Long,Int>()
-    val ends=mutableMapOf<Long,Long>()
+    val heads=mutableMapOf<String,String>()
+    val counts=mutableMapOf<String,Int>()
+    val ends=mutableMapOf<String,String>()
     for(post in this){
         val head=heads[post.replyTo]?:post.id
         heads[post.id]=head
@@ -85,7 +92,7 @@ internal fun List<GroupComment>.threadLines():List<CommentLine>{
     }
 }
 
-internal fun List<CommentLine>.visibleReplies(collapsed:Set<Long>)=
+internal fun List<CommentLine>.visibleReplies(collapsed:Set<String>)=
     filter{it.head==it.post.id || it.head !in collapsed}
 
 internal val GroupMember.displayName get()=nickname?.takeIf{it.isNotBlank()} ?: name.ifBlank{handle}
@@ -102,11 +109,16 @@ data class GroupReply(val me:GroupMember?,val pending:Int,val notices:List<Group
     val wantLists:List<WantList>?=null,val activities:Map<String,String>?=null,
     val avatar:String?=null,val nickname:String?=null,
     val unseen:Int?=null,val notifications:List<GroupNotification>?=null,
-    val remoteRevision:String?=null,val profile:GroupMember?=null,val unavailable:List<String>?=null)
+    val remoteRevision:String?=null,val profile:GroupMember?=null,val unavailable:List<String>?=null,
+    val decks:List<GroupDeck>?=null,val unsupported:Boolean=false,val complete:Boolean?=null,
+    val peerOffers:List<PeerOffer>?=null,val tradeStock:List<PeerCard>?=null,val peerCards:List<PeerCard>?=null,
+    val tradeBinders:List<SharedBinder>?=null,val tradeAlerts:List<PeerTradeAlert>?=null,
+    val eventAlerts:List<LimitedAlert>?=null,val reason:String?=null,val publicThread:Boolean=false,val threadRevision:String?=null)
 internal data class GroupNav(val account:AccountModel,val go:(String)->Unit)
 internal val LocalGroup=staticCompositionLocalOf<GroupNav?>{null}
-internal fun GroupReply?.badge()=this?.let{it.unseen ?: (it.pending+it.trades.orEmpty().count{t->t.incoming && t.state=="pending"}+it.notices.orEmpty().sumOf{n->n.count})}
-    ?.takeIf{it>0}?.let{" ($it)"}.orEmpty()
+internal fun GroupReply?.badgeCount()=this?.let{it.unseen ?: (it.pending+it.trades.orEmpty().count{t->t.incoming && t.state=="pending"}+it.notices.orEmpty().sumOf{n->n.count})}
+    ?:0
+internal fun GroupReply?.badge()=badgeCount().takeIf{it>0}?.let{" ($it)"}.orEmpty()
 
 
 @Composable
@@ -153,7 +165,12 @@ internal fun GroupAlerts(account:AccountModel,snack:SnackbarHostState,openCommen
 internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:OfflineCards,open:(Copy)->Unit){
     var reply by remember(key){mutableStateOf<GroupComment?>(null)}
     var draft by remember(key){mutableStateOf(TextFieldValue())}
-    var collapsed by remember(key){mutableStateOf(emptySet<Long>())}
+    var collapsed by remember(key){mutableStateOf(emptySet<String>())}
+    var pendingPost by remember(key){mutableStateOf<Triple<String,String?,String>?>(null)}
+    val peerPublication=key.deck.startsWith("public:stef-")
+    var unavailable by remember(key){mutableStateOf<String?>(null)}
+    var revision by remember(key){mutableStateOf<String?>(null)}
+    var publicThread by remember(key){mutableStateOf(false)}
     var posts by remember(key){mutableStateOf<List<CommentLine>?>(null)}
     var error by remember(key){mutableStateOf(false)}
     var busy by remember(key){mutableStateOf(true)}
@@ -169,7 +186,9 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
         error=false
         try{
             val fields=mutableListOf("deck" to key.deck,"handle" to key.handle,"threaded" to "1")
-            key.focus?.let{fields.add("focus" to it.toString())}
+            revision?.let{fields.add("threadRevision" to it)}
+            key.focus?.let{fields.add("focus" to it)}
+            key.requestId?.let{fields.add("requestId" to it)}
             val operation=when{
                 like!=null->{
                     fields.add("comment" to like.id.toString())
@@ -187,15 +206,34 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                     }else "delete-comment"
                 }
                 send->{
-                    fields.add("message" to draft.text.trim())
+                    val message=draft.text.trim()
+                    fields.add("message" to message)
+                    if(key.requestId!=null || peerPublication){
+                        val pending=pendingPost?.takeIf{it.first==message && it.second==reply?.id}
+                            ?:Triple(message,reply?.id,java.util.UUID.randomUUID().toString())
+                        pendingPost=pending
+                        fields.add("postId" to pending.third)
+                    }
                     reply?.let{fields.add("replyTo" to it.id.toString())}
                     "comment"
                 }
                 else->"comments"
             }
-            posts=account.group(operation,*fields.toTypedArray()).comments?.threadLines()
+            val result=account.group(operation,*fields.toTypedArray())
+            revision=result.threadRevision
+            publicThread=result.publicThread
+            if(result.unsupported){
+                unavailable=when(result.reason){
+                    "friends-only"->"Only friends of the creator can comment here for now."
+                    "unmatched"->"Couldn’t match this deck to a single public deck in your friend’s profile."
+                    else->"Comments are unavailable on this server."
+                }
+                return
+            }
+            posts=requireNotNull(result.comments).threadLines()
+            if(send)pendingPost=null
             if(!focused && key.focus!=null){
-                val index=posts.orEmpty().indexOfFirst{it.post.id==key.focus && it.post.posted==key.posted}
+                val index=posts.orEmpty().indexOfFirst{it.post.id==key.focus && (key.requestId!=null || it.post.posted==key.posted)}
                 if(index>=0)scroll.requestScrollToItem(index)
                 focused=true
             }
@@ -205,7 +243,7 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                 posts?.find{it.post.id==reply?.id}?.let{collapsed=collapsed-it.head}
                 reply=null
                 val visible=posts.orEmpty().visibleReplies(collapsed)
-                val newest=visible.indexOf(visible.maxByOrNull{it.post.id})
+                val newest=visible.indexOf(visible.maxByOrNull{it.post.posted})
                 scroll.requestScrollToItem(newest.coerceAtLeast(0))
             }else reply=posts.orEmpty().find{it.post.id==reply?.id}?.post
             account.group("status")
@@ -215,8 +253,12 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
     LaunchedEffect(key){load()}
     LaunchedEffect(reply){if(reply!=null)focus.requestFocus()}
     Column(Modifier.fillMaxSize().padding(top=inset).padding(horizontal=12.dp,vertical=6.dp)){
+        unavailable?.let{
+            Text(it,color=Muted)
+            return@Column
+        }
         if(busy && posts==null)Loading(compact=true)
-        if(focused && posts.orEmpty().none{it.post.id==key.focus && it.post.posted==key.posted})
+        if(focused && posts.orEmpty().none{it.post.id==key.focus && (key.requestId!=null || it.post.posted==key.posted)})
             Text("This comment was removed.",color=Muted)
         if(error)TextButton(onClick={scope.launch{load()}}){Text("Couldn’t update comments · Reload")}
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,contentPadding=PaddingValues(vertical=6.dp)){
@@ -232,12 +274,13 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                     editing=post
                     editText=TextFieldValue(post.message,TextRange(post.message.length))
                     error=false
-                },highlight=post.id==key.focus && post.posted==key.posted,like={scope.launch{load(like=post)}},
+                },highlight=post.id==key.focus && (key.requestId!=null || post.posted==key.posted),like={scope.launch{load(like=post)}},
                     collapsed=post.id in collapsed,toggle={
                         collapsed=if(post.id in collapsed)collapsed-post.id else collapsed+post.id
                     })
             }
         }
+        if(peerPublication && posts==null)return@Column
         if(!busy && editing==null)CommentSuggestions(draft,cache){draft=it}
         reply?.let{Quote(it.name,it.message){reply=null}}
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -247,7 +290,7 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                 textStyle=MaterialTheme.typography.bodyMedium.copy(color=Foreground,fontSize=15.sp,lineHeight=22.sp),
                 cursorBrush=SolidColor(Gold),readOnly=busy,maxLines=5,decorationBox={input->
                     Box(contentAlignment=Alignment.CenterStart){
-                        if(draft.text.isEmpty())Text(if(reply==null)"Add a comment…" else "Reply…",color=Muted,fontSize=15.sp,lineHeight=22.sp)
+                        if(draft.text.isEmpty())Text(if(reply!=null)"Reply…" else if(publicThread)"Add a public comment…" else "Add a comment…",color=Muted,fontSize=15.sp,lineHeight=22.sp)
                         input()
                     }
                 })
@@ -367,30 +410,80 @@ private fun Quote(name:String,message:String,cancel:(()->Unit)?=null){
     }
 }
 
+private data class FriendDeckSection(val member:GroupMember,val status:String?=null,val retry:(()->Unit)?=null)
+
+// Keep peer results scoped to the visible profile or folder, separate from account.social.
 @Composable
-internal fun SharedDeckGrid(friends:List<GroupMember>,banner:(@Composable ()->Unit)?=null,
+private fun friendDeckSection(account:AccountModel,friend:GroupMember):FriendDeckSection {
+    if(!friend.remote || friend.publicOnly)return FriendDeckSection(friend)
+    var attempt by remember{mutableIntStateOf(0)}
+    var reply by remember{mutableStateOf<GroupReply?>(null)}
+    var failed by remember{mutableStateOf(false)}
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle,attempt){
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
+            try{
+                while(isActive){
+                    failed=false
+                    reply=null
+                    reply=account.group("decks","handle" to friend.handle,"requestId" to requireNotNull(friend.requestId))
+                    delay(290_000)
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failed=true}
+            finally{reply=null}
+        }
+    }
+    val result=reply
+    val member=friend.copy(decks=result?.decks?.takeUnless{result.unsupported})
+    return when{
+        failed->FriendDeckSection(member,"Shared decks are temporarily unavailable."){attempt++}
+        result==null->FriendDeckSection(member,"Loading shared decks…")
+        result.unsupported->FriendDeckSection(member,"This server doesn’t support deck sharing yet.")
+        else->FriendDeckSection(member)
+    }
+}
+
+@Composable
+internal fun SharedDeckGrid(account:AccountModel,friends:List<GroupMember>,banner:(@Composable (GroupMember)->Unit)?=null,
     footer:(@Composable ()->Unit)?=null,open:(ThreadKey)->Unit){
     var collapsed by remember{mutableStateOf(emptySet<String>())}
     val now=remember{System.currentTimeMillis()}
+    val sections=friends.map{friend->
+        key(account.accountId,friend.handle,friend.requestId){friendDeckSection(account,friend)}
+    }
     LazyVerticalGrid(GridCells.Adaptive(144.dp),contentPadding=PaddingValues(bottom=20.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        if(banner!=null)item(span={GridItemSpan(maxLineSpan)}){banner()}
-        friends.forEach{friend->
+        if(banner!=null)item(span={GridItemSpan(maxLineSpan)}){banner(sections.first().member)}
+        sections.forEach{section->
+            val friend=section.member
             val decks=friend.decks.orEmpty()
             val handle=friend.handle
             item(key=handle,span={GridItemSpan(maxLineSpan)}){
-                CategoryTitle(if(banner==null)friend.displayName else "Shared decks",decks.size,handle in collapsed){
+                val title=when {
+                    banner==null -> friend.displayName
+                    !friend.publicOnly -> "Shared decks"
+                    friend.handle.isEmpty() -> "Public decks under this name"
+                    else -> "Public decks"
+                }
+                if(section.status!=null)CategoryLabel(title)
+                else CategoryTitle(title,decks.size,handle in collapsed){
                     collapsed=if(handle in collapsed)collapsed-handle else collapsed+handle
                 }
             }
-            if(handle !in collapsed && decks.isEmpty())item(span={GridItemSpan(maxLineSpan)}){
-                Text("No shared decks yet",color=Muted,modifier=Modifier.padding(vertical=12.dp))
+            if(section.status!=null || (handle !in collapsed && decks.isEmpty()))item(span={GridItemSpan(maxLineSpan)}){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(section.status?:"No shared decks yet",color=Muted,modifier=Modifier.weight(1f).padding(vertical=12.dp))
+                    section.retry?.let{retry->TextButton(onClick=retry){Text("Retry")}}
+                }
             }
             if(handle !in collapsed)items(decks,key={handle+"/"+it.id}){deck->
                 val shelf=Shelf(deck.id,deck.name,deck.format,coverId=deck.coverId,bracket=deck.bracket,shareType=deck.shareType?:"friends")
                 val caption=(deckFormats[deck.format]?:deck.format)+if(banner==null && deck.edited>0)" · "+editedAgo(deck.edited,now) else ""
                 val metrics=ShelfMetrics(null,false,deck.colors?.ifBlank{"C"}.orEmpty(),deck.bracket)
-                Artwork(now,shelf,null,true,metrics,false,caption,{open(ThreadKey(handle,deck.id))},{})
+                Artwork(now,shelf,null,true,metrics,false,caption,{
+                    open(ThreadKey(handle,deck.id,requestId=friend.requestId.takeIf{friend.remote}))
+                },{})
             }
         }
         if(footer!=null)item(span={GridItemSpan(maxLineSpan)}){footer()}
@@ -452,7 +545,8 @@ internal fun PlaygroupList(back:()->Unit,count:Int,populated:Boolean,notificatio
 }
 
 @Composable
-internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolean,invite:String?,open:(Copy)->Unit,close:()->Unit){
+internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolean,invite:String?,open:(Copy)->Unit,close:()->Unit,
+                           tradeProfile:String?=null){
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var data by remember{mutableStateOf<GroupReply?>(null)}
@@ -462,6 +556,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     var matches by remember{mutableStateOf<List<GroupMember>?>(null)}
     var target by remember{mutableStateOf<ThreadKey?>(null)}
     var profile by remember{mutableStateOf<GroupMember?>(null)}
+    var offeredTrade by remember{mutableStateOf<TradeInvite?>(null)}
     var trading by remember{mutableStateOf(false)}
     var directWants by remember{mutableStateOf(false)}
     DisposableEffect(account){
@@ -491,6 +586,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                 if(op!="search"){
                     data=if(requestId!=null)account.group(op,"handle" to handle,"requestId" to requestId)
                         else account.group(op,"handle" to handle)
+                    if(tradeProfile!=null)profile=data?.friends?.find{it.handle==tradeProfile}
                     peerOffline=false
                 }
                 if(op=="request" || op=="accept"){adding=false;query=""}
@@ -524,7 +620,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
         try{
             val details=account.group("profile","handle" to friend.handle,"requestId" to requireNotNull(friend.requestId)).profile
             if(details!=null && profile?.requestId==friend.requestId){
-                val updated=details.copy(nickname=profile?.nickname)
+                val updated=details.copy(nickname=profile?.nickname,canTrade=friend.canTrade,canViewWants=friend.canViewWants)
                 profile=updated
                 data=data?.copy(friends=data?.friends?.map{if(it.requestId==friend.requestId)updated else it})
             }
@@ -538,7 +634,8 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     }
     fun back(){
         if(target!=null){target=null;run()}
-        else if(trading){trading=false;profile=null;run()}
+        else if(trading){trading=false;profile=null;offeredTrade=null;run()}
+        else if(tradeProfile!=null)close()
         else if(profile!=null){profile=null;directWants=false}
         else if(notifications){notifications=false;run()}
         else close()
@@ -546,8 +643,19 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
     BackHandler{back()}
     if(trading && profile!=null){
         val friend=requireNotNull(profile)
-        val room=(status?:data)?.trades?.find{it.handle==friend.handle}
-        TradeWindow(account,cache,room,friend,::back)
+        val room=offeredTrade ?: (status?:data)?.trades?.find{it.handle==friend.handle}
+        TradeWindow(account,cache,room,friend,open,::back)
+        return
+    }
+    if(tradeProfile!=null && profile==null){
+        Column(Modifier.fillMaxSize().pageInsets().statusBarsPadding().padding(horizontal=8.dp)){
+            MobileBar("Profile",close)
+            when {
+                busy || (data==null && !error)->Loading(compact=true)
+                error->OutlinedButton(onClick={run()}){Text("Retry")}
+                else->Text("This friend profile is no longer available.")
+            }
+        }
         return
     }
     val glassList=!folder && !notifications && target==null && profile==null
@@ -559,13 +667,15 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             if(!notifications && t.handle.isEmpty() && t.focus==null){
                 MobileBar("Comments",::back)
                 Discussion(account,t,0.dp,cache,open)
-            }else SharedPreview(cache,{requireNotNull(account.group("deck","handle" to t.handle,"deck" to t.deck).payload)},::back,open,t)
+            }else SharedPreview(cache,{account.friendDeck(t)},::back,open,thread=t)
             return@Column
         }
         val playerInfo=profile?.let(::currentPlayer)
         if(playerInfo!=null){
             val inviteTrade=(status?:data)?.trades?.find{it.handle==playerInfo.handle}
-            FriendProfile(account,playerInfo,cache,open,::back,{target=it},{trading=true},{confirm=playerInfo},directWants,now,inviteTrade!=null,
+            FriendProfile(account,playerInfo,cache,open,::back,{target=it},{offer->
+                if(tradeProfile!=null)close() else {offeredTrade=offer;trading=true}
+            },{confirm=playerInfo},directWants,now,inviteTrade!=null,
                 own=playerInfo.handle==data?.me?.handle,nickname={editing=playerInfo},onProfile={updated->
                     profile=updated
                     data=data?.copy(me=profile)
@@ -581,7 +691,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                     note.deck!=null->target=ThreadKey("",note.deck)
                     friend!=null->{
                         profile=friend
-                        trading=note.room!=null && data?.trades?.any{it.id==note.room}==true
+                        trading=note.room!=null && (friend.remote || data?.trades?.any{it.id==note.room}==true)
                     }
                     else->back()
                 }
@@ -596,12 +706,12 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             MobileBar("Shared With Me",::back)
             progress()
             val group=data?:return@Column
-            val shared=group.friends.orEmpty().filter{!it.decks.isNullOrEmpty()}
+            val shared=group.friends.orEmpty().filter{it.remote || !it.decks.isNullOrEmpty()}
             val nav=LocalGroup.current
             if(shared.isEmpty())Column(Modifier.fillMaxWidth().padding(top=40.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Text("No decks shared yet",color=Muted)
                 OutlinedButton(modifier=Modifier.padding(top=12.dp),onClick={nav?.go("friends")}){Text("Go to Playgroup")}
-            }else SharedDeckGrid(shared){target=it}
+            }else SharedDeckGrid(account,shared){target=it}
             return@Column
         }
         val populated=data?.let{!it.friends.isNullOrEmpty() || !it.incoming.isNullOrEmpty() || !it.outgoing.isNullOrEmpty()}==true
@@ -612,7 +722,12 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             group.me?.let{me->
                 PlayerRow(me,now,Modifier.clickable{directWants=false;profile=me},own=true)
             }
-            val trades=group.trades.orEmpty().filter{it.state=="active"}
+            LocalLimited.current?.let { controller->
+                val active=controller.events.filter{it.active || it.status=="invited"}
+                if(active.isNotEmpty())CategoryLabel("Limited Events · "+active.size)
+                active.forEach{e->EventStrip(e,controller){controller.open(e.id)}}
+            }
+            val trades=group.trades.orEmpty().filter{it.state=="active"}.distinctBy{it.handle}
             if(trades.isNotEmpty())CategoryLabel("Open trades · "+trades.size)
             trades.forEach{offer->
                 group.friends?.find{it.handle==offer.handle}?.let{friend->
@@ -647,8 +762,24 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
                     else Text(p.displayName+" is already connected or requested.")
                 }
                 if(query==invite)PeerShareButton(invite,Modifier.fillMaxWidth())
-                Text("Your User id · "+group.me?.handle+"@mtgdeckhand",color=Muted,fontSize=13.sp)
-                Text("Complete 16-digit hex IDs are also checked on @deckhand. Names stay local.",color=Muted,fontSize=12.sp)
+                group.me?.handle?.let { handle ->
+                    val userId=handle+"@mtgdeckhand"
+                    Row(Modifier.fillMaxWidth().border(1.dp,Muted.copy(alpha=.35f),RoundedCornerShape(12.dp))
+                        .padding(start=12.dp,end=4.dp,top=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Your User ID",color=Muted,fontSize=12.sp)
+                            Text(userId,fontSize=14.sp)
+                        }
+                        IconButton(onClick={
+                            ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("User ID",userId))
+                            if(android.os.Build.VERSION.SDK_INT<33)
+                                android.widget.Toast.makeText(ctx,"User ID copied.",android.widget.Toast.LENGTH_SHORT).show()
+                        }){
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.web_copy),"Copy User ID",Modifier.size(21.dp),tint=Accent)
+                        }
+                    }
+                }
                 OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
                     val link="https://mtgdeckhand.com/share?invite="+group.me?.handle
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),"Invite a friend"))
@@ -663,6 +794,7 @@ internal fun PlaygroupPage(account:AccountModel,cache:OfflineCards,folder:Boolea
             },confirmButton={TextButton(onClick={adding=false}){Text("Close")}})
             group.trades.orEmpty().filter{it.state=="pending"}.forEach{offer->
                 HubRow(R.drawable.web_bell,offer.name,if(offer.incoming)"Trade request" else "Trade sent"){
+                    offeredTrade=offer
                     profile=group.friends?.find{it.handle==offer.handle}
                     trading=profile!=null
                 }
@@ -774,7 +906,7 @@ internal fun CommentDestination(account:AccountModel,cache:OfflineCards,token:St
     }
     val thread=target
     if(thread!=null){
-        SharedPreview(cache,{requireNotNull(account.group("deck","handle" to thread.handle,"deck" to thread.deck).payload)},
+        SharedPreview(cache,{account.friendDeck(thread)},
             back,open,thread)
     }else Column(Modifier.statusBarsPadding()){
         MobileBar("Comments",back)

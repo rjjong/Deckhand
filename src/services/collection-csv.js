@@ -75,7 +75,7 @@ function cleanImportName(name) {
 }
 
 // Parse a Moxfield / Archidekt collection CSV (or a plain "N Name" list) into entries.
-function parseCollectionCsv(text) {
+function parseCollectionCsv(text, wants = false) {
   const rows = String(text || '')
     .split(/\r?\n/)
     .filter((l) => l.trim().length);
@@ -86,6 +86,8 @@ function parseCollectionCsv(text) {
   const add = (name, qty, set, cn, cond, foil) => {
     name = cleanImportName(name);
     if (!name) return;
+    if (wants && qty && (!/^\d+$/.test(qty) || +qty < 1 || +qty > 300))
+      throw new Error('Use 1 to 300 copies per card.');
     entries.push({
       name,
       qty: Math.max(1, parseInt(qty, 10) || 1),
@@ -126,6 +128,7 @@ function parseCollectionCsv(text) {
   } else {
     rows.forEach((l) => {
       l = l.trim();
+      if (wants && (/^(\/\/|#)/.test(l) || /^(commanders|companion):?$/i.test(l))) return;
       const bare = l
         .replace(/^\/\/\s*|^#+\s*/, '')
         .replace(/^\[(.+)\]$/, '$1')
@@ -145,6 +148,18 @@ function parseCollectionCsv(text) {
     });
   }
   // merge identical rows
+  if (wants) {
+    const names = new Map();
+    for (const entry of entries) {
+      const key = playingNameKey(entry.name);
+      const previous = names.get(key);
+      if (previous) previous.qty += entry.qty;
+      else names.set(key, entry);
+      if (names.size > 300) throw new Error('Import up to 300 different cards at once.');
+      if (previous?.qty > 300) throw new Error('Use 1 to 300 copies per card.');
+    }
+    return [...names.values()];
+  }
   const merged = [];
   entries.forEach((e) => {
     const same = merged.find(
@@ -287,6 +302,8 @@ function binderNameFromFilename(fname) {
 }
 
 function openCollectionImport(presetBinder) {
+  const wants = isWantFolder(presetBinder);
+  if (presetBinder === '__proxies__') return;
   document.getElementById('colImportOverlay')?.remove();
   const el = document.createElement('div');
   el.id = 'colImportOverlay';
@@ -296,16 +313,18 @@ function openCollectionImport(presetBinder) {
   el.innerHTML = /* HTML */ `<div
     class="appoint-sheet transfer-dialog"
     role="dialog"
-    aria-label="Collection import / export"
+    aria-label="${wants ? 'Import cards' : 'Collection import / export'}"
   >
-    ${transferHeaderHtml('Import / export', 'Move cards between your collection and other apps.', 'ciClose')}
+    ${wants ? transferHeaderHtml('Import cards', wantFolderTitle(presetBinder), 'ciClose')
+      : transferHeaderHtml('Import / export', 'Move cards between your collection and other apps.', 'ciClose')}
     <div class="transfer-body">
       <p class="transfer-help">
-        Paste a card list or load a CSV from Moxfield, Archidekt, ManaBox, or Delver Lens.
+        ${wants ? 'Paste a list or load a file with up to 300 different cards. Existing wants keep the higher quantity.'
+          : 'Paste a card list or load a CSV from Moxfield, Archidekt, ManaBox, or Delver Lens.'}
       </p>
       <input type="file" id="ciFile" accept=".csv,.txt,text/csv,text/plain" style="display:none;" />
-      <label class="transfer-label" for="ciBinder">Import into</label>
-      <select id="ciBinder" class="deck-select"></select>
+      ${wants ? '' : `<label class="transfer-label" for="ciBinder">Import into</label>
+      <select id="ciBinder" class="deck-select"></select>`}
       <label class="transfer-label" for="ciText">Card list or CSV</label>
       <textarea
         id="ciText"
@@ -315,13 +334,13 @@ function openCollectionImport(presetBinder) {
       <button type="button" class="ghost-btn" id="ciPick">
         ${inlIco('file')}${'Load a file (.csv / .txt)'}
       </button>
-      <button type="button" class="primary-btn" id="ciGo">${inlIco('imp')}Import cards</button>
+      <button type="button" class="primary-btn" id="ciGo">${inlIco('imp')}${wants ? 'Review' : 'Import cards'}</button>
       <div id="ciReport" class="transfer-report" role="status"></div>
-      <div class="transfer-export">
+      ${wants ? '' : `<div class="transfer-export">
         <button type="button" class="ghost-btn" id="ciExport">
           ${inlIco('exp')}Export collection
         </button>
-      </div>
+      </div>`}
     </div>
   </div>`;
   document.body.appendChild(el);
@@ -333,8 +352,10 @@ function openCollectionImport(presetBinder) {
   });
   document.getElementById('ciClose').addEventListener('click', () => closeTopOverlay());
   const bsel = document.getElementById('ciBinder');
-  bsel.innerHTML = colImportBinderOptions();
-  if (presetBinder) bsel.value = presetBinder === '__all__' ? '' : presetBinder;
+  if (bsel) {
+    bsel.innerHTML = colImportBinderOptions();
+    if (presetBinder) bsel.value = presetBinder === '__all__' ? '' : presetBinder;
+  }
   document
     .getElementById('ciPick')
     .addEventListener('click', () => document.getElementById('ciFile').click());
@@ -344,6 +365,12 @@ function openCollectionImport(presetBinder) {
   document.getElementById('ciFile').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    if (wants) el.querySelector('#ciText').dispatchEvent(new Event('input'));
+    if (wants && file.size > 65536) {
+      e.target.value = '';
+      setCiReport('Choose a TXT or CSV file up to 64K.');
+      return;
+    }
     let text = '';
     try {
       text = await file.text();
@@ -352,15 +379,17 @@ function openCollectionImport(presetBinder) {
       e.target.value = '';
       return;
     }
-    const ta = document.getElementById('ciText');
+    if (!el.isConnected) return;
+    const ta = el.querySelector('#ciText');
     if (ta) {
       ta.value = text;
       ta.scrollTop = 0;
     }
     ciFileName = file.name;
-    setCiReport(escapeHtml(file.name) + ' loaded — tap Import.');
+    setCiReport(escapeHtml(file.name) + (wants ? ' loaded — tap Review.' : ' loaded — tap Import.'));
     e.target.value = '';
   });
+  if (wants) return wireWantImport(el, presetBinder);
   document.getElementById('ciText').addEventListener('input', () => {
     if (!document.getElementById('ciText').value.trim()) ciFileName = '';
   });
@@ -373,6 +402,84 @@ function openCollectionImport(presetBinder) {
     runCsvImport(t, ciFileName ? binderNameFromFilename(ciFileName) : null);
   });
   document.getElementById('ciExport').addEventListener('click', downloadCollectionCsv);
+}
+
+function wireWantImport(el, folder) {
+  const input = el.querySelector('#ciText');
+  const go = el.querySelector('#ciGo');
+  const pick = el.querySelector('#ciPick');
+  const report = el.querySelector('#ciReport');
+  const active = () => el.isConnected && state.colFilter?.binder === folder;
+  const review = go.innerHTML;
+  let preview;
+  input.oninput = () => {
+    preview = null;
+    report.textContent = '';
+    go.innerHTML = review;
+  };
+  go.onclick = async () => {
+    if (!active()) return;
+    if (preview) {
+      if (wantListId(folder) && !namedWantLists().some(list => list.id === wantListId(folder))) {
+        report.textContent = 'This want list no longer exists.';
+        return;
+      }
+      for (const card of preview) {
+        const entry = addManualWant({ ...card, extraCopy: true }, folder);
+        if (entry) entry.qty = Math.max(entry.qty || 1, card.qty);
+      }
+      saveCollection();
+      closeTopOverlay();
+      render();
+      toast('Imported into ' + wantFolderTitle(folder) + '.');
+      return;
+    }
+    if (input.value.length > 65536) {
+      report.textContent = 'Use a list up to 64K.';
+      return;
+    }
+    let entries;
+    try {
+      entries = parseCollectionCsv(input.value, true);
+    } catch (error) {
+      report.textContent = error.message;
+      return;
+    }
+    if (!entries.length) {
+      report.textContent = 'Paste a list or load a file first.';
+      return;
+    }
+    go.disabled = pick.disabled = input.disabled = true;
+    report.textContent = 'Looking up cards…';
+    try {
+      const cards = await resolveCollectionEntries(entries);
+      if (!active()) return;
+      const found = new Map(), skipped = [];
+      entries.forEach(({ name, qty }, i) => {
+        const card = cards[i];
+        if (!card || isCollectionBasicLand(card)) return skipped.push(name);
+        const key = playingNameKey(card.name);
+        const previous = found.get(key);
+        if (previous) previous.qty += qty;
+        else found.set(key, { ...slimForCollection(card), qty });
+      });
+      const ready = [...found.values()];
+      if (ready.some(card => card.qty > 300)) {
+        report.textContent = 'Use 1 to 300 copies per card.';
+        return;
+      }
+      report.textContent = 'Ready to import · ' + ready.reduce((sum,c) => sum + c.qty, 0) + ' cards' +
+        (skipped.length ? ' · Skipped basic lands or unknown cards (' + skipped.length + ') · ' + skipped.slice(0,5).join(', ') : '');
+      if (ready.length) {
+        preview = ready;
+        go.textContent = 'Import cards';
+      }
+    } catch {
+      report.textContent = 'Couldn’t look up the cards. Try again.';
+    } finally {
+      go.disabled = pick.disabled = input.disabled = false;
+    }
+  };
 }
 
 /* Where imported cards go: binder rules, a new binder, no binder, or one of
@@ -403,25 +510,12 @@ async function runCsvImport(text, suggestedBinderName, forcedBinder) {
         : '';
   let binderLabel = '';
   if (binder === '__new__') {
-    let nm = (suggestedBinderName || '').trim();
-    if (!nm)
-      nm = (
-        (await new Promise((res) =>
-          openInAppPrompt('Name this binder', 'Leave blank for your whole collection', '', res),
-        )) || ''
-      ).trim();
-    if (nm) {
-      const existing = (state.collection.binders || []).find((b) => norm(b.name) === norm(nm));
-      if (existing) {
-        binder = existing.id;
-        binderLabel = existing.name;
-      } else {
-        const b = { id: 'bnd_' + Date.now().toString(36), name: nm };
-        state.collection.binders.push(b);
-        binder = b.id;
-        binderLabel = nm;
-      }
-    } else binder = '';
+    const next = await new Promise(resolve => promptNewBinder(resolve, suggestedBinderName || ''));
+    if (!next) return;
+    const existing = state.collection.binders.find(b => norm(b.name) === norm(next.name));
+    if (!existing) state.collection.binders.push(next);
+    binder = (existing || next).id;
+    binderLabel = (existing || next).name;
   } else if (binder === '__auto__') {
     binderLabel = '';
   } else if (binder) {

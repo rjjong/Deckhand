@@ -144,14 +144,21 @@ html :is(#lands-panel, #landPage) :is(input[type='number'], select) {
   border-bottom: 1px solid var(--line);
   padding-bottom: 10px;
 }
-.land-auto {
-  border: 1px solid var(--main-field-line);
-  border-radius: 12px;
-  padding: 8px 12px;
-  font: inherit;
-  color: var(--main-text);
-  background: transparent;
+.land-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
   cursor: pointer;
+}
+.land-toggle:has(input:disabled) {
+  opacity: .6;
+  cursor: default;
+}
+.land-toggle input:focus-visible + .track {
+  outline: 2px solid var(--scheme-accent);
+  outline-offset: 3px;
 }
 .land-factor {
   display: grid;

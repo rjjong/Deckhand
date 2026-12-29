@@ -32,7 +32,7 @@ internal fun nextCheck(now:ZonedDateTime):Long{
     return Duration.between(now,if(today>now)today else today.plusDays(1)).toMillis()
 }
 
-private fun Context.scheduleSocialAlerts(){
+internal fun Context.scheduleSocialAlerts(){
     val jobs=getSystemService(JobScheduler::class.java)
     val prefs=alertPrefs()
     val enabled=canNotify() && socialTypes.keys.any{prefs.getBoolean(it,true)}
@@ -163,7 +163,7 @@ fun NotificationSettings(close:()->Unit){
     }){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
-private val socialTypes=mapOf("friends" to "Friend requests","comments" to "Deck comments, replies and reactions","trades" to "Trade requests")
+private val socialTypes=mapOf("friends" to "Friend requests","comments" to "Deck comments, replies and reactions","trades" to "Trade requests","events" to "Limited events")
 
 internal fun Context.commentCursor(owner:String):String{
     val prefs=alertPrefs()
@@ -182,9 +182,37 @@ internal fun Context.socialAlerts(owner:String,reply:GroupReply){
         if(prefs.getBoolean(kind,true) && stamp>prefs.getLong("since:$kind",0) && canNotify()){
             val channel="playgroup_$kind"
             manager.createNotificationChannel(NotificationChannel(channel,socialTypes.getValue(kind),NotificationManager.IMPORTANCE_DEFAULT))
+            if(kind=="events"){
+                val since=maxOf(prefs.getLong(key,0),prefs.getLong("since:events",0))
+                for(event in reply.eventAlerts.orEmpty().asReversed()){
+                    if(event.stamp<=since || !prefs.getBoolean("limited:"+event.kind,true))continue
+                    val intent=Intent(this,MainActivity::class.java)
+                        .setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://mtgdeckhand.com/g/draft-"+event.code))
+                    val tap=PendingIntent.getActivity(this,74,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    manager.notify(event.code,74,Notification.Builder(this,channel)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Deckhand · Limited events").setContentText(event.body)
+                        .setStyle(Notification.BigTextStyle().bigText(event.body)).setContentIntent(tap)
+                        .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build())
+                }
+                prefs.edit().putLong(key,stamp).apply()
+                return@forEachIndexed
+            }
             if(kind=="trades" && reply.trades!=null){
                 val since=maxOf(prefs.getLong(key,0),prefs.getLong("since:trades",0))
+                for(event in reply.tradeAlerts.orEmpty().asReversed()){
+                    if(event.stamp<=since)continue
+                    val intent=Intent(this,MainActivity::class.java)
+                        .setAction("com.mtgdeckhand.TRADE."+event.room).putExtra("tradeRequest",event.room)
+                    val tap=PendingIntent.getActivity(this,72,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    manager.notify(event.room,72,Notification.Builder(this,channel)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Deckhand · Trade").setContentText(event.body)
+                        .setStyle(Notification.BigTextStyle().bigText(event.body)).setContentIntent(tap)
+                        .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build())
+                }
                 for(invite in reply.trades){
+                    if(invite.remote)continue
                     if(!invite.incoming || invite.state!="pending" || (invite.requestedAt?:stamp)<=since)continue
                     val intent=Intent(this,MainActivity::class.java)
                         .setAction("com.mtgdeckhand.TRADE."+invite.id).putExtra("tradeRequest",invite.id)
@@ -242,7 +270,7 @@ class SocialAlerts:JobService(){
                             params.extras.getString("fid").orEmpty())
                         return@let
                     }
-                    val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to "alerts","since" to commentCursor(s.owner)))
+                    val reply=accountApi.group(s.cookie,s.csrf,mapOf("op" to "alerts","federation" to "friends-v1","since" to commentCursor(s.owner)))
                     ensureActive()
                     if(store.session()?.owner==s.owner)socialAlerts(s.owner,reply)
                 }

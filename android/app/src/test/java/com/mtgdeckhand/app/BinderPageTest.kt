@@ -11,6 +11,37 @@ class BinderPageTest {
     private val other=ring.copy(printing="ring2")
     private val bolt=ring.copy(printing="bolt",name="Lightning Bolt")
 
+    @Test fun cooldownGroupsDifferentPrintingsWithoutExtendingOrBlockingOtherCards(){
+        var now=100L
+        val cooldown=ScanNameCooldown{now}
+        assertEquals(0L,cooldown.acceptOrWait(ring.name))
+        now+=100
+        assertEquals(0L,cooldown.acceptOrWait(bolt.name))
+        assertEquals(400L,cooldown.acceptOrWait(other.name))
+        now+=399
+        assertEquals(1L,cooldown.acceptOrWait("  SOL RING "))
+        now++
+        assertEquals(0L,cooldown.acceptOrWait(other.name))
+        assertEquals(100L,cooldown.acceptOrWait(bolt.name))
+    }
+
+    @Test fun separatePocketsWaitForCooldownWithoutLosingCopies(){
+        var now=0L
+        val cooldown=ScanNameCooldown{now}
+        fun add()=page.add(listOf(ring,other,bolt),true,seen,{batch,done->
+            done(batch.map{history.add(it);history.size.toLong()})
+        },{_,_->},cooldown)
+        assertEquals(500L,add())
+        assertEquals(listOf(ring,bolt),history)
+        now=499
+        assertEquals(1L,add())
+        now=500
+        assertEquals(0L,add())
+        assertEquals(listOf(ring,bolt,other),history)
+        assertEquals(0L,add())
+        assertEquals(3,page.count)
+    }
+
     @Test fun timingUsesLocalMeasurementsAndKeepsTheUserInterval(){
         val fast=BinderTiming()
         val busy=BinderTiming()

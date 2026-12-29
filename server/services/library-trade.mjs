@@ -78,13 +78,18 @@ export function tradeSnapshot(rows) {
   };
 }
 
-// Reserve the exact source first. A web draft can also contain unassigned outgoing cards.
-function reserve(rows, outgoing, projected) {
+function spareCopies(projected) {
   const available = new Map(
     projected.filter((c) => c.shelf === 'all').map((c) => [c.record, c.qty]),
   );
   for (const c of projected)
     if (c.shelf === 'playing') available.set(c.record, available.get(c.record) - c.qty);
+  return available;
+}
+
+// Reserve the exact source first. A web draft can also contain unassigned outgoing cards.
+function reserve(rows, outgoing, projected) {
+  const available = spareCopies(projected);
   const used = new Map();
   for (const card of [...outgoing].sort((a, b) => Number(!!b.source) - Number(!!a.source))) {
     if (card.external === true) continue;
@@ -102,11 +107,57 @@ function reserve(rows, outgoing, projected) {
   return used;
 }
 
+function addTradeItem(list, item, outgoing, external, index, quantity) {
+  const original = index == null ? null : list[index];
+  const existing = !original && list.find((c) => !!c.external === external &&
+    !!c.source === outgoing && matches(item, c));
+  if (existing) existing.qty += quantity;
+  else {
+    const { name, set, set_name, cn, img, type_line, colors, rarity, eur, foil } = item;
+    const source =
+      outgoing ? { binder: item.binder || null, condition: item.cond || 'NM' } : undefined;
+    const next = {
+      name,
+      set,
+      set_name,
+      cn,
+      img,
+      type_line,
+      colors,
+      rarity,
+      eur,
+      foil: !!foil,
+      qty: original?.qty ?? quantity,
+      source,
+      ...(external ? {external:true} : {}),
+      wb: item.border_color === 'white' ? 1 : 0,
+    };
+    if (original) list[index] = next;
+    else list.push(next);
+  }
+}
+
 export function editTrade(rows, input, save, printing, { project, mergeStack, basic, paired = false }) {
   const draft = readTrade(rows);
   requireTrade(draft);
   const { action, side, index, delta } = input;
-  if (action === 'new' || action === 'switch') {
+  if (action === 'addCollection') {
+    requireTrade(Array.isArray(input.records) && input.records.length && input.records.length <= 300);
+    const cards = project(rows).cards;
+    const queued = reserve(rows, draft.b.concat((draft.drafts || []).flatMap(t => t.b)), cards);
+    const spare = spareCopies(cards);
+    let added = false;
+    for (const record of new Set(input.records)) {
+      requireTrade(typeof record === 'string' && record.startsWith('collection-item:') && rows.has(record), 'stock');
+      const item = rows.get(record);
+      const qty = spare.get(record) - (queued.get(record) || 0);
+      if (qty > 0 && !basic(item)) {
+        addTradeItem(draft.b, item, true, false, null, qty);
+        added = true;
+      }
+    }
+    requireTrade(added, 'stock');
+  } else if (action === 'new' || action === 'switch') {
     if (action === 'new') {
       requireTrade(tradeOccupied(draft));
       requireTrade(input.name == null || (typeof input.name === 'string' && input.name.length <= 99));
@@ -209,32 +260,7 @@ export function editTrade(rows, input, save, printing, { project, mergeStack, ba
       }
       requireTrade(item?.name && !basic(item), 'basic');
       if (replace) requireTrade(playing.playingNameKey(original.name) === playing.playingNameKey(item.name));
-      const existing = !replace && list.find((c) => !!c.external === external &&
-        !!c.source === (side === 'b' && !external) && matches(item, c));
-      if (existing) existing.qty++;
-      else {
-        const { name, set, set_name, cn, img, type_line, colors, rarity, eur, foil } = item;
-        const source =
-          side === 'b' && !external ? { binder: item.binder || null, condition: item.cond || 'NM' } : undefined;
-        const next = {
-          name,
-          set,
-          set_name,
-          cn,
-          img,
-          type_line,
-          colors,
-          rarity,
-          eur,
-          foil: !!foil,
-          qty: original?.qty ?? 1,
-          source,
-          ...(external ? {external:true} : {}),
-          wb: item.border_color === 'white' ? 1 : 0,
-        };
-        if (replace) list[index] = next;
-        else list.push(next);
-      }
+      addTradeItem(list, item, side === 'b' && !external, external, replace ? index : null, 1);
     }
     if (side === 'b' && delta !== -1)
       reserve(rows, list.concat((draft.drafts || []).flatMap(t => t.b)), project(rows).cards);

@@ -261,7 +261,7 @@ function lifeSettingsPanelHtml(title) {
       key: 'turnTimer',
       label: 'Turn timer',
       sub: 'Time turns and hold the center button to pass',
-      checked: state.lifeTurnTimer,
+      checked: lifeTableTimerEnabled(),
     },
     {
       key: 'autoKill',
@@ -306,6 +306,8 @@ function wireLifeSettingsPanel(panel, onChange) {
       if (lset === 'turnTimer') setLifeTurnTimerEnabled(chk.checked);
       else {
         state.life.settings[lset] = chk.checked;
+        if (state.life.setupDone && ['autoKill', 'admiralDamage', 'poison'].includes(lset))
+          ensureLifePlayers().forEach(checkDefeat);
         onChange?.(lset, chk.checked);
       }
     });

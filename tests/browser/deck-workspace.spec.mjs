@@ -2896,8 +2896,36 @@ test('land calculator detects only commander land strategies and respects overri
   await strategy.click();
   await toggle.uncheck();
   await expect(dialog.locator('.land-total')).toContainText('21 lands');
-  await dialog.locator('.land-auto').click();
-  await expect(dialog.locator('[data-info=strategy]')).toContainText('Automatic');
+  await expect(dialog.locator('[name=offset]')).toBeDisabled();
+  await expect(dialog).not.toContainText('Automatic');
+  await toggle.check();
+  await expect(dialog.locator('[name=offset]')).toHaveValue('6');
+  await expect(dialog.locator('.land-total')).toContainText('27 lands');
+});
+
+test('land calculator defaults to commander detection until the strategy switch is changed',async({page})=>{
+  await page.evaluate(()=>{
+    Object.assign(workspaceDeck,{format:'commander',cards:[],admiral:{name:'Captain'},landSettings:{curve:false}});
+    state._otagCache={};
+    openLandCalculator(workspaceDeck);
+  });
+  const dialog=page.locator('#lands-panel[data-deck-id], #landPage');
+  const section=dialog.locator('summary').filter({hasText:'Land strategy'});
+  await section.click();
+  const toggle=dialog.getByRole('switch',{name:'Enable land strategy'});
+  await expect(toggle).not.toBeChecked();
+  await page.evaluate(()=>{
+    state._otagCache={Captain:['landfall']};
+    window.dispatchEvent(new Event('oracle-tags-ready'));
+  });
+  await expect(toggle).toBeChecked();
+  await expect(dialog.locator('.land-total')).toContainText('42 lands');
+  await toggle.uncheck();
+  await page.evaluate(()=>window.dispatchEvent(new Event('oracle-tags-ready')));
+  await expect(toggle).not.toBeChecked();
+  await expect(dialog.locator('.land-total')).toContainText('40 lands');
+  await expect(dialog.locator('[name=offset]')).toBeDisabled();
+  await expect(dialog.locator('.land-auto')).toHaveCount(0);
 });
 
 test('land calculator counts only playable spell/land MDFCs for half a land', async ({page}) => {
@@ -3442,8 +3470,8 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   await expect(directReply).toBeVisible();
   const replyBox=await directReply.boundingBox();
   const textBox=await first.locator('p').boundingBox();
-  if (mobile) expect(replyBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height - 1);
-  else expect(replyBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width - 1);
+  expect(replyBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height - 1);
+  expect(Math.abs(replyBox.x + replyBox.width - textBox.x - textBox.width)).toBeLessThan(1);
   await directReply.click();
   await expect(page.locator('#sharedComments .pg-reply')).toContainText('Friend reply');
   await page.locator('#sharedComments [aria-label="Cancel reply"]').click();

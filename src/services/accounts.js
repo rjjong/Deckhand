@@ -107,11 +107,17 @@ async function accountBindSync() {
   _syncGeneration++;
   state._syncSt = { protocol: 2, accountId: user.id, email: user.email, rev: 0, sent: {}, last: 0 };
   state._syncMeta = {};
-  _lsSetRaw.call(localStorage, LS_PREFIX + 'syncMeta', '{}');
-  // Cloud records win on the initial join. Data found only on this device is
-  // added, and all later offline edits retain their actual timestamps.
-  syncSeed(0.5, (await syncReadSnapshot()).values);
-  syncSaveState();
+  const linked = state._syncSt;
+  try {
+    _lsSetRaw.call(localStorage, LS_PREFIX + 'syncMeta', '{}');
+    // Cloud records win on the initial join. Data found only on this device is
+    // added, and all later offline edits retain their actual timestamps.
+    syncSeed(0.5, (await syncReadSnapshot()).values);
+    syncSaveState();
+  } catch (error) {
+    if (linked === syncState()) syncReport(linked, error, 'load', 0);
+    throw error;
+  }
 }
 
 async function accountPrepareWorkspace(user, includeLocal) {

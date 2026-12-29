@@ -397,6 +397,12 @@ function clearLifeHistory() {
 
 let _lifeSaveT = null;
 
+// A restored table keeps its own clock without changing the new-game default.
+function lifeTableTimerEnabled() {
+  const saved = state.life.settings?.turnTimer;
+  return state.life.setupDone && typeof saved === 'boolean' ? saved : state.lifeTurnTimer === true;
+}
+
 function lifeTurnElapsedMs(table = state.life) {
   const elapsed = Number.isFinite(table.turnElapsedMs) ? Math.max(0, table.turnElapsedMs) : 0;
   const running = Number.isFinite(table.turnStartedAt)
@@ -429,13 +435,14 @@ function lifeAutosave({ immediate = false } = {}) {
         d: {
           count: L.count,
           layout: L.layout,
+          androidFormat: lifeFmtLabel(lifeFmt()),
           players: clean,
           history: (L.history || []).slice(0, LIFE_HISTORY_LIMIT),
           turnNum: L.turnNum,
           startIdx: L.startIdx,
           turnIdx: L.turnIdx,
           turnElapsedMs: lifeTurnElapsedMs(L),
-          settings: L.settings,
+          settings: { ...L.settings, turnTimer: lifeTableTimerEnabled() },
         },
       };
       const all = lifeSavesAll().filter((x) => x && x.id !== rec.id);
@@ -509,9 +516,11 @@ function openLifeRestore() {
     setTimeout(() => {
       const L = state.life,
         D = g.d || {};
+      L.format = LIFE_FMTS.find((format) => lifeFmtLabel(format) === D.androidFormat);
       ['count', 'layout'].forEach((k) => {
         if (D[k] !== undefined) L[k] = D[k];
       });
+      delete L.settings.turnTimer;
       if (D.settings) L.settings = Object.assign({}, L.settings, D.settings);
       L.players = (D.players || []).map((p) => Object.assign({}, p));
       L.spinning = false;
@@ -525,6 +534,7 @@ function openLifeRestore() {
       L.turnNum = Number.isInteger(D.turnNum) && D.turnNum > 0 ? D.turnNum : 1;
       L.startIdx = D.startIdx ?? L.turnIdx;
       L.history = Array.isArray(D.history) ? D.history.slice(0, LIFE_HISTORY_LIMIT) : [];
+      L._winLogged = L.history.find((entry) => entry?.type === 'win')?.player ?? null;
       L.gameId = g.id;
       L.setupDone = true;
       L.expandedIdx = null;
@@ -539,15 +549,17 @@ function openLifeRestore() {
 // Merge consecutive taps on the same score. An intervening event starts a new row.
 function lifeLogChange(change) {
   if (!change.delta) return;
+  change.turn = state.life.turnNum || 1;
   const history = state.life.history;
   const last = history[0];
   const at = Date.now();
   if (
     last?.type === change.type &&
     last.player === change.player &&
+    last.turn === change.turn &&
     last.from === change.from &&
     at >= last.at &&
-    at - last.at < 2500
+    at - last.at < LIFE_STREAK_MS
   ) {
     const delta = last.delta + change.delta;
     if (delta) history[0] = { ...change, delta, at };
@@ -563,12 +575,21 @@ function lifeLog(event) {
 
 function checkDefeat(p, idx) {
   const L = state.life;
-  if (!L.settings.autoKill || p.defeated) return;
   let cause = null;
-  if (p.life <= 0) cause = 'life';
-  else if (L.settings.poison && p.poison >= 10) cause = 'poison';
-  else if (L.settings.admiralDamage && lethalDmg() > 0 && p.dmg.some((d) => d >= lethalDmg()))
-    cause = 'admiral';
+  if (L.settings.autoKill) {
+    if (p.life <= 0) cause = 'life';
+    else if (L.settings.poison && p.poison >= 10) cause = 'poison';
+    else if (L.settings.admiralDamage && lethalDmg() > 0 && p.dmg.some((d) => d >= lethalDmg()))
+      cause = 'admiral';
+  }
+  // A correction must return a seat to turn order once every lethal condition is clear.
+  if (p.defeated) {
+    if (!cause) {
+      p.defeated = false;
+      lifeLog({ type: 'revive', player: idx, label: 'Revived' });
+    }
+    return;
+  }
   if (cause) {
     p.defeated = true;
     const detail =
@@ -640,77 +661,50 @@ function seatRotation(i, count) {
   return i % 2 === 0 ? 90 : 270;
 }
 
+const LIFE_STREAK_MS = 2500;
+
+// Each field has its own deadline, even when two seats are changing at once.
+function rememberLifeChange(player, field, amount) {
+  const at = Date.now();
+  const turn = state.life.turnNum || 1;
+  const last = player._scoreChanges?.[field];
+  const continuing = last?.turn === turn && at >= last.at && at - last.at < LIFE_STREAK_MS &&
+    Math.sign(last.amount) === Math.sign(amount);
+  player._scoreChanges = {
+    ...player._scoreChanges,
+    [field]: { amount: continuing ? last.amount + amount : amount, at, turn, fresh: true },
+  };
+}
+
 function adjustLifeField(idx, field, d, from) {
   const players = ensureLifePlayers();
   const p = players[idx];
+  if (!p || !Number.isFinite(d) || !d) return;
   if (field === 'life') {
-    if (d) recordTableEdit();
+    recordTableEdit();
     p.life += d;
-    if (p.defeated && p.life > 0) {
-    }
-    // Running −X / +X beside the total: rapid taps accumulate into one
-    // number, which fades out a moment after the tapping stops.
-    p._delta = Math.sign(p._delta) === Math.sign(d) ? p._delta + d : d;
-    p._deltaFresh = true; // only THIS player's counter re-pops; re-renders from other taps keep it steady
-    if (p._delta === 0) {
-      delete p._delta;
-      delete p._deltaFresh;
-    }
-    clearTimeout(p._deltaT);
-    p._deltaT = setTimeout(() => {
-      delete p._delta;
-      renderLifeGrid();
-    }, 2500);
+    rememberLifeChange(p, 'life', d);
     lifeLogChange({ type: 'life', player: idx, delta: d, total: p.life });
   } else if (field === 'poison') {
     const before = p.poison;
     if (Math.max(0, before + d) !== before) recordTableEdit();
     p.poison = Math.max(0, before + d);
     const ap = p.poison - before;
-    if (ap) {
-      // The same running −N / +N the life total shows, beside the poison count.
-      p._pzDelta = (p._pzDelta || 0) + ap;
-      p._pzFresh = true;
-      if (p._pzDelta === 0) {
-        delete p._pzDelta;
-        delete p._pzFresh;
-      }
-      clearTimeout(p._pzT);
-      p._pzT = setTimeout(() => {
-        delete p._pzDelta;
-        renderLifeGrid();
-      }, 2500);
-    }
+    if (!ap) return;
+    rememberLifeChange(p, 'poison', ap);
     lifeLogChange({ type: 'poison', player: idx, delta: ap, total: p.poison });
   } else if (field === 'dmg') {
     // Commander damage IS damage: the tally and the life total move together.
     // Clamp-aware so correcting a mistake with − gives the life back exactly.
+    if (!players[from]) return;
     const before = p.dmg[from];
     if (Math.max(0, before + d) !== before) recordTableEdit();
     p.dmg[from] = Math.max(0, before + d);
     const applied = p.dmg[from] - before;
-    if (applied !== 0) {
-      p.life -= applied;
-      p._delta = (p._delta || 0) - applied;
-      if (p._delta === 0) delete p._delta;
-      clearTimeout(p._deltaT);
-      p._deltaT = setTimeout(() => {
-        delete p._delta;
-        renderLifeGrid();
-      }, 2500);
-      // … and beside the damage tally on the attacker's card.
-      p._dmgDelta = p._dmgDelta || {};
-      p._dmgFresh = p._dmgFresh || {};
-      p._dmgT = p._dmgT || {};
-      p._dmgDelta[from] = (p._dmgDelta[from] || 0) + applied;
-      p._dmgFresh[from] = true;
-      if (p._dmgDelta[from] === 0) delete p._dmgDelta[from];
-      clearTimeout(p._dmgT[from]);
-      p._dmgT[from] = setTimeout(() => {
-        if (p._dmgDelta) delete p._dmgDelta[from];
-        renderLifeGrid();
-      }, 2500);
-    }
+    if (!applied) return;
+    p.life -= applied;
+    rememberLifeChange(p, 'life', -applied);
+    rememberLifeChange(p, from, applied);
     lifeLogChange({
       type: 'damage',
       player: idx,
@@ -724,15 +718,20 @@ function adjustLifeField(idx, field, d, from) {
   renderLifeGrid();
 }
 
+// Both draws select a seat before choosing how long to spin.
+function lifeSeatRoll(count) {
+  const winner = Math.floor(Math.random() * count);
+  const loops = 2 + Math.floor(Math.random() * 2);
+  return { winner, totalSteps: count * loops + winner + 1 };
+}
+
 async function animatedHighRoll(mode) {
   mode = mode || 'first';
   const players = ensureLifePlayers();
   const n = players.length;
   if (state.life.spinning) return;
   state.life.spinning = true;
-  const winner = Math.floor(Math.random() * n);
-  const extraLoops = 2 + Math.floor(Math.random() * 2); // 2-3 full loops before landing
-  const totalSteps = n * extraLoops + winner + 1;
+  const { winner, totalSteps } = lifeSeatRoll(n);
   let delay = 84;
   for (let step = 0; step < totalSteps; step++) {
     setSpinHighlight(step % n);
@@ -804,6 +803,8 @@ function restartLife() {
 }
 
 function doRestartLife() {
+  // Flush the final tap into the old game before replacing its ID and players.
+  if (state.life.setupDone) lifeAutosave({ immediate: true });
   closeLifeRoll?.();
   // Leave any table submenus before opening the new setup page. Their old
   // history entries become inert, as with navigation between app pages.
@@ -820,6 +821,8 @@ function doRestartLife() {
   // The table keeps its names between games — only the numbers reset.
   state.life._keepNames = (state.life.players || []).map((p) => p.name);
   state.life.players = null;
+  state.life._winLogged = null;
+  delete state.life.settings.turnTimer;
   state.life.spinning = false;
   state.life.history = [];
   state.life.gameId = 'g' + uid(); // A distinct save slot across devices.

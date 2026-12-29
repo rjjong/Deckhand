@@ -41,8 +41,8 @@ function scannerVibrationMessage(result, compact = false) {
   }
 }
 
-// A printing ID distinguishes sets/artwork. Names and Oracle IDs group printings
-// together and must never be used to suppress separate physical versions.
+// The session filter distinguishes sets and artwork. The optional short
+// cooldown uses the card name independently of the printing.
 function scannerPrintingIdentity(card) {
   const id = card?.cardId || card?.id;
   return typeof id === 'string'
@@ -53,20 +53,28 @@ function scannerPrintingIdentity(card) {
     : '';
 }
 
-function scannerCreateRepeatFilter({ ignoreSession = false } = {}) {
+const SCANNER_NAME_COOLDOWN_MS = 500;
+function scannerCreateRepeatFilter({ ignoreSession = false, nameCooldown = false } = {}) {
   const seen = new Set();
-  const reason = (card) => {
+  const lastByName = new Map();
+  const nameOf = (card) => nameCooldown && (card?.cardName || card?.name || '').trim().toLowerCase();
+  const reason = (card, at = Date.now()) => {
     const key = scannerPrintingIdentity(card);
-    return ignoreSession && key && seen.has(key) ? 'session' : null;
+    if (ignoreSession && key && seen.has(key)) return 'session';
+    const name = nameOf(card);
+    const elapsed = at - lastByName.get(name);
+    return name && elapsed >= 0 && elapsed < SCANNER_NAME_COOLDOWN_MS ? 'name' : null;
   };
-  const isRepeat = (card) => reason(card) !== null;
+  const isRepeat = (card, at) => reason(card, at) !== null;
   return {
     isRepeat,
     reason,
-    accept(card) {
-      if (isRepeat(card)) return false;
+    accept(card, at = Date.now()) {
+      if (isRepeat(card, at)) return false;
       const key = scannerPrintingIdentity(card);
       if (ignoreSession && key) seen.add(key);
+      const name = nameOf(card);
+      if (name) lastByName.set(name, at);
       return true;
     },
   };

@@ -34,7 +34,11 @@ class ScannerTest {
                     score=result.score,inferenceMs=100,lookupMs=50)
                 dao.add(scan)
                 val saved = dao.observe().first().single()
+                val pack=BoosterScans(0,14){}
+                pack.save(scan)
+                assertEquals(scan.printing,pack.scans.value.single().printing)
                 assertEquals(scan.copy(id=saved.id),saved)
+                assertEquals(listOf(saved),dao.observe().first())
                 dao.remove(saved)
                 assertTrue(dao.observe().first().isEmpty())
             }
@@ -61,6 +65,13 @@ class LocalScannerTest {
             assertEquals("a",LocalMatch(file,SetFilter(false,false)).match(q)?.cardId)
             assertEquals("b",LocalMatch(file,SetFilter(true,false)).match(q)?.cardId)
             assertNull(LocalMatch(file,SetFilter(excludedSets=listOf("uds"))).match(q))
+            val filters=BoosterScans(0,14,"otj"){}.options(ScanOptions()).filters
+            val pool=ctx.boosterRows().useLines{lines->lines.first{it.startsWith("otj\t")}.substringAfterLast('\t').split(',').toSet()}
+            assertTrue("fbd897e0-0f6b-4a35-9f33-a16d85ddfad8" in pool)
+            assertFalse("ddec615b-537a-4fef-a2a7-9bdf74c0192a" in pool)
+            assertEquals("b",LocalMatch(file,filters,setOf("b")).match(q)?.cardId)
+            assertNull(LocalMatch(file,filters,pool).match(q))
+            assertEquals("c",LocalMatch(file,filters.copy(boosterSet="uds")).match(q)?.cardId)
             file.appendText("trailing")
             assertTrue(runCatching{ LocalMatch(file,SetFilter()) }.isFailure)
         } finally {file.delete()}

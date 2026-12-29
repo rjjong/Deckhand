@@ -14,6 +14,52 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DestinationUiTest {
+    @Test fun scanHistoryOffersNewAndExistingDecks(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val app=inst.targetContext
+        val activity=inst.startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val ui=inst.uiAutomation
+        fun nodes(root:AccessibilityNodeInfo?):List<AccessibilityNodeInfo>{
+            if(root==null)return emptyList()
+            return listOf(root)+(0 until root.childCount).flatMap{nodes(root.getChild(it))}
+        }
+        fun waitFor(label:String):AccessibilityNodeInfo{
+            repeat(80){
+                nodes(ui.rootInActiveWindow).find{it.text?.toString()==label || it.contentDescription?.toString()==label}?.let{return it}
+                Thread.sleep(100)
+            }
+            error("Missing $label")
+        }
+        fun click(node:AccessibilityNodeInfo){
+            var action=node
+            while(!action.isClickable)action=requireNotNull(action.parent)
+            assertTrue(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            Thread.sleep(300)
+        }
+
+        val created=java.util.concurrent.atomic.AtomicReference<Shelf>()
+        val existing=Shelf("deck:first","First","commander")
+        val scan=Scan(5,"0000419b-0bba-4488-8f7a-6194544ce91e","Island",.96,15,2)
+        try{
+            inst.runOnMainSync{activity.setContent{GuildTheme{Surface{
+                Destination(Transfer(scans=listOf(scan)),listOf(existing),emptyMap(),null,{},
+                    cloud=true,newScanDeck={created.set(it)},newWantList={}){_,_,_->error("Wrong destination")}
+            }}}}
+            waitFor("First")
+            click(waitFor("New deck"))
+            val field=nodes(ui.rootInActiveWindow).first{it.isEditable}
+            assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Second")
+            }))
+            // Text input and enabling the submit button happen on separate frames.
+            ui.waitForIdle(200,3000)
+            click(waitFor("Save"))
+            assertEquals("Second",created.get().name)
+            assertEquals("commander",created.get().format)
+            assertEquals("friends",created.get().shareType)
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+
     @Test fun namedWantListHoldMenu(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val app=inst.targetContext

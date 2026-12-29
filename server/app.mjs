@@ -1,10 +1,14 @@
+import { createHash } from 'node:crypto';
+import limitedSets from '../shared/limited-sets.cjs';
 import { printingHistory } from './services/printing-history.mjs';
+import { liveEvents } from './services/limited-events.mjs';
 import { createAndroidPush } from './services/android-push.mjs';
 import { createNotifications } from './services/notifications.mjs';
 import { spoilerSnapshot } from './services/spoilers.mjs';
 import { tradePrices } from './services/trade-prices.mjs';
 import { createCardmarketGuide } from './services/cardmarket.mjs';
 import { createMoxfield } from './services/moxfield.mjs';
+import { peerCreator, publicFeed, publicPeerDeck } from './services/public-deck-feed.mjs';
 import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -17,6 +21,7 @@ import { createDataCache, DATA_FILES } from './data.mjs';
 import { createScryfallClient } from './scryfall.mjs';
 import { libraryRequest } from './services/library.mjs';
 import { handle as sync } from './services/sync.mjs';
+import { createSyncReports } from './services/sync-reports.mjs';
 import { handle as judge } from './services/judge.mjs';
 import { judgeSources } from './services/judge-sources.mjs';
 import { judgeStatus } from './services/judge-limits.mjs';
@@ -122,7 +127,9 @@ async function streamResult(res, run) {
 export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
   dataDirectory = resolve('./var/data-sample'), env = process.env, fetchImpl = fetch, mailer, googleKeys, scanner = null } = {}) {
   const storage = openStorage(databasePath);
-  const accounts = createAccountService({ storage, env, keys: googleKeys, mailer: mailer || createMailer(env, fetchImpl) });
+  mailer ||= createMailer(env, fetchImpl);
+  const accounts = createAccountService({ storage, env, keys: googleKeys, mailer });
+  const syncReports = createSyncReports({ db: storage.accounts, owner: env.SYNC_REPORT_OWNER, mailer });
   const prepareJudge = env.JUDGE_SOURCES === '1' ? judgeSources(dataDirectory, fetchImpl) : null;
   const cache = createDataCache({ directory: dataDirectory });
   const marketGuide = createCardmarketGuide(fetchImpl, storage.store('cardmarket-guide'));
@@ -135,12 +142,16 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
     androidPush?.(recipient,kind).catch(()=>console.warn('Android push failed'));
     notifications.social(recipient,kind,event).catch(()=>console.warn('Playgroup push failed'));
   };
-  const federation=storage.federation({env,fetchImpl,accounts:storage.accounts,push});
-  const daily = () => notifications.tick()?.catch(() => console.warn('Daily notification check failed'));
+  const federation=storage.federation({env,fetchImpl,accounts:storage.accounts,push,catalog:scryfall});
+  const daily = () => {
+    void syncReports.flush();
+    notifications.tick()?.catch(() => console.warn('Daily notification check failed'));
+  };
   const timer = env.NODE_ENV === 'production' ? setInterval(daily, 15000).unref() : null;
   if (timer) daily();
   let newsCache, newsPending;
   const server = createServer(async (req, res) => {
+    let syncRequest;
     try {
       const path = new URL(req.url, 'http://localhost').pathname;
       const api = path.startsWith('/api/') ? path.slice('/api/'.length) : null;
@@ -241,6 +252,26 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           });
           return await pipeline(createReadStream(new URL('./google-login.html', import.meta.url)), res);
         }
+        if (api.startsWith('deck-creators/')) {
+          if (req.method !== 'GET') return json(res, 405, { error: 'method' });
+          const ref = api.slice('deck-creators/'.length);
+          let profile;
+          if (ref.startsWith('stef-')) {
+            try {
+              profile = await peerCreator(federation.publicDecks, ref);
+            } catch (e) {
+              return json(res, e.status === 404 ? 404 : 503, { error: 'unavailable' });
+            }
+          } else {
+            const handle = /^[a-f0-9]{32}$/.test(ref)
+              ? storage.playgroup.publicDecks.resolve(ref)?.handle
+              : ref.startsWith('s') && DECK_SHARE_ID.test(ref.slice(1))
+                ? storage.deckShares.get(ref.slice(1))?.creator
+                : null;
+            profile = storage.playgroup.publicProfile(handle);
+          }
+          return profile ? json(res, 200, { profile }) : json(res, 404, { error: 'unavailable' });
+        }
         if (api === 'public-decks' || api.startsWith('public-decks/')) {
           if (req.method !== 'GET') return json(res,405,{error:'method'});
           const id = api.slice('public-decks/'.length);
@@ -260,12 +291,14 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           const since = date === 'all' ? 0 : Date.UTC(now.getUTCFullYear(),date === 'month' ? now.getUTCMonth() : 0,1);
           const filters = {format,color,since,completion};
           const unfiltered = !search && !format && !color && !since && completion === 'all';
-          if (!id && params.get('sort') === 'likes') {
-            if (cursor && !/^\d{1,15}\.[1-9]\d{0,14}$/.test(cursor)) return json(res,400,{error:'cursor'});
-            const [likes,seq] = cursor ? cursor.split('.').map(Number) : [Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER];
-            return json(res,200,storage.playgroup.publicDecks.list(seq,likes,search,filters));
+          const liked = params.get('sort') === 'likes';
+          if (id.startsWith('stef-')) {
+            try {
+              const {payload} = await publicPeerDeck(federation.publicDecks,id);
+              return json(res,200,{payload});
+            } catch (e) { return json(res,e.status===404?404:503,{error:'unavailable'}); }
           }
-          if (moxfield && (id.startsWith('mx-') || (!id && unfiltered && /^m[1-9][0-9]{0,2}$/.test(cursor)))) {
+          if (moxfield && (id.startsWith('mx-') || (!id && !liked && unfiltered && /^m[1-9][0-9]{0,2}$/.test(cursor)))) {
             try {
               if (!id) return json(res,200,await moxfield.list(Number(cursor.slice(1))));
               const payload = await moxfield.detail(id.slice(3));
@@ -278,22 +311,58 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             const payload = storage.playgroup.publicDecks.get(id);
             return payload ? json(res,200,{payload}) : json(res,404,{error:'unavailable'});
           }
-          if (cursor && !/^[1-9][0-9]{0,14}$/.test(cursor)) return json(res,400,{error:'cursor'});
-          const page = storage.playgroup.publicDecks.list(Number(cursor) || Number.MAX_SAFE_INTEGER,null,search,filters);
-          if (!page.next && moxfield && unfiltered) page.next = 'm1';
+          let page;
+          try {
+            page = await publicFeed(storage.playgroup.publicDecks,federation.publicDecks,cursor,liked,search,filters);
+          } catch (e) {
+            if (e.status===400) return json(res,400,{error:'cursor'});
+            throw e;
+          }
+          if (!page.next && !liked && moxfield && unfiltered) page.next = 'm1';
           return json(res,200,page);
+        }
+        if (api === 'events' || api === 'events/guest') {
+          if (req.method !== 'POST') return json(res,405,{error:'method'});
+          const guest=api==='events/guest';
+          let user;
+          if(guest){
+            const key=req.headers['x-draft-guest'];
+            if(typeof key!=='string' || !/^[a-f0-9]{32}$/.test(key))
+              return json(res,401,{error:'Missing draft guest key.'});
+            user={guestHash:createHash('sha256').update(key).digest('hex')};
+          }else{
+            const auth=accounts.authorize(req);
+            if(auth.failure)return json(res,auth.failure.status,auth.failure.json);
+            user=auth.user;
+          }
+          const input=await readBody(req,16384);
+          const op=input?.op;
+          if(!guest && op==='sets'){
+            const result=await scryfall.request('/sets');
+            return json(res,200,{sets:limitedSets(result.json?.data||[]),now:Date.now()},{'cache-control':'no-store'});
+          }
+          const [bucket,amount,windowMs]=op==='create'?['create',30,86400000]
+            :op==='join'?['join',20,60000]:op==='invite'?['invite',60,3600000]
+            :op==='record'?['record',60,60000]:op==='get'||op==='list'?['read',360,60000]:['edit',120,60000];
+          // Several players may be on the same Wi-Fi. Bound guest traffic even if keys rotate.
+          const actor=guest?'guest:'+createHash('sha256').update(accounts.clientIp(req)).digest('hex'):user.id;
+          const limit=guest?({read:1800,edit:360,record:180}[bucket]??amount):amount;
+          if(!storage.accounts.limit('limited:'+bucket+':'+actor,limit,windowMs,Date.now()))
+            return json(res,429,{error:'Try again in a moment.'});
+          return json(res,200,await storage.events.handle(user,input,scryfall),{'cache-control':'no-store'});
         }
         if (api === 'playgroup') {
           if (req.method !== 'POST') return json(res,405,{error:'method'});
           const auth=accounts.authorize(req);
           if(auth.failure)return json(res,auth.failure.status,auth.failure.json);
-          const input=await readBody(req,16384);
+          const input=await readBody(req,96*1024);
+          if(input?.op!=='peer-trade' && Buffer.byteLength(JSON.stringify(input??null))>16384)return json(res,413,{error:'size'});
           if(!input || typeof input.op!=='string')return json(res,400,{error:'op'});
           if(input.op==='android-push') {
             if(!storage.accounts.limit('android-push:'+auth.user.id,40,60000,Date.now()))
               return json(res,429,{error:'limit'});
             const kinds=String(input.kinds || '').split(',').filter(Boolean);
-            if(kinds.length>3 || kinds.some(k=>!['comments','friends','trades'].includes(k)) ||
+            if(kinds.length>4 || kinds.some(k=>!['comments','friends','trades','events'].includes(k)) ||
               (kinds.length && (typeof input.device!=='string' || !/^[a-zA-Z0-9_-]{22}$/.test(input.device))))
               return json(res,400,{error:'subscription'});
             if(!storage.accounts.registerAndroid(auth.user,input.device,kinds)) return json(res,401,{error:'session'});
@@ -314,11 +383,22 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
             data=>storage.playgroup.handle(auth.user,data,storage.accounts,push,printing));
           return json(res,result.status,result.json);
         }
+        if (api === 'sync-report') {
+          if (req.method !== 'POST') return json(res,405,{ok:false,error:'method'});
+          const auth = accounts.authorize(req);
+          if (auth.failure) return json(res,auth.failure.status,auth.failure.json);
+          if (!storage.accounts.limit('sync-report:'+auth.user.id,30,60000,Date.now()))
+            return json(res,429,{ok:false,error:'rate_limited'});
+          const status = syncReports.submit(auth.user,await readBody(req,12288));
+          return json(res,status,{ok:status===202});
+        }
         if (api === 'library') {
           if (req.method !== 'POST') return json(res, 405, { error: 'method' });
           const auth = accounts.authorize(req);
           if (auth.failure) return json(res, auth.failure.status, auth.failure.json);
+          syncRequest = { user:auth.user, operation:'sync' };
           const input = await readBody(req, 256 * 1024);
+          syncRequest.operation = input?.op;
           const result = await libraryRequest(storage.sync, auth.user.sync_space, input, scryfall);
           return json(res, 200, result, { 'cache-control': 'no-store' });
         }
@@ -380,9 +460,12 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' }, { allow: 'POST' });
         const auth = api === 'sync' ? accounts.authorize(req) : null;
         if (auth?.failure) return json(res, auth.failure.status, auth.failure.json);
+        if (auth) syncRequest = { user:auth.user, operation:'sync' };
         const body = await readBody(req, api === 'sync' ? 64 * 1024 * 1024 : 1024 * 1024);
+        if (syncRequest) syncRequest.operation = body?.op;
         const judgeUser = api === 'judge' ? accounts.session(req) : null;
-        const deps = api === 'sync' ? { sync: storage.sync, accountScope: auth.user.sync_space }
+        const deps = api === 'sync' ? { sync: storage.sync, accountScope: auth.user.sync_space,
+          onFailure: error => { syncRequest.error = error; } }
           : { store: storage.store, env, fetch: fetchImpl, ip: req.socket.remoteAddress || '',
               prepareJudge, accountId: judgeUser?.verified_at ? judgeUser.id : null };
         if (api === 'judge' && String(req.headers.accept || '').includes('text/event-stream'))
@@ -392,6 +475,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
         if (api === 'judge') res.once('close', disconnected);
         try {
           const result = await handler(body, api === 'judge' ? { ...deps, signal: controller.signal } : deps);
+          if (syncRequest && result.status >= 400)
+            syncReports.capture(res,auth.user,body?.op,result.status,syncRequest.error || new Error(result.json.error));
           if (res.destroyed) return;
           return json(res, result.status, result.json, result.headers);
         } finally {
@@ -424,7 +509,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
       }
       const name = path.slice(1);
       let file;
-      if (STATIC.has(path)) file = join(ROOT, STATIC.get(path));
+      if (/^\/g\/draft(?:-[A-HJ-NP-Z2-9]{8})?$/.test(path)) file = join(ROOT, 'server/draft-guest.html');
+      else if (STATIC.has(path)) file = join(ROOT, STATIC.get(path));
       else if (DATA_FILES.has(name)) {
         try { file = await cache.get(name); }
         catch (error) {
@@ -444,16 +530,20 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
       if (req.method === 'HEAD') return res.end();
       await pipeline(createReadStream(file), res);
     } catch (error) {
+      if (syncRequest) syncReports.capture(res,syncRequest.user,syncRequest.operation,error.status || 500,error);
       if (res.headersSent || res.destroyed) return res.destroy();
       if (!error.status) console.error(error);
       json(res, error.status || 500, { ok: false, error: error.status ? error.message : 'server' });
     }
   });
+  const closeEvents=liveEvents(server,storage.events,accounts,androidPush);
   return { server, storage, async close() {
+    closeEvents();
     if (server.listening) {
       await new Promise((done, reject) => server.close(error => error ? reject(error) : done()));
     }
     clearInterval(timer);
+    await syncReports.flush();
     await notifications.flush();
     await accounts.flush();
     await scanner?.close();

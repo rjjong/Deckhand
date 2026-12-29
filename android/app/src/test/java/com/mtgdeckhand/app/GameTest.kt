@@ -6,6 +6,50 @@ import com.google.gson.Gson
 import kotlin.random.Random
 
 class GameTest{
+    @Test fun defeatAndTurnOrderRespectFormatAndAttacker(){
+        val damaged=game.adjust(ScoreTarget(1,"Commander",0),15,1000)
+            .adjust(ScoreTarget(1,"Commander",2),1,2000)
+        val lethal=damaged.adjust(ScoreTarget(1,"Commander",0),1,3000)
+        fun Match.eliminated(format:String)=defeatedSeats(scores(),true,true,copy(format=format).commanderDamageLimit)
+        assertTrue(damaged.eliminated("Pauper Commander").isEmpty())
+        assertEquals(setOf(1),lethal.eliminated("Pauper Commander"))
+        assertEquals(2,lethal.pass(4000,lethal.eliminated("Pauper Commander")).active)
+        assertTrue(lethal.eliminated("Commander").isEmpty())
+        val hit=lethal.adjust(ScoreTarget(1,"Commander",0),5,4000)
+        assertEquals(setOf(1),hit.eliminated("Commander"))
+        assertTrue(hit.eliminated("Duel Commander").isEmpty())
+        assertTrue(hit.eliminated("60 cards").isEmpty())
+        assertTrue(defeatedSeats(hit.scores(),true,true,0).isEmpty())
+    }
+    @Test fun holdsStopAtZeroAndOnlyRefundActualDamage(){
+        val poison=ScoreTarget(0,"Poison")
+        val damage=ScoreTarget(0,"Commander",1)
+        val add=game.adjust(poison,1,1000).adjust(damage,3,2000)
+        val corrected=add.adjust(poison,-10,2500).adjust(damage,-10,3100)
+        assertSame(corrected,corrected.adjust(poison,-10,3200))
+        assertSame(corrected,corrected.adjust(damage,-10,3300))
+        assertEquals(0,corrected.scores()[0].poison)
+        assertEquals(40,corrected.scores()[0].life)
+        assertEquals(listOf(1,3,-1,-3),corrected.events.map{it.amount})
+        assertEquals(37,corrected.undo().scores()[0].life)
+        assertEquals(corrected,corrected.undo().redo())
+    }
+    @Test fun streaksAreIndependentAndResetAtTimeoutOrNewTurn(){
+        val alice=ScoreTarget(0,"Life")
+        val bob=ScoreTarget(1,"Life")
+        val poison=ScoreTarget(0,"Poison")
+        val first=game.adjust(alice,-1,1000).adjust(bob,1,1100)
+            .adjust(poison,1,1500).adjust(alice,-10,3499)
+        val last=first.lastChanges()
+        assertEquals(-11,last[alice]!!.amount)
+        assertEquals(1,last[bob]!!.amount)
+        assertEquals(1,last[poison]!!.amount)
+        assertEquals(-1,first.adjust(alice,-1,5999).lastChanges()[alice]!!.amount)
+        assertEquals(1,first.adjust(alice,1,3500).lastChanges()[alice]!!.amount)
+        assertTrue(first.pass(3500).lastChanges().isEmpty())
+        assertEquals(-1,first.undo().lastChanges()[alice]!!.amount)
+        assertEquals(last,first.undo().redo().lastChanges())
+    }
     @Test fun timerAndTurn(){
         val g=Match(listOf("A","B","C","D"),40,turnSince=1000)
         val stopped=g.pause(5000)
@@ -28,10 +72,20 @@ class GameTest{
         assertNull(Games(undone).withoutHistory().current?.redoEvents)
         assertSame(game,game.redo())
     }
+    @Test fun scoreDeadlineMatchesGroupingExactly(){
+        val score=ScoreStreak(-2,1000)
+        assertEquals(0L,score.remainingMs(999))
+        assertEquals(2500L,score.remainingMs(1000))
+        assertEquals(1L,score.remainingMs(3499))
+        assertEquals(0L,score.remainingMs(3500))
+        val tap=TurnEvent(0,"Life",-1,at=1000,turn=1)
+        assertEquals(-2,listOf(tap,tap.copy(at=3499)).timeline().single().amount)
+        assertEquals(2,listOf(tap,tap.copy(at=3500)).timeline().size)
+    }
     @Test fun timelineOnlyGroupsAdjacentTaps(){
         val hit=TurnEvent(0,"Life",-1,at=1000,turn=1)
-        val taps=listOf(hit,hit.copy(at=2500),hit.copy(at=4000),hit.copy(at=6000),
-            hit.copy(amount=1,at=6100),hit.copy(player=1,at=6400),hit.copy(turn=2,at=6500))
+        val taps=listOf(hit,hit.copy(at=2500),hit.copy(at=4000),hit.copy(at=6500),
+            hit.copy(amount=1,at=6600),hit.copy(player=1,at=6900),hit.copy(turn=2,at=7000))
         assertEquals(listOf(-3,-1,1,-1,-1),taps.timeline().map{it.amount})
         assertEquals(-2,game.copy(events=taps.take(3)).undo().events.timeline().single().amount)
         val damage=TurnEvent(0,"Commander",1,1,at=100)
@@ -136,6 +190,21 @@ class GameTest{
         assertEquals(23*3600000L,nextCheck(before))
         assertEquals(30000L,nextCheck(before.minusSeconds(30)))
     }
+    @Test fun startsAndHighRollsCanChooseAnySeatIncludingTheCurrentOne(){
+        for(n in 2..8)for(seat in 0 until n){
+            val random=object:Random(){
+                override fun nextBits(bitCount:Int):Int=error("Expected a bounded seat draw")
+                override fun nextInt(until:Int):Int{
+                    assertEquals(n,until)
+                    return seat
+                }
+            }
+            val game=Match(List(n){"Player $it"},40,active=seat)
+            assertEquals(seat,game.withRandomStarter(random).active)
+            assertEquals(seat,drawRoll(0,n,random).value)
+        }
+    }
+
     @Test fun dice(){
         val rng=Random(81)
         for(sides in listOf(4,6,8,10,12,20,100))repeat(100){assertTrue(drawRoll(sides,4,rng).value in 1..sides)}
@@ -143,8 +212,8 @@ class GameTest{
         for(plan in seatLayouts){
             val seats=plan.angles.indices
             val table=Match(seats.map{"Player $it"},40,layout=plan.id)
-            for(seat in seats){
-                val frames=table.spinSteps(seat,2)
+            for(seat in seats)for(loops in 2..3){
+                val frames=table.spinSteps(seat,loops)
                 assertEquals(seat,frames.last().first)
                 assertEquals(84L,frames.first().second)
                 assertTrue(frames.all{it.second<=576L})

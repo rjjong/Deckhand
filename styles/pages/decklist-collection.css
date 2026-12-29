@@ -691,55 +691,6 @@
   margin: 0;
 }
 
-#bindersPop {
-  position: fixed;
-  z-index: 130;
-  background: var(--pop-bg);
-  border: 1.5px solid var(--pop-line);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
-  min-width: 210px;
-  display: flex;
-  flex-direction: column;
-}
-
-#bindersPop button:disabled {
-  opacity: .45;
-  cursor: default;
-}
-
-#bindersPop button {
-  background: none;
-  border: none;
-  color: var(--ink-text);
-  padding: 11px 14px;
-  font-size: 14.5px;
-  text-align: left;
-  cursor: pointer;
-  border-bottom: 2px solid var(--line);
-  width: 100%;
-}
-
-#bindersPop .bp-row {
-  display: flex;
-  border-bottom: 2px solid var(--line);
-}
-
-#bindersPop .bp-row button {
-  border-bottom: none;
-}
-
-#bindersPop .bp-row .bp-edit {
-  width: 44px;
-  flex: none;
-  color: var(--sub-text);
-}
-
-#bindersPop > button:last-child {
-  border-bottom: none;
-}
-
 .binder-glyphs {
   display: inline-flex;
   align-items: center;

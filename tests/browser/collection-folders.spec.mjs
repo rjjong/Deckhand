@@ -164,7 +164,7 @@ test('Unsorted shows spare copies and removing them leaves Playing copies intact
   await page.locator('#colSelFab').click();
   if (await page.evaluate(() => isDesk())) {
     await expect(page.locator('#fabMenu .fab-action-label')).toHaveText([
-      'Deselect all', 'Select all', 'Add to deck…', 'Add to binder…', 'Add to Wants', 'Add to trade', 'Remove from collection',
+      'Select all', 'Deselect all', 'Add to deck…', 'Add to binder…', 'Add to Wants…', 'Add to trade', 'Remove from collection',
     ]);
   }
   await page
@@ -665,6 +665,7 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   });
   await page.locator('#colFab').click();
   await page.locator('#fabAddBinder').click();
+  await expect(page.locator('#inAppPrompt input[type=checkbox]')).not.toBeChecked();
   await page.locator('#iapInput').fill('New archive');
   await page.locator('#iapOk').click();
   const editor = page.getByRole('dialog', { name: 'Binder settings', exact: true });

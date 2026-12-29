@@ -9,6 +9,7 @@ const sources = await Promise.all(
     'src/services/price-history.js',
     'src/features/prices-and-rules.js',
     'src/services/collection-storage.js',
+    'src/services/sync-reports.js',
     'src/services/collection-database.js',
     'src/pages/collection/index.js',
   ].map((path) => readFile(new URL('../' + path, import.meta.url), 'utf8')),

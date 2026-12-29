@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,9 +28,15 @@ import kotlin.math.abs
 // Keep the grid order, including its current filters, for the lifetime of a preview.
 internal val LocalGallery=staticCompositionLocalOf<(List<Copy>)->Unit>{{}}
 
+// Split, adventure and flip layouts have multiple faces printed on the same side.
+internal fun hasCardBack(layout:String?)=when(layout){
+    "transform","modal_dfc","reversible_card","double_faced_token","art_series"->true
+    else->false
+}
+
 @Composable
 internal fun CardCarousel(cards:List<Copy>,card:Copy,info:CardData?,back:Boolean,previousOrNext:(Copy)->Unit,close:()->Unit,
-    content:@Composable ColumnScope.()->Unit){
+    flip:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
         BoxWithConstraints(Modifier.fillMaxSize()){
             val scope=rememberCoroutineScope()
@@ -102,6 +111,13 @@ internal fun CardCarousel(cards:List<Copy>,card:Copy,info:CardData?,back:Boolean
                                     Text(face.oracle_text.orEmpty(),fontSize=13.sp,lineHeight=18.sp,maxLines=7,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                                 Text("Image unavailable",Modifier.padding(top=10.dp),fontSize=12.sp,color=Muted)
+                            }
+                        }
+                        if(active && flip!=null){
+                            FilledIconButton(onClick=flip,modifier=Modifier.align(Alignment.CenterStart)
+                                .padding(start=8.dp).size(48.dp),shape=CircleShape,
+                                colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.Black.copy(alpha=.78f),contentColor=Color.White)){
+                                Icon(Icons.Default.Refresh,if(back)"Show front" else "Show back",Modifier.size(25.dp))
                             }
                         }
                     }

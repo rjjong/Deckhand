@@ -39,9 +39,55 @@ export function stock(rows) {
   return available;
 }
 
+// Prefer a nonfoil spare and then the least expensive printing.
+function spareChoices(rows) {
+  const choices = new Map();
+  for (const card of stock(rows).values()) {
+    const key = playing.playingNameKey(card.name);
+    const prior = choices.get(key);
+    if (!prior || (prior.foil && !card.foil) ||
+        (prior.foil === card.foil && (card.eur ?? Infinity) < (prior.eur ?? Infinity)))
+      choices.set(key,card);
+  }
+  return choices;
+}
+
+// Each selected name offers one spare. An entry already in the offer keeps
+// its chosen printing and count. Only the owner can change these afterwards.
+function offerByName(room, side, rows, selected, wantedRows, accept) {
+  const choices = spareChoices(rows);
+  const own = room.offers[side];
+  const offered = new Set(own.map(card => playing.playingNameKey(card.name)));
+  function add(key) {
+    if (offered.has(key)) return true;
+    const card = choices.get(key);
+    if (!card || own.length >= 200) return false;
+    own.push({...card,qty:1});
+    offered.add(key);
+    return true;
+  }
+  if (selected !== undefined) {
+    const names = typeof selected === 'string' ? selected.split('\n') : selected;
+    requireState(Array.isArray(names) && names.length > 0 && names.length <= 200);
+    const visible = new Set(project(wantedRows,{sharedWantsOnly:true}).cards
+      .filter(c=>c.shelf==='wants').map(c=>playing.playingNameKey(c.name)));
+    for (const name of names) {
+      requireState(typeof name === 'string' && name.length <= 300);
+      const key = playing.playingNameKey(name);
+      requireState(visible.has(key) && choices.has(key) && add(key),'stock');
+    }
+  }
+  // Only accepting an invitation can prefill requests that weren't selected.
+  if (room.requests) room.requests[1-side] = room.requests[1-side].filter(name => {
+    const key = playing.playingNameKey(name);
+    return accept ? !add(key) : !offered.has(key);
+  });
+  room.confirmed=[false,false];
+}
+
 // Materialize the exact stacks again before committing. A saved offer never
 // grants permission to replace a different printing or use cards in decks.
-function materialize(rows, offer) {
+export function materialize(rows, offer) {
   const available = stock(rows);
   return offer.map(c => {
     if (c.external) {
@@ -60,7 +106,7 @@ function materialize(rows, offer) {
   });
 }
 
-function finish(sync, user, partner, give, receive) {
+export function finish(sync, user, partner, give, receive) {
   sync.library(user.sync_space, sync.probe(user.sync_space), rows => {
     const original = rows.get('trade') || {a:[], b:[]};
     const changes = new Map();
@@ -91,15 +137,20 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
       requested:room.requests?.[side] || [], asked:room.requests?.[1-side] || [],
       give:room.offers[side], receive:room.offers[1-side].map(({record,...c})=>c),
     });
-    if (action === 'request') {
+    if (action === 'request' || action === 'offer') {
       const existing = room && ['pending','active'].includes(room.state);
       if (!existing) {
         created = true;
         room = {id:randomUUID(),revision:0,state:'pending',sender:side,confirmed:[false,false],offers:[[],[]]};
       }
-      if (body.want) {
-        // Asking for a card never edits the other player's offer. They select
-        // the actual printing from their own stock before either may confirm.
+      if (action === 'offer') {
+        requireState(body.offerNames !== undefined);
+        requireState(existing ? room.id === body.room && room.revision === Number(body.revision) &&
+          (room.state==='active' || room.sender===side) : !body.room);
+        offerByName(room,side,sync.library(me.sync_space,-1).rows,body.offerNames,
+          sync.library(friend.sync_space,-1).rows,false);
+      } else if (body.want) {
+        // Only acceptance can prefill an offer. Later requests stay manual.
         requireState(typeof body.want === 'string');
         const key = playing.playingNameKey(body.want);
         const wanted = project(sync.library(me.sync_space,-1).rows).cards
@@ -136,6 +187,9 @@ export function groupTrade(db, sync, me, friend, body, notify, printing) {
         room.state='cancelled';
       } else if (action === 'accept') {
         requireState(room.state==='pending' && room.sender!==side);
+        if (room.requests?.[1-side]?.length || body.offerNames !== undefined)
+          offerByName(room,side,sync.library(me.sync_space,-1).rows,body.offerNames,
+            body.offerNames !== undefined ? sync.library(friend.sync_space,-1).rows : null,true);
         room.state='active';
       } else {
         requireState(room.state==='active');

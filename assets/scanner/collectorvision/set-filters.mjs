@@ -9,11 +9,13 @@ export function scannerSetFiltersValid(value) {
       typeof value === 'object' &&
       !Array.isArray(value) &&
       Object.keys(value).every((key) =>
-        ['excludeTheList', 'excludePromoSets', 'excludedSets'].includes(key),
+        ['excludeTheList', 'excludePromoSets', 'excludedSets', 'boosterSet'].includes(key),
       ) &&
       ['excludeTheList', 'excludePromoSets'].every(
         (key) => value[key] === undefined || typeof value[key] === 'boolean',
       ) &&
+      (value.boosterSet === undefined ||
+        (typeof value.boosterSet === 'string' && /^[a-z0-9]{2,10}$/.test(value.boosterSet))) &&
       (value.excludedSets === undefined ||
         (Array.isArray(value.excludedSets) &&
           value.excludedSets.length <= 1000 &&
@@ -22,8 +24,9 @@ export function scannerSetFiltersValid(value) {
           ))))
   );
 }
-export function scannerAllowedRows(catalog, value = {}) {
+export function scannerAllowedRows(catalog, value = {}, pool) {
   const filters = {
+    boosterSet: value.boosterSet,
     excludeTheList: value.excludeTheList !== false,
     excludePromoSets: value.excludePromoSets !== false,
     excludedSets: [...new Set(value.excludedSets || [])].sort(),
@@ -36,6 +39,10 @@ export function scannerAllowedRows(catalog, value = {}) {
   const allowed = Uint8Array.from(catalog.records, (record) => {
     const metadata = record.metadata || {};
     const code = String(metadata.set || '').toLowerCase();
+    // A booster session replaces personal exclusions, including The List.
+    // Unknown or newly released products fall back to their own set code.
+    if (filters.boosterSet)
+      return Number(pool ? pool.has(record.id.replace(/_back$/, '')) : code === filters.boosterSet);
     const name = metadata.set_name || '';
     if (excluded.has(code)) return 0;
     if (

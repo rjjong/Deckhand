@@ -717,6 +717,174 @@ test('life, poison and commander damage buttons step once with mouse or touch', 
   expect(await page.evaluate(() => ensureLifePlayers()[0].life)).toBe(40);
 });
 
+test('score streaks survive options but expire independently after the last tap', async ({page})=>{
+  const first=player(page), second=player(page,1);
+  const tap=()=>first.locator('.tap-zone.left').click();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+2000));
+  await tap();
+  await page.clock.runFor(400);
+  await second.locator('.tap-zone.right').click();
+  await page.clock.runFor(800);
+  await tap();
+  await first.locator('.lbadge').click();
+  await first.locator('[data-poison].right').click();
+  await expect(first.locator('.ldelta.plus')).toHaveText('+1');
+  await first.locator('.done').click();
+  await page.clock.runFor(1300);
+  await expect(first.locator('.ldelta.minus')).toHaveText('−2');
+  await expect(second.locator('.ldelta.plus')).toHaveText('+1');
+  await page.clock.runFor(400);
+  await expect(second.locator('.ldelta.plus')).toBeEmpty();
+  await expect(first.locator('.ldelta.minus')).toHaveText('−2');
+  await page.clock.runFor(800);
+  await expect(first.locator('.ldelta.minus')).toBeEmpty();
+  await first.locator('.lbadge').click();
+  await expect(page.locator('.ldelta.show')).toHaveCount(0);
+  await first.locator('.done').click();
+  await tap();
+  await expect(first.locator('.ldelta.minus')).toHaveText('−1');
+  await expect(first.locator('[data-setlife]')).toHaveText('37');
+  await page.evaluate(()=>{state.lifeTurnTimer=true;setLifeTurn(0);state.life.turnNum=1;passLifeTurn()});
+  await expect(page.locator('.ldelta.show')).toHaveCount(0);
+});
+
+test('expiry never replaces the grid under an active hold or replays expired commander damage',async({page})=>{
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+2000));
+  const first=player(page), second=player(page,1);
+  await first.locator('.lbadge').click();
+  await second.locator('[data-dmgside="plus"]').click();
+  await expect(second.locator('.ldelta.plus')).toHaveText('+1');
+  await page.clock.runFor(2100);
+  const poison=first.locator('[data-poison].right');
+  const zone=await poison.elementHandle();
+  await poison.dispatchEvent('pointerdown',{button:0,pointerId:3});
+  await page.clock.runFor(400);
+  expect(await zone.evaluate(el=>el.isConnected)).toBe(true);
+  await expect(second.locator('.ldelta.plus')).toBeEmpty();
+  await page.clock.runFor(200);
+  await first.locator('[data-poison].right').dispatchEvent('pointerup',{pointerId:3});
+  await expect(first.locator('.ldelta.plus')).toHaveText('+10');
+  await page.clock.runFor(2500);
+  await expect(first.locator('.ldelta.plus')).toBeEmpty();
+  await first.locator('.done').click();
+  await expect(first.locator('.ldelta.minus')).toBeEmpty();
+  await expect(first.locator('[data-setlife]')).toHaveText('39');
+});
+
+test('hidden commander damage controls cannot still change life',async ({page})=>{
+  for(const [format,track] of [['duel',true],['constructed',true],['commander',false]]){
+    await page.evaluate(([format,track])=>{
+      state.life.format=format;
+      state.life.settings.admiralDamage=track;
+      renderLifeGrid();
+    },[format,track]);
+    await player(page).locator('.lbadge').click();
+    await expect(player(page,1).locator('.tap-zone')).toHaveCount(0);
+    await player(page).locator('[data-poison].right').click();
+    await player(page).locator('.done').click();
+    await expect(player(page).locator('[data-setlife]')).toHaveText('40');
+  }
+});
+
+test('a lethal correction restores the seat only after all causes are clear', async ({page}) => {
+  const result=await page.evaluate(()=>{
+    const table=state.life;
+    const seat=ensureLifePlayers()[0];
+    Object.assign(table.settings,{autoKill:true,poison:true,admiralDamage:true});
+    state.lifeTurnTimer=true;
+    setLifeTurn(1);
+    adjustLifeField(0,'poison',10);
+    adjustLifeField(0,'dmg',21,1);
+    adjustLifeField(0,'poison',-1);
+    passLifeTurn();
+    const stillOut=seat.defeated && table.turnIdx===1;
+    adjustLifeField(0,'dmg',-1,1);
+    passLifeTurn();
+    return [stillOut,seat.defeated,table.turnIdx,seat.life,seat.poison,seat.dmg[1]];
+  });
+  expect(result).toEqual([true,false,0,20,9,20]);
+  await expect(player(page).locator('.revive-btn')).toHaveCount(0);
+});
+
+test('a hidden table pauses, saves the final tap and resumes without stale numbers', async ({page})=>{
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+2000));
+  await page.evaluate(()=>{
+    state.lifeTurnTimer=true;
+    setLifeTurn(0);
+    syncLifeTurnTimer();
+  });
+  await page.clock.runFor(450);
+  await player(page).locator('.tap-zone.left').click();
+  const hidden=flag=>page.evaluate(value=>{
+    Object.defineProperty(document,'hidden',{value,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    return lifeTurnElapsedMs();
+  },flag);
+  const paused=await hidden(true);
+  expect(await page.evaluate(()=>lifeSavesAll()[0].d.players[0].life)).toBe(39);
+  await page.clock.runFor(3000);
+  expect(await hidden(false)).toBe(paused);
+  await expect(page.locator('.ldelta.show')).toHaveCount(0);
+  await page.clock.runFor(500);
+  expect(await page.evaluate(()=>lifeTurnElapsedMs())).toBe(paused+500);
+});
+
+test('starting and highest roll animations block taps and holds until settled',async ({page})=>{
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now()+2000));
+  const zone=player(page).locator('.tap-zone.right');
+  for(const mode of ['first','high']){
+    await page.evaluate(m=>{void animatedHighRoll(m)},mode);
+    await zone.dispatchEvent('pointerdown',{button:0,pointerId:3});
+    await zone.press('Enter');
+    await page.clock.runFor(650);
+    await zone.dispatchEvent('pointerup',{pointerId:3});
+    await page.clock.runFor(4250);
+    expect(await page.evaluate(()=>state.life.spinning)).toBe(false);
+    await expect(player(page).locator('[data-setlife]')).toHaveText('40');
+  }
+  await zone.click();
+  await expect(player(page).locator('[data-setlife]')).toHaveText('41');
+});
+
+test('restart saves the last tap and a restored game keeps its own damage rules',async ({page})=>{
+  const last=await page.evaluate(()=>{
+    state.life.format='paupercommander';
+    state.lifeTurnTimer=true;
+    setLifeTurn(0);
+    adjustLifeField(0,'life',-4);
+    doRestartLife();
+    state.lifeTurnTimer=false;
+    return lifeSavesAll()[0].d;
+  });
+  expect(last.players[0].life).toBe(36);
+  expect(last.androidFormat).toBe('Pauper Commander');
+  await page.locator('[data-lifefmt="duel"]').click();
+  await page.locator('#lifeSetupCancel').click();
+  await page.locator('#lifeSavedGames').click();
+  await page.locator('[data-lr="0"]').click();
+  await expect(player(page).locator('[data-setlife]')).toHaveText('36');
+  expect(await page.evaluate(()=>lethalDmg())).toBe(16);
+  await expect(page.locator('#lifeTurnTime')).toBeVisible();
+  expect(await page.evaluate(()=>state.lifeTurnTimer)).toBe(false);
+});
+
+test('two fingers can change two seats in the same gesture',async ({page},info)=>{
+  test.skip(info.project.name!=='mobile','Needs a touchscreen');
+  const client=await page.context().newCDPSession(page);
+  const points=await Promise.all([0,1].map(async id=>{
+    const r=await player(page,id).locator(id?'.tap-zone.left .tap-glyph':'.tap-zone.right .tap-glyph').boundingBox();
+    return {id,x:r.x+r.width/2,y:r.y+r.height/2};
+  }));
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect(player(page).locator('[data-setlife]')).toHaveText('41');
+  await expect(player(page,1).locator('[data-setlife]')).toHaveText('39');
+});
+
 test('player name requires a hold and remembers ranked, removable choices', async ({page},info) => {
   const name = player(page).locator('.pname-input');
   await name.click();

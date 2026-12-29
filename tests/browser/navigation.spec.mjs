@@ -1595,7 +1595,7 @@ test('Draft uses the menu layout and keeps setup, timers, pairings and results w
   }
   await expect(main.locator('.dr-chip')).toHaveCount(2);
   await main.locator('[data-dr="pack15"]').click();
-  await main.locator('[data-dr="ptimer-off"]').click();
+  await expect(main.locator('[data-dr="ptimer-off"]')).toHaveClass(/active/);
   await main.locator('[data-dr="bo1"]').click();
   const original=page.viewportSize();
   await page.setViewportSize({width:320,height:700});
@@ -1742,8 +1742,10 @@ test('Dimir Draft keeps button labels, timers and match results readable', async
   await (info.project.name==='desktop'?main:main.locator('.page-content')).evaluate(el=>el.scrollTop=0);
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/draft-dimir-${info.project.name}.png`});
+  await main.locator('[data-dr="ptimer-on"]').click();
   await main.locator('[data-dr="seat"]').click();
-  await checkContrast('[data-dr="reshuffle"], .dr-seat b, .dr-ring-mid .dr-arrow');
+  await expect(main.locator('[data-dr="reshuffle"]')).toHaveCount(0);
+  await checkContrast('.dr-seat b, .dr-ring-mid .dr-arrow');
   await main.locator('[data-dr="draft-start"]').click();
   await main.locator('[data-dr="pack-start"]').click();
   await checkContrast('#drClock, .dr-dir, .dr-foot .hub-card strong');
@@ -3917,7 +3919,7 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const deck = (i) => ({
-    id: 'deck' + i,
+    id: i===2 ? 'stef-'+'a'.repeat(32) : 'deck'+i,
     name: 'Deck ' + i,
     format: 'commander',
     author: 'Mage <3',
@@ -3960,6 +3962,8 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
   await expect(page.locator('.public-deck-order #bsChev')).toBeVisible();
   const tiles = page.locator('#inspFeed .deck-grid .deck-tile.library-tile');
   await expect(tiles).toHaveCount(36);
+  await expect(tiles.nth(1)).toContainText('Mage <3');
+  await expect(tiles.nth(1)).not.toContainText('Deckhand ·');
   await expect(tiles.first()).toContainText('Mage <3');
   await expect(tiles.first().locator('.tile-bracket')).toHaveText('B4');
   await expect(tiles.first().locator('.pips-mini svg')).toHaveCount(2);
@@ -4060,4 +4064,55 @@ test('Inspiration public deck feed retries and handles an empty library', async 
   await page.locator('#insp-decks').click();
   await page.getByRole('button', { name: 'Could not load decks. Retry' }).click();
   await expect(page.locator('#inspFeed [data-more]')).toHaveText('No public decks yet.');
+});
+
+test('Draft selects the booster size and supports guest requests by code or link', async ({page})=>{
+  await page.evaluate(()=>{
+    state.allSetsRaw=[
+      {code:'otj',name:'Outlaws',set_type:'expansion'},
+      {code:'cmr',name:'Commander Legends',set_type:'draft_innovation'},
+    ];
+    state.setsResolved=true;
+    state.draft=draftNew();
+    switchPage('draft');
+  });
+  await page.locator('#drSet + .nsel-btn').click();
+  await page.locator('#nselPop').getByText('Commander Legends').click();
+  await expect(page.locator('[data-dr="pack-auto"]')).toHaveText('20');
+  await page.locator('#drSet + .nsel-btn').click();
+  await page.locator('#nselPop').getByText('Outlaws').click();
+  await expect(page.locator('[data-dr="pack14"]')).toHaveClass('active');
+  await page.getByText('Join a draft with a code').click();
+  await page.getByLabel('Event code').fill('abl4zj38');
+  let key;
+  let entered;
+  const event={id:'ABL4ZJ38',kind:'draft',guests:true,phase:'lobby',name:'Friday',organizer:'Host',rev:1,status:'visitor'};
+  await page.route('**/api/events/guest',async route=>{
+    const body=route.request().postDataJSON();
+    const token=route.request().headers()['x-draft-guest'];
+    if(!key)key=token;
+    expect(token).toBe(key);
+    expect(body.id).toBe(event.id);
+    if(body.op==='join'){
+      entered=body.username;
+      event.rev++;
+      event.status='requested';
+    }
+    await route.fulfill({json:{event,now:Date.now()}});
+  });
+  await page.getByRole('button',{name:'Open draft'}).click();
+  await expect(page).toHaveURL(/\/g\/draft-ABL4ZJ38$/);
+  const submit=page.getByRole('button',{name:'Request a seat'});
+  await page.getByLabel('Username').fill('   ');
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('Username').fill('  Kay  ');
+  await submit.click();
+  await expect(page.getByText(/Waiting for the organizer/)).toBeVisible();
+  expect(entered).toBe('Kay');
+  expect(key).toMatch(/^[a-f0-9]{32}$/);
+  Object.assign(event,{rev:3,status:'in',phase:'pick',me:'me',players:[{id:'me',name:'Kay'},{id:'b',name:'Bob'}],
+    pack:1,packs:3,pickTimer:true,pick:1,remaining:30000,seats:['me','b'],matches:[]});
+  await page.reload();
+  await expect(page.getByText('Pass left to Bob')).toBeVisible();
+  await expect(page.locator('time')).toHaveText('00:30 ⏸');
 });

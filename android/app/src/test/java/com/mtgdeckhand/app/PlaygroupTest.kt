@@ -9,11 +9,11 @@ class PlaygroupTest {
         val posts=Gson().fromJson("""{"comments":[{"id":1},{"id":2,"replyTo":1},{"id":3,"replyTo":2},
             {"id":4,"replyTo":1},{"id":5}]}""",GroupReply::class.java).comments!!
         val lines=posts.threadLines()
-        assertEquals(listOf(1L,5L),lines.visibleReplies(setOf(1L)).map{it.post.id})
-        assertEquals(lines,lines.visibleReplies(setOf(2L)))
+        assertEquals(listOf("1","5"),lines.visibleReplies(setOf("1")).map{it.post.id})
+        assertEquals(lines,lines.visibleReplies(setOf("2")))
         assertEquals(listOf(3,0,0,0,0),lines.map{it.replyCount})
-        assertEquals(listOf(1L,1L,1L,1L,5L),lines.map{it.head})
-        assertEquals(listOf(4L),lines.filter{it.last}.map{it.post.id})
+        assertEquals(listOf("1","1","1","1","5"),lines.map{it.head})
+        assertEquals(listOf("4"),lines.filter{it.last}.map{it.post.id})
     }
     @Test fun onlyAvailableFinishWins(){
         assertTrue(requiredFoil(listOf("foil"))==true)

@@ -40,20 +40,28 @@ abstract class ScannerDb : RoomDatabase() {
     abstract fun library(): Library
 }
 
-class ScanModel(app: Application) : AndroidViewModel(app) {
+interface ScanTarget {
+    val scans:StateFlow<List<Scan>>
+    val accepted:SharedFlow<Scan>
+    fun save(scan:Scan,inserted:(Long)->Unit={})
+    fun savePage(scans:List<Scan>,done:(List<Long>?)->Unit)
+    fun improve(old:Scan,better:Scan,done:(Boolean)->Unit)
+}
+
+class ScanModel(app: Application) : AndroidViewModel(app), ScanTarget {
     private val db = Room.databaseBuilder(app, ScannerDb::class.java, "scans.db").build()
     private val history = db.history()
-    val scans = history.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    override val scans = history.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val library = db.library()
-    val accepted = MutableSharedFlow<Scan>()
-    fun save(scan: Scan, inserted:(Long)->Unit={}) {
+    override val accepted = MutableSharedFlow<Scan>()
+    override fun save(scan: Scan, inserted:(Long)->Unit) {
         viewModelScope.launch {
             val id=history.add(scan)
             inserted(id)
             accepted.emit(scan.copy(id=id))
         }
     }
-    fun savePage(scans:List<Scan>,done:(List<Long>?)->Unit) {
+    override fun savePage(scans:List<Scan>,done:(List<Long>?)->Unit) {
         viewModelScope.launch {
             // Room inserts the entire page atomically. History displays newest first.
             val ids=try { history.addPage(scans.reversed()).reversed() }
@@ -62,7 +70,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun correct(scan:Scan) { viewModelScope.launch { history.correct(scan) } }
-    fun improve(old:Scan,better:Scan,done:(Boolean)->Unit) {
+    override fun improve(old:Scan,better:Scan,done:(Boolean)->Unit) {
         viewModelScope.launch {
             done(try {
                 history.improve(old.id,old.printing,better.printing,better.score,better.inferenceMs,better.lookupMs)==1
@@ -73,6 +81,19 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     suspend fun consume(scans:List<Scan>) = history.consume(scans)
     fun clear() { viewModelScope.launch { history.clear() } }
     override fun onCleared() = db.close()
+}
+
+// Only accepted scans start the timer. A rapid A, B, A still filters the second A.
+internal class ScanNameCooldown(private val clock:()->Long = {android.os.SystemClock.elapsedRealtime()}){
+    private val until=mutableMapOf<String,Long>()
+    fun acceptOrWait(name:String):Long{
+        val now=clock()
+        val key=name.trim().lowercase()
+        until.entries.removeAll{it.value<=now}
+        until[key]?.let{return it-now}
+        until[key]=now+500
+        return 0
+    }
 }
 
 /** One page survives re-framing, temporarily lost tracks and a visit to history.
@@ -99,15 +120,19 @@ internal class BinderPage {
 
     fun add(scans:List<Scan>,unique:Boolean,seen:MutableSet<String>,
             insert:(List<Scan>,(List<Long>?)->Unit)->Unit,
-            stored:(index:Int,id:Long)->Unit){
-        if(writing || failed || scans.isEmpty())return
+            stored:(index:Int,id:Long)->Unit,cooldown:ScanNameCooldown?=null):Long{
+        if(writing || failed || scans.isEmpty())return 0
         val matched=existing(scans)
         val included=mutableSetOf<String>()
+        var retryIn=0L
         val indexes=scans.indices.filter { i->
             val id=scans[i].printing
-            matched[i]==null && (!unique || (id !in seen && included.add(id)))
+            if(matched[i]!=null || (unique && (id in seen || !included.add(id))))return@filter false
+            val wait=cooldown?.acceptOrWait(scans[i].name) ?: 0L
+            if(wait>0 && (retryIn==0L || wait<retryIn))retryIn=wait
+            wait==0L
         }
-        if(indexes.isEmpty())return
+        if(indexes.isEmpty())return retryIn
         writing=true
         insert(indexes.map{scans[it]}){ids->
             failed=ids==null
@@ -120,6 +145,7 @@ internal class BinderPage {
             }
             writing=false
         }
+        return retryIn
     }
 
     // Only improve unreviewed, unambiguous single copies. When two copies are

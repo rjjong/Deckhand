@@ -23,6 +23,7 @@ function scannerCreateLog(
     silentIdentities = new Set();
   const repeatOptions = {
     ignoreSession: settings.scannerIgnoreSession,
+    nameCooldown: settings.scannerNameCooldown,
   };
   let repeats = scannerCreateRepeatFilter(repeatOptions),
     disposed = false;
@@ -53,11 +54,22 @@ function scannerCreateLog(
     // an accepted row must not resurrect a previously ignored repeat.
     repeats = scannerCreateRepeatFilter(repeatOptions);
     let total = 0;
+    let pendingAt = -Infinity;
     for (const entry of entries) {
       if (entry.silent) continue;
-      const reason = entry.card ? repeats.reason(entry.result) : null;
+      // Resolve nearby lookups in scan order, even when the second printing's
+      // metadata arrives first. Repainting history never restarts the timer.
+      if (repeatOptions.nameCooldown && !entry.deleted) {
+        if (entry.card && entry.at - pendingAt < SCANNER_NAME_COOLDOWN_MS) {
+          pendingAt = entry.at;
+          entry.row.hidden = true;
+          continue;
+        }
+        if (!entry.card && entry.row.dataset.state === 'loading') pendingAt = entry.at;
+      }
+      const reason = entry.card ? repeats.reason(entry.result, entry.at) : null;
       entry.row.hidden = !!reason;
-      if (entry.card && !reason) repeats.accept(entry.result);
+      if (entry.card && !reason) repeats.accept(entry.result, entry.at);
       if (reason && !entry.notified && !entry.deleted) {
         entry.notified = true;
         onIgnored?.(repeatNotice(entry.card, entry.result, reason));
@@ -73,8 +85,7 @@ function scannerCreateLog(
     empty.hidden = total > 0;
     count.textContent = `${total} ${total === 1 ? 'card' : 'cards'}`;
     ownership();
-    // Exact printing IDs make unrelated metadata lookups independent. Each
-    // accepted printing can signal success as soon as its details are ready.
+    // Signal success once per accepted detection.
     for (const entry of entries) {
       if (!entry.card || entry.deleted || entry.row.hidden || entry.feedbackSent) continue;
       entry.feedbackSent = true;
@@ -126,7 +137,8 @@ function scannerCreateLog(
     if (scannerIsIgnoredCard(detection) || !identity || silentIdentities.has(identity)) return null;
     const card = identifiedCards.get(identity);
     const reason = card ? repeats.reason(detection) : null;
-    return reason ? repeatNotice(card, detection, reason) : null;
+    // A held frame is not a new scan. Apply the cooldown only on append.
+    return reason === 'session' ? repeatNotice(card, detection, reason) : null;
   }
   function dispose() {
     if (disposed) return;
@@ -284,6 +296,7 @@ function scannerCreateLog(
             return;
           }
           entry.card = card;
+          result.cardName = card.name;
           const reference = row.querySelector('.scanner-detection-reference');
           const referenceUrl = card.image_uris?.small || cardImageMed(card) || cardImage(card);
           if (referenceUrl) {

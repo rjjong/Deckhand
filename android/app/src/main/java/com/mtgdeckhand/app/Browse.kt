@@ -138,7 +138,7 @@ fun arrange(cards:List<Copy>,rows:Map<String,OracleRow>,tags:Map<String,List<Str
 }
 
 @Composable
-fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:((List<Copy>)->Unit)?,friendNames:Set<String> = emptySet(),header:@Composable ()->Unit,open:(Copy)->Unit){
+fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String,List<String>>?,binderView:BinderView?=null,selection:Set<Copy>,select:((List<Copy>)->Unit)?,friendNames:Set<String> = emptySet(),onResults:((List<Copy>)->Unit)?=null,header:@Composable ()->Unit,open:(Copy)->Unit){
     val prefs=LocalContext.current.getSharedPreferences("collection-view",0)
     var term by rememberSaveable(id){mutableStateOf("")}
     var show by remember {mutableStateOf(false)}
@@ -158,6 +158,7 @@ fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String
         value=withContext(Dispatchers.Default){arrange(cards.filter{criteria.matches(rows[it.name.lowercase()])},rows,tags.orEmpty(),term.trim(),order,group,finish)}
     }
     val groups=result.orEmpty()
+    LaunchedEffect(groups){onResults?.invoke(groups.values.flatten())}
     var sortMenu by remember{mutableStateOf(false)}
     var list by remember(id){mutableStateOf(prefs.getBoolean("$id-list",false))}
     val prices=LocalContext.current.getSharedPreferences("navigation",0).getBoolean("showPrices",true)

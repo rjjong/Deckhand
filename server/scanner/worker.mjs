@@ -1,3 +1,4 @@
+import { boosterPool } from './booster-pools.mjs';
 import { publishMobile } from './mobile.mjs';
 let mobile;
 async function prepareMobile() {
@@ -49,7 +50,7 @@ parentPort.on('message', ({ type, id, embedding, filters }) => {
   if (type !== 'lookup') return;
   if (!catalogStatus(catalog).ready) return parentPort.postMessage({ id, error: 'catalog_unavailable' });
   const started = performance.now();
-  const [match] = catalog.searchRecords(Float32Array.from(embedding), 1, scannerAllowedRows(catalog, filters));
+  const [match] = catalog.searchRecords(Float32Array.from(embedding), 1, scannerAllowedRows(catalog, filters, boosterPool(filters?.boosterSet)));
   // Send only the best printing; no need to transfer catalog records or photos.
   parentPort.postMessage({ id, result: {
     match: match ? { score: match.score, cardId: match.card_id, cardName: match.name,

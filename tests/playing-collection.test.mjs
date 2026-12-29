@@ -628,7 +628,8 @@ test('basics never generate collection inventory or Wants when added as physical
   }
   context.reconcilePlayingOwnership();
   assert.equal(deck.cards.length, 6, 'deck contents are retained');
-  assert.ok(deck.cards.every((card) => !card.proxy && !card._playingMissing));
+  assert.deepEqual(deck.cards.map(card => card.proxy), [false, true, false, true, false, true]);
+  assert.ok(deck.cards.every(card => !card._playingMissing && !card._wantedAt));
   assert.equal(state.collection.items.length, 0);
   assert.equal(context.computePlaying().length, 0);
   assert.equal(context.computeWants().length, 0);

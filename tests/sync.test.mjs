@@ -103,6 +103,7 @@ test('scanner preferences project, validate and persist as independent numeric/b
   const raw = {
     theme: 'dark',
     scannerIgnoreSession: true,
+    scannerNameCooldown: true,
     scannerIdThreshold: 0.72,
     scannerCornerThreshold: 0.08,
     scannerIntervalMs: 950,
@@ -129,6 +130,7 @@ test('scanner preferences project, validate and persist as independent numeric/b
       false,
     );
   assert.equal(records.syncRecordValid('setting:scannerIgnoreSession', 'false'), true);
+  assert.equal(records.syncRecordValid('setting:scannerNameCooldown', '1'), false);
   assert.equal(records.syncRecordValid('setting:scannerDebounceMs', '0'), true);
   for (const key of ['scannerIdThreshold', 'scannerCornerThreshold']) {
     for (const value of ['0.5', -0.1, 1.01, null, true])

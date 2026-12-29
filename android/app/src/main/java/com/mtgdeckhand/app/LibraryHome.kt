@@ -176,7 +176,7 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
 @Composable
 fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:List<Total>,account:AccountModel,
     metrics:Map<String,ShelfMetrics>,loose:List<Copy>,remove:(List<Copy>)->Unit,transfer:(List<Copy>,Boolean)->Unit,inspect:(Copy)->Unit,
-    busy:Boolean,menu:()->Unit,backup:()->Unit,trade:()->Unit,open:(String)->Unit,edit:(Shelf,IntOffset)->Unit,
+    busy:Boolean,menu:()->Unit,backup:()->Unit,trade:()->Unit,addToTrade:((List<Copy>)->Unit)?=null,open:(String)->Unit,edit:(Shelf,IntOffset)->Unit,
     create:()->Unit,scan:()->Unit,other:()->Unit,newList:()->Unit){
     var query by rememberSaveable{mutableStateOf("")}
     val sortPrefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("navigation",0)
@@ -257,7 +257,8 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                     Loading()
                 }
                 if(account.conflict.isNotEmpty() || account.offline)item(span={GridItemSpan(maxLineSpan)}){
-                    TextButton(onClick=menu){Text(if(account.conflict.isNotEmpty())"Review sync conflict" else "Offline")}
+                    if(account.conflict.isNotEmpty())TextButton(onClick={account.reviewRequested=true}){Text("Review sync conflict")}
+                    else TextButton(onClick=menu){Text("Offline")}
                 }
                 if(groups.isEmpty() && (decks || unfiled.isEmpty()))item(span={GridItemSpan(maxLineSpan)}){
                     Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -296,7 +297,8 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                     }
                 }
             }
-            if(selected.isNotEmpty())CollectionSelection(selected,transfer,emptyList(),remove){selected=emptySet()}
+            if(selected.isNotEmpty())CollectionSelection(selected,transfer,emptyList(),remove,
+                selectAll={selected=unfiled.toSet()},trade=addToTrade){selected=emptySet()}
             else AddMenu(listOfNotNull(
                 Triple(if(decks)"Import deck" else "Add card",if(decks)R.drawable.web_imp else R.drawable.web_search,other),
                 Triple("Scan cards",R.drawable.web_camera,scan),
@@ -355,7 +357,7 @@ internal fun CategoryLabel(label:String){
 
 @Composable
 internal fun BoxScope.CollectionSelection(selected:Set<Copy>,transfer:(List<Copy>,Boolean)->Unit,
-    playing:List<Copy>,remove:((List<Copy>)->Unit)?,export:(()->Unit)?=null,clear:()->Unit){
+    playing:List<Copy>,remove:((List<Copy>)->Unit)?,selectAll:()->Unit,trade:((List<Copy>)->Unit)?,export:(()->Unit)?=null,clear:()->Unit){
     var confirm by remember(selected){mutableStateOf(false)}
     val available=remember(selected,playing){
         val used=playing.associate{it.record to it.qty}
@@ -383,12 +385,14 @@ internal fun BoxScope.CollectionSelection(selected:Set<Copy>,transfer:(List<Copy
     }
     val want=addToWantsAction()
     AddMenu(buildList{
+        add(Triple("Select all",R.drawable.web_select_all,selectAll))
         add(Triple("Deselect all",R.drawable.web_close,clear))
-        if(want!=null)add(Triple("Add to Wants",R.drawable.web_heart,{want(selected.toList());clear()}))
-        if(export!=null)add(Triple("Export to Cardmarket",R.drawable.web_export,export))
-        add(Triple("Add to deck",R.drawable.web_decks,{choose(true)}))
+        add(Triple("Add to deck…",R.drawable.web_decks,{choose(true)}))
         if(available.isNotEmpty() && selected.none{it.shelf=="playing"})
-            add(Triple("Add to binder",R.drawable.web_binder,{choose(false)}))
+            add(Triple("Add to binder…",R.drawable.web_binder,{choose(false)}))
+        if(want!=null)add(Triple("Add to Wants…",R.drawable.web_heart,{want(selected.toList());clear()}))
+        if(trade!=null && available.isNotEmpty())add(Triple("Add to trade",R.drawable.web_trade,{trade(available);clear()}))
+        if(export!=null)add(Triple("Export to Cardmarket",R.drawable.web_export,export))
         if(remove!=null)add(Triple("Remove from collection",R.drawable.web_trash,{confirm=true}))
     },selected.size)
 }

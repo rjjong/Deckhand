@@ -10,6 +10,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
+    @Test fun scansCreateDeckAtomically()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext,ScannerDb::class.java).build()
+        try {
+            val lib=db.library()
+            val history=db.history()
+            repeat(3){history.add(Scan(0,"0000419b-0bba-4488-8f7a-6194544ce91e","Island",.94,10,30))}
+            val scans=history.observe().first()
+            val deck=Shelf("new","New","commander")
+            lib.createFromScans(deck,scans.take(2))
+            assertEquals(2,lib.cards(listOf(deck.id)).first().single().qty)
+            assertTrue(runCatching{lib.createFromScans(deck.copy(id="other"),scans.reversed())}.isFailure)
+            assertEquals(listOf(scans.last()),history.observe().first())
+            assertEquals("new",lib.shelves().first().single().id)
+        } finally { db.close() }
+    }
+
     @Test fun scanTransfersConsumeOnlySelectedScansOnce() = runBlocking {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val db=Room.inMemoryDatabaseBuilder(ctx,ScannerDb::class.java).build()

@@ -115,10 +115,27 @@ test('session filtering ignores exact printing IDs, while sets, artwork and simi
   assert.equal(context.scannerCreateRepeatFilter({ ignoreSession: true }).accept(first), true);
 });
 
+test('500 ms per-name cooldown is independent of printing, session rules and intervening cards', () => {
+  const filter = context.scannerCreateRepeatFilter({ nameCooldown:true, ignoreSession:true });
+  const first = { id:'first', name:'Sol Ring' };
+  const other = { cardId:'other', cardName:'  SOL RING ' };
+  assert.equal(filter.accept(first, 0), true);
+  assert.equal(filter.accept({ name:'Opt', id:'opt' }, 100), true);
+  assert.equal(filter.accept(other, 499), false);
+  assert.equal(filter.reason(other, 499), 'name');
+  assert.equal(filter.accept(other, 500), true);
+  assert.equal(filter.reason(first, 1200), 'session');
+  const regular = context.scannerCreateRepeatFilter({ nameCooldown:true });
+  assert.equal(regular.accept(first, 0), true);
+  assert.equal(regular.accept(first, 499), false);
+  assert.equal(regular.accept(first, 500), true);
+});
+
 test('scanner settings normalize missing, malformed and out-of-range saved values', () => {
   const normalize = (value) => JSON.parse(JSON.stringify(context.normalizeScannerSettings(value)));
   const defaults = {
     scannerIgnoreSession: false,
+    scannerNameCooldown: false,
     scannerIdThreshold: 0.6,
     scannerCornerThreshold: 0.02,
     scannerIntervalMs: 200,

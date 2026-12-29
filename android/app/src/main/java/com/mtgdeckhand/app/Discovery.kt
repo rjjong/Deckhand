@@ -76,6 +76,7 @@ internal interface DiscoveryApi {
         @Query("format") format:String?=null,@Query("color") color:String?=null,@Query("date") date:String?=null,
         @Query("completion") completion:String?=null):PublicDeckPage
     @GET("api/public-decks/{id}") suspend fun publicDeck(@Path("id") id:String):SharedReply
+    @GET("api/deck-creators/{id}") suspend fun deckCreator(@Path("id") id:String):GroupReply
     @GET("api/inspiration?tab=decks") suspend fun decks(@Query("leader") leader:String):RecentDecks
     @GET("api/inspiration") suspend fun preview(@Query("deck") deck:String):SharedList
     @GET("https://json.edhrec.com/pages/{path}") suspend fun page(@Path(value="path",encoded=true) path:String):Feed

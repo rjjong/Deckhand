@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +37,8 @@ internal fun TableRollOverlay(game:Match,roll:TableRoll,highlight:(Int?)->Unit,s
     fun finish(keepScene:Boolean=false){
         if(finished)return
         finished=true
-        highlight(null)
+        // Keep the selected seat lit while its result is visible, even on skip.
+        highlight(roll.value.takeIf{roll.seatRoll})
         showScene=keepScene
         settle()
     }
@@ -48,6 +51,8 @@ internal fun TableRollOverlay(game:Match,roll:TableRoll,highlight:(Int?)->Unit,s
         }else if(!android.animation.ValueAnimator.areAnimatorsEnabled())finish()
         else if(roll.seatRoll){
             for((seat,ms) in game.spinSteps(roll.value,Random.nextInt(2,4))){
+                // A tap can finish the roll before Compose cancels this animation.
+                if(finished)return@LaunchedEffect
                 highlight(seat)
                 delay(ms)
             }
@@ -66,6 +71,7 @@ internal fun TableRollOverlay(game:Match,roll:TableRoll,highlight:(Int?)->Unit,s
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
         if(showScene)DiceScene(roll){finish(it)}
         Box(Modifier.matchParentSize().background(Color.Black.copy(if(roll.seatRoll)0f else .24f))
+            .semantics{contentDescription=if(finished)"Dismiss roll" else "Skip animation"}
             .clickable(interactionSource=null,indication=null){dismiss()})
         if(finished){
             Surface(Modifier.align(if(roll.seatRoll)Alignment.Center else Alignment.BottomCenter).padding(18.dp),

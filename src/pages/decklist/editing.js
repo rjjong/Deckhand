@@ -399,7 +399,7 @@ function selectedDeckProxyCopies(d) {
   if (d.virtual) return [];
   return selectedDeckSlots(d)
     .map(({ card }) => card)
-    .filter((card) => !isCollectionBasicLand(card) && (!card.proxy || card._playingMissing));
+    .filter((card) => !card.proxy || card._playingMissing);
 }
 
 function proxySelectedDeckCopies(d) {

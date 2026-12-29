@@ -77,16 +77,19 @@ internal fun LayoutPreview(plan:SeatLayout,start:Int){
 }
 
 @Composable
-fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damageEnabled:Boolean,auto:Boolean,player:(Int,String)->Unit,rename:(Int)->Unit,show:(String)->Unit,highlight:Int?,spinning:Boolean){
+fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damageEnabled:Boolean,auto:Boolean,player:(Int,String)->Unit,rename:(Int)->Unit,show:(String)->Unit,highlight:Int?,spinning:Boolean,blocked:Boolean=spinning,roundEvent:LimitedEvent?=null){
     var expanded by remember(game.started){mutableStateOf(false)}
     var focus by remember(game.started){mutableIntStateOf(-1)}
     BackHandler(focus>=0){focus=-1}
-    val timed=game.turnSince>0
+    var timerRight by androidx.compose.runtime.saveable.rememberSaveable(game.eventTable){mutableStateOf(false)}
+    val timed=game.turnSince>0 && roundEvent==null
     val n=scores.size
     val plan=seatLayouts.firstOrNull{it.id==game.layout && it.angles.size==n}?:seatLayouts.first{it.angles.size==n}
     val rows=plan.rows.size
-    val commander=game.format?.contains("Commander")==true && damageEnabled
-    val out=defeatedSeats(scores,auto,poison,commander)
+    val damageLimit=if(damageEnabled)game.commanderDamageLimit else 0
+    val commander=damageLimit>0
+    val out=defeatedSeats(scores,auto,poison,damageLimit)
+    val changes=remember(game.events,game.turn){game.lastChanges()}
     BackHandler(expanded){expanded=false}
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
         val rowHeight=maxOf(maxHeight/rows,148.dp)
@@ -131,26 +134,18 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                             "Poison"->score.poison
                             else->score.life
                         }
-                        var deltaShown by remember(game.started,game.turn,focus){mutableIntStateOf(0)}
-                        LaunchedEffect(deltaShown){
-                            if(deltaShown!=0){delay(2500);deltaShown=0}
-                        }
+                        val field=ScoreTarget(target,kind,if(kind=="Commander")i else -1)
+                        val streak=changes[field]
                         if(kind=="Life" || (kind=="Poison" && poison) || (kind=="Commander" && commander)){
                             Row(Modifier.matchParentSize()){
                                 for(sign in listOf(-1,1)){
-                                    fun change(step:Int){
-                                        val amount=if(kind=="Life")step else maxOf(-taken,step)
-                                        if(amount!=0){
-                                            deltaShown=if(deltaShown.sign==amount.sign)deltaShown+amount else amount
-                                            store.change(TurnEvent(target,kind,amount,if(kind=="Commander")i else -1))
-                                        }
-                                    }
                                     Box(Modifier.weight(1f).fillMaxHeight()
                                         .semantics{contentDescription=game.names[i]+(if(sign>0)" gain " else " lose ")+kind.lowercase()}
-                                        .repeatScore(focus,sign,::change)
+                                        .then(if(blocked || expanded)Modifier else Modifier.repeatScore(
+                                            store,game.started,game.turn,field,sign))
                                         .padding(horizontal=if(sideways && rows<=2)24.dp else 16.dp),
                                         contentAlignment=if(sign<0)Alignment.CenterStart else Alignment.CenterEnd){
-                                        ScoreChange(sign,if(deltaShown.sign==sign)abs(deltaShown) else 0,compact)
+                                        ScoreChange(sign,streak?.takeIf{it.amount.sign==sign},compact)
                                     }
                                 }
                             }
@@ -173,7 +168,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                                 {player(i,it)},{focus=-1}){seatName()}
                         }else if(focus>=0){
                             Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-                                if(commander)SeatTotal(taken,size,"Commander",taken>=21)
+                                if(commander)SeatTotal(taken,size,"Commander",taken>=damageLimit)
                             }
                         }else{
                             score.room?.let{Text(it,color=Color.White,fontSize=11.sp,lineHeight=12.sp,maxLines=1)}
@@ -207,8 +202,10 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                         @Composable fun chip(key:String,value:Int){
                             Row(Modifier.clip(CircleShape).background(Color.Black.copy(.5f))
                                 .border(.7.dp,Color.White.copy(.35f),CircleShape)
-                                .combinedClickable(onClick={store.play(game.counter(i,key,value+if(key=="Tax")2 else 1))},
-                                    onLongClick={store.play(game.counter(i,key,0))})
+                                .combinedClickable(onClick={store.update(game.started){current->
+                                    val count=current.counts(i)[key] ?: return@update current
+                                    current.counter(i,key,count+if(key=="Tax")2 else 1)
+                                }},onLongClick={store.update(game.started){it.counter(i,key,0)}})
                                 .height(if(compact)32.dp else 38.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
                                 CounterGlyph(key,Modifier.size(19.dp),ButtonGold)
                                 Text(" $value",fontSize=15.sp,lineHeight=18.sp,color=Color.White)
@@ -230,7 +227,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                 }
             }
         }
-        val size=if(timed && n<=4)88.dp else if(n>=5)64.dp else if(n==2)72.dp else 82.dp
+        val size=if((timed || roundEvent!=null) && n<=4)88.dp else if(n>=5)64.dp else if(n==2)72.dp else 82.dp
         val width=(minOf(maxWidth,maxHeight)*.27f).coerceIn(88.dp,106.dp)
         val radius=size/2+width*.15451f+28.dp
         AnimatedVisibility(expanded,enter=fadeIn(),exit=fadeOut()){
@@ -254,10 +251,28 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
         }
         Box(Modifier.size(size).clip(CircleShape).background(Color.Black).border(2.5.dp,ButtonGold,CircleShape)
             .combinedClickable(onClick={if(expanded){expanded=false;show("End")}else {focus=-1;expanded=true}},
-                onLongClick={if(timed && !expanded)store.play(game.pass(System.currentTimeMillis(),out)) else show("End")},
-                onLongClickLabel=if(timed)"Pass turn" else "End game")
-            .semantics{contentDescription=if(expanded)"End game" else "Table menu"},contentAlignment=Alignment.Center){
+                onLongClick={if(roundEvent!=null && !expanded)timerRight=!timerRight else if(timed && !expanded)store.update(game.started){current->
+                    current.pass(System.currentTimeMillis(),defeatedSeats(current.scores(),auto,poison,damageLimit))
+                } else show("End")},
+                onLongClickLabel=if(roundEvent!=null)"Rotate round timer" else if(timed)"Pass turn" else "End game")
+            .semantics{
+                contentDescription=when{
+                    roundEvent!=null && expanded->"Return to round"
+                    expanded->"End game"
+                    roundEvent!=null->if(timerRight)"Round timer facing right" else "Round timer facing left"
+                    else->"Table menu"
+                }
+            },contentAlignment=Alignment.Center){
             if(expanded)Text("×",fontSize=30.sp,color=Color.White)
+            else if(roundEvent!=null){
+                val angle by animateFloatAsState(if(timerRight)-90f else 90f,tween(220),label="Round timer")
+                val remaining=eventRemaining(roundEvent,roundEvent.table?.extra?:0)
+                Column(Modifier.rotate(angle),horizontalAlignment=Alignment.CenterHorizontally){
+                    Text(if(roundEvent.remaining>0)"Paused" else "Round "+roundEvent.matches.size,fontSize=11.sp,color=ButtonGold)
+                    Text(if(remaining==0L)"Time" else eventTime(remaining),fontSize=19.sp,lineHeight=22.sp,
+                        fontWeight=FontWeight.Bold,color=if(remaining<60000)Color(0xFFFF928A) else Color.White)
+                }
+            }
             else if(timed && !(spinning && store.opening==game.started)){
                 var now by remember(game.turnSince){mutableLongStateOf(System.currentTimeMillis())}
                 LaunchedEffect(game.turnSince){while(true){delay(1000);now=System.currentTimeMillis()}}
@@ -326,7 +341,9 @@ private fun ColumnScope.FocusedSeat(game:Match,index:Int,score:Score,store:GameS
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight),contentAlignment=Alignment.Center){
             name()
             Row(Modifier.align(Alignment.CenterStart),horizontalArrangement=Arrangement.spacedBy(gap)){
-                SeatButton("Monarch",score.monarch,{store.change(TurnEvent(index,"Monarch",if(score.monarch)-1 else 1))},buttonSize){
+                SeatButton("Monarch",score.monarch,{store.update(game.started){
+                    it.change(TurnEvent(index,"Monarch",if(it.scores()[index].monarch)-1 else 1))
+                }},buttonSize){
                     Icon(painterResource(R.drawable.life_crown),null,Modifier.size(23.dp),tint=it)
                 }
                 SeatButton("Dungeon",score.initiative || score.room!=null,{open("Dungeon")},buttonSize){
@@ -365,7 +382,9 @@ private fun ColumnScope.FocusedSeat(game:Match,index:Int,score:Score,store:GameS
                 options.forEach{key->
                     val on=if(key=="Mana")counts.keys.any{it.length==1 && it in "WUBRGC"} else key in counts
                     SeatButton(when(key){"Tax"->"Commander tax";"XP"->"Experience";else->key},on,{
-                        if(key=="Mana")mana=true else store.play(game.counter(index,key,if(on)null else 0))
+                        if(key=="Mana")mana=true else store.update(game.started){
+                            it.counter(index,key,if(key in it.counts(index))null else 0)
+                        }
                     },choiceSize){CounterGlyph(key,Modifier.size(24.dp),it)}
                 }
             }
@@ -396,21 +415,32 @@ private fun CounterGlyph(key:String,modifier:Modifier,tint:Color){
 }
 
 @Composable
-private fun ScoreChange(sign:Int,amount:Int,compact:Boolean){
+private fun ScoreChange(sign:Int,streak:ScoreStreak?,compact:Boolean){
     val symbol=if(sign<0)"−" else "+"
-    if(amount==0){
+    // The deadline belongs to the tap. Opening a seat or restoring a game
+    // must not give an old adjustment another full display interval.
+    var expired by remember(streak){mutableStateOf(false)}
+    if(streak==null || expired || streak.remainingMs(System.currentTimeMillis())==0L){
         Text(symbol,fontSize=24.sp,color=Color.White.copy(.76f))
         return
     }
-    val scale=remember{Animatable(1f)}
-    val opacity=remember{Animatable(1f)}
-    LaunchedEffect(amount){
-        opacity.snapTo(1f)
-        scale.snapTo(.76f)
-        scale.animateTo(1.13f,tween(85))
-        scale.animateTo(1f,tween(100))
-        delay(2100)
-        opacity.animateTo(0f,tween(200))
+    val amount=abs(streak.amount)
+    val scale=remember(streak){Animatable(1f)}
+    val opacity=remember(streak){Animatable(1f)}
+    LaunchedEffect(streak){
+        val remaining=streak.remainingMs(System.currentTimeMillis())
+        if(remaining>SCORE_STREAK_MS-180)launch{
+            scale.snapTo(.76f)
+            scale.animateTo(1.13f,tween(85))
+            scale.animateTo(1f,tween(100))
+        }
+        launch{
+            delay((remaining-200).coerceAtLeast(0))
+            opacity.animateTo(0f,tween(200))
+        }
+        // Don't depend on animation duration or the device's animator scale.
+        delay(remaining)
+        expired=true
     }
     val size=when{compact && amount>=10 || amount>=100->14;compact->17;else->21}
     Text("$symbol$amount",Modifier.graphicsLayer{
@@ -420,14 +450,15 @@ private fun ScoreChange(sign:Int,amount:Int,compact:Boolean){
         fontSize=size.sp,lineHeight=(size+3).sp,maxLines=1)
 }
 
-// Keep one gesture alive across score recompositions, but use the latest count for clamping.
-@Composable
-private fun Modifier.repeatScore(focus:Int,sign:Int,change:(Int)->Unit):Modifier {
-    val update by rememberUpdatedState(change)
+// A hold survives repaints, but ends when the visible score, turn or game switches.
+private fun Modifier.repeatScore(store:GameStore,started:Long,turn:Int,field:ScoreTarget,sign:Int):Modifier {
+    fun applyStep(step:Int)=store.update(started){
+        if(it.turn==turn)it.adjust(field,step,System.currentTimeMillis()) else it
+    }
     return semantics{
-        onClick{update(sign);true}
-        onLongClick{update(sign*10);true}
-    }.pointerInput(focus,sign){
+        onClick{applyStep(sign);true}
+        onLongClick{applyStep(sign*10);true}
+    }.pointerInput(started,turn,field,sign){
         detectTapGestures(onPress={
             coroutineScope{
                 var repeated=false
@@ -435,12 +466,12 @@ private fun Modifier.repeatScore(focus:Int,sign:Int,change:(Int)->Unit):Modifier
                     delay(viewConfiguration.longPressTimeoutMillis)
                     repeated=true
                     while(true){
-                        update(sign*10)
+                        applyStep(sign*10)
                         delay(500)
                     }
                 }
                 val released=try{tryAwaitRelease()}finally{repeat.cancel()}
-                if(released && !repeated)update(sign)
+                if(released && !repeated)applyStep(sign)
             }
         })
     }

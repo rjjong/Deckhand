@@ -155,7 +155,8 @@ function openAccountSheet(mode, token, startup = false) {
         <div class="account-links${profile ? ' account-profile-actions' : ''}">
           ${profile ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Reset password</button><button type="button" class="ghost-btn" id="accountLogout">Sign out</button>' : `<button type="button" class="ghost-btn" data-account-mode="${mode === 'login' ? 'register' : 'login'}">${mode === 'login' ? 'Create an account' : 'Back to sign in'}</button>${mode === 'login' ? '<button type="button" class="ghost-btn" data-account-mode="forgot">Forgot password?</button><button type="button" class="ghost-btn" data-account-mode="resend">Resend verification email</button>' : ''}`}
         </div>
-        ${profile || mode === 'login' ? accountBackupHtml() : ''}`;
+        ${profile || mode === 'login' ? accountBackupHtml() : ''}
+        ${profile ? '<small class="sync-disclosure">Deckhand automatically reports sync errors and stack traces to the developer. Reports exclude your card data.</small>' : ''}`;
     const footer = root.querySelector('.account-sync-status');
     footer.hidden = !profile;
     footer.innerHTML = profile

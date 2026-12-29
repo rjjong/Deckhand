@@ -100,9 +100,8 @@ function openAddManyToCollection(cards, onDone) {
     const chosen = document.getElementById('acBinder').value || null;
     if (chosen === '__new_want__') return editWantListName(null, finish);
     if (chosen === '__new__') {
-      openInAppPrompt('New binder name', 'Binder name', '', (name) => {
-        if (!name || !name.trim()) return;
-        const b = { id: 'bnd_' + Date.now().toString(36), name: name.trim() };
+      promptNewBinder(b => {
+        if (!b) return;
         state.collection.binders.push(b);
         finish(b.id);
       });

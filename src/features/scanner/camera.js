@@ -183,7 +183,9 @@ function openScannerCamera({
     const key = (printingId || name.toLowerCase()) + ':' + reason;
     if (lastNotice === key) return;
     lastNotice = key;
-    notice.textContent = `${name}${printing ? ` (${printing})` : ''} ignored · Already scanned this printing`;
+    notice.textContent = reason === 'name'
+      ? `${name} ignored · Same name within 500 ms`
+      : `${name}${printing ? ` (${printing})` : ''} ignored · Already scanned this printing`;
     notice.hidden = false;
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => {

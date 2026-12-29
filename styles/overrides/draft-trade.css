@@ -377,7 +377,63 @@ html #tradeAddOverlay .trade-add-search {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
   gap:8px; padding-block:8px; color:var(--main-sub); font-size:13px;
 }
-.trade-print-review button { min-height:40px; padding:6px 12px; }
+.trade-profile-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  text-underline-offset: 3px;
+}
+.trade-profile-link:hover, .trade-profile-link:focus-visible { text-decoration: underline; }
+.trade-user .trade-profile-link {
+  display: block;
+  margin-inline: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pg-body .trade-side .trade-profile-link {
+  min-height: 0;
+  padding: 0;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+}
+.pg-friend-wants .want-tile {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+}
+.pg-friend-wants .want-tile[aria-pressed=true]::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:2;
+  border:2px solid var(--gold);
+  border-radius:inherit;
+  pointer-events:none;
+}
+.pg-want-qty {
+  position:absolute;
+  top:12%;
+  right:4%;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  padding:4px 8px;
+  border-radius:18px;
+  background:#101010db;
+  box-shadow:0 1px 5px #0006;
+  color:#fff;
+  font:700 13px/16px Inter,system-ui,sans-serif;
+  pointer-events:none;
+}
+.pg-want-qty svg { width:16px; height:16px; }
+.pg-want-grid .want-tile[aria-pressed=true] .pg-spare { background:var(--gold); color:#18140b; }
+
 .trade-row [data-tprev],.trade-row .tr-body,.friend-trade-offer .pg-row { cursor:pointer; }
 .trade-tabs button {
   display: flex;

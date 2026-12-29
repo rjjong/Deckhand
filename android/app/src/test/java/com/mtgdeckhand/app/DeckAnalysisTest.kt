@@ -56,6 +56,28 @@ class DeckAnalysisTest {
         assertTrue(landWarning("commander",facts,settings)!!.contains("45 lands"))
     }
 
+    @Test fun commanderStrategyDefaultsAndExplicitSwitchAreIndependentOfOffset(){
+        val settings=LandSettings()
+        val facts=LandFacts()
+        assertFalse(settings.strategyEnabled(facts.strategy))
+        assertEquals(40,settings.target(facts,40))
+        facts.strategy=2
+        assertTrue(settings.strategyEnabled(facts.strategy))
+        assertEquals(42,settings.target(facts,40))
+        val manual=settings.copy(strategy=true,offset=6)
+        val disabled=manual.copy(strategy=false)
+        assertEquals(40,disabled.target(facts,40))
+        assertFalse(disabled.blocksRamp(2))
+        assertEquals(46,disabled.copy(strategy=true).target(facts,40))
+        assertEquals(6,manual.adjustment(0))
+        assertTrue(manual.copy(offset=0).strategyEnabled(0))
+        facts.strategy=-2
+        assertTrue(settings.strategyEnabled(facts.strategy))
+        assertFalse(settings.blocksRamp(facts.strategy))
+        assertEquals(38,settings.target(facts,40))
+        assertEquals(40,disabled.target(facts,40))
+    }
+
     @Test fun priceSortUsesUnitPricesAndKeepsMissingLast(){
         val low=copy("Low",8).apply{eur=1.5}
         val high=copy("High").apply{eur=5.0}

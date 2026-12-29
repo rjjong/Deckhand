@@ -279,12 +279,11 @@ function renderCardSheet(d, card, loc, idx, { scrollTop = null } = {}) {
   const reco = `<button class="ghost-btn" id="csReco"><span class="ib">${ICONS.reco}</span>Inspiration</button>`;
   const _sim = `<button class="ghost-btn" id="csSimilar" style="width:100%;"><span class="ib">${ICONS.similar}</span>${trS('Similar cards')}</button>`;
   const _shr = `<button class="ghost-btn" id="csShare" style="width:100%;"><span class="ib">${ICONS.share}</span>${trS('Share')}</button>`;
-  const proxy =
-    deckCopy && (d.virtual || !isCollectionBasicLand(deckCopy))
-      ? `<label class="playing-proxy-option" for="csProxy">
-          <input type="checkbox" id="csProxy"${deckCopy.proxy || d.virtual ? ' checked' : ''}${d.virtual ? ' aria-disabled="true"' : ''}>
-          ${ICONS.proxy}<span>Proxy</span></label>`
-      : '';
+  const proxy = deckCopy
+    ? `<label class="playing-proxy-option" for="csProxy">
+        <input type="checkbox" id="csProxy"${deckCopy.proxy || d.virtual ? ' checked' : ''}${d.virtual ? ' aria-disabled="true"' : ''}>
+        ${ICONS.proxy}<span>Proxy</span></label>`
+    : '';
   let boardAction = '';
   const canCompanion = deckCopy && !isCommandSlot(loc) && companionEligible(deckCopy);
   const isCurrentCompanion = canCompanion && deckCompanion(d) === deckCopy;

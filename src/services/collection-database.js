@@ -44,9 +44,9 @@ function readCollectionSnapshot(pointer) {
 async function hydrateCollection() {
   let pointer = collectionPointer();
   while (pointer && pointer !== collectionCache?.pointer) {
-    const value = await collectionTransaction('readonly', (store) =>
+    const value = await syncStorageOperation(collectionTransaction('readonly', (store) =>
       store.get(collectionKey + pointer),
-    );
+    ));
     if (pointer !== collectionPointer()) {
       pointer = collectionPointer();
       continue;
@@ -81,7 +81,7 @@ async function commitCollection(value, { key = collectionKey, validate = () => {
     }
   }
   const pointer = collectionMarker + crypto.randomUUID();
-  await collectionTransaction('readwrite', (store) => store.put(value, key + pointer));
+  await syncStorageOperation(collectionTransaction('readwrite', (store) => store.put(value, key + pointer)));
   try {
     validate();
     if (nativeStorageGet.call(localStorage, key) !== prior) throw new Error('collection_changed');

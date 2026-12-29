@@ -12,11 +12,12 @@ const decode = (bytes) => JSON.parse(new TextDecoder('utf-8', { fatal: true }).d
 export function failure(status, retry = 0) {
   return Object.assign(new Error('Peer request failed'), { status, retry });
 }
-async function bytes(stream) {
+export const largeResponseLimit = 1024 * 1024;
+async function bytes(stream, limit = 4096) {
   const chunks = [];
   let size = 0;
   for await (const chunk of stream) {
-    if ((size += chunk.length) > 4096) throw failure(400);
+    if ((size += chunk.length) > limit) throw failure(400);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -50,7 +51,7 @@ export function transport(env, fetchImpl, reserve) {
   });
   const key = createSigner(privateKey, 'ed25519', 'mtgdeckhand-1');
   const verify = createVerifier(publicKey, 'ed25519');
-  async function authenticate(req) {
+  async function authenticate(req, limit = 4096) {
     const h = req.headers;
     if (
       h['content-type'] !== 'application/json' ||
@@ -61,7 +62,7 @@ export function transport(env, fetchImpl, reserve) {
       )
     )
       throw failure(403);
-    const body = await bytes(req.iterator({ destroyOnReturn: false }));
+    const body = await bytes(req.iterator({ destroyOnReturn: false }), limit);
     if (h['content-digest'] !== digest(body)) throw failure(403);
     let stamp;
     const valid = await httpbis
@@ -97,11 +98,25 @@ export function transport(env, fetchImpl, reserve) {
   async function call(path, data) {
     const url = peer + base + path;
     const options = data ? await signedPost(key, url, data) : {};
+    const deck = path === '/players/decks' || path === '/players/deck';
+    // Older decks-v1 workers ignore this preference and keep their original response.
+    if (deck && data) options.headers.prefer =
+      path === '/players/decks' ? 'include="shareType"' : 'include="bracket"';
+    if (['/players/trade','/players/trade-update','/players/trades','/players/wants'].includes(path))
+      return request(url, options, largeResponseLimit, path==='/players/trade');
+    return request(url, options, deck || ['/public/comment','/public/comments','/players/connections','/players/comments','/players/comment','/players/binders','/players/binder'].includes(path) ? largeResponseLimit : 4096);
+  }
+  async function request(url, options, limit, tradeConflict = false) {
     const response = await fetchImpl(url, {
       ...options,
       redirect: 'error',
       signal: AbortSignal.timeout(2000),
     });
+    if (tradeConflict && response.status===409) {
+      let trade;
+      try { trade=decode(await bytes(response.body,limit))?.trade; } catch { throw failure(502); }
+      throw Object.assign(failure(409),{trade});
+    }
     if (!response.ok) {
       await response.body?.cancel();
       const wait = response.headers.get('retry-after');
@@ -111,14 +126,14 @@ export function transport(env, fetchImpl, reserve) {
       );
     }
     try {
-      return decode(await bytes(response.body));
+      return decode(await bytes(response.body, limit));
     } catch {
       throw failure(502);
     }
   }
   let discovery,
     until = 0;
-  async function supports(capability) {
+  async function capabilities() {
     if (Date.now() >= until) {
       until = Date.now() + 60000;
       discovery = call('/info')
@@ -127,11 +142,26 @@ export function transport(env, fetchImpl, reserve) {
           info.server === new URL(peer).hostname &&
           Array.isArray(info.capabilities)
             ? info.capabilities
-            : [],
+            : null,
         )
-        .catch(() => []);
+        .catch(() => null)
+        .then(features => {
+          // A manual retry should rediscover the peer after a connection failure.
+          if (!features) until = 0;
+          return features;
+        });
     }
-    return (await discovery).includes(capability);
+    return discovery;
   }
-  return { authenticate, supports, call };
+  const supports = async capability => (await capabilities())?.includes(capability) ?? false;
+  // The public catalogue is a separate, anonymous API. Never forward sessions
+  // or signing headers, and never let a response choose the destination host.
+  async function publicDecks(id, params) {
+    if (!(await supports('decks-v1'))) throw failure(503);
+    if (id && !/^[0-9a-f]{32}$/.test(id)) throw failure(404);
+    const url = new URL(peer + '/api/public' + (id ? '/' + id : ''));
+    if (params) url.search = new URLSearchParams(params).toString();
+    return request(url.href, {}, largeResponseLimit);
+  }
+  return { authenticate, supports, capabilities, call, publicDecks };
 }

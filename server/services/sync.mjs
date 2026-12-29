@@ -77,6 +77,7 @@ export async function handle(body, ctx) {
     const result = ctx.sync.exchange(id, { since, changes, after });
     return { status: 200, json: { ok: true, ...result, protocol: 2 } };
   } catch (error) {
+    ctx.onFailure?.(error);
     if (error.status) return { status: error.status, json: { ok: false, error: error.message } };
     throw error;
   }

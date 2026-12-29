@@ -329,8 +329,12 @@ function mountLandAdjustments(body, deck) {
   if (!Number.isInteger(deck.landSettings?.offset)) delete options.offset;
   const section = (key, title, content = '') => `<details class="land-setting">
     <summary><span data-setting-title="${key}">${title}</span><span data-delta="${key}"></span></summary>
-    <label class="scanner-setting-toggle">Enable ${title.toLowerCase()}
-      <input type="checkbox" name="${key}" ${options[key] ? 'checked' : ''}>
+    <label class="land-toggle">
+      <span data-enable="${key}">Enable ${title.toLowerCase()}</span>
+      <span class="toggle-switch">
+        <input type="checkbox" role="switch" name="${key}" ${options[key] ? 'checked' : ''}>
+        <span class="track"></span><span class="knob"></span>
+      </span>
     </label>
     ${content}
     <div data-info="${key}"></div>
@@ -353,13 +357,11 @@ function mountLandAdjustments(body, deck) {
     ${section(
       'strategy',
       'Land strategy',
-      slider('offset', 'Land offset', -10, 15, 1) +
-        '<button class="land-auto" type="button">Use automatic detection</button>',
+      slider('offset', 'Land offset', -10, 15, 1),
     )}
     <div class="land-final" aria-live="polite"></div>
   </div>`;
   const controls = body.querySelector('.land-settings');
-  const auto = controls.querySelector('.land-auto');
   const signed = (n) => (n > 0 ? '+' + n : String(n));
   const draw = () => {
     const plan = deckLandPlan(deck);
@@ -371,7 +373,7 @@ function mountLandAdjustments(body, deck) {
       controls.querySelector(`[data-info="${key}"]`).innerHTML = info;
     };
     controls.querySelector('[data-setting-title="strategy"]').textContent = plan.strategyName;
-    controls.querySelector('[name="strategy"]').parentElement.firstChild.textContent =
+    controls.querySelector('[data-enable="strategy"]').textContent =
       'Enable ' + plan.strategyName.toLowerCase();
     controls.querySelector('[name="offset"]').value = plan.offset;
     controls.querySelector('[name="ramp"]').disabled = plan.rampBlocked;
@@ -379,7 +381,6 @@ function mountLandAdjustments(body, deck) {
     controls.querySelector('[data-value="factor"]').value = options.factor;
     controls.querySelector('[name="offset"]').disabled = !plan.strategyEnabled;
     controls.querySelector('[data-value="offset"]').value = signed(plan.offset);
-    auto.hidden = options.strategy === null;
     const rampNote = plan.rampBlocked
       ? '<p>Ramp reduction is off while Land strategy is enabled.</p>'
       : '';
@@ -403,7 +404,7 @@ function mountLandAdjustments(body, deck) {
       'strategy',
       plan.strategyEnabled,
       plan.theme,
-      `<p>${options.strategy === null ? 'Automatic' : 'Manual'} · ${plan.detected ? 'Commander match · ' + escapeHtml(plan.strategyLeaders.join(', ')) : 'No commander match'}</p>`,
+      plan.detected ? `<p>Commander match · ${escapeHtml(plan.strategyLeaders.join(', '))}</p>` : '',
     );
     const difference = plan.target - plan.current;
     body.querySelector('#landResults').innerHTML =
@@ -429,13 +430,6 @@ function mountLandAdjustments(body, deck) {
     draw();
   });
   controls.addEventListener('change', save);
-  auto.onclick = () => {
-    options.strategy = null;
-    delete options.offset;
-    deck.landSettings = { ...options };
-    draw();
-    save();
-  };
   draw();
   return draw;
 }

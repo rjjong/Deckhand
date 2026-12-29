@@ -166,12 +166,10 @@ function appBackStep(viaHistory) {
   }
   const tileMenu = document.getElementById('tileMenuPop');
   const deckPick = activeDialog('deckPickScrim');
-  const bindersPopEl = document.getElementById('bindersPop');
   const openPd = Array.from(document.querySelectorAll('.pd-panel')).find((p) => !p.hidden);
-  if (tileMenu || deckPick || bindersPopEl || openPd) {
+  if (tileMenu || deckPick || openPd) {
     if (tileMenu) tileMenu.remove();
     if (deckPick) fadeDialog(deckPick);
-    if (bindersPopEl) bindersPopEl.remove();
     if (openPd) openPd.hidden = true;
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;

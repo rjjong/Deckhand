@@ -34,6 +34,7 @@ function companionSlot(deck) {
   const other=preferred==='maybeboard' ? 'sideboard' : 'maybeboard';
   return deck[preferred]?.find(c=>c?.name===deck.companion) || deck[other]?.find(c=>c?.name===deck.companion);
 }
+export { slots as deckSlots, formats as deckFormats, companionBoard };
 function* slots(deck) {
   const companion = companionSlot(deck);
   yield [deck.admiral, 'Commander'];
@@ -287,11 +288,15 @@ function addCards(rows, input, printings, save) {
         for (const [card] of slots(row)) if (card?.name && !card.proxy) count(card, -1);
     }
   }
-  for (const id of input.ids) {
+  if(input.foils!==undefined)check(Array.isArray(input.foils) && input.foils.length===input.ids.length &&
+    input.foils.every(foil=>typeof foil==='boolean'));
+  for (const [index,id] of input.ids.entries()) {
     const card = printings.get(id);
     check(card?.name, 'printing', 422);
-    const proxy = !!(deck && (deck.virtual || input.proxy) && !basic(card));
-    const foil = !proxy && selectedFoil(card, input.foil);
+    const isBasic = basic(card);
+    // Keep the import default for basics, but respect explicit deck edits and extra copies.
+    const proxy = !!(deck && (deck.virtual || (input.proxy && !(isBasic && input.op === 'import'))));
+    const foil = !proxy && selectedFoil(card, input.foils?.[index] ?? input.foil);
     if (input.acquire) {
       check(!deck && input.ids.length === 1);
       const key = wantKey(card.name),
@@ -315,16 +320,18 @@ function addCards(rows, input, printings, save) {
     }
     let slot;
     if (deck) {
-      slot = { ...card, proxy, _foilPick: foil, ...(proxy && { _wantedAt: Date.now() }) };
+      slot = { ...card, proxy, _foilPick: foil };
+      if (proxy && !isBasic) slot._wantedAt = Date.now();
+      else delete slot._wantedAt;
       const board = input.board ?? '';
       check(['', 'Maybeboard', 'Sideboard'].includes(board));
       const key = board ? board.toLowerCase() : 'cards';
       (deck[key] ??= []).push(slot);
-      if (basic(card) || proxy) continue;
+      if (isBasic || proxy) continue;
       count(card, -1);
       if (balance.get(keyOf(card.name)) >= 0) continue;
     }
-    check(!basic(card), 'basic', 422);
+    check(!isBasic, 'basic', 422);
     const identity = {
       name: card.name,
       set: card.set,
@@ -475,13 +482,13 @@ export async function libraryRequest(sync, hash, input, scryfall) {
                 updatedAt: now,
               }));
             else {
-              const binder = {id,name,createdAt:now};
+              const binder = {id,name,createdAt:now,friendsVisible:false};
               save('binder:' + id,binder);
               configureBinder(rows,binder,input.binderSettings,save,mergeStack,check);
             }
             if (op === 'import') {
               const target = 'deck:' + id;
-              addCards(rows, { target, ids: input.ids, proxy: input.proxy }, printings, save);
+              addCards(rows, { op, target, ids: input.ids, proxy: input.proxy }, printings, save);
               const deck = rows.get(target);
               const all = deck.cards;
               deck.cards = [];
@@ -560,7 +567,7 @@ export async function libraryRequest(sync, hash, input, scryfall) {
               check(listId, 'duplicate', 422);
             }
             for (const card of input.cards)
-              annotate(rows, {op, name:card?.name, printing:card?.printing, listId}, save);
+              annotate(rows, {op, name:card?.name, printing:card?.printing, importQty:card?.qty, listId}, save);
           }
           else if (op === 'tag' || op === 'want') annotate(rows, input, save);
           else if (op === 'trade') {
@@ -612,7 +619,7 @@ function editWantList(rows, input, save) {
   return id;
 }
 
-function annotate(rows, { op, name, value, remove, printing, listId }, save) {
+function annotate(rows, { op, name, value, remove, printing, listId, importQty }, save) {
   check(typeof name === 'string' && name.trim() && name.length <= 300);
   if (op === 'tag') {
     check(typeof value === 'string' && value.trim() && value.length <= 60);
@@ -644,6 +651,7 @@ function annotate(rows, { op, name, value, remove, printing, listId }, save) {
       return save(key, null);
     }
     check(!basic({ name }), 'basic', 422);
+    if (importQty !== undefined) check(Number.isInteger(importQty) && importQty >= 1 && importQty <= 300);
     const nameOnly = printing === 'name:' + name;
     check(nameOnly || (typeof printing === 'string' && uuid.test(printing) && printing.length === 36));
     const exclude = 'want-exclude:' + encodeURIComponent(name);
@@ -658,9 +666,9 @@ function annotate(rows, { op, name, value, remove, printing, listId }, save) {
       ...(joined && { listAddedAt: {...previous?.listAddedAt, [listId]:now} }),
       ...(memberships.size && {listIds:[...memberships], unlisted:!!unlisted}),
       name,
-      qty: previous?.qty || 1,
+      qty: Math.max(previous?.qty || 1, importQty || 1),
       extraCopy: true,
-      img: nameOnly ? previous?.img :
+      img: nameOnly || (importQty && previous?.img) ? previous?.img :
         `https://cards.scryfall.io/normal/front/${printing[0]}/${printing[1]}/${printing}.jpg`,
     });
   }
@@ -960,11 +968,14 @@ function editLibrary(rows, input, save, printing) {
     check(typeof value === 'boolean' && !slot.proxy && !item.virtual, 'proxy', 422);
     slot._foilPick = selectedFoil(slot, value);
   } else {
-    check(field === 'proxy' && value === true && !basic(slot), 'basic', 422);
-    slot._wantedAt = Date.now();
+    check(field === 'proxy' && value === true, 'proxy', 422);
+    // A basic land can be marked in the deck without creating a collection or Wants entry.
+    if (!basic(slot)) slot._wantedAt = Date.now();
+    else delete slot._wantedAt;
     slot.proxy = true;
     slot._foilPick = false;
     delete slot._playingOwned;
+    delete slot._playingMovedCondition;
     delete slot._playingMissing;
   }
   save(target, { ...item, updatedAt: Date.now() });

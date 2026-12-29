@@ -27,7 +27,8 @@ internal fun List<DeckChange>.sharedChanges()=filter{it.type!="created"}.sortedB
     .map{SharedChange(it.ts,it.type,it.name,it.printing,it.undone,it.to)}
 
 data class SharedList(val n:String,val f:String,val a:String?,val a2:String?,val cp:String?,
-    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null,val journal:List<SharedChange>?=null,val ds:String?=null)
+    val c:List<String>,val s:List<String>?,val m:List<String>,val houseRules:Map<String,Boolean>?=null,val by:String?=null,val journal:List<SharedChange>?=null,val ds:String?=null,
+    val creator:String?=null,val bracket:Int?=null,val federatedComments:Boolean=false)
 data class LinkReply(val url:String,val qrCode:String)
 data class SharedReply(val payload:SharedList)
 internal fun sharedDeckId(link:String)=Regex("""https://mtgdeckhand[.]com(?:/share|/)?[?]deck=s([a-zA-Z0-9_-]{22})""")
@@ -206,21 +207,13 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
 }
 
 @Composable
-fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedList?=null,initialText:String?=null,save:(Shelf,List<Copy>,Boolean)->Unit){
+internal fun rememberListPicker(failed:()->Unit,loaded:(String)->Unit):androidx.activity.result.ActivityResultLauncher<Array<String>>{
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    var name by remember{mutableStateOf(initial?.n?.take(99)?:"Imported deck")}
-    var format by remember{mutableStateOf(initial?.f?.takeIf{it.isEmpty() || it in deckFormats}?:"commander")}
-    var text by remember{mutableStateOf(initialText ?: initial?.exportText().orEmpty())}
-    var proxy by remember{mutableStateOf(true)}
-    var sharing by remember{mutableStateOf("friends")}
-    var busy by remember{mutableStateOf(false)}
-    var message by remember{mutableStateOf("")}
-    var preview by remember{mutableStateOf<List<OracleRow>?>(null)}
-    val open=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    return rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)scope.launch{
             try{
-                text=withContext(Dispatchers.IO){
+                val contents=withContext(Dispatchers.IO){
                     requireNotNull(ctx.contentResolver.openInputStream(uri)).bufferedReader().use{
                         val buffer=CharArray(65537)
                         var size=0
@@ -233,10 +226,28 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
                         String(buffer,0,size)
                     }
                 }
-                preview=null
-                message=""
-            }catch(_:Exception){message="Choose a plain text deck list up to 64K."}
+                loaded(contents)
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){failed()}
         }
+    }
+}
+
+@Composable
+fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedList?=null,initialText:String?=null,save:(Shelf,List<Copy>,Boolean)->Unit){
+    val scope=rememberCoroutineScope()
+    var name by remember{mutableStateOf(initial?.n?.take(99)?:"Imported deck")}
+    var format by remember{mutableStateOf(initial?.f?.takeIf{it.isEmpty() || it in deckFormats}?:"commander")}
+    var text by remember{mutableStateOf(initialText ?: initial?.exportText().orEmpty())}
+    var proxy by remember{mutableStateOf(true)}
+    var sharing by remember{mutableStateOf("friends")}
+    var busy by remember{mutableStateOf(false)}
+    var message by remember{mutableStateOf("")}
+    var preview by remember{mutableStateOf<List<OracleRow>?>(null)}
+    val open=rememberListPicker({message="Choose a plain text deck list up to 64K."}){
+        text=it
+        preview=null
+        message=""
     }
     AlertDialog(onDismissRequest=close,title={Text("Import deck")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){

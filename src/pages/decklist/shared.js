@@ -356,6 +356,12 @@ function showSharedLegality(panel, deck) {
 }
 
 function openSharedDeck(payload, trigger = null, target = null, publication = null, shareCode = null) {
+  const peerPublic = publication?.id?.startsWith('stef-');
+  const sourceId = publication?.id || (payload.creator && storedDeckCode.test(shareCode) ? shareCode : null)
+    || (target?.deck?.startsWith('public:') ? target.deck.slice(7) : null);
+  const creatorHandle = target?.handle;
+  const originDeck = target?.deck;
+  if (target?.requestId && !payload.federatedComments) target = null;
   if (publication && groupAccount() && !target) target = {deck:'public:' + publication.id};
   const source = trigger?.closest('.inspiration-detail, .shared-with-me, .inspiration-page');
   if (source) source.inert = true;
@@ -612,7 +618,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
     expandList();
     renderGroups();
   };
-  const like = target || publication ? deckLikeButton(
+  const like = !peerPublic && !target?.requestId && (target || publication) ? deckLikeButton(
     publication ? {publicId:publication.id} : {handle:target.handle,deck:target.deck},
     publication?.likes, count => {
       if (publication) {
@@ -774,6 +780,20 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
   });
   saveOptions.addEventListener('click', () => {
     const actions = [];
+    if (sourceId || creatorHandle) actions.push({
+      label: groupIcon + 'View profile',
+      fn: () => openPlaygroup(false, '', false, null, {
+        sourceId, handle:creatorHandle,
+        open(next, thread, published) {
+          // Leave only one shared-deck viewer in the document.
+          closeOverlayThen(() => {
+            if (!el.isConnected || (published && published.id === sourceId) ||
+              (thread && thread.handle === creatorHandle && thread.deck === originDeck)) return;
+            closeOverlayThen(() => openSharedDeck(next, trigger, thread, published));
+          });
+        },
+      }),
+    });
     if (names.length) actions.push({
       label: mIco('imp') + 'Import deck',
       fn: () => {

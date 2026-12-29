@@ -319,6 +319,8 @@ function anchorSvg(sz) {
 const LIFE_FMTS = ['commander', 'paupercommander', 'duel', 'constructed'];
 
 function lifeFmt() {
+  // Restoring a saved game must not apply the format picked for a later game.
+  if (state.life?.setupDone && LIFE_FMTS.includes(state.life.format)) return state.life.format;
   let f = null;
   try {
     f = localStorage.getItem(LS_PREFIX + 'lifeFmt');

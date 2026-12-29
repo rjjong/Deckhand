@@ -16,6 +16,7 @@ html
     #binderConflict,
     #wantedDeckDialog,
     #wantListPicker,
+    #binderPicker,
     #cardmarketExport,
     #collectionCardMove,
     #cardCollectionLocations,
@@ -55,17 +56,38 @@ html
   overscroll-behavior: contain;
 }
 
-#wantListPicker .card-transfer-body { gap: 6px; }
-#wantListPicker [data-want-target] {
+.destination-picker .card-transfer-body { padding-block: 4px; gap: 0; }
+.destination-picker .destination-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   flex: none;
-  min-height: 46px;
-  justify-content: flex-start;
+  padding: 12px 4px;
+  min-height: 48px;
+  background: none;
+  border: none;
+  color: var(--ink-text);
+  font: 500 15px/1.35 'Inter', system-ui, sans-serif;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
-#wantListPicker .ib { flex: none; color: var(--scheme-accent); }
-#wantListPicker .primary-btn { width: 100%; }
+.destination-picker .destination-row + .destination-row { border-top: 1px solid var(--transfer-line); }
+.destination-picker .destination-row:disabled { opacity: .45; cursor: default; }
+.destination-picker .destination-row:enabled:hover { background: var(--soft-bg); }
+.destination-picker .destination-row .ib { flex: none; color: var(--scheme-accent); }
+.destination-picker .card-transfer-actions { padding: 2px 20px; }
+html .destination-picker .card-transfer-actions [data-create] {
+  flex: 1;
+  padding-inline: 4px;
+  min-height: 48px;
+}
+.destination-picker .destination-row :is(.ib, svg) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
 
 .card-transfer-preview,
 .card-transfer-dialog .acm-fan {

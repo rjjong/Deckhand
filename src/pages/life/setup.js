@@ -90,6 +90,7 @@ function renderLifeSetup(el, m) {
     });
   });
   el.querySelector('#startGameBtn').addEventListener('click', () => {
+    state.life.format = lifeFmt();
     const layoutId = lifeTwoPlayerOnly(lifeFmt()) ? '2f' : picked;
     const lay = LIFE_LAYOUTS.find((x) => x.id === layoutId);
     state.life.layout = lay.id;

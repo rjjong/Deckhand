@@ -29,7 +29,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 with ZipFile('assets/android/source.zip','w',ZIP_DEFLATED) as out:
     paths = ['package.json','package-lock.json','android/app/table-assets.mjs','android/app/src/main/assets/roll.html',
              'src/features/releases.js','src/core/preferences.js','src/ui/card-helpers.js','src/pages/life/roll-scene.mjs',
-             'LICENSE','android/version.json','android/README.md','android/FEATURE_PARITY.md','android/package-preview.sh','android/render-symbols.py','assets/images/oracle-symbols.svg','assets/combos/deck-combos.json.gz','android/gradlew','android/gradlew.bat',
+             'LICENSE','android/version.json','android/README.md','android/FEATURE_PARITY.md','android/package-preview.sh','android/render-symbols.py','assets/images/oracle-symbols.svg','assets/combos/deck-combos.json.gz','assets/limited/*','scripts/booster-pools.py','android/gradlew','android/gradlew.bat',
              'android/gradle.properties','android/gradle/wrapper/*','android/*.gradle','android/*/build.gradle',
              'android/*/src/**/*.kt','android/*/src/**/*.xml','android/*/src/**/*.png','android/*/src/**/*.webp','android/app/src/main/res/font/*.ttf','android/app/src/main/res/raw/cinzel_license.txt','android/app/schemas/**/*.json',
              'assets/scanner/collectorvision/LICENSE','assets/scanner/collectorvision/NOTICE.txt',

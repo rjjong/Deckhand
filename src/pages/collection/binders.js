@@ -1112,85 +1112,18 @@ function multiIconSvg(px) {
   return `<svg class="mana-ic" width="${px}" height="${px}" viewBox="0 0 32 32" aria-label="multicolor">${[0, 1, 2, 3, 4].map(wedge).join('')}<circle cx="16" cy="16" r="15" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1"/></svg>`;
 }
 
-function openBindersPop(anchorEl, onPick, includeAll, source) {
-  document.getElementById('bindersPop')?.remove();
-  const pop = document.createElement('div');
-  pop.id = 'bindersPop';
-  const rows = [];
-  if (includeAll) {
-    rows.push(
-      `<button data-pick="" ><span class="ib">${ICONS.collection}</span>All binders</button>`,
-    );
-    rows.push(
-      `<button data-pick="__wants__">🔖 Wants <span style="font-size:11.5px;color:var(--sub-text-2);">· auto</span></button>`,
-    );
-  } else rows.push(`<button data-pick="">— No binder —</button>`);
-  state.collection.binders.forEach((b) =>
-    rows.push(
-      `<div class="bp-row"><button data-pick="${b.id}">${binderGlyphsHtml(b.name)} ${escapeHtml(b.name)}</button><button class="bp-edit" data-ed="${b.id}" title="Rename">✎</button></div>`,
-    ),
-  );
-  rows.push(`<button data-newb="1" style="color:var(--ink-text);">＋ New binder</button>`);
-  pop.innerHTML = rows.join('');
-  for (const button of pop.querySelectorAll('button[data-pick]')) {
-    if (button.dataset.pick === source) button.disabled = true;
-  }
-  document.body.appendChild(pop);
-  const r = anchorEl.getBoundingClientRect();
-  // Fixed positioning in viewport coordinates: the pop must sit ABOVE full
-  // screen overlays (Manage copy) and never depend on page scroll. Flip above
-  // the anchor when there's no room below, and clamp to the right edge.
-  pop.style.top = r.bottom + 6 + 'px';
-  pop.style.left = Math.max(8, r.left) + 'px';
-  if (r.bottom + 6 + pop.offsetHeight > window.innerHeight - 8) {
-    pop.style.top = Math.max(8, r.top - pop.offsetHeight - 6) + 'px';
-  }
-  if (r.left + pop.offsetWidth > window.innerWidth - 8) {
-    pop.style.left = Math.max(8, window.innerWidth - pop.offsetWidth - 8) + 'px';
-  }
-  const close = () => pop.remove();
-  pop.querySelectorAll('button[data-pick]').forEach((b) =>
-    b.addEventListener('click', () => {
-      close();
-      onPick(b.dataset.pick || null);
-    }),
-  );
-  pop.querySelectorAll('.bp-edit').forEach((b) =>
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const binder = state.collection.binders.find((x) => x.id === b.dataset.ed);
+function openBinderPicker(anchor, summary, source, onPick) {
+  const targets = [...state.collection.binders, {id:'', name:'Unsorted'}];
+  openCollectionPicker('binderPicker', anchor, 'Add to binder', summary,
+    targets.map(({id,name}) => `<button type="button" class="destination-row" data-pick="${escapeHtml(id).replace(/"/g, '&quot;')}" ${id===source?'disabled':''}>
+      ${mIco(id ? 'binder' : 'collection')}<span>${escapeHtml(name)}</span></button>`).join(''),
+    'New binder', id => onPick(id || null),
+    pick => promptNewBinder(binder => {
       if (!binder) return;
-      openInAppPrompt('Rename binder', 'New binder name', binder.name, (name) => {
-        if (name && name.trim()) {
-          binder.name = name.trim();
-          saveCollection();
-          close();
-          render();
-        }
-      });
-    }),
-  );
-  pop.querySelector('button[data-newb]').addEventListener('click', () => {
-    openInAppPrompt('New binder name', 'Binder name', '', (name) => {
-      if (name && name.trim()) {
-        const b = { id: 'bnd_' + Date.now().toString(36), name: name.trim() };
-        state.collection.binders.push(b);
-        saveCollection();
-        close();
-        onPick(b.id);
-      }
-    });
-  });
-  setTimeout(
-    () =>
-      document.addEventListener('click', function once(ev) {
-        if (!pop.contains(ev.target)) {
-          close();
-          document.removeEventListener('click', once);
-        }
-      }),
-    0,
-  );
+      state.collection.binders.push(binder);
+      saveCollection();
+      pick(binder.id);
+    }));
 }
 
 /* ---- printings dropdown with set symbols (shared by collection UIs) ---- */
@@ -1651,8 +1584,8 @@ function renderColItemSheet(idx) {
   });
   el.querySelector('#ciMoveB').addEventListener('click', (e) => {
     e.stopPropagation();
-    openBindersPop(
-      e.currentTarget,
+    openBinderPicker(
+      e.currentTarget, it.name, it.binder || '',
       (bid) => {
         const dest = bid || null;
         if ((it.binder || null) === dest) return; // same place — nothing to do
@@ -1692,7 +1625,6 @@ function renderColItemSheet(idx) {
           { ok: trS('Move') },
         );
       },
-      false,
     );
   });
   el.querySelector('#ciFoil').addEventListener('click', () => {

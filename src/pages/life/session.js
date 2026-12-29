@@ -100,8 +100,14 @@ try {
 } catch (e) {}
 
 document.addEventListener('visibilitychange', () => {
+  if (!state.lifeOpen) return;
+  if (state.life.setupDone) {
+    syncLifeTurnTimer();
+    if (document.hidden) lifeAutosave({ immediate: true });
+    else expireLifeDeltas();
+  }
   // Browsers drop the lock when the tab is backgrounded — take it again on return
-  if (document.visibilityState === 'visible' && state.lifeOpen) {
+  if (document.visibilityState === 'visible') {
     acquireWakeLock();
     lockLifeOrientation();
   }

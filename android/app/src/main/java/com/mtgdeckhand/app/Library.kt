@@ -246,6 +246,14 @@ abstract class Library {
             if(consume(it.id)==1) add(Copy(destinations[it.printing]?:target.id,it.printing,it.name,proxy=proxy && target.deck,foil=foil))
         }
     }
+    @Transaction open suspend fun createFromScans(shelf:Shelf,scans:List<Scan>){
+        require(shelf.deck && scans.isNotEmpty())
+        create(shelf)
+        scans.forEach {
+            check(consume(it.id)==1)
+            add(Copy(shelf.id,it.printing,it.name,proxy=shelf.virtual))
+        }
+    }
     @Transaction open suspend fun importBackup(batch: Batch) {
         batch.shelves.forEach { create(it) }
         batch.cards.forEach { add(it) }
