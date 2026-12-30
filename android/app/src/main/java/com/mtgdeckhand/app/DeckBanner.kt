@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -16,6 +20,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +29,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
+// Keep a swipe past the last control from continuing into the Stats tab.
+private object BannerScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource)=Offset(available.x,0f)
+    override suspend fun onPostFling(consumed:Velocity,available:Velocity)=Velocity(available.x,0f)
+}
+
 // Deck pages sit inside an 8 dp library gutter. Extend just the glass and artwork.
 internal fun Modifier.deckBleed()=layout{measurable,constraints->
     val edge=8.dp.roundToPx()
@@ -31,9 +42,8 @@ internal fun Modifier.deckBleed()=layout{measurable,constraints->
     layout(content.width-2*edge,content.height){content.place(-edge,0)}
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:ShelfMetrics,rows:Map<String,OracleRow>,
+internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,summary:ShelfMetrics,rows:Map<String,OracleRow>,
                         readOnly:Boolean,command:(String)->Unit,matches:List<DeckCombo> = emptyList(),likes:(@Composable ()->Unit)?=null,
                         violations:List<String> = emptyList(),waived:List<String> = emptyList(),viewPicker:@Composable ()->Unit){
     val art=deck.coverId ?: cards.firstOrNull{it.section=="Commander"}?.printing ?:
@@ -47,7 +57,6 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
     }
     val manual=deck.bracket?.takeIf{it in 1..5}
     var explaining by remember(deck.id){mutableStateOf(false)}
-    val target=if(commanderFormat(deck.format))100 else 60
     val edit=if(readOnly)Modifier else Modifier.clickable(onClickLabel="Edit deck"){command("Overview")}
     if(explaining && report!=null)BracketDetails(report,manual,if(readOnly)null else {{command("Overview")}}){explaining=false}
     Box(Modifier.deckBleed().fillMaxWidth()){
@@ -58,12 +67,19 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
         Column(Modifier.fillMaxWidth().padding(top=inset).padding(horizontal=14.dp)){
             Spacer(Modifier.height(28.dp))
             val desc=deck.description.orEmpty()
-            if(!readOnly || desc.isNotBlank())Text(desc.ifBlank{"Add description"},
-                Modifier.fillMaxWidth().then(edit).padding(vertical=4.dp),fontSize=13.sp,lineHeight=17.sp,
-                color=Foreground.copy(.83f),maxLines=2,overflow=TextOverflow.Ellipsis)
-            FlowRow(Modifier.fillMaxWidth().padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
-                verticalArrangement=Arrangement.spacedBy(5.dp),itemVerticalAlignment=Alignment.CenterVertically){
+            if(!readOnly || desc.isNotBlank() || likes!=null)Row(Modifier.fillMaxWidth(),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(if(readOnly)desc else desc.ifBlank{"Add description"},
+                    Modifier.weight(1f).then(edit).padding(vertical=4.dp),fontSize=13.sp,lineHeight=17.sp,
+                    color=Foreground.copy(.83f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                likes?.invoke()
+            }
+            Row(Modifier.fillMaxWidth().nestedScroll(BannerScroll).horizontalScroll(rememberScrollState()).padding(vertical=5.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
                 val pill=Modifier.background(Foreground.copy(.12f),RoundedCornerShape(20.dp))
+                if(!readOnly)Text("Win rate "+deck.playLog.orEmpty().winRateLabel(),
+                    pill.clickable(onClickLabel="Game log"){command("Game log")}.padding(horizontal=10.dp,vertical=6.dp),
+                    fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
                 if(matches.isNotEmpty())Text(if(matches.size==1)"1 combo" else "${matches.size} combos",
                     pill.clickable{showCombos=true}.padding(horizontal=11.dp,vertical=6.dp),
                     fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
@@ -72,10 +88,6 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
                     Text("Bracket $level",Modifier.background(base.copy(.85f),RoundedCornerShape(20.dp))
                         .clickable(onClickLabel="Explain bracket"){explaining=true}.padding(horizontal=11.dp,vertical=6.dp),
                         color=bracketInk(level,base.luminance()>.5f),fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
-                }
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    DeckGlyphs(summary.colors.ifEmpty{"C"}.map{it.toString()})
-                    likes?.invoke()
                 }
                 if(violations.isNotEmpty()){
                     var expanded by remember(deck.id){mutableStateOf(false)}
@@ -91,16 +103,7 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,count:Int,summary:S
                             }
                         }},confirmButton={TextButton(onClick={expanded=false}){Text("Close")}})
                 }
-            }
-            HorizontalDivider(color=Foreground.copy(.14f))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                val countLabel=if(readOnly && deck.format.isEmpty())count.toString() else "$count / $target"
-                for((title,value) in listOf("Cards" to countLabel,"Cost" to summary.label())){
-                    Column(Modifier.weight(1f).padding(vertical=8.dp)){
-                        Text(title,fontSize=11.sp,lineHeight=14.sp,color=Muted)
-                        Text(value,fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
-                    }
-                }
+                Text(summary.label(),Modifier.padding(horizontal=5.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
                 viewPicker()
             }
         }

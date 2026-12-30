@@ -658,10 +658,9 @@ function openLogGameOverlay(d) {
     cardOpts.length - 1,
     ...cardOpts.slice(1).sort((a, b) => a.v.localeCompare(b.v)),
   );
-  // The 60s are one-on-one: no pod size, no commander damage -- but the
-  // opposing deck and who started are worth keeping.
-  const isC = deckIsConstructed(d);
-  const byOpts = LOG_ENDINGS.filter((x) => !(isC && x === 'Commander damage')).map((x) => ({
+  const oneOnOne = gameIsOneOnOne(d);
+  const people = gameParticipantsEditor(oneOnOne);
+  const byOpts = LOG_ENDINGS.filter((x) => !(oneOnOne && x === 'Commander damage')).map((x) => ({
     v: x,
     l: x,
   }));
@@ -671,7 +670,7 @@ function openLogGameOverlay(d) {
   const local = {
     res: 'W',
     by: 'Combat',
-    pod: isC ? '2' : '4',
+    pod: oneOnOne ? '2' : '4',
     mull: '0',
     mana: 'ok',
     turns: '',
@@ -681,7 +680,6 @@ function openLogGameOverlay(d) {
     note: '',
     byTxt: '',
     open: null,
-    opp: '',
     play: 'play',
   };
   const el = document.createElement('div');
@@ -716,17 +714,17 @@ function openLogGameOverlay(d) {
     >
       ${transferHeaderHtml('Log a game', d.name || 'Record your result and what decided the game.', 'lgClose', '', 'Close game log')}
       <div class="glog-form transfer-body">
-        <div class="glog-frow">
-          <span class="glog-lbl">Result</span>${segHtml('res', 'res', [
+        <section class="glog-section game-result">
+          <h3>Result</h3>${segHtml('res', 'res', [
             ['W', 'Won'],
             ['L', 'Lost'],
           ])}
-        </div>
+        </section>
+        <div id="lgPlayers"></div>
+        <section class="glog-section"><h3>Game details</h3>
         ${
-          isC
-            ? `<div class="opp-chips" id="lgOppChips">${oppChipsHtml(oppSuggestions(d, local.opp, 6))}</div>
-        <div class="glog-frow"><label class="glog-lbl" for="lgOpp">${trS('Opponent')}</label><input id="lgOpp" type="text" enterkeyhint="done" autocomplete="off" class="glog-num" maxlength="60" placeholder="${escapeHtml(trS('Their deck'))}" value="${escapeHtml(local.opp)}"></div>
-        <div class="glog-frow"><span class="glog-lbl">${trS('Start')}</span>${segHtml(
+          oneOnOne
+            ? `<div class="glog-frow"><span class="glog-lbl">${trS('Start')}</span>${segHtml(
           'play',
           'play',
           [
@@ -742,7 +740,7 @@ function openLogGameOverlay(d) {
         </div>
         ${local.by === 'Other' ? `<div class="glog-frow"><label class="glog-lbl" for="lgByTxt">Details</label><input id="lgByTxt" type="text" enterkeyhint="done" class="glog-num" maxlength="60" placeholder="${escapeHtml(trS('How did it end?'))}" value="${escapeHtml(local.byTxt)}"></div>` : ''}
         ${
-          isC
+          oneOnOne
             ? ''
             : `<div class="glog-frow"><span class="glog-lbl">Pod size</span>${segHtml(
                 'pod',
@@ -752,7 +750,8 @@ function openLogGameOverlay(d) {
                   ['3', '3'],
                   ['4', '4'],
                   ['5', '5'],
-                ],
+                  ...[6, 7, 8].filter(n => n <= Number(local.pod)).map(n => [String(n), String(n)]),
+                ].filter(([n]) => Number(n) > people.count),
               )}</div>`
         }
         <div class="glog-frow">
@@ -795,6 +794,8 @@ function openLogGameOverlay(d) {
             value="${escapeHtml(local.dead)}"
           />
         </div>
+        </section>
+        <section class="glog-section"><h3>Card performance</h3>
         <div class="glog-frow">
           <span class="glog-lbl">MVP card</span>
           <div class="glog-csbox">${csLocal('lgMvp', cardOpts, local.mvp, '—', 'cs-cardgrid')}</div>
@@ -805,14 +806,21 @@ function openLogGameOverlay(d) {
             ${csLocal('lgWeak', cardOpts, local.weak, '—', 'cs-cardgrid')}
           </div>
         </div>
-        <label class="transfer-label" for="lgNote">Notes</label>
-        <textarea id="lgNote" class="bulk-textarea" placeholder="Notes — what decided this game?">
-${escapeHtml(local.note)}</textarea>
+        </section>
+        <section class="glog-section">
+          <label class="transfer-label" for="lgNote">Notes</label>
+          <textarea id="lgNote" maxlength="2000" class="bulk-textarea" placeholder="What decided the game?">${escapeHtml(local.note)}</textarea>
+        </section>
       </div>
       <footer class="game-log-actions">
         <button type="button" class="primary-btn" id="lgSave">Save game</button>
       </footer>
     </section>`;
+    people.mount(el.querySelector('#lgPlayers'), local.res, () => {
+      syncInputs();
+      local.pod = String(Math.max(Number(local.pod), people.count + 1));
+      renderSheet();
+    });
     wireSheet();
     enhanceSearchFields(el);
     el.querySelector('.glog-form').scrollTop = scroll;
@@ -827,7 +835,6 @@ ${escapeHtml(local.note)}</textarea>
     local.dead = el.querySelector('#lgDead')?.value ?? local.dead;
     local.note = el.querySelector('#lgNote')?.value ?? local.note;
     local.byTxt = el.querySelector('#lgByTxt')?.value ?? local.byTxt;
-    local.opp = el.querySelector('#lgOpp')?.value ?? local.opp;
   };
   const fieldOf = (id) => (id === 'lgBy' ? 'by' : id === 'lgMvp' ? 'mvp' : 'weak');
   function closePicker() {
@@ -844,28 +851,6 @@ ${escapeHtml(local.note)}</textarea>
         closePicker();
       } else closeTopOverlay();
     });
-    const oppIn = el.querySelector('#lgOpp');
-    if (oppIn) {
-      const paintOpp = () => {
-        const c = el.querySelector('#lgOppChips');
-        if (c) c.innerHTML = oppChipsHtml(oppSuggestions(d, local.opp, 6));
-      };
-      oppIn.addEventListener('input', () => {
-        local.opp = oppIn.value;
-        paintOpp();
-      });
-      el.querySelector('#lgOppChips')?.addEventListener('click', (e) => {
-        const c = e.target.closest('[data-opp]');
-        if (!c) return;
-        local.opp = c.dataset.opp;
-        oppIn.value = local.opp;
-        paintOpp();
-      });
-      if (!metaFormat(deckFormat(d)))
-        loadMetaData()
-          .then(paintOpp)
-          .catch(() => {});
-    }
     el.querySelectorAll('[data-lseg] button').forEach((b) =>
       b.addEventListener('click', () => {
         syncInputs();
@@ -928,11 +913,11 @@ ${escapeHtml(local.note)}</textarea>
         weak: local.weak || '',
         note: local.note.trim(),
       };
-      if (isC) {
+      if (oneOnOne) {
         entry.pod = 2;
         entry.play = local.play === 'draw' ? 'draw' : 'play';
-        if (local.opp.trim()) entry.opp = local.opp.trim();
       }
+      people.save(entry);
       if (!d.playLog) d.playLog = [];
       d.playLog.push(entry);
       scheduleSave(d);
@@ -940,10 +925,10 @@ ${escapeHtml(local.note)}</textarea>
       state._localCsClose = null;
       closeOverlayThen(() => {
         if (state.screen !== 'decklist' || state.activeDeckId !== d.id) return;
-        if (!refreshDeckLog(d)) renderBuilderBody(d);
-        document.getElementById('logGameBtn')?.focus({ preventScroll: true });
+        if (refreshDeckLog(d)) document.getElementById('logGameBtn')?.focus({ preventScroll: true });
+        else document.getElementById('dockAddCards')?.focus({ preventScroll: true });
       });
-      toast(entry.res === 'W' ? 'Victory logged. ⚔' : 'Logged — every loss is data.');
+      toast(entry.res === 'W' ? 'Win logged.' : 'Loss logged.');
     });
   }
   renderSheet();
@@ -1018,9 +1003,9 @@ function wireBuilderBody(d) {
   const add = document.getElementById('dockAddCards');
   if (add) add.hidden = ['inspiration','comments'].includes(state.builderTab);
   const thread=document.querySelector('#builderBody .pg-comments');
-  const facts = document.querySelector('#builderBody .deck-banner-facts');
-  if (facts && groupSharing(d) && !facts.querySelector('.deck-like'))
-    facts.querySelector('.pips-mini').after(deckLikeButton({deck:'deck:'+d.id}));
+  const description = document.querySelector('#builderBody .deck-description-row');
+  if (description && groupSharing(d) && !description.querySelector('.deck-like'))
+    description.append(deckLikeButton({deck:'deck:'+d.id}));
   if(thread && groupSharing(d))wireGroupComments(thread,{deck:'deck:'+d.id},true);
   syncDeckEditorModal();
   if (state.builderTab === 'list') {

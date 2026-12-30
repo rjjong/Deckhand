@@ -5,7 +5,7 @@ html .tools-page .tool-sections {
   gap: 12px;
 }
 
-html .tools-page .panel-card {
+html :is(.tools-page, .peer-trade) .panel-card {
   --ink-text: var(--main-text);
   --sub-text: var(--main-sub);
   --sub-text-2: var(--main-sub-2);
@@ -513,7 +513,7 @@ html .trade-room-actions .trade-verdict {
   color:var(--ink-text);
 }
 .trade-room-actions .tr-eur { display:inline-block; max-width:100%; }
-#pgSheet .trade-room-actions { position:sticky; bottom:0; background:var(--panel-2); padding-block:6px; }
+#pgSheet .trade-room-actions { position:sticky; bottom:0; background:var(--ink); padding-block:6px; }
 .friend-trade-status:empty, .friend-trade-status:has(> small:only-child:empty) { display:none; }
 .friend-trade-offer { display:grid; gap:12px; }
 .friend-trade-offer .trade-side { padding:12px; min-width:0; }

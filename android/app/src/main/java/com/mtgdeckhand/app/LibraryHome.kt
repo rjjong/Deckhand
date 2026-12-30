@@ -352,7 +352,7 @@ internal fun CategoryTitle(label:String,count:Int,collapsed:Boolean,hold:(()->Un
 
 @Composable
 internal fun CategoryLabel(label:String){
-    Text(label.uppercase(),fontFamily=Cinzel,fontSize=13.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
+    Text(label.uppercase(),color=Accent,fontFamily=Cinzel,fontSize=13.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
 }
 
 @Composable

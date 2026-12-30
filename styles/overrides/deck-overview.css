@@ -153,12 +153,22 @@ html :is(.app, #sharedDeck) .deck-banner h1 {
   background: color-mix(in srgb, var(--main-text) 17%, transparent);
 }
 
+.deck-description-row {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+}
+.deck-description-row .deck-banner-description { min-width:0; }
+.deck-description-row .deck-like { margin-inline-start:auto; flex:none; }
+
+html.desk .deck-description-row { margin: 8px 0 20px; }
 html.desk .deck-banner-description {
   display: block;
   width: min(100%, 78ch);
   min-height: 1.5em;
   max-height: 3em;
-  margin: 8px 0 20px;
+  margin: 0;
   padding: 0;
   border: none;
   border-radius: 0;
@@ -186,8 +196,22 @@ html:is([data-main='W'], [data-theme='light']) #deckBannerDescription::placehold
 .deck-banner-tools {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 10px 18px;
+}
+.deck-banner-tools { flex-wrap: wrap; }
+.deck-banner-footer,
+.mobile-overview .deck-banner-facts {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-block: 4px;
+}
+.deck-banner-footer > *,
+.deck-banner-facts > * {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .deck-banner-footer,
@@ -197,7 +221,7 @@ html:is([data-main='W'], [data-theme='light']) #deckBannerDescription::placehold
 }
 
 .deck-banner-facts {
-  flex: 1;
+  flex: 1 0 auto;
   gap: 10px 20px;
 }
 
@@ -213,10 +237,6 @@ html:is([data-main='W'], [data-theme='light']) #deckBannerDescription::placehold
   color: var(--main-text);
 }
 
-.deck-banner .pips-mini {
-  margin: 0;
-}
-
 .deck-header-name {
   display:flex;
   flex-direction:column;
@@ -225,6 +245,42 @@ html:is([data-main='W'], [data-theme='light']) #deckBannerDescription::placehold
   align-items:center;
 }
 html.desk .deck-header-name { align-items:flex-start; }
+.deck-header-title,
+.deck-header-subtitle,
+#sharedDeck .deck-title-subtitle {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  max-width:100%;
+}
+.deck-header-subtitle {
+  color:var(--main-sub);
+  font:500 12px/18px Inter,system-ui,sans-serif;
+  letter-spacing:normal;
+}
+.deck-title-colors {
+  flex:none;
+  gap:2px;
+  margin-left:6px;
+}
+.deck-title-colors svg {
+  width:15px;
+  height:15px;
+  border-radius:50%;
+  box-shadow:0 0 0 1px rgb(0 0 0 / .4);
+}
+.deck-title-count {
+  flex:none;
+  white-space:pre;
+  font-variant-numeric:tabular-nums;
+}
+#sharedDeck :is(.deck-shared-name,.deck-shared-format) {
+  width:auto;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
 .deck-header-name :is(#brandTitleInner, #deckFormatValue) {
   display:block;
   min-width:0;
@@ -580,22 +636,13 @@ html .deck-workspace .mobile-overview {
 @media (max-width: 370px) {
   .mobile-overview .deck-banner-facts :is(.bracket-details,.deck-combos) { padding-inline:7px; }
 }
-.mobile-overview .deck-banner .pips-mini {
-  gap:3px;
-  filter:drop-shadow(0 1px 2px rgb(0 0 0 / .9));
-}
-.mobile-overview .pips-mini svg {
-  width:15px;
-  height:15px;
-  border-radius:50%;
-  box-shadow:0 0 0 1px rgb(0 0 0 / .45);
-}
+.mobile-overview .deck-description-row { margin:3px 0 9px; }
 .mobile-overview .deck-banner-description {
   display:block;
   width:100%;
   resize:none;
   padding:0;
-  margin:3px 0 9px;
+  margin:0;
   background:none;
   border:0;
   border-radius:0;
@@ -626,13 +673,10 @@ html .deck-workspace .mobile-overview {
 .mobile-deck-metrics {
   display:flex;
   align-items:center;
-  gap:4px;
-  padding:7px 0;
-  margin:0 12px;
-  border-top:1px solid color-mix(in srgb,var(--main-text) 14%,transparent);
+  gap:16px;
+  padding-inline-start:6px;
 }
 .mobile-deck-metrics > span {
-  flex:1;
   font-size:11px;
   color:var(--main-sub);
 }
@@ -822,7 +866,7 @@ html.desk #pgFolder { width:min(100%, 340px); align-self:flex-start; margin-righ
   background:color-mix(in srgb,var(--main-text) 5%,var(--ink)); color:var(--main-text);
   padding:12px; touch-action:pan-y; user-select:none; -webkit-touch-callout:none;
 }
-:is(#pgSheet, #deckCreator) .pg-initial {
+:is(#pgSheet, #deckCreator, #gamePickerOverlay) .pg-initial {
   position:relative; overflow:hidden; display:grid; place-items:center; flex:0 0 42px; height:42px;
   border-radius:50%; font-size:18px; font-weight:700; color:var(--scheme-accent);
   background:color-mix(in srgb,var(--scheme-accent) 13%,var(--ink));
@@ -949,12 +993,8 @@ html.desk .pg-chat article { transition: background-color .15s ease; }
 html.desk .pg-chat article:hover {
   background-color: color-mix(in srgb, var(--scheme-accent) 9%, transparent);
 }
-html.desk :is(.hub-card, .deck-menu-group, .hub-page) .hub-icon:not(.deck-danger-group *),
 html.desk .app > nav.app-navigation .banner-tab svg {
   color: var(--scheme-accent);
-}
-html.desk :is(.hub-card, .deck-menu-group, .hub-page) .hub-icon:not(.deck-danger-group *) {
-  background: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
 }
 
 /* Show the four most recent edits, keeping daily summaries, notes and Undo in full history. */
@@ -1060,15 +1100,15 @@ html.desk .stats-history .hist-reason { grid-column: 1 / -1; }
 .deck-tile-title .pg-like-total svg {
   width:17px; height:17px; color:inherit; fill:none; stroke:currentColor; filter:none;
 }
-.pg-chat .pg-like, .deck-banner-facts .pg-like {
+.pg-chat .pg-like, .deck-description-row .pg-like {
   display:inline-flex; gap:5px; align-items:center; justify-content:center;
   padding:6px 9px; min-height:34px; min-width:44px;
   color:inherit; font:inherit; font-size:13px; font-weight:600;
   border:0; border-radius:18px; background:transparent; vertical-align:middle;
 }
 .pg-chat .pg-like { margin:2px 6px 0 -7px; }
-.deck-banner-facts .pg-like { border:1px solid currentColor; }
-.pg-chat .pg-like[hidden], .deck-banner-facts .pg-like[hidden] { display:none; }
+.deck-description-row .pg-like { border:1px solid currentColor; }
+.pg-chat .pg-like[hidden], .deck-description-row .pg-like[hidden] { display:none; }
 .pg-like svg { width:17px; height:17px; }
 .pg-like:not(:disabled):hover { background:var(--hl); }
 .pg-like[aria-pressed=true] svg { color:var(--accent-ink); fill:currentColor; }

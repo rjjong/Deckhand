@@ -25,6 +25,7 @@ function openDeckAddMenu(d, event) {
         `<span class="ib">${SCANNER_ICON}</span>Scan cards`,
         () => openCardScanner({ mode: 'deck', deckId: d.id }),
       ],
+      ['deckLogGame', `<span class="ib">${ICONS.history}</span>Log a game`, () => openLogGameOverlay(d)],
       ...deckSetupAddActions(d),
     ],
     anchor,
@@ -182,22 +183,20 @@ function desktopDeckControlsHtml() {
     ${deckViewSegmentsHtml(dlView())}`;
 }
 
+function deckViewModes() {
+  const stack = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg>';
+  return [
+    ['stack', 'Stacks', stack],
+    ['grid', 'Tiles', VIEW_ICONS.grid],
+    ['text', 'List', VIEW_ICONS.text],
+  ];
+}
+
 function deckViewSegmentsHtml(mode) {
-  const stack =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg>';
-  const list =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>';
   return `<div class="deck-view-segments" role="group" aria-label="Card display">
-      ${[
-        ['stack', 'Stacks', stack],
-        ['grid', 'Tiles', VIEW_ICONS.grid],
-        ['text', 'List', list],
-      ]
-        .map(
-          ([key, label, icon]) =>
-            `<button type="button" data-dlview="${key}" aria-label="${label}" title="${label}" aria-pressed="${mode === key}">${icon}</button>`,
-        )
-        .join('')}
+      ${deckViewModes().map(([key, label, icon]) =>
+        `<button type="button" data-dlview="${key}" aria-label="${label}" title="${label}" aria-pressed="${mode === key}">${icon}</button>`,
+      ).join('')}
     </div>`;
 }
 
@@ -236,19 +235,14 @@ function wireDesktopDeckControls(row, d) {
 }
 
 function deckViewPickerHtml(mode = dlView()) {
-  const modes = [
-    ['grid', 'Tiles'],
-    ['stack', 'Stacks'],
-    ['text', 'List'],
-  ];
+  const modes = deckViewModes();
   const current = modes.find(([key]) => key === mode);
   return /* HTML */ `<details class="deck-view-picker">
     <summary aria-haspopup="menu" aria-label="Card display: ${current[1]}">
-      ${viewIco(current[0])}<span>${current[1]}</span
-      ><span class="deck-view-caret" aria-hidden="true">▾</span>
+      ${current[2]}<span class="deck-view-caret" aria-hidden="true">▾</span>
     </summary>
     <div class="deck-view-menu" role="menu" aria-label="Card display">
-      ${modes.map(([key, label]) => `<button type="button" role="menuitemradio" data-dlview="${key}" aria-checked="${mode === key}">${viewIco(key)}<span>${label}</span>${mode === key ? '<span aria-hidden="true">✓</span>' : ''}</button>`).join('')}
+      ${modes.map(([key, label, icon]) => `<button type="button" role="menuitemradio" data-dlview="${key}" aria-label="${label}" title="${label}" aria-checked="${mode === key}">${icon}</button>`).join('')}
     </div>
   </details>`;
 }
@@ -406,10 +400,11 @@ function wireDeckViewPicker(d) {
 function positionDeckDisplayMenu(picker) {
   const menu = picker.querySelector('.deck-view-menu');
   const bounds = picker.querySelector('summary').getBoundingClientRect();
-  menu.style.left = Math.max(8, Math.min(bounds.right - 156, innerWidth - 164)) + 'px';
-  menu.style.top =
-    (bounds.bottom + 148 < innerHeight - 60 ? bounds.bottom + 4 : Math.max(8, bounds.top - 148)) +
-    'px';
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(bounds.right - width, innerWidth - width - 8)) + 'px';
+  menu.style.top = (bounds.bottom + height < innerHeight - 60
+    ? bounds.bottom + 4 : Math.max(8, bounds.top - height - 4)) + 'px';
 }
 
 function wireDeckDisplayPicker(picker, changeMode) {

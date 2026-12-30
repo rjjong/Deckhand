@@ -8,6 +8,56 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.177",
+    d: "2026-12-29",
+    en: [
+      "Use the yellow + in Game log to record a game. In Add friend or Shared decks, tap + to enter a player or deck name.",
+      "Decks open in ascending mana value order. Likes sit beside the description, and the banner shows just the price.",
+      "Your secondary color now highlights more headings, menus and selected options.",
+      "Trades with friends on Stef’s app show the same receive and give panels, totals and balance. Cancel trade also works for offers waiting to send, and closed trades leave the tabs."
+    ]
+  },
+  {
+    v: "2.4.176",
+    d: "2026-12-29",
+    en: [
+      "Deck colors now sit beside the title, with the card count below. Use the icons to switch between Stacks, Tiles and List.",
+      "In Log a game, choose Add friend and Enter name to include someone outside your Playgroup. Guests can win too. The separate opponent field is gone."
+    ]
+  },
+  {
+    v: "2.4.175",
+    d: "2026-12-29",
+    en: [
+      "See friends’ avatars and shared deck counts when logging a game. Pick a friend to choose their deck, or select None of these.",
+      "Swipe across the deck banner to see all controls in one row. Win rate sits just before combos."
+    ]
+  },
+  {
+    v: "2.4.174",
+    d: "2026-12-29",
+    en: [
+      "With no cards selected, tap + in your deck and choose Log a game. Record a win or loss, add friends and optionally choose their shared decks. Mark the winner after a loss.",
+      "Your win rate appears beside your deck’s colors. Tap it to review your games.",
+      "Updated the deck combo catalog."
+    ]
+  },
+  {
+    v: "2.4.173",
+    d: "2026-12-29",
+    en: [
+      "Tap the star when creating a deck or in Deck settings to add it to Favorites. Tap again to remove it.",
+      "Already scanned messages now appear at the top of the scanner beside the camera controls.",
+      "Edits start syncing sooner. Check the sync status in your account while changes are uploading."
+    ],
+    android: [
+      "Choose a printing from a full-screen list with the card name in the header and separate Nonfoil and Foil options where available.",
+      "Deck deletions and settings changes appear immediately. A short status message shows when your changes have synced.",
+      "Tap the star when creating a deck or in Deck settings to add it to Favorites. Tap again to remove it.",
+      "Already scanned messages now appear at the top of the scanner beside the camera controls."
+    ]
+  },
+  {
     v: "2.4.172",
     d: "2026-12-29",
     en: [

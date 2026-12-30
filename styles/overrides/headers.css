@@ -163,19 +163,6 @@ html.desk .filter-screen .app-titlebar > .header-menu {
   }
 }
 
-#deckTitleColors {
-  flex: none;
-  gap: 2px;
-  margin-left: 8px;
-}
-#brandTitle:has(#deckTitleColors) #brandTitleInner {
-  min-width: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
   html.desk #root .app > .app-header.page-cap:has(#menuBtn) {
     padding-right: calc((var(--app-titlebar-h) - 40px) / 2) !important;
@@ -222,11 +209,23 @@ html:is([data-main="W"], [data-theme="light"]) body
   background: rgb(0 0 0 / .56) !important;
   border-radius: 24px;
 }
-html:not(.desk) :is(.menu-page, .settings-page, .decks-page #pgFolder) .hub-icon {
-  color: var(--scheme-accent);
-  background: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
+html :is(.menu-page, .settings-page, .tools-page, .tool-panel-heading, .trade-add,
+         .deck-menu-group, .app-dialog, .decks-page #pgFolder, .desk .hub-card, .desk .hub-page)
+  .hub-icon:not(:where(.deck-danger-group *, #clearTradeHistoryRow *, #clearLifeHistoryRow *, .pg-remove *)) {
+  color: var(--scheme-icon);
+  background: var(--scheme-glow);
 }
-html:not(.desk) :is(.menu-page, .settings-page, .decks-page #pgFolder) .hub-arrow { color: var(--scheme-accent); }
+html :is(.menu-page, .settings-page, .decks-page #pgFolder, .tools-page, .trade-add) .hub-arrow {
+  color: var(--scheme-icon);
+}
+html :is(.settings-page, .menu-page, .tools-page) .hub-card:is(:hover, :focus-visible),
+html :is(.trade-page, .peer-trade) .trade-side {
+  border-color: color-mix(in srgb, var(--scheme-accent) 32%, var(--line));
+}
+html :is(.tools-page, .settings-page, .deck-stats-layout, .deck-log) .panel-h,
+html .deck-workspace .cat-head .t {
+  color: var(--scheme-label);
+}
 
 html:not(.desk) #pgSheet.shared-with-me .app-titlebar h1 {
   margin: 0;

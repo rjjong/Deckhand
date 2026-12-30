@@ -66,6 +66,10 @@ function syncPaintStatus() {
   paintBackupReminder();
   const issue = document.getElementById('accountSyncIssue');
   if (issue) issue.textContent = syncIssueLabel();
+  syncPaintLast();
+}
+
+function syncPaintLast() {
   const last = document.getElementById('syncLastLine');
   if (last) last.textContent = syncLastLabel();
 }
@@ -105,7 +109,7 @@ function syncNoteChanges(changes) {
   for (const [key, deleted] of changes)
     if (syncRecordAllowed(key)) meta[key] = deleted ? { t: _syncClock, d: 1 } : { t: _syncClock };
   syncSaveMeta();
-  if (syncState()) syncSoon(1500);
+  if (syncState()) syncSoon();
 }
 
 function syncTouchDeck(id, deleted) {
@@ -176,7 +180,7 @@ try {
   };
 } catch {}
 
-function syncSoon(ms = 1500) {
+function syncSoon(ms = 300) {
   clearTimeout(_syncTimer);
   _syncTimer = setTimeout(() => syncRun('change'), ms);
 }
@@ -215,9 +219,9 @@ async function syncCall(body, _unused, signal) {
   }
 }
 
-function syncSnapshot() {
+function syncSnapshot(decks = state.decksIndex) {
   const out = Object.create(null);
-  for (const deck of state.decksIndex || []) {
+  for (const deck of decks || []) {
     const clean = { ...deck };
     delete clean._saveStatus;
     out['deck:' + deck.id] = JSON.stringify(slimDeckForSave(clean));
@@ -258,10 +262,8 @@ async function syncReadSnapshot() {
     );
     if (!deckStorageJobs.size && !collectionJob && before === after) break;
   }
-  const snapshot = syncSnapshot();
-  // IndexedDB is authoritative for saved decks, including edits from another
-  // tab. Do not publish a stale in-memory copy under that tab's new timestamp.
-  for (const key of Object.keys(snapshot)) if (key.startsWith('deck:')) delete snapshot[key];
+  // IndexedDB is authoritative, so skip serializing the in-memory decks.
+  const snapshot = syncSnapshot([]);
   for (const [key, raw] of Object.entries(persisted || {})) {
     const name = key.startsWith(LS_PREFIX) ? key.slice(LS_PREFIX.length) : key;
     if (name.startsWith('deck:'))
@@ -291,6 +293,23 @@ function syncPending(snapshot = syncSnapshot(), metadata = syncMeta()) {
       meta.d || snapshot[key] == null ? { t: meta.t, del: 1 } : { t: meta.t, v: snapshot[key] };
   }
   return out;
+}
+
+// Recheck only the change markers after an upload. Avoid serializing the
+// library again just to find out whether another edit arrived mid-request.
+function syncHasPending(linked) {
+  let games;
+  for (const [key, meta] of Object.entries(syncMeta())) {
+    if (!syncRecordAllowed(key) || !(meta.t > (linked.sent?.[key] || 0))) continue;
+    if (key.startsWith('saved-game:') && !meta.d) {
+      // Old games may already have aged out of the local ten-game list.
+      const source = syncRecordSource(key);
+      games ??= syncProjectStorage(source, localStorage.getItem(LS_PREFIX + source));
+      if (games[key] == null) continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 function syncSeed(t, snapshot = syncSnapshot()) {
@@ -376,7 +395,7 @@ async function syncApply(changes, linked = syncState(), generation = _syncGenera
   // saving is considered before applying collection/settings/game records.
   await flushCollection();
   syncSessionValid(linked, generation);
-  const snapshot = syncSnapshot(),
+  const snapshot = Object.keys(rest).length ? syncSnapshot([]) : {},
     sources = new Set();
   for (const [key, change] of Object.entries(rest)) {
     syncSessionValid(linked, generation);
@@ -465,7 +484,9 @@ async function syncRun(why = 'manual') {
     navigator.onLine === false
   )
     return null;
+  clearTimeout(_syncTimer);
   _syncBusy = true;
+  syncPaintLast();
   _syncController = new AbortController();
   syncReport(linked);
   let stage = 'persist', pendingCount = 0;
@@ -509,7 +530,7 @@ async function syncRun(why = 'manual') {
         linked.last = Date.now();
         linked.err = null;
         syncSaveState();
-        if (Object.keys(syncPending()).length) syncSoon(1500);
+        if (syncHasPending(linked)) syncSoon();
         if (migrated && !state.overlayStack.length) render();
         return migrated;
       }
@@ -568,7 +589,7 @@ async function syncRun(why = 'manual') {
       !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)
     )
       render();
-    if (Object.keys(syncPending()).length) syncSoon(1500);
+    if (syncHasPending(linked)) syncSoon();
     return applied;
   } catch (error) {
     if (generation === _syncGeneration && syncState() === linked) {
@@ -608,6 +629,7 @@ async function syncRun(why = 'manual') {
     return null;
   } finally {
     _syncBusy = false;
+    syncPaintLast();
     _syncController = null;
     reconcilePlayingOwnership();
     refreshCardCollectionQuantities();
@@ -652,6 +674,7 @@ function syncIssueLabel() {
 }
 
 function syncLastLabel() {
+  if (_syncBusy && syncState()) return 'Syncing…';
   const last = syncState()?.last;
   return last ? 'Last synced: ' + new Date(last).toLocaleString('en-GB') : 'Not synced yet';
 }

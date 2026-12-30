@@ -1073,7 +1073,7 @@ function createNewDeck(
   fmt,
   cmd,
   partner,
-  { open = true, persist = true, virtual = false, shareType = groupAccount() ? "friends" : "private" } = {},
+  { open = true, persist = true, fav = false, virtual = false, shareType = groupAccount() ? "friends" : "private" } = {},
 ) {
   const d = {
     id: uid(),
@@ -1085,6 +1085,7 @@ function createNewDeck(
     sideboard: [],
     tags: {},
     primer: '',
+    fav,
     virtual,
     format: fmt || 'commander',
     createdAt: Date.now(),

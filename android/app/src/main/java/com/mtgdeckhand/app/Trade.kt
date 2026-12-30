@@ -165,7 +165,7 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
         try{account.group("status")}catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){}
     }
-    val activeRoom=room?.let{selected->rooms.find{it.id==selected.id}?:selected}
+    val activeRoom=room?.let{selected->rooms.find{it.id==selected.id || (selected.remote && it.handle==selected.handle)}?:selected}
     val player=newFriend?:activeRoom?.let{GroupMember(it.handle,it.name,0,0,null,remote=it.remote,requestId=it.requestId)}
     @Composable fun tabs(){
         val visible=if(activeRoom!=null && rooms.none{it.handle==activeRoom.handle})rooms+activeRoom else rooms
@@ -360,22 +360,30 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
 }
 
 @Composable
-internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:Boolean,
-                      partnerAction:()->Unit,add:()->Unit,change:(Int)->Unit,linked:Boolean=false,inspect:(Int)->Unit,adjust:(Int,Int)->Unit){
+internal fun TradePanel(cards:List<TradeItem>,incoming:Boolean,name:String,partnerAction:()->Unit,
+                        linked:Boolean=true,ready:Boolean=true,content:@Composable ColumnScope.()->Unit){
     Frame{
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Icon(painterResource(if(incoming)R.drawable.web_imp else R.drawable.web_export),null,Modifier.size(22.dp),tint=Gold)
+            Icon(painterResource(if(incoming)R.drawable.web_imp else R.drawable.web_export),null,Modifier.size(22.dp),tint=Accent)
             Column(Modifier.weight(1f).padding(horizontal=8.dp).clickable(enabled=incoming && (linked || ready),
                 onClickLabel=if(linked)"View profile" else "Edit trading partner",onClick=partnerAction)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(name,Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
-                    if(incoming && !linked)Icon(painterResource(R.drawable.web_edit),"Edit trading partner",Modifier.padding(start=5.dp).size(16.dp),tint=Gold)
+                    if(incoming && !linked)Icon(painterResource(R.drawable.web_edit),"Edit trading partner",Modifier.padding(start=5.dp).size(16.dp),tint=Accent)
                 }
                 Text(if(incoming)"Cards you receive" else "Cards you give",fontSize=12.sp,color=Muted)
             }
             Text(cards.totalLabel(),fontWeight=FontWeight.Bold)
         }
         HorizontalDivider(color=Accent.copy(.36f))
+        content()
+    }
+}
+
+@Composable
+internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:Boolean,
+                      partnerAction:()->Unit,add:()->Unit,change:(Int)->Unit,linked:Boolean=false,inspect:(Int)->Unit,adjust:(Int,Int)->Unit){
+    TradePanel(cards,incoming,name,partnerAction,linked,ready){
         cards.forEachIndexed{i,c->
             Row(Modifier.fillMaxWidth().clickable{inspect(i)}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                 AsyncImage(c.img,null,Modifier.width(42.dp).aspectRatio(.715f))
@@ -405,7 +413,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
     var printing by remember{mutableStateOf(false)}
     var finishes by remember{mutableStateOf<List<String>?>(null)}
     if((incoming || original?.external==true) && original!=null && selected==null){
-        Printings(Copy("","",original.name),close,chooseFinish={card,isFoil->
+        Printings(Copy("",original.printingId().orEmpty(),original.name,foil=original.foil),close,chooseFinish={card,isFoil->
             finishes=card.finishes
             foil=isFoil
             selected=Copy("",card.id,card.name).apply{edition=listOfNotNull(card.set_name,card.collector_number).joinToString(" #")}
@@ -443,9 +451,9 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=8.dp)){
-        MobileBar(if(original!=null)"Change printing" else if(incoming)"Receive cards" else "Give cards",close,linked=original==null)
-        Spacer(Modifier.height(SearchGap))
-        if(original!=null)Text(original.name) else Box(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)){
+        MobileBar(if(original!=null)"Change printing" else if(incoming)"Receive cards" else "Give cards",close,subtitle=original?.name,linked=true)
+        if(original==null)Spacer(Modifier.height(SearchGap))
+        if(original==null)Box(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)){
             SearchPill(term,{term=it},"Card name…"){}
         }
         if(incoming && original==null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -490,7 +498,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
             },confirmButton={TextButton(enabled=photo(c.printing)!=null,onClick={
                 add(mapOf("side" to if(incoming)"a" else "b","value" to c.printing,"foil" to foil,"external" to !incoming),c)
             }){Text(if(original==null)"Add to trade" else "Use printing")}},dismissButton={TextButton(onClick={selected=null}){Text("Cancel")}})
-            if(printing)Printings(c,{printing=false},chooseFinish={card,isFoil->
+            if(printing)Printings(c.copy(foil=foil),{printing=false},chooseFinish={card,isFoil->
                 printing=false
                 finishes=card.finishes
                 foil=isFoil
@@ -542,7 +550,7 @@ internal fun TradeCardDetails(cache:OfflineCards,item:TradeItem,close:()->Unit,e
                         FilterChip(foil,{foil=!foil},{Text("Foil")},enabled=printingId!=null &&
                             finishes?.containsAll(listOf("foil","nonfoil"))!=false)
                     }
-                    if(selecting)Printings(card,{selecting=false},chooseFinish={next,isFoil->
+                    if(selecting)Printings(card.copy(printing=printingId.orEmpty(),foil=foil),{selecting=false},chooseFinish={next,isFoil->
                         chosen=next
                         foil=isFoil
                         selecting=false

@@ -70,7 +70,7 @@ internal fun ScannerSwitch(multiple:Boolean,select:(Boolean)->Unit) {
 }
 
 @Composable
-internal fun BinderOverlay(session:BinderSession,debug:Boolean,review:(Int)->Unit) {
+internal fun BinderOverlay(session:BinderSession,review:(Int)->Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()){
         val width=maxWidth
         val height=maxHeight
@@ -113,14 +113,17 @@ internal fun BinderOverlay(session:BinderSession,debug:Boolean,review:(Int)->Uni
                 .clickable{review(id)}.padding(4.dp),color=if(hit.uncertain)ButtonGold else mint,
                 maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)
         }
-        if(debug && session.debug.isNotBlank())Text(session.debug,Modifier.padding(start=10.dp,top=10.dp,end=80.dp)
-            .background(cameraGlass,RoundedCornerShape(8.dp)).padding(5.dp),color=Color.White,fontSize=11.sp)
     }
 }
+
+internal fun BinderSession.alreadyScanned(page:BinderPage)=
+    status=="Ready" && !page.failed && page.count==0 && !page.writing && hits.isNotEmpty()
 
 @Composable
 internal fun BinderActions(session:BinderSession,page:BinderPage,retry:()->Unit){
     val ready=session.status=="Ready"
+    val duplicate=session.alreadyScanned(page)
+    if(duplicate && session.guidance.isBlank())return
     Surface(color=cameraGlass,shape=RoundedCornerShape(20.dp)){
         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(horizontal=12.dp,vertical=4.dp)){
             val text=when{
@@ -128,7 +131,7 @@ internal fun BinderActions(session:BinderSession,page:BinderPage,retry:()->Unit)
                 !ready->session.status
                 page.count>0->"${page.count} saved to history"
                 page.writing->"Saving…"
-                session.hits.isNotEmpty()->"Already scanned"
+                duplicate->null
                 session.reading.isNotEmpty()->"Reading cards…"
                 else->"Keep whole cards in view"
             }
@@ -137,7 +140,7 @@ internal fun BinderActions(session:BinderSession,page:BinderPage,retry:()->Unit)
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f,false).padding(vertical=6.dp)){
-                Text(text,color=Color.White,fontSize=13.sp,lineHeight=16.sp)
+                if(text!=null)Text(text,color=Color.White,fontSize=13.sp,lineHeight=16.sp)
                 if(ready && !page.failed && session.guidance.isNotBlank())
                     Text(session.guidance,color=ButtonGold,fontSize=12.sp,lineHeight=15.sp)
             }

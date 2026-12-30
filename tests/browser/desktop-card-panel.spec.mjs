@@ -1647,7 +1647,7 @@ test('deck library groups by colors and estimated or chosen Commander brackets',
   await expect(page.locator('#deckTitleColors svg')).toHaveCount(2);
 });
 
-test('deck format sits below long titles and colors remain in the banner', async ({ page }, info) => {
+test('deck format and count sit below long titles with colors beside the name', async ({ page }, info) => {
   await page.evaluate(() => {
     const d = getDeck('panel-deck');
     d.name = 'A very long deck name with multiple words and colors';
@@ -1665,14 +1665,13 @@ test('deck format sits below long titles and colors remain in the banner', async
     expect(title.width).toBeGreaterThan(35);
     const format=await page.locator('#brandTitle #deckFormatValue').boundingBox();
     expect(format.y).toBeGreaterThanOrEqual(title.y+title.height-1);
-    expect(colors.y).toBeGreaterThanOrEqual(format.y+format.height);
-    if (width >= 1000) {
-      expect(colors.y).toBeGreaterThan(title.y + title.height);
-      expect(colors.x + colors.width).toBeLessThanOrEqual((await page.locator('#deckBannerChange').boundingBox()).x);
-    } else {
-      expect(colors.x + colors.width).toBeLessThan(width);
-      expect(title.x + title.width).toBeLessThanOrEqual(menu.x);
-    }
+    const count=await page.locator('#brandTitle #deckCardCountValue').boundingBox();
+    expect(colors.x).toBeGreaterThanOrEqual(title.x+title.width-1);
+    expect(Math.abs(colors.y+colors.height/2-title.y-title.height/2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(count.y+count.height/2-format.y-format.height/2)).toBeLessThanOrEqual(1);
+    expect(count.x).toBeGreaterThan(format.x+format.width);
+    expect(colors.x+colors.width).toBeLessThanOrEqual(menu.x);
+    await expect(page.locator('.deck-banner #deckTitleColors, .deck-banner #deckCardCountValue')).toHaveCount(0);
   }
 });
 

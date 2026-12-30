@@ -16,6 +16,40 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 class BinderScannerTest {
+    private fun bounds(name:String):Rect {
+        val ui=InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun find(node:AccessibilityNodeInfo?):Rect? {
+            if(node==null)return null
+            if(node.text?.toString()==name || node.contentDescription?.toString()==name)
+                return Rect().also{node.getBoundsInScreen(it)}
+            return (0 until node.childCount).firstNotNullOfOrNull{find(node.getChild(it))}
+        }
+        val until=System.currentTimeMillis()+8000
+        while(System.currentTimeMillis()<until){
+            find(ui.rootInActiveWindow)?.let{return it}
+            Thread.sleep(100)
+        }
+        error("Missing $name")
+    }
+
+    @Test fun duplicateNoticeAboveLastScan(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val scan=Scan(5,"0000419b-0bba-4488-8f7a-6194544ce91e","Island",.96,15,2)
+        val message="Already scanned this printing"
+        try{
+            inst.runOnMainSync{activity.setContent{GuildTheme{
+                ScannerTopControls(scan,1,false,emptyMap(),false,{},{},notice=message)
+            }}}
+            val notice=bounds(message)
+            val history=bounds("Scan history")
+            assertTrue(notice.right<=history.left)
+            assertTrue(notice.top<history.bottom)
+            assertTrue(notice.bottom<=bounds(scan.name).top)
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+
     // Optional local replay. Fixtures live only in the debug application's cache.
     @Test fun replaySamePageAtSeveralAngles(){
         assumeTrue(InstrumentationRegistry.getArguments().getString("binderAngles")=="true")
@@ -180,21 +214,6 @@ class BinderScannerTest {
                         activity.setContent { GuildTheme {
                             BinderActions(session,page){}
                         } }
-                    }
-                    val ui=inst.uiAutomation
-                    fun bounds(name:String):Rect {
-                        fun find(node:AccessibilityNodeInfo?):Rect? {
-                            if(node==null)return null
-                            if(node.text?.toString()==name || node.contentDescription?.toString()==name)
-                                return Rect().also{node.getBoundsInScreen(it)}
-                            return (0 until node.childCount).firstNotNullOfOrNull{find(node.getChild(it))}
-                        }
-                        val until=System.currentTimeMillis()+8000
-                        while(System.currentTimeMillis()<until){
-                            find(ui.rootInActiveWindow)?.let{return it}
-                            Thread.sleep(100)
-                        }
-                        error("Missing $name")
                     }
                     bounds("9 saved to history")
                     inst.runOnMainSync {

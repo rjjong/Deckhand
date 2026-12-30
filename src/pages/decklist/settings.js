@@ -1,3 +1,9 @@
+function deckFavoriteHtml(id, checked = false) {
+  return `<label class="playing-proxy-option deck-favorite-option" for="${id}">
+    <input type="checkbox" id="${id}"${checked ? ' checked' : ''}>${ICONS.favorite}<span>Favorite</span>
+  </label>`;
+}
+
 function openDeckSettings(deckId, trigger) {
   const deck = getDeck(deckId);
   if (!deck || reusableDialog('deckSettingsOverlay')) return;
@@ -36,6 +42,7 @@ function openDeckSettings(deckId, trigger) {
   }
   body.innerHTML = `<div id="deckSettingsBody" class="scanner-settings">
     ${visibilityHtml(deck.shareType || 'private')}
+    ${deckFavoriteHtml('deckFavorite', deck.fav)}
     ${settingsGroupHtml('House rules', houseRules.join(''))}
     ${
       deckIsConstructed(deck)
@@ -61,23 +68,17 @@ function openDeckSettings(deckId, trigger) {
     };
   });
   body.addEventListener('change', (event) => {
-    if(event.target.id==='deckShareType'){
-      const current=getDeck(deckId);
-      if(!current)return;
-      current.shareType=event.target.value;
-      current.updatedAt=Date.now();
-      void persistDeck(current,{reconcile:false});
-      render();
-      return;
-    }
-    if (event.target.type !== 'checkbox') return;
     const current = getDeck(deckId);
     if (!current) return;
-    const { id, checked } = event.target;
-    current.houseRules = { ...current.houseRules, [id]: checked };
+    const { id, checked, type, value } = event.target;
+    if (id === 'deckShareType') current.shareType = value;
+    else if (id === 'deckFavorite') current.fav = checked;
+    else if (type === 'checkbox') current.houseRules = { ...current.houseRules, [id]: checked };
+    else return;
     current.updatedAt = Date.now();
     void persistDeck(current, { reconcile: false });
-    refreshDecklistBox(current);
+    if (id === 'deckShareType' || id === 'deckFavorite') render();
+    else refreshDecklistBox(current);
   });
   dialog.querySelector('.transfer-close').focus({ preventScroll: true });
 }

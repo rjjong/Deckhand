@@ -35,6 +35,10 @@ data class PeerOffer(val tradeId:String,val incoming:Boolean,val state:String,va
     val sending:String?,val error:String?){
     val outgoing get()=if(incoming)want else give
     val received get()=if(incoming)give else want
+    val closing get()=sending=="withdraw" || sending=="cancel"
+    val active get()=!applied && !closing && state in listOf("open","accepted","done")
+    val canCancel get()=active && finished.isEmpty() && sending!="finish" &&
+        (state=="accepted" || state=="open" && !incoming)
     val unlocked get()=state=="accepted" && finished.isEmpty() && sending==null
     val title get()=when(state){
         "open"->if(!incoming)"Offer sent" else if(counterOf!=null)"Counteroffer" else "Incoming offer"
@@ -44,6 +48,11 @@ data class PeerOffer(val tradeId:String,val incoming:Boolean,val state:String,va
     }
 }
 internal data class PeerStart(val binder:String="",val names:Set<String> = emptySet(),val counter:PeerOffer?=null,val match:PeerCard?=null)
+
+private fun List<PeerCard>.priced(quotes:Map<TradeKey,TradeQuote>)=map{card->
+    val item=card.item()
+    item.priced(quotes[item.key()])
+}
 
 private val wireJson=GsonBuilder().serializeNulls().create()
 internal fun List<PeerCard>.tradeLines():String=wireJson.toJson(map{
@@ -61,20 +70,21 @@ private fun Throwable.tradeMessage()=when((this as? HttpException)?.code()){
 }
 
 @Composable
-private fun PeerLine(card:PeerCard,quotes:Map<TradeKey,TradeQuote>,match:String?=null,
+private fun PeerLine(card:PeerCard,quotes:Map<TradeKey,TradeQuote>,match:String?=null,stock:Boolean=false,
                      action:@Composable RowScope.()->Unit={}){
     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)){
         val img=photo(card.scryfallId.orEmpty())
-        if(img!=null)AsyncImage(img,null,Modifier.width(42.dp).aspectRatio(.715f).clip(RoundedCornerShape(4.dp)))
+        AsyncImage(img,null,Modifier.width(42.dp).aspectRatio(.715f).clip(RoundedCornerShape(4.dp)))
         Column(Modifier.weight(1f)){
             Text(card.name,fontWeight=FontWeight.SemiBold,fontSize=14.sp,lineHeight=18.sp)
             val print=listOfNotNull(card.set?.uppercase(),card.collectorNumber?.let{"#$it"},"Foil".takeIf{card.foil}).joinToString(" · ")
             if(print.isNotBlank())Text(print,color=Muted,fontSize=12.sp,lineHeight=16.sp)
             if(match!=null)Text(match,color=Accent,fontSize=12.sp,lineHeight=16.sp)
+            val price=quotes[card.item().key()]?.eur
+            Text(price?.let{"€%.2f".format(if(stock)it else it*card.quantity)}?:"—",fontSize=12.sp)
         }
         Text("×"+card.quantity,fontSize=13.sp)
-        Text(quotes[card.item().key()]?.eur?.let{"€%.2f".format(it)}?:"—",fontSize=13.sp,color=Muted)
         action()
     }
     HorizontalDivider(color=Foreground.copy(.1f))
@@ -82,7 +92,7 @@ private fun PeerLine(card:PeerCard,quotes:Map<TradeKey,TradeQuote>,match:String?
 
 @Composable
 internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvite?,back:()->Unit,
-                       profile:()->Unit,tabs:(@Composable ()->Unit)?,start:PeerStart?=null){
+                       profile:()->Unit,tabs:(@Composable ()->Unit)?,start:PeerStart?=null,selected:((TradeInvite?)->Unit)?=null){
     val scope=rememberCoroutineScope()
     var offers by remember{mutableStateOf<List<PeerOffer>?>(null)}
     var editing by remember{mutableStateOf(start)}
@@ -94,9 +104,20 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
     suspend fun call(action:String,fields:List<Pair<String,String>> = emptyList())=
         account.group("peer-trade","action" to action,"handle" to player.handle,
             "requestId" to requireNotNull(requestId),*fields.toTypedArray())
-    fun update(next:List<PeerOffer>){
+    suspend fun update(next:List<PeerOffer>,changed:Boolean=false){
         if(offers.orEmpty().any{old->!old.applied && next.any{it.tradeId==old.tradeId && it.applied}})account.refresh()
+        val hadTrade=invite!=null || offers.orEmpty().any{it.active}
         offers=next
+        val current=next.firstOrNull{it.active}
+        val closed=hadTrade && current==null
+        if(changed || closed){
+            try{account.group("status")}catch(e:CancellationException){throw e}
+            catch(_:Exception){ /* The normal status poll will retry. */ }
+        }
+        if(closed)selected?.invoke(null)
+        else if(invite==null && current!=null)selected?.invoke(TradeInvite(player.displayName,player.handle,
+            current.tradeId,current.incoming,if(current.state=="open")"pending" else "active",
+            remote=true,requestId=requestId))
     }
     fun perform(action:String,t:PeerOffer?,extra:List<Pair<String,String>> = emptyList()){
         if(busy)return
@@ -110,10 +131,9 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
         scope.launch{
             try{
                 val fields=if(t==null)extra else extra+listOf("room" to t.tradeId,"revision" to t.revision.toString())
-                update(requireNotNull(call(action,fields).peerOffers))
+                update(requireNotNull(call(action,fields).peerOffers),changed=true)
                 editing=null
                 revision++
-                account.group("status")
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
                 error=e.tradeMessage()
@@ -140,7 +160,7 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
     }
     val draft=editing
     if(draft!=null){
-        ComposeOffer(account,draft,busy,{binder->call("catalog",listOf("binder" to binder))}){give,want,note->
+        ComposeOffer(account,draft,busy,player.displayName,profile,::up,{binder->call("catalog",listOf("binder" to binder))}){give,want,note->
             perform(if(draft.counter==null)"propose" else "counter",draft.counter,
                 listOf("give" to give.tradeLines(),"want" to want.tradeLines(),"note" to note.trim()))
         }
@@ -151,7 +171,10 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
         if(error.isBlank())Loading() else OutlinedButton(onClick={revision++;error=""}){Text("Retry")}
         return
     }
-    val active=list.filter{it.state=="accepted" && !it.applied}
+    val live=list.filter{it.active}
+    val active=live.filter{it.state=="accepted"}.ifEmpty{live.takeIf{it.size==1}.orEmpty()}
+    val single=live.singleOrNull()
+    fun cancelTrade(t:PeerOffer)=perform(if(t.state=="open")"withdraw" else "cancel",t)
     val incoming=list.filter{it.incoming && it.state=="open"}.map{it.tradeId}
     var matches by remember{mutableStateOf(emptyList<PeerCard>())}
     LaunchedEffect(incoming){
@@ -162,65 +185,68 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
     }
     val keys=remember(list,matches){(list.flatMap{it.want+it.give}+matches).mapNotNull{it.item().key()}.distinct()}
     val quotes=tradeQuotes(keys,account.offline)
-    fun priced(cards:List<PeerCard>)=cards.map{it.item().let{item->item.priced(quotes[item.key()])}}
-    Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-        if(active.isNotEmpty()){
-            val trade=Trade(priced(active.flatMap{it.received}),priced(active.flatMap{it.outgoing}),player.displayName)
-            Text(trade.balanceLabel(),Modifier.weight(1f),fontWeight=FontWeight.Bold)
-        }else Spacer(Modifier.weight(1f))
-        OutlinedButton(enabled=!busy,onClick={error="";editing=PeerStart()}){Text("New offer")}
-    }
-    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=32.dp)){
-        if(list.isEmpty())item{Text("Choose cards from shared binders or offer spare cards from your collection.",color=Muted)}
-        items(list.sortedByDescending{it.tradeId==invite?.id},key={it.tradeId}){t->
-            Frame(t.title){
-                if(t.note.isNotBlank())Text(t.note)
-                if(t.sending!=null)Text("Sending…",color=Muted)
-                if(t.error!=null)Text(when(t.error){
-                    "stock"->"Check your spare cards, then retry Finish."
-                    "changed"->"The offer changed. Review it again."
-                    else->"The other server declined this change."
-                },color=IssueRed)
-                for(giving in listOf(true,false)){
-                    val cards=if(giving)t.outgoing else t.received
-                    if(cards.isEmpty())continue
-                    CategoryLabel(if(giving)"You give" else "You receive")
-                    cards.forEachIndexed{i,c->
-                        PeerLine(c,quotes){
-                            if(t.unlocked)IconButton(enabled=!busy,onClick={
-                                perform("remove",t,listOf("side" to if(giving==t.incoming)"want" else "give","line" to i.toString()))
-                            }){Icon(Icons.Default.Close,"Remove "+c.name,tint=IssueRed)}
-                        }
-                    }
-                }
-                if(t.sending==null && !t.applied){
-                    if(t.finished.isNotEmpty())Text("Your friend has finished.",color=Muted)
-                    if(t.state=="open" && t.incoming && t.give.size<60){
-                        val options=matches.filter{c->t.give.none{c.same(it)}}.take(4)
-                        if(options.isNotEmpty())CategoryLabel("From your Wants")
-                        options.forEach{card->
-                            PeerLine(card.copy(quantity=1),quotes){
-                                IconButton(enabled=!busy,onClick={editing=PeerStart(counter=t,match=card)}){
-                                    Icon(Icons.Default.Add,"Counter with "+card.name)
+    val balance=if(active.isEmpty())null else Trade(active.flatMap{it.received}.priced(quotes),
+        active.flatMap{it.outgoing}.priced(quotes),player.displayName)
+    Column(Modifier.fillMaxSize()){
+        Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.End){
+            OutlinedButton(enabled=!busy,onClick={error="";editing=PeerStart()}){Text("New offer")}
+        }
+        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=32.dp)){
+            if(list.isEmpty())item{Text("Choose cards from shared binders or offer spare cards from your collection.",color=Muted)}
+            items(list.sortedWith(compareByDescending<PeerOffer>{it.active}.thenByDescending{it.tradeId==invite?.id}),key={it.tradeId}){t->
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    CategoryLabel(if(t.closing)"Cancelling trade…" else t.title)
+                    if(t.note.isNotBlank())Text(t.note)
+                    if(t.sending!=null && !t.closing)Text("Sending…",color=Muted)
+                    if(t.error!=null)Text(when(t.error){
+                        "stock"->"Check your spare cards, then retry Finish."
+                        "changed"->"The offer changed. Review it again."
+                        else->"The other server declined this change."
+                    },color=IssueRed)
+                    for(giving in listOf(false,true)){
+                        val cards=if(giving)t.outgoing else t.received
+                        TradePanel(cards.priced(quotes),!giving,if(giving)"Me" else player.displayName,profile){
+                            cards.forEachIndexed{i,c->
+                                PeerLine(c,quotes){
+                                    if(t.unlocked)IconButton(enabled=!busy,onClick={
+                                        perform("remove",t,listOf("side" to if(giving==t.incoming)"want" else "give","line" to i.toString()))
+                                    }){Icon(Icons.Default.Close,"Remove "+c.name,tint=IssueRed)}
                                 }
                             }
                         }
                     }
-                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        if(t.state=="open" && t.incoming){
-                            TextButton(enabled=!busy,onClick={perform("decline",t)}){Text("Decline",color=IssueRed)}
-                            OutlinedButton(enabled=!busy,onClick={error="";editing=PeerStart(counter=t)}){Text("Counter")}
-                            Button(enabled=!busy,onClick={perform("accept",t)}){Text("Accept")}
-                        }else if(t.state=="open"){
-                            OutlinedButton(enabled=!busy,onClick={perform("withdraw",t)}){Text("Withdraw")}
-                        }else if(t.state=="accepted" || t.state=="done"){
-                            if(t.unlocked)TextButton(enabled=!busy,onClick={perform("cancel",t)}){Text("Cancel",color=IssueRed)}
-                            Button(enabled=!busy,onClick={confirm=t}){Text("Finish")}
+                    if(t!=single && t.canCancel)TextButton(enabled=!busy,onClick={cancelTrade(t)}){Text("Cancel trade",color=IssueRed)}
+                    if(t.sending==null && !t.applied){
+                        if(t.finished.isNotEmpty())Text("Your friend has finished.",color=Muted)
+                        if(t.state=="open" && t.incoming && t.give.size<60){
+                            val options=matches.filter{c->t.give.none{c.same(it)}}.take(4)
+                            if(options.isNotEmpty())CategoryLabel("From your Wants")
+                            options.forEach{card->
+                                PeerLine(card.copy(quantity=1),quotes){
+                                    IconButton(enabled=!busy,onClick={editing=PeerStart(counter=t,match=card)}){
+                                        Icon(Icons.Default.Add,"Counter with "+card.name)
+                                    }
+                                }
+                            }
+                        }
+                        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            if(t.state=="open" && t.incoming){
+                                TextButton(enabled=!busy,onClick={perform("decline",t)}){Text("Decline",color=IssueRed)}
+                                OutlinedButton(enabled=!busy,onClick={error="";editing=PeerStart(counter=t)}){Text("Counter")}
+                                Button(enabled=!busy,onClick={perform("accept",t)}){Text("Accept")}
+                            }else if(t!=single && (t.state=="accepted" || t.state=="done")){
+                                Button(enabled=!busy,onClick={confirm=t}){Text("Finish")}
+                            }
                         }
                     }
                 }
             }
         }
+        if(single!=null && (single.canCancel || single.state in listOf("accepted","done"))){
+            val finish=single.state!="open" && single.sending==null
+            TradeFooter(balance,!busy && single.canCancel,!busy && finish,{cancelTrade(single)},{confirm=single},
+                confirmLabel=if(finish)"Finish" else null)
+        }else if(balance!=null)Text(balance.balanceLabel(),Modifier.align(Alignment.CenterHorizontally).padding(10.dp),fontWeight=FontWeight.Bold)
     }
     confirm?.let{t->
         AlertDialog(onDismissRequest={confirm=null},title={Text("Finish trade?")},
@@ -231,7 +257,8 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
 }
 
 @Composable
-private fun ComposeOffer(account:AccountModel,start:PeerStart,busy:Boolean,load:suspend (String)->GroupReply,
+private fun ComposeOffer(account:AccountModel,start:PeerStart,busy:Boolean,name:String,profile:()->Unit,back:()->Unit,
+                         load:suspend (String)->GroupReply,
                          send:(List<PeerCard>,List<PeerCard>,String)->Unit){
     var binder by remember{mutableStateOf(start.binder)}
     var stock by remember{mutableStateOf<GroupReply?>(null)}
@@ -268,60 +295,63 @@ private fun ComposeOffer(account:AccountModel,start:PeerStart,busy:Boolean,load:
     val quotes=tradeQuotes((give+want+matches).mapNotNull{it.item().key()}.distinct(),account.offline)
     val binders=stock?.tradeBinders.orEmpty()
     val list=if(mine)give else want
-    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=32.dp)){
-        item{CategoryLabel(if(start.counter!=null)"Counteroffer" else "New offer")}
-        for(giving in listOf(true,false)){
-            val lines=if(giving)give else want
-            if(lines.isEmpty())continue
-            item{CategoryLabel(if(giving)"You give" else "You receive")}
-            items(lines.size){i->
-                val c=lines[i]
-                PeerLine(c,quotes){
-                    IconButton(enabled=!busy,onClick={
-                        if(c.quantity==1)lines.removeAt(i) else lines[i]=c.copy(quantity=c.quantity-1)
-                    }){Text("−",Modifier.semantics{contentDescription="Remove one "+c.name},fontSize=22.sp)}
-                }
-            }
-        }
-        item{
-            OutlinedTextField(note,{note=it.take(500)},label={Text("Optional message")},maxLines=4,
-                modifier=Modifier.fillMaxWidth(),enabled=!busy)
-            Button(modifier=Modifier.fillMaxWidth().padding(vertical=6.dp),
-                enabled=!busy && (give.isNotEmpty() || want.isNotEmpty()),onClick={send(give.toList(),want.toList(),note)}){
-                Text(if(busy)"Sending…" else if(start.counter==null)"Send offer" else "Send counteroffer")
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                for(side in listOf(false,true)){
-                    OutlinedButton(onClick={mine=side;query=""},modifier=Modifier.weight(1f),
-                        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(mine==side)Accent.copy(.16f) else androidx.compose.ui.graphics.Color.Transparent)){
-                        Text(if(side)"You give" else "You receive",color=if(mine==side)Accent else Foreground)
+    val draft=Trade(want.priced(quotes),give.priced(quotes),name)
+    Column(Modifier.fillMaxSize()){
+        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=32.dp)){
+            item{CategoryLabel(if(start.counter!=null)"Counteroffer" else "New offer")}
+            for(giving in listOf(false,true)){
+                val lines=if(giving)give else want
+                item{
+                    TradePanel(if(giving)draft.b else draft.a,!giving,if(giving)"Me" else name,profile){
+                        lines.forEachIndexed{i,c->
+                            PeerLine(c,quotes){
+                                IconButton(enabled=!busy,onClick={
+                                    if(c.quantity==1)lines.removeAt(i) else lines[i]=c.copy(quantity=c.quantity-1)
+                                }){Text("−",Modifier.semantics{contentDescription="Remove one "+c.name},fontSize=22.sp)}
+                            }
+                        }
                     }
                 }
             }
-            if(!mine && binders.isNotEmpty()){
-                val names=listOf("Shared binders")+binders.map{it.name}
-                Choice("Binder",names,binders.find{it.id==binder}?.name?:names.first()){s->
-                    binder=binders.getOrNull(names.indexOf(s)-1)?.id.orEmpty()
+            item{
+                OutlinedTextField(note,{note=it.take(500)},label={Text("Optional message")},maxLines=4,
+                    modifier=Modifier.fillMaxWidth(),enabled=!busy)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    for(side in listOf(false,true)){
+                        OutlinedButton(onClick={mine=side;query=""},modifier=Modifier.weight(1f),
+                            colors=ButtonDefaults.outlinedButtonColors(containerColor=if(mine==side)Accent.copy(.16f) else androidx.compose.ui.graphics.Color.Transparent)){
+                            Text(if(side)"You give" else "You receive",color=if(mine==side)Accent else Foreground)
+                        }
+                    }
+                }
+                if(!mine && binders.isNotEmpty()){
+                    val names=listOf("Shared binders")+binders.map{it.name}
+                    Choice("Binder",names,binders.find{it.id==binder}?.name?:names.first()){s->
+                        binder=binders.getOrNull(names.indexOf(s)-1)?.id.orEmpty()
+                    }
+                }
+                SearchPill(query,{query=it},"Card name…"){}
+                if(failed)OutlinedButton(onClick={failed=false}){Text("Couldn’t load cards · Retry")}
+                else if(stock==null)Loading(compact=true)
+                else{
+                    if(!mine && stock?.complete==false)Text("Partial list. Choose a binder to see its cards.",color=Muted)
+                    if(matches.isEmpty())Text(if(mine)"No matching spare cards." else "No matching shared cards.",color=Muted)
                 }
             }
-            SearchPill(query,{query=it},"Card name…"){}
-            if(failed)OutlinedButton(onClick={failed=false}){Text("Couldn’t load cards · Retry")}
-            else if(stock==null)Loading(compact=true)
-            else{
-                if(!mine && stock?.complete==false)Text("Partial list. Choose a binder to see its cards.",color=Muted)
-                if(matches.isEmpty())Text(if(mine)"No matching spare cards." else "No matching shared cards.",color=Muted)
+            items(matches){card->
+                val i=list.indexOfFirst{it.same(card)}
+                val existing=list.getOrNull(i)
+                val canAdd=if(existing!=null)existing.quantity<card.quantity else list.size<60
+                PeerLine(card,quotes,if(card.needed)if(mine)"On their Wants" else "On your Wants" else null,stock=true){
+                    IconButton(enabled=!busy && canAdd,onClick={
+                        if(existing==null)list.add(card.copy(quantity=1))
+                        else list[i]=existing.copy(quantity=existing.quantity+1)
+                    }){Icon(Icons.Default.Add,"Add "+card.name)}
+                }
             }
         }
-        items(matches){card->
-            val i=list.indexOfFirst{it.same(card)}
-            val existing=list.getOrNull(i)
-            val canAdd=if(existing!=null)existing.quantity<card.quantity else list.size<60
-            PeerLine(card,quotes,if(card.needed)if(mine)"On their Wants" else "On your Wants" else null){
-                IconButton(enabled=!busy && canAdd,onClick={
-                    if(existing==null)list.add(card.copy(quantity=1))
-                    else list[i]=existing.copy(quantity=existing.quantity+1)
-                }){Icon(Icons.Default.Add,"Add "+card.name)}
-            }
-        }
+        TradeFooter(draft,!busy,!busy && (give.isNotEmpty() || want.isNotEmpty()),back,
+            {send(give.toList(),want.toList(),note)},"Back",
+            if(busy)"Sending…" else if(start.counter==null)"Send offer" else "Send counteroffer")
     }
 }

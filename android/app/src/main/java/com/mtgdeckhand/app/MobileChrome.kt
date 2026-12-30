@@ -64,7 +64,7 @@ fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=fa
 @Composable
 fun Frame(title:String="",content:@Composable ColumnScope.()->Unit){
     Surface(Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(16.dp),
-        color=Glass,border=BorderStroke(.8.dp,Foreground.copy(.13f))){
+        color=Glass,border=BorderStroke(.8.dp,if(title.isEmpty())Foreground.copy(.13f) else Accent.copy(.27f))){
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(title.isNotEmpty()){
                 CategoryLabel(title)
@@ -120,7 +120,7 @@ fun BoxScope.AddMenu(actions:List<Triple<String,Int,()->Unit>>,count:Int=0,heade
 
 @Composable
 fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,apply:(()->Unit)?=null,subtitle:String?=null,
-             content:@Composable ColumnScope.()->Unit){
+             scrollable:Boolean=true,addLabel:String?=null,content:@Composable ColumnScope.()->Unit){
     androidx.compose.ui.window.Dialog(onDismissRequest=close,
         properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
         Surface(Modifier.fillMaxSize()){
@@ -129,13 +129,14 @@ fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,apply:(()->Unit)
                     if(reset!=null)HeaderIconButton(onClick=reset){Icon(Icons.Default.Refresh,"Reset")}
                 }
                 Box(Modifier.weight(1f)){
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=if(apply!=null)84.dp else 12.dp)){
+                    val scroll=if(scrollable)Modifier.verticalScroll(rememberScrollState()) else Modifier
+                    Column(Modifier.fillMaxSize().then(scroll).padding(bottom=if(apply!=null)84.dp else 12.dp)){
                         content()
                     }
                     if(apply!=null)FloatingActionButton(onClick=apply,
                         modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp),
                         shape=CircleShape,containerColor=ButtonGold,contentColor=Ink){
-                        Icon(painterResource(R.drawable.web_search),"Apply filters")
+                        Icon(painterResource(if(addLabel==null)R.drawable.web_search else R.drawable.web_plus),addLabel?:"Apply filters")
                     }
                 }
             }

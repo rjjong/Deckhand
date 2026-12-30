@@ -873,8 +873,14 @@ function navHtml() {
           id="brandTitle"
         >
           ${deck ? `<div class="deck-header-name">
-            ${desktop ? `<span id="brandTitleInner">${capInner}</span>` : `<button type="button" id="brandTitleInner" data-app-home title="Go to home">${capInner}</button>`}
-            <button type="button" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${escapeHtml(deckFormatSubtitle(deck))}</button>
+            <div class="deck-header-title">
+              ${desktop ? `<span id="brandTitleInner">${capInner}</span>` : `<button type="button" id="brandTitleInner" data-app-home title="Go to home">${capInner}</button>`}
+              ${deckTitleColorsHtml(deck)}
+            </div>
+            <div class="deck-header-subtitle">
+              <button type="button" id="deckFormatValue" aria-haspopup="dialog" title="Change format">${escapeHtml(deckFormatSubtitle(deck))}</button>
+              ${deckTitleCountHtml(deck)}
+            </div>
           </div>` : `<span id="brandTitleInner">${capInner}</span>`}
           ${target ? `<span class="search-deck-subtitle">Adding for ${escapeHtml(target.name)}</span>` : ''}
         </${desktop || deck ? 'div' : 'button'}>

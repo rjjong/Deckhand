@@ -390,10 +390,6 @@ html #sharedDeck .shared-deck-placeholder {
   white-space: pre-line;
 }
 
-#capDeckCount.deck-toolbar-metric {
-  cursor: default;
-}
-
 .deck-overview .dl-desc-text {
   color: var(--main-text);
   font:
@@ -902,7 +898,7 @@ html .deck-workspace .cat-head {
   padding: 0 0 12px;
   margin: 0 0 12px;
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--main-text) 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--scheme-accent) 35%, transparent);
   background: none;
   scroll-margin: 12px 0;
 }
@@ -1131,15 +1127,11 @@ html.desk .deck-metric-label {
   display: none;
 }
 
-.deck-view-picker :is(.ib, svg) {
+.deck-view-picker svg {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 21px;
+  height: 21px;
   flex: none;
-}
-
-.deck-view-caret {
-  margin-left: auto;
 }
 
 .deck-view-menu {
@@ -1147,8 +1139,8 @@ html.desk .deck-metric-label {
   z-index: 200;
   display: flex;
   flex-direction: column;
-  width: 156px;
-  padding: 6px;
+  gap: 3px;
+  padding: 5px;
   border: 1px solid color-mix(in srgb, var(--main-text) 22%, transparent);
   border-radius: 12px;
   background: var(--ink);
@@ -1159,32 +1151,22 @@ html.desk .deck-metric-label {
   display: none;
 }
 
-.deck-view-menu button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px;
+.deck-banner .deck-view-menu button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--main-text);
-  font:
-    500 13px/1.4 'Inter',
-    system-ui,
-    sans-serif;
-  cursor: pointer;
-  text-align: left;
 }
 
-.deck-view-menu button[aria-checked='true'] {
-  color: var(--ink-text);
-  background: color-mix(in srgb, var(--accent-ink) 8%, transparent);
-}
-
-.deck-view-menu button > span:last-child:not(:nth-child(2)) {
-  margin-left: auto;
+.deck-banner .deck-view-menu button[aria-checked='true'] {
+  color: var(--scheme-accent);
+  background: var(--scheme-glow);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .deck-view-picker summary:focus-visible {

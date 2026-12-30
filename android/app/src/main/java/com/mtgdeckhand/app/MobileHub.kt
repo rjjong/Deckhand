@@ -62,7 +62,7 @@ fun HubRow(icon:Int,label:String,hint:String,click:()->Unit)=HubRow(icon,label,h
 @Composable
 internal fun HubRow(icon:Int,label:String,hint:String,count:Int,click:()->Unit){
     Surface(onClick=click,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(18.dp),
-        border=BorderStroke(.8.dp,Foreground.copy(.17f)),color=Glass){
+        border=BorderStroke(.8.dp,Accent.copy(.23f)),color=Glass){
         Row(Modifier.padding(14.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.size(40.dp)){
                 Icon(painterResource(icon),null,Modifier.fillMaxSize().background(Accent.copy(.12f),RoundedCornerShape(11.dp)).padding(10.dp),tint=Accent)
@@ -79,7 +79,7 @@ internal fun HubRow(icon:Int,label:String,hint:String,count:Int,click:()->Unit){
                 Text(label,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 if(hint.isNotBlank())Text(hint,color=Muted,fontSize=12.sp,lineHeight=18.sp)
             }
-            Text("›",fontSize=22.sp)
+            Text("›",color=Accent,fontSize=22.sp)
         }
     }
 }

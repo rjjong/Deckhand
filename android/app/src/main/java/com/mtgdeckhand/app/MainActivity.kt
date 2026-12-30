@@ -270,7 +270,7 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                     }
                 }
                 if(binder!=null) {
-                    BinderOverlay(binder,options.debug){id->
+                    BinderOverlay(binder){id->
                         val hits=binder.hits
                         reviewId=page.existing(hits.map{it.scan}).getOrNull(hits.indexOfFirst{it.index==id})?.id
                         review()
@@ -295,7 +295,9 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                 ScannerTopControls(if(binder==null)latest else null,scans.size,options.debug,owned,
                     if(camera?.cameraInfo?.hasFlashUnit()==true)torch else null,
                     openHistory={review();latest=null;torch=false},
-                    toggleTorch={torch=it;camera?.cameraControl?.enableTorch(it)})
+                    toggleTorch={torch=it;camera?.cameraControl?.enableTorch(it)},
+                    notice=if(binder?.alreadyScanned(page)==true)"Already scanned" else ignored,
+                    binderDebug=binder?.debug)
                 Column(Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(binder!=null){
@@ -303,9 +305,9 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                     }else {
                         if(options.debug) Text((if(options.local) "Device" else "Server")+" · ${frame.fps} fps",
                             Modifier.background(Glass,RoundedCornerShape(8.dp)).padding(8.dp))
-                        if(ignored!=null || options.debug || frame.message !in setOf("Preparing scanner…","Ready","Scanned · move to the next card","Reading card…","Looking for a match…"))
+                        if(ignored==null && (options.debug || frame.message !in setOf("Preparing scanner…","Ready","Scanned · move to the next card","Reading card…","Looking for a match…")))
                         Surface(shape = RoundedCornerShape(22.dp),color = Glass) {
-                            Text(ignored ?: frame.message,Modifier.padding(horizontal=16.dp,vertical=10.dp),fontSize=14.sp)
+                            Text(frame.message,Modifier.padding(horizontal=16.dp,vertical=10.dp),fontSize=14.sp)
                         }
                     }
                     if(pack!=null)Button(onClick=::review,
@@ -331,9 +333,14 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
 
 @Composable
 internal fun ScannerTopControls(latest:Scan?,count:Int,debug:Boolean,owned:Map<String,Int>,
-                                torch:Boolean?,openHistory:()->Unit,toggleTorch:(Boolean)->Unit) {
+                                torch:Boolean?,openHistory:()->Unit,toggleTorch:(Boolean)->Unit,
+                                notice:String?=null,binderDebug:String?=null) {
     Row(Modifier.fillMaxWidth().padding(10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Box(Modifier.weight(1f)){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            if(notice!=null)Text(notice,Modifier.background(Color.Black.copy(.82f),RoundedCornerShape(12.dp))
+                .padding(horizontal=12.dp,vertical=8.dp),color=ButtonGold,fontSize=14.sp)
+            if(debug && !binderDebug.isNullOrBlank())Text(binderDebug,Modifier.background(Glass,RoundedCornerShape(8.dp))
+                .padding(5.dp),color=Color.White,fontSize=11.sp)
             if(latest!=null){
                 Surface(shape=RoundedCornerShape(18.dp),color=Glass.copy(.86f),
                     border=BorderStroke(1.dp,Foreground.copy(.22f))){

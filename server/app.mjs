@@ -11,6 +11,8 @@ import { createMoxfield } from './services/moxfield.mjs';
 import { peerCreator, publicFeed, publicPeerDeck } from './services/public-deck-feed.mjs';
 import { createInspiration } from './services/inspiration.mjs';
 import { createServer } from 'node:http';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
@@ -54,9 +56,26 @@ const MIME = { apk: 'application/vnd.android.package-archive', zip: 'application
   png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', map: 'application/json; charset=utf-8', gz: 'application/gzip', wasm: 'application/wasm' };
 
 function json(res, status, body, headers = {}) {
+  sendJson(res, status, JSON.stringify(body), headers);
+}
+
+function sendJson(res, status, payload, headers) {
   res.writeHead(status, { 'content-type': MIME.json, 'cache-control': 'no-store',
     'x-content-type-options': 'nosniff', ...headers });
-  res.end(JSON.stringify(body));
+  res.end(payload);
+}
+
+const compress = promisify(gzip);
+async function syncJson(req, res, body, headers = {}) {
+  const payload = JSON.stringify(body);
+  const options = { ...headers, vary: 'Accept-Encoding' };
+  const encodings = (req.headers['accept-encoding'] || '').toLowerCase().split(',');
+  if (payload.length < 4096 || !encodings.some((entry) => entry.trim() === 'gzip'))
+    return sendJson(res, 200, payload, options);
+  // Large library responses repeat shelf and card identifiers. Use a fast
+  // compression level off the request thread, keeping small replies cheap.
+  const compressed = await compress(payload, { level: 1 });
+  if (!res.destroyed) sendJson(res, 200, compressed, { ...options, 'content-encoding': 'gzip' });
 }
 
 async function readBody(req, limit) {
@@ -400,7 +419,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           const input = await readBody(req, 256 * 1024);
           syncRequest.operation = input?.op;
           const result = await libraryRequest(storage.sync, auth.user.sync_space, input, scryfall);
-          return json(res, 200, result, { 'cache-control': 'no-store' });
+          return await syncJson(req, res, result);
         }
         if (api === 'feedback') {
           if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method' });
@@ -478,6 +497,8 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
           if (syncRequest && result.status >= 400)
             syncReports.capture(res,auth.user,body?.op,result.status,syncRequest.error || new Error(result.json.error));
           if (res.destroyed) return;
+          if (api === 'sync' && result.status === 200)
+            return await syncJson(req, res, result.json, result.headers);
           return json(res, result.status, result.json, result.headers);
         } finally {
           res.off('close', disconnected);

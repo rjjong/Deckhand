@@ -70,6 +70,7 @@ test.beforeEach(async ({ page }) => {
 async function openAddMenu(page, option, trigger = '#dockAddCards') {
   await page.locator(trigger).click();
   await expect(page.locator('#fabMenu .fab-action')).toHaveText([
+    'Log a game',
     'Scan cards',
     'Import cards',
     'Search cards',
@@ -100,6 +101,59 @@ async function expectAlignedActionCircles(page, anchor) {
   }
 }
 
+test('game log accepts a guest winner by name without a Playgroup account',async({page})=>{
+  await openAddMenu(page,'Log a game');
+  const log=page.getByRole('dialog',{name:'Log a game'});
+  await expect(log.locator('#lgOpp, #lgOppChips')).toHaveCount(0);
+  await log.getByRole('button',{name:'Lost'}).click();
+  await log.getByRole('button',{name:'Add friend'}).click();
+  const picker=page.getByRole('dialog',{name:'Add friend'});
+  await picker.getByRole('button',{name:'Enter name'}).click();
+  await page.getByRole('textbox',{name:'Player name'}).fill('   ');
+  await expect(page.locator('#iapOk')).toBeDisabled();
+  await page.getByRole('textbox',{name:'Player name'}).fill('  Robin  ');
+  await page.locator('#iapOk').click();
+  await expect(log.getByText('Guest')).toBeVisible();
+  await log.locator('button.game-player-deck').click();
+  const decks=page.getByRole('dialog',{name:'Shared decks'});
+  await decks.getByRole('button',{name:'Enter deck name'}).click();
+  await page.locator('#iapCancel').click();
+  await decks.getByRole('button',{name:'Enter deck name'}).click();
+  await page.getByRole('dialog',{name:'Deck name',exact:true}).getByRole('textbox').fill('  Bears  ');
+  await page.locator('#iapOk').click();
+  await expect(log.locator('button.game-player-deck')).toContainText('Bears');
+  await log.getByLabel('Winner · Robin').click();
+  await log.getByRole('button',{name:'Save game'}).click();
+  await page.locator('#deckWinRate').click();
+  await expect(page.locator('#glogList')).toContainText('Winner · Robin · Bears');
+});
+
+test('game log opens from plus and the win rate follows saves and deletion', async ({page}) => {
+  const rate = page.locator('#deckWinRate');
+  await expect(rate).toContainText('—');
+  const log = page.getByRole('dialog', { name: 'Log a game' });
+  for (const [result, percentage] of [['Lost', '0%'], ['Won', '50%'], ['Won', '67%']]) {
+    await openAddMenu(page, 'Log a game');
+    await expect(log.getByRole('button',{name:'Add friend'})).toBeVisible();
+    await log.getByRole('button', { name: result, exact: true }).click();
+    await log.getByRole('button', { name: 'Save game' }).click();
+    await expect(log).toHaveCount(0);
+    await expect(rate).toContainText(percentage);
+  }
+  await rate.click();
+  const add=page.getByRole('button',{name:'Log a game'});
+  await expect(add).toHaveCSS('border-radius','50%');
+  const dialog=await page.locator('#deckLogOverlay .deck-dialog').boundingBox();
+  const pos=await add.boundingBox();
+  expect(dialog.x+dialog.width-pos.x-pos.width).toBeCloseTo(17,0);
+  expect(dialog.y+dialog.height-pos.y-pos.height).toBeCloseTo(17,0);
+  await page.locator('#glogToggle').click();
+  await page.locator('[data-dellog="0"]').click();
+  await page.locator('#iacOk').click();
+  await expect(rate).toContainText('100%');
+  expect(await page.evaluate(() => getDeck('b').playLog)).toBeUndefined();
+});
+
 test('add actions animate separately, close cleanly, and match the other floating buttons', async ({
   page,
 }) => {
@@ -114,7 +168,7 @@ test('add actions animate separately, close cleanly, and match the other floatin
   });
   await openAddMenu(page);
   await expectAlignedActionCircles(page, page.locator('#dockAddCards'));
-  await expect(page.locator('.fab-action-icon')).toHaveCount(3);
+  await expect(page.locator('.fab-action-icon')).toHaveCount(4);
   expect(
     await page
       .locator('.fab-action')

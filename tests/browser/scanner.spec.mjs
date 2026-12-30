@@ -807,6 +807,10 @@ test('session setting distinguishes sets and artwork with the same name and Orac
   const visibleNames = page.locator('.scanner-detection:not([hidden]) .scanner-detection-name');
   await expect(visibleNames).toHaveText(['Scrying Glass'], { timeout: 10000 });
   await expect(page.locator('#scannerIgnored')).toContainText('Already scanned this printing');
+  const notice = await page.locator('#scannerIgnored').boundingBox();
+  const controls = await page.locator('.scanner-floating-controls').boundingBox();
+  expect(notice.y).toBeCloseTo(controls.y);
+  expect(notice.x + notice.width).toBeLessThan(controls.x);
   await expect(page.locator('#scannerIgnored')).toBeHidden({ timeout: 4500 });
   const changed = await page.evaluate(() => {
     liveResult = {
@@ -1282,6 +1286,7 @@ test('Scan deck preserves every physical copy and registers ownership for existi
   await page.locator('#scannerAddAll').click();
   await picker.locator('#scannerCreateDeck').click();
   await page.locator('#newDeckName').fill('Scanned deck');
+  await page.locator('#newDeckFavorite').check();
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/new-deck-themed-${info.project.name}.png` });
   await page.locator('#newDeckFmtBtn').click();
@@ -1295,11 +1300,13 @@ test('Scan deck preserves every physical copy and registers ownership for existi
     const deck = state.decksIndex.find((deck) => deck.name === 'Scanned deck');
     return {
       id: deck.id,
+      fav: deck.fav,
       format: deck.format,
       cards: deck.cards.map((card) => ({ id: card.id, pin: card.pin })),
     };
   });
   expect(created.format).toBe('modern');
+  expect(created.fav).toBe(true);
   expect(created.cards).toEqual([
     { id: other.id, pin: true },
     { id: card.id, pin: true },

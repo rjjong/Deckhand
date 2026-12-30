@@ -93,6 +93,32 @@ function tagsFor(rows) {
   const tags = rows.get('globalTags');
   return tags && typeof tags === 'object' && !Array.isArray(tags) ? tags : {};
 }
+// These are historical labels in the owner's log. They never grant access to
+// another player's deck and do not contain the friend's cards or share token.
+function gameParticipants(game, strict = false) {
+  const valid = value => typeof value === 'string' && value.trim() && value.length <= 256;
+  const players = Array.isArray(game.participants) ? game.participants : [];
+  const participants = [];
+  const seen = new Set();
+  for (const p of players.slice(0, 7)) {
+    if (!valid(p?.handle) || !valid(p.name) || seen.has(p.handle)) continue;
+    const player = { handle: p.handle, name: p.name };
+    if (valid(p.deckId) && valid(p.deckName)) {
+      player.deckId = p.deckId;
+      player.deckName = p.deckName;
+    } else if (strict) check(p.deckId == null && p.deckName == null);
+    participants.push(player);
+    seen.add(p.handle);
+  }
+  const winner = game.res === 'L' && seen.has(game.winner) ? game.winner : null;
+  if (strict) {
+    check(game.participants == null || Array.isArray(game.participants));
+    check(participants.length === players.length && participants.length < game.pod);
+    check(game.winner == null || winner != null);
+  }
+  return participants.length ? { participants, ...(winner && { winner }) } : {};
+}
+
 export function project(rows, { sharedWantsOnly = false } = {}) {
   const wants = new Map(),
     excluded = new Set(),
@@ -161,7 +187,7 @@ export function project(rows, { sharedWantsOnly = false } = {}) {
         printing:e.card?.id || undefined, undone:!!e.undone, to:String(e.to || ''),
       })).concat(timestamp(row.createdAt) ? [{deck:key,ts:timestamp(row.createdAt),type:'created',name:row.name}] : []) : undefined,
       playLog: deck && Array.isArray(row.playLog) ? row.playLog.filter(g=>g && Number.isSafeInteger(g.t)).map(g=>({
-        t:g.t,res:g.res==='W'?'W':'L',note:String(g.note||''),opp:String(g.opp||''),mana:String(g.mana||'ok'),
+        ...gameParticipants(g),t:g.t,res:g.res==='W'?'W':'L',note:String(g.note||''),opp:String(g.opp||''),mana:String(g.mana||'ok'),
         play:String(g.play||''),pod:Number(g.pod)||2,turns:Number(g.turns)||null,mull:Number(g.mull)||0,
       })) : undefined,
       landSettings: deck ? row.landSettings : undefined,
@@ -689,7 +715,9 @@ function editLog(rows, input, save) {
     check(Number.isInteger(game.pod) && game.pod>=2 && game.pod<=8 && Number.isInteger(game.mull) && game.mull>=0 && game.mull<=99);
     check(game.turns==null || (Number.isInteger(game.turns) && game.turns>=0 && game.turns<=999));
     check(['play','draw',''].includes(game.play));
-    log.push({t:Date.now(),res:game.res,mana:game.mana,opp:game.opp,note:game.note,
+    const t = timestamp(game.t) || Date.now();
+    check(!log.some(g=>g?.t===t), 'duplicate', 422);
+    log.push({...gameParticipants(game, true),t,res:game.res,mana:game.mana,opp:game.opp,note:game.note,
       pod:game.pod,play:game.play,mull:game.mull,turns:game.turns});
   }
   save(target,{...deck,updatedAt:Date.now()});

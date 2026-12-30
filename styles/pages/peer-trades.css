@@ -1,4 +1,4 @@
-.peer-trade,.pt-content,.peer-trade .pg-box {
+.peer-trade,.pt-content,.pt-offer,.peer-trade .pg-box {
   display:flex;
   flex-direction:column;
   gap:10px;
@@ -11,12 +11,28 @@
 .peer-trade .pt-side {display:block;margin:8px 0 4px;font-weight:650;}
 .peer-trade .pt-actions { display:flex; align-items:center; gap:7px; flex-wrap:wrap;justify-content:flex-end; }
 .peer-trade .pt-actions > button { padding:8px 12px; min-height:40px;flex:1 1 auto;width:auto; }
-.peer-trade .pt-actions button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);}
+.peer-trade .pt-actions button[aria-pressed=true] {border-color:var(--scheme-accent);color:var(--main-text);background:color-mix(in srgb,var(--scheme-accent) 12%,transparent);}
 .peer-trade .pt-line { display:flex; min-width:0;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent);font-size:.87rem; }
 .peer-trade .pt-line > div {flex:1;min-width:0;overflow-wrap:anywhere;}
 .peer-trade .pt-line img {width:44px; aspect-ratio:0.715; border-radius:4px;}
 .peer-trade .pt-line button {padding:0; width:36px;flex:0 0 36px;min-height:36px;font-size:1.2rem;}
-.peer-trade .pt-match {color:var(--accent);}
 .peer-trade .pt-price {font-variant-numeric:tabular-nums;}
 .peer-trade .pt-error {color:var(--red,#e36861);}
-.trade-page:has(.peer-trade) .trade-toolbar-shell {display:none;}
+.trade-page:has(.peer-trade) .trade-toolbar-shell:has(.trade-room-actions:empty),
+.peer-trade .trade-room-actions:empty {display:none;}
+.pt-title, .peer-trade .pt-side {color:var(--scheme-label);}
+.pt-offer + .pt-offer {padding-top:16px; border-top:1px solid var(--line);}
+.pt-note {margin:0;}
+.pt-balance {display:contents;}
+.trade-room-actions:has(.pt-balance) > :is(button,.pt-balance),
+.trade-room-actions .pt-balance .trade-verdict {grid-row:1;}
+.peer-trade .pt-actions .trade-cancel {background:none;border:none;color:var(--danger-ink);}
+.peer-trade .trade-side .pt-line:last-child {border-bottom:none;padding-bottom:0;}
+.peer-trade .pt-line small {color:var(--main-sub);}
+.peer-trade .pt-line .pt-price {color:inherit;}
+.peer-trade .pt-line .pt-match {color:var(--scheme-label);}
+.peer-trade .trade-room-actions {z-index:2;color:var(--main-text);}
+.peer-trade .trade-room-actions .trade-verdict {color:inherit;}
+.pt-offer .trade-side .tool-panel-heading {margin-bottom:8px;gap:12px;}
+.peer-trade .trade-total {font:600 15px/1.2 'JetBrains Mono',monospace;}
+.peer-trade .pt-offer textarea {padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--main-field);color:var(--main-text);}

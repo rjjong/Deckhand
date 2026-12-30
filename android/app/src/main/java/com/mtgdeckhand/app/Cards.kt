@@ -455,7 +455,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     menu=""
                     if(c.printing!=printing.id || c.foil!=foil)change(
                         c.copy(printing=printing.id,foil=foil).also {
-                            it.eur=printing.prices?.get(if(foil)"eur_foil" else "eur")?.toDoubleOrNull()
+                            it.eur=printing.finishPrice(foil)?.toDoubleOrNull()
                         })
                 })
                 if(menu=="move") AlertDialog(onDismissRequest={menu=""},title={Text("Move Cards To")},
@@ -520,64 +520,93 @@ internal fun requiredFoil(finishes:List<String>?):Boolean?{
     }
 }
 
+private fun CardData.finishPrice(foil:Boolean)=if(foil)prices?.get("eur_foil")?:prices?.get("eur_etched") else prices?.get("eur")
+
 @Composable
-internal fun PrintingRow(card:CardData,copy:Copy,allowFoil:Boolean,choose:(Boolean)->Unit){
-    val required=requiredFoil(card.finishes)
-    val foil=required==true
-    Surface(onClick={
-        choose(foil && !copy.proxy)
-    },shape=RoundedCornerShape(12.dp),
-        color=if(card.id==copy.printing)MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface){
-        Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-            PrintingArt(card.id,card.name,Modifier.width(64.dp))
-            Column(Modifier.weight(1f).padding(start=12.dp)){
-                Text(card.set_name.orEmpty(),fontWeight=FontWeight.Bold)
-                Text("#${card.collector_number}",fontSize=13.sp,color=Muted)
-                (if(foil)card.prices?.get("eur_foil")?:card.prices?.get("eur_etched") else card.prices?.get("eur"))?.let{Text("€$it",color=Mint)}
+private fun RowScope.PrintingFinish(label:String,price:String?,current:Boolean,choose:()->Unit){
+    Surface(selected=current,onClick=choose,modifier=Modifier.weight(1f).heightIn(min=48.dp),
+        shape=RoundedCornerShape(10.dp),color=if(current)Gold.copy(.12f) else Color.Transparent,
+        border=BorderStroke(1.dp,if(current)Gold else Foreground.copy(.22f))){
+        Column(Modifier.padding(horizontal=4.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.Center){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                if(current)Icon(Icons.Default.Check,null,Modifier.size(15.dp),tint=Gold)
+                Text(label,color=if(current)Gold else Foreground,fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=17.sp)
             }
-            if(allowFoil && !copy.proxy && required!=false){
-                OutlinedButton(onClick={choose(true)}){
-                    Text(if(required==true)"Foil only" else "Foil")
-                }
-            }
-            if(card.id==copy.printing)Text(" ✓",color=Gold)
+            if(price!=null)Text("€$price",color=Mint,fontSize=12.sp,lineHeight=16.sp)
         }
     }
 }
 
 @Composable
-fun Printings(copy:Copy,close:()->Unit,
-              chooseFinish:((CardData,Boolean)->Unit)?=null,pick:(String)->Unit={}) {
-    var page by remember { mutableIntStateOf(1) }
-    var result by remember { mutableStateOf<Results?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(page,retry) {
-        result=null
-        failed=false
+internal fun PrintingRow(card:CardData,copy:Copy,allowFoil:Boolean,choose:(Boolean)->Unit){
+    val required=requiredFoil(card.finishes)
+    val current=card.id==copy.printing
+    val hasFinishes=allowFoil && !copy.proxy
+    Surface(onClick={choose(required==true && !copy.proxy)},shape=RoundedCornerShape(14.dp),
+        color=Glass,border=BorderStroke(1.dp,if(current)Gold else Foreground.copy(.12f))){
+        Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+            PrintingArt(card.id,card.name,Modifier.width(78.dp))
+            Column(Modifier.weight(1f).padding(start=12.dp)){
+                Text(card.set_name.orEmpty(),fontWeight=FontWeight.SemiBold,fontSize=15.sp,lineHeight=19.sp)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    card.collector_number?.let{Text("#$it",fontSize=13.sp,color=Muted)}
+                    if(current)Text("Current printing",color=Gold,fontSize=12.sp)
+                }
+                if(hasFinishes){
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        if(required!=true)PrintingFinish(if(required==false)"Nonfoil only" else "Nonfoil",
+                            card.finishPrice(false),current && !copy.foil){choose(false)}
+                        if(required!=false)PrintingFinish(if(required==true)"Foil only" else "Foil",
+                            card.finishPrice(true),current && copy.foil){choose(true)}
+                    }
+                }else card.finishPrice(required==true)?.let{Text("€$it",color=Mint,fontSize=13.sp)}
+            }
+        }
+    }
+}
+
+@Composable
+fun Printings(copy:Copy,close:()->Unit,chooseFinish:((CardData,Boolean)->Unit)?=null,
+              load:suspend (String,Int)->Results=api::prints,pick:(String)->Unit={}) {
+    var page by remember(copy.name){mutableIntStateOf(1)}
+    var retry by remember{mutableIntStateOf(0)}
+    var result by remember(copy.name,page,retry){mutableStateOf<Results?>(null)}
+    var failed by remember(copy.name,page,retry){mutableStateOf(false)}
+    LaunchedEffect(copy.name,page,retry) {
         try {
             val front=copy.name.substringBefore(" // ").replace("\"","\\\"")
-            result=api.prints("!\"$front\" game:paper",page)
-        } catch(e:CancellationException){throw e}
+            result=load("!\"$front\" game:paper",page)
+        }catch(e:CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
-    ToolPage("Change printing",close){
-        Frame(copy.name){
-            if(failed)TextButton(onClick={retry++}){Text("Couldn’t load printings. Retry")}
-            else if(result==null)Loading()
-            else key(page){
-                val list=result!!.data.filter{it.name==copy.name}
-                if(list.isEmpty())Text("No matching paper printings.")
-                LazyColumn(Modifier.heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    items(list,key={it.id}){card->
-                        PrintingRow(card,copy,chooseFinish!=null){foil->
-                            if(chooseFinish!=null)chooseFinish(card,foil) else pick(card.id)
-                        }
+    ToolPage("Change printing",close,subtitle=copy.name,scrollable=false){
+        val list=remember(result,copy.name){result?.data?.filter{it.name==copy.name}}
+        if(list.isNullOrEmpty()){
+            Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){
+                when{
+                    failed->TextButton(onClick={retry++}){Text("Couldn’t load printings. Retry")}
+                    list==null->Loading()
+                    else->Text("No matching paper printings.")
+                }
+            }
+        }else key(page){
+            LazyVerticalGrid(GridCells.Adaptive(320.dp),modifier=Modifier.fillMaxWidth().weight(1f),
+                contentPadding=PaddingValues(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp)){
+                items(list,key={it.id}){card->
+                    PrintingRow(card,copy,chooseFinish!=null){foil->
+                        if(chooseFinish!=null)chooseFinish(card,foil) else pick(card.id)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+        }
+        if(page>1 || result?.has_more==true){
+            HorizontalDivider(color=Foreground.copy(.13f))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 if(page>1)TextButton(onClick={page--}){Text("Previous")}
+                Spacer(Modifier.weight(1f))
                 if(result?.has_more==true)TextButton(onClick={page++}){Text("Next")}
             }
         }

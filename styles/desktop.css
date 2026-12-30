@@ -123,17 +123,8 @@ html.desk .brand-banner .compass.active {
   background: var(--scheme-glow);
 }
 
-html.desk #capDeckCount {
-  left: var(--dl) !important;
-  font-size: 14px !important;
-}
-
 html.desk .page-cap .net-chip {
   left: var(--dl);
-}
-
-html.desk .page-cap:has(.net-chip) #capDeckCount {
-  left: calc(var(--dl) + 96px) !important;
 }
 
 html.desk .page-cap .cap-note {
@@ -500,10 +491,6 @@ html.desk .page-cap > * {
 
 html.desk .page-cap > .cap-note {
   order: 9;
-}
-
-html.desk #capDeckCount {
-  padding: 0 !important;
 }
 
 html.desk .overlay-inner:has(> .ov-nav) {

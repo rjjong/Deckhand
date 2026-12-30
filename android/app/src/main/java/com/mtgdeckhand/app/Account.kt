@@ -107,6 +107,8 @@ class AccountModel internal constructor(
     private val writes=kotlinx.coroutines.sync.Mutex()
     private var persisted:Workspace?=null
     private var syncing=false
+    var lastEditSyncedAt by mutableLongStateOf(0L)
+        private set
     val pending get()=workspace.changes
     val conflict get()=workspace.conflict
     var reviewRequested by mutableStateOf(false)
@@ -134,6 +136,7 @@ class AccountModel internal constructor(
         session?.let { reports.failure(it,stage,error,operation,snapshot.rev,pending.size,reason) }
     }
     private suspend fun clear() {
+        lastEditSyncedAt=0L
         reviewRequested=false
         session=null
         social=null
@@ -151,7 +154,12 @@ class AccountModel internal constructor(
         val owner=session?.owner ?: return@withLock
         val next=workspace
         if(next===persisted)return@withLock
-        try { withContext(Dispatchers.IO){store.save(owner,next)} }
+        try {
+            withContext(Dispatchers.IO){
+                if(persisted?.snapshot===next.snapshot)store.savePending(owner,next)
+                else store.save(owner,next)
+            }
+        }
         catch(e:Exception) {
             report("persist",e)
             if(e is java.io.IOException)throw IllegalStateException("Local save failed",e)
@@ -249,6 +257,7 @@ class AccountModel internal constructor(
             val changed=rest.isNotEmpty() && result.rev!=baseRev+1
             if(changed && edit.reviewAfter==null)report("review",IllegalStateException(),operation,"conflict")
             checkpoint(Workspace(result,rest,edit.reviewAfter ?: if(changed) "Review the updated library before continuing." else ""))
+            if(pending.isEmpty() && conflict.isEmpty())lastEditSyncedAt=android.os.SystemClock.elapsedRealtime()
         }
     }
     private fun runAction(block:suspend ()->Unit) {
@@ -365,7 +374,7 @@ class AccountModel internal constructor(
         try { accountApi.manage(s.cookie,s.csrf,mapOf("op" to "logout")) }
         catch(_:java.io.IOException) {message="Signed out locally. The server session will expire."}
     }
-    private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList(),replacement:Copy?=null,onQueued:()->Unit={}) {
+    private fun queue(label:String,data:Map<String,Any>,scans:List<Scan> = emptyList(),replacement:Copy?=null,settings:Shelf?=null,game:Played?=null,onQueued:()->Unit={}) {
         if(!active || snapshot.rev<0) {message="Refresh the account library first.";return}
         if(scans.isNotEmpty() && pending.any { it.scans.any { scan -> scans.any{it.id==scan.id} } }) {
             if(conflict.isNotEmpty())reviewRequested=true
@@ -379,8 +388,10 @@ class AccountModel internal constructor(
         }
         val preview=when {
             target==null || !target.startsWith("deck:") -> null
+            game!=null -> DeckPreview(target,game=game,removeGame="remove" in data)
+            data["op"]=="delete" -> DeckPreview(target,deleted=true)
             replacement!=null -> DeckPreview(target,card=data["card"] as Copy,replacement=replacement)
-            data["op"]=="rename" && data["fav"] is Boolean -> DeckPreview(target,data["fav"] as Boolean)
+            data["op"]=="rename" && data["fav"] is Boolean -> DeckPreview(target,data["fav"] as Boolean,settings=settings?.copy(playLog=null))
             data["op"]=="edit" && (data["delta"]==1 || data["delta"]==-1) ->
                 DeckPreview(target,card=data["card"] as Copy,delta=data["delta"] as Int)
             else -> null
@@ -399,6 +410,7 @@ class AccountModel internal constructor(
             }
             workspace=Workspace(snapshot,listOf(edit.copy(reviewAfter=conflict))+pending)
         }else workspace=workspace.copy(changes=pending+edit)
+        lastEditSyncedAt=0L
         onQueued()
         if(!busy)runAction{sync(send=!offline)}
         else viewModelScope.launch {
@@ -432,7 +444,7 @@ class AccountModel internal constructor(
         queue("Convert ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,
             "target" to s.id,"ownedCopies" to chosen)+options(s))
     }
-    fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id)+options(s))
+    fun rename(s:Shelf)=queue("Update ${s.name}",mapOf("op" to "rename","name" to s.name,"format" to s.format,"target" to s.id)+options(s),settings=s)
     fun cover(s:Shelf,card:Copy?)=queue("Cover art · ${s.name}",mapOf("op" to "cover",
         "target" to s.id,"printing" to card?.printing.orEmpty(),"name" to card?.name.orEmpty()))
     fun duplicate(s:Shelf,name:String)=queue("Duplicate ${s.name}",mapOf("op" to "duplicate","target" to s.id,"name" to name))
@@ -506,8 +518,8 @@ class AccountModel internal constructor(
         "op" to "removeCollection","selection" to cards.map{mapOf("record" to it.record,"qty" to it.qty)}))
     fun clearLifeHistory()=queue("Clear life tracker history",mapOf("op" to "clearLifeHistory"))
     fun saveGame(match:Match)=queue("Life Tracker save",match.checkpoint(System.currentTimeMillis()))
-    fun log(deck:Shelf,game:Played,remove:Boolean)=queue("Game log · ${deck.name}",mapOf(
-        "op" to "logGame","target" to deck.id)+(if(remove)mapOf("remove" to game.t) else mapOf("game" to game)))
+    fun log(deck:Shelf,game:Played,remove:Boolean,onQueued:()->Unit={})=queue("Game log · ${deck.name}",mapOf(
+        "op" to "logGame","target" to deck.id)+(if(remove)mapOf("remove" to game.t) else mapOf("game" to game)),game=game,onQueued=onQueued)
     fun bulk(deck:Shelf,selection:List<Copy>,action:String)=queue("$action · ${deck.name}",mapOf(
         "op" to "bulk","target" to deck.id,"selection" to selection,"action" to action))
     fun edit(c:Copy,delta:Int,updated:Copy=c,onQueued:()->Unit={}) {
@@ -615,6 +627,29 @@ internal fun PendingEdit.reviewMessage(conflict:String):String {
     }.getOrDefault(false)
     return if(proxyEdit)"Basic lands can now be marked as proxies. Choose Apply change to retry this deck edit."
         else conflict
+}
+
+@Composable
+internal fun SyncStatus(account:AccountModel,modifier:Modifier=Modifier){
+    val syncedAt=account.lastEditSyncedAt
+    var confirmed by remember(syncedAt){mutableStateOf(false)}
+    LaunchedEffect(syncedAt){
+        if(syncedAt==0L)return@LaunchedEffect
+        val remaining=syncedAt+1400-android.os.SystemClock.elapsedRealtime()
+        if(remaining>0){
+            confirmed=true
+            delay(remaining)
+            confirmed=false
+        }
+    }
+    val label=when{
+        account.conflict.isNotEmpty() || account.offline -> return
+        account.pending.isNotEmpty() -> if(account.busy)"Syncing…" else "Sync pending"
+        confirmed -> "Synced"
+        else -> return
+    }
+    Text(label,modifier.padding(bottom=8.dp).background(Color.Black.copy(.84f),RoundedCornerShape(16.dp))
+        .padding(horizontal=14.dp,vertical=6.dp),color=if(confirmed)Mint else ButtonGold,fontSize=13.sp)
 }
 
 @Composable

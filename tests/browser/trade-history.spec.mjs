@@ -1292,7 +1292,7 @@ test('Playgroup opens binders-v1 on demand and keeps a comments-v1 draft through
   expect(posts[1]).toMatchObject({requestId:friend.requestId,postId:posts[0].postId});
 });
 
-test('Federated trade reviews an exact offer, binder and Wants matches, and one combined balance',async({page})=>{
+test('Federated trade reviews an exact offer, binder and Wants matches, and one combined balance',async({page},info)=>{
   const friend={handle:'0123456789abcdef@deckhand',name:'Robin',remote:true,canTrade:true,canViewWants:true,
     joined:1700000000000,requestId:'98406a14-2461-4ad0-88c3-fcd52933cee2',decks:[]};
   const sol={name:'Sol Ring',scryfallId:null,set:'cmm',collectorNumber:'396',foil:false,quantity:1};
@@ -1328,7 +1328,12 @@ test('Federated trade reviews an exact offer, binder and Wants matches, and one 
   await pg.getByRole('button',{name:'Request trade'}).click();
   const panel=pg.locator('.peer-trade');
   await expect(panel).toContainText('<b>Friday?</b>');
-  await expect(panel.locator('.pt-line').first()).toContainText('Lotus Petal');
+  const sides=panel.locator('.friend-trade-offer .trade-side');
+  await expect(sides.locator('.tool-heading-copy p')).toHaveText(['Cards you receive','Cards you give']);
+  await expect(sides.first()).toContainText('Sol Ring');
+  await expect(sides.last()).toContainText('Lotus Petal');
+  await expect(sides.locator('.trade-total')).toHaveText(['€2.00','€5.00']);
+  await page.screenshot({path:`var/previews/peer-offer-${info.project.name}.png`});
   await panel.getByRole('button',{name:'Accept',exact:true}).click();
   await expect(panel.locator('.trade-verdict')).toContainText('Get €3.00');
   await panel.getByRole('button',{name:'New offer'}).click();
@@ -1337,10 +1342,41 @@ test('Federated trade reviews an exact offer, binder and Wants matches, and one 
   await panel.getByRole('button',{name:'You give',exact:true}).click();
   await expect(panel).toContainText('On their Wants');
   await panel.getByRole('button',{name:'Add Lotus Petal'}).click();
+  await expect(panel.locator('.trade-verdict')).toContainText('Get €3.00');
   await panel.getByPlaceholder('Optional message').fill('Next time');
   await panel.getByRole('button',{name:'Send offer'}).click();
   await expect(panel).toContainText('Next time');
   expect(sent.give).toEqual([lotus]);
   expect(sent.want).toEqual([sol]);
   expect(await panel.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThan(3);
+});
+
+test('Federated trade cancels pending and accepted offers without losing the personal tab',async({page},info)=>{
+  for (const pending of [true,false]) {
+    await page.evaluate((pending)=>{
+      accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+      const peer={name:'Robin',handle:'friend@deckhand',id:'room',requestId:'edge',remote:true,state:pending?'pending':'active'};
+      const offer={tradeId:peer.id,revision:2,state:pending?'open':'accepted',incoming:false,finished:[],
+        sending:pending?'propose':null,want:[{name:'Sol Ring',quantity:1}],give:[{name:'Bears',quantity:2}]};
+      groupStatus={pending:0,notices:[],me:{handle:'me'},trades:[peer]};
+      window.cancelAction=null;
+      groupCall=async(op,data)=>{
+        if(op==='status')return {...groupStatus,trades:window.cancelAction?[]:[peer]};
+        if(op==='peer-trade' && data.action!=='view'){
+          window.cancelAction=data;
+          return {peerOffers:[{...offer,state:pending?'withdrawn':'cancelled',sending:null}]};
+        }
+        return {peerOffers:[offer]};
+      };
+      paintTradeTabs();
+    },pending);
+    await page.locator('.trade-tabs').getByText('Robin').click();
+    const toolbar=page.locator('.trade-toolbar-shell');
+    await expect(toolbar).toContainText('Price missing');
+    if(!pending)await page.screenshot({path:`var/previews/peer-tab-${info.project.name}.png`});
+    await toolbar.getByRole('button',{name:'Cancel trade'}).click();
+    await expect(page.locator('.trade-tabs').getByText('Robin')).toHaveCount(0);
+    expect(await page.evaluate(()=>window.cancelAction)).toMatchObject({action:pending?'withdraw':'cancel',room:'room',revision:2});
+    await expect(page.locator('.trade-row')).toHaveCount(2);
+  }
 });

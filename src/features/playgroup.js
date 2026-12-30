@@ -1479,6 +1479,21 @@ function tradeProfileButton(player, open = () => openPlaygroup(false,'',false,{p
   return button;
 }
 
+function tradeTotalLabel(cards) {
+  return cards.every(c=>c.eur!=null)?'€'+tradeSideTotal(cards).toFixed(2):'—';
+}
+
+function friendTradeSide(offer,player,inbound,cards) {
+  const side=document.createElement('section');
+  side.className='panel-card trade-side';
+  side.innerHTML=toolPanelHeadingHtml(inbound?ICONS.imp:ICONS.exp,
+    inbound?'':'Me',inbound?'Cards you receive':'Cards you give',
+    '<strong class="trade-total">'+tradeTotalLabel(cards)+'</strong>');
+  if (inbound) side.querySelector('h2').append(tradeProfileButton(player));
+  offer.append(side);
+  return side;
+}
+
 function showFriendOffer(body,player,invite,footer,label,back) {
   if(player.remote || player.handle?.endsWith('@deckhand'))return showPeerOffers(body,player,invite,footer,label,back);
   const button = groupButton;
@@ -1651,15 +1666,8 @@ function showFriendOffer(body,player,invite,footer,label,back) {
         offer.className='friend-trade-offer';
       } else offer.textContent='Trade completed · Both collections updated.';
       for (const [label,cards] of [['Receive',room.receive],['Give',room.give]]) {
-        const side=document.createElement('section');
-        side.className='panel-card trade-side';
         const inbound=label==='Receive';
-        const total=cards.every(c=>c.eur!=null)?'€'+tradeSideTotal(cards).toFixed(2):'—';
-        side.innerHTML=toolPanelHeadingHtml(inbound?ICONS.imp:ICONS.exp,
-          inbound?'':'Me',inbound?'Cards you receive':'Cards you give',
-          '<strong class="trade-total">'+total+'</strong>');
-        if (inbound) side.querySelector('h2').append(tradeProfileButton(player));
-        offer.append(side);
+        const side=friendTradeSide(offer,player,inbound,cards);
         for (const c of cards) {
           const line=row(side,c,c.qty);
           const revision=room.revision;

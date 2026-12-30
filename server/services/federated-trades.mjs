@@ -227,7 +227,11 @@ export function peerTrades(db,{sync,wire,player,push,catalog,limit}){
           sync.transaction(()=>{
             drop();
             const t=parse(get(e,q.trade).data);
-            if(d.op==='propose' && t.state==='open')save({...t,state:'cancelled'},'refused');
+            // A withdrawal can overtake a proposal that never reached the peer.
+            // There is nothing to exchange if that trade no longer exists there.
+            if(err.status===404 && (d.op==='withdraw' || d.op==='cancel') && live(t) &&
+                !t.finished.length && d.revision===t.revision)save(step(t,e.home,d.op,d));
+            else if(d.op==='propose' && t.state==='open')save({...t,state:'cancelled'},'refused');
             else run("UPDATE peer_trades SET error='refused' WHERE id=?",q.trade);
           });
           continue;
@@ -319,8 +323,9 @@ export function peerTrades(db,{sync,wire,player,push,catalog,limit}){
   // Existing local trade rooms and these per-offer revisions use different
   // actions. Summaries are enough for Playgroup, prompts and the trade tabs.
   function summaries(e){
-    const rooms=all(`SELECT t.* FROM peer_trades t WHERE edge=? AND (state IN ('open','accepted')
-      OR (state='done' AND applied=0)) ORDER BY changed DESC`,e.id).map(r=>{
+    const rooms=all(`SELECT t.* FROM peer_trades t WHERE edge=? AND applied=0 AND state IN ('open','accepted','done')
+      AND NOT EXISTS (SELECT 1 FROM peer_trade_queue q WHERE q.trade=t.id AND json_extract(q.data,'$.op') IN ('withdraw','cancel'))
+      ORDER BY changed DESC`,e.id).map(r=>{
       const t=parse(r.data), {give,receive}=sides(t,e.home);
       const sum=l=>l.reduce((n,c)=>n+c.quantity,0);
       return {id:r.id,revision:t.revision,handle:e.peer,name:name(e),requestId:e.id,remote:true,
@@ -399,7 +404,17 @@ export function peerTrades(db,{sync,wire,player,push,catalog,limit}){
         requireThat(r,404);
         const t=parse(r.data);
         if(action==='finish' && r.applied)return;
-        requireThat(t.revision===change.revision && !pending(r.id),409);
+        requireThat(t.revision===change.revision,409);
+        const queued=pending(r.id);
+        if(queued){
+          // A cancellation can supersede an unsent proposal or line removal.
+          // Keep authoritative updates in order and never displace a finish.
+          const prior=parse(queued.data);
+          const replace=!r.lead && ((action==='withdraw' && prior.op==='propose') ||
+            (action==='cancel' && prior.op==='remove'));
+          requireThat(replace || (r.lead && action==='cancel' && prior.trade),409);
+          if(replace)run('DELETE FROM peer_trade_queue WHERE seq=?',queued.seq);
+        }
         if(action==='finish' && t.finished.includes(e.home))return apply(user,e,t,plan);
         const updated=step(t,e.home,action,change);
         if(action==='accept' || action==='finish')outgoing(rows(user),sides(t,e.home).give);

@@ -269,6 +269,34 @@ test('deck shares are short, carry only their snapshot and use the account usern
   assert.equal((await read(named.body.url)).body.payload.by, 'Éowyn');
 });
 
+test('large library and sync replies support gzip without changing the saved data', async (t) => {
+  const f = await fixture(t);
+  const session = await f.register('large-replies@example.test');
+  const deck = {
+    id: 'bulk',
+    name: 'Large deck',
+    cards: Array.from({ length: 100 }, (_, i) => ({ name: 'Test card ' + i, type_line: 'Artifact' })),
+    maybeboard: [],
+  };
+  const changes = { 'deck:bulk': { t: 1, v: JSON.stringify(deck) } };
+  const saved = await f.call({ op: 'sync', since: 0, changes }, session, '/api/sync');
+  assert.equal(saved.status, 200);
+  for (const [path, request] of [
+    ['/api/library', { op: 'read', rev: -1 }],
+    ['/api/sync', { op: 'sync', since: 0 }],
+  ]) {
+    const plain = await f.call(request, session, path, { 'accept-encoding': 'gzip;q=0, identity' });
+    const zipped = await f.call(request, session, path, { 'accept-encoding': 'gzip, br' });
+    assert.equal(plain.headers.get('content-encoding'), null);
+    assert.equal(zipped.headers.get('content-encoding'), 'gzip');
+    assert.equal(zipped.headers.get('vary'), 'Accept-Encoding');
+    assert.equal(zipped.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(zipped.body, plain.body);
+  }
+  const current = await f.call({ op: 'read', rev: saved.body.rev }, session, '/api/library');
+  assert.equal(current.headers.get('content-encoding'), null);
+});
+
 test('authenticated sync stores custom tags, collection-price and Life Tracker preferences alongside decks and collection', async (t) => {
   const f = await fixture(t);
   const session = await f.register('boolean-settings@example.test');
@@ -1125,6 +1153,20 @@ test('Android saves a separate web-compatible table and updates deck logs withou
   assert.equal(JSON.parse(changes[target].v).playLog[0].note,'Nice');
   await send('logGame',{target,remove:snap.shelves[0].playLog[0].t});
   assert.equal(snap.shelves[0].playLog.length,0);
+  const participants = [
+    {handle:'alice',name:'Alice',deckId:'deck:dragons',deckName:'Dragons'},
+    {handle:'ben',name:'Ben'},
+  ];
+  const loss={t:1234,res:'L',pod:4,play:'',opp:'',mana:'ok',mull:0,note:'',participants,winner:'alice'};
+  await send('logGame',{target,game:loss});
+  assert.deepEqual(snap.shelves[0].playLog[0],{...loss,turns:null});
+  const cloud=(await f.call({op:'sync',since:0},user,'/api/sync')).body.changes;
+  assert.deepEqual(JSON.parse(cloud[target].v).playLog[0].participants,participants);
+  for(const invalid of [{winner:'missing'},{res:'W'},{pod:2},{participants:[participants[0],participants[0]]}]){
+    const reply=await f.call({op:'logGame',rev:snap.rev,target,game:{...loss,t:1235,...invalid}},user,'/api/library');
+    assert.equal(reply.status,400);
+  }
+  await send('logGame',{target,remove:1234});
   assert.equal(snap.games.length,1);
   await send('saveGame',{...save,layout:'4m',players:[...save.players,{name:'C',life:40},{name:'D',life:40}]});
   assert.ok(snap.games.some(g=>g.layout==='4m'));
@@ -3104,6 +3146,12 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
       return Response.json({trade});
     }
     const before=copies.get(d.tradeId);
+    if(d.op==='withdraw' || d.op==='cancel'){
+      if(!before)return Response.json({error:'missing'},{status:404});
+      const trade={...before,revision:before.revision+1,state:d.op==='withdraw'?'withdrawn':'cancelled'};
+      copies.set(d.tradeId,trade);
+      return Response.json({trade});
+    }
     if(conflict){
       conflict=false;
       const trade={...before,revision:before.revision+1,finished:[remote]};
@@ -3183,6 +3231,17 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   assert.equal((await send('/players/trades',{...pair,extra:'a'.repeat(4100)})).status,400);
   assert.equal((await action({...big,note:'x'.repeat(65536)})).status,400);
   assert.equal((await act('decline',{room:big.tradeId,revision:1})).status,200);
+  const cancellable={...propose,tradeId:randomUUID(),eventId:randomUUID()};
+  await action(cancellable);
+  const localRoom=cancellable.tradeId;
+  offline=true;
+  assert.equal((await act('accept',{room:localRoom,revision:1})).status,200);
+  assert.equal((await act('cancel',{room:localRoom,revision:2})).status,200);
+  const queued=(await act('propose',{give:[lotus],want:[]})).body.peerOffers.find(o=>o.sending==='propose');
+  assert.equal((await act('withdraw',{room:queued.tradeId,revision:1})).status,200);
+  assert.equal((await local('status')).body.trades.length,0);
+  assert.equal(JSON.parse((await library())[ck].v).qty,2);
+  offline=false;
   const other={...propose,tradeId:randomUUID(),eventId:randomUUID()};
   await action(other);
   const counter={room:other.tradeId,revision:1,want:[sol],give:[lotus],note:'Yes'};
@@ -3200,6 +3259,9 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   f=await fixture(t,{env,fetchImpl,databasePath:join(directory,'app.sqlite')});
   const resumed=await act('view');
   assert.equal(resumed.status,200);
+  assert.equal(resumed.body.peerOffers.find(o=>o.tradeId===queued.tradeId).state,'withdrawn');
+  assert.equal(seen.some(x=>x.d.tradeId===queued.tradeId && x.d.op==='propose'),false);
+  assert.equal(seen.filter(x=>x.d.trade?.tradeId===localRoom).at(-1).d.trade.state,'cancelled');
   assert.equal(seen.filter(x=>x.path==='trade-update').at(-1).d.trade.state,'countered');
   const sent=seen.filter(x=>x.path==='trade').at(-1).d;
   assert.equal(sent.tradeId,pending.tradeId);
@@ -3229,6 +3291,7 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   offline=true;
   const wait=await act('finish',{room:agreed.tradeId,revision:2});
   assert.equal(wait.body.peerOffers.find(o=>o.tradeId===agreed.tradeId).sending,'finish');
+  assert.equal((await act('cancel',{room:agreed.tradeId,revision:2})).status,409);
   const deck={id:'a',name:'Now in play',format:'modern',cards:[{name:lotus.name,set:'tmp',collector_number:'294'}]};
   const changeDeck=async(cards,stamp)=>f.call({op:'sync',changes:{'deck:a':{t:stamp,v:JSON.stringify({...deck,cards})}}},session,'/api/sync');
   assert.equal((await changeDeck(deck.cards,1000)).status,200);

@@ -1,5 +1,198 @@
 import { test, expect, prepare, seed, syncNow, link } from './helpers/accounts.mjs';
 
+test('game participants, optional shared decks and a single winner sync to the deck owner', async ({page},info) => {
+  await prepare(page);
+  await seed(page, 'Group');
+  await link(page);
+  let remoteLookups=0;
+  await page.route('**/api/playgroup', async route => {
+    const {op,handle} = route.request().postDataJSON();
+    if (op === 'list') return route.fulfill({ json:{ friends:[
+      {handle:'alice',name:'Alice',avatar:'/icon-192.png',decks:[
+        {id:'deck:local',name:'Dragons',format:'commander'},
+        {id:'deck:cats',name:'Cats',format:'modern'},
+      ]},
+      {handle:'bob',name:'Bob',decks:[]},
+      {handle:'carol@deckhand',name:'Carol',remote:true,requestId:'abc'},
+    ] } });
+    if (op === 'decks' && handle === 'carol@deckhand') {
+      remoteLookups++;
+      return route.fulfill({json:{decks:[{id:'deck:remote',name:'Merfolk',format:'commander'}]}});
+    }
+    return route.fallback();
+  });
+  await page.evaluate(() => {
+    getDeck('sync-Group').format='commander';
+    openDeck('sync-Group');
+  });
+  await page.locator('#dockAddCards').click();
+  await page.locator('#deckLogGame').click();
+  const log = page.getByRole('dialog',{name:'Log a game'});
+  const add=log.getByRole('button',{name:'Add friend'});
+  const friends=page.getByRole('dialog',{name:'Add friend'});
+  const decks=page.getByRole('dialog',{name:'Shared decks'});
+  await add.click();
+  await expect(friends.locator('.pg-person small')).toHaveText(['2 shared decks','0 shared decks','1 shared deck']);
+  await expect(friends).not.toContainText('carol@deckhand');
+  await expect(friends.locator('.pg-initial img')).toHaveAttribute('src','/icon-192.png');
+  await page.screenshot({path:`var/previews/game-friends-${info.project.name}.png`});
+  await friends.getByText('Alice').click();
+  await expect(decks.getByText('Alice')).toBeVisible();
+  await page.screenshot({path:`var/previews/game-chooser-${info.project.name}.png`});
+  await decks.getByRole('button',{name:/Dragons/}).click();
+  await log.getByRole('button',{name:/Alice.*Dragons/}).click();
+  await decks.getByText('None of these').click();
+  await expect(log.getByText('Dragons')).toHaveCount(0);
+  await log.getByRole('button',{name:/Alice.*Optional/}).click();
+  await decks.getByRole('button',{name:/Dragons/}).click();
+  await add.click();
+  await friends.getByText('Bob').click();
+  await expect(decks).toContainText('No shared decks yet');
+  await decks.getByRole('button',{name:'Enter deck name'}).click();
+  await page.getByRole('dialog',{name:'Deck name',exact:true}).getByRole('textbox').fill('Elves');
+  await page.screenshot({path:`var/previews/game-deck-name-${info.project.name}.png`});
+  await page.getByRole('dialog',{name:'Deck name',exact:true}).getByRole('textbox').press('Enter');
+  await add.click();
+  await friends.getByText('Carol').click();
+  await decks.getByRole('button',{name:/Merfolk/}).click();
+  expect(remoteLookups).toBe(1);
+  await add.click();
+  await friends.getByRole('button',{name:'Enter name'}).click();
+  await page.getByRole('textbox',{name:'Player name'}).fill('Robin');
+  await page.getByRole('textbox',{name:'Player name'}).press('Enter');
+  await expect(log.getByText('Guest')).toBeVisible();
+  await expect(log.getByRole('button',{name:/Winner/})).toHaveCount(0);
+  await log.getByRole('button',{name:'Lost'}).click();
+  await log.getByLabel('Winner · Alice').click();
+  await log.getByLabel('Winner · Carol').click();
+  await expect(log.getByLabel('Winner · Alice')).toHaveAttribute('aria-pressed','false');
+  await expect(log.getByLabel('Winner · Carol')).toHaveAttribute('aria-pressed','true');
+  await log.locator('.glog-form').evaluate(el => el.scrollTop=0);
+  await page.screenshot({path:`var/previews/game-participants-${info.project.name}.png`});
+  await log.getByRole('button',{name:'Save game'}).click();
+  await expect(page.locator('#deckWinRate')).toContainText('0%');
+  await syncNow(page);
+  const saved=await page.evaluate(async () => JSON.parse((await syncCall({op:'sync',since:0})).changes['deck:sync-Group'].v).playLog[0]);
+  expect(saved).toMatchObject({res:'L',winner:'carol@deckhand',participants:[
+    {handle:'alice',name:'Alice',deckId:'deck:local',deckName:'Dragons'},
+    {handle:'bob',name:'Bob',deckId:expect.stringMatching(/^manual:/),deckName:'Elves'},
+    {handle:'carol@deckhand',name:'Carol',deckId:'deck:remote',deckName:'Merfolk'},
+    {handle:expect.stringMatching(/^guest:/),name:'Robin'},
+  ]});
+  expect(saved.pod).toBe(5);
+  expect(saved.participants[3].deckId).toBeUndefined();
+  await page.locator('#deckWinRate').click();
+  await expect(page.locator('#glogList')).toContainText('Winner · Carol · Merfolk');
+  await expect(page.locator('#glogList .glog-detail')).toContainText('Participant: Bob · Elves');
+  await expect(page.locator('#glogList .glog-detail')).toContainText('Winner: Carol · Merfolk');
+  await expect(page.locator('#glogList .glog-detail')).not.toContainText('Participant: Carol');
+});
+
+test('one-on-one game log clears a removed winner and keeps a friend on a win', async ({page}) => {
+  await prepare(page);
+  await seed(page, 'Duel');
+  await link(page);
+  await page.route('**/api/playgroup', route => route.request().postDataJSON().op === 'list'
+    ? route.fulfill({ json:{ friends:[
+      {handle:'alice',name:'Alice',decks:[]},
+      {handle:'bob',name:'Bob',decks:[{id:'deck:fish',name:'Fish',format:'duel'}]},
+    ] } }) : route.fallback());
+  await page.evaluate(() => {
+    getDeck('sync-Duel').format='duel';
+    openDeck('sync-Duel');
+  });
+  await page.locator('#dockAddCards').click();
+  await page.locator('#deckLogGame').click();
+  const log = page.getByRole('dialog',{name:'Log a game'});
+  const add=log.getByRole('button',{name:'Add friend'});
+  const friends=page.getByRole('dialog',{name:'Add friend'});
+  const decks=page.getByRole('dialog',{name:'Shared decks'});
+  await log.getByRole('button',{name:'Lost'}).click();
+  await add.click();
+  await friends.getByText('Alice').click();
+  await decks.getByText('None of these').click();
+  await expect(add).toHaveCount(0);
+  await log.getByLabel('Winner · Alice').click();
+  await log.getByLabel('Remove Alice').click();
+  await add.click();
+  await friends.getByText('Bob').click();
+  await decks.getByRole('button',{name:/Fish/}).click();
+  await expect(log.getByLabel('Winner · Bob')).toHaveAttribute('aria-pressed','false');
+  await log.getByLabel('Winner · Bob').click();
+  await log.getByRole('button',{name:'Won',exact:true}).click();
+  await expect(log.getByLabel('Winner · Bob')).toHaveCount(0);
+  await log.getByRole('button',{name:'Save game'}).click();
+  await expect(page.locator('#deckWinRate')).toContainText('100%');
+  const game=await page.evaluate(() => getDeck('sync-Duel').playLog[0]);
+  expect(game).toMatchObject({res:'W',pod:2,opp:'Fish',participants:[
+    {handle:'bob',name:'Bob',deckId:'deck:fish',deckName:'Fish'},
+  ]});
+  expect(game.winner).toBeUndefined();
+});
+
+test('game log can keep a friend when their server cannot list decks', async ({page}) => {
+  await prepare(page);
+  await seed(page, 'Unavailable');
+  await link(page);
+  await page.route('**/api/playgroup', route => {
+    const {op}=route.request().postDataJSON();
+    if(op==='list')return route.fulfill({json:{friends:[
+      {handle:'guest@deckhand',name:'guest@deckhand',remote:true,requestId:'abc'},
+    ]}});
+    if(op==='decks')return route.fulfill({status:503,json:{}});
+    return route.fallback();
+  });
+  await page.evaluate(() => openDeck('sync-Unavailable'));
+  await page.locator('#dockAddCards').click();
+  await page.locator('#deckLogGame').click();
+  await page.getByRole('button',{name:'Add friend'}).click();
+  const friends=page.getByRole('dialog',{name:'Add friend'});
+  await expect(friends).toContainText('Shared decks unavailable');
+  await expect(friends).not.toContainText('guest@deckhand');
+  await friends.getByText('Deckhand player').click();
+  const decks=page.getByRole('dialog',{name:'Shared decks'});
+  await expect(decks.getByText('Retry')).toBeVisible();
+  await decks.getByText('None of these').click();
+  await page.getByRole('button',{name:'Save game'}).click();
+  await expect(page.locator('#deckWinRate')).toContainText('100%');
+  expect(await page.evaluate(()=>getDeck('sync-Unavailable').playLog[0].participants))
+    .toEqual([{handle:'guest@deckhand',name:'Deckhand player'}]);
+});
+
+test('rapid edits upload together and show syncing until the server confirms', async ({ page }) => {
+  await prepare(page);
+  await seed(page, 'Rapid');
+  await link(page);
+  const uploads = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/sync', async (route) => {
+    const change = route.request().postDataJSON().changes?.['deck:sync-Rapid'];
+    if (change) {
+      uploads.push(JSON.parse(change.v).name);
+      await gate;
+    }
+    await route.continue();
+  });
+  try {
+    await page.evaluate(async () => {
+      const deck = state.decksIndex[0];
+      for (const name of ['First', 'Second', 'Final']) {
+        deck.name = name;
+        await persistDeck(deck);
+      }
+    });
+    await expect.poll(() => uploads, { timeout: 1200, intervals: [50] }).toEqual(['Final']);
+    expect(await page.evaluate(() => syncLastLabel())).toBe('Syncing…');
+    expect(await page.evaluate(() => syncHasPending(syncState()))).toBe(true);
+  } finally {
+    release();
+  }
+  await expect.poll(() => page.evaluate(() => syncLastLabel())).toContain('Last synced:');
+  expect(await page.evaluate(() => syncHasPending(syncState()))).toBe(false);
+  expect(uploads).toEqual(['Final']);
+});
+
 test('collection price visibility and pending data sync across account devices with true and false values', async ({
   page,
   browser,

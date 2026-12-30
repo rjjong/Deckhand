@@ -30,6 +30,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private val deckViews=mapOf("Stacks" to R.drawable.deck_view_stacks,"Tiles" to R.drawable.deck_view_tiles,"List" to R.drawable.deck_view_list)
+
+@Composable
+private fun DeckViewPicker(view:String,change:(String)->Unit){
+    var choosing by remember{mutableStateOf(false)}
+    Box{
+        TextButton(onClick={choosing=true},contentPadding=PaddingValues(horizontal=6.dp)){
+            Icon(painterResource(deckViews.getValue(view)),"Card display: $view",Modifier.size(22.dp))
+            Icon(Icons.Default.ArrowDropDown,null,Modifier.size(18.dp))
+        }
+        AnchoredMenu(choosing,{choosing=false}){
+            deckViews.forEach{(name,icon)->
+                IconToggleButton(checked=name==view,onCheckedChange={change(name);choosing=false}){
+                    Icon(painterResource(icon),name,tint=if(name==view)Accent else Foreground)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun Choice(label:String,values:List<String>,selected:String,choose:(String)->Unit) =
     Choice(label,values,selected,null,choose)
@@ -60,12 +80,11 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     var term by rememberSaveable {mutableStateOf("")}
     var showFilters by rememberSaveable {mutableStateOf(false)}
     val orders=listOf("Name ↑","Name ↓","Mana value ↑","Mana value ↓","Price ↑","Price ↓")
-    var order by rememberSaveable {mutableStateOf(orders.first())}
+    var order by rememberSaveable {mutableStateOf("Mana value ↑")}
     val availableGroups=if(readOnly)deckGroups-"User tags" else deckGroups
     val prefs=LocalContext.current.getSharedPreferences("deck-view",0)
     var group by remember(deck.id){mutableStateOf(prefs.getString(deck.id,"Type")?.takeIf{it in availableGroups}?:"Type")}
-    val views=listOf("Tiles","Stacks","List")
-    var view by remember(deck.id){mutableStateOf(prefs.getString(deck.id+"-view",null)?:if(prefs.getBoolean(deck.id+"-list",false))"List" else "Tiles")}
+    var view by remember(deck.id){mutableStateOf(prefs.getString(deck.id+"-view",null)?.takeIf{it in deckViews}?:if(prefs.getBoolean(deck.id+"-list",false))"List" else "Tiles")}
     fun changeView(name:String){view=name;prefs.edit().putString(deck.id+"-view",name).apply()}
     var selection by remember(cards){mutableStateOf(setOf<Copy>())}
     var action by remember(cards){mutableStateOf("")}
@@ -165,13 +184,21 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
         Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
             HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks")}
             val format=(deckFormats[deck.format.lowercase()]?:deck.format.ifBlank{"Format unspecified"})+if(deck.virtual)" · Virtual" else ""
-            val subtitle=listOfNotNull(format,sharedBy?.takeIf{it.isNotBlank()}).joinToString(" · ")
+            val target=if(commanderFormat(deck.format))100 else 60
+            val count=if(readOnly && deck.format.isEmpty())stats.count.toString() else "${stats.count} / $target"
             Column(Modifier.weight(1f).then(if(readOnly) Modifier else Modifier.clickable(onClickLabel="Edit deck format"){command("Overview")}),
                 horizontalAlignment=Alignment.CenterHorizontally){
-                Text(deck.name,fontFamily=Cinzel,
-                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
-                    letterSpacing=1.4.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(subtitle,fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text(deck.name,Modifier.weight(1f,fill=false),fontFamily=Cinzel,
+                        fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,
+                        letterSpacing=1.4.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    DeckGlyphs(summary.colors.ifEmpty{"C"}.map{it.toString()})
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    val subtitle=listOfNotNull(format,sharedBy?.takeIf{it.isNotBlank()}).joinToString(" · ")
+                    Text(subtitle,Modifier.weight(1f,fill=false),fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(" · $count",fontSize=12.sp,lineHeight=16.sp,color=Muted,maxLines=1)
+                }
             }
             if(readOnly)Box{
                 var menu by remember(deck.id){mutableStateOf(false)}
@@ -281,18 +308,9 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             selection=if(selection.containsAll(chosen))selection-chosen.toSet() else selection+chosen
                         },list=view=="List",facts=rows,stack=view=="Stacks",open=open,top={
                             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                DeckBanner(inset,deck,cards,stats.count,summary,rows,readOnly,command,matches=comboMatches,likes=likeButton,
+                                DeckBanner(inset,deck,cards,summary,rows,readOnly,command,matches=comboMatches,likes=likeButton,
                                     violations=if(readOnly && deck.format.isNotEmpty())stats.issues else emptyList(),waived=waived){
-                                    Box{
-                                        var choosing by remember{mutableStateOf(false)}
-                                        TextButton(onClick={choosing=true}){
-                                            Text(view,fontSize=13.sp)
-                                            Icon(Icons.Default.ArrowDropDown,null)
-                                        }
-                                        AnchoredMenu(choosing,{choosing=false}){
-                                            views.forEach{name->DropdownMenuItem(text={Text(name)},onClick={changeView(name);choosing=false})}
-                                        }
-                                    }
+                                    DeckViewPicker(view,::changeView)
                                 }
                                 PeerShareButton(shareCode,Modifier.fillMaxWidth())
                                 SearchPill(term,{term=it},"Search this deck…"){
@@ -305,7 +323,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                     Box{
                                         IconButton(onClick={sorting=true}){SortGlyph()}
                                         AnchoredMenu(sorting,{sorting=false}){
-                                            orders.forEach{opt->DropdownMenuItem(text={Text(opt,color=if(opt==order)Gold else Foreground)},onClick={order=opt;sorting=false})}
+                                            orders.forEach{opt->DropdownMenuItem(text={Text(opt,color=if(opt==order)Accent else Foreground)},onClick={order=opt;sorting=false})}
                                         }
                                     }
                                     GroupButton(availableGroups,group){group=it;prefs.edit().putString(deck.id,it).apply()}
@@ -331,7 +349,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                     add("Add to want list")
                                 }
                             }
-                            selection.isEmpty()->listOf("Search","Scan")
+                            selection.isEmpty()->listOf("Log a game","Search","Scan")
                             else->listOf("Deselect all","Proxies","Maybeboard","Sideboard","Main","Remove")+
                                 if(transfer!=null)listOf("Add to Wants") else emptyList()
                         }
@@ -343,6 +361,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                 "Copy selected"->label to R.drawable.web_copy
                                 "Search"->"Search cards" to R.drawable.web_search
                                 "Scan"->"Scan cards" to R.drawable.web_camera
+                                "Log a game"->label to R.drawable.web_history
                                 "Proxies"->"Make proxies" to R.drawable.web_proxy
                                 "Remove"->"Remove cards" to R.drawable.web_trash
                                 "Deselect all"->label to R.drawable.web_close
@@ -352,7 +371,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             }
                             Triple(name,icon,{
                                 when(label){
-                                    "Search","Scan"->command(label)
+                                    "Search","Scan","Log a game"->command(label)
                                     "Copy selected"->clipboard.setText(androidx.compose.ui.text.AnnotatedString(selection.joinToString("\n"){"${it.qty} ${it.name}"}))
                                     "Add to binder","Add to deck","Add to want list","Add to Wants"->{
                                         val picks=if(readOnly)selection.map{it.copy(qty=1,section="")} else selection.toList()

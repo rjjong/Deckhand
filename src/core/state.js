@@ -45,7 +45,7 @@ let state = {
 
   builderTab: 'list', // list | stats | inspiration
   sortMode: 'type-cmc-name',
-  desktopDeckOrder: { group: 'type', sort: 'name', direction: 'asc' },
+  desktopDeckOrder: { group: 'type', sort: 'cmc', direction: 'asc' },
   dlPanel: null, // 'dsearch' | 'import' | 'import-cards'
   dlSearchOpen: false, // advanced filters for the active deck
   collapsed: {},

@@ -628,12 +628,14 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       }
     }) : null;
   const renderSummary = () => {
+    el.querySelector('.ov-title').innerHTML = `<span class="app-title-text deck-shared-name">${escapeHtml(deck.name)}</span>${deckTitleColorsHtml(deck, true, loading)}`;
+    el.querySelector('.deck-title-subtitle').innerHTML = `<span class="deck-shared-format">${escapeHtml(subtitle)}</span>${deckTitleCountHtml(deck, true)}`;
     cardsPanel.classList.toggle('deck-overview-banner', wide);
     cardsPanel.innerHTML = wide
       ? deckBannerHtml(deck, { readOnly: true, loading })
       : mobileDeckOverviewHtml(deck, mode, true);
     if (!loading && !deck.unformatted) showSharedLegality(cardsPanel,deck);
-    if (like) cardsPanel.querySelector('.deck-banner-facts .pips-mini').after(like);
+    if (like) cardsPanel.querySelector('.deck-description-row').append(like);
     if (storedDeckCode.test(shareCode))
       cardsPanel.querySelector('.deck-banner-footer, .deck-banner-facts').insertAdjacentHTML('beforeend', peerShareLink(shareCode));
     const image = cardsPanel.querySelector('.deck-banner-image');

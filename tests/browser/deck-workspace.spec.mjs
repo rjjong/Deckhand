@@ -507,7 +507,7 @@ test('the themed game log retains form choices through dropdown changes and save
   const dialog = page.getByRole('dialog', { name: 'Log a game', exact: true });
   await expect(dialog.getByRole('button', { name: 'Close game log' })).toBeFocused();
   await expect(dialog.locator('[data-lseg="pod"]')).toHaveCount(0);
-  await dialog.getByLabel('Opponent', { exact: true }).fill('Tempo');
+  await expect(dialog.locator('#lgOpp, #lgOppChips')).toHaveCount(0);
   await dialog.getByLabel('Turns', { exact: true }).fill('8');
   await dialog.getByLabel('Dead turns', { exact: true }).fill('1');
   await dialog.getByLabel('Notes', { exact: true }).fill('Keep more interaction.');
@@ -547,7 +547,6 @@ test('the themed game log retains form choices through dropdown changes and save
     res: 'L',
     by: 'Alternate win condition',
     pod: 2,
-    opp: 'Tempo',
     play: 'draw',
     turns: 8,
     mull: 1,
@@ -612,18 +611,19 @@ test('the game log fits a small phone, keeps its actions visible and cancels wit
 test('deck overview and card controls fit phones while the header stays pinned', async ({
   page,
 }, info) => {
-  await expect(page.locator('#brandTitle')).toHaveText('Archive of the Tides');
+  await expect(page.locator('#brandTitleInner')).toHaveText('Archive of the Tides');
   await expect(page.locator('.b-tab.active, .deck-view-segments [aria-pressed=true]')).not.toHaveCSS(
     '-webkit-text-fill-color',
     'rgba(0, 0, 0, 0)',
   );
   await expect(
-    page.locator('.app-header #capDeckCount, .app-header #capNoteBtn, .app-header #renameDeckBtn'),
+    page.locator('.app-header #capNoteBtn, .app-header #renameDeckBtn'),
   ).toHaveCount(0);
   await expect(page.locator('#deckCardCountValue')).toHaveText('30 / 60');
   await expect(page.locator('#deckSideboardHeading .n')).toHaveText('1');
   await expect(page.locator('#deckPriceValue')).toHaveText('€60.00');
-  await expect(page.locator('.deck-list-tools #capDeckCount')).toHaveCount(1);
+  await expect(page.locator('.deck-list-tools #capDeckCount, .deck-banner .pips-mini')).toHaveCount(0);
+  await expect(page.locator('.deck-header-subtitle #capDeckCount')).toHaveCount(1);
   await expect(page.locator('.deck-list-tools [aria-label="Estimated deck value"]')).toHaveCount(1);
   await expectDeckSummary(page, 'Modern', 30);
   await expect(page.locator('.deck-overview, #deckCommandZone:visible')).toHaveCount(0);
@@ -696,7 +696,10 @@ test('deck search, display modes, sorting and selection retain card indexes and 
       await expect(button).toHaveAttribute('aria-pressed', 'true');
     } else {
       await page.locator('.deck-view-picker summary').click();
-      await page.getByRole('menuitemradio', { name, exact: true }).click();
+      const option=page.getByRole('menuitemradio', { name, exact: true });
+      await expect(option.locator('svg')).toHaveCount(1);
+      await expect(option).toHaveText('');
+      await option.click();
       await expect(page.locator(`[data-dlview="${mode}"]`)).toHaveAttribute('aria-checked', 'true');
       await expect(page.locator('.deck-view-picker')).not.toHaveAttribute('open', '');
     }
@@ -717,7 +720,7 @@ test('deck search, display modes, sorting and selection retain card indexes and 
     const viewPicker = page.locator('.deck-view-picker');
     await viewPicker.locator('summary').focus();
     await page.keyboard.press('ArrowDown');
-    await expect(viewPicker.getByRole('menuitemradio', { name: 'Tiles', exact: true })).toBeFocused();
+    await expect(viewPicker.getByRole('menuitemradio', { name: 'Stacks', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await expect(viewPicker.getByRole('menuitemradio', { name: 'List', exact: true })).toBeFocused();
     await page.keyboard.press('Escape');
@@ -941,7 +944,7 @@ test('deck actions group tools, rename persists, and Back closes the full-screen
   await menu.locator('#renameDeckBtn').click();
   await page.locator('#iapInput').fill('Tides, Reimagined');
   await page.locator('#iapOk').click();
-  await expect(page.locator('#brandTitle')).toHaveText('Tides, Reimagined');
+  await expect(page.locator('#brandTitleInner')).toHaveText('Tides, Reimagined');
   await expect
     .poll(() =>
       page.evaluate(async () => {
@@ -3366,7 +3369,7 @@ test('mobile deck banner edits the deck without losing the view picker',async({p
   await expect(image).toHaveAttribute('src','/og-image.png');
   await page.locator('#deckBannerDescription').fill('Draw cards and take control.');
   await expect(page.locator('#deckBannerName')).toHaveCount(0);
-  await expect(page.locator('.deck-banner-facts #deckTitleColors')).toBeVisible();
+  await expect(page.locator('.deck-header-title #deckTitleColors')).toBeVisible();
   const banner=await page.locator('.mobile-overview .deck-banner').boundingBox();
   expect(banner.x).toBeCloseTo(0,0);
   expect(banner.y).toBeCloseTo(0,0);
@@ -3383,7 +3386,7 @@ test('mobile deck banner edits the deck without losing the view picker',async({p
   await page.screenshot({path:'var/mobile-banner.png',animations:'disabled'});
   await page.locator('.deck-view-picker summary').click();
   await page.locator('[data-dlview="text"]').click();
-  await expect(page.locator('.deck-view-picker summary')).toContainText('List');
+  await expect(page.locator('.deck-view-picker summary')).toHaveAccessibleName('Card display: List');
 });
 
 test('Playgroup opens friend decks and lets both sides comment', async ({page},info)=>{
@@ -3530,6 +3533,12 @@ test('Playgroup opens friend decks and lets both sides comment', async ({page},i
   await expect(page.locator('#pgSheet')).toHaveCount(0);
 });
 
+test('deck cards default to ascending mana value within their group',async({page})=>{
+  expect(await page.evaluate(()=>sortDeckIndices([0,1,2],[
+    {name:'A',cmc:4},{name:'B',cmc:2},{name:'C',cmc:3}
+  ],state.sortMode))).toEqual([1,2,0]);
+});
+
 test('card price sorting uses unit prices and puts unknown cards last',async({page})=>{
   await page.evaluate(()=>{
     workspaceDeck.cards=workspaceDeck.cards.slice(0,3).map((card,i)=>({...card,type_line:'Artifact',prices:{eur:['8.29','1.25',null][i]}}));
@@ -3613,7 +3622,12 @@ test('comment alert opens the exact shared or owned discussion and likes toggle'
   await found.getByRole('button',{name:'Like comment · 0'}).click();
   await expect(page.getByRole('button',{name:'Unlike comment · 1'})).toHaveCount(1);
   if(info.project.name==='mobile')await page.locator('#sharedDeck [aria-controls=sharedList]').click();
-  const deck=page.locator('#sharedDeck .deck-banner-facts .pips-mini + .deck-like');
+  const deck=page.locator('#sharedDeck .deck-description-row .deck-like');
+  await expect(deck).toBeVisible();
+  const row=await page.locator('#sharedDeck .deck-description-row').boundingBox();
+  const like=await deck.boundingBox();
+  expect(like.x+like.width).toBeCloseTo(row.x+row.width,0);
+  expect(like.y+like.height/2).toBeCloseTo(row.y+row.height/2,0);
   await deck.click();
   await expect(deck).toHaveAttribute('aria-pressed','true');
   await deck.click();
@@ -3669,7 +3683,7 @@ test('deck combo rows show three cards before scrolling horizontally',async({pag
   expect(widths.pageOverflow).toBeLessThan(2);
 });
 
-test('deck combo count reflects the main deck and preserves a manual bracket',async({page})=>{
+test('deck combo count reflects the main deck and preserves a manual bracket',async({page,context},info)=>{
   await page.evaluate(()=>{
     const d=workspaceDeck;
     d.format='commander';
@@ -3685,6 +3699,32 @@ test('deck combo count reflects the main deck and preserves a manual bracket',as
   await expect(button).toHaveText('1 combo');
   const bracket=page.locator('.deck-banner .bracket-details');
   await expect(bracket).toHaveText('Bracket 4');
+  const banner = page.locator('.deck-banner');
+  await expect(banner.locator('[aria-label="Estimated deck value"]')).not.toContainText('Cost');
+  const layout = await banner.evaluate((root) => {
+    const items = ['#deckWinRate','.deck-combos','.bracket-details','[aria-label="Estimated deck value"]','.deck-view-picker, #deckBannerChange']
+      .map(sel=>root.querySelector(sel).getBoundingClientRect());
+    return items.every((item,i)=> !i || (items[i-1].right<=item.left && Math.abs(item.top+item.height/2-items[0].top-items[0].height/2)<2));
+  });
+  expect(layout).toBe(true);
+  if(info.project.name==='mobile'){
+    await page.setViewportSize({width:320,height:720});
+    await expect(banner.locator('.deck-banner-facts')).toHaveCSS('overflow-x','auto');
+    const strip=banner.locator('.deck-banner-facts');
+    const session=await context.newCDPSession(page);
+    const bounds=await strip.boundingBox();
+    const y=bounds.y+bounds.height/2;
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:290,y}]});
+    for (const x of [265,225,190,120,60])
+      await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect.poll(()=>strip.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+    await expect(page.getByRole('tab',{name:'Decklist'})).toHaveAttribute('aria-selected','true');
+    await banner.locator('.deck-view-picker summary').click();
+    await banner.locator('[data-dlview="text"]').click();
+    await expect(banner.locator('.deck-view-picker summary')).toHaveAccessibleName('Card display: List');
+    await strip.evaluate(el=>el.scrollLeft=0);
+  }
   await button.click();
   await expect(page.locator('.combo-dialog')).toContainText('Exquisite Blood + Sanguine Bond');
   await expect(page.locator('.combo-dialog')).toContainText('Infinite lifegain');

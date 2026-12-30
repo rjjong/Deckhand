@@ -39,7 +39,7 @@ class DeckStatsUiTest {
         try{
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
-                    DeckBanner(0.dp,deck,cards,2,ShelfMetrics(null,false,"U"),rows,false,{}){}
+                    DeckBanner(0.dp,deck,cards,ShelfMetrics(null,false,"U"),rows,false,{}){}
                 }}}
             }
             click("Bracket 4")

@@ -130,7 +130,8 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
   };
   const close = () => finish(null);
   const ok = () => {
-    const value = document.getElementById('iapInput').value;
+    if (el.querySelector('#iapOk').disabled) return;
+    const value = el.querySelector('#iapInput').value;
     finish(Number.isInteger(options.maxLength) ? value.slice(0, options.maxLength) : value);
   };
   document.getElementById('iapCancel').addEventListener('click', close);

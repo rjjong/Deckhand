@@ -481,15 +481,28 @@ html #cardScannerCamera .scanner-camera-stage {
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px #000);
 }
-.scanner-ignored {
+.scanner-camera-feedback {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
-  right: 12px;
-  width: fit-content;
-  max-width: calc(100% - 24px);
+  z-index: 5;
+  top: 12px;
+  left: 8px;
+  right: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+.scanner-wide .scanner-camera-feedback {
+  right: 74px;
+}
+.scanner-camera-feedback > * {
   box-sizing: border-box;
-  margin: 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.scanner-ignored {
+  margin: 0;
   padding: 6px 10px;
   border-radius: 8px;
   background: rgb(0 0 0 / 0.8);
@@ -498,27 +511,22 @@ html #cardScannerCamera .scanner-camera-stage {
   font:
     500 11px/1.5 'Inter',
     sans-serif;
-  pointer-events: none;
 }
 .scanner-framerate {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 5px 9px;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.7);
+  padding: 7px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.5);
   color: #fff;
+  text-align: left;
   font:
     500 12px/1.5 'Inter',
     sans-serif;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  max-width: 70%;
 }
 .scanner-framerate small {
   display: block;
   font-size: 10px;
-  text-align: right;
+  color: #ddd;
   white-space: pre-line;
 }
 .scanner-camera-statusbar {
@@ -917,23 +925,6 @@ html #cardScannerCamera > .scanner-camera-scroll {
   backdrop-filter: blur(12px);
   color: #fff;
   pointer-events: auto;
-}
-html #cardScannerCamera .scanner-framerate {
-  z-index: 5;
-  top: 12px;
-  left: 8px;
-  right: auto;
-  bottom: auto;
-  max-width: calc(100% - 128px);
-  padding: 7px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.5);
-  color: #fff;
-  text-align: left;
-}
-html #cardScannerCamera .scanner-framerate small {
-  text-align: left;
-  color: #ddd;
 }
 .scanner-focus-ring {
   position: absolute;

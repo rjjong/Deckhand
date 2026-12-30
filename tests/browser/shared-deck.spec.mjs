@@ -107,7 +107,7 @@ test('a shared link downloads the default decklist before loading and shows alig
   });
   await page.goto(link);
   const view = page.locator('#sharedDeck');
-  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley');
+  await expect(view.locator('.app-titlebar .deck-title-subtitle')).toHaveText('Commander · Riley · 6 / 100');
   await expect(view).not.toContainText('Read-only deck');
   await expect(view.locator('.deck-overview, .dl-desc-text')).toHaveCount(0);
   await expect(view.locator('.deck-banner')).toBeVisible();
@@ -138,6 +138,8 @@ test('a shared link downloads the default decklist before loading and shows alig
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
   allowLookup();
   await expect(view.locator('.bracket-details:visible')).toHaveText('Bracket 5');
+  await expect(view.locator('.ov-title .deck-title-colors svg').first()).toBeVisible();
+  await expect(view.locator('.deck-banner .pips-mini, .deck-banner .deck-title-count')).toHaveCount(0);
   await expect(view.locator('#deckBracket')).toHaveCount(0);
   await expect(view.locator('#sharedCommandZone .leader-row')).toBeVisible();
   await expect(

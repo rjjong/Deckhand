@@ -51,7 +51,7 @@ html #logGameOverlay .seg button {
   text-shadow: none;
 }
 
-html #logGameOverlay :is(.seg button, .cselect-btn, .opp-chip, input, textarea) {
+html #logGameOverlay :is(.seg button, .cselect-btn, input, textarea) {
   --ink-text: var(--main-text);
   --sub-text: var(--main-sub);
   border: 1px solid var(--transfer-line);
@@ -63,12 +63,6 @@ html #logGameOverlay :is(.seg button, .cselect-btn, .opp-chip, input, textarea) 
 html #logGameOverlay :is(input, textarea)::placeholder {
   color: var(--main-sub);
   opacity: 1;
-}
-
-html #logGameOverlay .seg button.active {
-  border-color: var(--scheme-accent);
-  background: var(--gold);
-  color: #111;
 }
 
 html #logGameOverlay .glog-num {
@@ -137,10 +131,6 @@ html #logGameOverlay .cselect-opt.sel {
   background: color-mix(in srgb, var(--scheme-accent) 8%, transparent);
 }
 
-html #logGameOverlay .opp-chips:empty {
-  display: none;
-}
-
 .game-log-actions {
   flex: none;
   padding: 16px 20px;
@@ -165,4 +155,130 @@ html #logGameOverlay .opp-chips:empty {
   html #logGameOverlay :is(.transfer-heading, .transfer-body, .game-log-actions) {
     padding: 16px;
   }
+}
+
+.deck-banner-facts #deckWinRate {
+  border-radius: 20px;
+  padding: 6px 10px;
+  font: 600 12px/16px Inter, system-ui, sans-serif;
+  color: var(--main-text);
+}
+
+html #logGameOverlay .glog-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--transfer-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--main-text) 4%, transparent);
+}
+html #logGameOverlay .glog-section :is(h3, .transfer-label) {
+  margin: 0;
+  color: var(--scheme-label);
+  font: 700 14px/1.3 Inter, system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html #logGameOverlay .game-result .seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+html #logGameOverlay :is(.game-result, .game-players) button,
+#gamePickerOverlay .game-no-deck {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--transfer-line);
+  border-radius: 12px;
+  background: var(--main-field);
+  padding: 8px 12px;
+  font: 600 14px/1.4 Inter, system-ui, sans-serif;
+  color: var(--main-text);
+  cursor: pointer;
+}
+html #logGameOverlay .seg button.active,
+html #logGameOverlay .glog-section button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--scheme-accent) 18%, var(--main-field));
+  border-color: var(--scheme-accent);
+  color: var(--main-text);
+}
+html #logGameOverlay .game-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--transfer-line);
+}
+html #logGameOverlay .game-player strong {
+  overflow-wrap: anywhere;
+  color: var(--main-text);
+  font-size: 14px;
+}
+html #logGameOverlay .game-player .game-player-deck {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 4px 0;
+  background: none;
+  border: none;
+  overflow-wrap: anywhere;
+}
+.game-player-deck small {
+  color: var(--scheme-label);
+  font-size: 13px;
+}
+html :is(#deckLogOverlay, #gamePickerOverlay) .deck-dialog {
+  position: relative;
+  min-height: min(480px, 100%);
+}
+html :is(#deckLogOverlay, #gamePickerOverlay) .transfer-body {
+  padding-bottom: 88px;
+}
+:is(#deckLogOverlay, #gamePickerOverlay) .game-add {
+  position: absolute;
+  inset: auto 16px 16px auto;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  background: var(--gold);
+  color: #111;
+}
+#gamePickerOverlay {
+  z-index: 9510;
+}
+#gamePickerOverlay .transfer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#gamePickerOverlay .transfer-body > * {
+  flex: none;
+}
+#gamePickerOverlay .pg-person {
+  cursor: pointer;
+}
+#gamePickerOverlay .pg-person:hover, #gamePickerOverlay .game-no-deck:hover,
+#gamePickerOverlay .deck-tile[aria-pressed='true'] {
+  border-color: var(--scheme-accent);
+}
+html #logGameOverlay .game-player button:has(svg) {
+  display: grid;
+  place-items: center;
+  grid-column: 3;
+  width: 40px;
+  padding: 0;
+  background: none;
+  border: none;
+}
+html #logGameOverlay .game-player svg { width: 18px; height: 18px; }
+html #logGameOverlay .glog-section .seg { flex-wrap: wrap; }
+html #logGameOverlay .glog-section .seg button { min-width: 34px; }
+html #logGameOverlay .glog-section .glog-num { min-width: 0; }
+@media (max-width: 410px) {
+  html #logGameOverlay .glog-section { padding: 10px; }
+  html #logGameOverlay .glog-section .glog-frow { grid-template-columns: minmax(0, 1fr); }
 }

@@ -51,10 +51,12 @@ class DestinationUiTest {
             assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"Second")
             }))
+            click(waitFor("Favorite"))
             // Text input and enabling the submit button happen on separate frames.
             ui.waitForIdle(200,3000)
             click(waitFor("Save"))
             assertEquals("Second",created.get().name)
+            assertTrue(created.get().fav)
             assertEquals("commander",created.get().format)
             assertEquals("friends",created.get().shareType)
         }finally{inst.runOnMainSync{activity.finish()}}
@@ -213,18 +215,37 @@ class DestinationUiTest {
             val finishes=java.util.concurrent.CopyOnWriteArrayList<Boolean>()
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
-                    val printing=CardData("test","Test",null,null,"Regular or foil","1",null,null,finishes=listOf("nonfoil","foil"))
-                    val card=Copy("","other","Test",foil=true)
-                    androidx.compose.foundation.layout.Column{
-                        PrintingRow(printing,card,true){finishes.add(it)}
-                        PrintingRow(printing.copy(set_name="Premium",finishes=listOf("foil")),card,true){finishes.add(it)}
-                    }
+                    val printing=CardData("test","Test",null,null,"Regular or foil","1",null,
+                        mapOf("eur" to "0.20","eur_foil" to "1.25"),finishes=listOf("nonfoil","foil"))
+                    Printings(Copy("","test","Test",foil=true),{},chooseFinish={_,foil->finishes.add(foil)},
+                        load={_,page->
+                            if(page==1)Results(listOf(printing,
+                                printing.copy(id="premium",set_name="Premium",finishes=listOf("foil")),
+                                printing.copy(id="plain",set_name="Plain",finishes=listOf("nonfoil")))+
+                                List(20){printing.copy(id="another$it",set_name="Edition $it")},true)
+                            else Results(listOf(printing.copy(id="last",set_name="Last printing")),false)
+                        })
                 }}}
             }
+            fun rect(node:AccessibilityNodeInfo)=Rect().also{node.getBoundsInScreen(it)}
+            val title=rect(waitFor("Change printing"))
+            val subtitle=rect(nodes(ui.rootInActiveWindow).first{it.text?.toString()=="Test"})
+            val list=rect(nodes(ui.rootInActiveWindow).first{it.isScrollable})
+            val next=rect(waitFor("Next"))
+            assertTrue(title.top<subtitle.top && subtitle.bottom<=list.top)
+            assertTrue(list.height()>(next.top-title.top)*.75)
+            waitFor("Current printing")
+            waitFor("€0.20")
+            waitFor("€1.25")
             click(waitFor("Foil"))
-            click(waitFor("Regular or foil"))
-            click(waitFor("Premium"))
-            assertEquals(listOf(true,false,true),finishes)
+            click(waitFor("Nonfoil"))
+            click(waitFor("Foil only"))
+            click(waitFor("Nonfoil only"))
+            assertEquals(listOf(true,false,true,false),finishes)
+            click(waitFor("Next"))
+            waitFor("Last printing")
+            click(waitFor("Previous"))
+            waitFor("Premium")
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

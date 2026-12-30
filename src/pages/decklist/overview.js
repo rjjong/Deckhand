@@ -31,8 +31,26 @@ function deckFormatSubtitle(deck) {
   return fmtLabelOf(deckFormat(deck)) + (deck.virtual ? ' · Virtual' : '');
 }
 
+function deckWinRateLabel(deck) {
+  const games = deck.playLog || [];
+  const wins = games.filter((game) => game.res === 'W').length;
+  return games.length ? Math.round(100 * wins / games.length) + '%' : '—';
+}
+
+function deckTitleColorsHtml(deck, readOnly = false, loading = false) {
+  const colors = loading ? [] : deckDisplayColors(deck);
+  return `<span${readOnly ? '' : ' id="deckTitleColors"'} class="pips-mini deck-title-colors" role="group" aria-label="Deck color identity">${loading ? '' : pipsHtml(colors, 'sm')}</span>`;
+}
+
+function deckTitleCountHtml(deck, readOnly = false) {
+  return `<span class="deck-title-count"${readOnly ? '' : ' id="capDeckCount"'}> · <span${readOnly ? '' : ' id="deckCardCountValue"'}>${deckSummaryCount(deck)}</span></span>`;
+}
+
+function deckWinRateHtml(deck) {
+  return `<button type="button" id="deckWinRate" aria-haspopup="dialog" title="Game log">Win rate <strong>${deckWinRateLabel(deck)}</strong></button>`;
+}
+
 function deckBannerHtml(deck, { readOnly = false, loading = false } = {}) {
-  const colors = deckDisplayColors(deck);
   const issues = loading || readOnly ? [] : deckDisplayIssues(deck);
   const description = escapeHtml(deck.description || '');
   // The shared page can sit above an open editor. Only the editor owns
@@ -42,17 +60,18 @@ function deckBannerHtml(deck, { readOnly = false, loading = false } = {}) {
   return `<div class="deck-banner">
       <img class="deck-banner-image"${id('deckBannerImage')} alt="" hidden>
       <h1>${escapeHtml(deck.name || 'Untitled deck')}</h1>
-      ${readOnly
-        ? `<div class="deck-banner-description">${description}</div>`
-        : `<textarea class="deck-banner-description" id="deckBannerDescription" rows="1" aria-label="Change description"
+      <div class="deck-description-row">
+        ${readOnly
+          ? `<div class="deck-banner-description">${description}</div>`
+          : `<textarea class="deck-banner-description" id="deckBannerDescription" rows="1" aria-label="Change description"
             placeholder="Change description">${description}</textarea>`}
+      </div>
       <div class="deck-banner-footer">
         <div class="deck-banner-facts">
+          ${readOnly ? '' : deckWinRateHtml(deck)}
           ${loading ? '' : comboButtonHtml(deck)}
           ${!loading && deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
-          <span${id('deckTitleColors')} class="pips-mini" role="group" aria-label="Deck color identity">${loading ? '' : pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
-          <span${id('capDeckCount')}>Cards <strong${id('deckCardCountValue')}>${deckSummaryCount(deck)}</strong></span>
-          <span aria-label="Estimated deck value">Cost <strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
+          <span aria-label="Estimated deck value"><strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
           ${readOnly ? '' : `<button type="button" id="deckBannerWarning" aria-label="View deck issues" aria-haspopup="dialog"
                 title="${warning}" ${issues.length ? '' : 'hidden'}
                 class="${onlyLandAdvice(issues) ? 'land-advice' : ''}">${ICONS.warn}</button>`}
@@ -114,25 +133,25 @@ function deckQuickAddHtml(deck) {
 }
 
 function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
-  const colors = deckDisplayColors(deck);
   const id = name => readOnly ? '' : ` id="${name}"`;
   const description = escapeHtml(deck.description || '');
   return `<section class="deck-list-tools deck-overview-banner mobile-overview" aria-label="Deck summary">
     <div class="deck-banner">
       <img class="deck-banner-image"${id('deckBannerImage')} alt="" hidden>
-      ${readOnly ? `<div class="deck-banner-description">${description}</div>` : `
+      <div class="deck-description-row">
+        ${readOnly ? `<div class="deck-banner-description">${description}</div>` : `
         <textarea class="deck-banner-description" id="deckBannerDescription" maxlength="10000" rows="1"
           aria-label="Change description" placeholder="Add description">${description}</textarea>`}
+      </div>
       <div class="deck-banner-facts">
+        ${readOnly ? '' : deckWinRateHtml(deck)}
         ${comboButtonHtml(deck)}
         ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
-        <span${id('deckTitleColors')} class="pips-mini" role="group" aria-label="Deck color identity">${pipsHtml(colors.length ? colors : ['C'], 'sm')}</span>
+        <div class="mobile-deck-metrics">
+          <span aria-label="Estimated deck value"><strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
+          ${deckViewPickerHtml(mode)}
+        </div>
       </div>
-    </div>
-    <div class="mobile-deck-metrics">
-      <span${id('capDeckCount')}>Cards<strong${id('deckCardCountValue')}>${deckSummaryCount(deck)}</strong></span>
-      <span aria-label="Estimated deck value">Cost<strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
-      ${deckViewPickerHtml(mode)}
     </div>
   </section>`;
 }
@@ -143,6 +162,7 @@ function wireDeckOverview(deck) {
   const image = banner.querySelector('#deckBannerImage');
   image.onerror = () => { image.hidden = true; };
   refreshDeckBannerArt(deck);
+  banner.querySelector('#deckWinRate')?.addEventListener('click', (event) => openDeckLog(deck, event.currentTarget));
   const warning = banner.querySelector('#deckBannerWarning');
   if (warning) warning.onclick = () => openDeckActions(deck);
   const description = banner.querySelector('#deckBannerDescription');

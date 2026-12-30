@@ -410,11 +410,11 @@ private fun Quote(name:String,message:String,cancel:(()->Unit)?=null){
     }
 }
 
-private data class FriendDeckSection(val member:GroupMember,val status:String?=null,val retry:(()->Unit)?=null)
+internal data class FriendDeckSection(val member:GroupMember,val status:String?=null,val retry:(()->Unit)?=null)
 
 // Keep peer results scoped to the visible profile or folder, separate from account.social.
 @Composable
-private fun friendDeckSection(account:AccountModel,friend:GroupMember):FriendDeckSection {
+internal fun friendDeckSection(account:AccountModel,friend:GroupMember):FriendDeckSection {
     if(!friend.remote || friend.publicOnly)return FriendDeckSection(friend)
     var attempt by remember{mutableIntStateOf(0)}
     var reply by remember{mutableStateOf<GroupReply?>(null)}
@@ -446,11 +446,13 @@ private fun friendDeckSection(account:AccountModel,friend:GroupMember):FriendDec
 
 @Composable
 internal fun SharedDeckGrid(account:AccountModel,friends:List<GroupMember>,banner:(@Composable (GroupMember)->Unit)?=null,
-    footer:(@Composable ()->Unit)?=null,open:(ThreadKey)->Unit){
+    footer:(@Composable ()->Unit)?=null,pick:((GroupDeck)->Unit)?=null,open:(ThreadKey)->Unit={}){
     var collapsed by remember{mutableStateOf(emptySet<String>())}
     val now=remember{System.currentTimeMillis()}
     val sections=friends.map{friend->
-        key(account.accountId,friend.handle,friend.requestId){friendDeckSection(account,friend)}
+        // The game picker may already have loaded the shared decks to display the count.
+        if(pick!=null && friend.decks!=null)FriendDeckSection(friend)
+        else key(account.accountId,friend.handle,friend.requestId){friendDeckSection(account,friend)}
     }
     LazyVerticalGrid(GridCells.Adaptive(144.dp),contentPadding=PaddingValues(bottom=20.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -482,7 +484,8 @@ internal fun SharedDeckGrid(account:AccountModel,friends:List<GroupMember>,banne
                 val caption=(deckFormats[deck.format]?:deck.format)+if(banner==null && deck.edited>0)" · "+editedAgo(deck.edited,now) else ""
                 val metrics=ShelfMetrics(null,false,deck.colors?.ifBlank{"C"}.orEmpty(),deck.bracket)
                 Artwork(now,shelf,null,true,metrics,false,caption,{
-                    open(ThreadKey(handle,deck.id,requestId=friend.requestId.takeIf{friend.remote}))
+                    if(pick!=null)pick(deck)
+                    else open(ThreadKey(handle,deck.id,requestId=friend.requestId.takeIf{friend.remote}))
                 },{})
             }
         }

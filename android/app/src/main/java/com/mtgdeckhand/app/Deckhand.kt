@@ -555,6 +555,14 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:Stri
                             if(tool=="Value")CollectionValue(snapshot.trends.orEmpty(),cards,prices["all"],cloud){tool=""}
                             if(tool=="Export" || tool=="Share")ExportDeck(current,cards,account,offlineCards,tool=="Share"){tool=""}
                             if(current.deck) key(current.id) {
+                                if(tool=="Log a game" || tool=="Game log")
+                                    DeckLog(current,account.takeIf{cloud},tool=="Log a game",{tool=""}){game,remove->
+                                        if(cloud)account.log(current,game,remove){tool=""}
+                                        else perform(if(remove)"Game removed" else "Game logged"){
+                                            db.log(current.id,game,remove)
+                                            tool=""
+                                        }
+                                    }
                                 val history=if(cloud)current.journal.orEmpty() else
                                     remember(current.id){db.journal(current.id)}.collectAsStateWithLifecycle(emptyList()).value
                                 DeckTools(current,cards,offlineCards,snapshot.tags.orEmpty(),
@@ -641,6 +649,8 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:Stri
                 }
             }
             }
+            if(cloud && !immersive && snack.currentSnackbarData==null)
+                SyncStatus(account,Modifier.align(Alignment.BottomCenter))
             SnackbarHost(snack,Modifier.align(Alignment.BottomCenter))
         }
         if(!immersive && hub!="Draft" && sharedId==null && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0)
@@ -973,13 +983,17 @@ private fun ShelfDialog(s:Shelf,cloud:Boolean,mode:String,close:()->Unit,save:(S
                     }
                 }
                 if(mode!="Edit" && mode!="Overview"){
-                option("Favorite",favorite){favorite=it}
-                if(s.name.isEmpty())Row(Modifier.fillMaxWidth().toggleable(virtual,role=Role.Checkbox){virtual=it}.heightIn(min=48.dp),
-                    verticalAlignment=Alignment.CenterVertically){
-                    Icon(androidx.compose.ui.res.painterResource(if(virtual)R.drawable.proxy_filled else R.drawable.web_proxy),
-                        null,Modifier.width(44.dp).height(24.dp),tint=if(virtual)Gold else Foreground)
-                    Text("Virtual deck · proxies only",Modifier.padding(start=10.dp))
+                @Composable fun iconOption(label:String,checked:Boolean,icon:Int,toggle:(Boolean)->Unit){
+                    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Checkbox,onValueChange=toggle).heightIn(min=48.dp),
+                        verticalAlignment=Alignment.CenterVertically){
+                        Icon(androidx.compose.ui.res.painterResource(icon),null,Modifier.width(44.dp).height(24.dp),
+                            tint=if(checked)Gold else Foreground)
+                        Text(label,Modifier.padding(start=10.dp))
+                    }
                 }
+                iconOption("Favorite",favorite,if(favorite)R.drawable.favorite_filled else R.drawable.web_favorite){favorite=it}
+                if(s.name.isEmpty())iconOption("Virtual deck · proxies only",virtual,
+                    if(virtual)R.drawable.proxy_filled else R.drawable.web_proxy){virtual=it}
                 option("Suppress land calculator warning",rules["suppressLandWarning"]==true){
                     rules=rules+("suppressLandWarning" to it)
                 }

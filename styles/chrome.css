@@ -615,15 +615,10 @@ main {
   text-decoration: none;
 }
 
-/* Give the page name the room the chip takes, and step the deck counter aside. */
+/* Leave room for the connection status. */
 
 .page-cap:has(.net-chip) .brand-txt {
   max-width: calc(100% - 200px);
-}
-
-.page-cap:has(.net-chip) #capDeckCount {
-  left: auto;
-  right: 12px;
 }
 
 /* Inspiration: the dropdown stack rides at the bottom too, and its menus

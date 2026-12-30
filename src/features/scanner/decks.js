@@ -114,11 +114,12 @@ function openScannerDeckChooser(
         onClose() {
           if (!closed) el.inert = false;
         },
-        onCreate({ name, format, commander, partner, virtual, shareType }) {
+        onCreate({ name, format, commander, partner, fav, virtual, shareType }) {
           if (!current()) return;
           finish(
             createNewDeck(name, format, commander, partner, {
               shareType,
+              fav,
               open: false,
               persist: false,
               virtual,

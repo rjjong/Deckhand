@@ -330,7 +330,7 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
 internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMember,invite:TradeInvite?,back:()->Unit,profile:()->Unit,
                          selected:((TradeInvite?)->Unit)?=null,tabs:(@Composable ()->Unit)?=null){
     if(player.remote || player.handle.endsWith("@deckhand")){
-        PeerTrade(account,player,invite,back,profile,tabs)
+        PeerTrade(account,player,invite,back,profile,tabs,selected=selected)
         return
     }
     var room by remember{mutableStateOf<FriendRoom?>(null)}
@@ -397,7 +397,9 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
     }
     fun up(){if(stock!=null){stock=null;replacing=null}else back()}
     BackHandler{up()}
-    MobileBar("Trade",::up,subtitle=player.displayName,linked=tabs!=null || stock!=null,onSubtitleClick=profile)
+    val original=replacing
+    if(original!=null && stock!=null)MobileBar("Change printing",::up,subtitle=original.name,linked=true)
+    else MobileBar("Trade",::up,subtitle=player.displayName,linked=tabs!=null || stock!=null,onSubtitleClick=profile)
     if(stock==null)tabs?.invoke()
     if(error.isNotEmpty())Text(error,color=IssueRed)
     val r=room
@@ -420,10 +422,7 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
         }
     }
     val inventory=stock
-    val original=replacing
     if(inventory!=null && original!=null){
-        Text("Change printing or finish",fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
-        Text(original.name,color=Muted)
         val options=inventory.filter{it.name.equals(original.name,true) && it.qty>=original.qty &&
             r.give.none{offered->offered.record==it.record}}
         if(options.isEmpty())Text("No other printing or finish has enough spare copies.",color=Muted)

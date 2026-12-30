@@ -86,6 +86,12 @@ abstract class Library {
     @Update protected abstract suspend fun updateShelf(shelf:Shelf)
     @Query("SELECT * FROM Copy WHERE shelf=:id") protected abstract suspend fun copies(id:String):List<Copy>
     @Query("SELECT * FROM Shelf WHERE id=:id") protected abstract suspend fun shelf(id:String):Shelf?
+    @Transaction open suspend fun log(id:String,game:Played,remove:Boolean){
+        val deck=requireNotNull(shelf(id))
+        require(deck.deck)
+        val entries=deck.playLog.orEmpty().changeGame(game,remove)
+        updateShelf(deck.copy(playLog=entries,updatedAt=System.currentTimeMillis()))
+    }
     @Transaction open suspend fun rename(shelf: Shelf) {
         if(shelf.virtual && this.shelf(shelf.id)?.virtual==false){
             val list=copies(shelf.id)

@@ -7,6 +7,51 @@ import org.junit.Test
 import java.util.UUID
 
 class AccountQueueTest {
+    @Test fun deletePreviewsImmediatelyAndRestoresOnConflict()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val owner=UUID.randomUUID().toString()
+        val store=WorkspaceStore(app)
+        val deck=Shelf("deck:sample","Sample","modern")
+        val state=Snapshot(10,listOf(deck),listOf(Copy(deck.id,"test","Island"),Copy("all","test","Island")))
+        val writing=CompletableDeferred<Unit>()
+        val proceed=CompletableDeferred<Unit>()
+        var attempts=0
+        try{
+            withTimeout(15000){
+                withContext(Dispatchers.Main){
+                    val model=AccountModel(app,{Session(owner,"test","","")}){_,data->
+                        if(data["op"]=="read")state else {
+                            writing.complete(Unit)
+                            proceed.await()
+                            if(attempts++==0)throw stale()
+                            Snapshot(11,emptyList(),state.cards!!.takeLast(1))
+                        }
+                    }
+                    while(!model.active || model.busy)delay(10)
+                    model.delete(deck)
+                    assertTrue(model.displaySnapshot.shelves!!.isEmpty())
+                    assertEquals("all",model.displaySnapshot.cards!!.single().shelf)
+                    assertEquals(deck,model.snapshot.shelves!!.single())
+                    writing.await()
+                    assertEquals(0L,model.lastEditSyncedAt)
+                    val saved=withContext(Dispatchers.IO){store.load(owner)}
+                    assertEquals(model.pending.single().token,saved.changes.single().token)
+                    assertTrue(saved.preview().shelves!!.isEmpty())
+                    proceed.complete(Unit)
+                    while(model.busy)delay(10)
+                    assertTrue(model.conflict.isNotEmpty())
+                    assertEquals(deck,model.displaySnapshot.shelves!!.single())
+                    assertEquals(0L,model.lastEditSyncedAt)
+                    model.resolve(true)
+                    while(model.busy)delay(10)
+                    assertTrue(model.pending.isEmpty())
+                    assertTrue(model.snapshot.shelves!!.isEmpty())
+                    assertTrue(model.lastEditSyncedAt>0L)
+                }
+            }
+        }finally{proceed.complete(Unit);store.erase(owner)}
+    }
+
     @Test fun failedDiagnosticsSurviveRestartWithoutBlockingLibrarySync()=runBlocking {
         val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
         val owner=UUID.randomUUID().toString()
@@ -357,7 +402,8 @@ class AccountQueueTest {
                         state
                     }
                     reading.await()
-                    model.rename(deck.copy(fav=true))
+                    model.rename(deck.copy(fav=true,name="Renamed"))
+                    assertEquals("Renamed",model.displaySnapshot.shelves!!.single().name)
                     assertTrue(model.displaySnapshot.shelves!!.single().fav)
                     allowRead.complete(Unit)
                     writing.await()
@@ -376,7 +422,7 @@ class AccountQueueTest {
         }finally{
             allowRead.complete(Unit)
             allowWrite.complete(Unit)
-            java.io.File(app.noBackupFilesDir,"workspace-data-$owner").delete()
+            store.erase(owner)
         }
     }
 }

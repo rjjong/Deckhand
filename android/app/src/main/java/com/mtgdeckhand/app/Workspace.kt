@@ -70,7 +70,10 @@ data class PendingEdit(val label:String,val payload:String,val scans:List<Scan>,
 data class Workspace(val snapshot:Snapshot=Snapshot(-1,null,null),
     val changes:List<PendingEdit> = emptyList(),val conflict:String="")
 
-// One atomic checkpoint per account keeps the acknowledged revision and remaining edits together.
+// A small pending queue can change many times between server responses. Only
+// apply it to the revision it was saved against, including after a restart.
+private data class PendingChanges(val rev:Long,val changes:List<PendingEdit>,val conflict:String)
+
 class WorkspaceStore(context:Context) {
     private val dir=context.noBackupFilesDir
     private val gson=Gson()
@@ -121,8 +124,22 @@ class WorkspaceStore(context:Context) {
     fun endGoogle()=file("google").delete()
     fun session()=read("session",Session::class.java)
     fun signIn(s:Session)=write("session",s)
-    fun erase(owner:String)=file("data-$owner").delete()
+    fun erase(owner:String){
+        file("pending-$owner").delete()
+        file("data-$owner").delete()
+    }
     fun signOut()=file("session").delete()
-    fun load(owner:String)=read("data-$owner",Workspace::class.java) ?: Workspace()
-    fun save(owner:String,data:Workspace)=write("data-$owner",data)
+    fun load(owner:String):Workspace {
+        val base=read("data-$owner",Workspace::class.java) ?: Workspace()
+        val pending=read("pending-$owner",PendingChanges::class.java) ?: return base
+        return if(pending.rev==base.snapshot.rev)base.copy(changes=pending.changes,conflict=pending.conflict) else base
+    }
+    fun savePending(owner:String,data:Workspace)=write("pending-$owner",
+        PendingChanges(data.snapshot.rev,data.changes,data.conflict))
+    fun save(owner:String,data:Workspace){
+        // Commit the new revision and remaining edits together before retiring
+        // the old queue. A crash between these writes leaves a stale revision.
+        write("data-$owner",data)
+        file("pending-$owner").delete()
+    }
 }

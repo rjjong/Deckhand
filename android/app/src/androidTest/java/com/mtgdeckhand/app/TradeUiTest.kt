@@ -59,6 +59,8 @@ class TradeUiTest {
         val s=Session(java.util.UUID.randomUUID().toString(),"test","","")
         val friend=GroupMember("0123456789abcdef@deckhand","Robin",0,0,null,remote=true,requestId="edge",canTrade=true)
         val offered=java.util.concurrent.atomic.AtomicReference<Map<String,String>>()
+        val cancelled=java.util.concurrent.atomic.AtomicBoolean()
+        val closed=java.util.concurrent.atomic.AtomicBoolean()
         val ring=PeerCard("Sol Ring",null,null,null,false,1,true)
         val lotus=PeerCard("Lotus Petal",null,null,null,true,1,false)
         val original=PeerOffer("one",true,"open",1,null,listOf(lotus),listOf(ring),"Friday",emptyList(),false,null,null)
@@ -69,7 +71,12 @@ class TradeUiTest {
                     offered.set(req)
                     mapOf("peerOffers" to listOf(original.copy(tradeId="two",incoming=false,give=listOf(lotus),want=listOf(ring))))
                 }
-                "view"->mapOf("peerOffers" to listOf(original.copy(incoming=offered.get()==null)))
+                "withdraw"->{
+                    cancelled.set(req["room"]=="two")
+                    mapOf("peerOffers" to listOf(original.copy(tradeId="two",incoming=false,state="withdrawn")))
+                }
+                "view"->mapOf("peerOffers" to listOf(if(offered.get()==null)original else
+                    original.copy(tradeId="two",incoming=false,state=if(cancelled.get())"withdrawn" else "open",sending="propose")))
                 else->emptyMap()
             }
             val gson=com.google.gson.Gson()
@@ -97,13 +104,13 @@ class TradeUiTest {
         try{
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{Column{
-                    if(owner.active)PeerTrade(owner,friend,null,{},{},null)
+                    if(owner.active)PeerTrade(owner,friend,null,{},{},null,selected={closed.set(it==null)})
                 }}}}
             }
             node("Incoming offer")
-            node("You give")
+            node("Cards you give")
             node("Lotus Petal")
-            node("You receive")
+            node("Cards you receive")
             node("Sol Ring")
             tap("Counter")
             node("Counteroffer")
@@ -119,6 +126,10 @@ class TradeUiTest {
             assertTrue(take.has("scryfallId") && take.isNull("scryfallId"))
             assertFalse(take.has("needed"))
             assertTrue(org.json.JSONArray(sent["give"]).getJSONObject(0).getBoolean("foil"))
+            tap("Cancel trade")
+            node("Withdrawn")
+            assertTrue(cancelled.get())
+            assertTrue(closed.get())
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

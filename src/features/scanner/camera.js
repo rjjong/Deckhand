@@ -35,11 +35,13 @@ function openScannerCamera({
     <main class="scanner-camera-stage"><video id="scannerVideo" muted playsinline autoplay></video>
       <button type="button" id="scannerFocus" class="scanner-camera-focus" aria-label="Refocus camera" hidden></button>
       <span id="scannerFocusRing" class="scanner-focus-ring" aria-hidden="true"></span><svg id="scannerDetectedBorder" class="scanner-camera-border" preserveAspectRatio="none" aria-hidden="true" hidden><polygon /></svg>
-      <div class="scanner-framerate"${settings.scannerShowFramerate ? '' : ' hidden'}><output id="scannerFramerate" aria-label="Scan framerate" aria-live="off">— FPS</output><small id="scannerCornerRate"></small><small id="scannerCameraResolution" aria-label="Camera resolution"></small><small id="scannerBackend"></small><small id="scannerProcessing"></small><small id="scannerTimings"></small><small id="scannerMatchScore"></small><small id="scannerCameraVibrationStatus" role="status"></small></div>
+      <div class="scanner-camera-feedback">
+        <p id="scannerIgnored" class="scanner-ignored" role="status" hidden></p>
+        <div class="scanner-framerate"${settings.scannerShowFramerate ? '' : ' hidden'}><output id="scannerFramerate" aria-label="Scan framerate" aria-live="off">— FPS</output><small id="scannerCornerRate"></small><small id="scannerCameraResolution" aria-label="Camera resolution"></small><small id="scannerBackend"></small><small id="scannerProcessing"></small><small id="scannerTimings"></small><small id="scannerMatchScore"></small><small id="scannerCameraVibrationStatus" role="status"></small></div>
+      </div>
       <div class="scanner-floating-controls"><button type="button" id="scannerHistoryButton" aria-label="Scan history" title="Scan history">${ICONS.history}<span id="scannerHistoryCount" hidden>0</span></button><button type="button" id="scannerTorch" aria-label="Toggle flashlight" title="Flashlight unavailable" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3h8l1 5-3 4v9h-4v-9L7 8zM7 8h10M10 15h4"/></svg></button></div>
       <div id="scannerScanToast" class="scanner-scan-toast" role="status" hidden><img alt="Scanned card"/><span><strong></strong><small></small></span></div>
       <div class="scanner-camera-health"><p id="scannerCameraStatus" role="status">Opening camera…</p><button type="button" id="scannerCameraRetry" class="scanner-secondary" hidden>Retry camera</button></div>
-      <p id="scannerIgnored" class="scanner-ignored" role="status" hidden></p>
     </main>
     <section id="scannerHistoryPanel" class="scanner-history-panel" hidden>
     <div class="scanner-camera-statusbar">

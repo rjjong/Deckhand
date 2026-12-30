@@ -65,6 +65,36 @@ async function chooseCompanionAction(page, name) {
     .click();
 }
 
+test('Favorite star is a checkbox in deck creation and deck settings', async ({ page }) => {
+  await page.evaluate(() => openModal('newdeck'));
+  await page.locator('#newDeckName').fill('Star test');
+  const star = page.getByRole('checkbox', { name: 'Favorite', exact: true });
+  const icon = page.locator('.deck-favorite-option svg');
+  await expect(star).not.toBeChecked();
+  await expect(icon).toHaveCSS('fill', 'none');
+  await page.locator('.deck-favorite-option').click({ position: { x: 20, y: 20 } });
+  await expect(star).toBeChecked();
+  await expect(icon).not.toHaveCSS('fill', 'none');
+  await page.locator('#createBtn').click();
+  const id = await page.evaluate(() => state.activeDeckId);
+  await page.evaluate((id) => waitForDeckStorage(id), id);
+  await page.reload();
+  await page.waitForFunction((id) => state.homeLoaded && getDeck(id)?.fav, id);
+  await page.evaluate((id) => openDeck(id), id);
+  await page.locator('#menuBtn').click();
+  await page.locator('#mDeckSettings').click();
+  await expect(star).toBeChecked();
+  await expect(icon).not.toHaveCSS('fill', 'none');
+  await star.press('Space');
+  await expect(star).not.toBeChecked();
+  await expect(icon).toHaveCSS('fill', 'none');
+  await page.evaluate((id) => waitForDeckStorage(id), id);
+  await page.reload();
+  await page.waitForFunction((id) => state.homeLoaded && !!getDeck(id), id);
+  expect(await page.evaluate((id) => getDeck(id).fav, id)).toBe(false);
+  expect(await page.evaluate((id) => getDeck(id).houseRules?.deckFavorite, id)).toBeUndefined();
+});
+
 test('Favorites are links to original decks and unfavoriting removes only the link', async ({
   page,
 }) => {

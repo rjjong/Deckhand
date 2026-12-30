@@ -84,11 +84,22 @@
   vertical-align: middle;
 }
 
-.playing-proxy-option[for="newDeckVirtual"] { position:relative; }
-.playing-proxy-option #newDeckVirtual {
-  position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;
+.deck-favorite-option > svg { stroke-width: 1.8; }
+:is(.deck-favorite-option, .playing-proxy-option[for="newDeckVirtual"]) {
+  position: relative;
 }
-#newDeckVirtual:checked + svg { fill:currentColor; color:var(--gold); }
+:is(.deck-favorite-option, .playing-proxy-option[for="newDeckVirtual"]) input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+:is(.deck-favorite-option, .playing-proxy-option[for="newDeckVirtual"]) input:checked + svg {
+  fill: currentColor;
+  color: var(--gold);
+}
 #deckConversion .deckpick { width:min(440px,96vw); }
 .conversion-row {
   display:grid; grid-template-columns:38px minmax(0,1fr) 40px 25px 40px;

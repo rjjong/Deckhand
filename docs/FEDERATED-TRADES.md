@@ -2,6 +2,8 @@
 
 Both Android and web use the same Playgroup service. A signed-in player opens a connected friend’s profile and chooses **Profile actions → Request trade** or starts from a shared binder. Each offer has its own note, card list and revision. A counteroffer reverses the roles. Accepted offers with the same friend share a balance. Each player finishes each offer in their own app.
 
+Use **Cancel trade** to withdraw your own proposal or cancel an accepted offer before either player finishes. Choose **Decline** on an incoming proposal. The tab closes when no other offers with that friend need attention. If the other app is offline, Deckhand queues the cancellation. A conflicting change on the other server may reopen the offer for review.
+
 ## Sharing
 
 **My Profile → Profile actions → Share Wants with Deckhand friends** starts off. Enabling it includes unfiled manual Wants and lists visible to friends. It excludes private lists and items derived only from decks. Switching it off makes the Wants endpoint return 404 immediately. The other server may retain a previous response in memory for up to five minutes.
