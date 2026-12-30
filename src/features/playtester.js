@@ -1,10 +1,4 @@
-// features / playtester
-
-/* ================= PLAYTESTER — Deckhand 1.2 =================
-   A game on your own: London mulligan (in Commander the first one is free,
-   CR 103.5c), draw, play lands and spells, tap, tokens, scry, and a short
-   look back at the end. Bottom-up: the buttons at the foot, the hand right
-   above them, the battlefield above that. */
+// Solo play tests share a table model across phone and desktop.
 function ptShuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -79,342 +73,192 @@ function ptSmartSet(on) {
   } catch (e) {}
 }
 
-/* 1.39: a card press in the playtest -- tap: its action; hold still: the
-   menu; hold and drag: carry the card to any zone (the zone under the
-   finger lights up). Before the hold, a moving finger simply scrolls. */
-function ptDragPress(node, onTap, onHold, onDrop) {
-  let tmr = null,
-    armed = false,
-    dragging = false,
-    moved = false,
-    sx = 0,
-    sy = 0,
-    ghost = null,
-    over = null,
-    skip = false;
-  const zoneAt = (cx, cy) => {
-    const t = document.elementFromPoint(cx, cy);
-    return t && t.closest ? t.closest('[data-ptdrop]') : null;
-  };
-  const lite = (z) => {
-    if (over === z) return;
-    if (over) over.classList.remove('pt-over');
-    over = z;
-    if (z) z.classList.add('pt-over');
-  };
-  const place = (cx, cy) => {
-    if (!ghost) return;
-    ghost.style.left = cx - ghost.offsetWidth / 2 + 'px';
-    ghost.style.top = cy - ghost.offsetHeight * 0.65 + 'px';
-    lite(zoneAt(cx, cy));
-  };
-  const end = () => {
-    clearTimeout(tmr);
-    if (ghost) {
-      ghost.remove();
-      ghost = null;
-    }
-    node.classList.remove('pt-dragsrc', 'pt-armed');
-    lite(null);
-    armed = false;
-    dragging = false;
-  };
-  node.addEventListener('pointerdown', (e) => {
-    if (e.button) {
-      return;
-    }
-    end();
-    moved = false;
-    sx = e.clientX;
-    sy = e.clientY;
-    const pid = e.pointerId;
-    tmr = setTimeout(() => {
-      if (moved) return;
-      armed = true;
-      node.classList.add('pt-armed');
-      try {
-        navigator.vibrate && navigator.vibrate(10);
-      } catch (err) {}
-      try {
-        node.setPointerCapture(pid);
-      } catch (err) {}
-    }, 380);
+// Library order is bottom to top. Every physical copy has its own identity,
+// even if several deck entries point to the same printing.
+const ptZones = {
+  lib: ['Library', 'library'],
+  hand: ['Hand', 'decks'],
+  bf: ['Battlefield', 'playTest'],
+  cz: ['Command zone', 'shield'],
+  companion: ['Companion', 'heart'],
+  gy: ['Graveyard', 'grave'],
+  ex: ['Exile', 'ban'],
+};
+
+function ptDeal(deck, life) {
+  const piece = (c, home) => ({
+    c: cardWithLocalText(c),
+    home,
+    id: uid(),
+    tapped: false,
+    counters: 0,
   });
-  node.addEventListener('pointermove', (e) => {
-    const dx = e.clientX - sx,
-      dy = e.clientY - sy;
-    if (!armed) {
-      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
-        moved = true;
-        clearTimeout(tmr);
-      }
-      return;
-    }
-    if (!dragging && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-      dragging = true;
-      const r = node.getBoundingClientRect();
-      ghost = node.cloneNode(true);
-      ghost.classList.remove('pt-armed', 'tapped');
-      ghost.classList.add('pt-ghost');
-      ghost.style.width = r.width + 'px';
-      ghost.style.height = (r.width * 88) / 63 + 'px';
-      document.body.appendChild(ghost);
-      node.classList.add('pt-dragsrc');
-    }
-    if (dragging) place(e.clientX, e.clientY);
-  });
-  // once held, the finger belongs to the card: no scrolling underneath
-  node.addEventListener(
-    'touchmove',
-    (e) => {
-      if (armed) e.preventDefault();
-    },
-    { passive: false },
+  const lib = ptShuffle(deck.cards.map((c) => piece(c, 'lib')));
+  const companion = deckCompanion(deck);
+  return {
+    lib,
+    hand: lib.splice(-7).reverse(),
+    bf: [],
+    gy: [],
+    ex: [],
+    cz: deckLeaders(deck).map((c) => piece(c, 'cz')),
+    companion: companion ? [piece(companion, 'companion')] : [],
+    turn: 0,
+    mull: 0,
+    life,
+    lands: {},
+    casts: {},
+    cmdrTurn: null,
+  };
+}
+
+// Card metadata is read-only. Undo only needs copies of the game pieces.
+function ptSnapshot(game) {
+  const saved = { ...game, lands: { ...game.lands }, casts: { ...game.casts } };
+  for (const zone of Object.keys(ptZones)) saved[zone] = game[zone].map((x) => ({ ...x }));
+  return saved;
+}
+
+function openPlaytest(source, trigger = document.activeElement) {
+  if (!source?.cards?.length) return toast('Add cards to the main deck to play test.');
+  if (document.getElementById('ptOverlay')) return;
+  // Format and board helpers can normalize legacy decks. Keep that local too.
+  const d = { ...source, cards: source.cards.slice() };
+  const format = deckFormat(d);
+  const con = deckIsConstructed(d) || format === 'duel';
+  const startingLife = fmtSpec(format).life;
+  const leaderCount = deckLeaders(d).length;
+  const suggestions = new Set(
+    [...deckLeaders(d), ...d.cards].flatMap((card) => ptTokensOf(cardWithLocalText(card))),
   );
-  node.addEventListener('pointerup', (e) => {
-    clearTimeout(tmr);
-    if (dragging) {
-      const z = zoneAt(e.clientX, e.clientY);
-      end();
-      skip = true;
-      if (z && onDrop) onDrop(z.dataset.ptdrop);
-      return;
-    }
-    if (armed) {
-      end();
-      skip = true;
-      onHold();
-      return;
-    }
-  });
-  node.addEventListener('pointercancel', end);
-  node.addEventListener('contextmenu', (e) => e.preventDefault());
-  node.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (skip) {
-      skip = false;
-      return;
-    }
-    onTap();
-  });
-}
-
-function ptLongPress(el, onTap, onHold) {
-  let tm = null,
-    held = false;
-  el.addEventListener('pointerdown', () => {
-    held = false;
-    clearTimeout(tm);
-    tm = setTimeout(() => {
-      held = true;
-      onHold();
-    }, 480);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'])
-    el.addEventListener(ev, () => clearTimeout(tm));
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
-  el.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (held) {
-      held = false;
-      return;
-    }
-    onTap();
-  });
-}
-
-function openPlaytest(d) {
-  if (!d || !(d.cards || []).length) {
-    toast('This deck has no cards yet.');
-    return;
-  }
-  const con = deckIsConstructed(d);
-  const wrap = (c) => ({ c, id: uid(), tapped: false });
-  let S;
-  const fresh = () => {
-    S = {
-      lib: ptShuffle(d.cards.map(wrap)),
-      hand: [],
-      bf: [],
-      gy: [],
-      ex: [],
-      cz: deckLeaders(d).map(wrap),
-      turn: 0,
-      mull: 0,
-      phase: 'mull',
-      bottomNeed: 0,
-      lands: {},
-      cmdrTurn: null,
-      casts: {},
-      life: con ? 20 : 40,
-    };
-    for (let i = 0; i < 7 && S.lib.length; i++) S.hand.push(S.lib.pop());
-  };
-  const tokenNames = (() => {
-    const all = [];
-    deckLeaders(d)
-      .concat(d.cards)
-      .forEach((c) =>
-        ptTokensOf(c).forEach((t) => {
-          if (all.indexOf(t) < 0) all.push(t);
-        }),
-      );
-    ['Treasure', 'Food', 'Clue'].forEach((t) => {
-      if (
-        all.indexOf(t) < 0 &&
-        deckLeaders(d)
-          .concat(d.cards)
-          .some((c) => new RegExp('\\b' + t + ' token', 'i').test(String(c.oracle_text || '')))
-      )
-        all.push(t);
-    });
-    return all.slice(0, 12);
-  })();
-  fresh();
-  document.getElementById('ptOverlay')?.remove();
-  const el = document.createElement('div');
-  el.className = 'overlay pt-ov';
-  el.id = 'ptOverlay';
-  document.body.appendChild(el);
-  pushOverlay('playtest', () => {
-    document.getElementById('ptOverlay')?.remove();
-  });
-
-  const landsOnBf = () => S.bf.filter((x) => ptIsLand(x.c)).length;
-  const zones = {
-    hand: () => S.hand,
-    bf: () => S.bf,
-    cz: () => S.cz,
-    gy: () => S.gy,
-    ex: () => S.ex,
+  for (const name of ['Treasure', 'Food', 'Clue']) suggestions.add(name);
+  let S = ptDeal(d, startingLife);
+  const undo = [];
+  let bottom = [],
+    selected = null,
+    panel = null;
+  let smart = ptSmartOn();
+  const needed = () => Math.max(0, S.mull - (con ? 0 : 1));
+  const checkpoint = () => {
+    if (undo.length === 50) undo.shift();
+    undo.push(ptSnapshot(S));
   };
   const find = (id) => {
-    for (const k of Object.keys(zones)) {
-      const a = zones[k]();
-      const i = a.findIndex((x) => x.id === id);
-      if (i >= 0) return { k, a, i, x: a[i] };
+    for (const k of Object.keys(ptZones)) {
+      const i = S[k].findIndex((x) => x.id === id);
+      if (i !== -1) return { k, i, x: S[k][i] };
     }
-    return null;
   };
+  const isLeader = (x) => x.home === 'cz';
   const take = (id) => {
     const f = find(id);
-    if (!f) return null;
-    f.a.splice(f.i, 1);
+    if (!f) return;
+    S[f.k].splice(f.i, 1);
     f.x.tapped = false;
+    f.x.counters = 0;
     return f;
   };
-  const isLeader = (x) => deckLeaders(d).some((c) => c === x.c);
-  const draw = (n) => {
-    for (let i = 0; i < (n || 1); i++) {
-      if (!S.lib.length) {
-        toast('Your library is empty.');
-        break;
-      }
-      S.hand.push(S.lib.pop());
+  const moveTo = (x, to) => {
+    if (!take(x.id) || x.c.token) return;
+    if (to === 'bottom') S.lib.unshift(x);
+    else if (to === 'top') S.lib.push(x);
+    else S[to].push(x);
+  };
+  const draw = () => {
+    if (S.lib.length) S.hand.push(S.lib.pop());
+  };
+  const el = document.createElement('div');
+  el.id = 'ptOverlay';
+  el.className = 'overlay pt-ov';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Play test');
+  el.tabIndex = -1;
+  el.innerHTML = '<div class="pt-wrap"></div><div class="pt-notice" role="status"></div>';
+  const table = el.querySelector('.pt-wrap');
+  const notice = el.querySelector('.pt-notice');
+  let timer;
+  function notify(message) {
+    notice.textContent = message;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      notice.textContent = '';
+    }, 2500);
+  }
+  document.body.appendChild(el);
+  const size = matchMedia('(min-width: 1000px)');
+  const onResize = () => paint(null, true);
+  size.addEventListener('change', onResize);
+  pushOverlay('playtest', () => {
+    clearTimeout(timer);
+    size.removeEventListener('change', onResize);
+    el.remove();
+    trigger?.focus({ preventScroll: true });
+  });
+  let leaving = false;
+  state.overlayStack.at(-1).beforeClose = () => {
+    if (leaving) return true;
+    if (panel) {
+      dismiss();
+      return false;
     }
+    if (!S.turn) return true;
+    finish();
+    return false;
   };
-  const tile = (x, zone, extra) => {
-    const img = x.c.token ? '' : cardImageMed(x.c);
-    return `<div class="pt-card${x.tapped ? ' tapped' : ''}${x.c.token ? ' token' : ''}${extra ? ' ' + extra : ''}" data-ptid="${x.id}" data-zone="${zone}">${img ? `<img src="${img}" alt="${escapeHtml(x.c.name)}" draggable="false">` : `<span>${escapeHtml(x.c.name)}</span>`}</div>`;
-  };
-  const msg = () => {
-    if (S.phase === 'mull')
-      return S.mull
-        ? `Mulligan ${S.mull}${!con && S.mull === 1 ? ' (free)' : ''} — keep or again?`
-        : 'Your opening hand. Keep or mulligan?';
-    if (S.phase === 'bottom')
-      return `Tap ${S.bottomNeed} card${S.bottomNeed === 1 ? '' : 's'} to put on the bottom.`;
-    return 'Tap: play / tap · hold: more';
-  };
-  const paint = () => {
-    const perms = S.bf.filter((x) => !ptIsLand(x.c)),
-      lands = S.bf.filter((x) => ptIsLand(x.c));
-    // 1.39: the battlefield sorts itself -- creatures on the top row; below
-    // them enchantments on the left, other permanents mid, artifacts right
-    const cre = perms.filter((x) => ptIsCreatureX(x));
-    const nc = perms.filter((x) => !ptIsCreatureX(x));
-    const ench = nc.filter(
-      (x) => /Enchantment/.test(ptTypeLine(x.c)) && !/Artifact/.test(ptTypeLine(x.c)),
+  wireAppDialogKeys(el, closeTopOverlay);
+  const attr = (value) => escapeHtml(value).replaceAll('"', '&quot;');
+  const icon = (key) => `<span class="pt-icon" aria-hidden="true">${ICONS[key]}</span>`;
+  const action = (key, text, cls = '', extra = '') =>
+    `<button type="button" class="pt-btn ${cls}" data-pt="${key}" ${extra}>${text}</button>`;
+  const iconButton = (key, label, name, disabled = false) =>
+    action(
+      key,
+      icon(name),
+      'pt-icon-btn',
+      `aria-label="${label}" title="${label}" ${disabled ? 'disabled' : ''}`,
     );
-    const art = nc.filter((x) => ptIsArtifactX(x));
-    const mid = nc.filter((x) => ench.indexOf(x) < 0 && art.indexOf(x) < 0);
-    const ncHtml =
-      ench.map((x) => tile(x, 'bf')).join('') +
-      mid.map((x) => tile(x, 'bf')).join('') +
-      art.map((x, i) => tile(x, 'bf', i === 0 ? 'pt-art-first' : '')).join('');
-    const tax = (x) => {
-      const n = S.casts[x.id] || 0;
-      return n ? ` +${n * 2}` : '';
-    };
-    el.innerHTML = /* HTML */ `<div class="overlay-inner pt-wrap">
-      ${overlayCapHtml('Playtest' + ' — ' + (d.name || ''), `<label class="pt-smart" title="${'Smart opponents'}"><span class="toggle-switch"><input type="checkbox" id="ptSmart" ${ptSmartOn() ? 'checked' : ''}><span class="track"></span><span class="knob"></span></span><span class="pt-smart-l">Smart</span></label>`)}
-      <div class="pt-stats">
-        <span>${'Turn'} <b>${S.turn || '–'}</b></span>
-        <span data-ptdrop="top" title="${'Top of library'}"
-          >${inlIco('library', 15)}<b>${S.lib.length}</b></span
-        >
-        <button type="button" class="pt-zone" data-ptpile="gy" data-ptdrop="gy">
-          ${inlIco('grave', 15)}<b>${S.gy.length}</b>
-        </button>
-        <button type="button" class="pt-zone" data-ptpile="ex" data-ptdrop="ex">
-          ✖ <b>${S.ex.length}</b>
-        </button>
-        <span class="pt-life"
-          ><button type="button" data-ptlife="-1">−</button>❤ <b>${S.life}</b
-          ><button type="button" data-ptlife="1">+</button></span
-        >
-      </div>
-      <div class="pt-field" data-ptdrop="bf">
-        ${
-          perms.length
-            ? (cre.length
-                ? `<div class="pt-row pt-cre">${cre.map((x) => tile(x, 'bf')).join('')}</div>`
-                : '') + (nc.length ? `<div class="pt-row pt-nc">${ncHtml}</div>` : '')
-            : `<div class="pt-row pt-perms"><div class="pt-empty">${'Battlefield'}</div></div>`
-        }
-        <div class="pt-row pt-lands">
-          ${lands.length ? lands.map((x) => tile(x, 'bf')).join('') : `<div class="pt-empty">${'Lands'}</div>`}
-        </div>
-      </div>
-      <div class="pt-czrow">
-        ${deckLeaders(d).length ? `<div class="pt-cz" data-ptdrop="cz"><div class="pt-czs">${S.cz.length ? S.cz.map((x) => `<div class="pt-czc">${tile(x, 'cz')}<i>${tax(x).trim()}</i></div>`).join('') : '<div class="pt-czc pt-cz-empty"></div>'}</div><span class="pt-cz-l">${'Command zone'}</span></div>` : ''}
-        <div class="pt-gy" data-ptdrop="gy" data-ptpile="gy" role="button">
-          <div class="pt-gy-cards">
-            ${S.gy
-              .slice(-8)
-              .reverse()
-              .map((x) => tile(x, 'gy'))
-              .join('')}
-          </div>
-          <span class="pt-gy-l">Graveyard${S.gy.length ? ' · ' + S.gy.length : ''}</span>
-        </div>
-      </div>
-      <div class="pt-msg">${msg()}</div>
-      <div class="pt-hand" data-ptdrop="hand">
-        ${S.hand
-          .slice()
-          .reverse()
-          .map((x) => tile(x, 'hand'))
-          .join('')}
-      </div>
-      <div class="pt-bar">
-        ${
-          S.phase === 'mull'
-            ? `<button type="button" class="ghost-btn" id="ptMull">Mulligan</button><button type="button" class="primary-btn" id="ptKeep">${'Keep'}</button>`
-            : S.phase === 'bottom'
-              ? `<button type="button" class="ghost-btn" disabled>${'Left'} ${S.bottomNeed}</button>`
-              : `<button type="button" class="ghost-btn" id="ptMore">${'More'} ▴</button><button type="button" class="ghost-btn" id="ptDraw">${'Draw'}</button><button type="button" class="primary-btn" id="ptNext">${'Next turn'} ▸</button>`
-        }
-      </div>
-    </div>`;
-    wire();
-  };
-  /* 1.39 SMART OPPONENTS -- plain rules, no AI: Commander pods are
-     well-measured, so each opponent turn rolls the averages (attack odds and
-     damage that grow with the turn, spot removal ~1 in 9 turns, a board
-     wipe now and then once games get going, a counterspell on some casts).
-     Every hit is aimed: the most dangerous permanent first (commander,
-     planeswalkers, big creatures, engines). */
+  function dismiss(cancel = true) {
+    if (!panel) return;
+    const { node, focus, onCancel } = panel;
+    node.remove();
+    panel = null;
+    table.inert = false;
+    (focus?.isConnected ? focus : el).focus({ preventScroll: true });
+    if (cancel) onCancel?.();
+  }
+  function sheet(title, html, onCancel, kind = '') {
+    const focus = panel?.focus || document.activeElement;
+    dismiss(false);
+    const node = document.createElement('div');
+    node.className = 'pt-shade';
+    node.innerHTML = `<section class="pt-sheet ${kind}" role="dialog" aria-modal="true" aria-labelledby="ptSheetTitle">
+      <header><h2 id="ptSheetTitle">${escapeHtml(title)}</h2>${iconButton('dismiss', 'Close dialog', 'close')}</header>${html}</section>`;
+    panel = { node, focus, onCancel };
+    table.inert = true;
+    el.appendChild(node);
+    wireAppDialogKeys(node, closeTopOverlay);
+    (node.querySelector('[autofocus]') || node.querySelector('button')).focus({
+      preventScroll: true,
+    });
+    return node;
+  }
+  function ptMenu(title, choices, pick, onCancel, lines = []) {
+    const node = sheet(
+      title,
+      `<ul class="pt-summary">${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+        <div class="pt-choice">${choices.map(([key, label]) => action('pick', escapeHtml(label), '', `data-value="${attr(key)}"`)).join('')}</div>`,
+      onCancel,
+    );
+    node.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-value]');
+      if (!button) return;
+      dismiss(false);
+      pick(button.dataset.value);
+    });
+  }
+
+  // Optional simulated opponents target high-value permanents and offer blocks before untapping.
   const threat = (x) => {
     if (x.c.token) return 1;
     const tl = ptTypeLine(x.c),
@@ -441,7 +285,7 @@ function openPlaytest(d) {
     moveTo(x, where);
   };
   const countered = (x) => {
-    if (!ptSmartOn() || ptIsLand(x.c) || S.turn < 2) return false;
+    if (!smart || ptIsLand(x.c) || S.turn < 2) return false;
     const big = isLeader(x) || ptMv(x.c) >= 5 || threat(x) >= 9;
     if (Math.random() >= (big ? 0.16 : 0.06)) return false;
     const f = take(x.id);
@@ -449,7 +293,7 @@ function openPlaytest(d) {
     if (isLeader(x))
       S.cz.push(x); // back home; the cast still raised its tax
     else S.gy.push(x);
-    toast(`${x.c.name} was countered by an opponent.`);
+    notify(`${x.c.name} was countered by an opponent.`);
     return true;
   };
   const smartRound = () => {
@@ -504,7 +348,7 @@ function openPlaytest(d) {
         }
         const head = `${st.who}: ${'attacks with'} ${st.n} ${st.n === 1 ? 'creature' : 'creatures'} \u2014 ${st.dmg} ${'damage'}`;
         const opts = [['take', `Take ${st.dmg} damage`]].concat(
-          bl.slice(0, 6).map((x) => ['b:' + x.id, 'Block with ' + escapeHtml(x.c.name)]),
+          bl.slice(0, 6).map((x) => ['b:' + x.id, 'Block with ' + x.c.name]),
         );
         ptMenu(
           head,
@@ -543,24 +387,17 @@ function openPlaytest(d) {
     next();
   };
   const showRound = (ev) => {
-    if (!ev.length) {
-      toast('The opponents left you alone.');
-      return;
-    }
+    if (!ev.length) return notify('No opponent actions this turn.');
     const lines = ev.concat(S.life <= 0 ? ['You are out of life.'] : []);
     ptMenu(
       'Between your turns',
-      [['ok', 'OK']].concat(S.life <= 0 ? [['end', 'Finish']] : []),
-      (k) => {
-        if (k === 'end') summary();
+      [['ok', 'OK'], ...(S.life <= 0 ? [['end', 'Finish']] : [])],
+      (key) => {
+        if (key === 'end') finish();
       },
+      null,
+      lines,
     );
-    const tt = document.querySelector('#ptMenu .br-title');
-    if (tt)
-      tt.insertAdjacentHTML(
-        'beforeend',
-        `<ul class="pt-sum">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
-      );
   };
   const playFromHand = (x) => {
     if (countered(x)) return;
@@ -576,385 +413,640 @@ function openPlaytest(d) {
     take(x.id);
     S.bf.push(x);
   };
-  // a card dropped on a zone (drag and drop)
-  const dropTo = (x, from, to) => {
-    if (!to || to === from || (from === 'pile' && to === 'pile')) return;
-    if (from === 'hand' && S.phase !== 'play') return;
-    if (to === 'bf') {
-      if (from === 'hand') playFromHand(x);
-      else if (from === 'cz') castLeader(x);
-      else moveTo(x, 'bf');
-    } else if (to === 'cz') {
-      if (!isLeader(x)) {
-        toast('Only your commander belongs in the command zone.');
-        return;
-      }
-      moveTo(x, 'cz');
-    } else if (to === 'hand') {
-      if (x.c.token) return;
-      moveTo(x, 'hand');
-    } else moveTo(x, to);
+  function move(id, to) {
+    const f = find(id);
+    if (!S.turn || !f || f.k === to) return;
+    if (to === 'cz' && !isLeader(f.x))
+      return notify('Only a commander can enter the command zone.');
+    if (to === 'companion') return;
+    checkpoint();
+    const x = f.x;
+    if (to === 'bf' && f.k === 'hand') playFromHand(x);
+    else if (to === 'bf' && f.k === 'cz') castLeader(x);
+    else moveTo(x, to);
     paint();
-  };
-  const moveTo = (x, where) => {
-    const f = take(x.id);
-    if (!f) return;
-    if (x.c.token && where !== 'bf' && where !== 'hand') {
-      return;
-    } // a token that leaves the battlefield is gone
-    if (where === 'top') S.lib.push(x);
-    else if (where === 'bottom') S.lib.unshift(x);
-    else if (where === 'shuffle') {
-      S.lib.push(x);
-      ptShuffle(S.lib);
-    } else zones[where]().push(x);
-  };
-  const cardMenu = (x) => {
-    const f = find(x.id);
-    if (!f) return;
-    const opts = [];
-    if (!x.c.token) opts.push(['view', 'View']);
-    if (f.k !== 'hand' && !x.c.token) opts.push(['hand', 'To hand']);
-    if (f.k !== 'bf') opts.push(['bf', 'Onto the battlefield']);
-    if (isLeader(x) && f.k !== 'cz') opts.push(['cz', 'To the command zone']);
-    if (f.k !== 'gy' && !x.c.token) opts.push(['gy', 'Graveyard']);
-    if (f.k !== 'ex' && !x.c.token) opts.push(['ex', 'Exile']);
-    if (!x.c.token) opts.push(['top', 'Top of library'], ['bottom', 'Bottom of library']);
-    if (x.c.token) opts.push(['gone', 'Remove token']);
-    ptMenu(x.c.name, opts, (k) => {
-      if (k === 'view') {
-        try {
-          showCardPreview(x.c, cardImageLarge(x.c));
-        } catch (e) {}
-        return;
-      }
-      if (k === 'gone') {
-        take(x.id);
-        paint();
-        return;
-      }
-      moveTo(x, k);
-      paint();
-    });
-  };
-  const ptMenu = (title, opts, pick, onNone) => {
-    document.getElementById('ptMenu')?.remove();
-    const m = document.createElement('div');
-    m.className = 'deckpick-scrim';
-    m.id = 'ptMenu';
-    m.style.zIndex = 210;
-    m.style.alignItems = 'flex-end';
-    m.innerHTML = /* HTML */ `<div class="deckpick br-sheet pt-menu">
-      ${opts.map(([k, l]) => `<button type="button" class="ghost-btn" data-ptk="${k}">${l}</button>`).join('')}
-      <div class="br-title"><b>${escapeHtml(title)}</b></div>
-    </div>`;
-    let chosen = null;
-    brSheetOpen(m, 'ptMenu', () => {
-      if (chosen != null) {
-        const k = chosen;
-        chosen = null;
-        setTimeout(() => pick(k), 0);
-      } else if (onNone) setTimeout(onNone, 0);
-    });
-    m.addEventListener('click', (e) => {
-      if (e.target === m) brSheetClose('ptMenu');
-    });
-    m.querySelectorAll('[data-ptk]').forEach((b) =>
-      b.addEventListener('click', () => {
-        chosen = b.dataset.ptk;
-        brSheetClose('ptMenu');
-      }),
-    );
-  };
-  const nextTurn = () => {
-    S.turn++;
-    S.bf.forEach((x) => {
-      x.tapped = false;
-    });
-    // Two players: whoever starts skips the first draw (CR 103.8a). In a
-    // multiplayer Commander game nobody does (103.8c).
-    if (!(S.turn === 1 && con)) draw(1);
-  };
-  const scry = () => {
-    const n = Math.min(3, S.lib.length);
-    if (!n) return;
-    const top = S.lib.slice(-n).reverse(); // top card first
-    const bottom = new Set();
-    document.getElementById('ptScry')?.remove();
-    const m = document.createElement('div');
-    m.className = 'deckpick-scrim';
-    m.id = 'ptScry';
-    m.style.zIndex = 210;
-    m.style.alignItems = 'flex-end';
-    const draw2 = () => {
-      m.innerHTML = /* HTML */ `<div class="deckpick br-sheet pt-menu">
-        <div class="br-actions">
-          <button type="button" class="primary-btn" id="ptScryOk">${'Done'}</button>
-        </div>
-        <div class="pt-scry">
-          ${top.map((x) => `<button type="button" class="pt-scry-c${bottom.has(x.id) ? ' down' : ''}" data-scry="${x.id}">${tile(x, 'lib')}<span>${bottom.has(x.id) ? 'Bottom' : 'Top'}</span></button>`).join('')}
-        </div>
-        <div class="br-title">
-          <b>Scry ${n}</b><span>${'Tap a card to send it to the bottom. Leftmost is on top.'}</span>
-        </div>
-      </div>`;
-      m.querySelectorAll('[data-scry]').forEach((b) =>
-        b.addEventListener('click', () => {
-          const id = b.dataset.scry;
-          if (bottom.has(id)) bottom.delete(id);
-          else bottom.add(id);
-          draw2();
-        }),
-      );
-      m.querySelector('#ptScryOk').addEventListener('click', () => brSheetClose('ptScry'));
-    };
-    draw2();
-    brSheetOpen(m, 'ptScry', () => {
-      S.lib.splice(S.lib.length - n, n);
-      const keep = top.filter((x) => !bottom.has(x.id)),
-        down = top.filter((x) => bottom.has(x.id));
-      down.forEach((x) => S.lib.unshift(x));
-      keep
-        .slice()
-        .reverse()
-        .forEach((x) => S.lib.push(x));
-      setTimeout(paint, 0);
-    });
-  };
-  // 1.39: the pile as pictures, three across, newest first: tap = zoom,
-  // hold = the card's moves
-  const pile = (k) => {
-    const a = zones[k]();
-    if (!a.length) return;
-    document.getElementById('ptPile')?.remove();
-    const m = document.createElement('div');
-    m.className = 'deckpick-scrim';
-    m.id = 'ptPile';
-    m.style.zIndex = 210;
-    m.style.alignItems = 'flex-end';
-    m.innerHTML = /* HTML */ `<div class="deckpick br-sheet pt-menu">
-      <div class="pt-pile-grid">
-        ${a
-          .slice()
-          .reverse()
-          .map((x) => tile(x, 'pile'))
-          .join('')}
-      </div>
-      <div class="br-title">
-        <b>${k === 'gy' ? 'Graveyard' : 'Exile'} · ${a.length}</b
-        ><span>${'Tap: zoom · hold: move'}</span>
-      </div>
-    </div>`;
-    let after = null;
-    brSheetOpen(m, 'ptPile', () => {
-      if (after) {
-        const f = after;
-        after = null;
-        setTimeout(f, 0);
-      }
-    });
-    m.addEventListener('click', (e) => {
-      if (e.target === m) brSheetClose('ptPile');
-    });
-    m.querySelectorAll('.pt-card').forEach((c) => {
-      const f = find(c.dataset.ptid);
-      if (!f) return;
-      ptLongPress(
-        c,
-        () => {
-          try {
-            showCardPreview(f.x.c, cardImageLarge(f.x.c));
-          } catch (e) {}
-        },
-        () => {
-          after = () => cardMenu(f.x);
-          brSheetClose('ptPile');
-        },
-      );
-    });
-  };
-  const summary = () => {
-    const missed = [];
-    for (let t = 1; t <= S.turn; t++) if (!S.lands[t]) missed.push(t);
-    const L = landsOnBf();
-    const dead = S.hand.filter((x) => !ptIsLand(x.c) && ptMv(x.c) > L).map((x) => x.c.name);
-    const lines = [
-      `Turns played: ${S.turn}`,
-      `Lands on the battlefield: ${L}`,
-      missed.length ? `Missed a land drop on turn ${missed.join(', ')}` : 'No land drop missed',
-      S.cz.length || S.cmdrTurn != null
-        ? S.cmdrTurn != null
-          ? `Commander cast on turn ${S.cmdrTurn}`
-          : 'Commander not cast'
-        : '',
-      dead.length ? `Still too expensive in hand: ${dead.join(', ')}` : '',
-    ].filter(Boolean);
-    ptMenu(
-      'How did it go?',
-      [
-        ['again', 'Another game'],
-        ['close', 'Close'],
-      ],
-      (k) => {
-        if (k === 'again') {
-          fresh();
-          paint();
-        } else closeTopOverlay();
-      },
-    );
-    const t = document.querySelector('#ptMenu .br-title');
-    if (t)
-      t.insertAdjacentHTML(
-        'beforeend',
-        `<ul class="pt-sum">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
-      );
-  };
-  const more = () => {
-    const opts = [
-      ['scry', 'Scry 3 / look at the top'],
-      ['token', 'Make a token'],
-      ['shuffle', 'Shuffle library'],
-      ['untap', 'Untap all'],
-      ['restart', 'Start over'],
-      ['end', 'Finish'],
+  }
+
+  function artwork(x) {
+    const url = !x.c.token && cardImageMedRaw(x.c);
+    const fallback = x.c.token ? 'token' : 'playTest';
+    return `<span class="pt-art">${icon(fallback)}<span>${escapeHtml(x.c.name)}</span>
+      ${url ? `<img src="${attr(url)}" alt="" draggable="false" loading="lazy">` : ''}</span>`;
+  }
+  el.addEventListener(
+    'error',
+    (event) => {
+      const img = event.target;
+      if (!img.matches?.('.pt-art img')) return;
+      const tile = img.closest('button')?.dataset;
+      const x = find(tile?.ptid || tile?.zoom)?.x;
+      const attempt = Number(img.dataset.attempt || 0) + 1;
+      const next = x && sharedArtwork(x.c)[attempt];
+      if (!next) return img.remove();
+      img.dataset.attempt = String(attempt);
+      img.src = next;
+    },
+    true,
+  );
+  function tile(x, zone, mark = '') {
+    const tax = zone === 'cz' && S.casts[x.id] ? '+' + S.casts[x.id] * 2 + ' tax' : '';
+    const badge = mark || tax || (x.counters ? '+' + x.counters : '');
+    const label = [x.c.name, ptZones[zone][0], x.tapped && 'Tapped', badge]
+      .filter(Boolean)
+      .join(', ');
+    return `<button type="button" class="pt-card${x.tapped ? ' tapped' : ''}${mark ? ' marked' : ''}" data-ptid="${x.id}"
+        data-zone="${zone}" draggable="${!!S.turn && size.matches}" aria-label="${attr(label)}">
+      ${artwork(x)}<span class="pt-name">${escapeHtml(x.c.name)}</span>
+      ${badge ? `<b class="pt-badge">${escapeHtml(badge)}</b>` : ''}</button>`;
+  }
+  function stepper(key, label, value, min) {
+    return `<div class="pt-stepper">
+      ${iconButton(key + '-', 'Decrease ' + label, 'minus', value <= min)}
+      <strong>${key === 'life' ? icon('heart') : ''}${value}</strong>
+      ${iconButton(key + '+', 'Increase ' + label, 'plus')}</div>`;
+  }
+  function detail(x, zone) {
+    const c = x.c.token ? x.c : cardWithLocalText(x.c);
+    const field = zone === 'bf';
+    const targets = [
+      ['hand', 'Hand'],
+      ['gy', 'Graveyard'],
+      ['ex', 'Exile'],
+      ['top', 'Library top'],
+      ['bottom', 'Library bottom'],
     ];
-    ptMenu('More', opts, (k) => {
-      if (k === 'scry') scry();
-      else if (k === 'shuffle') {
+    if (isLeader(x)) targets.push(['cz', 'Command zone']);
+    const commands = !S.turn
+      ? ''
+      : `<div class="pt-commands" data-piece="${x.id}">
+      ${field ? `<div class="pt-counters">Counters ${stepper('counter', 'counters', x.counters, 0)}</div>` : ''}
+      ${
+        field
+          ? action('tap', x.tapped ? 'Untap' : 'Tap', 'pt-primary')
+          : action('bf', zone === 'cz' ? 'Cast commander' : 'Play to battlefield', 'pt-primary')
+      }
+      ${
+        c.token
+          ? action('gone', 'Remove token')
+          : `<div class="pt-label">Move to</div>
+      <div class="pt-destinations">${targets
+        .filter(([key]) => key !== zone)
+        .map(([key, title]) => action(key, title))
+        .join('')}</div>`
+      }
+    </div>`;
+    return `<div class="pt-detail">
+      <div class="pt-about">
+        ${cardImageMedRaw(c) ? `<button class="pt-zoom" type="button" aria-label="Enlarge card" data-zoom="${x.id}">${artwork(x)}</button>` : artwork(x)}
+        <div class="pt-rules">
+          <strong>${escapeHtml(c.name)}</strong>
+          ${rawManaCost(c) ? `<span class="pt-cost">${oracleSymbolsHtml(rawManaCost(c))}</span>` : ''}
+          <div class="pt-type">${escapeHtml(c.type_line || '')}
+          ${c.power != null ? ' · ' + escapeHtml(String(c.power) + '/' + c.toughness) : ''}</div>
+          <div class="pt-text">${oracleSymbolsHtml(oracleAllText(c))}</div>
+        </div>
+      </div>
+      ${commands}
+    </div>`;
+  }
+  function inspect(id, lock = false) {
+    const f = find(id);
+    if (!f) return;
+    if (!size.matches || (panel && lock)) {
+      sheet(ptZones[f.k][0], detail(f.x, f.k));
+      return;
+    }
+    const aside = table.querySelector('.pt-inspector');
+    if (!aside || (!lock && selected)) return;
+    if (lock) {
+      selected = id;
+      table.querySelector('.pt-card.selected')?.classList.remove('selected');
+      table.querySelector(`[data-ptid="${id}"]`)?.classList.add('selected');
+    }
+    aside.innerHTML = `<header><h2>${escapeHtml(ptZones[f.k][0])}</h2>
+      ${selected ? iconButton('unpin', 'Clear selection', 'close') : ''}</header>${detail(f.x, f.k)}`;
+  }
+  function opening() {
+    const n = needed(),
+      keep = S.hand.length - n;
+    const lands = S.hand.filter((x) => ptIsLand(x.c)).length;
+    const tip = n
+      ? `Choose ${n} to put on the bottom in order. ${bottom.length} of ${n} selected.`
+      : !con && !S.mull
+        ? 'Your first mulligan is free.'
+        : 'Each mulligan reduces your starting hand by one.';
+    return `<section class="pt-opening">
+      <div class="pt-open-title">
+        <div class="pt-label">${escapeHtml(fmtLabelOf(format))} · ${S.life} life</div>
+        <h2>Opening hand</h2>
+        <p>${tip}</p>
+      </div>
+      <div class="pt-deal">${S.hand
+        .map((x) => {
+          const order = bottom.indexOf(x.id) + 1;
+          return tile(x, 'hand', order ? 'Bottom ' + order : '');
+        })
+        .join('')}</div>
+      <div class="pt-breakdown">
+        <span>${icon('library')}${S.lib.length} in library</span>
+        ${S.hand.every((x) => ptTypeLine(x.c)) ? `<span>${lands} ${lands === 1 ? 'land' : 'lands'} in hand</span>` : ''}
+        ${S.mull ? `<span>${S.mull} mulligan${S.mull === 1 ? '' : 's'}</span>` : ''}
+      </div>
+      <div class="pt-bar">
+        ${action('mull', 'Mulligan', '', `id="ptMull" ${keep ? '' : 'disabled'}`)}
+        ${action('keep', 'Keep ' + keep, 'pt-primary', `id="ptKeep" ${bottom.length === n ? '' : 'disabled'}`)}
+      </div>
+    </section>`;
+  }
+  function zones() {
+    const keys = [
+      'lib',
+      ...(leaderCount ? ['cz'] : []),
+      ...(S.companion.length ? ['companion'] : []),
+      'gy',
+      'ex',
+    ];
+    return `<div class="pt-zones">${keys
+      .map((k) => {
+        const [label, name] = ptZones[k];
+        const count = S[k].length;
+        return action(
+          'zone',
+          `${icon(name)}${label}<b>${count}</b>`,
+          'pt-zone',
+          `data-ptpile="${k}" data-ptdrop="${k === 'lib' ? 'top' : k}"`,
+        );
+      })
+      .join('')}</div>`;
+  }
+  const quickActions = () => `<div class="pt-quick">
+    ${action('token', icon('token') + 'Create token')}
+    ${action('untap', icon('restart') + 'Untap all', '', S.bf.some((x) => x.tapped) ? '' : 'disabled')}
+    ${action('scry', icon('search') + 'Scry 3', '', S.lib.length ? '' : 'disabled')}
+    ${action('shuffle', icon('swap') + 'Shuffle library', '', S.lib.length > 1 ? '' : 'disabled')}
+    <label class="pt-smart"><input type="checkbox" id="ptSmart" ${smart ? 'checked' : ''}>Simulate opponents</label>
+    <p>Opponents can attack, remove permanents and counter spells.</p>
+  </div>`;
+  function battlefield() {
+    const lands = S.bf.filter((x) => ptIsLand(x.c));
+    const others = S.bf.filter((x) => !ptIsLand(x.c));
+    const ordered = [...others.filter(ptIsCreatureX), ...others.filter((x) => !ptIsCreatureX(x))];
+    function row(name, cards, message) {
+      return `<section class="pt-lane"><h2>${name} <span>${cards.length}</span>${!size.matches && name === 'Battlefield' && S.bf.length ? '<small>Tap to rotate · Hold for options</small>' : ''}</h2>
+        ${
+          cards.length
+            ? `<div class="pt-row">${cards.map((x) => tile(x, 'bf')).join('')}</div>`
+            : `<div class="pt-empty">${message}</div>`
+        }</section>`;
+    }
+    return `<div class="pt-field" data-ptdrop="bf">
+      ${row('Battlefield', ordered, size.matches ? 'Drag a card here or select it to play.' : 'Tap a card in hand for options or hold to play.')}
+      ${row('Lands', lands, lands.length || ordered.length ? '' : 'Played lands appear here.')}
+    </div>`;
+  }
+  function activeTable() {
+    const desk = size.matches;
+    const hint = desk
+      ? 'Select for actions · Double-click to play or tap'
+      : 'Tap for options · Hold to play';
+    return `<div class="pt-rail">
+      <div class="pt-stats"><strong>Turn ${S.turn}</strong>${stepper('life', 'life', S.life)}
+        ${desk ? '' : iconButton('token', 'Create token', 'token')}</div>
+      ${zones()}
+      ${desk ? quickActions() : ''}
+    </div>
+    <div class="pt-center">
+      ${battlefield()}
+      <section class="pt-grip" data-ptdrop="hand">
+        <div class="pt-grip-title"><h2>Hand <span>${S.hand.length}</span></h2><small>${hint}</small></div>
+        <div class="pt-hand">${
+          S.hand
+            .slice()
+            .reverse()
+            .map((x) => tile(x, 'hand'))
+            .join('') || '<div class="pt-empty">Your hand is empty.</div>'
+        }</div>
+      </section>
+      <div class="pt-bar">
+        ${
+          desk
+            ? '<small><kbd>D</kbd> Draw &nbsp; <kbd>N</kbd> Next turn &nbsp; <kbd>Ctrl Z</kbd> Undo</small>'
+            : action('more', 'More', '', 'id="ptMore"')
+        }
+        ${action('draw', icon('library') + 'Draw', '', `id="ptDraw" ${S.lib.length ? '' : 'disabled'}`)}
+        ${action('next', 'Next turn' + icon('chevRight'), 'pt-primary', 'id="ptNext" title="Untap and draw a card"')}
+      </div>
+    </div>`;
+  }
+  function paint(pinned = null, resizing = false) {
+    const oldFocus = document.activeElement?.dataset.pt;
+    const fieldScroll = table.querySelector('.pt-field')?.scrollTop || 0;
+    const hand = table.querySelector('.pt-hand');
+    const handScroll =
+      hand?.firstElementChild?.dataset.ptid === S.hand.at(-1)?.id ? hand?.scrollLeft : 0;
+    const zoneScroll = table.querySelector('.pt-zones')?.scrollLeft || 0;
+    if (!resizing) dismiss(false);
+    selected = null;
+    table.innerHTML = `<header class="pt-top">
+      ${iconButton('exit', 'Back from play test', 'back')}
+      <div class="pt-title"><h1>Play test</h1><span>${escapeHtml(d.name || 'Untitled deck')}</span></div>
+      ${S.turn ? iconButton('undo', 'Undo', 'return', !undo.length) : ''}
+      ${iconButton('restart', 'Restart play test', 'restart')}
+      ${S.turn && size.matches ? action('exit', 'Finish') : ''}
+    </header>
+    <div class="pt-layout ${S.turn ? 'in-play' : 'dealing'}">
+      ${S.turn ? activeTable() : opening()}
+      ${size.matches ? '<aside class="pt-inspector" aria-label="Card details"></aside>' : ''}
+    </div>`;
+    table.querySelector('.pt-field')?.scrollTo(0, fieldScroll);
+    table.querySelector('.pt-hand')?.scrollTo(handScroll || 0, 0);
+    table.querySelector('.pt-zones')?.scrollTo(zoneScroll, 0);
+    if (size.matches) {
+      const first = S.turn ? S.hand.at(-1) || S.bf.at(-1) : S.hand[0];
+      if (pinned) inspect(pinned, true);
+      else if (first) inspect(first.id);
+      else table.querySelector('.pt-inspector').innerHTML = '<p>Select a card to see details.</p>';
+    }
+    if (panel) return;
+    const focus = oldFocus && table.querySelector(`[data-pt="${oldFocus}"]:not(:disabled)`);
+    (focus || el).focus({ preventScroll: true });
+  }
+
+  function browse(zone, search = false) {
+    const list = S[zone].slice().reverse();
+    const library = zone === 'lib';
+    const cards = library && !search ? list.slice(0, 1) : list;
+    const tools =
+      library && list.length
+        ? `<div class="pt-library-tools">
+      ${action('search', 'Search library')}${action('mill', 'Mill one')}${action('shuffle', 'Shuffle')}
+    </div>${search ? '<input type="search" aria-label="Find a card" placeholder="Find a card" autofocus><p>Cards stay in order until you shuffle.</p>' : '<p>Top card</p>'}`
+        : '';
+    const node = sheet(
+      ptZones[zone][0] + ' · ' + list.length,
+      `${tools}
+      <div class="pt-pile-grid">${cards.map((x) => tile(x, zone)).join('')}</div>
+      <p class="pt-no-cards" ${cards.length ? 'hidden' : ''}>${cards.length ? 'No matching cards.' : 'This zone is empty.'}</p>`,
+      null,
+      'pt-browser',
+    );
+    const tiles = Array.from(node.querySelectorAll('.pt-card'));
+    node.querySelector('input')?.addEventListener('input', (event) => {
+      const term = event.target.value.trim().toLowerCase();
+      tiles.forEach((card, i) => {
+        card.hidden = !cards[i].c.name.toLowerCase().includes(term);
+      });
+      node.querySelector('.pt-no-cards').hidden = tiles.some((card) => !card.hidden);
+    });
+  }
+  function scry() {
+    const cards = S.lib.slice(-3).reverse();
+    const chosen = new Set();
+    const node = sheet(
+      'Scry ' + cards.length,
+      `<p>First card is on top. Choose cards to put on the bottom.</p>
+      <div class="pt-pile-grid">${cards.map((x) => tile(x, 'lib')).join('')}</div>
+      ${action('scryDone', 'Done', 'pt-primary')}`,
+    );
+    node.addEventListener('click', (event) => {
+      const card = event.target.closest('[data-ptid]');
+      if (card) {
+        event.stopPropagation();
+        const id = card.dataset.ptid;
+        if (chosen.has(id)) chosen.delete(id);
+        else chosen.add(id);
+        card.classList.toggle('marked', chosen.has(id));
+        card.setAttribute('aria-pressed', String(chosen.has(id)));
+        card.querySelector('.pt-name').textContent = chosen.has(id) ? 'Bottom' : 'Top';
+      } else if (event.target.closest('[data-pt="scryDone"]')) {
+        if (chosen.size) {
+          checkpoint();
+          for (const id of chosen) moveTo(find(id).x, 'bottom');
+        }
+        paint();
+      }
+    });
+  }
+  function tokenForm() {
+    const node = sheet(
+      'Create token',
+      `<form class="pt-token-form">
+      <label>Token name<input type="text" name="token" maxlength="60" placeholder="1/1 Soldier" required autofocus></label>
+      <div class="pt-suggestions">${[...suggestions]
+        .slice(0, 12)
+        .map((t) => action('suggest', escapeHtml(t)))
+        .join('')}</div>
+      <button class="pt-btn pt-primary" type="submit">Create token</button></form>`,
+    );
+    const input = node.querySelector('input');
+    node.addEventListener('click', (event) => {
+      const choice = event.target.closest('[data-pt="suggest"]');
+      if (choice) {
+        input.value = choice.textContent;
+        input.focus();
+      }
+    });
+    node.querySelector('form').onsubmit = (event) => {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (!name) return input.focus();
+      checkpoint();
+      S.bf.push({
+        c: { name, token: true, type_line: 'Token' },
+        id: uid(),
+        tapped: false,
+        counters: 0,
+      });
+      paint();
+    };
+  }
+  function finish() {
+    const landTurns = Object.keys(S.lands).length;
+    const outcomes = [
+      ['Turns played', S.turn],
+      ['Lands played', Object.values(S.lands).reduce((a, b) => a + b, 0)],
+      ['Missed land drops', S.turn - landTurns],
+      ['Cards left in hand', S.hand.length],
+      ...(leaderCount
+        ? [['First commander cast', S.cmdrTurn ? 'Turn ' + S.cmdrTurn : 'None']]
+        : []),
+    ];
+    sheet(
+      'End play test?',
+      `<dl class="pt-results">${outcomes.map(([text, value]) => `<div><dt>${text}</dt><dd>${value}</dd></div>`).join('')}</dl>
+      <p>Ending the session discards this table. Your saved deck and game log stay unchanged.</p>
+      <div class="pt-choice">${action('dismiss', 'Keep playing')}${action('leave', 'End test', 'pt-primary')}</div>`,
+    );
+  }
+  function changeCard(id, key) {
+    const f = find(id);
+    if (!f || !S.turn) return;
+    if (key === 'tap' || key.startsWith('counter')) {
+      if (f.k !== 'bf') return;
+      checkpoint();
+      if (key === 'tap') f.x.tapped = !f.x.tapped;
+      else f.x.counters += key === 'counter+' ? 1 : -1;
+      const inSheet = !!panel;
+      paint(id);
+      if (inSheet && key !== 'tap' && !size.matches) inspect(id);
+    } else move(id, key);
+  }
+  function handle(key, button) {
+    switch (key) {
+      case 'dismiss':
+        dismiss();
+        break;
+      case 'exit':
+        closeTopOverlay();
+        break;
+      case 'leave':
+        leaving = true;
+        closeTopOverlay();
+        break;
+      case 'unpin':
+        selected = null;
+        paint();
+        break;
+      case 'restart':
+        sheet(
+          'Restart play test?',
+          `<p>Shuffle the deck and deal a new opening hand.</p>
+          <div class="pt-choice">${action('dismiss', 'Cancel')}${action('reset', 'Restart', 'pt-primary')}</div>`,
+        );
+        break;
+      case 'reset':
+        S = ptDeal(d, startingLife);
+        bottom = [];
+        undo.length = 0;
+        paint();
+        break;
+      case 'mull':
+        if (S.turn || S.hand.length <= needed()) break;
+        S.mull++;
+        S.lib = ptShuffle(S.lib.concat(S.hand));
+        S.hand = S.lib.splice(-7).reverse();
+        bottom = [];
+        paint();
+        break;
+      case 'keep':
+        if (S.turn || bottom.length !== needed()) break;
+        for (const id of bottom) moveTo(find(id).x, 'bottom');
+        bottom = [];
+        S.turn = 1;
+        paint();
+        break;
+      case 'undo':
+        if (undo.length) {
+          S = undo.pop();
+          paint();
+        }
+        break;
+      case 'life+':
+      case 'life-':
+        checkpoint();
+        S.life += key === 'life+' ? 1 : -1;
+        paint(selected);
+        break;
+      case 'draw':
+        if (S.lib.length) {
+          checkpoint();
+          draw();
+          paint();
+        }
+        break;
+      case 'next': {
+        checkpoint();
+        const nextTurn = () => {
+          S.turn++;
+          S.bf.forEach((x) => {
+            x.tapped = false;
+          });
+          draw();
+          paint();
+        };
+        if (smart) runRound(smartRound(), nextTurn);
+        else nextTurn();
+        break;
+      }
+      case 'more':
+        sheet('Table actions', quickActions() + action('exitTest', 'Finish'));
+        break;
+      case 'exitTest':
+        finish();
+        break;
+      case 'zone':
+        browse(button.dataset.ptpile);
+        break;
+      case 'search':
+        browse('lib', true);
+        break;
+      case 'mill':
+        if (S.lib.length) move(S.lib.at(-1).id, 'gy');
+        break;
+      case 'scry':
+        scry();
+        break;
+      case 'token':
+        tokenForm();
+        break;
+      case 'shuffle':
+        checkpoint();
         ptShuffle(S.lib);
-        toast('Shuffled.');
-      } else if (k === 'untap') {
+        paint();
+        notify('Library shuffled.');
+        break;
+      case 'untap':
+        checkpoint();
         S.bf.forEach((x) => {
           x.tapped = false;
         });
         paint();
-      } else if (k === 'restart') {
-        fresh();
-        paint();
-      } else if (k === 'end') summary();
-      else if (k === 'token') {
-        const list = tokenNames
-          .map((t) => ['tk:' + t, escapeHtml(t)])
-          .concat([['tk:', 'Other token…']]);
-        ptMenu('Which token?', list, (tk) => {
-          const make = (name) => {
-            if (!name) return;
-            S.bf.push({ c: { name, token: true, type_line: 'Token' }, id: uid(), tapped: false });
-            paint();
-          };
-          const nm = tk.slice(3);
-          if (nm) make(nm);
-          else openInAppPrompt('Token', 'E.g. 1/1 Soldier', '', (v) => make((v || '').trim()));
-        });
+        break;
+    }
+  }
+
+  function chooseBottom(id) {
+    if (bottom.includes(id)) bottom = bottom.filter((other) => other !== id);
+    else if (bottom.length < needed()) bottom.push(id);
+    else if (needed() === 1) bottom = [id];
+    else return notify('Deselect a card first.');
+    paint();
+    table.querySelector(`[data-ptid="${id}"]`)?.focus({ preventScroll: true });
+  }
+  el.addEventListener('click', (event) => {
+    if (event.target === panel?.node) return dismiss();
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    const { ptid, pt, zone } = button.dataset;
+    if (button.dataset.zoom) {
+      const { x } = find(button.dataset.zoom);
+      const src = button.querySelector('img')?.src;
+      if (src) showCardPreview(x.c, src, { quickClose: true, alt: x.c.name });
+      return;
+    }
+    if (ptid) {
+      if (!S.turn && needed()) return chooseBottom(ptid);
+      if (!panel && S.turn && !size.matches && zone === 'bf') return changeCard(ptid, 'tap');
+      inspect(ptid, true);
+      return;
+    }
+    const card = button.closest('[data-piece]');
+    if (card) changeCard(card.dataset.piece, pt);
+    else handle(pt, button);
+  });
+  el.addEventListener('change', (event) => {
+    if (event.target.id !== 'ptSmart') return;
+    smart = event.target.checked;
+    ptSmartSet(smart);
+  });
+
+  // Direct manipulation on desktop. Touch keeps scrolling until a stationary hold.
+  function preview(event) {
+    const tile = event.target.closest('.pt-card');
+    if (!tile || !size.matches || panel || tile.contains(event.relatedTarget)) return;
+    inspect(tile.dataset.ptid);
+  }
+  table.addEventListener('pointerover', preview);
+  table.addEventListener('focusin', preview);
+  table.addEventListener('dblclick', (event) => {
+    const card = event.target.closest('[data-ptid]');
+    if (!size.matches || !S.turn || !card) return;
+    const { ptid, zone } = card.dataset;
+    changeCard(ptid, zone === 'bf' ? 'tap' : 'bf');
+  });
+  let dragging = null;
+  function clearDrop() {
+    table.querySelector('.pt-over')?.classList.remove('pt-over');
+  }
+  table.addEventListener('dragstart', (event) => {
+    const id = event.target.closest('[data-ptid]')?.dataset.ptid;
+    if (!size.matches || !S.turn || !id) return event.preventDefault();
+    dragging = id;
+    event.dataTransfer.setData('text/plain', find(id).x.c.name);
+    event.dataTransfer.effectAllowed = 'move';
+  });
+  table.addEventListener('dragover', (event) => {
+    if (!dragging) return;
+    const target = event.target.closest('[data-ptdrop]');
+    clearDrop();
+    if (!target || target.dataset.ptdrop === 'companion') return;
+    event.preventDefault();
+    target.classList.add('pt-over');
+  });
+  table.addEventListener('dragend', () => {
+    dragging = null;
+    clearDrop();
+  });
+  table.addEventListener('drop', (event) => {
+    event.preventDefault();
+    const to = event.target.closest('[data-ptdrop]')?.dataset.ptdrop;
+    if (dragging && to) move(dragging, to);
+    dragging = null;
+    clearDrop();
+  });
+  let press = null,
+    held = false;
+  table.addEventListener('pointerdown', (event) => {
+    held = false;
+    const card = event.target.closest('[data-ptid]');
+    if (!card || size.matches || event.button) return;
+    press = { card, x: event.clientX, y: event.clientY, start: performance.now() };
+  });
+  table.addEventListener('pointermove', (event) => {
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) press = null;
+  });
+  table.addEventListener('pointercancel', () => {
+    press = null;
+  });
+  table.addEventListener('contextmenu', (event) => {
+    if (event.target.closest('.pt-card')) event.preventDefault();
+  });
+  table.addEventListener('pointerup', (event) => {
+    const active = press;
+    press = null;
+    if (!active || !active.card.contains(event.target) || performance.now() - active.start < 400)
+      return;
+    held = true;
+    const { ptid, zone } = active.card.dataset;
+    if (S.turn && zone === 'hand') move(ptid, 'bf');
+    else inspect(ptid, true);
+  });
+  table.addEventListener(
+    'click',
+    (event) => {
+      if (held && event.detail) {
+        event.stopPropagation();
+        held = false;
       }
-    });
-  };
-  const wire = () => {
-    el.querySelectorAll('.pt-card').forEach((c) => {
-      const id = c.dataset.ptid,
-        zone = c.dataset.zone;
-      const f = find(id);
-      if (!f) return;
-      const x = f.x;
-      if (zone === 'gy') {
-        ptDragPress(
-          c,
-          () => pile('gy'),
-          () => cardMenu(x),
-          (to) => dropTo(x, 'gy', to),
-        );
-        return;
-      }
-      ptDragPress(
-        c,
-        () => {
-          if (zone === 'hand') {
-            if (S.phase === 'bottom') {
-              take(id);
-              S.lib.unshift(x);
-              if (--S.bottomNeed <= 0) {
-                S.phase = 'play';
-                nextTurn();
-              }
-              paint();
-              return;
-            }
-            if (S.phase !== 'play') return;
-            playFromHand(x);
-            paint();
-          } else if (zone === 'bf') {
-            x.tapped = !x.tapped;
-            c.classList.toggle('tapped', x.tapped);
-          } else if (zone === 'cz') {
-            if (S.phase === 'play') {
-              castLeader(x);
-              paint();
-            }
-          }
-        },
-        () => {
-          if (S.phase === 'play' || zone !== 'hand') cardMenu(x);
-        },
-        (to) => dropTo(x, zone, to),
-      );
-    });
-    el.querySelector('.pt-gy')?.addEventListener('click', (e) => {
-      if (e.target.closest('.pt-card')) return;
-      pile('gy');
-    });
-    el.querySelector('#ptKeep')?.addEventListener('click', () => {
-      S.bottomNeed = Math.max(0, S.mull - (!con ? 1 : 0));
-      if (S.bottomNeed > 0) {
-        S.phase = 'bottom';
-      } else {
-        S.phase = 'play';
-        nextTurn();
-      }
-      paint();
-    });
-    el.querySelector('#ptMull')?.addEventListener('click', () => {
-      if (S.mull >= 6) return;
-      S.mull++;
-      S.lib = ptShuffle(S.lib.concat(S.hand));
-      S.hand = [];
-      for (let i = 0; i < 7 && S.lib.length; i++) S.hand.push(S.lib.pop());
-      paint();
-    });
-    el.querySelector('#ptDraw')?.addEventListener('click', () => {
-      draw(1);
-      paint();
-    });
-    el.querySelector('#ptNext')?.addEventListener('click', () => {
-      // 1.39: with Smart on, the opponents take their turns first -- your
-      // creatures are still tapped from your turn until you untap after it
-      if (ptSmartOn() && S.turn >= 1) {
-        runRound(smartRound(), () => {
-          nextTurn();
-          paint();
-        });
-        return;
-      }
-      nextTurn();
-      paint();
-    });
-    el.querySelector('#ptSmart')?.addEventListener('change', (e) => {
-      ptSmartSet(e.target.checked);
-      if (e.target.checked)
-        toast('Smart on: opponents attack, remove and counter by Commander averages.');
-    });
-    el.querySelector('#ptMore')?.addEventListener('click', more);
-    el.querySelectorAll('button[data-ptpile]').forEach((b) =>
-      b.addEventListener('click', () => pile(b.dataset.ptpile)),
-    );
-    el.querySelectorAll('[data-ptlife]').forEach((b) =>
-      b.addEventListener('click', () => {
-        S.life += +b.dataset.ptlife;
-        el.querySelector('.pt-life b').textContent = S.life;
-      }),
-    );
-    const h = el.querySelector('.pt-hand');
-    if (h) h.scrollLeft = 0;
-  };
+    },
+    true,
+  );
+  el.addEventListener('keydown', (event) => {
+    if (
+      panel ||
+      !S.turn ||
+      !size.matches ||
+      event.altKey ||
+      event.shiftKey ||
+      event.target.matches('input, textarea, select')
+    )
+      return;
+    const key = event.key.toLowerCase();
+    const shortcut =
+      event.metaKey || event.ctrlKey
+        ? key === 'z'
+          ? 'undo'
+          : null
+        : key === 'd'
+          ? 'draw'
+          : key === 'n'
+            ? 'next'
+            : null;
+    if (shortcut) {
+      event.preventDefault();
+      if (!event.repeat) handle(shortcut);
+    }
+  });
   paint();
 }
 

@@ -9,7 +9,7 @@ body {
   -webkit-touch-callout: none;
 }
 
-/* Nothing in the app is dragged the browser's way. On Android a long-press on
+/* Only desktop play test cards allow dragging. On Android a long-press on
    a card image could start a system drag; when that drag never finished, no
    tap reached the app any more (the "frozen after a long-press" bug). */
 

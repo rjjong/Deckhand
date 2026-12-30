@@ -3,7 +3,7 @@
    Weekly Scryfall bulk trimmer — Deckhand MTG
    ============================================================
    Runs on GitHub Actions (see .github/workflows/bulk-data.yml).
-   Downloads the official Oracle Cards and Rulings bulk files,
+   Downloads the official Oracle Cards, Default Cards and Rulings bulk files,
    keeps only the fields the app uses, and writes three files
    into OUT_DIR (copy these into the server's DATA_DIR):
 
@@ -147,26 +147,77 @@ export async function* bulkLines(url, fetchImpl){
   }
 }
 
-/* ---- digital stand-ins ----
-   Oracle Cards shows each card through ONE printing, and for some old
-   cards that printing is an MTGO-only reprint (Vintage Masters and the
-   like) -- Yavimaya Hollow, for one. Dropping it as "digital" dropped the
-   whole CARD: the phone's search could not find it at all. Such cards are
-   remembered, and a paper printing is found for them in Default Cards
-   (every printing); only a card with no paper printing at all stays out. */
+/* ---- paper representatives for the shared search catalog ---- */
 export function isPaperPrint(c){
   return !!c && !c.digital && !SKIP_LAYOUTS.has(c.layout) && (!Array.isArray(c.games) || c.games.includes('paper'));
 }
-export async function pickPaperPrints(wanted, prints){
-  // wanted: Set of oracle_ids; prints: iterable of printing objects.
-  // The newest paper printing wins -- the look the card has today.
+
+// Keep in step with isSearchUnSet on the web and SEARCH_LEGAL on Android.
+const unSet = c => /^(ugl|unh|ust|und|unf|punf|sunf)$/i.test(c.set);
+function hiddenByEdition(c) {
+  // Only switch editions when the printing is the reason a playable card
+  // would be hidden. Keep the representative art of silver-bordered cards.
+  return unSet(c) && (c.legalities?.commander === 'legal' || /[lr]/.test(legalityLetters(c.legalities)));
+}
+
+function printRank(c) {
+  // Prefer a regular playable printing over an oversized prize or display copy.
+  return [
+    !unSet(c),
+    !c.oversized && c.set_type !== 'memorabilia' && c.border_color !== 'gold',
+    c.lang === 'en',
+    !['placeholder', 'missing'].includes(c.image_status),
+    !c.textless,
+    c.released_at || '',
+    c.id,
+  ].join('|');
+}
+
+export async function pickPaperPrints(wanted, prints, minimum = 0){
   const best = new Map();
+  const distinct = new Set();
   for await (const c of prints){
-    if(!c || !wanted.has(c.oracle_id) || !isPaperPrint(c)) continue;
+    if(!c?.id || !c.name || !c.oracle_id || !isPaperPrint(c)) continue;
+    distinct.add(c.oracle_id);
+    if(!wanted.has(c.oracle_id)) continue;
     const cur = best.get(c.oracle_id);
-    if(!cur || String(c.released_at || '') > String(cur.released_at || '')) best.set(c.oracle_id, c);
+    if(!cur || printRank(c) > printRank(cur)) best.set(c.oracle_id, c);
   }
+  // Many reprints of a few cards shouldn't let a truncated feed pass this check.
+  if(distinct.size < minimum) throw new Error('Incomplete Default Cards download, keeping the previous catalog');
   return best;
+}
+
+// Oracle Cards may represent a paper card with an online-only printing (e.g.
+// Spawning Pit). Resolve all such IDs in a single pass through Default Cards.
+// Both catalog publishers must use the same selection and fail before publication
+// if the printing feed is unavailable.
+export async function* paperOracleCards(index, fetchImpl) {
+  const wanted = new Set();
+  const originals = new Map();
+  let count = 0;
+  for await (const card of bulkLines(requireDownloadUrl(index.oracle_cards, 'Oracle Cards'), fetchImpl)) {
+    if (!card.id || !card.name || SKIP_LAYOUTS.has(card.layout)) continue;
+    const paper = isPaperPrint(card);
+    if (card.oracle_id && (!paper || hiddenByEdition(card))) {
+      wanted.add(card.oracle_id);
+      if (paper) originals.set(card.oracle_id, card);
+    } else if (paper) {
+      count++;
+      yield trimCard(card);
+    }
+  }
+  if (!wanted.size) return;
+  const entry = index.default_cards || index['default-cards'];
+  const prints = bulkLines(requireDownloadUrl(entry, 'Default Cards'), fetchImpl);
+  const best = await pickPaperPrints(wanted, prints, Math.floor(count * .99));
+  for (const id of wanted) {
+    const replacement = best.get(id);
+    // Keep an Un-set original when there is no conventional reprint. Players
+    // can still find it by turning off the Un-set filter.
+    const card = replacement && !unSet(replacement) ? replacement : originals.get(id) || replacement;
+    if (card) yield trimCard(card);
+  }
 }
 
 /* ---- trimming ---- */
@@ -417,35 +468,15 @@ async function main(){
   console.log('Rulings:     ', rulingsUrl);
 
   // Oracle Cards — stream, trim, count, write
-  let oracleCount = 0, skipped = 0;
+  let oracleCount = 0;
   const oracleOut = [];
-  const digitalOnly = new Set();     // oracle_ids shown through a digital printing
-  for await (const card of bulkLines(oracleUrl)){
-    const t = trimCard(card);
-    if(!t){
-      if(card && card.digital && card.oracle_id && !SKIP_LAYOUTS.has(card.layout)) digitalOnly.add(card.oracle_id);
-      skipped++; continue;
-    }
-    oracleOut.push(JSON.stringify(t) + '\n');
+  for await (const card of paperOracleCards(idx)){
+    oracleOut.push(JSON.stringify(card) + '\n');
     oracleCount++;
-  }
-  // Their paper printings, from Default Cards. A failure here only costs
-  // these few cards this week; the file itself is still complete.
-  if(digitalOnly.size){
-    try{
-      const dEntry = idx.default_cards || idx['default-cards'];
-      if(!dEntry) throw new Error('no default_cards entry');
-      const got = await pickPaperPrints(digitalOnly, bulkLines(requireDownloadUrl(dEntry, 'Default Cards')));
-      for(const c of got.values()){
-        const t = trimCard(c);
-        if(t){ oracleOut.push(JSON.stringify(t) + '\n'); oracleCount++; skipped--; }
-      }
-      console.log(`Digital stand-ins: ${digitalOnly.size} cards, ${got.size} given their paper printing.`);
-    }catch(e){ console.log('Digital stand-ins: skipped this week (' + e.message + ').'); }
   }
   if(oracleCount < 25000) throw new Error(`Sanity check failed: only ${oracleCount} oracle cards — refusing to publish a broken file.`);
   const oracleSha = await writeJsonlGz(`${OUT_DIR}/oracle-slim.jsonl.gz`, oracleOut);
-  console.log(`oracle-slim.jsonl.gz: ${oracleCount} cards (${skipped} skipped)`);
+  console.log(`oracle-slim.jsonl.gz: ${oracleCount} cards`);
 
   // Rulings — group by oracle_id, write. Monthly: a card's official rulings
   // are written once, when it is printed, and then almost never touched.

@@ -28,8 +28,11 @@ data class Edition(@PrimaryKey val key:Int=1,val digest:String,val count:Int,val
 data class InspirationHit(val id:String,val name:String,val identity:String?)
 data class SearchHit(val id:String,val oracleId:String?)
 // The catalog stores Commander separately and l/r for legal/restricted in the other formats.
+private const val PLAYABLE = "(commander='legal' OR legality GLOB '*[lr]*')"
+// A Jumpstart front card or a playtest card can have the same name as a playable card.
+private const val NAME_RANK = "CASE WHEN layout='front_card' THEN 0 WHEN $PLAYABLE THEN 2 ELSE 1 END"
 // Exclude Un-set printings even when they have tournament-legal rules text.
-internal const val SEARCH_LEGAL = """(commander='legal' OR legality GLOB '*[lr]*')
+internal const val SEARCH_LEGAL = """$PLAYABLE
     AND lower(coalesce(setCode,'')) NOT IN ('ugl','unh','ust','und','unf','punf','sunf')
     AND lower(edition) NOT IN ('unglued','unhinged','unstable','unsanctioned','unfinity','unfinity sticker sheets')"""
 
@@ -45,7 +48,7 @@ interface OracleDao {
     suspend fun random(previous:String):OracleRow?
     @Query("SELECT * FROM Edition WHERE `key`=1") suspend fun version():Edition?
     @Query("""SELECT * FROM OracleRow WHERE instr(normalized,:text)>0
-        ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
+        ORDER BY normalized=:text DESC, instr(normalized,:text), normalized, $NAME_RANK DESC LIMIT 61 OFFSET :offset""")
     suspend fun find(text:String,offset:Int):List<OracleRow>
     @Query("""SELECT id,name,identity FROM OracleRow WHERE instr(normalized,:text)>0 AND commander='legal'
         AND (:leaders=0 OR (instr(type,'Legendary')>0 AND instr(type,'Creature')>0)
@@ -64,10 +67,11 @@ interface OracleDao {
         ORDER BY normalized=:text DESC, instr(normalized,:text), normalized LIMIT 61 OFFSET :offset""")
     suspend fun browse(text:String,kind:String,color:String,cost:Int,rarities:Set<String>,rules:String,format:String,slot:Int,offset:Int,
                        hideIllegal:Boolean=true,anyRarity:Boolean=rarities.isEmpty()):List<OracleRow>
-    @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC LIMIT 1")
+    @Query("SELECT * FROM OracleRow WHERE id=:id OR normalized=:name ORDER BY id=:id DESC, $NAME_RANK DESC LIMIT 1")
     suspend fun lookupExact(id:String,name:String):OracleRow?
-    @Query("SELECT normalized,identity,eur,foilEur FROM OracleRow WHERE normalized IN (:names)") suspend fun exactMetadata(names:List<String>):List<PriceIdentity>
-    @Query("SELECT * FROM OracleRow WHERE normalized IN (:names)") suspend fun exactFacts(names:List<String>):List<OracleRow>
+    // Batch consumers use associateBy(normalized), so the preferred row goes last.
+    @Query("SELECT normalized,identity,eur,foilEur FROM OracleRow WHERE normalized IN (:names) ORDER BY $NAME_RANK") suspend fun exactMetadata(names:List<String>):List<PriceIdentity>
+    @Query("SELECT * FROM OracleRow WHERE normalized IN (:names) ORDER BY $NAME_RANK") suspend fun exactFacts(names:List<String>):List<OracleRow>
     @Query("SELECT EXISTS(SELECT 1 FROM OracleRow WHERE eur IS NOT NULL)") suspend fun priced():Boolean
     @Query("SELECT count(*) FROM OracleRow WHERE oracleId IS NOT NULL") suspend fun enriched():Int
     @Insert suspend fun insert(rows:List<OracleRow>)

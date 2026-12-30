@@ -529,6 +529,7 @@ function populateDeckActions(root, d) {
           </p>
         </div>
         ${group('Deck building', [
+          ['mPlaytest', ICONS.playTest, 'Play test', 'Try an opening hand and play out turns'],
           ['deckLands', LAND_ICON, 'Suggest basic lands' + landWarning, 'Calculate the mana base for this deck'],
         ])}
         ${group('Share & export', [
@@ -566,6 +567,7 @@ function populateDeckActions(root, d) {
     button.addEventListener('click', run);
   };
   action('deckActionsClose', closeTopOverlay);
+  action('mPlaytest', event => openPlaytest(d, event.currentTarget));
   action('mDeckArtwork', event => changeDeckBannerArt(d, event.currentTarget));
   action('mDeckSettings', (event) => openDeckSettings(d.id, event.currentTarget));
   action('renameDeckBtn', () => {

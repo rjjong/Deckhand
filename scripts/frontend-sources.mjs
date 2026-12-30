@@ -228,6 +228,7 @@ export const styles = [
   'styles/overrides/transparent-headers.css',
   'styles/overrides/deck-overview.css',
   'styles/pages/limited.css',
+  'styles/pages/playtest.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp', 'assets/images/google-g.svg', 'assets/images/oracle-symbols.svg'];

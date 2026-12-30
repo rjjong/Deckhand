@@ -651,3 +651,58 @@ test('public decks support signed-in comments and explain format violations inde
   await expect(panel.locator('article')).toContainText('Cool deck');
   expect(posts).toEqual([{deck:'public:published',message:'Cool deck'}]);
 });
+
+test('Play test on a shared deck keeps commanders and companion separate without importing', async ({
+  page,
+}, info) => {
+  await page.route('**/api/scryfall/cards/collection', (route) =>
+    route.fulfill({ json: { data: cards } }),
+  );
+  const payload = {
+    n: 'Partners',
+    f: 'commander',
+    a: cards[0].name,
+    a2: cards[1].name,
+    c: Array(9).fill(cards[2].name),
+    m: [cards[4].name, cards[5].name],
+    cp: cards[4].name,
+  };
+  await page.goto('/?deck=r' + Buffer.from(JSON.stringify(payload)).toString('base64url'));
+  await expect(page.locator('#sharedCommandZone')).toBeVisible();
+  const before = await page.evaluate(() => state.decksIndex.map((d) => d.id));
+  await (await sharedAction(page, 'Play test')).click();
+  const game = page.locator('#ptOverlay');
+  const button = (name) => game.getByRole('button', { name, exact: true });
+  await expect(game.getByText('Your first mulligan is free.')).toBeVisible();
+  await button('Mulligan').click();
+  await button('Keep 7').click();
+  await expect(game.locator('.pt-stepper strong').first()).toHaveText('40');
+  await expect(game.locator('[data-ptpile=lib]')).toHaveText(/Library2/);
+  const commanders = game.locator('[data-ptpile=cz]');
+  await expect(commanders).toHaveText(/Command zone2/);
+  await commanders.click();
+  await game.locator('.pt-pile-grid [data-zone=cz]').first().click();
+  await button('Cast commander').click();
+  await expect(commanders).toHaveText(/Command zone1/);
+  const permanent = game.locator('.pt-field .pt-card');
+  if (info.project.name === 'desktop') await permanent.click();
+  else await permanent.click({ delay: 500 });
+  await button('Increase counters').click();
+  await expect(game.locator('.pt-field .pt-badge')).toHaveText('+1');
+  await game.locator('.pt-commands [data-pt=cz]').click();
+  await commanders.click();
+  await expect(game.locator('.pt-pile-grid .pt-badge')).toHaveText('+2 tax');
+  await button('Close dialog').click();
+  await game.locator('[data-ptpile=companion]').click();
+  await game.locator('.pt-pile-grid .pt-card').click();
+  await button('Hand').click();
+  await expect(game.locator('.pt-hand .pt-card')).toHaveCount(8);
+  await expect(game.locator('.pt-hand')).toContainText('Test Companion');
+  await button('Restart play test').click();
+  await button('Restart').click();
+  await expect(game.locator('.pt-deal .pt-card')).toHaveCount(7);
+  await button('Back from play test').click();
+  await expect(game).toHaveCount(0);
+  await expect(page.locator('#sharedDeckActions')).toBeFocused();
+  expect(await page.evaluate(() => state.decksIndex.map((d) => d.id))).toEqual(before);
+});

@@ -782,6 +782,10 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
   });
   saveOptions.addEventListener('click', () => {
     const actions = [];
+    if (deck.cards.length) actions.push({
+      label: mIco('playTest') + 'Play test',
+      fn: () => openPlaytest(deck, saveOptions),
+    });
     if (sourceId || creatorHandle) actions.push({
       label: groupIcon + 'View profile',
       fn: () => openPlaygroup(false, '', false, null, {

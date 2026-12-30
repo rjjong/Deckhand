@@ -8,6 +8,33 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.183",
+    d: "2026-12-30",
+    en: [
+      "Kept the original artwork for Un-set cards when a different printing would still be hidden by the legality filter."
+    ]
+  },
+  {
+    v: "2.4.182",
+    d: "2026-12-30",
+    en: [
+      "Restored over 1,000 missing paper cards to search, including Spawning Pit, Lotus Petal and Mox Diamond.",
+      "Search now finds cards like Saw in Half through their regular reprints when Un-sets are hidden.",
+      "Name lookups now prefer a playable card over a Jumpstart theme card with the same name."
+    ]
+  },
+  {
+    v: "2.4.181",
+    d: "2026-12-30",
+    en: [
+      "Open Deck actions → Play test on the web to practice with your own or a shared deck. Try mulligans, play turns and undo moves without changing the saved deck.",
+      "Desktop has a full table with card details, drag and drop, and keyboard shortcuts. On phones, tap for card options or hold a card in hand to play it."
+    ],
+    android: [
+      "Play test is also available on the web, with a larger table and keyboard shortcuts on desktop."
+    ]
+  },
+  {
     v: "2.4.180",
     d: "2026-12-30",
     en: [

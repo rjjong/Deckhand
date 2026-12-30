@@ -372,6 +372,13 @@ function bulkBannedNamesFrom(cards) {
 let _bulkIdx = null,
   _bulkLoadP = null;
 
+// A Jumpstart theme or playtest card can share a name with a playable card.
+// Keep both IDs in the catalog, but use the playable card for name-only lookups.
+function bulkNameRank(row) {
+  if (row.ly === 'front_card') return 0;
+  return row.lg === 'legal' || /[lr]/.test(row.lx || '') ? 2 : 1;
+}
+
 function bulkIndexReady() {
   if (_bulkIdx) return Promise.resolve(_bulkIdx);
   if (_bulkLoadP) return _bulkLoadP;
@@ -393,7 +400,8 @@ function bulkIndexReady() {
           if (c.lx) hasLx = true;
           cardsArr.push(c);
           const full = String(c.n).toLowerCase();
-          if (!byName.has(full)) byName.set(full, c);
+          const previous = byName.get(full);
+          if (!previous || bulkNameRank(c) > bulkNameRank(previous)) byName.set(full, c);
           const front = full.split(' // ')[0];
           if (front && !byName.has(front)) byName.set(front, c);
         });

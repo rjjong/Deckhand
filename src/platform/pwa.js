@@ -29,7 +29,10 @@ document.addEventListener(
 /* Long-press = select, in the decklist, the collection and Inspiration. The
    browser's own long-press reactions (a drag of the card image, the image
    menu) must never start: a drag that did not end swallowed every later tap. */
-document.addEventListener('dragstart', (e) => e.preventDefault(), true);
+document.addEventListener('dragstart', (e) => {
+  if (isDesk() && e.target.matches?.('#ptOverlay .pt-wrap .pt-card[draggable="true"]')) return;
+  e.preventDefault();
+}, true);
 
 document.addEventListener(
   'contextmenu',

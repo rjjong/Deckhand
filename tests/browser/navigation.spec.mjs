@@ -4,6 +4,7 @@ import { revealDeckCardActions } from './helpers/deck-card.mjs';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 
 test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
@@ -3329,6 +3330,34 @@ test('deck controls stay above the deck list', async ({ page }) => {
   const controls = await page.locator('.deck-controls').boundingBox();
   expect(controls.y).toBeGreaterThanOrEqual(header.y + header.height);
   expect(controls.y).toBeLessThan(header.y + header.height + 30);
+});
+
+test('offline search finds restored paper cards and prefers a playable namesake', async ({ page }) => {
+  const cards = [
+    { n: 'Drowned', id: 'front', ly: 'front_card', tl: 'Card', st: 'fj25', lg: 'not_legal' },
+    { n: 'Spawning Pit', id: 'pit', tl: 'Artifact', st: 'j22', lg: 'legal' },
+    { n: 'Drowned', id: 'creature', tl: 'Creature', st: 'drk', lg: 'legal' },
+    { n: 'Saw in Half', id: 'saw', tl: 'Instant', st: 'blc', lg: 'legal' },
+  ];
+  await page.route('**/bulk-meta.json', route => route.fulfill({
+    json: { built: new Date().toISOString(), oracle: { count: cards.length }, rulings: { cards: 0 } },
+  }));
+  await page.route('**/oracle-slim.jsonl.gz', route => route.fulfill({
+    body: gzipSync(cards.map(c => JSON.stringify(c)).join('\n') + '\n'),
+  }));
+  await page.route('**/rulings-slim.jsonl.gz', route => route.fulfill({ body: gzipSync('') }));
+  const found = await page.evaluate(async () => {
+    await bulkSyncCheck();
+    await bulkIndexReady();
+    return [(await bulkCardByName('Drowned'))?.id, allCardNamesFor('Spawning').includes('Spawning Pit')];
+  });
+  expect(found).toEqual(['creature', true]);
+  await page.evaluate(() => switchPage('search'));
+  for (const name of ['Spawning Pit', 'Drowned', 'Saw in Half']) {
+    await page.locator('#searchName').fill(name);
+    await page.locator('#searchName').press('Enter');
+    await expect(page.locator('#searchResultsBox .sr-tile img[alt="' + name + '"]')).toBeVisible();
+  }
 });
 
 test('PWA metadata is explicit and rejected service-worker updates are handled', async ({ page }) => {

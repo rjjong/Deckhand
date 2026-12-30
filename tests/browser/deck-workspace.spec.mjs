@@ -2237,19 +2237,20 @@ test('Stats owns the card-type counts and opens matching cards independently of 
   if(info.project.name==='desktop'){
     const theme=await menu.locator('#mShare .hub-icon').evaluate(el=>{
       const sample=document.createElement('span');
-      sample.style.color='var(--scheme-accent)';
+      sample.style.color='var(--scheme-icon)';
       el.appendChild(sample);
       const result=[getComputedStyle(el).color,getComputedStyle(sample).color];
       sample.remove();
       return result;
     });
     expect(theme[0]).toBe(theme[1]);
+    await expect(menu.locator('#mPlaytest .hub-icon')).toHaveCSS('color',theme[1]);
   }
   const groups=await menu.locator('.deck-menu-group:has(> h2)').evaluateAll(groups=>groups.map(group=>({
     title:group.querySelector('h2').textContent,buttons:[...group.querySelectorAll('.hub-card')].map(button=>button.id),
   })));
   expect(groups).toEqual([
-    {title:'Deck building',buttons:['deckLands']},
+    {title:'Deck building',buttons:['mPlaytest','deckLands']},
     {title:'Share & export',buttons:['mExport','mShare']},
     {title:'Deck settings',buttons:['mDeckArtwork','mDeckSettings','mFormat','mVirtual']},
   ]);
@@ -3784,4 +3785,186 @@ test('search hides Un-sets and illegal cards and swaps back to top for selection
   await expect(page.locator('#advOffColor')).toBeChecked();
   await page.locator('#advOffColor').evaluate(el=>el.click());
   expect(await page.evaluate(()=>searchVisiblePool(null).length)).toBe(32);
+});
+
+test('Play test keeps a London hand, plays turns and leaves the saved deck alone', async ({
+  page,
+}, info) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const desktop = info.project.name === 'desktop';
+  const readDeck = () => page.evaluate(() => JSON.stringify(workspaceDeck));
+  await page.locator('#menuBtn').click();
+  await page.waitForFunction(() => workspaceDeck._saveStatus !== 'saving');
+  const original = await readDeck();
+  await page.locator('#mPlaytest').click();
+  const game = page.locator('#ptOverlay');
+  const button = (name) => game.getByRole('button', { name, exact: true });
+  const hand = game.locator('.pt-hand .pt-card');
+  const field = game.locator('.pt-field .pt-card');
+  const opening = game.locator('.pt-deal .pt-card');
+  const shot = async (label) =>
+    page.screenshot({
+      path: 'var/previews/playtest-' + info.project.name + '-' + label + '.png',
+      animations: 'disabled',
+      scale: 'css',
+    });
+  await expect(opening).toHaveCount(7);
+  await shot('opening');
+  await button('Mulligan').click();
+  await expect(button('Keep 6')).toBeDisabled();
+  await opening.first().click();
+  await expect(opening.first()).toHaveClass(/marked/);
+  const bottomId = await opening.first().getAttribute('data-ptid');
+  await button('Keep 6').click();
+  await expect(hand).toHaveCount(6);
+  await expect(game.locator('[data-ptpile=lib]')).toHaveText(/Library24/);
+  if (desktop) {
+    await expect(game.locator('.pt-inspector')).toBeVisible();
+    await hand.first().dragTo(game.locator('.pt-field'));
+    await expect(field).toHaveCount(1);
+    await page.keyboard.press('d');
+    await expect(hand).toHaveCount(6);
+    await page.keyboard.press('Control+z');
+  } else {
+    await expect(game.locator('.pt-inspector')).toHaveCount(0);
+    await hand.first().click();
+    await button('Play to battlefield').click();
+  }
+  await expect(hand).toHaveCount(5);
+  await hand.last().click();
+  await shot('options');
+  await button('Play to battlefield').click();
+  await expect(field).toHaveCount(2);
+  if (desktop) await field.first().dblclick();
+  else await field.first().click();
+  await expect(game.locator('.pt-field .tapped')).toHaveCount(1);
+  await shot('table');
+  await button('Decrease life').click();
+  await expect(game.locator('.pt-stats .pt-stepper strong')).toHaveText('19');
+  await button('Next turn').click();
+  await expect(game.locator('.pt-stats')).toContainText('Turn 2');
+  await expect(hand).toHaveCount(5);
+  await expect(game.locator('.pt-field .tapped')).toHaveCount(0);
+  await button('Undo').click();
+  await expect(game.locator('.pt-field .tapped')).toHaveCount(1);
+  await button('Create token').click();
+  await game.getByLabel('Token name').fill('1/1 Soldier');
+  await game.locator('form button[type=submit]').click();
+  await expect(field).toHaveCount(3);
+  await game.locator('[data-ptpile=lib]').click();
+  await button('Search library').click();
+  await expect(game.locator('.pt-pile-grid .pt-card').last()).toHaveAttribute(
+    'data-ptid',
+    bottomId,
+  );
+  await button('Mill one').click();
+  await expect(game.locator('[data-ptpile=gy]')).toHaveText(/Graveyard1/);
+  await button('Back from play test').click();
+  await button('Keep playing').click();
+  await expect(field).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await button('End test').click();
+  await expect(game).toHaveCount(0);
+  await expect(page.locator('#mPlaytest')).toBeFocused();
+  expect(await readDeck()).toBe(original);
+  expect(errors).toEqual([]);
+});
+
+test('Play test preserves a short deck through resizing, scry, zoom and an empty library', async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    state.guild = 'azorius';
+    state.theme = 'light';
+    applyTheme();
+    workspaceDeck.format = 'duel';
+    workspaceDeck.cards = Array(8).fill(workspaceDeck.cards[0]);
+    render();
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.locator('#menuBtn').click();
+  await page.locator('#mPlaytest').click();
+  const game = page.locator('#ptOverlay');
+  const button = (name) => game.getByRole('button', { name, exact: true });
+  await button('Mulligan').click();
+  await game.locator('.pt-deal .pt-card').first().click();
+  await button('Keep 6').click();
+  const ids = () =>
+    game.locator('.pt-hand .pt-card').evaluateAll((cards) => cards.map((c) => c.dataset.ptid));
+  const before = await ids();
+  expect(new Set(before).size).toBe(6);
+  await expect(game.locator('.pt-stats .pt-stepper strong')).toHaveText('20');
+  await game.locator('.pt-hand .pt-card').first().click();
+  await game.locator('.pt-detail .pt-zoom').click();
+  await page.getByRole('button', { name: 'Close card preview' }).click();
+  await page.setViewportSize({ width: 1024, height: 690 });
+  await expect(game.locator('.pt-inspector')).toBeVisible();
+  if (await game.locator('.pt-sheet').count()) await button('Close dialog').click();
+  await expect(game.locator('.pt-inspector .pt-rules')).toContainText('Archive 00');
+  await button('Scry 3').click();
+  const top = game.locator('.pt-pile-grid .pt-card').first();
+  const topId = await top.getAttribute('data-ptid');
+  await top.click();
+  await button('Done').click();
+  for (const [width, height] of [
+    [320, 610],
+    [844, 390],
+    [1100, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(game.locator('.pt-inspector')).toHaveCount(width >= 1000 ? 1 : 0);
+    await expect(button('Next turn')).toBeInViewport();
+    await expect(game.locator('.pt-field')).toBeInViewport();
+    expect(await game.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await ids()).toEqual(before);
+    await page.screenshot({
+      path: 'var/previews/playtest-' + info.project.name + '-' + width + '.png',
+      scale: 'css',
+      animations: 'disabled',
+    });
+  }
+  await button('Draw').click();
+  expect((await ids())[0]).not.toBe(topId);
+  await button('Draw').click();
+  expect((await ids())[0]).toBe(topId);
+  await expect(button('Draw')).toBeDisabled();
+  await button('Next turn').click();
+  await expect(game.locator('.pt-stats')).toContainText('Turn 2');
+  await expect(game.locator('.pt-hand .pt-card')).toHaveCount(8);
+  expect(errors).toEqual([]);
+});
+
+test('Play test can undo a simulated attack and preserve the original library order', async ({
+  page,
+}, info) => {
+  await page.locator('#menuBtn').click();
+  await page.locator('#mPlaytest').click();
+  const game = page.locator('#ptOverlay');
+  const button = (name) => game.getByRole('button', { name, exact: true });
+  await button('Keep 7').click();
+  if (info.project.name === 'mobile') await button('More').click();
+  await game.getByLabel('Simulate opponents').check();
+  if (info.project.name === 'mobile') await button('Close dialog').click();
+  await game.locator('[data-ptpile=lib]').click();
+  const top = await game.locator('.pt-pile-grid .pt-card').getAttribute('data-ptid');
+  await button('Close dialog').click();
+  // Force one attack while the table is empty.
+  await button('Next turn').evaluate((next) => {
+    const random = Math.random;
+    try {
+      Math.random = () => 0;
+      next.click();
+    } finally {
+      Math.random = random;
+    }
+  });
+  await expect(game.getByRole('heading', { name: 'Between your turns' })).toBeVisible();
+  await button('OK').click();
+  await expect(game.locator('.pt-stats .pt-stepper strong')).toHaveText('19');
+  await button('Undo').click();
+  await expect(game.locator('.pt-stats .pt-stepper strong')).toHaveText('20');
+  await button('Draw').click();
+  await expect(game.locator('.pt-hand .pt-card').first()).toHaveAttribute('data-ptid', top);
 });

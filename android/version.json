@@ -1,8 +1,31 @@
 {
   "series": "1.0",
-  "code": 126,
+  "code": 129,
   "published": true,
   "history": [
+    {
+      "version": "1.0.70",
+      "date": "2026-12-30",
+      "notes": [
+        "Kept the original artwork for Un-set cards when a different printing would still be hidden by the legality filter."
+      ]
+    },
+    {
+      "version": "1.0.69",
+      "date": "2026-12-30",
+      "notes": [
+        "Restored over 1,000 missing paper cards to search, including Spawning Pit, Lotus Petal and Mox Diamond.",
+        "Search now finds cards like Saw in Half through their regular reprints when Un-sets are hidden.",
+        "Name lookups now prefer a playable card over a Jumpstart theme card with the same name."
+      ]
+    },
+    {
+      "version": "1.0.68",
+      "date": "2026-12-30",
+      "notes": [
+        "Play test is also available on the web, with a larger table and keyboard shortcuts on desktop."
+      ]
+    },
     {
       "version": "1.0.67",
       "date": "2026-12-30",
