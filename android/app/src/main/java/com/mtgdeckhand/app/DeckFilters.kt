@@ -1,11 +1,8 @@
 package com.mtgdeckhand.app
 
-import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal data class DeckFilters(
@@ -86,9 +83,9 @@ internal fun DeckFilterPage(current:DeckFilters,virtual:Boolean,readOnly:Boolean
     count:@Composable (DeckFilters)->Int,close:()->Unit,apply:(DeckFilters)->Unit){
     var draft by rememberSaveable{mutableStateOf(current)}
     val total=count(draft)
-    ToolPage("Deck filters",close,reset={draft=DeckFilters()},apply={apply(draft)},
+    ToolPage("Deck filters",{if(draft!=current)apply(draft) else close()},reset={draft=DeckFilters()},
         subtitle=if(total==1)"1 matching card" else "$total matching cards"){
-        Frame {
+        FilterSection("Display"){
             FilterSwitch("Highlight matches instead of hiding other cards",draft.highlight){draft=draft.copy(highlight=it)}
             if(draft.chart.isNotEmpty())InputChip(true,{draft=draft.copy(chart="")},{Text(draft.chart+"  ×")})
             if(!readOnly){
@@ -103,11 +100,14 @@ internal fun DeckFilterPage(current:DeckFilters,virtual:Boolean,readOnly:Boolean
                 draft=draft.copy(board=it)
             }
             Choice("Finish",listOf("Any","Proxy","Physical","Foil","Nonfoil"),draft.finish){draft=draft.copy(finish=it)}
-            HorizontalDivider(color=Foreground.copy(.12f))
+        }
+        FilterSection("Card properties"){
             FilterField("Card name",draft.name){draft=draft.copy(name=it)}
             FilterField("Type or subtype",draft.type){draft=draft.copy(type=it)}
             FilterField("Oracle text",draft.text){draft=draft.copy(text=it)}
             FilterField(if(readOnly)"Building tag" else "Building or user tag",draft.tag){draft=draft.copy(tag=it)}
+        }
+        FilterSection("Colors & mana"){
             Choice("Color matching",listOf("Color identity","Mana symbols","Mana production"),draft.colorMode){
                 draft=draft.copy(colorMode=it,colors="")
             }

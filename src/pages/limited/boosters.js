@@ -94,7 +94,7 @@ async function limitedBooster(e, p, pack) {
   body.innerHTML = `<div class="le-buttons"><strong data-total></strong>${leButton('scan', leIcon(ICONS.camera) + ' Scan cards')}</div>
     <label>Card name<input type="search" autocomplete="off" placeholder="Search printings…"></label>
     ${e.setCode ? leToggle('only', 'Only ' + leText(e.setName), true) : ''}
-    <div data-results></div><div data-cards></div>${leButton('save', 'Save booster', 'primary wide')}`;
+    <div data-results></div><div data-cards></div>${leButton('save', 'Record booster', 'primary wide')}`;
   const save = body.querySelector('[data-le=save]');
   const scan = body.querySelector('[data-le=scan]');
   const results = body.querySelector('[data-results]');
@@ -116,7 +116,7 @@ async function limitedBooster(e, p, pack) {
     for (const button of results.querySelectorAll('button')) button.disabled = full;
     scan.disabled = full;
     save.disabled = cards.length !== e.size;
-    save.textContent = full ? 'Save booster' : 'Record ' + (e.size - cards.length) + ' more';
+    save.textContent = full ? 'Record booster' : 'Record ' + (e.size - cards.length) + ' more';
     limited.packs.set(slot, cards);
     if (full) {
       search.value = '';

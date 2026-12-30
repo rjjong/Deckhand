@@ -16,8 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 
 // Match src/core/formats.js. White-primary guilds use the light layout.
@@ -105,9 +103,8 @@ internal fun PersonalizationDialog(launch:List<String>,start:Int,change:(Int)->U
     val select=LocalSelect.current
     val icons=listOf(R.drawable.web_decks,R.drawable.web_binder,R.drawable.web_camera,
         R.drawable.web_search,R.drawable.web_heart,R.drawable.web_spark,R.drawable.web_news)
-    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.padding(12.dp).widthIn(max=480.dp).fillMaxWidth(),shape=RoundedCornerShape(22.dp),
-            color=MaterialTheme.colorScheme.surfaceContainerLow,border=BorderStroke(1.dp,Foreground.copy(.15f))){
+    DeckhandSheet(onDismissRequest=close){
+        Surface(Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp)){
                 Text("Personalization",style=MaterialTheme.typography.headlineSmall)
                 BoxWithConstraints(Modifier.weight(1f,fill=false).padding(top=12.dp)){
@@ -147,7 +144,6 @@ internal fun PersonalizationDialog(launch:List<String>,start:Int,change:(Int)->U
                         }
                     }
                 }
-                TextButton(onClick=close,modifier=Modifier.align(Alignment.End)){Text("Done")}
             }
         }
     }

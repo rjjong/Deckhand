@@ -20,14 +20,15 @@ data class BoosterCard(val id:String,val name:String,val setName:String="",val n
 internal data class PackSlot(val event:String,val seat:String,val pack:Int,val receipt:String=""):java.io.Serializable
 data class LimitedSeat(val id:String,val name:String,val status:String,val guest:Boolean=false,
     val ghost:Boolean=false,val dropped:Boolean=false,val returned:Boolean=false,val photos:List<PackRef> = emptyList(),val handle:String?=null,
-    val archive:List<PackRef> = emptyList(),val accountless:Boolean=false){
+    val archive:List<PackRef> = emptyList(),val accountless:Boolean=false,val bracket:Int=0){
     val hasPacks get()=archive.isNotEmpty() || photos.isNotEmpty()
     fun recorded(pack:Int)=archive.any{it.pack==pack} || photos.any{it.pack==pack}
 }
-data class LimitedResult(val a:Int,val b:Int,val d:Int,val by:String?=null,val token:String?=null)
+data class LimitedResult(val a:Int=0,val b:Int=0,val d:Int=0,val by:String?=null,val token:String?=null,val winner:String?=null)
 data class LimitedTable(val id:String,val a:String,val b:String?,val extra:Long,
-    val result:LimitedResult?,val proposed:LimitedResult?){
-    fun has(seat:String)=seat==a || seat==b
+    val result:LimitedResult?,val proposed:LimitedResult?,val pod:List<String>?=null){
+    val members get()=pod?:listOfNotNull(a,b)
+    fun has(seat:String)=seat in members
 }
 data class LimitedStanding(val id:String,val pts:Int,val w:Int,val l:Int,val d:Int)
 data class LimitedSet(val name:String,val code:String,val size:Int)
@@ -36,6 +37,7 @@ data class LimitedReply(val now:Long,val events:List<LimitedEvent>?=null,val eve
 data class LimitedEvent(
     val id:String="",val name:String="",val kind:String="draft",val rev:Int=0,
     val setName:String="",val setCode:String="",val art:String?=null,val location:String="",val startAt:Long=0,
+    val calendarEnd:Long=0,
     val capacity:Int=8,val guests:Boolean=true,val ghosting:Boolean=false,val packs:Int=3,val size:Int=14,
     val pickTimer:Boolean=false,val autoReady:Boolean=true,val review:Int=60,
     val buildMinutes:Int=30,val roundMinutes:Int=50,val rounds:Int=0,val bestOf:Int=3,val confirm:Boolean=true,
@@ -43,13 +45,26 @@ data class LimitedEvent(
     val me:String="",val status:String="",val host:String="",val organizer:String="",
     val phase:String="lobby",val ends:Long=0,val remaining:Long=0,val totalRounds:Int=0,
     val pack:Int=0,val pick:Int=0,val openingReady:Boolean?=null,val ready:List<String> = emptyList(),
-    val matches:List<List<LimitedTable>> = emptyList(),val standings:List<LimitedStanding> = emptyList()
+    val matches:List<List<LimitedTable>> = emptyList(),val standings:List<LimitedStanding> = emptyList(),
+    val mode:String="casual",val format:String="commander",val bracket:Int=0
 ){
     val managing get()=me.isNotEmpty() && host==me
     val finished get()=phase=="done" || phase=="cancelled"
     val active get()=!finished && phase!="lobby" && (managing || status=="in")
     val awaitingReturn get()=finished && players.any{it.ghost && !it.returned && it.hasPacks}
     val draft get()=kind=="draft"
+    val constructed get()=kind=="constructed"
+    val casual get()=constructed && mode=="casual"
+    val pods get()=constructed && commanderFormat(format) && format!="duel"
+    val formatName get()=deckFormats[format]?:"Constructed"
+    val constructedName get()=formatName+if(casual)" meetup" else " tournament"
+    val kindName get()=when{
+        constructed->(if(casual)"Casual" else "Professional")+" · "+formatName
+        draft->"Booster Draft"
+        else->"Sealed"
+    }
+    val requiredBracket get()=if(constructed && !casual && format=="commander")bracket else 0
+    val pendingBracket get()=roster.filter{requiredBracket>0 && it.bracket!=requiredBracket}
     val roster get()=players.filter{it.status=="in" && !it.dropped}
     val own get()=players.find{it.id==me}
     val round get()=matches.lastOrNull().orEmpty()
@@ -63,12 +78,31 @@ data class LimitedEvent(
         "review"->"Review pack $pack"
         "build"->"Deck construction"
         "round"->"Round ${matches.size} of $totalRounds"
-        "done"->"Final standings"
+        "casual"->"Playing"
+        "done"->if(casual)"Finished" else "Final standings"
         "cancelled"->"Cancelled"
-        else->if(status=="requested")"Waiting for approval" else "Lobby"
+        else->if(status=="requested")"Waiting for approval" else if(casual)"Scheduled" else "Lobby"
     }
     fun player(id:String?)=players.find{it.id==id}?.name ?: "Bye"
     fun timeLeft(now:Long,extra:Long=0)=if(remaining>0)remaining+extra else (ends+extra-now).coerceAtLeast(0)
+}
+
+internal data class LimitedMenuCounts(val active:Int,val invited:Int,val scheduled:Int,val nextStart:Long?)
+
+internal fun limitedMenuCounts(events:List<LimitedEvent>,now:Long):LimitedMenuCounts {
+    var active=0
+    var invited=0
+    var scheduled=0
+    var next:Long?=null
+    for(e in events)when{
+        e.active->active++
+        e.phase=="lobby" && e.status=="invited"->invited++
+        e.phase=="lobby" && (e.managing || e.status=="in") && e.startAt>now->{
+            scheduled++
+            next=minOf(next?:Long.MAX_VALUE,e.startAt)
+        }
+    }
+    return LimitedMenuCounts(active,invited,scheduled,next)
 }
 
 internal fun eventTime(ms:Long):String {
@@ -114,6 +148,7 @@ internal class LimitedController(
     val drafts=mutableStateMapOf<PackSlot,List<BoosterCard>>()
     val current get()=events.firstOrNull{it.active && it.id==code} ?: events.firstOrNull{it.active}
     val loggedIn get()=session!=null
+    val guestName get()=if(loggedIn)"" else guestPrefs?.getString("name",null).orEmpty()
     private val mutex=Mutex()
     private val refresh=Channel<Unit>(Channel.CONFLATED)
     fun now()=SystemClock.elapsedRealtime()+offset
@@ -142,8 +177,16 @@ internal class LimitedController(
         problem=""
         scope.launch{
             try{
-                val e=mutex.withLock{ requireNotNull(synced(args).event) }
-                if(code==target){
+                val response=mutex.withLock{synced(args)}
+                if(op=="join" && !loggedIn && response.event!=null){
+                    guestPrefs?.edit()?.putString("name",args["username"] as String)?.apply()
+                }
+                if(op=="clear-history"){
+                    events=requireNotNull(response.events)
+                    if(selected?.finished==true && events.none{it.id==code})home()
+                    completed()
+                }else if(code==target){
+                    val e=requireNotNull(response.event)
                     code=e.id;selected=e
                     events=listOf(e)+events.filterNot{it.id==e.id}
                     if(op=="decline")home()

@@ -132,7 +132,8 @@ fun NotificationSettings(close:()->Unit){
     val context=LocalContext.current
     val prefs=context.alertPrefs()
     val choices=mapOf("updates" to "Android updates","spoilers" to "Unseen spoilers")+socialTypes
-    var enabled by remember{mutableStateOf(choices.keys.filter{prefs.getBoolean(it,it in socialTypes)}.toSet())}
+    val initial=remember{choices.keys.filter{prefs.getBoolean(it,it in socialTypes)}.toSet()}
+    var enabled by remember{mutableStateOf(initial)}
     var denied by remember{mutableStateOf(false)}
     fun save(){
         prefs.edit().also{editor->choices.keys.forEach{key->
@@ -141,14 +142,22 @@ fun NotificationSettings(close:()->Unit){
         context.scheduleAlerts()
         close()
     }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){if(it)save() else denied=true}
-    AlertDialog(onDismissRequest=close,title={Text("Notifications")},text={
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){denied=!it}
+    SheetDialog(onDismissRequest={
+        if(enabled!=initial)save() else close()
+    },title={Text("Notifications")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             Text("Daily check around 13:00 Amsterdam time. Android may delay delivery.")
             choices.forEach{(key,label)->
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(label,Modifier.weight(1f))
-                    CompactSwitch(key in enabled,{enabled=if(it)enabled+key else enabled-key})
+                    CompactSwitch(key in enabled,{
+                        enabled=if(it)enabled+key else enabled-key
+                        if(it && !context.canNotify()){
+                            if(Build.VERSION.SDK_INT>=33 && !denied)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else denied=true
+                        }
+                    })
                 }
             }
             if(denied)TextButton(onClick={
@@ -156,14 +165,10 @@ fun NotificationSettings(close:()->Unit){
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.packageName))
             }){Text("Open Android notification settings")}
         }
-    },confirmButton={TextButton(onClick={
-        if(enabled.isEmpty() || context.canNotify())save()
-        else if(Build.VERSION.SDK_INT>=33)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else denied=true
-    }){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    })
 }
 
-private val socialTypes=mapOf("friends" to "Friend requests","comments" to "Deck comments, replies and reactions","trades" to "Trade requests","events" to "Limited events")
+private val socialTypes=mapOf("friends" to "Friend requests","comments" to "Deck comments, replies and reactions","trades" to "Trade requests","events" to "Events")
 
 internal fun Context.commentCursor(owner:String):String{
     val prefs=alertPrefs()
@@ -191,7 +196,7 @@ internal fun Context.socialAlerts(owner:String,reply:GroupReply){
                     val tap=PendingIntent.getActivity(this,74,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                     manager.notify(event.code,74,Notification.Builder(this,channel)
                         .setSmallIcon(android.R.drawable.ic_dialog_info)
-                        .setContentTitle("Deckhand · Limited events").setContentText(event.body)
+                        .setContentTitle("Deckhand · Events").setContentText(event.body)
                         .setStyle(Notification.BigTextStyle().bigText(event.body)).setContentIntent(tap)
                         .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build())
                 }

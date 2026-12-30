@@ -150,13 +150,12 @@ function chooseProxyReplacement(deck, card, choices, live) {
         <span class="dp-meta">${escapeHtml(print)} · ${spare} available</span></span></button>`;
       })
       .join('')}</div>
-    <button class="dp-cancel">Cancel</button>
   </section>`;
   brSheetOpen(el, el.id);
   wireAppDialogKeys(el, closeTopOverlay);
   el.querySelector('.dp-row').focus();
   el.onclick = (event) => {
-    if (event.target === el || event.target.closest('.dp-cancel')) return closeTopOverlay();
+    if (event.target === el) return closeTopOverlay();
     const button = event.target.closest('[data-copy]');
     if (!button) return;
     const key = choices[button.dataset.copy].key;
@@ -167,6 +166,7 @@ function chooseProxyReplacement(deck, card, choices, live) {
       deckConversionChoices(deck, [card]).find((choice) => choice.key === key);
     closeTopOverlay();
     if (!row) return toast('Available copies changed. Choose the card again.');
+    watchDeckStock(deck, [card]);
     assignOwnedPrinting(card, row.item);
     collectionMoveCopies(row.item, 1, null);
     saveCollection();

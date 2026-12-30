@@ -1,4 +1,5 @@
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
+import { expectBottomSheet } from './helpers/sheets.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { auditContrast } from './helpers/contrast.mjs';
@@ -61,13 +62,7 @@ async function expectFits(page, dialog) {
   await expect(backdrop).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.55)');
   await expect(backdrop).toHaveCSS('backdrop-filter', 'blur(6px)');
   expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
-  const bounds = await dialog.boundingBox();
-  expect(bounds.x).toBeGreaterThanOrEqual(15);
-  expect(bounds.y).toBeGreaterThanOrEqual(19);
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width - 15);
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height - 19);
-  expect(bounds.width).toBeLessThanOrEqual(480);
-  await expect(dialog).toHaveCSS('border-radius', '22px');
+  const bounds = await expectBottomSheet(page, dialog);
   await expect(dialog.getByRole('button', { name: 'Close import/export' })).toBeInViewport();
   const closeIcon = dialog.locator('.transfer-close svg');
   await expect(closeIcon).toBeVisible();

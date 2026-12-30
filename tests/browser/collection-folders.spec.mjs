@@ -1,4 +1,5 @@
 import { openTool, railLink } from './helpers/navigation.mjs';
+import { expectBottomSheet } from './helpers/sheets.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -654,7 +655,31 @@ test('Collection value charts owned copies on a separate scale and reads both se
   await expect(page.locator('#phChart [data-series="count"]')).toHaveCount(0);
 });
 
-test('new binder settings fill the screen, scroll between fixed bars and save layout and auto-fill', async ({
+test('binder settings end with a confirmed delete action that keeps cards in Unsorted', async ({page}) => {
+  await page.locator('[data-binderopen="blue"]').click();
+  await page.getByRole('button', { name: 'Edit binder settings' }).click();
+  const editor = page.getByRole('dialog', { name: 'Binder settings' });
+  const remove = editor.getByRole('button', { name: 'Delete binder' });
+  await expect(editor.locator('.binder-settings-body > :last-child')).toHaveId('brDelete');
+  await remove.click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('Blue binder');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  expect(await page.evaluate(() => state.collection.items[1].binder)).toBe('blue');
+  await remove.click();
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator('[data-binderopen="blue"]')).toHaveCount(0);
+  await expect(page.locator('[data-binderopen="rare"]')).toBeVisible();
+  expect(await page.evaluate(() => {
+    const saved = loadCollection();
+    return [saved.binders.map(b => b.id), ...saved.items.map(i => [i.binder || null, i.qty])];
+  })).toEqual([['rare'], [null, 1], [null, 2], ['rare', 1]]);
+});
+
+test('new binder settings keep the header fixed while scrolling and save layout and auto-fill on close', async ({
   page,
 }, info) => {
   const errors = [];
@@ -670,6 +695,7 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   await page.locator('#iapOk').click();
   const editor = page.getByRole('dialog', { name: 'Binder settings', exact: true });
   await expect(editor).toBeVisible();
+  await expect(editor.locator('#brDelete')).toHaveCount(0);
   await expect
     .poll(() => page.locator('#binderRulesSheet').evaluate((el) => getComputedStyle(el).transform))
     .toBe('none');
@@ -677,18 +703,17 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   if(info.project.name==='desktop'){
     expect(rect.x+rect.width).toBe(page.viewportSize().width);
     expect(rect.width).toBe(459);
-  } else expect(rect).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  } else await expectBottomSheet(page, editor);
   expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(info.project.name!=='desktop');
-  const head = editor.locator('.app-titlebar'),
-    footer = editor.locator('#brSave');
-  await expect(footer).toHaveCSS('border-radius','50%');
-  await expect(editor.locator('#brNone')).toHaveCSS('border-radius','50%');
-  if (info.project.name !== 'desktop') {
-    const menu = await head.locator('[data-app-menu]').boundingBox();
-    expect((await head.locator('#brBack').boundingBox()).x).toBeGreaterThan(menu.x);
-  }
-  const fixed = { head: await head.boundingBox(), footer: await footer.boundingBox() };
-  await expect(page.locator('#brSave')).toBeInViewport();
+  const head = editor.locator('.app-titlebar');
+  const close = head.locator('#brBack');
+  await expect(editor.locator('#brSave')).toHaveCount(0);
+  const reset = head.locator('#brNone');
+  await expect(reset).toHaveAccessibleName('Skip for now');
+  await expect(close).toBeInViewport();
+  await expect(close).toHaveAccessibleName('Close binder settings');
+  expect((await reset.boundingBox()).x).toBeLessThan((await close.boundingBox()).x);
+  const fixed = await head.boundingBox();
   await expect(editor.locator('.binder-settings-card').first()).toContainText('Visibility');
   await expect(page.locator('#brFriends')).not.toBeChecked();
   await page.locator('#brFriends').check();
@@ -698,11 +723,11 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   await page.locator('#brSort [data-v="price"]').click();
   await page.locator('[data-brk="rarity"][data-brv="rare"]').click();
   await expect(page.locator('[data-brk="rarity"][data-brv="rare"]')).toHaveClass(/active/);
-  expect(await head.boundingBox()).toEqual(fixed.head);
-  expect(await footer.boundingBox()).toEqual(fixed.footer);
-  await expect(page.locator('#brSave')).toBeInViewport();
+  expect(await head.boundingBox()).toEqual(fixed);
+  await expect(close).toBeInViewport();
+  await expect(reset).toBeInViewport();
   await page.screenshot({ path: `var/previews/binder-settings-${info.project.name}.png` });
-  await page.locator('#brSave').click();
+  await close.click();
   await expect(page.locator('#binderRulesSheet')).toHaveCount(0);
   expect(await page.locator('.app').evaluate((el) => el.inert)).toBe(false);
   expect(await page.evaluate(() => state.collection.binders.at(-1))).toMatchObject({
@@ -714,10 +739,48 @@ test('new binder settings fill the screen, scroll between fixed bars and save la
   await page.locator('#binderSettingsBtn').click();
   await expect(page.locator('#brSort .cs-label')).toHaveText('Price (high–low)');
   await page.locator('[data-brk="rarity"][data-brv="rare"]').click();
+  await page.locator('#brFriends').uncheck();
   await page.goBack();
   await expect(page.locator('#binderRulesSheet')).toHaveCount(0);
-  expect(await page.evaluate(() => state.collection.binders.at(-1).rules.rarity)).toEqual(['rare']);
+  const changed = await page.evaluate(() => state.collection.binders.at(-1));
+  expect(changed.friendsVisible).toBe(false);
+  expect(changed.rules).toBeUndefined();
   expect(errors).toEqual([]);
+});
+
+test('binder headers pin below the active search controls as the cards scroll',async({page})=>{
+  await page.evaluate(()=>{
+    state.collection.binders[0].view={group:'type',sort:'name'};
+    state.collection.items=Array.from({length:270},(_,i)=>({
+      ...state.collection.items[1],name:'Card '+i,cn:String(i),type_line:['Creature','Artifact','Land'][Math.floor(i/90)],
+    }));
+    openBinderIn('blue');
+  });
+  const groups=page.locator('.collection-card-group');
+  await expect(groups).toHaveCount(3);
+  for(const group of [groups.first(),groups.last(),groups.first()]){
+    const delta=await group.evaluate(el=>{
+      const viewport=el.closest('.tab-viewport');
+      viewport.scrollTop+=el.getBoundingClientRect().top+400;
+      const field=viewport.querySelector('.sticky-searchbar');
+      const bar=field || document.querySelector('.app-header');
+      return el.querySelector('h2').getBoundingClientRect().top-bar.getBoundingClientRect().bottom-(field?12:0);
+    });
+    expect(delta).toBeCloseTo(0,0);
+  }
+  const heading=groups.first().locator('.col-group-label');
+  const edge=(await heading.boundingBox()).y;
+  for (const index of [0,1]) {
+    await groups.nth(index).locator('.col-group-toggle').click();
+    await expect(groups.nth(index).locator('.col-group')).toBeHidden();
+    const next=groups.nth(index+1);
+    const label=await next.locator('.col-group-label').boundingBox();
+    expect(Math.abs(label.y-edge)).toBeLessThan(1);
+    // A sticky heading can stay pinned while the underlying cards are scrolled away.
+    const first=next.locator('.col-tile').first();
+    await expect(first).toBeInViewport();
+    expect((await first.boundingBox()).y).toBeGreaterThanOrEqual(label.y+label.height-1);
+  }
 });
 
 test('binder groups collapse independently and expand with touch or keyboard in every mode', async ({
@@ -1011,7 +1074,9 @@ test('a binder keeps headings and card rows separated while stretching at both e
     state.collection.items = [
       ...Array(6).fill('Creature'),
       ...Array(18).fill('Artifact'),
-      ...Array(3).fill('Land'),
+      // Fit the entire last group below the pinned controls even on phones.
+      // This checks the gap to a heading still travelling with its cards.
+      ...Array(2).fill('Land'),
     ].map((type, index) => ({
       ...template,
       name: 'Stretch fixture ' + String(index).padStart(2, '0'),
@@ -1433,7 +1498,7 @@ test('desktop binder and automatic folder right-click use the deck tile menu',as
   await expect(menu.locator('button.danger')).toHaveText('Delete binder');
   await menu.getByText('Rename').click();
   await expect(page.locator('#inAppPrompt')).toBeVisible();
-  await page.locator('#iapCancel').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await page.locator('[data-binderopen="__all__"]').click({button:'right'});
   await expect(menu.locator('button')).toHaveText(['Cover art…']);
 });

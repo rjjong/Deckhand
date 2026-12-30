@@ -2,6 +2,8 @@ package com.mtgdeckhand.app
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.CalendarContract
+import androidx.activity.ComponentActivity
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -49,6 +51,145 @@ class LimitedUiTest {
     private fun tap(label:String){
         assertTrue("Cannot press $label",awaitButton(label,true).performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
+    @Test fun eventsButtonUpdatesScheduledCountAndRemainsClickable(){
+        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val event=LimitedEvent(id="a",me="a",host="a",status="in",startAt=System.currentTimeMillis()+60000)
+        val rows=mutableStateOf(listOf(event,event.copy(id="b")))
+        val opened=java.util.concurrent.atomic.AtomicBoolean()
+        try{
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    val offset=remember{System.currentTimeMillis()-android.os.SystemClock.elapsedRealtime()}
+                    EventMenuRow(rows.value,offset){opened.set(true)}
+                }}}
+            }
+            node("2 scheduled events")
+            inst.runOnMainSync{rows.value=listOf(event,event.copy(id="b",phase="cancelled"))}
+            tap("1 scheduled event")
+            inst.waitForIdleSync()
+            assertTrue(opened.get())
+            inst.runOnMainSync{rows.value=listOf(event.copy(phase="done"),event.copy(id="b",host="b",status="invited"))}
+            node("1 invitation")
+            assertNull(find(inst.uiAutomation.rootInActiveWindow,"1 scheduled event"))
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+    @Test fun constructedSetupSwitchesBetweenMeetupAndTournament(){
+        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val request=java.util.concurrent.atomic.AtomicReference<Map<String,Any>>()
+        try{
+            inst.runOnMainSync{
+                val account=ViewModelProvider(activity)[AccountModel::class.java]
+                val cards=ViewModelProvider(activity)[OfflineCards::class.java]
+                activity.setContent{GuildTheme{Surface{
+                    val scope=rememberCoroutineScope()
+                    val controller=remember{LimitedController(Session("test","","",""),scope,{}){_,args->
+                        request.set(args)
+                        LimitedReply(System.currentTimeMillis(),event=LimitedEvent(id="ABCDEF24",kind="constructed",
+                            mode="professional",format="commander",bracket=3,me="a",host="a",status="in",
+                            name="Commander tournament",organizer="Alex",players=listOf(LimitedSeat("a","Alex","in",bracket=3))))
+                    }}
+                    LimitedPage(account,cards,controller){}
+                }}}
+            }
+            tap("Constructed")
+            node("Casual")
+            node("Commander")
+            assertNull(find(inst.uiAutomation.rootInActiveWindow,"Required Commander bracket"))
+            tap("Professional")
+            node("Required Commander bracket")
+            tap("Create")
+            node("Commander · Bracket 3")
+            val sent=request.get()
+            assertEquals("professional",sent["mode"])
+            assertEquals("commander",sent["format"])
+            assertEquals(3,sent["bracket"])
+            assertFalse(sent.containsKey("packs"))
+            assertFalse(sent.containsKey("buildMinutes"))
+            assertFalse(sent.containsKey("ghosting"))
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+
+    @Test fun constructedBannerPreservesArtworkAndAcceptsRandomOrSearchedCards(){
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+        val db=androidx.room.Room.inMemoryDatabaseBuilder(inst.targetContext,OracleDb::class.java).build()
+        val original=LimitedEvent(id="ABL4ZJ38",name="Club",kind="constructed",art=java.util.UUID.randomUUID().toString())
+        val random=OracleRow(java.util.UUID.randomUUID().toString(),"Forest","forest","Land","","Set","1",commander="legal")
+        val picked=OracleRow(java.util.UUID.randomUUID().toString(),"Island","island","Land","","Set","2")
+        val saves=java.util.concurrent.LinkedBlockingQueue<Map<String,Any>>()
+        fun save():Map<String,Any>{
+            tap("Back")
+            return requireNotNull(saves.poll(4,java.util.concurrent.TimeUnit.SECONDS))
+        }
+        try{
+            kotlinx.coroutines.runBlocking{db.cards().insert(listOf(random,picked))}
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    val scope=rememberCoroutineScope()
+                    val c=remember{LimitedController(Session("test","","",""),scope,{},initialCode=original.id){_,req->
+                        if(req["op"]=="settings")saves.add(req)
+                        LimitedReply(System.currentTimeMillis(),event=original)
+                    }}
+                    LimitedSetup(original,"constructed",db.cards(),c){}
+                }}}
+            }
+            tap("Back")
+            inst.waitForIdleSync()
+            assertTrue("Closing unchanged settings should not submit anything",saves.isEmpty())
+            tap("Change banner")
+            tap("Random card")
+            assertEquals(random.id,save()["art"])
+            tap("Change banner")
+            node("Event banner")
+            val field=checkNotNull(editable(inst.uiAutomation.rootInActiveWindow))
+            assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"island")
+            }))
+            tap("Island")
+            assertEquals(picked.id,save()["art"])
+        }finally{
+            inst.runOnMainSync{activity.finish()}
+            db.close()
+        }
+    }
+
+    @Test fun professionalPodIncludesTheFourthPlayerAndAcceptsTheirResult(){
+        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val players=listOf("Alex","Chris","Robin","Sam").map{LimitedSeat(it,it,"in",bracket=3)}
+        val pod=LimitedTable("table","Alex","Chris",0,null,null,players.map{it.id})
+        val event=LimitedEvent(id="ABCDEF24",name="Club",kind="constructed",format="commander",
+            mode="professional",bracket=3,me="Sam",host="Alex",status="in",phase="round",
+            ends=System.currentTimeMillis()+3600000,totalRounds=1,players=players,matches=listOf(listOf(pod)))
+        val result=java.util.concurrent.atomic.AtomicReference<Map<String,Any>>()
+        try{
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    val scope=rememberCoroutineScope()
+                    val controller=remember{LimitedController(Session("test","","",""),scope,{}){_,args->
+                        result.set(args)
+                        LimitedReply(System.currentTimeMillis(),event=event)
+                    }}
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())){
+                        EventMatches(event,controller)
+                    }
+                }}}
+            }
+            node("Alex · Chris · Robin · Sam")
+            tap("Enter result")
+            awaitButton("Submit result",false)
+            tap("Sam")
+            tap("Submit result")
+            inst.waitForIdleSync()
+            assertEquals("score",result.get()["op"])
+            assertEquals("Sam",result.get()["winner"])
+            assertEquals("table",result.get()["match"])
+            assertFalse(result.get().containsKey("a"))
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+
     @Test fun ghostCheckpointReadinessAndReturn(){
         val link="https://mtgdeckhand.com/g/draft-ABL4ZJ38"
         assertEquals("limited:ABL4ZJ38",Uri.parse(link).deckhandDestination().page)
@@ -101,7 +242,7 @@ class LimitedUiTest {
             tap("Enter result")
             node("Draws")
             assertNull(find(inst.uiAutomation.rootInActiveWindow,"2–0"))
-            tap("Cancel")
+            dismissSheet()
             inst.runOnMainSync{room.value=round.copy(phase="done",matches=listOf(listOf(match.copy(result=LimitedResult(2,1,0)))))}
             tap("MATCH HISTORY")
             assertNull(find(inst.uiAutomation.rootInActiveWindow,"Override"))
@@ -120,8 +261,8 @@ class LimitedUiTest {
     }
 
     @Test fun recordBySearchReviewDuplicatesAndReopenAfterReturn(){
-        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
         val db=androidx.room.Room.inMemoryDatabaseBuilder(inst.targetContext,OracleDb::class.java).build()
         val island=BoosterCard("f74e199a-1408-470c-b1e2-90e0f3731674","Test Island","Test set","12")
         val alice=LimitedSeat("a","Alice","in",ghost=true)
@@ -204,9 +345,12 @@ class LimitedUiTest {
     }
 
     @Test fun guestNeedsUsernameToRequestSeat(){
-        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        val visitor=LimitedEvent(id="ABL4ZJ38",name="Draft",host="host",status="visitor")
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+        val prefs=activity.getSharedPreferences("guest-test",0)
+        prefs.edit().remove("name").apply()
+        val visitor=LimitedEvent(id="ABL4ZJ38",name="Prerelease",kind="sealed",host="host",status="visitor")
+        val subject=java.util.concurrent.atomic.AtomicReference<LimitedController>()
         val entered=java.util.concurrent.atomic.AtomicReference<String>()
         try{
             inst.runOnMainSync{
@@ -214,11 +358,13 @@ class LimitedUiTest {
                 val cards=ViewModelProvider(activity)[OfflineCards::class.java]
                 activity.setContent{GuildTheme{Surface{
                     val scope=rememberCoroutineScope()
-                    val c=remember{LimitedController(null,scope,{},initialCode=visitor.id){session,req->
+                    val c=remember{LimitedController(null,scope,{},initialCode=visitor.id,guestPrefs=prefs){session,req->
                         check(session==null)
                         if(req["op"]=="join")entered.set(req["username"].toString())
-                        LimitedReply(System.currentTimeMillis(),event=if(entered.get()==null)visitor else visitor.copy(status="requested"))
-                    }}
+                        val e=if(req["id"]!=visitor.id)visitor.copy(id="ABCD2345",kind="draft")
+                            else if(entered.get()==null)visitor else visitor.copy(status="requested")
+                        LimitedReply(System.currentTimeMillis(),event=e)
+                    }.also{subject.set(it)}}
                     LaunchedEffect(c){c.action("get")}
                     LimitedPage(account,cards,c){}
                 }}}
@@ -231,15 +377,88 @@ class LimitedUiTest {
             tap("Request a seat")
             node("Waiting for the organizer to approve your seat.")
             assertEquals("Ada",entered.get())
+            assertEquals("Ada",prefs.getString("name",null))
             tap("Back")
             node("Join event")
+            inst.runOnMainSync{
+                val c=subject.get()
+                c.open("ABCD2345")
+                c.action("get")
+            }
+            awaitButton("Request a seat",true)
+            assertEquals("Ada",editable(inst.uiAutomation.rootInActiveWindow)?.text?.toString())
             assertNull(find(inst.uiAutomation.rootInActiveWindow,"Local draft"))
-        }finally{inst.runOnMainSync{activity.finish()}}
+        }finally{prefs.edit().remove("name").apply();inst.runOnMainSync{activity.finish()}}
+    }
+
+    @Test fun confirmedGuestCanDismissCalendarAndClearHistory(){
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+        val me=java.util.UUID.randomUUID().toString()
+        val e=LimitedEvent(id="ABL4ZJ38",kind="sealed",name="Store prerelease",location="Shop",
+            startAt=1800000000000L,calendarEnd=1800012000000L,me=me,status="in",host="host",
+            players=listOf(LimitedSeat(me,"Robin","in",accountless=true)))
+        val intent=eventCalendarIntent(e)
+        val meetup=eventCalendarIntent(e.copy(kind="constructed",format="modern",mode="casual"))
+        assertFalse(meetup.hasExtra(CalendarContract.EXTRA_EVENT_END_TIME))
+        assertTrue(meetup.getStringExtra(CalendarContract.Events.DESCRIPTION)!!.startsWith("Casual · Modern\n"))
+        assertEquals(Intent.ACTION_INSERT,intent.action)
+        assertEquals(CalendarContract.Events.CONTENT_URI,intent.data)
+        assertEquals(e.name,intent.getStringExtra(CalendarContract.Events.TITLE))
+        assertEquals(e.location,intent.getStringExtra(CalendarContract.Events.EVENT_LOCATION))
+        assertEquals(e.startAt,intent.getLongExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,0))
+        assertEquals(e.calendarEnd,intent.getLongExtra(CalendarContract.EXTRA_EVENT_END_TIME,0))
+        val link="https://mtgdeckhand.com/g/draft-"+e.id
+        assertTrue(intent.getStringExtra(CalendarContract.Events.DESCRIPTION)!!.contains(link))
+        assertEquals("limited:"+e.id,Uri.parse(link).deckhandDestination().page)
+        assertEquals("limited:"+e.id,Uri.parse("https://mtgdeckhand.com/?event="+e.id+"#limited").deckhandDestination().page)
+        val subject=java.util.concurrent.atomic.AtomicReference<LimitedController>()
+        val cleared=java.util.concurrent.atomic.AtomicBoolean()
+        val cancelled=java.util.concurrent.atomic.AtomicBoolean()
+        try{
+            inst.runOnMainSync{
+                val account=ViewModelProvider(activity)[AccountModel::class.java]
+                val cards=ViewModelProvider(activity)[OfflineCards::class.java]
+                activity.setContent{GuildTheme{Surface{
+                    val scope=rememberCoroutineScope()
+                    val c=remember{LimitedController(null,scope,{},initialCode=e.id){session,req->
+                        check(session==null)
+                        when(req["op"]){
+                            "get"->LimitedReply(System.currentTimeMillis(),event=if(cancelled.get())e.copy(phase="cancelled") else e)
+                            "clear-history"->{
+                                cleared.set(true)
+                                LimitedReply(System.currentTimeMillis(),events=emptyList())
+                            }
+                            else->error("unexpected operation")
+                        }
+                    }.also{subject.set(it)}}
+                    LaunchedEffect(c){c.action("get")}
+                    LimitedPage(account,cards,c){}
+                }}}
+            }
+            node("Add to calendar")
+            tap("Not now")
+            inst.waitForIdleSync()
+            cancelled.set(true)
+            inst.runOnMainSync{subject.get().action("get")}
+            node("Event cancelled")
+            tap("Back")
+            tap("Event preferences")
+            tap("Clear event history")
+            assertFalse(cleared.get())
+            tap("Clear history")
+            inst.waitForIdleSync()
+            assertTrue(cleared.get())
+            assertTrue(subject.get().events.isEmpty())
+        }finally{
+            activity.getSharedPreferences("event-calendar",0).edit().remove(me).apply()
+            inst.runOnMainSync{activity.finish()}
+        }
     }
 
     @Test fun editSetAndScheduleFromPinnedHeader(){
-        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
         val original=LimitedEvent(id="ABL4ZJ38",name="Friday",setName="Mixed sets",size=12)
         val saved=java.util.concurrent.atomic.AtomicReference<Map<String,Any>>()
         try{
@@ -251,25 +470,31 @@ class LimitedUiTest {
                         if(req["op"]=="settings")saved.set(req)
                         LimitedReply(System.currentTimeMillis(),sets=listOf(LimitedSet("Commander Legends","cmr",20)),event=original)
                     }}
-                    LimitedSetup(original,true,cards,c){}
+                    LimitedSetup(original,"draft",cards.dao,c){}
                 }}}
             }
-            node("Save")
+            node("Back")
             tap("Mixed sets")
             tap("Commander Legends")
             tap("Start now")
             node("Event date")
             tap("Next")
             node("Start time")
-            tap("Set time")
+            // TimeInput can focus the hour field automatically. Allow its sheet
+            // to settle and dismiss the keyboard before exercising system back.
+            inst.uiAutomation.waitForIdle(500,5000)
+            inst.uiAutomation.rootInActiveWindow.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS)
+            inst.uiAutomation.waitForIdle(400,5000)
+            dismissSheet()
             node("Reset to start now")
             assertNull(find(inst.uiAutomation.rootInActiveWindow,"Shuffle seats"))
             var scroll=node("Event name")
             while(!scroll.isScrollable)scroll=scroll.parent?:break
             scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             inst.waitForIdleSync()
-            assertTrue(node("Save").isVisibleToUser)
-            tap("Save")
+            assertTrue(node("Back").isVisibleToUser)
+            tap("Back")
             inst.waitForIdleSync()
             assertEquals("cmr",saved.get()["setCode"])
             assertEquals(20,saved.get()["size"])
@@ -303,14 +528,15 @@ class LimitedUiTest {
             }
             fun rect(label:String)=android.graphics.Rect().also{node(label).getBoundsInScreen(it)}
             val group=rect("Playgroup")
-            val limited=rect("Limited Events")
+            val limited=rect("Events")
             val trade=rect("Trade")
             val lands=rect("Land Calculator")
             val news=rect("News")
             assertTrue(group.top<limited.top && limited.top<trade.top && trade.top<lands.top && lands.top<news.top)
             assertTrue(rect("5").right<group.left)
-            assertTrue(rect("1").right<limited.left)
-            assertTrue(rect("5").top<rect("1").top)
+            val active=rect("1 active event")
+            assertTrue(active.right<limited.left)
+            assertTrue(rect("5").top<active.top)
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

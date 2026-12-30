@@ -1185,10 +1185,10 @@ function openRecoDeckChooser() {
       </button>
       ${deckPickRowsHtml()}
     </div>
-    <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;
   const close = () => fadeDialog(el);
-  document.getElementById('dpCancel').addEventListener('click', close);
+  addDialogClose(el.querySelector('.deckpick'), close);
+  wireAppDialogKeys(el, close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
   });

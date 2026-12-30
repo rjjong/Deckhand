@@ -219,7 +219,7 @@ function editWantListName(list = null, onCreated) {
     if (onCreated) return onCreated(folder);
     saveCollection();
     openBinderIn(folder);
-  }, { maxLength: 80, confirmLabel: list ? 'Save' : 'Create' });
+  }, { maxLength: 80, confirmLabel: list ? 'Save' : 'Create', saveOnDismiss: !!list });
 }
 
 function wantListOptions() {

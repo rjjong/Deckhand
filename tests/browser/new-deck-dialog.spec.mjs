@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectBottomSheet, waitForSheet } from './helpers/sheets.mjs';
 import { mkdir } from 'node:fs/promises';
 
 const commander = (name) => ({
@@ -60,34 +61,19 @@ test.beforeEach(async ({ page }) => {
   await expect.poll(() => page.evaluate(() => state.homeLoaded)).toBe(true);
 });
 
-test('New Deck floats centrally and stays inside a resized viewport', async ({ page }) => {
+test('New Deck stays docked to the bottom when the viewport resizes', async ({ page }) => {
   await page.evaluate(() => openModal('newdeck'));
   const dialog = page.getByRole('dialog', { name: 'New Deck', exact: true });
-  await expect(dialog).toBeVisible();
   const original = page.viewportSize();
-  const initial = await dialog.boundingBox();
-  expect(initial.y + initial.height / 2).toBeCloseTo(original.height / 2, 0);
-  expect(initial.x + initial.width / 2).toBeCloseTo(original.width / 2, 0);
-  expect(initial.x).toBeGreaterThanOrEqual(16);
-  expect(
-    await dialog.evaluate((el) => parseFloat(getComputedStyle(el).borderBottomLeftRadius)),
-  ).toBe(22);
+  await expectBottomSheet(page, dialog);
   await page.setViewportSize({ width: original.width, height: 420 });
-  await expect
-    .poll(async () => {
-      const bounds = await dialog.boundingBox();
-      return Math.abs(bounds.y + bounds.height / 2 - 210);
-    })
-    .toBeLessThan(1);
-  const resized = await dialog.boundingBox();
-  expect(resized.y).toBeGreaterThanOrEqual(16);
-  expect(resized.y + resized.height).toBeLessThanOrEqual(404);
+  await expectBottomSheet(page, dialog);
   await page.locator('#newDeckFmtBtn').click();
   await expect(page.locator('#newDeckFmtPop')).toBeVisible();
   await page.locator('[data-ndfmt="modern"]').click();
   await expect(page.locator('#newDeckFmtPop')).toBeHidden();
   await expect(page.locator('#ndCmdWrap')).toBeHidden();
-  await page.locator('#cancelBtn').click();
+  await page.locator('.nd-sheet .dialog-close').click();
   await expect(dialog).toHaveCount(0);
 });
 
@@ -104,6 +90,7 @@ test('commander and partner suggestions stay above an overlay keyboard and can b
   await page.locator('#newDeckName').fill('Visible commander choices');
   await page.locator('#ndCmd').focus();
   await page.evaluate(() => setKeyboardViewport(360, 40));
+  await waitForSheet(page.locator('.nd-sheet'));
   const beforeSuggestions = await page.evaluate(() => ({
     height: document.querySelector('.nd-sheet').getBoundingClientRect().height,
     scrollHeight: document.querySelector('.nd-fields').scrollHeight,
@@ -131,8 +118,8 @@ test('commander and partner suggestions stay above an overlay keyboard and can b
   expect(await popup.evaluate((el) => el.parentElement.matches('.nd-sheet'))).toBe(true);
   expect(
     await page.evaluate(() =>
-      ['cancelBtn', 'createBtn'].every((id) => {
-        const button = document.getElementById(id),
+      ['.nd-sheet .dialog-close', '#createBtn'].every((selector) => {
+        const button = document.querySelector(selector),
           rect = button.getBoundingClientRect();
         const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
         return (
@@ -158,13 +145,13 @@ test('commander and partner suggestions stay above an overlay keyboard and can b
     .toBe(true);
   expect(
     await page.evaluate(() =>
-      ['cancelBtn', 'createBtn'].every((id) => {
-        const button = document.getElementById(id),
+      ['.nd-sheet .dialog-close', '#createBtn'].every((selector) => {
+        const button = document.querySelector(selector),
           rect = button.getBoundingClientRect();
         return (
           rect.top >= 40 &&
           rect.bottom <= 400 &&
-          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button
+          button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
         );
       }),
     ),
@@ -184,7 +171,7 @@ test('commander and partner suggestions stay above an overlay keyboard and can b
   });
   await page.locator('#ndCmd').fill('Alpha');
   await expect(page.locator('#ndCmdPop')).toBeVisible();
-  await page.locator('#cancelBtn').click();
+  await page.locator('.nd-sheet .dialog-close').click();
   await expect(page.locator('.nd-sheet')).toHaveCount(0);
   await page.evaluate(() => openModal('newdeck'));
   await page.keyboard.press('Escape');

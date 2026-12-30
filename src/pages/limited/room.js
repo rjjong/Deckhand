@@ -1,7 +1,80 @@
+// Scope dismissal to this seat and start time, so a reschedule offers a new entry.
+function limitedCalendarPrompt(e) {
+  if (
+    e.status !== 'in' ||
+    !e.me ||
+    !e.startAt ||
+    !e.calendarEnd ||
+    localStorage.getItem('le-calendar:' + e.me) === String(e.startAt)
+  )
+    return '';
+  return `<section class="le-box le-stack"><h2>Add this event to your calendar?</h2>
+    <p>${leDate(e.startAt)}</p>
+    <div class="le-buttons">${leButton('calendar', 'Add to calendar', 'primary')}${leButton('skip-calendar', 'Not now')}</div></section>`;
+}
+
+function limitedCalendarFile(e) {
+  const date = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const text = (value) => value.replace(/[,;\\]/g, '\\$&').replace(/\r\n?|\n/g, '\\n');
+  // iCalendar content lines wrap after 75 UTF-8 bytes, including continuation spaces.
+  const encoder = new TextEncoder();
+  function fold(line) {
+    let output = '',
+      length = 0;
+    for (const char of line) {
+      const bytes = encoder.encode(char).length;
+      if (length + bytes > 75) {
+        output += '\r\n ';
+        length = 1;
+      }
+      output += char;
+      length += bytes;
+    }
+    return output;
+  }
+  const url = 'https://mtgdeckhand.com/g/draft-' + e.id;
+  const content = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Deckhand//Events//EN',
+    'BEGIN:VEVENT',
+    'UID:limited-' + e.id + '@mtgdeckhand.com',
+    'DTSTAMP:' + date(Date.now()),
+    'DTSTART:' + date(e.startAt),
+    ...(e.mode === 'casual' ? [] : ['DTEND:' + date(e.calendarEnd)]),
+    'SUMMARY:' + text(e.name),
+    'LOCATION:' + text(e.location || ''),
+    'DESCRIPTION:' +
+      text(
+        leKind(e) +
+          (e.setName ? ' · ' + e.setName : e.bracket ? ' · Bracket ' + e.bracket : '') +
+          '\n' +
+          url,
+      ),
+    'URL:' + url,
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ]
+    .map(fold)
+    .join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }));
+  link.download = 'Deckhand-' + e.id + '.ics';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+}
+
 function limitedRoom(e) {
   const host = leHost(e),
     draft = e.kind === 'draft';
-  const steps = ['Lobby', ...(draft ? ['Draft'] : []), 'Build', 'Rounds', 'Results'];
+  const constructed = e.kind === 'constructed',
+    casual = e.mode === 'casual';
+  const steps = constructed
+    ? ['Lobby', 'Rounds', 'Results']
+    : ['Lobby', ...(draft ? ['Draft'] : []), 'Build', 'Rounds', 'Results'];
   const index =
     e.phase === 'lobby'
       ? 0
@@ -14,12 +87,13 @@ function limitedRoom(e) {
             : 1;
   const banner = `<header class="le-banner">
     ${leArtwork(e)}
-    <div><h1>${leText(e.setName || 'Mixed sets')}</h1>
+    <div><h1>${constructed ? fmtLabelOf(e.format) + (e.bracket ? ' · Bracket ' + e.bracket : '') : leText(e.setName || 'Mixed sets')}</h1>
       <p>${leDate(e.startAt)}${e.location ? ' · ' + leText(e.location) : ''}</p>
-      <small>Hosted by ${leText(e.organizer)}</small></div>
+      <small>Hosted by ${leText(e.organizer)}${constructed ? ' · ' + e.capacity + ' players' : ''}</small></div>
     </header>`;
   if (!host && e.status !== 'in') return banner + leInvitation(e);
   const roster = leRoster(e);
+  const pending = roster.filter((p) => e.bracket && p.bracket !== e.bracket);
   const registered = roster.filter((p) => !p.guest);
   const seat = e.seats.indexOf(e.me);
   const organizer = host && !leDone(e);
@@ -36,6 +110,7 @@ function limitedRoom(e) {
           p.status
         ],
         p.dropped ? 'Dropped' : '',
+        pending.includes(p) ? 'Confirm bracket' : '',
       ]
         .filter(Boolean)
         .join(' · ');
@@ -51,10 +126,7 @@ function limitedRoom(e) {
         if (p.status === 'in' && !p.dropped) {
           if (!p.guest && !p.accountless)
             controls.push(leButton('transfer:' + p.id, 'Make organizer'));
-          if (
-            e.phase === 'round' &&
-            e.matches.at(-1)?.some((t) => t.result && [t.a, t.b].includes(p.id))
-          )
+          if (e.phase === 'round' && e.matches.at(-1)?.some((t) => t.result && leAtTable(t, p.id)))
             controls.push(leButton('drop:' + p.id, 'Drop'));
         }
       }
@@ -68,7 +140,7 @@ function limitedRoom(e) {
   const participants = leSection(
     `Participants · ${roster.length} / ${e.capacity}`,
     members,
-    e.phase === 'lobby',
+    e.phase === 'lobby' || casual,
     'players',
   );
   const controls =
@@ -92,18 +164,33 @@ function limitedRoom(e) {
     );
   if (e.phase === 'lobby') {
     const mine = leMe(e);
-    main.push(`<section class="le-box le-stack"><h2>Lobby</h2>
-      <p>${e.packs} ${e.packs === 1 ? 'booster' : 'boosters'} · ${e.size} cards each · ${e.buildMinutes} min to build</p>
-      <p>${e.rounds || 'Automatic'} ${e.rounds === 1 ? 'round' : 'rounds'} · ${e.roundMinutes} min · Best of ${e.bestOf}</p>
+    main.push(limitedCalendarPrompt(e));
+    main.push(`<section class="le-box le-stack"><h2>${lePhase(e)}</h2>
+      ${constructed ? '' : `<p>${e.packs} ${e.packs === 1 ? 'booster' : 'boosters'} · ${e.size} cards each · ${e.buildMinutes} min to build</p>`}
+      ${
+        casual
+          ? '<p>Bring your deck and choose who to play when you arrive.</p>'
+          : `<p>${e.rounds || 'Automatic'} ${e.rounds === 1 ? 'round' : 'rounds'} · ${e.roundMinutes} min · ${lePods(e.format) ? 'Multiplayer pods' : 'Best of ' + e.bestOf}</p>`
+      }
+      ${pending.includes(mine) ? leButton('bracket', 'Confirm my bracket ' + e.bracket + ' deck', 'primary') : ''}
       ${draft ? `<p>Pick timer ${e.pickTimer ? 'on' : 'off'}</p>` : ''}
       ${e.ghosting && mine?.status === 'in' ? leToggle('ghost', 'Play as ghost', mine.ghost) + `<small>${leGhostRules}</small>` : ''}
       ${
         host
           ? `<div class="le-buttons split">${leButton('invite', 'Invite players')}${leButton('edit', 'Settings')}</div>
-        ${leButton('start', 'Start event', 'primary wide', roster.length < 2)}`
+        ${pending.length ? '<small>Waiting for players to confirm their deck bracket.</small>' : ''}
+        ${leButton('start', 'Start event', 'primary wide', !casual && (roster.length < 2 || pending.length > 0))}`
           : leButton('decline', 'Leave event')
       }</section>`);
     side.push(participants);
+  } else if (casual) {
+    main.push(`<section class="le-box le-stack"><h2>${lePhase(e)}</h2>
+      ${
+        e.phase === 'casual'
+          ? `<p>Choose your matchups at the table and play at your own pace.</p>
+      ${host ? leButton('finish', 'Finish event', 'primary wide') : ''}`
+          : ''
+      }</section>`);
   } else if (e.phase === 'seating') {
     main.push(`<div class="le-box le-focus"><h2>${seat >= 0 ? 'Your seat · ' + (seat + 1) : 'Seating'}</h2>
       <div class="le-table"><span>Table</span>${e.seats
@@ -164,7 +251,7 @@ function limitedRoom(e) {
     side.push(leSection('Organizer', leButton('cancel', 'Cancel event', 'danger'), false));
   return (
     banner +
-    `<div class="le-wrap le-stack">${e.phase === 'cancelled' ? '' : heading}
+    `<div class="le-wrap le-stack">${casual || e.phase === 'cancelled' ? '' : heading}
     <div class="le-columns"><div class="le-stack">${main.join('')}</div><div class="le-stack">${side.join('')}</div></div></div>`
   );
 }
@@ -183,13 +270,18 @@ function leInvitation(e) {
         : '') +
       leButton('accept', 'Accept invitation', 'primary') +
       leButton('decline', 'Decline');
-  else if (!groupAccount() && (!e.guests || e.kind !== 'draft'))
-    body = '<p>Sign in to join this event.</p>' + leButton('signin', 'Sign in', 'primary');
+  else if (!groupAccount() && !e.guests)
+    body =
+      '<p>The organizer requires an account for this event.</p>' +
+      leButton('signin', 'Sign in', 'primary');
   else
-    body = `<form class="le-stack">${groupAccount() ? '' : '<label>Username<input name="username" maxlength="32" required></label>'}
-    <button class="le-btn primary" ${groupAccount() ? '' : 'disabled'}>Request a seat</button></form>
-    ${groupAccount() ? '' : leButton('signin', 'Sign in instead')}`;
-  return `<div class="le-wrap le-stack"><section class="le-box le-stack"><h2>${lePhase(e)}</h2>${body}</section></div>`;
+    body = `<form class="le-stack">${groupAccount() ? '' : '<label>Your name<input name="username" autocomplete="nickname" maxlength="32" required></label>'}
+    <button class="le-btn primary" ${groupAccount() ? '' : 'disabled'}>Request a seat</button></form>`;
+  const rule =
+    e.bracket && ['visitor', 'invited'].includes(e.status)
+      ? `<p>By joining, you confirm you’ll bring a bracket ${e.bracket} deck.</p>`
+      : '';
+  return `<div class="le-wrap le-stack"><section class="le-box le-stack"><h2>${lePhase(e)}</h2>${rule}${body}</section></div>`;
 }
 function limitedRoomAction(e, op, id, pack) {
   const p = e.players.find((p) => p.id === id);
@@ -203,12 +295,22 @@ function limitedRoomAction(e, op, id, pack) {
       { title, ok, icon: 'draft', danger: ['remove', 'drop', 'cancel'].includes(op) },
     );
   switch (op) {
+    case 'calendar':
+    case 'skip-calendar':
+      if (op === 'calendar') limitedCalendarFile(e);
+      localStorage.setItem('le-calendar:' + e.me, String(e.startAt));
+      return limitedPaint();
     case 'edit':
       return limitedSetup(e.kind, e);
     case 'invite':
       return limitedInvites(e);
     case 'accept':
-      return limitedAction(op, { ghost: !!document.querySelector('[name=acceptGhost]')?.checked });
+      return limitedAction(op, {
+        bracket: e.bracket,
+        ghost: !!document.querySelector('[name=acceptGhost]')?.checked,
+      });
+    case 'bracket':
+      return limitedAction(op, { bracket: e.bracket });
     case 'approve':
       return limitedAction(op, { seat: id });
     case 'ready':
@@ -235,13 +337,17 @@ function limitedRoomAction(e, op, id, pack) {
     case 'cancel':
       return ask(
         'Cancel event?',
-        'The event will end for all participants. Ghost players still need to return their cards.',
+        'The event will end for all participants.' +
+          (e.ghosting ? ' Ghost players still need to return their cards.' : ''),
         'Cancel event',
       );
     case 'finish':
       return ask(
         'Finish event?',
-        'Lock the results and publish final standings. Collect all cards from ghost players.',
+        e.mode === 'casual'
+          ? 'Move this meetup to event history.'
+          : 'Lock the results and publish final standings.' +
+              (e.ghosting ? ' Collect all cards from ghost players.' : ''),
         'Finish',
       );
     case 'extend':

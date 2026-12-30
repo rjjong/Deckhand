@@ -8,6 +8,37 @@ let scannerSessionProgress = null;
 let scannerSessionLocalMatching = null;
 let scannerSessionSetFilters = null;
 const scannerProgressListeners = new Set();
+let scannerCatalogRefreshTask = null;
+
+// Keep the live camera on its current snapshot. The next session picks up the
+// verified replacement, even if the user closed Settings during the download.
+function scannerRefreshCatalog(onProgress) {
+  if (scannerCatalogRefreshTask) return scannerCatalogRefreshTask;
+  scannerCatalogRefreshTask = scannerManifest(AbortSignal.timeout(30000))
+    .then(async (manifest) => {
+      const worker = new Worker(SCANNER_ASSET_BASE + '/scanner.worker.mjs?v=' + DECKHAND_BUILD, {
+        type: 'module',
+      });
+      try {
+        await new Promise((resolve, reject) => {
+          worker.onerror = reject;
+          worker.onmessage = ({ data }) => {
+            if (data.type === 'progress') onProgress(data.ratio);
+            if (data.type === 'catalogUpdated') resolve();
+            if (data.type === 'error') reject(new Error(data.message));
+          };
+          worker.postMessage({ type: 'refreshCatalog', modelHash: manifest.model_hashes.milo });
+        });
+        if (scannerSessionLocalMatching) scannerSessionLocalMatching = null;
+      } finally {
+        worker.terminate();
+      }
+    })
+    .finally(() => {
+      scannerCatalogRefreshTask = null;
+    });
+  return scannerCatalogRefreshTask;
+}
 
 function scannerWaitFor(promise, signal) {
   if (!signal) return promise;

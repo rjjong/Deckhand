@@ -1,8 +1,9 @@
 import { normalizeUsername } from './accounts.mjs';
+import { randomBoosterPrinting } from '../scanner/booster-pools.mjs';
 import { randomInt, randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
-import { check, label, settings, playing, packsRecorded, catchUp, standings, play } from './limited-game.mjs';
+import { check, label, settings, playing, packsRecorded, catchUp, standings, play, calendarEnd } from './limited-game.mjs';
 
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code=()=>Array.from({length:8},()=>alphabet[randomInt(alphabet.length)]).join('');
@@ -47,6 +48,9 @@ export function createLimitedEvents(db, now=Date.now){
     CREATE TABLE IF NOT EXISTS limited_guests(
       code TEXT REFERENCES limited_events(code) ON DELETE CASCADE, guest_hash TEXT NOT NULL,
       seat TEXT NOT NULL, PRIMARY KEY(guest_hash,code), UNIQUE(code,seat)) STRICT;
+    CREATE TABLE IF NOT EXISTS limited_hidden_history(
+      code TEXT REFERENCES limited_events(code) ON DELETE CASCADE,
+      seat TEXT NOT NULL, PRIMARY KEY(code,seat)) STRICT;
     CREATE TABLE IF NOT EXISTS limited_packs(
       code TEXT REFERENCES limited_events(code) ON DELETE CASCADE,
       seat TEXT NOT NULL, pack INTEGER NOT NULL, receipt TEXT UNIQUE NOT NULL,
@@ -81,14 +85,21 @@ export function createLimitedEvents(db, now=Date.now){
     run('UPDATE limited_events SET state=?,updated=?,due=? WHERE code=?',json(e),time,due(e),e.id);
   }
   function view(e,seat){
+    // Backfill older events once, without reordering history or invalidating lobby edits.
+    if(e.kind==='constructed' && !e.art){
+      e.art=randomBoosterPrinting();
+      run('UPDATE limited_events SET state=? WHERE code=?',json(e),e.id);
+    }
     const mine=e.players.find(p=>p.id===seat);
     const host=seat===e.host;
     const full=host || mine?.status==='in';
     if(!full) return {id:e.id,rev:e.rev,phase:e.phase,name:e.name,kind:e.kind,art:e.art,
+      mode:e.mode,format:e.format,bracket:e.bracket,capacity:e.capacity,roundMinutes:e.roundMinutes,rounds:e.rounds,
       startAt:e.startAt,setName:e.setName,host:e.host,organizer:e.players.find(p=>p.id===e.host)?.name,
       me:seat||'',status:mine?.status||'visitor',guests:e.guests,ghosting:e.ghosting,location:mine?.status==='invited'?e.location:'',
       players:[],matches:[],ready:[],seats:[],standings:[]};
     return {...e, me:seat,status:mine.status,
+      calendarEnd:e.phase==='lobby' && mine.status==='in'?calendarEnd(e):undefined,
       openingReady:e.phase==='opening'?packsRecorded(e):undefined,organizer:e.players.find(p=>p.id===e.host)?.name,
       players:e.players.filter(p=>host||p.status==='in'||p.id===e.host)
         .map(p=>({...p,handle:host?p.handle:undefined,
@@ -97,7 +108,9 @@ export function createLimitedEvents(db, now=Date.now){
   }
   function create(user,input,time){
     const config=settings(input,time);
+    if(config.kind==='constructed')config.art??=randomBoosterPrinting();
     const self=player(person(user.id),input.participate===false?'observer':'in');
+    if(config.bracket)self.bracket=config.bracket;
     const e={...config,id:code(),host:self.id,players:[self],seats:[],ready:[],matches:[],phase:'lobby',
       ends:0,remaining:0,pack:0,pick:0,totalRounds:0,rev:0};
     run('INSERT INTO limited_events VALUES(?,?,?,?,0)',e.id,user.id,json(e),time);
@@ -120,23 +133,36 @@ export function createLimitedEvents(db, now=Date.now){
   }
   function process(user,input,time,cards,changed,pushes){
     const {op,id}=input;
-    if(op==='list'){
+    if(op==='list'||op==='clear-history'){
+      // Hide history only for the authenticated seat. Never change the event,
+      // its revision, the roster, pack receipts or another player's history.
       const records=user.guestHash
         ? all(`SELECT e.state,g.seat FROM limited_guests g JOIN limited_events e ON e.code=g.code
-          WHERE g.guest_hash=? ORDER BY e.updated DESC`,user.guestHash)
+          WHERE g.guest_hash=? AND NOT EXISTS(SELECT 1 FROM limited_hidden_history h
+          WHERE h.code=g.code AND h.seat=g.seat) ORDER BY e.updated DESC`,user.guestHash)
         : all(`SELECT e.state,m.seat FROM limited_members m JOIN limited_events e ON e.code=m.code
-          WHERE m.account=? ORDER BY e.updated DESC`,user.id);
+          WHERE m.account=? AND NOT EXISTS(SELECT 1 FROM limited_hidden_history h
+          WHERE h.code=m.code AND h.seat=m.seat) ORDER BY e.updated DESC`,user.id);
       const events=[];
+      let cleared=0;
       for(const row of records){
         const e=JSON.parse(row.state);
         if(catchUp(e,time)){save(e,time);changed.add(e.id);}
         const card=view(e,row.seat);
         if(card.status==='declined' || (!['in','observer'].includes(card.status) && e.phase!=='lobby'))continue;
         // The dashboard only needs full active state. Open history on demand.
-        if(complete(e)){card.matches=[];card.standings=[];card.seats=[];}
+        if(complete(e)){
+          const returns=card.players.some(p=>p.ghost && !p.returned && (p.archive.length || p.photos?.length));
+          if(op==='clear-history' && !returns){
+            run('INSERT INTO limited_hidden_history VALUES(?,?)',e.id,row.seat);
+            cleared++;
+            continue;
+          }
+          card.matches=[];card.standings=[];card.seats=[];
+        }
         events.push(card);
       }
-      return {events};
+      return op==='clear-history'?{events,cleared}:{events};
     }
     const e=op==='create'?create(user,input,time):load(id);
     check(e,'Event not found.',404);
@@ -155,6 +181,11 @@ export function createLimitedEvents(db, now=Date.now){
       run('INSERT INTO limited_notices VALUES(?,?,?,?,?)',recipient,stamp,e.id,kind,e.name+' · '+body);
       pushes.set(recipient,{eventCode:e.id,eventKind:kind,body:e.name+' · '+body});
     };
+    function acknowledgeBracket(p){
+      if(!e.bracket)return;
+      check(input.bracket===e.bracket,'Confirm the required Commander bracket.',409);
+      p.bracket=e.bracket;
+    }
     if(catchUp(e,time)){save(e,time);changed.add(e.id);}
     if(op==='get'){
       check(me || lobby,'Event not found.',404);
@@ -165,11 +196,11 @@ export function createLimitedEvents(db, now=Date.now){
       check(e.players.length<32,'This lobby is full.');
       let p;
       if(user.guestHash){
-        check(e.kind==='draft' && e.guests,'This event requires a Deckhand account.',403);
+        check(e.guests,'The organizer requires an account for this event.',403);
         const username=normalizeUsername(input.username);
-        check(username && username.length<=32,'Enter a username of up to 32 characters without @.');
+        check(username && username.length<=32,'Enter a name of up to 32 characters without @.');
         const key=name=>name.normalize('NFKC').toLowerCase();
-        check(!e.players.some(other=>key(other.name)===key(username)),'That name is taken. Choose another username.',409);
+        check(!e.players.some(other=>key(other.name)===key(username)),'That name is taken. Choose another name.',409);
         // Unlike a guest added by the host, this player can tap Ready and confirm scores.
         p=player({username},'requested');
         p.accountless=true;
@@ -178,6 +209,7 @@ export function createLimitedEvents(db, now=Date.now){
         p=player(person(user.id),'requested');
         run('INSERT INTO limited_members VALUES(?,?,?)',id,user.id,p.id);
       }
+      acknowledgeBracket(p);
       e.players.push(p);
       announce(e.host,'invite',p.name+' wants to join.');
       save(e,time);changed.add(id);
@@ -205,9 +237,13 @@ export function createLimitedEvents(db, now=Date.now){
       check(lobby && !host && ['in','invited','requested'].includes(me.status));
       if(op==='accept'){
         check(me.status==='invited');space();
+        acknowledgeBracket(me);
         me.status='in';me.ghost=e.ghosting && input.ghost===true;
       }else if(user.guestHash)remove(e,me);
       else me.status='declined';
+    }else if(op==='bracket'){
+      check(lobby && e.bracket && me.status==='in');
+      acknowledgeBracket(me);
     }else if(op==='ghost'){
       check(lobby && e.ghosting && target?.status==='in' && ((host && target.guest)||target===me),'Ghosting is locked.',403);
       target.ghost=input.ghost===true;
@@ -225,6 +261,14 @@ export function createLimitedEvents(db, now=Date.now){
         const config=settings(input,time);
         check(config.kind===e.kind && config.capacity>=playing(e).length);
         check(config.guests||!e.players.some(p=>p.guest||p.accountless),'Remove guest seats first.');
+        if(e.kind==='constructed'){
+          // Changing the mode or format must clear previously saved tournament rules.
+          for(const key of ['bracket','rounds','roundMinutes','bestOf','confirm'])delete e[key];
+          for(const p of e.players){
+            if(!config.bracket)delete p.bracket;
+            else if(p.guest || p===me)p.bracket=config.bracket;
+          }
+        }
         Object.assign(e,config);
         if(!e.ghosting)for(const p of e.players)p.ghost=false;
       }else if(op==='remove'){
@@ -237,6 +281,7 @@ export function createLimitedEvents(db, now=Date.now){
       }else if(op==='guest'){
         check(e.guests && e.players.length<32);space();
         const p=player({username:label(input.name,32)},'in',true);
+        if(e.bracket)p.bracket=e.bracket;
         p.ghost=e.ghosting && input.ghost===true;
         e.players.push(p);
       }else{
@@ -269,7 +314,7 @@ export function createLimitedEvents(db, now=Date.now){
       check(host||me.status==='in','You do not have a seat.',403);
       if(op==='score' && host)check(e.rev===input.rev,'Check the most recent results first.',409);
       play(e,input,me,host,time,announce);
-      if(op==='start')for(const p of playing(e))if(p!==me)announce(p.id,'start','The event has started.');
+      if(op==='start' && e.phase!=='round')for(const p of playing(e))if(p!==me)announce(p.id,'start','The event has started.');
       if(op==='finish')for(const p of playing(e))if(p.ghost)announce(p.id,'result','Return all cards you opened to the organizer.');
     }
     save(e,time);
@@ -284,9 +329,9 @@ export function createLimitedEvents(db, now=Date.now){
   }
   async function handle(user,input,catalog){
     check(input && typeof input.op==='string');
-    if(user.guestHash)check(['list','get','join','decline','ready','ghost','record','pack','score','confirm'].includes(input.op),
+    if(user.guestHash)check(['list','clear-history','get','join','decline','bracket','ready','ghost','record','pack','score','confirm'].includes(input.op),
       'Guest players cannot manage events.',403);
-    if(!['list','create'].includes(input.op))check(typeof input.id==='string' && /^[A-HJ-NP-Z2-9]{8}$/.test(input.id));
+    if(!['list','clear-history','create'].includes(input.op))check(typeof input.id==='string' && /^[A-HJ-NP-Z2-9]{8}$/.test(input.id));
     if(['image','qr'].includes(input.op))check(input.op==='qr'||typeof input.photo==='string');
     check(input.op!=='photo','Update Deckhand to scan or search for the cards in this pack.',409);
     let cards;
@@ -302,6 +347,9 @@ export function createLimitedEvents(db, now=Date.now){
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
     broadcast(changed,pushes);
+    if(response.cleared && user.id){
+      for(const listener of listeners)listener(new Set([user.id]),new Map());
+    }
     if(response.qr)response.qr=await QRCode.toDataURL('https://mtgdeckhand.com/g/draft-'+response.qr,{width:360,margin:3});
     return {...response,now:now()};
   }

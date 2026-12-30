@@ -393,15 +393,14 @@ html #cardScannerCamera.leaving {
   }
 }
 html #cardScannerCamera .scanner-camera-header {
-  position: relative !important;
-  flex: none;
+  position: absolute !important;
+  inset: 0 0 auto;
   width: 100%;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) 88px;
   align-items: center;
   padding-inline: 12px;
-  background: var(--ink);
   color: var(--head-ink);
 }
 .scanner-camera-header .brand-txt {
@@ -484,7 +483,7 @@ html #cardScannerCamera .scanner-camera-stage {
 .scanner-camera-feedback {
   position: absolute;
   z-index: 5;
-  top: 12px;
+  top: calc(var(--app-titlebar-h) + 12px);
   left: 8px;
   right: 120px;
   display: flex;
@@ -800,26 +799,25 @@ html .scanner-deck-picker > .scanner-deck-sheet {
     animation: none;
   }
 }
-/* Camera workspace: only the title and navigation sit outside the live image. */
+/* Keep video, focus targets and detection outlines in the same full-height
+   stage. Only the controls and history need clearance for the glass bars. */
+html #cardScannerCamera {
+  --camera-nav-h: calc(60px + env(safe-area-inset-bottom));
+}
 html #cardScannerCamera > .app-navigation {
-  position: relative !important;
-  inset: auto !important;
-  flex: none;
+  position: absolute !important;
+  inset: auto 0 0 !important;
+  z-index: 12;
   width: 100%;
-  order: 2 !important;
-  height: calc(60px + env(safe-area-inset-bottom));
-}
-html #cardScannerCamera > .scanner-camera-header {
-  order: 0 !important;
-}
-html #cardScannerCamera > .scanner-camera-scroll {
-  order: 1 !important;
+  height: var(--camera-nav-h);
+  background: color-mix(in srgb, var(--ink) 70%, transparent);
+  backdrop-filter: blur(18px);
 }
 .scanner-floating-controls {
   position: absolute;
   z-index: 6;
   right: 12px;
-  top: 12px;
+  top: calc(var(--app-titlebar-h) + 12px);
   display: flex;
   padding: 4px;
   gap: 4px;
@@ -865,7 +863,7 @@ html #cardScannerCamera > .scanner-camera-scroll {
 .scanner-scan-toast {
   position: absolute;
   z-index: 5;
-  bottom: 16px;
+  bottom: calc(var(--camera-nav-h) + 16px);
   left: 16px;
   right: 16px;
   display: flex;
@@ -906,7 +904,7 @@ html #cardScannerCamera > .scanner-camera-scroll {
 .scanner-camera-health {
   position: absolute;
   z-index: 5;
-  bottom: 12px;
+  bottom: calc(var(--camera-nav-h) + 12px);
   left: 12px;
   right: 12px;
   color: #fff;
@@ -942,6 +940,8 @@ html #cardScannerCamera > .scanner-camera-scroll {
   inset: 0;
   display: flex;
   flex-direction: column;
+  padding-top: var(--app-titlebar-h);
+  padding-bottom: var(--camera-nav-h);
   overflow: hidden;
   background: var(--page-backdrop);
   color: var(--main-text);
@@ -984,6 +984,158 @@ html #cardScannerCamera.scanner-wide #scannerHistoryButton {
 }
 
 /* Set exclusions share the scanner preferences in Settings and quick settings. */
+.scanner-local {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 24px;
+  gap: 0 8px;
+  cursor: default;
+}
+.scanner-local [hidden],
+#scannerSetPicker [hidden] {
+  display: none;
+}
+.scanner-local label {
+  cursor: pointer;
+}
+.scanner-local input {
+  grid-column: 3;
+}
+.scanner-local small {
+  grid-column: 1 / -1;
+  color: var(--main-sub);
+}
+.scanner-local .scanner-refresh {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--soft-bg);
+  color: var(--scheme-accent);
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+}
+.scanner-local .scanner-refresh[hidden] {
+  display: none;
+}
+.scanner-refresh svg {
+  width: 22px;
+  height: 22px;
+}
+.scanner-set-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 0;
+}
+.scanner-set-heading .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 42px;
+  color: var(--scheme-accent);
+}
+.scanner-set-heading svg,
+#scannerSetPicker .scanner-set-query svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+#scannerSetPicker .card-transfer-body {
+  overflow: hidden;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+#scannerSetPicker .scanner-set-query {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  color: var(--main-sub);
+}
+#scannerSetPicker .scanner-set-query input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 16px;
+  color: var(--main-text);
+  border: 0;
+  background: transparent;
+}
+.scanner-set-summary {
+  display: flex;
+  justify-content: space-between;
+  color: var(--main-sub);
+  font:
+    500 13px/1.5 'Inter',
+    system-ui,
+    sans-serif;
+}
+.scanner-set-summary span:first-child {
+  font-weight: 600;
+  color: var(--scheme-accent);
+}
+.scanner-set-list {
+  height: min(52dvh, 500px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--main-sub);
+  font:
+    500 14px/1.4 'Inter',
+    system-ui,
+    sans-serif;
+}
+.scanner-set-list label {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 22px;
+  gap: 12px;
+  align-items: center;
+  padding: 9px;
+  border-radius: 14px;
+  color: var(--main-text);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 42px;
+}
+.scanner-set-list label:hover {
+  background: var(--soft-bg);
+}
+.scanner-set-list label:has(:checked) {
+  background: color-mix(in srgb, var(--scheme-accent) 13%, transparent);
+}
+.scanner-set-list small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--main-sub);
+}
+.scanner-set-symbol {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--soft-bg);
+}
+.scanner-set-symbol img.set-ico {
+  height: 24px !important;
+}
+#scannerSetPicker .scanner-set-list input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--gold);
+}
+
 .scanner-set-filters {
   min-width: 0;
   margin: 12px 0;
@@ -1104,6 +1256,7 @@ html #printOverlay.scanner-printing-dialog .ta-tile[aria-current] {
 }
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
   html.desk #cardScannerCamera {
+    --camera-nav-h: 0px;
     --nav-h: 0px;
     --page-gutter: clamp(16px, 1.65vw, 32px);
     left: var(--rail);

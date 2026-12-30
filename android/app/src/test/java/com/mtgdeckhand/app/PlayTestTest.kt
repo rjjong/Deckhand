@@ -83,6 +83,45 @@ class PlayTestTest {
         assertEquals(12,forest.qty)
     }
 
+    @Test fun pilesMoveOnlyTheChosenPhysicalCopyAndKeepTheRestInOrder(){
+        val initial=PlayGame.start(deck,decklist,Random(9)).keep(emptyList())
+        val library=initial[PlayZone.Library]
+        assertEquals(library.first(),initial.topCard(PlayZone.Library))
+        val a=library[2]
+        val b=library[5]
+        val discarded=initial.move(a.id,Graveyard).move(b.id,Graveyard)
+        assertEquals(b.id,discarded.topCard(Graveyard)?.id)
+        val exiled=discarded.move(a.id,Exile)
+        assertEquals(b.id,exiled[Graveyard].single().id)
+        assertEquals(a.id,exiled.topCard(Exile)?.id)
+        val returned=exiled.move(a.id,Hand).move(b.id,Field)
+        assertEquals(a.id,returned[Hand].last().id)
+        assertEquals(b.id,returned[Field].single().id)
+        assertEquals(library-listOf(a,b),returned[PlayZone.Library])
+        assertEquals(initial.cards.map{it.id}.sorted(),returned.cards.map{it.id}.sorted())
+        assertNull(returned.topCard(Exile))
+        assertNull(returned.topCard(Graveyard))
+    }
+
+    @Test fun libraryPlacementCanBeChosenWithoutChangingTheSourceGame(){
+        val start=PlayGame.start(deck,decklist,Random(1)).keep(emptyList())
+        val id=start[Hand].first().id
+        val field=start.move(id,Field).tap(id).count(id,3)
+        val library=start[PlayZone.Library]
+        val top=field.putInLibrary(id,LibraryPlacement.Top)
+        assertEquals(id,top.topCard(PlayZone.Library)?.id)
+        assertEquals(library,top[PlayZone.Library].drop(1))
+        val bottom=field.putInLibrary(id,LibraryPlacement.Bottom)
+        assertEquals(id,bottom[PlayZone.Library].last().id)
+        assertEquals(library,bottom[PlayZone.Library].dropLast(1))
+        assertFalse(bottom[PlayZone.Library].last().tapped)
+        assertEquals(0,bottom[PlayZone.Library].last().counters)
+        assertEquals(bottom.shuffle(Random(6)),field.putInLibrary(id,LibraryPlacement.Shuffled,Random(6)))
+        assertSame(field,field.putInLibrary(-1,LibraryPlacement.Shuffled))
+        assertTrue(field[Field].single().tapped)
+        assertEquals(3,field[Field].single().counters)
+    }
+
     @Test fun tokensDisappearAndCommandersCanReturnToCommandZone(){
         val start=PlayGame.start(deck,decklist).keep(emptyList())
         val commander=start[Command].first().id

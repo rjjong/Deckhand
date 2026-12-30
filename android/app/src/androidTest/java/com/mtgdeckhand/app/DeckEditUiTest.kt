@@ -55,7 +55,7 @@ class DeckEditUiTest {
             click("Add")
             click("Log a game")
             waitFor("Won")
-            click("Save game")
+            click("Log game")
             waitFor("Win rate 100%")
             assertEquals("W",runBlocking{db.shelves().first().single{it.id==deck.id}.playLog!!.single().res})
             click("Win rate 100%")
@@ -70,10 +70,17 @@ class DeckEditUiTest {
             assertTrue(combo.right<=bracket.left)
             click("1 combo")
             waitFor("Deck combos · 1")
-            click("Close")
-            val initialView=android.graphics.Rect().also{waitFor("Card display: Tiles").getBoundsInScreen(it)}
-            val window=android.graphics.Rect().also{ui.rootInActiveWindow.getBoundsInScreen(it)}
-            assertTrue(initialView.centerX()>window.right-window.width()/5)
+            dismissSheet()
+            fun floating(label:String):android.graphics.Rect{
+                val control=generateSequence(waitFor(label)){it.parent}.first{it.isClickable}
+                return android.graphics.Rect().also{control.getBoundsInScreen(it)}
+            }
+            val initialView=floating("Card display: Tiles")
+            val add=floating("Add")
+            assertTrue("View $initialView should be smaller and to the left of Add $add",
+                initialView.right<add.left && initialView.height() in 1 until add.height())
+            assertTrue("Centers should match for View $initialView and Add $add",
+                kotlin.math.abs(initialView.centerY()-add.centerY())<=1)
             // A wide screen can fit the whole banner. Don't scroll its parent pager.
             val banner=generateSequence(waitFor("1 combo")){it.parent}.firstOrNull{node->
                 val bounds=android.graphics.Rect().also{node.getBoundsInScreen(it)}
@@ -83,9 +90,7 @@ class DeckEditUiTest {
                 assertTrue(banner.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
                 Thread.sleep(500)
             }
-            val view=android.graphics.Rect().also{waitFor("Card display: Tiles").getBoundsInScreen(it)}
-            assertEquals(initialView,view)
-            assertTrue(view.height()>0 && view.top<=combo.centerY() && view.bottom>=combo.centerY())
+            assertEquals(initialView,floating("Card display: Tiles"))
             val bannerText=nodes(ui.rootInActiveWindow).mapNotNull{it.text?.toString()}
             assertTrue("Cost" !in bannerText && bannerText.any{it.startsWith("€")})
             click("Card display: Tiles")
@@ -95,9 +100,11 @@ class DeckEditUiTest {
             click("Card display: List")
             click("Tiles")
             click("Filters")
+            assertFilterHeading("DISPLAY")
+            assertFilterHeading("CARD PROPERTIES")
             click("Any")
             click("Proxy")
-            click("Apply filters")
+            dismissSheet()
             waitFor("0 highlighted")
             click("Reset filters")
             click(card.name)
@@ -121,8 +128,11 @@ class DeckEditUiTest {
             Thread.sleep(600)
             fun openActions(){
                 val action=nodes(ui.rootInActiveWindow).first{it.contentDescription?.toString()?.startsWith("Deck actions")==true}
+                val window=action.windowId
                 click(action.contentDescription.toString())
-                waitFor("Deck actions")
+                assertEquals(window,waitFor("Deck actions").windowId)
+                waitFor("Back")
+                assertFalse(nodes(ui.rootInActiveWindow).any{it.contentDescription?.toString()=="Back to decks"})
                 nodes(ui.rootInActiveWindow).firstOrNull{it.isScrollable}
                     ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 Thread.sleep(500)
@@ -139,8 +149,13 @@ class DeckEditUiTest {
             click("Favorite")
             assertTrue(favorite().isChecked)
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()?.startsWith("Virtual deck")==true})
-            click("Save")
-            assertTrue(runBlocking{db.shelves().first().single{it.id==deck.id}.fav})
+            dismissSheet()
+            // The async Room write begins only after the sheet has animated out.
+            val favoriteSaved=runBlocking{
+                kotlinx.coroutines.withTimeoutOrNull(4000){db.shelves().first{rows->rows.any{it.id==deck.id && it.fav}}}
+            }
+            assertNotNull("Dismissing deck settings should persist Favorite",favoriteSaved)
+            waitFor("Back to decks")
             openActions()
             click("Convert to virtual deck")
             click("Convert to virtual")

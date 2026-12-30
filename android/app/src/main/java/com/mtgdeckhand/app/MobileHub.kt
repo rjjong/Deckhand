@@ -1,6 +1,7 @@
 package com.mtgdeckhand.app
 
 import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,9 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 @Composable
 fun Intro(label:String,title:String,hint:String){
@@ -57,10 +61,11 @@ fun Hero(){
 }
 
 @Composable
-fun HubRow(icon:Int,label:String,hint:String,click:()->Unit)=HubRow(icon,label,hint,0,click)
+fun HubRow(icon:Int,label:String,hint:String,click:()->Unit)=HubRow(icon,label,hint,0,click=click)
 
 @Composable
-internal fun HubRow(icon:Int,label:String,hint:String,count:Int,click:()->Unit){
+internal fun HubRow(icon:Int,label:String,hint:String,count:Int,countLabel:String?=null,
+                    trailing:@Composable ()->Unit={},click:()->Unit){
     Surface(onClick=click,modifier=Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(18.dp),
         border=BorderStroke(.8.dp,Accent.copy(.23f)),color=Glass){
         Row(Modifier.padding(14.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
@@ -70,8 +75,10 @@ internal fun HubRow(icon:Int,label:String,hint:String,count:Int,click:()->Unit){
                     .background(androidx.compose.ui.graphics.Color(0xffbf323b),CircleShape)
                     .padding(horizontal=5.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                    Icon(painterResource(R.drawable.web_bell),"Notifications",Modifier.size(11.dp),tint=androidx.compose.ui.graphics.Color.White)
-                    Text(if(count>99)"99+" else count.toString(),fontSize=11.sp,lineHeight=14.sp,maxLines=1,
+                    if(countLabel==null)Icon(painterResource(R.drawable.web_bell),"Notifications",Modifier.size(11.dp),tint=androidx.compose.ui.graphics.Color.White)
+                    Text(if(count>99)"99+" else count.toString(),
+                        if(countLabel==null)Modifier else Modifier.clearAndSetSemantics{contentDescription=countLabel},
+                        fontSize=11.sp,lineHeight=14.sp,maxLines=1,
                         fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color.White)
                 }
             }
@@ -79,9 +86,39 @@ internal fun HubRow(icon:Int,label:String,hint:String,count:Int,click:()->Unit){
                 Text(label,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 if(hint.isNotBlank())Text(hint,color=Muted,fontSize=12.sp,lineHeight=18.sp)
             }
+            trailing()
             Text("›",color=Accent,fontSize=22.sp)
         }
     }
+}
+
+@Composable
+internal fun EventMenuRow(events:List<LimitedEvent>,offset:Long,open:()->Unit){
+    fun serverTime()=SystemClock.elapsedRealtime()+offset
+    var now by remember(events,offset){mutableLongStateOf(serverTime())}
+    val counts=remember(events,now){limitedMenuCounts(events,now)}
+    // The existing controller handles schedule edits. Wake once when a start
+    // passes while the menu stays open, without polling the network.
+    LaunchedEffect(events,counts.nextStart,offset){
+        val next=counts.nextStart ?: return@LaunchedEffect
+        delay((next-serverTime()).coerceAtLeast(0))
+        now=maxOf(next,serverTime())
+    }
+    fun label(n:Int,kind:String)="$n $kind"+if(n==1)"" else "s"
+    val notices=listOfNotNull(
+        if(counts.active>0)label(counts.active,"active event") else null,
+        if(counts.invited>0)label(counts.invited,"invitation") else null
+    ).joinToString(", ")
+    HubRow(R.drawable.web_draft,"Events","Constructed, Booster Draft and Sealed",
+        counts.active+counts.invited,notices,trailing={
+            if(counts.scheduled>0)Row(Modifier.padding(end=12.dp)
+                .background(Accent.copy(.15f),CircleShape).padding(horizontal=8.dp,vertical=4.dp)
+                .clearAndSetSemantics{contentDescription=label(counts.scheduled,"scheduled event")},
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                Icon(painterResource(R.drawable.web_bell),null,Modifier.size(14.dp),tint=Accent)
+                Text(counts.scheduled.toString(),color=Accent,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
+            }
+        },click=open)
 }
 
 @Composable
@@ -121,7 +158,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                     if(!account.active)LocalReminder(account,backup)
                     val nav=LocalGroup.current
                     if(account.active)HubRow(R.drawable.web_friends,"Playgroup","Friends, trades and comments",account.social.badgeCount()){nav?.go("friends")}
-                    HubRow(R.drawable.web_draft,"Limited Events","Booster Draft, Sealed and prereleases",limited?.events?.count{it.active}?:0){
+                    EventMenuRow(limited?.events.orEmpty(),limited?.offset?:0L){
                         if(limited!=null)limited.open("") else page="Draft"
                     }
                     HubRow(R.drawable.web_trade,"Trade","Compare cards and confirm a trade"){if(account.active)trade() else dialog="Account & Sync"}
@@ -166,7 +203,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
     val localHistory=games.games.current?.events?.isNotEmpty()==true || games.games.previous.any{it.events.isNotEmpty()}
     if(confirm.isNotEmpty()){
         val trades=confirm=="trade"
-        AlertDialog(onDismissRequest={confirm=""},title={Text("Clear $confirm history?")},
+        SheetDialog(onDismissRequest={confirm=""},title={Text("Clear $confirm history?")},
             text={Text(if(trades)"This deletes previous trades from your account. Collection counts stay unchanged."
                 else "Clear events from current and saved games, including account saves? Scores, counters and saved games stay intact.")},
             confirmButton={TextButton(enabled=if(trades)!account.busy && account.pending.isEmpty() && !account.offline else !games.loading && (!cloudHistory || !account.busy && account.conflict.isEmpty()),
@@ -174,8 +211,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                         if(cloudHistory)account.clearLifeHistory()
                         if(localHistory)games.save(games.games.withoutHistory())
                     }
-                    confirm=""}){Text("Clear",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TextButton(onClick={confirm=""}){Text("Cancel")}})
+                    confirm=""}){Text("Clear",color=MaterialTheme.colorScheme.error)}})
     }
     when(dialog){
         "Account & Sync"->AccountSheet(account,backup){dialog=""}
@@ -184,7 +220,7 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
         "Notifications"->NotificationSettings{dialog=""}
         "Personalization"->PersonalizationDialog(launch,start,{start=it;prefs.edit().putInt("start",it).apply()}){dialog=""}
         ""->Unit
-        else->AlertDialog(onDismissRequest={dialog=""},title={Text(dialog)},text={
+        else->SheetDialog(onDismissRequest={dialog=""},title={Text(dialog)},text={
             Column(Modifier.verticalScroll(rememberScrollState())){
                 when(dialog){
                     "Life Tracker"->{
@@ -207,12 +243,12 @@ fun MobileHub(account:AccountModel,cache:OfflineCards,initial:String,inspect:(Co
                     }
                 }
             }
-        },confirmButton={TextButton(onClick={dialog=""}){Text("Done")}})
+        })
     }
 }
 
 @Composable
-private fun ColumnScope.ClearHistoryButton(label:String,enabled:Boolean,click:()->Unit){
+internal fun ColumnScope.ClearHistoryButton(label:String,enabled:Boolean,click:()->Unit){
     HorizontalDivider(Modifier.padding(vertical=12.dp),color=Foreground.copy(.14f))
     OutlinedButton(enabled=enabled,onClick=click,modifier=Modifier.align(Alignment.CenterHorizontally),
         border=BorderStroke(1.dp,IssueRed),colors=ButtonDefaults.outlinedButtonColors(contentColor=IssueRed,disabledContentColor=IssueRed.copy(.55f))){

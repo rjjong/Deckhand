@@ -3,6 +3,7 @@ package com.mtgdeckhand.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -188,17 +190,7 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
             if(artError)Text("Couldn’t save profile changes. Try again.",color=IssueRed)
             ProfileActions(own,friendCount,hasTrade,{friendsOpen=true},{tab="Wants"},{tab="Binders"},{trade(null)},remove,
                 art={if(!saving){avatar=false;art=true}},avatar={if(!saving){avatar=true;art=true}},nickname=nickname,remote=player.remote,
-                canTrade=player.canTrade,canViewWants=player.canViewWants,sharePeerWants=player.sharePeerWants,sharing={share->
-                    if(!saving)scope.launch{
-                        saving=true
-                        artError=false
-                        try{
-                            account.group("peer-wants-sharing","enabled" to share.toString())
-                            onProfile(player.copy(sharePeerWants=share))
-                        }catch(e:CancellationException){throw e}catch(_:Exception){artError=true}
-                        finally{saving=false}
-                    }
-                },hideActivity=player.hideActivity,privacy={hide->
+                canTrade=player.canTrade,canViewWants=player.canViewWants,hideActivity=player.hideActivity,privacy={hide->
                     if(!saving)scope.launch{
                         saving=true
                         artError=false
@@ -316,7 +308,7 @@ internal fun FriendProfile(account:AccountModel,player:GroupMember,cache:Offline
             }
         }}){inset->
             Box(Modifier.padding(horizontal=8.dp)){
-                SharedDeckGrid(account,listOf(player),banner={FriendBanner(inset,it,now)},open=open)
+                SharedDeckGrid(account,listOf(player),inset=inset,banner={FriendBanner(inset,it,now)},open=open)
             }
         }
     }
@@ -530,22 +522,21 @@ internal fun FriendTrade(account:AccountModel,cache:OfflineCards,player:GroupMem
                 confirmLabel=when{incoming->"Accept trade request"; pending->null; r.confirmed->"Withdraw confirmation";else->"Confirm trade"})
         }
     }
-    if(confirm==r.revision)AlertDialog(onDismissRequest={confirm=null},title={Text("Confirm this offer?")},
+    if(confirm==r.revision)SheetDialog(onDismissRequest={confirm=null},title={Text("Confirm this offer?")},
         text={Text("Give ${r.give.sumOf{it.qty}} and receive ${r.receive.sumOf{it.qty}}. Both collections change when both players confirm. Editing clears both confirmations.")},
-        confirmButton={TextButton(enabled=!busy,onClick={confirm=null;act("confirm")}){Text("Confirm")}},
-        dismissButton={TextButton(onClick={confirm=null}){Text("Back")}})
+        confirmButton={TextButton(enabled=!busy,onClick={confirm=null;act("confirm")}){Text("Confirm")}})
 }
 
 @Composable
-internal fun TradeFriends(account:AccountModel,close:()->Unit,pick:(GroupMember,TradeInvite?)->Unit){
+internal fun TradeFriends(account:AccountModel,close:()->Unit,pick:(GroupMember)->Unit){
     var data by remember{mutableStateOf<GroupReply?>(null)}
     var failed by remember{mutableStateOf(false)}
     LaunchedEffect(failed){
         if(!failed)try{data=account.group("list")}
         catch(e:CancellationException){throw e}catch(_:Exception){failed=true}
     }
-    AlertDialog(onDismissRequest=close,title={Text("Invite a friend")},text={
-        Column(Modifier.verticalScroll(rememberScrollState())){
+    SheetDialog(onDismissRequest=close,title={Text("Invite a friend")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             val friends=data?.friends.orEmpty().filter{!it.remote || it.canTrade}
             when{
                 failed->TextButton(onClick={failed=false}){Text("Couldn’t load friends · Retry")}
@@ -553,17 +544,22 @@ internal fun TradeFriends(account:AccountModel,close:()->Unit,pick:(GroupMember,
                 friends.isEmpty()->Text("Add a friend in Playgroup to start a shared trade.")
                 else->{
                     Text("Each player adds their own cards. Your personal draft stays separate.",color=Muted)
+                    val now=System.currentTimeMillis()
+                    val rooms=(account.social?.trades ?: data?.trades).orEmpty().associateBy{it.handle}
                     friends.forEach{friend->
-                        val room=data?.trades?.find{it.handle==friend.handle}
-                        OutlinedButton(onClick={pick(friend,room)},modifier=Modifier.fillMaxWidth()){
-                            Text(friend.displayName,Modifier.weight(1f))
-                            Text(if(room==null)"Invite" else "Open trade")
+                        val room=rooms[friend.handle]
+                        val status=when(room?.state){
+                            "active"->"Trade already open"
+                            "pending"->"Trade request pending"
+                            else->null
                         }
+                        PlayerRow(friend,now,Modifier.alpha(if(status==null)1f else .45f)
+                            .clickable(enabled=status==null,onClickLabel="Invite to trade"){pick(friend)},detail=status)
                     }
                 }
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Cancel")}})
+    })
 }
 
 /** A notification identifies a room, never an action. Always use the current server revision. */
@@ -609,14 +605,13 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
                 }catch(e:CancellationException){throw e}catch(_:Exception){ /* Retry on next session. */ }
             }
         }
-        AlertDialog(onDismissRequest=::acknowledge,
+        SheetDialog(onDismissRequest=::acknowledge,
             title={Text(if(cancellation.declined)"Trade declined" else "Trade cancelled")},
-            text={Text(cancellation.name+if(cancellation.declined)" declined your trade request." else " cancelled the trade.")},
-            confirmButton={TextButton(onClick=::acknowledge){Text("OK")}})
+            text={Text(cancellation.name+if(cancellation.declined)" declined your trade request." else " cancelled the trade.")})
         return
     }
-    if(error.isNotBlank())AlertDialog(onDismissRequest={error=""},title={Text("Trade request")},
-        text={Text(error)},confirmButton={TextButton(onClick={error=""}){Text("OK")}})
+    if(error.isNotBlank())SheetDialog(onDismissRequest={error=""},title={Text("Trade request")},
+        text={Text(error)})
     if(requested!=null || error.isNotBlank())return
     val incoming=rooms.filter{it.incoming && it.state=="pending" && it.id !in ignored}
     val invite=incoming.find{it.id==forced}?:incoming.firstOrNull{prefs.getBoolean("trades",true)}?:return
@@ -626,10 +621,9 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
         context.getSystemService(android.app.NotificationManager::class.java).cancel(invite.id,72)
     }
     if(invite.remote){
-        AlertDialog(onDismissRequest=::dismiss,title={Text("Trade request")},
+        SheetDialog(onDismissRequest=::dismiss,title={Text("Trade request")},
             text={Text(invite.name+" sent a trade offer.")},
-            confirmButton={Button(colors=goldButtonColors(),onClick={dismiss();open(invite)}){Text("Review")}},
-            dismissButton={TextButton(onClick=::dismiss){Text("Later")}})
+            confirmButton={Button(colors=goldButtonColors(),onClick={dismiss();open(invite)}){Text("Review")}})
         return
     }
     fun respond(accept:Boolean){
@@ -649,7 +643,7 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
             }finally{responding=false}
         }
     }
-    AlertDialog(onDismissRequest={if(!responding)dismiss()},title={Text("Trade request")},
+    SheetDialog(onDismissRequest={if(!responding)dismiss()},title={Text("Trade request")},
         text={Text(invite.name+" invited you to trade."+if(invite.requestedCount>0)
             " Accepting adds available requested cards to your offer. You can remove them before confirming." else "")},
         confirmButton={Button(colors=goldButtonColors(),enabled=!responding,onClick={respond(true)}){Text("Accept")}},

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
@@ -10,4 +11,10 @@ for (const line of gunzipSync(readFileSync(file)).toString().trimEnd().split('\n
 
 export function boosterPool(code) {
   return pools.get(code);
+}
+
+// Paper printings are bundled with the server, so artwork needs no catalog request.
+export function randomBoosterPrinting() {
+  const pool = Array.from(pools.values())[randomInt(pools.size)];
+  return Array.from(pool)[randomInt(pool.size)];
 }

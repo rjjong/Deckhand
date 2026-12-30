@@ -157,7 +157,7 @@ html #logGameOverlay .cselect-opt.sel {
   }
 }
 
-.deck-banner-facts #deckWinRate {
+html:not(.desk) .deck-banner-facts #deckWinRate {
   border-radius: 20px;
   padding: 6px 10px;
   font: 600 12px/16px Inter, system-ui, sans-serif;

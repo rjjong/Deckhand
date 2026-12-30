@@ -48,7 +48,7 @@ test('dice, coin and highest roll show results without adding history entries', 
   await page.locator('#lifeTrackerSettingsRow').click();
   const theme = page.getByRole('dialog', { name: 'Life Tracker', exact: true });
   await theme.getByRole('radio', { name: 'Ember' }).check();
-  await theme.getByRole('button', { name: 'Done' }).click();
+  await theme.locator('.card-transfer-close').click();
   await page.reload();
   await expect
     .poll(() => page.evaluate(() => state.homeLoaded && state.lifeDiceTheme))

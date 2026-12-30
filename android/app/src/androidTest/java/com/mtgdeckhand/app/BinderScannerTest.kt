@@ -1,11 +1,22 @@
 package com.mtgdeckhand.app
 
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock.elapsedRealtime
 import android.view.accessibility.AccessibilityNodeInfo
 import android.content.Intent
+import android.view.TextureView
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.room.Room
 import kotlinx.coroutines.flow.first
@@ -32,10 +43,75 @@ class BinderScannerTest {
         error("Missing $name")
     }
 
+    @Test fun fullScreenScannerFrostsOnlyTheTitleAndKeepsControlsClear(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+        val edge=java.util.concurrent.atomic.AtomicInteger()
+        lateinit var preview:TextureView
+        try {
+            inst.runOnMainSync{
+                activity.enableEdgeToEdge()
+                activity.setContent{GuildTheme{
+                    ScannerFrame(false,"Example deck",{},{}){inset->
+                        edge.set(with(LocalDensity.current){inset.roundToPx()})
+                        Box(Modifier.fillMaxSize()){
+                            // CameraX COMPATIBLE uses a TextureView. Draw a test frame
+                            // into the same kind of surface without camera permission.
+                            AndroidView(factory={TextureView(it).also{v->preview=v}},modifier=Modifier.fillMaxSize())
+                            ScannerTopControls(null,0,false,emptyMap(),false,{},{},inset=inset)
+                            Box(Modifier.align(Alignment.BottomCenter).pageInsets().padding(8.dp)){
+                                ScannerSwitch(false){}
+                            }
+                        }
+                    }
+                }}
+            }
+            val history=bounds("Scan history")
+            assertTrue(bounds("Scanner settings").bottom<=edge.get())
+            assertTrue(bounds("Example deck").bottom<=edge.get())
+            assertTrue(history.top>=edge.get())
+            assertTrue(history.bottom<bounds("Flashlight").top)
+            inst.runOnMainSync{
+                val location=IntArray(2)
+                preview.getLocationInWindow(location)
+                assertArrayEquals(intArrayOf(0,0),location)
+                assertEquals(activity.window.decorView.height,preview.height)
+                assertEquals(activity.window.decorView.width,preview.width)
+                val canvas=requireNotNull(preview.lockCanvas())
+                try {
+                    val paint=Paint()
+                    for(x in 0 until canvas.width step 10){
+                        paint.color=if(x<canvas.width/3 || (x<2*canvas.width/3 && x%20==0))Color.RED else Color.BLUE
+                        canvas.drawRect(x.toFloat(),0f,x+10f,canvas.height.toFloat(),paint)
+                    }
+                }finally{preview.unlockCanvasAndPost(canvas)}
+            }
+            inst.waitForIdleSync()
+            Thread.sleep(500)
+            val shot=inst.uiAutomation.takeScreenshot()
+            try{
+                val w=shot.width
+                val y=edge.get()-4
+                fun red(x:Int,row:Int)=Color.red(shot.getPixel(x,row))
+                fun stripes(row:Int):Int{
+                    val values=(w*4/10..w*6/10).map{red(it,row)}
+                    return values.max()-values.min()
+                }
+                assertTrue("The camera should remain sharp",stripes(shot.height/2)>205)
+                if(supportsBlur){
+                    assertTrue("Camera colors should show behind the title",red(w/5,y)-red(w*4/5,y) in 60..145)
+                    assertTrue("Only the header should soften the stripes",stripes(y)<26)
+                }
+                assertTrue(bounds("Multiple").bottom<shot.height)
+            }finally{shot.recycle()}
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
+
     @Test fun duplicateNoticeAboveLastScan(){
         val inst=InstrumentationRegistry.getInstrumentation()
-        val activity=inst.startActivitySync(Intent(inst.targetContext,MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val activity=inst.startActivitySync(Intent(inst.targetContext,ComponentActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
         val scan=Scan(5,"0000419b-0bba-4488-8f7a-6194544ce91e","Island",.96,15,2)
         val message="Already scanned this printing"
         try{

@@ -24,7 +24,9 @@ class PlayTestUiTest {
         fun waitFor(label:String):AccessibilityNodeInfo{
             repeat(80){
                 if(android.os.Build.VERSION.SDK_INT>=33)ui.clearCache()
-                nodes(ui.rootInActiveWindow).find{
+                val visible=nodes(ui.rootInActiveWindow)
+                dismissPlayHint(visible)
+                visible.find{
                     it.text?.toString()?.trim()==label || it.contentDescription?.toString()==label ||
                         (label=="Deck actions" && it.contentDescription?.startsWith("Deck actions ·")==true)
                 }?.let{return it}
@@ -99,7 +101,7 @@ class PlayTestUiTest {
             click("Keep 7")
             waitFor("40")
             waitFor("Graveyard · 0")
-            click("Back")
+            dismissSheet()
             click("End test")
             waitFor("· 13 / 100")
             runBlocking{

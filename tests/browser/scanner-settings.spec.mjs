@@ -2,15 +2,16 @@ import { openTool } from './helpers/navigation.mjs';
 import { test, expect } from '@playwright/test';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { mkdir } from 'node:fs/promises';
+import { scannerFeedFixture } from '../fixtures/scanner-feed.mjs';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await markCurrentReleaseSeen(page);
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith('/api/'))
       return route.fulfill({ json: { object: 'list', data: [], items: [], has_more: false } });
     if (url.pathname.endsWith('/collectorvision/scanner.worker.mjs')) return route.abort();
-    return url.origin === 'http://127.0.0.1:3100' ? route.continue() : route.abort();
+    return url.origin === new URL(baseURL).origin ? route.continue() : route.abort();
   });
   await page.goto('/');
   await expect(page.locator('.app > .app-navigation')).toBeVisible();
@@ -250,6 +251,154 @@ test('name cooldown uses scan time when two printings resolve out of order',asyn
   await page.evaluate(()=>finishFirst());
   await expect(page.locator('#scannerLogCount')).toHaveText('2 cards');
   expect(await page.evaluate(()=>{scans.refresh();return feedback})).toEqual(['a','c']);
+});
+
+test('catalog refresh is beside the local switch, verifies a real feed and reports offline failures', async ({
+  page,
+}, info) => {
+  const feed = scannerFeedFixture();
+  const headers = {
+    'access-control-allow-origin': '*',
+    'cross-origin-resource-policy': 'cross-origin',
+  };
+  let online = true;
+  let downloads = 0;
+  await page.route('**/assets/scanner/**', (route) => route.continue());
+  await page.route('https://hanclinto.github.io/CollectorVisionCatalog/catalog-v2/**', (route) => {
+    const url = route.request().url();
+    if (!online) return route.abort();
+    if (url === feed.feedUrl) return route.fulfill({ json: feed.feed, headers });
+    if (!feed.assets.has(url)) return route.abort();
+    downloads++;
+    return route.fulfill({ body: feed.assets.get(url), headers });
+  });
+  await openSettings(page);
+  const local = page.getByRole('checkbox', { name: 'Match on this device' });
+  const refresh = page.locator('#scannerCatalogRefresh');
+  const hint = page.locator('#scannerCatalogHint');
+  await expect(refresh).toBeHidden();
+  await expect(hint).toBeHidden();
+  await local.check();
+  await expect(refresh).toBeVisible();
+  await expect(hint).toBeVisible();
+  await local.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = await local.boundingBox();
+  const icon = await refresh.boundingBox();
+  expect(icon.x + icon.width).toBeLessThanOrEqual(box.x);
+  expect(Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2)).toBeLessThan(3);
+  expect((await hint.boundingBox()).y).toBeGreaterThanOrEqual(icon.y + icon.height);
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({
+    path: `var/previews/scanner-refresh-${info.project.name}.png`,
+    scale: 'css',
+  });
+  await refresh.click();
+  await expect(hint).toContainText('Catalog is up to date');
+  expect(downloads).toBe(2);
+  online = false;
+  await refresh.click();
+  await expect(hint).toContainText('Couldn’t update');
+  await expect(refresh).toBeEnabled();
+  await expect(local).toBeChecked();
+  await local.uncheck();
+  await expect(refresh).toBeHidden();
+  await expect(hint).toBeHidden();
+});
+
+test('set picker searches all paper sets, stages changes across searches and retains custom codes', async ({
+  page,
+}, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 640 });
+  const symbol =
+    '<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg"><path d="M16 0 32 16 16 32 0 16ZM16 9 9 16 16 23 23 16Z"/></svg>';
+  await page.route('https://svgs.scryfall.io/sets/**', (route) =>
+    route.fulfill({
+      body: symbol,
+      contentType: 'image/svg+xml',
+      headers: { 'cross-origin-resource-policy': 'cross-origin' },
+    }),
+  );
+  await page.evaluate(() => {
+    state.scannerExcludedSets = ['m20', 'z00'];
+    state.setsResolved = true;
+    state.allSetsRaw = [
+      { code: 'm20', name: 'Core Set 2020' },
+      { code: 'pm20', name: 'Core Set 2020 Promos' },
+      { code: 'lea', name: 'Limited Edition Alpha' },
+      { code: 'uds', name: 'Urza’s Destiny' },
+      { code: 'plst', name: 'The List' },
+      { code: 'mid', name: 'Innistrad: Midnight Hunt' },
+      { code: 'ymid', name: 'Alchemy: Innistrad', digital: true },
+      ...Array.from({ length: 1100 }, (_, i) => ({ name: 'Z set ' + i, code: 'xx' + i })),
+    ];
+    state.setIconMap = { m20: 'https://svgs.scryfall.io/sets/custom.svg' };
+  });
+  await openSettings(page);
+  const choose = page.getByRole('button', { name: 'Choose sets' });
+  await choose.click();
+  const dialog = page.getByRole('dialog', { name: 'Exclude sets' });
+  const search = dialog.getByRole('searchbox');
+  const apply = dialog.getByRole('button', { name: 'Apply' });
+  const selected = dialog.getByRole('status');
+  const row = (code) => dialog.locator(`input[value="${code}"]`);
+  await expect(selected).toContainText('1106 sets');
+  await expect(row('m20')).toBeChecked();
+  await expect(row('ymid')).toHaveCount(0);
+  await expect(dialog.locator('img.set-ico').first()).toHaveAttribute('src', /custom.svg/);
+  await expect(apply).toBeDisabled();
+  await row('mid').check();
+  await mkdir('var/previews', { recursive: true });
+  await page.screenshot({
+    path: `var/previews/scanner-sets-${info.project.name}.png`,
+    scale: 'css',
+  });
+  await expect(selected).toContainText('3 selected');
+  const top = (await search.boundingBox()).y;
+  await row('xx995').scrollIntoViewIfNeeded();
+  expect((await search.boundingBox()).y).toBe(top);
+  await expect(apply).toBeInViewport();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(choose).toBeFocused();
+  expect(await page.evaluate(() => state.scannerExcludedSets)).toEqual(['m20', 'z00']);
+  await choose.click();
+  await expect(row('mid')).not.toBeChecked();
+  await search.fill('M20');
+  await expect(selected).toContainText('2 sets');
+  await row('m20').uncheck();
+  await row('pm20').check();
+  await search.fill('destiny');
+  await row('uds').check();
+  await search.fill('no such set');
+  await expect(dialog.getByText('No sets found')).toBeVisible();
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => state.scannerExcludedSets)).toEqual(['pm20', 'uds', 'z00']);
+  await expect(page.locator('#scannerExcludePromoSets')).toBeChecked();
+  await page.locator('[data-remove-set="pm20"]').click();
+  expect(await page.evaluate(() => state.scannerExcludedSets)).toEqual(['uds', 'z00']);
+});
+
+test('camera quick settings can retry loading the set picker and apply without closing settings', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    state.setsResolved = true;
+    state.allSetsRaw = [];
+    openScannerSettingsDialog(document.activeElement);
+  });
+  await page.locator('#scannerQuick-scannerSetChoose').click();
+  const dialog = page.getByRole('dialog', { name: 'Exclude sets' });
+  await expect(dialog.getByText('Couldn’t load sets.')).toBeVisible();
+  await page.route('**/api/scryfall/sets*', (route) =>
+    route.fulfill({ json: { data: [{ code: 'uds', name: 'Urza’s Destiny' }] } }),
+  );
+  await dialog.getByRole('button', { name: 'Retry' }).click();
+  await dialog.getByRole('checkbox', { name: /Destiny/ }).check();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('#scannerQuick-scannerSetSelected')).toContainText('Urza’s Destiny');
+  await expect(page.locator('#scannerQuick-scannerCatalogRefresh')).toBeHidden();
 });
 
 test('set exclusions default on, support searching by name/code and persist per-set choices', async ({

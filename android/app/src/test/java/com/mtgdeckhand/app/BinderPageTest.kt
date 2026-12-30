@@ -13,7 +13,7 @@ class BinderPageTest {
 
     @Test fun cooldownGroupsDifferentPrintingsWithoutExtendingOrBlockingOtherCards(){
         var now=100L
-        val cooldown=ScanNameCooldown{now}
+        val cooldown=ScanNameCooldown(500){now}
         assertEquals(0L,cooldown.acceptOrWait(ring.name))
         now+=100
         assertEquals(0L,cooldown.acceptOrWait(bolt.name))
@@ -27,7 +27,7 @@ class BinderPageTest {
 
     @Test fun separatePocketsWaitForCooldownWithoutLosingCopies(){
         var now=0L
-        val cooldown=ScanNameCooldown{now}
+        val cooldown=ScanNameCooldown(500){now}
         fun add()=page.add(listOf(ring,other,bolt),true,seen,{batch,done->
             done(batch.map{history.add(it);history.size.toLong()})
         },{_,_->},cooldown)

@@ -64,6 +64,63 @@ async function sort(page, label) {
   await page.locator('#tileMenuPop').getByRole('button', { name: label, exact: false }).click();
 }
 
+test('dismissing a deck editor saves valid edits and ignores a blank name or an unfinished duplicate', async ({page}) => {
+  const editor = page.locator('#deckTileEdit');
+  const open = async (mode) => {
+    await page.evaluate(value => openDeckTileEdit(getDeck('alpha'), value), mode);
+    await expect(editor).toBeVisible();
+  };
+  await open('rename');
+  await editor.locator('#deckTileName').fill('Edited archive');
+  await editor.locator('.card-transfer-close').click();
+  await expect(editor).toHaveCount(0);
+  expect(await page.evaluate(() => getDeck('alpha').name)).toBe('Edited archive');
+
+  await open('rename');
+  await editor.locator('#deckTileName').fill('   ');
+  await expect(editor.getByRole('button', {name: /^(Save|Cancel)$/})).toHaveCount(0);
+  await editor.locator('.card-transfer-close').click();
+  await expect(editor).toHaveCount(0);
+  expect(await page.evaluate(() => getDeck('alpha').name)).toBe('Edited archive');
+
+  await open('duplicate');
+  await editor.locator('#deckTileName').fill('Do not create');
+  await editor.locator('.card-transfer-close').click();
+  await expect(editor).toHaveCount(0);
+  expect(await page.evaluate(() => state.decksIndex.length)).toBe(4);
+});
+
+test('deck format headings stay at the title while their tiles scroll', async ({page})=>{
+  await page.evaluate(()=>{
+    state.decksIndex=Array.from({length:88},(_,i)=>({
+      ...state.decksIndex[0],id:'tile'+i,name:'Deck '+i,format:i<44?'commander':'modern',fav:false,
+    }));
+    render();
+  });
+  const heading=page.locator('[data-deckformat="commander"] .section-label');
+  const toggle=heading.getByRole('button');
+  const title=await page.locator('.app-header').boundingBox();
+  const edge=title.y+title.height;
+  const resting=(await heading.boundingBox()).y;
+  expect(resting).toBeGreaterThan(edge);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect((await heading.boundingBox()).y).toBeCloseTo(resting,0);
+  await toggle.click();
+  await heading.evaluate(el=>el.closest('.tab-viewport').scrollTop=960);
+  expect((await heading.boundingBox()).y).toBeCloseTo(edge,0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  const next=page.locator('[data-deckformat="modern"]');
+  // The section may start between two whole pixels on a fractional grid.
+  expect(Math.abs((await next.boundingBox()).y-edge)).toBeLessThan(1);
+  const label=await next.locator('.section-label').boundingBox();
+  expect(label.y).toBeCloseTo(edge,0);
+  const first=next.locator('.deck-tile').first();
+  await expect(first).toBeInViewport();
+  expect((await first.boundingBox()).y).toBeGreaterThanOrEqual(label.y+label.height);
+});
+
 test('overview groups decks by format, includes favorite links and always uses tiles', async ({
   page,
 }) => {

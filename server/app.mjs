@@ -43,7 +43,8 @@ const STATIC = new Map([
   ['/android/source.zip', 'assets/android/source.zip'],
   ['/android/release.json', 'assets/android/release.json'],
   ['/', 'public/index.html'], ['/share', 'public/index.html'], ['/index.html', 'public/index.html'], ['/sw.js', 'public/sw.js'],
-  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'images/deckhand-badge.webp', 'images/google-g.svg', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
+  ...['app.js', 'app.css', 'app.js.map', 'app.css.map', 'fonts/cinzel.ttf', 'fonts/cinzel-license.txt',
+    'images/deckhand-badge.webp', 'images/google-g.svg', 'images/oracle-symbols.svg', 'life-dice.mjs', 'life-dice.LICENSE.txt']
     .map(name => ['/assets/' + name, 'public/assets/' + name]),
   ['/assets/pdf-lib.min.js', 'node_modules/pdf-lib/dist/pdf-lib.min.js'],
   ['/manifest.json', 'manifest.json'], ['/version.json', 'public/version.json'],
@@ -52,7 +53,7 @@ const STATIC = new Map([
     'og-image.png', 'badge-d.png'].map(name => ['/' + name, name])
 ]);
 const MIME = { apk: 'application/vnd.android.package-archive', zip: 'application/zip', html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
-  json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8',
+  json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8', ttf: 'font/ttf',
   png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', map: 'application/json; charset=utf-8', gz: 'application/gzip', wasm: 'application/wasm' };
 
 function json(res, status, body, headers = {}) {

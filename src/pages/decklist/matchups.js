@@ -229,15 +229,45 @@ function openMatchupEditor(d, idx, presetOpp) {
     mainPool = uniq(d.cards || []);
   const el = document.createElement('div');
   el.id = 'muOverlay';
-  el.classList.add('dialog-fade');
+  el.classList.add('dialog-fade', 'deckpick-scrim');
+  el.onclick = event => { if (event.target === el) closeTopOverlay(); };
+  wireAppDialogKeys(el, closeTopOverlay);
   document.body.appendChild(el);
   pushOverlay('matchup', () => {
+    if (src && getDeck(d.id) === d && deckMatchups(d)[idx] === src) {
+      sync();
+      const current = planFields();
+      if (current.opp && JSON.stringify(current) !== original) savePlan(current);
+    }
     fadeDialog(el);
   });
   const asArr = (which) =>
     Array.from(local[which].entries())
       .filter(([, n]) => n > 0)
       .map(([name, n]) => ({ name, n }));
+  const planFields = () => ({
+    opp: local.opp.trim(),
+    theirs: local.theirs.trim(),
+    ours: local.ours.trim(),
+    notes: local.notes.trim(),
+    in: asArr('in'),
+    out: asArr('out'),
+  });
+  const original = JSON.stringify(planFields());
+  function savePlan(fields) {
+    const plan = { ...fields, id: src ? src.id : uid(), t: Date.now() };
+    const list = deckMatchups(d);
+    const at = src ? idx : list.findIndex((m) => oppKey(m.opp) === oppKey(plan.opp));
+    if (at >= 0) list[at] = plan;
+    else list.push(plan);
+    state._muOpen = plan.id;
+    scheduleSave(d);
+    setTimeout(() => {
+      if (document.getElementById('deckLogBody')) rerenderMatchupPanel(d);
+      else if (state.builderTab === 'list') renderBuilderBody(d);
+    }, 60);
+    toast(trS('Plan saved.'));
+  }
   const tagsHtml = (which) => {
     const arr = asArr(which);
     return arr.length
@@ -282,10 +312,10 @@ function openMatchupEditor(d, idx, presetOpp) {
     if (c) c.innerHTML = oppChipsHtml(oppSuggestions(d, local.opp, 8));
   };
   const draw = () => {
-    el.innerHTML = /* HTML */ `<div class="glog-sheet">
+    el.innerHTML = /* HTML */ `<div class="glog-sheet" role="dialog" aria-modal="true" aria-label="Matchup plan">
       <div class="appoint-head">
         <span>⚔ ${trS(src ? 'Matchup plan' : 'New matchup plan')}</span
-        ><button class="icon-btn" id="muClose" style="flex:none;">✕</button>
+        ><button class="icon-btn" id="muClose" aria-label="Close matchup" style="flex:none;">✕</button>
       </div>
       <div class="glog-form">
         <div class="opp-chips" id="muOppChips">
@@ -325,7 +355,7 @@ ${escapeHtml(local.ours)}</textarea>
           placeholder="${escapeHtml(trS('Notes — on the play vs on the draw, what they side in, …'))}"
         >
 ${escapeHtml(local.notes)}</textarea>
-        <button class="primary-btn" id="muSave">${trS('Save plan')}</button>
+        ${src ? '' : '<button class="primary-btn" id="muSave">Create plan</button>'}
       </div>
     </div>`;
     wire();
@@ -374,40 +404,20 @@ ${escapeHtml(local.notes)}</textarea>
         paintBal();
       }),
     );
-    el.querySelector('#muSave').addEventListener('click', () => {
+    el.querySelector('#muSave')?.addEventListener('click', () => {
       sync();
-      const opp = local.opp.trim();
-      if (!opp) {
+      const current = planFields();
+      if (!current.opp) {
         toast(trS('Name the opposing deck first.'));
         el.querySelector('#muOpp')?.focus();
         return;
       }
-      const plan = {
-        id: src ? src.id : uid(),
-        opp,
-        theirs: local.theirs.trim(),
-        ours: local.ours.trim(),
-        notes: local.notes.trim(),
-        in: asArr('in'),
-        out: asArr('out'),
-        t: Date.now(),
-      };
-      const list = deckMatchups(d);
-      let at = src ? idx : list.findIndex((m) => oppKey(m.opp) === oppKey(opp));
-      if (at >= 0) list[at] = plan;
-      else list.push(plan);
-      state._muOpen = plan.id;
-      scheduleSave(d);
+      savePlan(current);
       history.back();
-      setTimeout(() => {
-        if (document.getElementById('deckLogBody')) rerenderMatchupPanel(d);
-        else if (state.builderTab === 'list') renderBuilderBody(d);
-      }, 60);
-      toast(trS('Plan saved.'));
     });
   }
   draw();
-  // The sheet opens at its foot: the Save button and the sideboard first.
+  // Start at the sideboard.
   requestAnimationFrame(() => {
     const sh = el.querySelector('.glog-sheet');
     if (sh) sh.scrollTop = sh.scrollHeight;
@@ -622,7 +632,6 @@ function dlPanelHtml(d) {
     return advancedFilterPanelHtml({
       deck: true,
       title: 'Deck filters',
-      back: 'Back to deck',
       body: /* HTML */ `<div class="panel-card df-compact">
         ${cardPanelEnabled() || d.virtual ? `<label class="deck-curve-filter">
           <input type="checkbox" id="dfHighlight" ${f.highlight ? 'checked' : ''}>

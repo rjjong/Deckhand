@@ -92,11 +92,14 @@ internal fun WantListName(existing:List<WantList>,close:()->Unit,list:WantList?=
     var name by remember(list?.id){mutableStateOf(list?.name.orEmpty())}
     val clean=name.trim()
     val taken=existing.any{it.id!=list?.id && it.name.equals(clean,true)} || clean.lowercase() in listOf("all wants","proxies")
-    AlertDialog(onDismissRequest=close,title={Text(if(list==null)"New want list" else "Rename want list")},text={
+    val valid=clean.isNotEmpty() && !taken
+    SheetDialog(onDismissRequest={
+        if(list!=null && valid && clean!=list.name)save(clean)
+        close()
+    },title={Text(if(list==null)"New want list" else "Rename want list")},text={
         OutlinedTextField(name,{name=it.take(80)},Modifier.fillMaxWidth(),singleLine=true,
             label={Text("List name")},isError=taken,supportingText={if(taken)Text("Choose a different name")})
-    },confirmButton={TextButton(enabled=clean.isNotEmpty() && !taken,onClick={save(clean);close()}){Text(if(list==null)"Create" else "Save")}},
-        dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    },confirmButton={if(list==null)TextButton(enabled=valid,onClick={save(clean);close()}){Text("Create")}})
 }
 
 @Composable
@@ -113,7 +116,10 @@ internal fun WantListMenu(list:WantList,existing:List<WantList>,at:IntOffset,clo
         "Rename"->WantListName(existing,close,list){save(list.copy(name=it))}
         "Share type"->{
             var value by remember{mutableStateOf(list.visibility)}
-            AlertDialog(onDismissRequest=close,title={Text("Share type")},text={
+            SheetDialog(onDismissRequest={
+                if(value!=list.visibility)save(list.copy(shareType=value))
+                close()
+            },title={Text("Share type")},text={
                 Column {
                     Text(list.name,color=Muted)
                     for(type in listOf("friends","private")){
@@ -125,12 +131,10 @@ internal fun WantListMenu(list:WantList,existing:List<WantList>,at:IntOffset,clo
                         }
                     }
                 }
-            },confirmButton={TextButton(onClick={save(list.copy(shareType=value));close()}){Text("Save")}},
-                dismissButton={TextButton(onClick=close){Text("Cancel")}})
+            })
         }
-        "Delete"->AlertDialog(onDismissRequest=close,title={Text("Delete want list")},text={
+        "Delete"->SheetDialog(onDismissRequest=close,title={Text("Delete want list")},text={
             Text("Delete “${list.name}” and remove its cards from All wants? Cards still needed by another list or deck will remain.")
-        },confirmButton={TextButton(onClick={delete();close()}){Text("Delete",color=MaterialTheme.colorScheme.error)}},
-            dismissButton={TextButton(onClick=close){Text("Cancel")}})
+        },confirmButton={TextButton(onClick={delete();close()}){Text("Delete",color=MaterialTheme.colorScheme.error)}})
     }
 }

@@ -1,3 +1,4 @@
+import { dismissFilters } from './helpers/filters.mjs';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -209,8 +210,11 @@ test('pages and full-screen tools share the themed header at desktop and narrow 
     await expect(page.locator('#cardPeekOverlay')).toHaveCount(0);
     await page.evaluate(() => switchPage('search'));
     await page.getByRole('button', { name: 'Advanced search', exact: true }).click();
-    await check('#advancedSearchScreen .app-titlebar', expected);
-    await page.locator('#advancedSearchClose').click();
+    const filters = page.locator('#advancedSearchScreen');
+    await expect(filters.locator('.app-titlebar')).toBeVisible();
+    await expect(filters.locator('#advancedSearchTitle')).toHaveCSS('font-family', expected.font);
+    await expect(filters.locator('#advancedSearchReset')).toBeInViewport();
+    await dismissFilters(page);
   }
   await page.evaluate(() => openCardInfo(headerCard));
   await mkdir('var/previews', { recursive: true });
@@ -352,9 +356,13 @@ test('choosing a trade printing saves its Cardmarket link and price refresh upgr
   await page.locator('#tradeAddOverlay .ta-tile').click();
   await page.locator('#printOverlay .ta-tile').click();
   await expect(page.locator('#printOverlay, #tradeAddOverlay')).toHaveCount(0);
-  await expect(page.locator('.tr-market')).toHaveAttribute('href', card.purchase_uris.cardmarket);
+  await expect(page.locator('a.tr-market')).toHaveAttribute('href', card.purchase_uris.cardmarket);
   expect(await page.evaluate(() => state.trade.a[0].cardmarketUrl)).toBe(
     card.purchase_uris.cardmarket,
+  );
+  const productUrl = 'https://www.cardmarket.com/en/Magic/Products?idProduct=123';
+  await page.route('**/api/trade-prices', route =>
+    route.fulfill({ json: { quotes: [{ eur: 5, product: 123 }] } }),
   );
   await page.evaluate(() => {
     delete state.trade.a[0].cardmarketUrl;
@@ -366,7 +374,7 @@ test('choosing a trade printing saves its Cardmarket link and price refresh upgr
     .poll(() =>
       page.evaluate(() => JSON.parse(localStorage.getItem(LS_PREFIX + 'trade')).a[0].cardmarketUrl),
     )
-    .toBe(card.purchase_uris.cardmarket);
-  await expect(page.locator('.tr-market')).toHaveAttribute('href', card.purchase_uris.cardmarket);
+    .toBe(productUrl);
+  await expect(page.locator('a.tr-market')).toHaveAttribute('href', productUrl);
   expect(await page.evaluate(() => state.trade.a[0].eur)).toBe(5);
 });

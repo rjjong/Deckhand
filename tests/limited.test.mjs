@@ -35,6 +35,25 @@ function fixture(t) {
   return {db,host,a,b,other,handle,call};
 }
 
+test('clearing event history is personal, preserves upcoming invitations and never edits the event',async t=>{
+  const {host,a,b,call,handle}=fixture(t);
+  const first=await call(host,'create',{kind:'draft',name:'Past draft'});
+  await call(host,'invite',{handle:handle(a)});
+  await call(a,'accept');
+  const ended=await call(host,'cancel');
+  const next=await call(host,'create',{kind:'sealed',name:'Upcoming'});
+  await call(host,'invite',{handle:handle(a)});
+  assert.equal((await call(b,'clear-history',{seat:first.me})).cleared,0);
+  const result=await call(host,'clear-history');
+  assert.equal(result.cleared,1);
+  assert.deepEqual(result.events.map(e=>e.id),[next.id]);
+  assert.equal((await call(host,'clear-history')).cleared,0);
+  assert.deepEqual((await call(host,'list')).events.map(e=>e.id),[next.id]);
+  assert.equal((await call(a,'list')).events.length,2);
+  assert.equal((await call(a,'get',{id:first.id})).rev,ended.rev);
+  assert.equal((await call(a,'clear-history')).events[0].status,'invited');
+});
+
 test('limited events require friendship to invite, approval to join and a seat to see other players',async t=>{
   const {host,a,b,other,handle,call}=fixture(t);
   const event=await call(host,'create',{kind:'draft',name:'Draft',capacity:3,pickTimer:true});
@@ -107,8 +126,12 @@ test('ghost booster lists gate every pick phase and remain private after the org
     await call(host,'next');
   }
   await call(host,'finish');
+  assert.equal((await call(host,'clear-history')).cleared,0);
+  assert.equal((await call(a,'clear-history')).cleared,0);
   await assert.rejects(call(a,'returned',{seat}),{status:403});
   await call(host,'returned',{seat});
+  assert.equal((await call(a,'clear-history')).cleared,1);
+  assert.equal((await call(host,'list')).events.length,1);
   await assert.rejects(call(host,'returned',{seat}),{status:403});
   for(const receipt of refs)assert.equal((await call(host,'pack',{receipt})).cards.length,14);
 });
@@ -225,4 +248,138 @@ test('draft sizes follow the set, shuffling is automatic and the pick clock is o
   const first=await call(host,'next');
   assert.equal(first.ends,0);
   assert.equal((await call(host,'next')).pack,2);
+});
+
+const constructed={kind:'constructed',name:'Friday night',format:'commander',mode:'casual',
+  capacity:8,startAt:Date.now()+3600000,location:'The club'};
+test('Constructed banners persist for everyone and only the organizer can change them',async t=>{
+  const {host,a,other,handle,call}=fixture(t);
+  const {art}=await call(host,'create',constructed);
+  assert.match(art,/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
+  assert.equal((await call(host,'list')).events[0].art,art);
+  assert.equal((await call(other,'get')).art,art);
+  await call(host,'invite',{handle:handle(a)});
+  assert.equal((await call(a,'get')).art,art);
+  await call(a,'accept');
+  const selected=randomUUID();
+  await assert.rejects(call(a,'settings',{...constructed,art:selected}),{status:403});
+  await assert.rejects(call(host,'settings',{...constructed,art:'not-a-printing'}),{status:400});
+  assert.equal((await call(host,'settings',constructed)).art,art);
+  const pro={...constructed,mode:'professional',bracket:3};
+  assert.equal((await call(host,'settings',{...pro,art:selected})).art,selected);
+  assert.equal((await call(host,'settings',{...pro,art:null})).art,selected);
+  assert.equal((await call(a,'get')).art,selected);
+  assert.equal((await call(host,'create',{...pro,art:selected})).art,selected);
+  assert.equal((await call(host,'create',{kind:'draft',name:'Draft',art:''})).art,null);
+});
+test('Casual constructed events are scheduled and archived without tournament state',async t=>{
+  const {host,a,other,handle,call}=fixture(t);
+  const event=await call(host,'create',{...constructed,roundMinutes:15,bracket:4,ghosting:true,pickTimer:true});
+  assert.equal(event.startAt,constructed.startAt);
+  assert.equal(event.ghosting,false);
+  for(const key of ['bracket','roundMinutes','rounds','bestOf','packs','pickTimer'])assert.equal(event[key],undefined);
+  await call(host,'invite',{handle:handle(a)});
+  assert.equal((await call(a,'get')).location,constructed.location);
+  assert.equal((await call(other,'get')).location,'');
+  await call(a,'accept');
+  const guest={guestHash:'guest'};
+  const seat=await call(guest,'join',{username:'Table guest'});
+  await call(host,'approve',{seat:seat.me});
+  const started=await call(host,'start');
+  assert.equal(started.phase,'casual');
+  assert.equal(started.players.length,3);
+  assert.equal(started.ends,0);
+  assert.deepEqual(started.seats,[]);
+  for(const op of ['round','score','next','ready','pause','extend','swap','drop','confirm'])
+    await assert.rejects(call(host,op),{status:409});
+  await assert.rejects(call(a,'finish'),{status:403});
+  const done=await call(host,'finish');
+  assert.equal(done.phase,'done');
+  assert.deepEqual(done.standings,[]);
+  assert.deepEqual(done.matches,[]);
+  assert.equal((await call(guest,'get')).mode,'casual');
+});
+
+test('Professional Commander enforces the announced bracket, including after lobby edits',async t=>{
+  const {host,a,other,handle,call}=fixture(t);
+  const config={...constructed,mode:'professional',bracket:3,rounds:1,roundMinutes:75};
+  for(const invalid of [{bracket:0},{bracket:6},{bracket:undefined},{mode:'other'},{format:'anything'},{roundMinutes:0}])
+    await assert.rejects(call(host,'create',{...config,...invalid}),{status:400});
+  await call(host,'create',config);
+  await call(host,'invite',{handle:handle(a)});
+  const invite=await call(a,'get');
+  assert.equal(invite.bracket,3);
+  assert.equal(invite.format,'commander');
+  assert.equal(invite.mode,'professional');
+  await assert.rejects(call(a,'accept',{bracket:2}),{status:409});
+  await call(a,'accept',{bracket:3});
+  await call(host,'settings',{...config,bracket:4});
+  await assert.rejects(call(host,'start'),{status:409});
+  await call(a,'bracket',{bracket:4});
+  await assert.rejects(call(other,'join'),{status:409});
+  const seat=await call(other,'join',{bracket:4});
+  await call(host,'approve',{seat:seat.me});
+  await call(host,'guest',{name:'Guest'});
+  const round=await call(host,'start');
+  assert.equal(round.phase,'round');
+  assert.ok(round.ends>Date.now()+74*60000);
+  assert.equal(round.bestOf,1);
+  const [pod]=round.matches[0];
+  assert.deepEqual(new Set(pod.pod),new Set(round.seats));
+  const match=pod.id;
+  await assert.rejects(call(a,'score',{match,winner:'someone else'}),{status:400});
+  const proposed=await call(a,'score',{match,winner:seat.me});
+  const token=proposed.matches[0][0].proposed.token;
+  await assert.rejects(call(a,'confirm',{match,token}),{status:409});
+  await assert.rejects(call(host,'finish'),{status:400});
+  await call(other,'confirm',{match,token});
+  assert.equal((await call(host,'get')).standings[0].id,seat.me);
+  await call(host,'score',{match,winner:'draw'});
+  assert.ok((await call(host,'finish')).standings.every(r=>r.pts===1 && r.d===1));
+  await assert.rejects(call(host,'score',{match,winner:seat.me}),{status:409});
+});
+
+test('Commander tables cover all attendees, include every seat in scoring and handle drops',async t=>{
+  const {host,call}=fixture(t);
+  for(let n=2;n<=16;n++){
+    await call(host,'create',{...constructed,capacity:n,mode:'professional',bracket:5,rounds:2});
+    for(let i=1;i<n;i++)await call(host,'guest',{name:'Guest '+i});
+    const e=await call(host,'start');
+    const tables=e.matches[0];
+    assert.deepEqual(tables.flatMap(m=>m.pod).sort(),[...e.seats].sort());
+    assert.ok(tables.every(m=>m.pod.length>=(n===2?2:3) && m.pod.length<=(n===5?5:4)));
+    for(const m of tables)await call(host,'score',{match:m.id,winner:m.pod.at(-1)});
+    const ranked=(await call(host,'get')).standings;
+    assert.equal(ranked.filter(r=>r.pts===3 && r.w===1).length,tables.length);
+    assert.ok(ranked.every(r=>r.w+r.l===1));
+    if(n===8){
+      const guest=tables[0].pod.slice(2).find(id=>id!==e.me);
+      await call(host,'drop',{seat:guest});
+      const next=await call(host,'round');
+      assert.equal(next.matches[1].flatMap(m=>m.pod).length,7);
+      assert.ok(!next.matches[1].some(m=>m.pod.includes(guest)));
+    }
+  }
+});
+
+test('Professional head-to-head formats use timed Swiss without boosters or a power bracket',async t=>{
+  const {host,call}=fixture(t);
+  const config={...constructed,mode:'professional',bracket:2,rounds:2};
+  await call(host,'create',config);
+  const casual=await call(host,'settings',constructed);
+  assert.equal(casual.bracket,undefined);
+  assert.equal(casual.roundMinutes,undefined);
+  const modern=await call(host,'settings',{...config,format:'modern'});
+  assert.equal(modern.bracket,undefined);
+  assert.equal(modern.packs,undefined);
+  for(const name of ['Jack','Jane'])await call(host,'guest',{name});
+  const e=await call(host,'start');
+  assert.equal(e.phase,'round');
+  assert.equal(e.matches[0].length,2);
+  assert.equal(e.matches[0][0].b,null);
+  assert.ok((await call(host,'pause')).remaining>0);
+  await call(host,'resume');
+  await assert.rejects(call(host,'round'),{status:409});
+  await call(host,'score',{match:e.matches[0][1].id,a:2,b:0});
+  assert.equal((await call(host,'round')).matches.length,2);
 });

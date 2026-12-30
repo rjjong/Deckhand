@@ -42,7 +42,7 @@ private fun GameNameDialog(label:String,action:String,limit:Int,close:()->Unit,
     val name=value.trim()
     val taken=duplicate(name)
     val focus=remember{FocusRequester()}
-    AlertDialog(onDismissRequest=close,title={Text(label)},text={
+    SheetDialog(onDismissRequest=close,title={Text(label)},text={
         Column{
             OutlinedTextField(value,{value=it.take(limit)},Modifier.fillMaxWidth().focusRequester(focus),
                 singleLine=true,label={Text(label)},isError=taken)
@@ -51,7 +51,7 @@ private fun GameNameDialog(label:String,action:String,limit:Int,close:()->Unit,
         }
     },confirmButton={
         TextButton(enabled=name.isNotBlank() && !taken,onClick={save(name)}){Text(action)}
-    },dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    })
 }
 
 @Composable
@@ -70,7 +70,7 @@ private fun FriendPicker(account:AccountModel?,selected:List<GroupMember>,close:
         }catch(e:CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
-    ToolPage("Add friend",close,subtitle="Participants",scrollable=false,apply={entering=true},addLabel="Enter name"){
+    ToolPage("Add friend",close,subtitle="Participants",scrollable=false,add={entering=true},addLabel="Enter name"){
         if(entering)GameNameDialog("Player name","Add player",60,{entering=false},
             duplicate={name->selected.any{it.guest && it.name.equals(name,true)}}){name->
             pick(GroupMember("guest:"+UUID.randomUUID(),name,0,0,null))
@@ -128,7 +128,7 @@ private fun GameParticipants(account:AccountModel?,limit:Int,won:Boolean,players
     picking?.let{friend->
         var entering by remember(friend.handle){mutableStateOf(false)}
         ToolPage("Shared decks",{picking=null},subtitle=friend.displayName,scrollable=false,
-            apply={entering=true},addLabel="Enter deck name"){
+            add={entering=true},addLabel="Enter deck name"){
             if(entering)GameNameDialog("Deck name","Add deck",99,{entering=false}){name->
                 decks[friend.handle]=GroupDeck(name,"manual:"+UUID.randomUUID(),"",0,null,null,null)
                 picking=null
@@ -197,7 +197,7 @@ fun DeckLog(deck:Shelf,account:AccountModel?,newGame:Boolean,close:()->Unit,subm
     val decks=remember{mutableStateMapOf<String,GroupDeck>()}
     var winner by remember{mutableStateOf<String?>(null)}
     ToolPage(if(add)"Log a game" else "Game log",{if(add && !newGame)add=false else close()},subtitle=deck.name,
-        scrollable=false,apply=if(add)null else {{add=true}},addLabel="Log a game"){
+        scrollable=false,add=if(add)null else {{add=true}},addLabel="Log a game"){
         if(!add)GameHistory(entries){remove=it}
         else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
@@ -236,12 +236,11 @@ fun DeckLog(deck:Shelf,account:AccountModel?,newGame:Boolean,close:()->Unit,subm
                     mana.lowercase(),turns.toIntOrNull(),if(multiplayer)"" else play.lowercase(),mull.toIntOrNull()?:0,
                     participants.takeIf{it.isNotEmpty()},winner.takeUnless{won}),false)
             },modifier=Modifier.fillMaxWidth().padding(top=8.dp).heightIn(min=48.dp),
-                colors=ButtonDefaults.buttonColors(containerColor=ButtonGold,contentColor=Ink)){Text("Save game")}
+                colors=ButtonDefaults.buttonColors(containerColor=ButtonGold,contentColor=Ink)){Text("Log game")}
         }
     }
     remove?.let{entry->
-        AlertDialog(onDismissRequest={remove=null},title={Text("Remove this game from the log?")},
-            confirmButton={TextButton(onClick={submit(entry,true);remove=null}){Text("Remove")}},
-            dismissButton={TextButton(onClick={remove=null}){Text("Cancel")}})
+        SheetDialog(onDismissRequest={remove=null},title={Text("Remove this game from the log?")},
+            confirmButton={TextButton(onClick={submit(entry,true);remove=null}){Text("Remove")}})
     }
 }

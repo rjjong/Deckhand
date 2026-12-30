@@ -145,15 +145,15 @@ function reconcilePlayingOwnership(extraDeck, { skipDeck = null, persist = true 
   return Array.from(changed);
 }
 
+function physicalPlayingSlots(card) {
+  const key = playingNameKey(card.name);
+  return playingDeckDemand(undefined, key).get(key)?.physical || [];
+}
+
 // Per-stack deck assignments use the same rules as the Playing folder.
 function playingStackDecks(item) {
-  const key = playingNameKey(item.name);
-  const owned = collectionTrackedItems().filter(
-    (candidate) => playingNameKey(candidate.name) === key,
-  );
-  const physical = playingDeckDemand(undefined, key).get(key)?.physical || [];
   const decks = new Map();
-  for (const assignment of allocatePlayingCopies(owned, physical)) {
+  for (const assignment of allocatePlayingCopies(ownedCardStacks(item), physicalPlayingSlots(item))) {
     if (assignment.item !== item) continue;
     const { deck, card } = assignment;
     if (!decks.has(deck.id)) decks.set(deck.id, { deck, cards: [] });
@@ -193,12 +193,16 @@ function ownedCardStacks(card) {
   );
 }
 
+function playingBinderStack(item) {
+  return !!item.binder && state.collection.binders.some((binder) => binder.id === item.binder);
+}
+
 function collectionCardLocations(card) {
   const items = ownedCardStacks(card);
   const printings = new Map();
-  const groups = new Map();
-  const remaining = new Map();
-  for (const item of items) {
+  if (!items.length) return printings;
+  const assignments = new Map(items.map((item) => [item, []]));
+  const add = (item, locationKey, location, quantity) => {
     const set = String(item.set || '').toLowerCase();
     const number = String(item.cn || '');
     const foil = !!item.foil;
@@ -206,25 +210,20 @@ function collectionCardLocations(card) {
     if (!printings.has(key))
       printings.set(key, { set, number, foil, setName: '', quantity: 0, locations: new Map() });
     const group = printings.get(key);
-    const quantity = Number(item.qty ?? 1);
     group.setName ||= item.set_name;
+    group.img ||= item.img;
     group.quantity += quantity;
-    groups.set(item, group);
-    remaining.set(item, quantity);
-  }
-  if (!items.length) return printings;
-  const add = (item, key, location, quantity) => {
-    const locations = groups.get(item).locations;
-    if (!locations.has(key)) locations.set(key, { item, ...location, quantity: 0 });
-    locations.get(key).quantity += quantity;
+    if (!group.locations.has(locationKey))
+      group.locations.set(locationKey, { item, ...location, quantity: 0 });
+    group.locations.get(locationKey).quantity += quantity;
   };
-  const name = playingNameKey(card.name);
-  const physical = playingDeckDemand(undefined, name).get(name)?.physical || [];
-  for (const { item, deck, card: slot } of allocatePlayingCopies(items, physical)) {
-    remaining.set(item, remaining.get(item) - 1);
-    add(item, 'deck:' + deck.id, { deck, slot }, 1);
+  for (const { item, deck, card: slot } of allocatePlayingCopies(items, physicalPlayingSlots(card))) {
+    const stock = playingBinderStack(item) ? playingBinderCopy(item, slot) : item;
+    assignments.get(item).push(stock);
+    add(stock, 'deck:' + deck.id, { deck, slot }, 1);
   }
-  for (const [item, quantity] of remaining) {
+  for (const [item, assigned] of assignments) {
+    const quantity = Number(item.qty ?? 1) - assigned.length + separateBinderQty(item, assigned);
     if (quantity > 0) add(item, 'binder:' + (item.binder || ''), {}, quantity);
   }
   return printings;
@@ -417,6 +416,7 @@ function transferCollectionCopies(card, item, source, destination, quantity, acc
 
 // Only new additions can create owned copies; opening/syncing old decks cannot.
 function ensurePlayingOwnership(deck, cards, { cond = 'NM' } = {}) {
+  if (typeof watchDeckStock === 'function') watchDeckStock(deck, cards);
   const demand = playingDeckDemand(deck);
   const owned = playingOwnedCounts();
   let changed = false;
@@ -471,6 +471,7 @@ function setPlayingProxy(deck, card, proxy, ownershipOptions) {
     scheduleSave(deck);
     return;
   }
+  if (typeof watchDeckStock === 'function') watchDeckStock(deck, [card]);
   delete card._playingMissing;
   delete card._wantsDismissed;
   if (proxy && card._playingOwned) {

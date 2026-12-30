@@ -331,6 +331,7 @@ html.desk .deck-header-name { align-items:flex-start; }
 .combo-dialog section a { color:var(--main-text); font-weight:600; text-underline-offset:3px; }
 .combo-dialog section p { margin:5px 0 0; }
 .deck-banner .deck-combos:hover { background:var(--scheme-glow); }
+html.desk .deck-banner #deckWinRate,
 .deck-banner .deck-combos,
 .deck-banner .bracket-details {
   border-radius: 22px;
@@ -338,6 +339,10 @@ html.desk .deck-header-name { align-items:flex-start; }
   font-weight: 600;
   color: var(--main-text);
   background: color-mix(in srgb, var(--main-text) 10%, transparent);
+}
+
+html.desk #deckWinRate strong {
+  font: inherit;
 }
 
 .deck-banner .bracket-details {
@@ -633,6 +638,10 @@ html .deck-workspace .mobile-overview {
   padding:calc(var(--banner-inset) + 56px) 14px 10px;
   min-height:calc(var(--banner-inset) + 140px);
 }
+/* The isolated artwork also contains the display menu. Lift it above pinned categories. */
+.mobile-overview .deck-banner:has(.deck-view-picker[open]) {
+  z-index: 20;
+}
 @media (max-width: 370px) {
   .mobile-overview .deck-banner-facts :is(.bracket-details,.deck-combos) { padding-inline:7px; }
 }
@@ -735,7 +744,7 @@ html.desk #pgFolder { width:min(100%, 340px); align-self:flex-start; margin-righ
 #pgBell svg { width:22px; height:22px; }
 .pg-notifications { display:grid; gap:6px; min-width:0; }
 .pg-notifications hr { margin:0 10px; height:0; border:0; border-top:1px solid var(--line); }
-.pg-body .pg-notification {
+.pg-notifications .pg-notification {
   display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:12px;
   color:var(--main-text); background:transparent; font:inherit; font-size:14px;
   border:1px solid transparent; border-radius:14px; text-align:left; overflow-wrap:anywhere;

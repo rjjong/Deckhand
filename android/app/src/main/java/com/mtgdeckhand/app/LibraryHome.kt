@@ -104,7 +104,7 @@ internal fun Artwork(now:Long,s:Shelf,total:Total?,folder:Boolean,metrics:ShelfM
             pressed=(origin+awaitFirstDown(false,PointerEventPass.Initial).position).round()
         }}
         .combinedClickable(onClick=open,onLongClick=if(folder && s.id.wantListId()==null)null else ({edit(pressed)}))){
-        Box(Modifier.matchParentSize().frost(0,footer,7.dp)){
+        Box(Modifier.matchParentSize().frostFooter(footer)){
             Icon(painterResource(when{
                 s.deck->R.drawable.web_decks
                 s.id=="proxies"->R.drawable.web_proxy
@@ -180,13 +180,13 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
     create:()->Unit,scan:()->Unit,other:()->Unit,newList:()->Unit){
     var query by rememberSaveable{mutableStateOf("")}
     val sortPrefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("navigation",0)
-    var sort by rememberSaveable(decks){mutableStateOf(if(decks)when(val saved=sortPrefs.getString("deckSort",null)){
-        "Creation date ↑","Creation date ↓","Name ↑","Name ↓","Modified ↓"->saved
+    var sort by rememberSaveable(decks){mutableStateOf(if(decks)when(val saved=sortPrefs.getString("deckSort",null).orEmpty()){
+        in librarySortLabels->saved
         "Modified · oldest first"->"Modified ↓"
         else->"Modified ↑"
     } else sortPrefs.getString("collectionSort","Creation date ↑")!!)}
     var sorting by remember{mutableStateOf(false)}
-    var grouping by remember{mutableStateOf(sortPrefs.getString("deckLibraryGroup","Format")?:"Format")}
+    var grouping by remember{mutableStateOf(sortPrefs.getString("deckLibraryGroup",null)?.takeIf{it in libraryGrouping}?:"Format")}
     var collapsed by remember{mutableStateOf(setOf<String>())}
 
     val gallery=LocalGallery.current
@@ -198,12 +198,10 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
     var selected by remember(unfiled,decks){mutableStateOf(emptySet<Copy>())}
     androidx.activity.compose.BackHandler(selected.isNotEmpty()){selected=emptySet()}
     val counts=remember(totals){totals.associateBy{it.shelf}}
-    val groups=remember(shelves,folders,decks,query,sort,counts,grouping){
+    val groups=remember(shelves,folders,decks,query,sort,counts,grouping,metrics){
         val entries=shelves.filter{it.deck==decks}
-        val sections=if(decks && grouping=="None")mapOf("" to entries)
-            else if(decks)linkedMapOf("Favorites" to entries.filter{it.fav})+
-            entries.groupBy{deckFormats[it.format.lowercase()]?:it.format}
-            else linkedMapOf("Binders" to entries,
+        if(decks)return@remember deckLibrarySections(entries.filter{it.name.contains(query.trim(),true)},metrics,grouping,sort)
+        val sections=linkedMapOf("Binders" to entries,
                 "Wants" to folders.filter{it.id.isWantFolder()},
                 "Folders" to folders.filterNot{it.id==unsorted.id || it.id.isWantFolder()})
         sections.mapValues{(_,list)->
@@ -211,14 +209,12 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
             when(sort){
                 "Creation date","Creation date ↑"->result.sortedByDescending{it.createdAt}
                 "Creation date ↓"->result.sortedBy{it.createdAt.takeIf{date->date>0}?:Long.MAX_VALUE}
-                "Modified ↑"->result.sortedByDescending{it.updatedAt}
-                "Modified ↓"->result.sortedBy{if(it.updatedAt>0)it.updatedAt else Long.MAX_VALUE}
                 "Name ↑"->result.sortedBy{it.name.lowercase()}
                 "Name ↓"->result.sortedByDescending{it.name.lowercase()}
                 "Most cards"->result.sortedByDescending{counts[it.id]?.total?:0}
                 else->result.sortedByDescending{it.fav}
             }
-        }.filterValues{it.isNotEmpty()}
+        }.filterValues{it.isNotEmpty()}.map{(label,items)->LibrarySection(label,items)}
     }
     GlassPage(header={
         PageBar(if(decks)"My decks" else "Collection",menu){
@@ -230,19 +226,21 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
         }
     }){inset->
         Box(Modifier.fillMaxSize()){
-            LazyVerticalGrid(GridCells.Adaptive(144.dp),contentPadding=PaddingValues(top=inset+SearchGap,bottom=88.dp),
+            val scroll=rememberLazyGridState()
+            val headers=rememberCategoryHeaders(scroll,inset)
+            LazyVerticalGrid(GridCells.Adaptive(144.dp),state=scroll,modifier=Modifier.frostCategories(headers),contentPadding=PaddingValues(top=inset+SearchGap,bottom=88.dp),
                 horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 item(span={GridItemSpan(maxLineSpan)}){
                     SearchPill(query,{query=it},if(decks)"Search decks..." else "Search folders..."){
                         Box{
                             IconButton(onClick={sorting=true}){SortGlyph()}
                             AnchoredMenu(sorting,{sorting=false}){
-                                (if(decks)listOf("Modified ↑","Modified ↓","Creation date ↑","Creation date ↓","Name ↑","Name ↓") else listOf("Creation date ↑","Creation date ↓","Name ↑","Name ↓","Most cards")).forEach{option->
-                                    DropdownMenuItem(text={Text(option,color=if(sort==option)AccentText else Foreground)},onClick={sort=option;sorting=false;sortPrefs.edit().putString(if(decks)"deckSort" else "collectionSort",option).apply()})
+                                (if(decks)librarySortLabels.keys else listOf("Creation date ↑","Creation date ↓","Name ↑","Name ↓","Most cards")).forEach{option->
+                                    DropdownMenuItem(text={Text(if(decks)librarySortLabels.getValue(option) else option,color=if(sort==option)AccentText else Foreground)},onClick={sort=option;sorting=false;sortPrefs.edit().putString(if(decks)"deckSort" else "collectionSort",option).apply()})
                                 }
                             }
                         }
-                        if(decks)GroupButton(listOf("Format","None"),grouping){
+                        if(decks)GroupButton(libraryGrouping,grouping){
                             grouping=it
                             sortPrefs.edit().putString("deckLibraryGroup",it).apply()
                         }
@@ -267,10 +265,10 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                         if(query.isBlank())Button(colors=goldButtonColors(),onClick=create){Text("New deck")}
                     }
                 }
-                groups.forEach{(label,items)->
-                    if(label.isNotEmpty())item(span={GridItemSpan(maxLineSpan)}){
-                        CategoryTitle(label,items.size,label in collapsed){
-                            collapsed=if(label in collapsed)collapsed-label else collapsed+label
+                groups.forEach{(label,items,colors,estimated)->
+                    if(label.isNotEmpty())categoryHeader(headers,label){
+                        CategoryTitle(label,items.size,label in collapsed,colors=colors,estimated=estimated){
+                            collapsed=headers.toggle(label,collapsed,hasNext=label!=groups.last().label || (!decks && unfiled.isNotEmpty()))
                         }
                     }
                     if(label !in collapsed)items(items,key={label+"/"+it.id}){s->
@@ -278,9 +276,8 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                     }
                 }
                 if(!decks && unfiled.isNotEmpty()){
-                    item(span={GridItemSpan(maxLineSpan)}){
-                        Text("Unsorted · ${unfiled.sumOf{it.qty}}",Modifier.fillMaxWidth().padding(vertical=10.dp),
-                            fontFamily=Cinzel,fontSize=14.sp,fontWeight=FontWeight.Bold)
+                    categoryHeader(headers,"Unsorted"){
+                        Box(Modifier.padding(vertical=10.dp)){CategoryLabel("Unsorted · ${unfiled.sumOf{it.qty}}")}
                     }
                     items(unfiled){card->
                         val picked=card in selected
@@ -342,11 +339,17 @@ fun MenuEntry(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-internal fun CategoryTitle(label:String,count:Int,collapsed:Boolean,hold:(()->Unit)?=null,toggle:()->Unit){
+internal fun CategoryTitle(label:String,count:Int,collapsed:Boolean,hold:(()->Unit)?=null,
+    colors:String="",estimated:Boolean=false,toggle:()->Unit){
     Row(Modifier.fillMaxWidth().combinedClickable(onClick=toggle,onLongClick=hold)
         .padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-        CategoryLabel("$label · $count")
+        if(colors.isNotEmpty()){
+            DeckGlyphs(colors.map{it.toString()})
+            Spacer(Modifier.width(6.dp))
+        }
+        Box(Modifier.weight(1f,fill=false)){CategoryLabel("$label · $count")}
         Icon(Icons.Default.KeyboardArrowDown,null,Modifier.padding(start=5.dp).size(17.dp).rotate(if(collapsed)-90f else 0f))
+        if(estimated)Text("Includes estimates",Modifier.padding(start=8.dp),color=Muted,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 
@@ -371,13 +374,12 @@ internal fun BoxScope.CollectionSelection(selected:Set<Copy>,transfer:(List<Copy
         val removable=available
         val count=removable.sumOf{it.qty}
         val kept=selected.sumOf{it.qty}-count
-        AlertDialog(onDismissRequest={confirm=false},title={Text("Remove from collection?")},
+        SheetDialog(onDismissRequest={confirm=false},title={Text("Remove from collection?")},
             text={Text(buildString{
                 if(count>0)append("Permanently remove $count ${if(count==1)"copy" else "copies"} from your collection? ")
                 if(kept>0)append("$kept ${if(kept==1)"copy in Playing will stay" else "copies in Playing will stay"} in your collection.")
             })},
-            confirmButton={if(count>0)TextButton(onClick={confirm=false;remove(removable);clear()}){Text("Remove",color=IssueRed)}},
-            dismissButton={TextButton(onClick={confirm=false}){Text(if(count>0)"Cancel" else "Close")}})
+            confirmButton={if(count>0)TextButton(onClick={confirm=false;remove(removable);clear()}){Text("Remove",color=IssueRed)}})
     }
     fun choose(deck:Boolean){
         transfer(if(deck || remove==null)selected.map{it.copy(qty=1)} else available,deck)

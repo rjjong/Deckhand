@@ -2,9 +2,16 @@ function leRounds(e, main, side, controls) {
   const host = leHost(e),
     round = e.matches.at(-1),
     mine = leMatch(e);
-  const score = (s) => s.a + '–' + s.b + (s.d ? ' · ' + s.d + ' drawn' : '');
+  const score = (s) =>
+    s.winner
+      ? s.winner === 'draw'
+        ? 'Draw'
+        : 'Winner · ' + leName(e, s.winner)
+      : s.a + '–' + s.b + (s.d ? ' · ' + s.d + ' drawn' : '');
   const label = (t) =>
-    leName(e, t.a) + ' ' + (t.result ? score(t.result) : 'vs') + ' ' + leName(e, t.b);
+    t.pod
+      ? t.pod.map((id) => leName(e, id)).join(' · ') + (t.result ? '<br>' + score(t.result) : '')
+      : leName(e, t.a) + ' ' + (t.result ? score(t.result) : 'vs') + ' ' + leName(e, t.b);
   function actions(t) {
     if (!t.b) return '';
     const canConfirm = t.proposed && (host || t.proposed.by !== e.me);
@@ -38,7 +45,9 @@ function leRounds(e, main, side, controls) {
       );
       if (!final && ready) main.push(leButton('finish', 'Finish early'));
     }
-    const swappable = round.filter((t) => !t.b || (!t.result && !t.proposed)).length > 1;
+    const swappable =
+      e.kind !== 'constructed' &&
+      round.filter((t) => !t.b || (!t.result && !t.proposed)).length > 1;
     side.push(
       leSection(
         'Tables · ' + round.filter((t) => t.result).length + ' / ' + round.length,
@@ -64,7 +73,7 @@ function leRounds(e, main, side, controls) {
       <span>${w}–${l}–${d}</span><b>${pts} pts</b></summary>
       ${e.matches
         .map((r, j) => {
-          const t = r.find((t) => t.a === id || t.b === id);
+          const t = r.find((t) => leAtTable(t, id));
           return t ? `<small>Round ${j + 1} · ${label(t)}</small>` : '';
         })
         .join('')}</details>`,
@@ -102,17 +111,27 @@ function limitedScore(e, t) {
   const max = (e.bestOf + 1) / 2;
   const field = (k, title, n) =>
     `<label class="le-number">${title}<input type="number" name="${k}" required value="${score[k]}" min="0" max="${n}"></label>`;
+  const fields = t.pod
+    ? `<label>Winner<select name="winner" data-nsel required>
+    <option value="">Choose a result</option>
+    ${[...t.pod, 'draw'].map((id) => `<option value="${id}" ${score.winner === id ? 'selected' : ''}>${id === 'draw' ? 'Draw' : leName(e, id)}</option>`).join('')}
+    </select></label>`
+    : `<small>Best of ${e.bestOf} · Games won</small>${field('a', leName(e, t.a), max)}${field('b', leName(e, t.b), max)}${field('d', 'Draws', 9)}`;
   const box = limitedDialog(
     t.result ? 'Override result' : 'Match result',
     `<form class="le-stack">
-    <small>Best of ${e.bestOf} · Games won</small>${field('a', leName(e, t.a), max)}${field('b', leName(e, t.b), max)}${field('d', 'Draws', 9)}
-    <button class="le-btn primary">${leHost(e) ? 'Save result' : 'Submit result'}</button></form>`,
+    ${fields}
+    <button class="le-btn primary">${leHost(e) ? 'Record result' : 'Submit result'}</button></form>`,
   );
   box.querySelector('form').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = ev.target.elements;
-    const data = { match: t.id, a: +f.a.value, b: +f.b.value, d: +f.d.value, rev: e.rev };
-    if (Math.min(data.a, data.b) >= max) {
+    const data = {
+      match: t.id,
+      rev: e.rev,
+      ...(t.pod ? { winner: f.winner.value } : { a: +f.a.value, b: +f.b.value, d: +f.d.value }),
+    };
+    if (!t.pod && Math.min(data.a, data.b) >= max) {
       box.querySelector('[data-error]').textContent = 'Both players cannot win the match.';
       return;
     }
@@ -217,17 +236,24 @@ document.addEventListener(
 
 function limitedLife(e, t) {
   if (!t?.b || leMatch(e)?.id !== t.id || state.lifeOpen) return;
-  const other = t.a === e.me ? t.b : t.a;
-  const names = [other, e.me].map((id) => e.players.find((p) => p.id === id).name);
+  const seats = t.pod || [t.a, t.b];
+  const names = [...seats.filter((id) => id !== e.me), e.me].map(
+    (id) => e.players.find((p) => p.id === id).name,
+  );
   if (state.life.setupDone) lifeAutosave({ immediate: true });
   limited.table = { id: t.id, original: state.life, right: false };
   state.life =
     limited.resume?.id === t.id
       ? limited.resume.game
       : {
-          count: 2,
-          layout: '2f',
-          format: 'constructed',
+          count: names.length,
+          layout: LIFE_LAYOUTS.find((l) => l.count === names.length).id,
+          format:
+            e.format === 'predh'
+              ? 'commander'
+              : LIFE_FMTS.includes(e.format)
+                ? e.format
+                : 'constructed',
           players: null,
           _keepNames: names,
           history: [],

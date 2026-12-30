@@ -89,20 +89,19 @@ function scannerSettingsFieldsHtml(prefix = '') {
       <input id="${prefix}scannerNameCooldown" type="checkbox"
         ${settings.scannerNameCooldown ? ' checked' : ''} />
     </label>
-    <label class="scanner-setting-toggle" for="${prefix}scannerLocalMatching">
-      <span
-        ><strong>Match cards locally</strong
-        ><small
-          >Downloads and caches the latest recognition catalog on this device, using additional
-          storage. Card details and images may still need an internet connection.</small
-        ></span
-      >
-      <input
-        type="checkbox"
-        id="${prefix}scannerLocalMatching"
-        ${settings.scannerLocalMatching ? ' checked' : ''}
-      />
-    </label>
+    <div class="scanner-setting-toggle scanner-local">
+      <label for="${prefix}scannerLocalMatching"><strong>Match on this device</strong></label>
+      <button type="button" class="scanner-refresh" id="${prefix}scannerCatalogRefresh"
+        aria-label="Refresh recognition catalog" title="Refresh recognition catalog"
+        ${settings.scannerLocalMatching ? '' : 'hidden'}>${ICONS.restart}</button>
+      <input type="checkbox" id="${prefix}scannerLocalMatching"
+        aria-describedby="${prefix}scannerCatalogHint"
+        ${settings.scannerLocalMatching ? 'checked' : ''} />
+      <small id="${prefix}scannerCatalogHint" role="status" ${settings.scannerLocalMatching ? '' : 'hidden'}>
+        Downloads and caches the latest recognition catalog on this device. Card details and images
+        may still need an internet connection.
+      </small>
+    </div>
     <fieldset class="scanner-set-filters">
       <legend>Set filters</legend>
       <p class="scanner-settings-note">
@@ -134,9 +133,12 @@ function scannerSettingsFieldsHtml(prefix = '') {
           ${settings.scannerExcludePromoSets ? 'checked' : ''}
         />
       </label>
-      <label class="scanner-setting-field" for="${prefix}scannerSetSearch"
-        ><strong>Exclude other sets</strong></label
-      >
+      <div class="scanner-set-heading">
+        <label for="${prefix}scannerSetSearch"><strong>Exclude other sets</strong></label>
+        <button type="button" class="ghost-btn" id="${prefix}scannerSetChoose" aria-haspopup="dialog">
+          ${ICONS.decks} Choose sets
+        </button>
+      </div>
       <div class="scanner-set-search app-search-field">
         <input
           id="${prefix}scannerSetSearch"
@@ -190,6 +192,28 @@ function wireScannerSettings(root = document, prefix = '') {
       state[key] = event.target.checked;
       persistSettings();
     });
+  const local = field('scannerLocalMatching');
+  const refresh = field('scannerCatalogRefresh');
+  const hint = field('scannerCatalogHint');
+  local.addEventListener('change', () => {
+    refresh.hidden = hint.hidden = !local.checked;
+  });
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    hint.textContent = 'Checking for catalog updates…';
+    try {
+      await scannerRefreshCatalog((ratio) => {
+        hint.textContent = ratio
+          ? 'Updating catalog… ' + Math.round(ratio * 100) + '%'
+          : 'Updating catalog…';
+      });
+      hint.textContent = 'Catalog is up to date. New scans will use the latest catalog.';
+    } catch {
+      hint.textContent = 'Couldn’t update the catalog. Check your connection and try again.';
+    } finally {
+      refresh.disabled = false;
+    }
+  };
   wireScannerSetFilters(root, prefix);
 }
 
@@ -199,33 +223,45 @@ function wireScannerSetFilters(root, prefix) {
     selected = field('scannerSetSelected'),
     results = field('scannerSetResults');
   if (!input || !selected || !results) return;
-  const sets = () => (state.allSetsRaw || []).filter((set) => !set.digital);
-  const save = (code, remove = false) => {
-    const codes = new Set(normalizeScannerSettings(state).scannerExcludedSets);
-    if (remove) codes.delete(code);
-    else if (codes.size < 1000) codes.add(code);
+  const sets = () =>
+    (state.allSetsRaw || []).filter((set) => !set.digital && /^[a-z0-9]{2,12}$/.test(set.code));
+  const apply = (codes) => {
     state.scannerExcludedSets = [...codes].sort();
     persistSettings();
     renderSets();
   };
+  const save = (code, remove = false) => {
+    const codes = new Set(normalizeScannerSettings(state).scannerExcludedSets);
+    if (remove) codes.delete(code);
+    else if (codes.size < 1000) codes.add(code);
+    apply(codes);
+  };
+  field('scannerSetChoose').onclick = (event) => {
+    openScannerSetPicker(event.currentTarget, sets, apply);
+  };
   function renderSets() {
     const codes = normalizeScannerSettings(state).scannerExcludedSets;
+    const catalog = sets();
+    const byCode = new Map(catalog.map((set) => [set.code, set]));
     selected.innerHTML = codes
       .map((code) => {
-        const set = sets().find((set) => set.code === code);
-        return `<button type="button" class="ghost-btn" data-remove-set="${code}" aria-label="Allow ${escapeHtml(set?.name || code.toUpperCase())}">${escapeHtml(set?.name || code.toUpperCase())} ${ICONS.close}</button>`;
+        const name = escapeHtml(byCode.get(code)?.name || code.toUpperCase()).replaceAll(
+          '"',
+          '&quot;',
+        );
+        return `<button type="button" class="ghost-btn" data-remove-set="${code}" aria-label="Allow ${name}">${name} ${ICONS.close}</button>`;
       })
       .join('');
     const query = input.value.trim().toLowerCase();
     const matches = query
-      ? sets()
+      ? catalog
           .filter((set) => (set.name + ' ' + set.code).toLowerCase().includes(query))
           .slice(0, 20)
       : [];
     results.innerHTML = matches
       .map(
         (set) =>
-          `<label class="scanner-setting-toggle"><span>${escapeHtml(set.name)} <small>${escapeHtml(set.code.toUpperCase())}</small></span><input type="checkbox" data-exclude-set="${escapeHtml(set.code)}" aria-label="Exclude ${escapeHtml(set.name)}" ${codes.includes(set.code) ? 'checked' : ''}></label>`,
+          `<label class="scanner-setting-toggle"><span>${escapeHtml(set.name)} <small>${escapeHtml(set.code.toUpperCase())}</small></span><input type="checkbox" data-exclude-set="${escapeHtml(set.code)}" aria-label="Exclude ${escapeHtml(set.name).replaceAll('"', '&quot;')}" ${codes.includes(set.code) ? 'checked' : ''}></label>`,
       )
       .join('');
     if (query && !matches.length)
@@ -276,6 +312,99 @@ function wireScannerSetFilters(root, prefix) {
   renderSets();
 }
 
+function openScannerSetPicker(trigger, getSets, apply) {
+  if (reusableDialog('scannerSetPicker')) return;
+  const initial = normalizeScannerSettings(state).scannerExcludedSets;
+  const selected = new Set(initial);
+  const el = document.createElement('div');
+  el.id = 'scannerSetPicker';
+  el.className = 'deckpick-scrim card-transfer-backdrop';
+  el.innerHTML = cardTransferDialogHtml(
+    'Exclude sets',
+    '',
+    `<label class="app-search-field scanner-set-query">${ICONS.search}
+       <input type="search" aria-label="Search set name or code" placeholder="Search set name or code" autocomplete="off" />
+     </label>
+     <div class="scanner-set-summary" role="status"><span></span><span></span></div>
+     <div class="scanner-set-list" role="group" aria-label="Sets to exclude"></div>`,
+    `<button class="ghost-btn" type="button" data-cancel>Cancel</button>
+     <button class="primary-btn" type="button" data-apply disabled>Apply</button>`,
+  );
+  const parent = trigger.closest('.deckpick-scrim');
+  if (parent) parent.inert = true;
+  brSheetOpen(el, 'scanner-set-picker', () => {
+    if (parent) parent.inert = false;
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  });
+  wireCardTransferDialog(el);
+  const search = el.querySelector('input');
+  const list = el.querySelector('.scanner-set-list');
+  const [selection, count] = el.querySelectorAll('.scanner-set-summary span');
+  const confirm = el.querySelector('[data-apply]');
+  el.querySelector('[data-cancel]').onclick = closeTopOverlay;
+  confirm.onclick = () => {
+    apply(selected);
+    closeTopOverlay();
+  };
+  function updateSelection() {
+    selection.textContent = selected.size >= 1000 ? '1,000 set limit' : selected.size + ' selected';
+    confirm.disabled =
+      initial.length === selected.size && initial.every((code) => selected.has(code));
+    if (selected.size >= 999) {
+      for (const input of list.querySelectorAll('input')) {
+        input.disabled = selected.size >= 1000 && !input.checked;
+      }
+    }
+  }
+  list.onchange = ({ target }) => {
+    if (target.checked) selected.add(target.value);
+    else selected.delete(target.value);
+    updateSelection();
+  };
+  let sets = [];
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    let matches = 0;
+    sets.forEach((set, index) => {
+      const match = set.code.includes(term) || set.name.toLowerCase().includes(term);
+      list.children[index].hidden = !match;
+      if (match) matches++;
+    });
+    count.textContent = matches === 1 ? '1 set' : matches + ' sets';
+    list.querySelector('p').hidden = matches !== 0;
+    list.scrollTop = 0;
+  }
+  async function load() {
+    search.disabled = true;
+    list.innerHTML = '<p>Loading sets…</p>';
+    if (!getSets().length) await resolveLegalSets(true);
+    if (!el.isConnected) return;
+    sets = getSets().sort((a, b) => a.name.localeCompare(b.name));
+    if (!sets.length) {
+      list.innerHTML =
+        '<p>Couldn’t load sets.</p><button class="ghost-btn" type="button">Retry</button>';
+      list.querySelector('button').onclick = load;
+      return;
+    }
+    search.disabled = false;
+    search.oninput = filter;
+    list.innerHTML =
+      sets
+        .map(
+          ({ name, code }) =>
+            `<label>
+         <span class="scanner-set-symbol" aria-hidden="true">${setIcoHtml(code)}</span>
+         <span>${escapeHtml(name)}<small>${code.toUpperCase()}</small></span>
+         <input type="checkbox" value="${code}" ${selected.has(code) ? 'checked' : ''} />
+       </label>`,
+        )
+        .join('') + '<p>No sets found</p>';
+    updateSelection();
+    filter();
+  }
+  load();
+}
+
 function openScannerSettingsDialog(trigger, onChanged, onClosed) {
   if (reusableDialog('scannerSettingsDialog')) return;
   const original = JSON.stringify(normalizeScannerSettings(state));
@@ -287,7 +416,6 @@ function openScannerSettingsDialog(trigger, onChanged, onClosed) {
     'Card scanner',
     '',
     `<div class="scanner-settings">${scannerSettingsFieldsHtml(prefix)}</div>`,
-    '<button type="button" class="ghost-btn dialog-secondary" id="scannerSettingsDone">Done</button>',
   );
   const camera = document.getElementById('cardScannerCamera');
   const wasInert = camera?.inert;
@@ -307,5 +435,4 @@ function openScannerSettingsDialog(trigger, onChanged, onClosed) {
   });
   wireScannerSettings(el, prefix);
   wireCardTransferDialog(el);
-  el.querySelector('#scannerSettingsDone').onclick = closeTopOverlay;
 }

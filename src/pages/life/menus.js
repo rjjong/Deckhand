@@ -87,7 +87,7 @@ function openLifePanel(id, key) {
   renderLifeOverlay();
   pushOverlay(id, () => {
     state.life[key] = false;
-    fadeDialog(document.querySelector('#lifeOverlay .life-popup'), () => {
+    fadeDialog(document.querySelector('#lifeOverlay .life-popup')?.parentElement, () => {
       renderLifeOverlay();
       if (!closeLifeRoll) document.getElementById('lifeCogBtn')?.focus({ preventScroll: true });
     });
@@ -98,7 +98,7 @@ function openLifePanel(id, key) {
 function dicePopHtml() {
   const d = (value, label, icon) =>
     `<button type="button" class="hub-card dice-opt" data-die="${value}"><span class="hub-icon" aria-hidden="true">${icon}</span><strong>${label}</strong></button>`;
-  return /* HTML */ `<div id="diceShield"></div>
+  return /* HTML */ `<div id="diceShield">
     <section
       id="dicePop"
       class="life-panel life-popup dialog-fade"
@@ -110,7 +110,7 @@ function dicePopHtml() {
       <div class="dice-grid life-popup-body">
         ${[4, 6, 8, 10, 12, 20].map((n) => d(n, `D${n}`, lifeDieIcon(n))).join('')}${d('coin', trS('Coin'), ICONS.coin)}${d('high', 'Highest roll', folderIconSvg('bottle', 24))}
       </div>
-    </section>`;
+    </section></div>`;
 }
 
 function closeLifePopup() {
@@ -144,7 +144,6 @@ function renderLifeOverlay() {
   const popupOpen = state.life.historyOpen || state.life.settingsOpen || state.life.diceOpen;
   el.innerHTML = /* HTML */ `<div class="overlay-inner">
     <main>
-      <div id="lifeSettingsPanel"></div>
       <div id="lifeGrid" ${popupOpen ? 'inert' : ''}></div>
     </main>
     <div id="lifeHistoryPanel"></div>
@@ -164,7 +163,7 @@ function renderLifeOverlay() {
       ${state.life.menuOpen ? `<div id="lifeMenuShield"></div>${lifeMenuPopHtml()}` : ''}
     </div>
     ${state.life.diceOpen ? dicePopHtml() : ''}
-    ${state.life.settingsOpen ? '<div id="lifePanelShield"></div>' : ''}
+    ${state.life.settingsOpen ? '<div id="lifeSettingsPanel"></div>' : ''}
   </div>`;
   if (state.life.menuOpen) {
     const openAction = (action) => {
@@ -196,8 +195,9 @@ function renderLifeOverlay() {
   renderSettingsPanel();
   wireLifeCenterButton(el.querySelector('#lifeCogBtn'));
   renderLifeGrid();
-  document.getElementById('lifePanelShield')?.addEventListener('click', closeLifePopup);
-  document.getElementById('diceShield')?.addEventListener('click', closeLifePopup);
+  el.querySelector('#lifeSettingsPanel, #diceShield')?.addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeLifePopup();
+  });
   el.querySelectorAll('[data-life-close]').forEach((b) =>
     b.addEventListener('click', closeLifePopup),
   );
@@ -348,33 +348,22 @@ function openSetLifePopup(idx) {
     <h2 id="setLifeTitle">${escapeHtml(p.name)}</h2>
     <label class="hub-footnote" for="setLifeInput">${'Set life total'}</label>
     <input id="setLifeInput" type="number" inputmode="numeric" value="${p.life}" />
-    <div class="dialog-actions">
-      <button type="button" class="dp-cancel dialog-secondary" id="setLifeCancel">
-        ${trS('Cancel')}
-      </button>
-      <button type="button" class="primary-btn dialog-primary" id="setLifeOk">${'Set'}</button>
-    </div>
   </div>`;
-  const close = () => fadeDialog(el);
-  const commit = () => {
-    const target = parseInt(document.getElementById('setLifeInput').value, 10);
-    if (isNaN(target)) {
-      toast('Enter a number.');
-      return;
-    }
-    close();
-    const diff = target - p.life;
-    if (diff !== 0) adjustLifeField(idx, 'life', diff);
+  const inp = el.querySelector('#setLifeInput');
+  const original = inp.value;
+  const close = () => {
+    if (el.inert) return;
+    const target = inp.valueAsNumber;
+    fadeDialog(el);
+    if (inp.value !== original && Number.isSafeInteger(target) && target !== p.life)
+      adjustLifeField(idx, 'life', target - p.life);
   };
-  document.getElementById('setLifeCancel').addEventListener('click', close);
-  document.getElementById('setLifeOk').addEventListener('click', commit);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
   });
   wireAppDialogKeys(el, close);
-  const inp = document.getElementById('setLifeInput');
   inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') commit();
+    if (e.key === 'Enter') close();
   });
   setTimeout(() => {
     if (inp.isConnected) {

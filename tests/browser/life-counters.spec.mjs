@@ -907,7 +907,7 @@ test('player name requires a hold and remembers ranked, removable choices', asyn
   };
   await edit();
   await page.locator('#iapInput').fill('Alex');
-  await page.locator('#iapOk').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect(name).toHaveText('Alex');
   await page.evaluate(() => {
     lifeNameHistory().use('Bob');

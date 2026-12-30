@@ -96,16 +96,19 @@ function decklistPageHtml() {
     </div>
     <div id="builderBody" role="tabpanel" aria-labelledby="deckTab-${state.builderTab}"></div>`
     }
-    <button
-      type="button"
-      class="deck-fab"
-      id="dockAddCards"
-      aria-label="Add cards to this deck"
-      aria-haspopup="dialog"
-      title="Add cards"
-    >
-      ${ICONS.plus}
-    </button>
+    <div id="deckFloatingActions">
+      <div id="deckViewDock"></div>
+      <button
+        type="button"
+        class="deck-fab"
+        id="dockAddCards"
+        aria-label="Add cards to this deck"
+        aria-haspopup="dialog"
+        title="Add cards"
+      >
+        ${ICONS.plus}
+      </button>
+    </div>
   </main>`;
 }
 

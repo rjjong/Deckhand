@@ -418,6 +418,42 @@
 .pt-grip {
   min-width: 0;
   flex: none;
+  display: flex;
+  gap: var(--pt-gap);
+  container-type: inline-size;
+}
+.pt-held {
+  min-width: 0;
+  flex: 1;
+}
+.pt-command {
+  flex: none;
+  border-right: 1px solid var(--pt-edge);
+  padding-right: var(--pt-gap);
+}
+.pt-command-title {
+  width: 100%;
+  min-height: 19px;
+  padding: 0;
+  margin-bottom: 4px;
+  background: none;
+  border: none;
+  font-size: 13px;
+  color: var(--scheme-label);
+}
+.pt-leaders {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 4px;
+}
+.pt-leaders .pt-card {
+  width: min(21cqw, clamp(72px, 10.5dvh, 106px));
+}
+@container (max-width: 460px) {
+  .pt-command + .pt-held .pt-grip-title small {
+    display: none;
+  }
 }
 .pt-grip-title {
   justify-content: space-between;
@@ -680,6 +716,17 @@ body:has(#ptOverlay) #previewRoot .card-preview-backdrop {
     flex-wrap: wrap;
     justify-content: center;
   }
+  .pt-command + .pt-held .pt-hand {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+  .pt-command-title {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .pt-leaders .pt-card {
+    width: min(22cqw, 60px);
+  }
   .pt-grip-title small {
     display: none;
   }
@@ -880,6 +927,9 @@ body:has(#ptOverlay) #previewRoot .card-preview-backdrop {
   }
   .pt-hand .pt-card {
     width: clamp(79px, calc((100% - 48px) / 7), min(15vh, 176px));
+  }
+  .pt-leaders .pt-card {
+    width: clamp(79px, calc((100cqw - 86px) / 9), min(15vh, 176px));
   }
   .pt-grip-title small {
     font-size: 12px;

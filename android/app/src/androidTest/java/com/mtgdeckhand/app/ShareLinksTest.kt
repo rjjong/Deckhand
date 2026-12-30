@@ -163,7 +163,7 @@ class ShareLinksTest {
             expectText("Request sent")
             tap("Accept")
             expectText("Friends")
-            tap("Close")
+            dismissSheet()
             expectText("3 friends")
             assertEquals(listOf(Triple("connections",remote,"original"),Triple("request",local,null),
                 Triple("accept","1111111111111111@deckhand","other")),calls.toList())
@@ -217,6 +217,40 @@ class ShareLinksTest {
             expectText("Add a public comment…")
             assertEquals(publication,calls.last{it["op"]=="comments"}["deck"])
         }finally{inst.runOnMainSync{activity.finish()}}
+    }
+
+    @Test fun tradePickerDisablesOpenTradesAndOffersAvailableFriends(){
+        val context=inst.targetContext
+        val owner=UUID.randomUUID().toString()
+        val activity=inst.startActivitySync(Intent(context,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        try{
+            val picked=CopyOnWriteArrayList<String>()
+            val account=AccountModel(activity.application,{Session(owner,"fixture","","")},{_,params->
+                assertEquals("list",params["op"])
+                com.google.gson.Gson().fromJson("""{"friends":[
+                    {"handle":"$local","name":"Alex"},
+                    {"handle":"$remote","name":"Jamie","remote":true,"canTrade":true},
+                    {"handle":"mage-111111111111","name":"Robin","nickname":"Friday pod"}],
+                    "trades":[{"handle":"$local","state":"active"},{"handle":"$remote","state":"pending"}]}""",
+                    GroupReply::class.java)
+            }){_,_->Snapshot(1,emptyList(),emptyList())}
+            inst.runOnMainSync{activity.setContent{GuildTheme{Surface{
+                if(account.active)TradeFriends(account,{}){picked.add(it.name)}
+            }}}}
+            expectText("Trade already open")
+            expectText("Trade request pending")
+            for(name in listOf("Alex","Jamie")){
+                val label=nodes(inst.uiAutomation.rootInActiveWindow).first{it.text?.toString()==name}
+                assertTrue(generateSequence(label){it.parent}.any{!it.isEnabled})
+            }
+            tap("Friday pod")
+            inst.waitForIdleSync()
+            assertEquals(listOf("Robin"),picked)
+        }finally{
+            inst.runOnMainSync{activity.finish()}
+            WorkspaceStore(context).erase(owner)
+        }
     }
 
     @Test fun tradeLinksToPartnerProfileAndSharedBinders(){
@@ -329,6 +363,56 @@ class ShareLinksTest {
         }
     }
 
+    @Test fun playgroupNotificationsAreACompactSheet(){
+        val context=inst.targetContext
+        val owner=UUID.randomUUID().toString()
+        val calls=CopyOnWriteArrayList<Map<String,String>>()
+        val activity=inst.startActivitySync(Intent(context,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val ui=inst.uiAutomation
+        try{
+            val cache=ViewModelProvider(activity)[OfflineCards::class.java]
+            val account=AccountModel(activity.application,{Session(owner,"fixture","","")},{_,params->
+                calls.add(params)
+                val response=when(params["op"]){
+                    "list"->"""{"me":{"handle":"mage-111111111111","name":"Tester"},"friends":[
+                        {"handle":"$local","name":"Robin","decks":[]}]}"""
+                    "notifications"->"""{"notifications":[{"sequence":42,"body":"Robin accepted","stamp":1700000000000,
+                        "unseen":true,"handle":"$local"}]}"""
+                    "seen-notifications"->"{}"
+                    else->error("Unexpected request")
+                }
+                com.google.gson.Gson().fromJson(response,GroupReply::class.java)
+            }){_,_->Snapshot(1,emptyList(),emptyList())}
+            inst.runOnMainSync{activity.setContent{GuildTheme{Surface{
+                if(account.active)PlaygroupPage(account,cache,false,null,{},{})
+            }}}}
+            expectText("Robin")
+            val window=ui.rootInActiveWindow.windowId
+            tap("Notifications")
+            expectText("Robin accepted")
+            Thread.sleep(450)
+            assertNotEquals(window,ui.rootInActiveWindow.windowId)
+            val sheet=nodes(ui.rootInActiveWindow)
+            val bounds=android.graphics.Rect().also{rect->sheet.first{it.text?.toString()=="Notifications"}.getBoundsInScreen(rect)}
+            assertTrue(bounds.top>activity.resources.displayMetrics.heightPixels/2)
+            assertFalse(sheet.any{it.contentDescription?.toString() in listOf("Back","Close")})
+            assertTrue(calls.any{it["op"]=="seen-notifications" && it["through"]=="42"})
+            tap("Robin accepted")
+            expectText("Last online")
+            assertEquals(window,ui.rootInActiveWindow.windowId)
+            tap("Back")
+            expectText("Robin accepted")
+            Thread.sleep(450)
+            ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            expectText("Playgroup")
+            assertEquals(window,ui.rootInActiveWindow.windowId)
+        }finally{
+            inst.runOnMainSync{activity.finish()}
+            WorkspaceStore(context).erase(owner)
+        }
+    }
+
     @Test fun peerDecksOnProfileAndSharedWithMe(){
         val context=inst.targetContext
         val owner=UUID.randomUUID().toString()
@@ -428,7 +512,7 @@ class ShareLinksTest {
             expectText("Import deck")
             expectText("2 Forest")
             expectText("Choose a format")
-            tap("Cancel")
+            dismissSheet()
             expectText("Search this deck")
             assertNull(store.getString("invite",null))
             val cache=ViewModelProvider(activity)[OfflineCards::class.java]
@@ -471,7 +555,7 @@ class ShareLinksTest {
                 tap("Shared deck actions")
                 tap("Import deck")
                 expectText("2 Island")
-                tap("Cancel")
+                dismissSheet()
                 render{
                     CompositionLocalProvider(LocalDeckImport provides DeckImport(signed){_,_,_->fail("Unexpected import")}){
                         SharedPreview(cache,{SharedList("Linked deck","modern",null,null,null,emptyList(),null,emptyList())},

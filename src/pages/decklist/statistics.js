@@ -704,14 +704,17 @@ function openLogGameOverlay(d) {
   };
   const segHtml = (id, field, pairs) =>
     `<div class="seg" data-lseg="${id}">${pairs.map(([v, l]) => `<button data-v="${v}" data-f="${field}" class="${local[field] === v ? 'active' : ''}" type="button" aria-pressed="${local[field] === v}">${l}</button>`).join('')}</div>`;
+  // Keep the surface mounted when a field or picker changes.
+  el.innerHTML = `<section class="glog-sheet transfer-dialog game-log-dialog"
+    role="dialog" aria-modal="true" aria-label="Log a game"></section>`;
+  const formSheet = el.firstElementChild;
+  wireAppDialogKeys(formSheet, () => {
+    if (local.open) closePicker();
+    else closeTopOverlay();
+  });
   const renderSheet = (focusSelector) => {
     const scroll = el.querySelector('.glog-form')?.scrollTop || 0;
-    el.innerHTML = /* HTML */ `<section
-      class="glog-sheet transfer-dialog game-log-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Log a game"
-    >
+    formSheet.innerHTML = /* HTML */ `
       ${transferHeaderHtml('Log a game', d.name || 'Record your result and what decided the game.', 'lgClose', '', 'Close game log')}
       <div class="glog-form transfer-body">
         <section class="glog-section game-result">
@@ -813,9 +816,8 @@ function openLogGameOverlay(d) {
         </section>
       </div>
       <footer class="game-log-actions">
-        <button type="button" class="primary-btn" id="lgSave">Save game</button>
-      </footer>
-    </section>`;
+        <button type="button" class="primary-btn" id="lgSave">Log game</button>
+      </footer>`;
     people.mount(el.querySelector('#lgPlayers'), local.res, () => {
       syncInputs();
       local.pod = String(Math.max(Number(local.pod), people.count + 1));
@@ -846,11 +848,6 @@ function openLogGameOverlay(d) {
   }
   function wireSheet() {
     el.querySelector('#lgClose').addEventListener('click', closeTopOverlay);
-    wireAppDialogKeys(el.querySelector('[role="dialog"]'), () => {
-      if (local.open) {
-        closePicker();
-      } else closeTopOverlay();
-    });
     el.querySelectorAll('[data-lseg] button').forEach((b) =>
       b.addEventListener('click', () => {
         syncInputs();
@@ -935,19 +932,23 @@ function openLogGameOverlay(d) {
   el.querySelector('#lgClose').focus({ preventScroll: true });
 }
 
-/* Import uses a centered popup. Filters use the page editor. */
+/* Imports and mobile filters share the editor backdrop. */
 function dlBoxClass() {
   const p = state.dlPanel;
   if (!p) return '';
   return p === 'import' || p === 'import-cards'
     ? 'dl-popup deckpick-scrim'
-    : 'dl-cover';
+    : 'dl-cover filter-backdrop';
 }
 
 function toggleDlPanel(d, panelKey) {
   if (panelKey === 'dsearch' && switchCardToFilters(() => toggleDlPanel(d, panelKey))) return;
   if (panelKey === 'dsearch' && cardPanelEnabled() && !state.overlayStack.every(isLeftPanelEntry)) {
     closeOverlayThen(() => toggleDlPanel(d, panelKey));
+    return;
+  }
+  if (panelKey === 'dsearch' && state.dlPanel === panelKey) {
+    closeDeckListPanel();
     return;
   }
   // Open the Decklist tab to mount the panel before showing a tool.
@@ -993,7 +994,8 @@ function toggleDlPanel(d, panelKey) {
     .querySelectorAll('[data-panel]')
     .forEach((x) => x.classList.toggle('active', x.dataset.panel === state.dlPanel));
   wireDlPanel(d);
-  if (cardPanelEnabled()) syncCardPanelLayout();
+  if (state.dlPanel === 'dsearch') enterAdvancedFilterPanel(pBox);
+  else if (cardPanelEnabled()) syncCardPanelLayout();
   // Full-screen tools and transfer dialogs own their scrolling content.
   pBox.querySelector('.deck-editor-body, .transfer-body')?.scrollTo(0, 0);
 }
@@ -1002,6 +1004,7 @@ function wireBuilderBody(d) {
   syncDeckInspirationHeader(d);
   const add = document.getElementById('dockAddCards');
   if (add) add.hidden = ['inspiration','comments'].includes(state.builderTab);
+  wireDeckViewPicker(d);
   const thread=document.querySelector('#builderBody .pg-comments');
   const description = document.querySelector('#builderBody .deck-description-row');
   if (description && groupSharing(d) && !description.querySelector('.deck-like'))
@@ -1010,7 +1013,7 @@ function wireBuilderBody(d) {
   syncDeckEditorModal();
   if (state.builderTab === 'list') {
     ensureDeckPriced(d);
-    wireDeckListTools(d);
+    wireDeckOverview(d);
     wireDlPanel(d);
     wireDecklistInteractions(d);
     paintDeckLegality(d, checkDeckLegality(d), document.getElementById('builderBody'));
@@ -1025,11 +1028,9 @@ function wireBuilderBody(d) {
 function wireDlPanel(d) {
   syncDeckEditorModal();
   const editor = document.querySelector('.deck-editor-screen');
-  if (editor) {
-    wireAppDialogKeys(editor, () => history.back());
-    editor.querySelector('.dl-panel-x')?.focus({ preventScroll: true });
-  }
-  document.querySelector('.dl-panel-x')?.addEventListener('click', () => {
+  const closePanel = document.querySelector('.dl-panel-x');
+  const dismiss = () => {
+    state.openCSelect = null;
     // The deck filter has its own history entry outside the overlay stack.
     if (
       cardPanelEnabled() &&
@@ -1045,7 +1046,13 @@ function wireDlPanel(d) {
       state.dlPanel = null;
       render();
     }
-  });
+  };
+  if (editor) {
+    wireAppDialogKeys(editor, dismiss);
+    wireFilterDismiss(editor.parentElement, dismiss);
+    editor.querySelector('h1')?.focus({ preventScroll: true });
+  } else if (closePanel) wireAppDialogKeys(closePanel.closest('.transfer-dialog'), dismiss);
+  closePanel?.addEventListener('click', dismiss);
   if (state.dlPanel === 'dsearch') {
     const f = state.dlFilter || (state.dlFilter = { ci: [] });
     document.getElementById('deckFilterReset').addEventListener('click', () => {
@@ -1128,28 +1135,6 @@ function wireDlPanel(d) {
     // Only chart selections use rounded, nonland curve buckets.
     document.getElementById('dfMvVal')?.addEventListener('input', () => { f.curveOnly = false; });
     bind('dfMvVal', 'mvVal');
-    document.getElementById('dfGo')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      clearTimeout(state._dfT);
-      [
-        ['dfName', 'name'],
-        ['dfText', 'text'],
-        ['dfType', 'type'],
-        ['dfTag', 'tag'],
-        ['dfMvVal', 'mvVal'],
-      ].forEach(([id, key]) => {
-        const el2 = document.getElementById(id);
-        if (el2) f[key] = el2.value;
-      });
-      if (f.name || f.text || f.type || f.tag || f.mvVal || f.curveOnly || (f.ci && f.ci.length))
-        state.dlFilterOn = true;
-      try {
-        document.activeElement && document.activeElement.blur && document.activeElement.blur();
-      } catch (err) {}
-      state.openCSelect = null;
-      closeDeckFilterPanel(d, true);
-    });
     // 1.35: no auto-focus any more. Focusing a field right after the tap
     // closed the keyboard and opened it again -- the panel bounced.
     // Color identity rides the same checkbox-under-mana-icon control the
@@ -1189,7 +1174,7 @@ function wireDlPanel(d) {
       if (state.dlFilter) Object.assign(state.dlFilter, {mvOp:v, curveOnly:false});
       state.dlFilterOn = true;
       csRerender();
-    }; // redraw only — filtering waits for Search
+    };
     _csHandlers['dfColorMode'] = (value) => {
       f.colorMode = value;
       if (value !== 'symbols') f.ci = (f.ci || []).filter((color) => color !== 'GEN');

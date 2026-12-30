@@ -20,12 +20,16 @@ html
     #cardmarketExport,
     #collectionCardMove,
     #cardCollectionLocations,
+    #newTradeSheet,
+    #bracketSheet,
     #deckTileEdit,
     #folderPicker,
+    #pgNotifications,
     #settingsCategoryDialog,
     #sharedCollectionDialog,
     #sharedViolations,
     #scannerSettingsDialog,
+    #scannerSetPicker,
     #scannerDestinationPicker
   )
   > .card-transfer-dialog {

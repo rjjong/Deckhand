@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,9 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -46,10 +49,11 @@ internal fun HeaderIconButton(
 }
 
 @Composable
-fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=false,actionWidth:androidx.compose.ui.unit.Dp=48.dp,
+fun MobileBar(title:String,back:(()->Unit)?,subtitle:String?=null,linked:Boolean=false,actionWidth:androidx.compose.ui.unit.Dp=48.dp,
               onSubtitleClick:(()->Unit)?=null,end:@Composable ()->Unit={}){
     Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
-        HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back")}
+        if(back==null)Spacer(Modifier.width(actionWidth))
+        else HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back")}
         Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(title,fontFamily=Cinzel,fontWeight=FontWeight.Bold,
             fontSize=18.sp,lineHeight=22.sp,letterSpacing=1.4.sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -76,7 +80,8 @@ fun Frame(title:String="",content:@Composable ColumnScope.()->Unit){
 }
 
 @Composable
-fun BoxScope.AddMenu(actions:List<Triple<String,Int,()->Unit>>,count:Int=0,header:androidx.compose.ui.unit.Dp=0.dp){
+fun BoxScope.AddMenu(actions:List<Triple<String,Int,()->Unit>>,count:Int=0,header:androidx.compose.ui.unit.Dp=0.dp,
+                     leading:(@Composable ()->Unit)?=null){
     var expanded by remember(count){mutableStateOf(false)}
     BackHandler(expanded){expanded=false}
     AnimatedVisibility(expanded,Modifier.matchParentSize(),enter=fadeIn(tween(160)),exit=fadeOut(tween(150))){
@@ -109,34 +114,36 @@ fun BoxScope.AddMenu(actions:List<Triple<String,Int,()->Unit>>,count:Int=0,heade
             }
         }
         val angle by animateFloatAsState(if(expanded)45f else 0f,tween(180),label="Add")
-        FloatingActionButton(modifier=Modifier.size(54.dp),onClick={expanded=!expanded},shape=CircleShape,
-            containerColor=ButtonGold,contentColor=Ink){
-            if(count>0 && !expanded)Text(count.toString(),
-                fontSize=if(count>99)14.sp else 18.sp,fontWeight=FontWeight.Bold)
-            else Icon(painterResource(R.drawable.web_plus),if(expanded)"Close" else "Add",Modifier.rotate(angle).size(26.dp))
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            if(!expanded)leading?.invoke()
+            if(actions.isNotEmpty())FloatingActionButton(modifier=Modifier.size(54.dp),onClick={expanded=!expanded},shape=CircleShape,
+                containerColor=ButtonGold,contentColor=Ink){
+                if(count>0 && !expanded)Text(count.toString(),
+                    fontSize=if(count>99)14.sp else 18.sp,fontWeight=FontWeight.Bold)
+                else Icon(painterResource(R.drawable.web_plus),if(expanded)"Close" else "Add",Modifier.rotate(angle).size(26.dp))
+            }
         }
     }
 }
 
 @Composable
-fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,apply:(()->Unit)?=null,subtitle:String?=null,
-             scrollable:Boolean=true,addLabel:String?=null,content:@Composable ColumnScope.()->Unit){
-    androidx.compose.ui.window.Dialog(onDismissRequest=close,
-        properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
-        Surface(Modifier.fillMaxSize()){
-            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=8.dp)){
-                MobileBar(title,close,subtitle){
+fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,add:(()->Unit)?=null,subtitle:String?=null,
+             scrollable:Boolean=true,addLabel:String?=null,topGap:Dp=18.dp,content:@Composable ColumnScope.()->Unit){
+    DeckhandSheet(onDismissRequest=close,topGap=topGap){
+        Surface(Modifier.fillMaxWidth()){
+            Column(Modifier.padding(horizontal=8.dp)){
+                MobileBar(title,null,subtitle){
                     if(reset!=null)HeaderIconButton(onClick=reset){Icon(Icons.Default.Refresh,"Reset")}
                 }
-                Box(Modifier.weight(1f)){
+                Box(Modifier.weight(1f,fill=false)){
                     val scroll=if(scrollable)Modifier.verticalScroll(rememberScrollState()) else Modifier
-                    Column(Modifier.fillMaxSize().then(scroll).padding(bottom=if(apply!=null)84.dp else 12.dp)){
+                    Column(Modifier.fillMaxWidth().then(scroll).padding(bottom=if(add!=null)84.dp else 12.dp)){
                         content()
                     }
-                    if(apply!=null)FloatingActionButton(onClick=apply,
+                    if(add!=null)FloatingActionButton(onClick=add,
                         modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp),
                         shape=CircleShape,containerColor=ButtonGold,contentColor=Ink){
-                        Icon(painterResource(if(addLabel==null)R.drawable.web_search else R.drawable.web_plus),addLabel?:"Apply filters")
+                        Icon(painterResource(R.drawable.web_plus),addLabel?:"Add")
                     }
                 }
             }
@@ -147,6 +154,16 @@ fun ToolPage(title:String,close:()->Unit,reset:(()->Unit)?=null,apply:(()->Unit)
 @Composable
 fun SortGlyph(){
     Icon(painterResource(R.drawable.web_sort),"Sort",Modifier.size(25.dp),tint=Foreground)
+}
+
+@Composable
+internal fun DeckIconOption(label:String,checked:Boolean,outline:Int,filled:Int,toggle:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Checkbox,onValueChange=toggle).heightIn(min=48.dp),
+        verticalAlignment=Alignment.CenterVertically){
+        Icon(painterResource(if(checked)filled else outline),null,Modifier.width(44.dp).height(24.dp),
+            tint=if(checked)Gold else Foreground)
+        Text(label,Modifier.padding(start=10.dp))
+    }
 }
 
 @Composable

@@ -45,23 +45,31 @@ internal fun commanderPaths(leaders:List<String>):List<String>{
 }
 
 private val printingId=Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}",RegexOption.IGNORE_CASE)
-internal fun Feed.picks(path:String,ideas:Boolean=false):Picks {
+internal fun Feed.picks(path:String,ideas:Boolean=false,deckIdeas:Boolean=false):Picks {
     val spoilers=path=="spoilers"
+    val categories=container?.json_dict?.cardlists.orEmpty()
     val lists=when {
         spoilers -> requireNotNull(cards).groupBy{it.set_name.orEmpty()}.map{Category(it.key,it.value,null)}
+        deckIdeas && categories.isNotEmpty() -> categories
         cardviews!=null -> listOf(Category(null,cardviews,more))
-        else -> container?.json_dict?.cardlists.orEmpty()
+        else -> categories
     }
     val sections=linkedMapOf<String,MutableList<Copy>>()
-    val seen=hashSetOf<String>()
+    val copies=mutableMapOf<String,Copy>()
+    val seen=mutableMapOf<String,MutableSet<String>>()
     for(list in if(ideas || spoilers)lists else lists.take(1)){
-        val label=if(ideas || spoilers)list.header.orEmpty() else ""
+        val header=if(ideas || spoilers)list.header.orEmpty().trim() else ""
+        val label=if(deckIdeas && header=="Top Cards")"Popular" else header
+        // A popular creature can also be new or high synergy. Keep the same
+        // selectable copy in every applicable section, even across printings.
+        val names=seen.getOrPut(if(deckIdeas)label else ""){hashSetOf()}
         for(card in list.cardviews.orEmpty()){
             val id=card.id?:continue
             val name=card.name?.takeIf{it.isNotBlank()}?:continue
             if(path.startsWith("top/") && !path.contains("/upgraded") && (card.trend_zscore?:0.0)<=0)continue
-            if(!printingId.matches(id) || !seen.add(name.lowercase()))continue
-            sections.getOrPut(label){mutableListOf()}.add(Copy("",id,name))
+            val key=name.lowercase()
+            if(!printingId.matches(id) || !names.add(key))continue
+            sections.getOrPut(label){mutableListOf()}.add(copies.getOrPut(key){Copy("",id,name)})
         }
     }
     val next=lists.firstOrNull()?.more?.takeIf{!ideas && !spoilers && it!=path &&
@@ -113,9 +121,9 @@ internal object DiscoveryData {
         .addConverterFactory(GsonConverterFactory.create()).build().create(DiscoveryApi::class.java)
     // Keep only card IDs, names and category labels from large commander responses.
     private val cache=android.util.LruCache<String,Pair<Long,Picks>>(32)
-    suspend fun load(path:String,ideas:Boolean,refresh:Boolean):Picks{
+    suspend fun load(path:String,ideas:Boolean,refresh:Boolean,deckIdeas:Boolean):Picks{
         val now=android.os.SystemClock.elapsedRealtime()
-        val key="$ideas/$path"
+        val key="$ideas/$deckIdeas/$path"
         val ttl=if(path=="spoilers")300000L else 3600000L
         cache.get(key)?.let{if(!refresh && now-it.first<ttl)return it.second}
         val feed=if(path=="spoilers")api.spoilers() else api.page(path)
@@ -129,7 +137,7 @@ internal object DiscoveryData {
         }
         val picks=withContext(Dispatchers.Default){
             val all=ideas || path.startsWith("tags/") || path.contains("/upgraded") || path.endsWith("staples.json")
-            feed.picks(path,all)
+            feed.picks(path,all,deckIdeas)
         }
         cache.put(key,now to picks)
         return picks
@@ -275,7 +283,7 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
         val rows by produceState<Map<String,String>?>(null,kind){
             try{value=DiscoveryData.themes(kind)}catch(e:CancellationException){throw e}catch(_:Exception){value=emptyMap()}
         }
-        AlertDialog(onDismissRequest={kind=""},title={Text(if(kind=="typal")"Kindred" else "Theme")},text={
+        SheetDialog(onDismissRequest={kind=""},title={Text(if(kind=="typal")"Kindred" else "Theme")},text={
             Column{
                 SearchPill(q,{q=it},"Filter choices…"){}
                 if(rows==null)Loading()
@@ -288,13 +296,15 @@ private fun FeedFilters(initial:InspirationOptions,spoilers:Boolean,trending:Boo
                     }
                 }
             }
-        },confirmButton={TextButton(onClick={kind=""}){Text("Cancel")}})
+        })
     }
-    ToolPage(if(spoilers)"Spoiler filters" else if(decks)"Deck filters" else "Inspiration filters",close,reset={draft=InspirationOptions()},apply={apply(draft)}){
+    ToolPage(if(spoilers)"Spoiler filters" else if(decks)"Deck filters" else "Inspiration filters",
+        {if(draft!=initial)apply(draft) else close()},reset={draft=InspirationOptions()}){
         if(spoilers){
-            Frame("Sets"){Choice("Set",listOf("Any")+sets,draft.set){draft=draft.copy(set=it)}}
-            CriteriaFields(draft.criteria){draft=draft.copy(criteria=it)}
-        }else Frame {
+            CriteriaFields(draft.criteria,leading={
+                Choice("Set",listOf("Any")+sets,draft.set){draft=draft.copy(set=it)}
+            }){draft=draft.copy(criteria=it)}
+        }else FilterSection(if(decks)"Deck properties" else if(trending)"Trending cards" else "Commanders"){
             if(decks){
                 Choice("Format",listOf("All formats")+deckFormats.values,deckFormats[draft.format]?:"All formats"){label->
                     draft=draft.copy(format=deckFormats.entries.find{it.value==label}?.key.orEmpty())
@@ -486,7 +496,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
             }
             val options=if(more)listOfNotNull(next) else paths
             for(path in options){
-                val result=try{DiscoveryData.load(path,ideas,attempt>0 && !more)}
+                val result=try{DiscoveryData.load(path,ideas,attempt>0 && !more,sourceDeck!=null)}
                 catch(e:retrofit2.HttpException){if(e.code()==404 && path!=options.last())continue else throw e}
                 if(ideas && result.groups.isEmpty() && path!=options.last())continue
                 solo=leaders.size==2 && path==paths.last()
@@ -515,7 +525,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
     LaunchedEffect(groups){if(spoilers)sets(groups.keys.toList())}
     val visible=remember(groups,options,deck,local){
         if(searching)return@remember groups.filterValues{it.isNotEmpty()}
-        val skip=deck.map{it.name.lowercase()}.toSet()
+        val skip=deck.map{it.name.substringBefore(" // ").lowercase()}.toSet()
         val sections=groups.filterKeys{section->when{
             spoilers->options.set=="Any" || section==options.set
             !trending && options.theme.isNotEmpty()->section.contains("commander",true)
@@ -523,7 +533,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
         }}
         sections.mapValues{(_,cards)->cards.filter{c->
             val row=local[c.name.lowercase()]
-            c.name.lowercase() !in skip && when{
+            c.name.substringBefore(" // ").lowercase() !in skip && when{
                 spoilers->options.criteria.matches(DiscoveryData.spoilerRows[c.printing]?:row)
                 else->true
             }
@@ -542,9 +552,9 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
         selection=selected,select=if(spoilers)null else {items->
             selected=if(selected.containsAll(items))selected-items.toSet() else selected+items
         },deckStyle=false,captions=spoilers,state=scroll,
-        inset=inset+SearchGap,autoLoad=true,
+        inset=inset,autoLoad=true,
         open={if(sourceDeck!=null || spoilers)open(it) else chosen=it},top={
-        Column{
+        Column(Modifier.padding(top=SearchGap)){
             searchBar?.invoke()
             if(focus!=null)IdeaHero(focus){chosen=it}
             if(!ideas && !spoilers && !searching)Text(when{

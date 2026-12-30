@@ -144,14 +144,7 @@ function wireFeedback(dialog) {
   const { kind, title, message } = form.elements;
   enhanceSelects(form);
   const kindButton = form.querySelector('.nsel-btn');
-  const cancel = dialog.querySelector('.settings-category-done');
-  cancel.textContent = 'Cancel';
-  const send = document.createElement('button');
-  send.type = 'submit';
-  send.setAttribute('form', form.id);
-  send.className = 'primary-btn dialog-primary';
-  send.textContent = 'Send';
-  cancel.after(send);
+  const send = dialog.querySelector('button[form="feedbackForm"]');
   const picker = form.querySelector('#feedbackImage');
   const preview = form.querySelector('#feedbackPreview');
   const image = preview.querySelector('img');
@@ -252,7 +245,7 @@ function confirmSettingsClear(dialog, row, title, description, clear, ok = 'Clea
     (ok) => {
       dialog.inert = false;
       if (ok) clear();
-      const focus = row.disabled ? dialog.querySelector('.settings-category-done') : row;
+      const focus = row.disabled ? dialog.querySelector('.card-transfer-close') : row;
       focus.focus({ preventScroll: true });
     },
     { title, ok, danger: true },
@@ -296,7 +289,9 @@ function wireSettingsCategory(id, title, fieldsHtml, wireFields) {
       title,
       '',
       fieldsHtml(),
-      '<button type="button" class="ghost-btn dialog-secondary settings-category-done">Done</button>',
+      wireFields === wireFeedback
+        ? '<button type="submit" class="primary-btn dialog-primary" form="feedbackForm">Send</button>'
+        : '',
     );
     const background = [
       ...document.querySelectorAll('#root, body > .workspace-tool-overlay'),
@@ -311,7 +306,6 @@ function wireSettingsCategory(id, title, fieldsHtml, wireFields) {
       (row.isConnected ? row : document.getElementById(id))?.focus({ preventScroll: true });
     });
     wireFields(dialog);
-    dialog.querySelector('.settings-category-done').addEventListener('click', closeTopOverlay);
     wireCardTransferDialog(dialog);
   });
 }
@@ -727,7 +721,7 @@ function menuToolsHtml(preferences = false) {
     pgRow: 'Friends, invitations and comments',
     tradeRow: 'Compare cards and confirm a trade',
     landRow: 'Calculate basic lands from mana symbols',
-    limitedRow: 'Booster Draft, Sealed and prerelease events',
+    limitedRow: 'Constructed, Booster Draft and Sealed',
     draftRow: 'Seats, timers, pairings and standings',
     crRow: 'Look up rules and ask a question',
     fmtRulesRow: 'Read the rules for each format',
@@ -762,7 +756,7 @@ function menuToolsHtml(preferences = false) {
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">
     ${ACCOUNT_OWNER ? `<div class="settings-section">${tile('pgRow',groupIcon,'Playgroup'+groupBadge())}</div>` : ''}
-    <div class="settings-section">${tile('limitedRow', limitedIcon(), 'Limited Events')}</div>
+    <div class="settings-section">${tile('limitedRow', limitedIcon(), 'Events')}</div>
     <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
     <div class="settings-section">${tile('landRow', LAND_ICON, 'Land Calculator')}</div>
     <div class="settings-section">${tile('draftRow', ICONS.draft, 'Draft tools')}</div>

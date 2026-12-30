@@ -17,10 +17,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -70,7 +72,7 @@ internal fun ScannerSwitch(multiple:Boolean,select:(Boolean)->Unit) {
 }
 
 @Composable
-internal fun BinderOverlay(session:BinderSession,review:(Int)->Unit) {
+internal fun BinderOverlay(session:BinderSession,header:Dp,controls:Dp,review:(Int)->Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()){
         val width=maxWidth
         val height=maxHeight
@@ -98,17 +100,24 @@ internal fun BinderOverlay(session:BinderSession,review:(Int)->Unit) {
                     if(hit==null)1.dp.toPx() else 2.dp.toPx()))
             }
         }
+        // Only move the tappable labels out from under the title, cutouts and
+        // mode switch. The outlines above must follow the actual camera crop.
+        val safe=WindowInsets.safeDrawing.asPaddingValues()
+        val start=safe.calculateLeftPadding(LocalLayoutDirection.current)
+        val end=(width-safe.calculateRightPadding(LocalLayoutDirection.current)).coerceAtLeast(start)
+        val labelMax=minOf(end-start,170.dp)
+        val lastY=(height-controls-38.dp).coerceAtLeast(header)
         for((id,hit) in hits)key(id){
             val points=outlines.getValue(id)
             val left=points.minOf{it.x}
             val right=points.maxOf{it.x}
             val top=points.minOf{it.y}
             val bottom=points.maxOf{it.y}
-            val labelWidth=(width*((right-left)*.9f)).coerceIn(44.dp,minOf(width,170.dp))
-            val x=(width*((left+right)*.5f)-labelWidth/2).coerceIn(0.dp,width-labelWidth)
-            val y=(height*(top+(bottom-top)*.77f)-15.dp).coerceAtLeast(0.dp)
+            val labelWidth=(width*((right-left)*.9f)).coerceIn(minOf(44.dp,labelMax),labelMax)
+            val x=(width*((left+right)*.5f)-labelWidth/2).coerceIn(start,(end-labelWidth).coerceAtLeast(start))
+            val y=(height*(top+(bottom-top)*.77f)-15.dp).coerceIn(header,lastY)
             val mark=if(hit.uncertain)"? " else "✓ "
-            Text(mark+hit.scan.name,modifier=Modifier.offset(x,y).width(labelWidth)
+            Text(mark+hit.scan.name,modifier=Modifier.absoluteOffset(x,y).width(labelWidth)
                 .clip(RoundedCornerShape(6.dp)).background(cameraGlass)
                 .clickable{review(id)}.padding(4.dp),color=if(hit.uncertain)AccentOnDark else mint,
                 maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)

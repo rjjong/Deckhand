@@ -45,7 +45,7 @@ test('a guest can share a deck with a QR code and no name prompt', async ({ page
   const visitor = await context.newPage();
   await visitor.goto(url);
   await expect(visitor.locator('#sharedDeck')).toContainText('Guest share deck');
-  await expect(visitor.locator('#sharedDeck .deck-title-subtitle')).toHaveText('Modern');
+  await expect(visitor.locator('#sharedDeck .deck-title-subtitle')).toHaveText('Modern · 0 / 60');
   await expect(visitor.locator('#sharedDeck')).not.toContainText('Previous byline');
   await visitor.close();
   await dialog.getByRole('button', { name: 'Close share dialog' }).click();
@@ -705,7 +705,7 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
         state.guild=name;
         applyTheme();
         const sample=document.createElement('span');
-        sample.style.color='var(--scheme-accent)';
+        sample.style.color='var(--scheme-icon)';
         document.body.append(sample);
         const color=getComputedStyle(sample).color;
         sample.remove();
@@ -718,6 +718,7 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
   }
   await page.evaluate(()=>openModal('newdeck'));
   await expect(page.locator('#deckShareType')).toHaveValue('friends');
+  await expect(page.locator('#deckShareType option[value=public]')).toHaveText('Public');
   await page.locator('#newDeckName').fill('The Harbor');
   await page.locator('#createBtn').click();
   await expect(page.locator('#builderBody')).toBeVisible();
@@ -751,7 +752,7 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await page.locator('#pgActions').click();
     await page.getByRole('button',{name:'Add nickname',exact:true}).click();
     await page.locator('#iapInput').fill('Tuesday friend');
-    await page.locator('#iapOk').click();
+    await page.locator('#inAppPrompt .dialog-close').click();
     await expect(page.locator('.pg-profile-name')).toContainText('Tuesday friend');
     await page.locator('#pgActions').click();
     await page.getByRole('button',{name:'View binders',exact:true}).click();
@@ -820,7 +821,7 @@ test('Playgroup invitation, shared folder and deck privacy', async ({page,browse
     await page.locator('#deckTileEdit #deckShareType + .nsel-btn').click();
     await expect(page.locator('#nselPop .deck-sharing')).toHaveCount(3);
     await page.locator('#nselPop .cselect-opt').filter({hasText:'Private'}).click();
-    await page.locator('#deckTileEdit button[type=submit]').click();
+    await page.locator('#deckTileEdit .card-transfer-close').click();
     await expect(page.locator('#deckTileEdit')).toHaveCount(0);
     await syncNow(page);
     expect(await visitor.evaluate(async ()=>(await groupCall('list')).friends[0].decks)).toEqual([]);

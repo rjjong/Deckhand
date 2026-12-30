@@ -27,14 +27,14 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
 import android.content.Intent
+import android.provider.CalendarContract
 import android.graphics.BitmapFactory
 import android.util.Base64
 
 @Composable
 internal fun EventConfirm(title:String,details:String,positive:String,cancel:()->Unit,accept:()->Unit){
-    AlertDialog(onDismissRequest=cancel,title={Text(title)},text={Text(details)},
-        confirmButton={TextButton(onClick={cancel();accept()}){Text(positive)}},
-        dismissButton={TextButton(onClick=cancel){Text("Back")}})
+    SheetDialog(onDismissRequest=cancel,title={Text(title)},text={Text(details)},
+        confirmButton={TextButton(onClick={cancel();accept()}){Text(positive)}})
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -47,7 +47,9 @@ internal fun EventHeader(e:LimitedEvent,inset:androidx.compose.ui.unit.Dp){
             0f to Color.Transparent,.48f to Color.Black.copy(.56f),1f to Color(0xf2100f0f))))
         Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=inset+if(e.active)16.dp else 42.dp,bottom=16.dp),
             verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(e.setName.ifBlank{"Mixed sets"},color=Color.White,fontWeight=FontWeight.Bold,fontSize=23.sp,lineHeight=28.sp)
+            val title=if(e.constructed)e.formatName+if(e.requiredBracket>0)" · Bracket ${e.requiredBracket}" else ""
+                else e.setName.ifBlank{"Mixed sets"}
+            Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=23.sp,lineHeight=28.sp)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(eventDate(e.startAt),color=Color.White,fontSize=14.sp)
                 if(e.location.isNotBlank())Row(verticalAlignment=Alignment.CenterVertically){
@@ -55,7 +57,7 @@ internal fun EventHeader(e:LimitedEvent,inset:androidx.compose.ui.unit.Dp){
                     Text(e.location,Modifier.padding(start=3.dp),color=Color.White,fontSize=14.sp)
                 }
             }
-            Text("Hosted by "+e.organizer,color=Color.LightGray,fontSize=13.sp)
+            Text("Hosted by "+e.organizer+if(e.constructed)" · ${e.capacity} players" else "",color=Color.LightGray,fontSize=13.sp)
         }
     }
 }
@@ -64,17 +66,20 @@ internal fun EventHeader(e:LimitedEvent,inset:androidx.compose.ui.unit.Dp){
 internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel,edit:()->Unit){
     var invite by remember{mutableStateOf(false)}
     var cancel by remember{mutableStateOf(false)}
+    var finish by remember{mutableStateOf(false)}
     if(e.finished)GhostPacks(e,c)
     if(!e.managing && e.status!="in"){
         var ghost by remember{mutableStateOf(false)}
         if(e.phase!="lobby"){Text("This event is closed.");return}
+        if(e.requiredBracket>0 && e.status in listOf("invited","visitor"))
+            Text("By joining, you confirm you’ll bring a bracket ${e.requiredBracket} deck.",color=AccentText)
         when(e.status){
             "invited"->{
                 if(e.ghosting){
                     EventToggle("Play as ghost",ghost){ghost=it}
                     Text(ghostRules,color=Muted)
                 }
-                EventAction("Accept invitation",!c.busy){c.action("accept","ghost" to ghost)}
+                EventAction("Accept invitation",!c.busy){c.action("accept","ghost" to ghost,"bracket" to e.requiredBracket)}
                 OutlinedButton(onClick={c.action("decline")},modifier=Modifier.fillMaxWidth()){Text("Decline")}
             }
             "requested"->{
@@ -82,20 +87,24 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
                 OutlinedButton(onClick={c.action("decline")}){Text("Withdraw request")}
             }
             "declined"->Text("You declined this invitation.")
-            else->if(c.loggedIn)EventAction("Request a seat",!c.busy){c.action("join")}
+            else->if(c.loggedIn)EventAction("Request a seat",!c.busy){c.action("join","bracket" to e.requiredBracket)}
             else{
-                var username by rememberSaveable(e.id){mutableStateOf("")}
+                var username by rememberSaveable(e.id){mutableStateOf(c.guestName)}
                 OutlinedTextField(username,{username=it.take(32)},Modifier.fillMaxWidth(),
-                    singleLine=true,label={Text("Username")})
+                    singleLine=true,label={Text("Your name")})
                 EventAction("Request a seat",!c.busy && username.isNotBlank()){
-                    c.action("join","username" to username.trim())
+                    c.action("join","username" to username.trim(),"bracket" to e.requiredBracket)
                 }
             }
         }
         return
     }
-    if(!e.finished){
-        val stages=if(e.draft)listOf("Lobby","Seats","Draft","Build","Play") else listOf("Lobby","Open","Build","Play")
+    if(!e.finished && !e.casual){
+        val stages=when{
+            e.constructed->listOf("Lobby","Rounds")
+            e.draft->listOf("Lobby","Seats","Draft","Build","Play")
+            else->listOf("Lobby","Open","Build","Play")
+        }
         val index=when(e.phase){"lobby"->0;"seating"->1;"build"->stages.lastIndex-1;"round"->stages.lastIndex;else->if(e.draft)2 else 1}
         Row(Modifier.fillMaxWidth().padding(vertical=5.dp)){
             stages.forEachIndexed{i,name->
@@ -106,8 +115,22 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
             }
         }
     }
-    when(e.phase){
+    if(e.casual && e.phase!="lobby"){
+        Frame(e.phaseName){
+            if(!e.finished)Text("Choose your matchups at the table and play at your own pace.",color=Muted)
+            e.roster.forEach{EventMember(it,e,c)}
+        }
+        if(e.managing && !e.finished)EventAction("Finish event",!c.busy){finish=true}
+    }else when(e.phase){
         "lobby"->{
+            EventCalendarPrompt(e)
+            if(e.casual)Text("Bring your deck and choose who to play when you arrive.",color=Muted)
+            else if(e.constructed){
+                val rounds=if(e.rounds==0)"Automatic rounds" else if(e.rounds==1)"1 round" else "${e.rounds} rounds"
+                Text("$rounds · ${e.roundMinutes} min · "+if(e.pods)"Multiplayer pods" else "Best of ${e.bestOf}",color=Muted)
+                if(e.pendingBracket.any{it.id==e.me})
+                    EventAction("Confirm my bracket ${e.requiredBracket} deck",!c.busy){c.action("bracket","bracket" to e.requiredBracket)}
+            }
             if(e.ghosting && e.own?.status=="in"){
                 EventToggle("Play as ghost",e.own?.ghost==true){c.action("ghost","seat" to e.me,"ghost" to it)}
                 Text(ghostRules,color=Muted,fontSize=13.sp,lineHeight=18.sp)
@@ -120,7 +143,8 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
                     OutlinedButton(onClick={invite=true},modifier=Modifier.weight(1f)){Text("Invite players")}
                     OutlinedButton(onClick=edit,modifier=Modifier.weight(1f)){Text("Settings")}
                 }
-                EventAction("Start event",!c.busy && e.roster.size>=2){c.action("start")}
+                if(e.pendingBracket.isNotEmpty())Text("Waiting for players to confirm their deck bracket.",color=Muted)
+                EventAction("Start event",!c.busy && (e.casual || e.roster.size>=2 && e.pendingBracket.isEmpty())){c.action("start")}
             }else OutlinedButton(onClick={c.action("decline")}){Text("Leave event")}
         }
         "seating"->{
@@ -188,14 +212,56 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
         EventSection("Opened boosters"){GhostPacks(e,c)}
     if(e.managing && !e.finished){
         EventSection("Organizer"){
-            if(e.phase!="lobby")e.roster.forEach{EventMember(it,e,c)}
+            if(!e.casual && e.phase!="lobby")e.roster.forEach{EventMember(it,e,c)}
             OutlinedButton(onClick={cancel=true},modifier=Modifier.fillMaxWidth(),border=BorderStroke(1.dp,IssueRed)){
                 Text("Cancel event",color=IssueRed)
             }
         }
     }
-    if(cancel)EventConfirm("Cancel event?","Participants will see the cancellation. Ghost players still need to return any opened cards.","Cancel event",{cancel=false}){c.action("cancel")}
+    if(finish)EventConfirm("Finish event?","Move this meetup to event history.","Finish",{finish=false}){c.action("finish")}
+    if(cancel)EventConfirm("Cancel event?","Participants will see the cancellation."+
+        if(e.ghosting)" Ghost players still need to return any opened cards." else "","Cancel event",{cancel=false}){c.action("cancel")}
     if(invite)InviteEvent(e,c,account){invite=false}
+}
+
+@Composable
+private fun EventCalendarPrompt(e:LimitedEvent){
+    if(e.status!="in" || e.me.isBlank() || e.startAt<=0 || (!e.casual && e.calendarEnd<=e.startAt))return
+    val context=LocalContext.current
+    val prefs=context.getSharedPreferences("event-calendar",0)
+    var visible by remember(e.me,e.startAt){mutableStateOf(prefs.getLong(e.me,0)!=e.startAt)}
+    fun dismiss(){
+        prefs.edit().putLong(e.me,e.startAt).apply()
+        visible=false
+    }
+    if(!visible)return
+    Frame("Add this event to your calendar?"){
+        Text(eventDate(e.startAt),color=Muted)
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Button(onClick={
+                try{
+                    context.startActivity(eventCalendarIntent(e))
+                    dismiss()
+                }catch(_:android.content.ActivityNotFoundException){
+                    android.widget.Toast.makeText(context,"No calendar app found.",android.widget.Toast.LENGTH_LONG).show()
+                }
+            }){Text("Add to calendar")}
+            TextButton(onClick=::dismiss){Text("Not now")}
+        }
+    }
+}
+
+internal fun eventCalendarIntent(e:LimitedEvent)=Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI).apply{
+    val kind=e.kindName+when{
+        !e.constructed->" · ${e.setName}"
+        e.requiredBracket>0->" · Bracket ${e.requiredBracket}"
+        else->""
+    }
+    putExtra(CalendarContract.Events.TITLE,e.name)
+    putExtra(CalendarContract.Events.EVENT_LOCATION,e.location)
+    putExtra(CalendarContract.Events.DESCRIPTION,"$kind\nhttps://mtgdeckhand.com/g/draft-${e.id}")
+    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,e.startAt)
+    if(!e.casual)putExtra(CalendarContract.EXTRA_EVENT_END_TIME,e.calendarEnd)
 }
 
 @Composable
@@ -209,6 +275,7 @@ private fun EventMember(p:LimitedSeat,e:LimitedEvent,c:LimitedController){
         Column(Modifier.weight(1f).padding(horizontal=10.dp,vertical=5.dp)){
             Text(p.name,fontWeight=FontWeight.SemiBold)
             Text(when{
+                p in e.pendingBracket->"Confirm bracket"
                 p.id==e.host->"Organizer"
                 p.accountless && p.status=="requested"->"Guest · Requested a seat"
                 p.guest || p.accountless->"Guest"
@@ -217,7 +284,7 @@ private fun EventMember(p:LimitedSeat,e:LimitedEvent,c:LimitedController){
                 else->p.status.replaceFirstChar{it.uppercase()}
             }+if(p.ghost)"  ·  👻 Ghost" else "",color=if(p.ghost)AccentText else Muted,fontSize=12.sp)
         }
-        if(e.managing && p.id!=e.host){
+        if(e.managing && !e.finished && p.id!=e.host){
             if(p.status=="requested")TextButton(onClick={c.action("approve","seat" to p.id)}){Text("Accept")}
             Box{
                 IconButton(onClick={expanded=true}){Icon(Icons.Default.MoreVert,"Options for "+p.name)}
@@ -238,7 +305,7 @@ private fun EventMember(p:LimitedSeat,e:LimitedEvent,c:LimitedController){
     if(confirm.isNotEmpty()){
         val op=confirm
         val title=when(op){"remove"->"Remove player";"transfer"->"Transfer organizer controls";else->"Drop player"}
-        EventConfirm(title+"?",if(op=="transfer")"${p.name} will control the event and review archived boosters." else p.name,title,
+        EventConfirm(title+"?",if(op=="transfer")"${p.name} will control the event." else p.name,title,
             {confirm=""}){c.action(op,"seat" to p.id)}
     }
 }
@@ -260,7 +327,7 @@ private fun InviteEvent(e:LimitedEvent,c:LimitedController,account:AccountModel,
             }.getOrNull()
         }
     }
-    AlertDialog(onDismissRequest=close,title={Text("Invite players")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Invite players")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             qr?.let{Image(it,"Event QR code",Modifier.align(Alignment.CenterHorizontally).size(174.dp))}
             Text(e.id,Modifier.align(Alignment.CenterHorizontally),fontSize=22.sp,letterSpacing=3.sp,color=AccentText)
@@ -269,6 +336,7 @@ private fun InviteEvent(e:LimitedEvent,c:LimitedController,account:AccountModel,
             },"Invite players"))},modifier=Modifier.fillMaxWidth()){Text("Share link")}
             if(c.problem.isNotBlank())Text(c.problem,color=IssueRed)
             if(e.guests){
+                if(e.requiredBracket>0)Text("Only add guests with a bracket ${e.requiredBracket} deck.",color=Muted)
                 OutlinedTextField(name,{name=it.take(32)},label={Text("Guest name")},singleLine=true)
                 if(e.ghosting && name.isNotBlank())EventToggle("Play as ghost",ghost){ghost=it}
                 TextButton(enabled=!c.busy && name.isNotBlank(),onClick={
@@ -288,7 +356,7 @@ private fun InviteEvent(e:LimitedEvent,c:LimitedController,account:AccountModel,
                 }
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Done")}})
+    })
 }
 
 @Composable

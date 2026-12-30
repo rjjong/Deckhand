@@ -6,7 +6,9 @@ Use **Cancel trade** to withdraw your own proposal or cancel an accepted offer b
 
 ## Sharing
 
-**My Profile → Profile actions → Share Wants with Deckhand friends** starts off. Enabling it includes unfiled manual Wants and lists visible to friends. It excludes private lists and items derived only from decks. Switching it off makes the Wants endpoint return 404 immediately. The other server may retain a previous response in memory for up to five minutes.
+Existing and new accounts share Wants with accepted friends on the other Deckhand app by default. Friends can see unfiled manual Wants and cards on lists set to **Friends**. To keep a card private, put it only on a **Private** list. Cards requested automatically by a deck stay hidden.
+
+The profile switch has been removed. The previous setting recorded only opt-ins, so the new default also applies to accounts that previously had sharing off. An older client can still turn sharing off. That choice persists across restarts, and the Wants endpoint returns 404 immediately. The other server may retain a previous response in memory for up to five minutes.
 
 Matches to the local player’s Wants are computed locally from cards their friend shares. Automatic suggestions check the first four binders and up to 2,000 lines. Select another shared binder in the offer editor to browse it directly. The picker shows up to 50 matching printings at a time. Search by card name to narrow the results.
 

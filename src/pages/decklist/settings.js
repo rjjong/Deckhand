@@ -64,7 +64,7 @@ function openDeckSettings(deckId, trigger) {
   body.querySelectorAll('[data-note]').forEach((input) => {
     input.oninput = () => {
       deck[input.dataset.note] = input.value;
-      scheduleSave(deck);
+      scheduleSave(deck, { typing: input.dataset.note });
     };
   });
   body.addEventListener('change', (event) => {
@@ -76,6 +76,7 @@ function openDeckSettings(deckId, trigger) {
     else if (type === 'checkbox') current.houseRules = { ...current.houseRules, [id]: checked };
     else return;
     current.updatedAt = Date.now();
+    recordDeckEdit(current);
     void persistDeck(current, { reconcile: false });
     if (id === 'deckShareType' || id === 'deckFavorite') render();
     else refreshDecklistBox(current);

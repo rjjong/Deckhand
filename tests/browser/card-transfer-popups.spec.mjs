@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectBottomSheet } from './helpers/sheets.mjs';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { auditContrast } from './helpers/contrast.mjs';
@@ -60,14 +61,7 @@ async function openDeckCard(page) {
 }
 
 async function expectFits(page, dialog) {
-  await expect(dialog).toBeVisible();
-  const bounds = await dialog.boundingBox(),
-    viewport = page.viewportSize();
-  expect(bounds.x).toBeGreaterThanOrEqual(15);
-  expect(bounds.y).toBeGreaterThanOrEqual(15);
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width - 15);
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height - 15);
-  await expect(dialog).toHaveCSS('border-radius', '22px');
+  await expectBottomSheet(page, dialog);
   const heading = await dialog.locator('.transfer-heading').boundingBox();
   await dialog.locator('.card-transfer-body').evaluate((el) => {
     el.scrollTop = el.scrollHeight;

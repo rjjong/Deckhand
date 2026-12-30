@@ -249,10 +249,9 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
         }else if(balance!=null)Text(balance.balanceLabel(),Modifier.align(Alignment.CenterHorizontally).padding(10.dp),fontWeight=FontWeight.Bold)
     }
     confirm?.let{t->
-        AlertDialog(onDismissRequest={confirm=null},title={Text("Finish trade?")},
+        SheetDialog(onDismissRequest={confirm=null},title={Text("Finish trade?")},
             text={Text("Exchange these cards in your collection and save the trade to history?")},
-            confirmButton={Button(colors=goldButtonColors(),onClick={confirm=null;perform("finish",t)}){Text("Finish")}},
-            dismissButton={TextButton(onClick={confirm=null}){Text("Back")}})
+            confirmButton={Button(colors=goldButtonColors(),onClick={confirm=null;perform("finish",t)}){Text("Finish")}})
     }
 }
 

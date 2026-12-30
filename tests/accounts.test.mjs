@@ -3164,7 +3164,9 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   let f=await fixture(t,{env,fetchImpl});
   const session=await f.register('federated-trader@example.test','Local');
   const local=(op,fields={})=>f.call({op,federation:'friends-v1',...fields},session,'/api/playgroup');
-  const home=(await local('list')).body.me.handle+'@mtgdeckhand';
+  const me=(await local('list')).body.me;
+  assert.equal(me.sharePeerWants,true);
+  const home=me.handle+'@mtgdeckhand';
   const pair={requestId,actor:remote,handle:home},friend={handle:remote,requestId};
   const act=(action,fields={})=>local('peer-trade',{...friend,action,...fields});
   const send=async(path,data)=>{
@@ -3186,19 +3188,25 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   const spare={name:lotus.name,set:'tmp',cn:'294',foil:false,cond:'NM',qty:3,eur:8};
   const ck=syncRecords.syncItemKey(spare);
   const changes=Object.fromEntries([[ck,spare],['want:Sol%20Ring',{name:sol.name,id,qty:1}],
+    ['want-list:cube',{id:'cube',name:'Cube',shareType:'friends'}],
+    ['want:Plague',{name:'Plague',listIds:['cube'],qty:2}],
     ['want-list:hidden',{id:'hidden',name:'Hidden',shareType:'private'}],
+    ['deck:hidden',{id:'hidden',name:'Private deck',cards:[{name:'Proxy',proxy:true},{name:'Missing'}]}],
     ['want:Secret',{name:'Secret',listIds:['hidden'],qty:1}]].map(([k,v])=>[k,{t:1,v:JSON.stringify(v)}]));
   assert.equal((await f.call({op:'sync',changes},session,'/api/sync')).status,200);
   const library=async()=> (await f.call({op:'sync',since:0},session,'/api/sync')).body.changes;
-  assert.equal((await wants()).status,404);
-  assert.equal((await local('peer-wants-sharing',{enabled:'true'})).status,200);
-  assert.deepEqual((await wants()).cards,[{name:sol.name,quantity:1,scryfallId:id}]);
+  assert.equal((await send('/players/wants',{...pair,requestId:randomUUID()})).status,403);
+  const shared=await wants();
+  assert.equal(shared.status,200);
+  assert.deepEqual(shared.cards.sort((a,b)=>a.name.localeCompare(b.name)),[
+    {name:'Plague',quantity:2,scryfallId:null},{name:sol.name,quantity:1,scryfallId:id},
+  ]);
   assert.equal((await local('wants',friend)).body.wants[0].available,true);
   const matches=(await act('matches')).body;
   assert.deepEqual(matches.peerCards,[{...sol,needed:true}]);
   const cat=(await act('catalog')).body;
   assert.ok(cat.tradeStock[0].needed && cat.peerCards[0].needed);
-  assert.equal((await local('peer-wants-sharing',{enabled:'false'})).status,200);
+  assert.equal((await local('peer-wants-sharing',{enabled:'false'})).body.sharePeerWants,false);
   assert.equal((await wants()).status,404);
   assert.equal((await action({...propose,give:[{...sol,price:8}]})).status,400);
   assert.equal((await action({...propose,requestId:randomUUID()})).status,403);
@@ -3250,13 +3258,25 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   assert.equal(out.status,200);
   const pending=out.body.peerOffers.find(t=>t.counterOf===other.tradeId);
   assert.equal(pending.sending,'propose');
+  const legacyOn=await f.register('legacy-on@example.test','Legacy On');
+  const legacyOff=await f.register('legacy-off@example.test','Legacy Off');
   const directory=f.directory;
   await f.app.close();
   const db=new DatabaseSync(join(directory,'app.sqlite'));
   db.exec('UPDATE peer_trade_queue SET due=0');
+  // The old release stored a row only when the profile switch was on.
+  db.exec('CREATE TABLE IF NOT EXISTS peer_wants_sharing(account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE) STRICT');
+  db.prepare('INSERT INTO peer_wants_sharing VALUES(?)').run(legacyOn.user.id);
   db.close();
   offline=false;
   f=await fixture(t,{env,fetchImpl,databasePath:join(directory,'app.sqlite')});
+  for(const player of [legacyOn,legacyOff]){
+    const status=await f.call({op:'list',federation:'friends-v1'},player,'/api/playgroup');
+    assert.equal(status.body.me.sharePeerWants,true);
+  }
+  assert.equal((await wants()).status,404);
+  assert.equal((await local('peer-wants-sharing',{enabled:'true'})).body.sharePeerWants,true);
+  assert.equal((await wants()).status,200);
   const resumed=await act('view');
   assert.equal(resumed.status,200);
   assert.equal(resumed.body.peerOffers.find(o=>o.tradeId===queued.tradeId).state,'withdrawn');
@@ -3313,12 +3333,13 @@ test('trades-v1 signed offers, replay, recovery, private Wants and local invento
   assert.equal((await act('propose',{want:[lotus],give:[]})).status,200);
   await local('remove',friend);
   assert.equal((await list()).status,403);
+  assert.equal((await wants()).status,403);
   assert.equal((await action(propose)).status,403);
   assert.equal((await act('view')).status,403);
   assert.ok(!(await local('status')).body.trades.length);
 });
 
-test('draft guests require a username, approval and their private device key',async t=>{
+test('draft and sealed guests use a name, organizer approval and their private device key',async t=>{
   const f=await fixture(t);
   const host=await f.register('guest-draft@example.test','Host');
   const organize=async(op,fields={})=>{
@@ -3358,6 +3379,23 @@ test('draft guests require a username, approval and their private device key',as
   await organize('ready',ready);
   assert.equal((await guest('ready',ready)).body.event.pick,2);
   assert.equal((await guest('start')).status,403);
-  const sealed=await organize('create',{kind:'sealed',name:'Prerelease'});
-  assert.equal((await guest('join',{id:sealed.id,username:'Ada'})).status,403);
+  const sealed=await organize('create',{kind:'sealed',name:'Prerelease',location:'Shop'});
+  const pending=(await guest('join',{id:sealed.id,username:'Ada'})).body.event;
+  assert.equal(pending.status,'requested');
+  assert.equal(pending.location,'');
+  assert.equal(pending.calendarEnd,undefined);
+  await organize('approve',{id:sealed.id,rev:pending.rev,seat:pending.me});
+  const seated=(await guest('get',{id:sealed.id})).body.event;
+  assert.equal(seated.status,'in');
+  assert.equal(seated.location,'Shop');
+  assert.equal(seated.calendarEnd,sealed.startAt+200*60000);
+  const build=await organize('start',{id:sealed.id,rev:seated.rev});
+  assert.equal(build.phase,'build');
+  assert.equal((await guest('get',{id:sealed.id})).body.event.phase,'build');
+  await organize('cancel',{id:sealed.id,rev:build.rev});
+  const clear=await guest('clear-history',{seat:sealed.host});
+  assert.equal(clear.body.cleared,1);
+  assert.deepEqual(clear.body.events.map(e=>e.id),[id]);
+  assert.deepEqual((await guest('list')).body.events.map(e=>e.id),[id]);
+  assert.ok((await f.call({op:'list'},host,'/api/events')).body.events.some(e=>e.id===sealed.id));
 });

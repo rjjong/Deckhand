@@ -152,10 +152,9 @@ function openPriceWatchSheet(name) {
   el.id = 'pwSheet';
   el.style.zIndex = 205;
   el.style.alignItems = 'flex-end';
-  // column-reverse sheet: Save at the foot.
   el.innerHTML = /* HTML */ `<div class="deckpick br-sheet pw-sheet">
     <div class="br-actions">
-      <button type="button" class="primary-btn" id="pwSave">${'Save'}</button>
+      ${w ? '' : '<button type="button" class="primary-btn" id="pwSave">Set alert</button>'}
       ${w ? `<button type="button" class="ghost-btn" id="pwOff">${'Alert off'}</button>` : ''}
     </div>
     <div class="pw-hint">
@@ -178,7 +177,18 @@ function openPriceWatchSheet(name) {
     </div>
   </div>`;
   let after = null;
+  const target = () => Math.round(el.querySelector('#pwMax').valueAsNumber * 100) / 100;
+  function setTarget(v) {
+    pwAll()[name] = { max: v, t: Date.now() };
+    pwSave();
+    after = () => {
+      render();
+      toast(`Alert set: ${name} under ${pwEur(v)}.`);
+    };
+  }
   brSheetOpen(el, 'pwSheet', () => {
+    const v = target();
+    if (!after && w && pwAll()[name] === w && Number.isFinite(v) && v > 0 && v !== w.max) setTarget(v);
     if (after) {
       const f = after;
       after = null;
@@ -195,9 +205,9 @@ function openPriceWatchSheet(name) {
       el.querySelector('#pwMax').value = v.toFixed(2);
     }),
   );
-  el.querySelector('#pwSave').addEventListener('click', () => {
-    const v = parseFloat(String(el.querySelector('#pwMax').value).replace(',', '.'));
-    if (!(v > 0)) {
+  el.querySelector('#pwSave')?.addEventListener('click', () => {
+    const v = target();
+    if (!Number.isFinite(v) || !(v > 0)) {
       toast('Enter a price.');
       return;
     }
@@ -216,12 +226,7 @@ function openPriceWatchSheet(name) {
         }
       });
     }
-    pwAll()[name] = { max: Math.round(v * 100) / 100, t: Date.now() };
-    pwSave();
-    after = () => {
-      render();
-      toast(`Alert set: ${name} under ${pwEur(v)}.`);
-    };
+    setTarget(v);
     close();
   });
   el.querySelector('#pwOff')?.addEventListener('click', () => {

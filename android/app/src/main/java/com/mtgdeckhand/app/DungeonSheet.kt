@@ -4,9 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,8 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 
 // Scryfall front faces and room positions in percent, as in pages/life/model.js.
@@ -82,17 +77,11 @@ internal fun DungeonSheet(game:Match,initial:Int,scores:List<Score>,store:GameSt
             it.venture(player,current,room)
         }
     }
-    Dialog(onDismissRequest={if(view!=null)view=null else close()},properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Surface(Modifier.padding(8.dp).widthIn(max=500.dp).fillMaxWidth(),shape=RoundedCornerShape(24.dp)){
+    DeckhandSheet(onDismissRequest=close){
+        Surface(Modifier.fillMaxWidth()){
             Column(Modifier.padding(horizontal=12.dp,vertical=6.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    if(current!=null)IconButton(onClick={view=null}){
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack,"All dungeons",tint=Foreground)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick=close){Icon(Icons.Default.Close,"Close")}
-                }
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    if(current!=null)FilterChip(false,{view=null},label={Text("All dungeons")})
                     game.names.forEachIndexed{i,name->
                         FilterChip(i==player,{player=i;view=scores[i].dungeon},label={Text(name)},leadingIcon={PlayerDot(i)})
                     }

@@ -329,35 +329,52 @@ async function loadInspiration(d) {
   loadInspirationScryfall(d);
 }
 
+// Preserve EDHREC's order and overlapping lists. An explicit sort reorders
+// the cards within each list, without changing its membership.
+function deckRecommendationGroups(pool, groups, sel, hasSections) {
+  const desktop = cardPanelEnabled();
+  const by = (desktop && sel.groupBy) || 'edhrec';
+  const compare = desktop && sel.sort && _lsCmp(sel.sort, sel.direction, _LS_CARD);
+  const filter = (cards) => {
+    const matches = cards.filter(c => !sel.color || colorIdentityExact(c, sel.color.toLowerCase()));
+    return compare ? matches.sort(compare) : matches;
+  };
+  if (by === 'edhrec' && hasSections) {
+    return groups.filter(g => !sel.group || g.title === sel.group)
+      .map(g => ({ label: escapeHtml(g.title), list: filter(g.cards) }))
+      .filter(g => g.list.length);
+  }
+  const list = filter(sel.group ? groups.find(g => g.title === sel.group)?.cards || [] : pool);
+  if (by === 'none' || by === 'edhrec') return [{ label: '', list }];
+  return cardGroups(list, by).map(g => ({
+    label: by === 'color' ? g.label : escapeHtml(g.label), list: g.list,
+  }));
+}
+
 function renderInspEdh(d, entry, keepScroll, partial, okSet) {
   const box = document.getElementById('inspireResults');
   if (!box || !isDeckInspirationActive(d.id)) return;
   const sel = state.inspireSel;
   const pool = inspEdhFilter(d, entry.pool, okSet);
-  const groups = edhGroupPool(pool, entry.sections || []);
+  const groups = edhGroupPool(pool, (entry.sections || []).map(section =>
+    section.header === 'Top Cards' ? { ...section, header: 'Popular' } : section));
   if (document.getElementById('inspGroup')) paintRecommendationFilters(pool, groups, sel, partial);
-  const group = groups.find((g) => g.title === sel.group);
-  let cards = (sel.group ? group?.cards || [] : pool).filter(
-    (c) => !sel.color || colorIdentityExact(c, sel.color.toLowerCase()),
-  );
-  const headings = new Map();
-  if (cardPanelEnabled()) {
-    if (sel.sort) cards.sort(_lsCmp(sel.sort, sel.direction, _LS_CARD));
-    if (sel.groupBy && sel.groupBy !== 'none') {
-      cards = cardGroups(cards, sel.groupBy).flatMap(({ label, list }) => {
-        headings.set(
-          list[0],
-          `<h2 class="section-label search-group-heading">${sel.groupBy === 'color' ? label : escapeHtml(label)} · ${list.length}</h2>`,
-        );
-        return list;
-      });
-    }
-  }
+  const sections = deckRecommendationGroups(pool, groups, sel, entry.sections?.length);
+  const cards = [...new Set(sections.flatMap(g => g.list))];
   const visible = new Set(cards.map((c) => c.name));
   for (const name of box.selection.keys()) if (!visible.has(name)) box.selection.delete(name);
   const sc = pageScroller();
   const y = sc.scrollTop;
-  const initial = box.querySelectorAll('.sr-tile').length;
+  const closed = box.closedGroups ||= new Set();
+  const depths = new Map();
+  // A refresh can run between a click and the browser's queued toggle event.
+  for (const section of box.querySelectorAll('.deck-inspiration-category')) {
+    const label = section.groupLabel;
+    if (section.open) closed.delete(label);
+    else closed.add(label);
+    depths.set(label, section.querySelector('.sr-grid')?.childElementCount);
+  }
+  const initial = box.querySelector(':scope > .sr-grid')?.childElementCount;
   const refresh = () => {
     if (box.isConnected && state._inspRepaint === refresh)
       renderInspEdh(d, entry, true, partial, okSet);
@@ -365,15 +382,33 @@ function renderInspEdh(d, entry, keepScroll, partial, okSet) {
   state._inspRepaint = refresh;
   box.innerHTML = '';
   if (cards.length) {
-    pagedGrid(
-      box,
-      cards,
-      (c) => (headings.get(c) || '') + searchRowHtml(c),
-      () => {
-        wireRecommendationSelection(box, cards, d, refresh);
-      },
-      { initial },
-    );
+    // Wire only the section that received more tiles. Selection is shared
+    // across the sections, including cards that appear in more than one.
+    const wire = section => () => wireRecommendationSelection(section, box.selection, cards, d, refresh);
+    for (const { label, list } of sections) {
+      if (!label) {
+        pagedGrid(box, list, searchRowHtml, wire(box), { initial });
+        continue;
+      }
+      const section = document.createElement('details');
+      section.className = 'edh-sec deck-inspiration-category';
+      section.innerHTML = `<summary>
+        <h2 class="section-label search-group-heading">${label}</h2>
+        <span class="inspiration-category-count">${list.length}</span>
+        <span class="inspiration-category-chevron" aria-hidden="true">${ICONS.chevRight}</span>
+      </summary><div class="inspiration-category-body"></div>`;
+      const body = section.lastElementChild;
+      wireCategorySummary(section);
+      section.groupLabel = label;
+      box.appendChild(section);
+      const show = () => {
+        if (section.isConnected && section.open && !body.firstElementChild)
+          pagedGrid(body, list, searchRowHtml, wire(body), { pageSize: 10, initial: depths.get(label) });
+      };
+      section.open = !closed.has(label);
+      if (section.open) show();
+      section.ontoggle = show;
+    }
   } else if (!partial)
     box.innerHTML = '<div class="empty-note">No new cards match these filters.</div>';
   if (partial)
@@ -385,7 +420,7 @@ function renderInspEdh(d, entry, keepScroll, partial, okSet) {
     );
     box.querySelector('#inspRetryEdh').onclick = () => loadInspiration(d);
   }
-  if (!cards.length) paintRecommendationSelection();
+  paintRecommendationSelection();
   if (keepScroll) sc.scrollTop = y;
 }
 

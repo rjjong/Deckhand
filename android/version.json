@@ -1,8 +1,135 @@
 {
-  "series": "1.0",
-  "code": 129,
+  "series": "1.1",
+  "code": 144,
   "published": true,
   "history": [
+    {
+      "version": "1.1.5",
+      "date": "2026-12-30",
+      "notes": [
+        "A bell on Events counts upcoming events you host or have joined. Each one drops off at its scheduled start.",
+        "Search sets by name or code in scanner filters and select several at once. Turn on Match on this device to see the catalog hint and refresh button.",
+        "Switch between Stacks, Tiles and List with the floating controls beside the yellow +.",
+        "Play tests open full screen where supported. Commanders stay beside your hand until cast. On Android, drag cards between your hand, battlefield, library, graveyard and exile."
+      ]
+    },
+    {
+      "version": "1.1.4",
+      "date": "2026-12-30",
+      "notes": [
+        "All accounts now share unfiled Wants and lists set to Friends with accepted friends on Stef’s Deckhand. The profile switch is gone. Private lists and automatic deck needs stay hidden.",
+        "New trade separates friend invitations from named trades. Bracket details group the cards behind the estimate and keep the deck setting in reach.",
+        "Find Delete binder in red at the bottom of Binder settings. Deck filters use a funnel, grouping matches desktop and the import checkbox uses a puzzle piece.",
+        "Removed the extra messages about editing a binder printing and publishing a deck to Inspiration."
+      ]
+    },
+    {
+      "version": "1.1.3",
+      "date": "2026-12-30",
+      "notes": [
+        "Card details count binder and deck copies separately. Changing a printing in a binder keeps the deck’s printing and finish.",
+        "Tap In collection to see each printing’s artwork, finish and copy count. Tap a location to open the binder or deck."
+      ]
+    },
+    {
+      "version": "1.1.2",
+      "date": "2026-12-30",
+      "notes": [
+        "Scroll to the top, then pull down to close a dialog. Short flicks keep it open. Change printing now leaves more space above the list.",
+        "Set the same-name scan cooldown from 0 to 1,000 ms under Sensitivity. Check for catalog updates and keep downloading after closing settings.",
+        "Deck artwork fades into the search bar, with likes first in the banner. Filters use category headings and dividers.",
+        "Trade invitations use Playgroup rows and mark friends with open or pending trades."
+      ]
+    },
+    {
+      "version": "1.1.1",
+      "date": "2026-12-30",
+      "notes": [
+        "Dialogs fit their contents and keep the active field visible above the keyboard.",
+        "Swipe down or tap outside to save edits and apply filters.",
+        "Playgroup notifications open over your friends list. Deck actions has its own page on mobile."
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-12-30",
+      "notes": [
+        "The full-screen scanner keeps a frosted preview behind settings while scanning pauses. Swipe down to save your changes and resume."
+      ]
+    },
+    {
+      "version": "1.0.79",
+      "date": "2026-12-30",
+      "notes": [
+        "The scanner now fills the screen behind a frosted title bar.",
+        "Dialogs slide up over a dimmed, blurred background. Swipe down to close, or drag with a mouse on desktop.",
+        "Closing an editor saves valid changes automatically. Cancel discards your edits. New items and actions like deleting a deck still need confirmation."
+      ]
+    },
+    {
+      "version": "1.0.78",
+      "date": "2026-12-30",
+      "notes": [
+        "Deckhand retries a failed server lookup after three seconds while you continue editing your library."
+      ]
+    },
+    {
+      "version": "1.0.77",
+      "date": "2026-12-30",
+      "notes": [
+        "Collapse a pinned category to see the next category from its first card. On desktop, stacked and list views keep their columns in place."
+      ]
+    },
+    {
+      "version": "1.0.76",
+      "date": "2026-12-30",
+      "notes": [
+        "On Android, the title and sticky category headings now share one continuous frosted background. Categories in Inspiration sit directly below the tabs."
+      ]
+    },
+    {
+      "version": "1.0.75",
+      "date": "2026-12-30",
+      "notes": [
+        "No changes to the Android app in this release."
+      ]
+    },
+    {
+      "version": "1.0.74",
+      "date": "2026-12-30",
+      "notes": [
+        "Group My Decks by format, color or bracket, or turn grouping off. Sort by name, price, creation date or modification date in either direction.",
+        "Shared With Me keeps friend headings below the title. Sticky headings now have the same edge-to-edge frosted glass as the title bar.",
+        "Constructed events get a random card banner. Organizers can change it in event settings."
+      ]
+    },
+    {
+      "version": "1.0.73",
+      "date": "2026-12-30",
+      "notes": [
+        "No changes to the Android app in this release."
+      ]
+    },
+    {
+      "version": "1.0.72",
+      "date": "2026-12-30",
+      "notes": [
+        "Limited Events is now Events. Host casual Constructed meetups or run professional rounds with assigned tables, timers, scores and rankings.",
+        "Set a required deck bracket for professional Commander and track multiplayer pods in Life Tracker.",
+        "Join guest-enabled events by name, reuse your saved name and add confirmed events to your phone calendar.",
+        "Clear just your event history in Event preferences. Outstanding card returns stay visible.",
+        "Stacked decks show more of each card and take a little more scrolling to switch cards.",
+        "Pinned category headings now use the same frosted glass as the title bar."
+      ]
+    },
+    {
+      "version": "1.0.71",
+      "date": "2026-12-30",
+      "notes": [
+        "Keep the current category below the title and tabs as you scroll through decks, collections and binders.",
+        "Deck Inspiration now shows cards in every matching EDHREC section, including New Cards, Popular, High Synergy Cards and Creatures."
+      ]
+    },
     {
       "version": "1.0.70",
       "date": "2026-12-30",

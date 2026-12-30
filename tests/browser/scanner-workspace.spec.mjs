@@ -102,20 +102,31 @@ test('camera fills content, exposes torch and focus, and announces scans with Sc
   page,
 }, info) => {
   await camera(page);
+  await page.locator('#cardScannerCamera').evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
   const stage = await page.locator('.scanner-camera-stage').boundingBox();
   const header = await page.locator('#cardScannerCamera > .app-titlebar').boundingBox();
   const nav = await page.locator('#cardScannerCamera > .app-navigation').boundingBox();
   const navVisible = await page.locator('#cardScannerCamera > .app-navigation').isVisible();
-  expect(stage.y).toBeCloseTo(header.y + header.height, 0);
-  expect(stage.y + stage.height).toBeCloseTo(
-    navVisible && nav.y > stage.y ? nav.y : page.viewportSize().height,
-    0,
-  );
+  expect(stage.y).toBeCloseTo(header.y, 0);
+  for (const layer of ['#scannerVideo', '#scannerFocus']) {
+    expect(await page.locator(layer).boundingBox()).toEqual(stage);
+  }
+  const glass = await page.locator('.scanner-camera-header').evaluate(el => {
+    const pane = getComputedStyle(el, '::before');
+    return { blur: pane.backdropFilter, tint: pane.backgroundColor };
+  });
+  expect(glass.blur).toContain('blur(18px)');
+  expect(glass.tint).toMatch(/[,/] 0\.6\)$/);
+  expect(stage.y + stage.height).toBeCloseTo(page.viewportSize().height, 0);
   if (info.project.name === 'desktop')
     await expect(page.locator('#scannerHistoryPanel')).toBeVisible();
   else await expect(page.locator('#scannerHistoryPanel')).toBeHidden();
   const popup = page.locator('#scannerScanToast');
   await expect(popup).toBeVisible();
+  if (navVisible) {
+    const message = await popup.boundingBox();
+    expect(message.y + message.height).toBeLessThan(nav.y);
+  }
   await expect(popup.locator('strong')).toHaveText(card.name);
   await expect(popup.locator('img')).toHaveAttribute('src', card.image_uris.small);
   expect(await page.evaluate(() => scanPulses.includes(70))).toBe(true);
@@ -124,7 +135,7 @@ test('camera fills content, exposes torch and focus, and announces scans with Sc
   expect(
     await page.evaluate(() => cameraChanges.some((c) => c.advanced?.some((a) => a.torch === true))),
   ).toBe(true);
-  await page.locator('#scannerFocus').click({ position: { x: 30, y: 60 } });
+  await page.locator('#scannerFocus').click({ position: { x: 30, y: header.height + 60 } });
   expect(
     await page.evaluate(() =>
       cameraChanges.some((c) =>
@@ -140,6 +151,8 @@ test('camera fills content, exposes torch and focus, and announces scans with Sc
   const debug = await page.locator('.scanner-framerate').boundingBox(),
     controls = await page.locator('.scanner-floating-controls').boundingBox();
   expect(debug.x).toBeLessThan(controls.x);
+  expect(debug.y).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(controls.y).toBeGreaterThanOrEqual(header.y + header.height);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/scanner-full-camera-${info.project.name}.png` });
   await expect(popup).toBeHidden({ timeout: 5000 });
@@ -269,13 +282,13 @@ test('changed quick settings reload only after confirmation, then reopen the sca
       navigations++;
   });
   await page.locator('#scannerCameraSettings').click();
-  await page.locator('#scannerSettingsDone').click();
+  await page.locator('#scannerSettingsDialog .card-transfer-close').click();
   await expect(page.locator('#scannerSettingsDialog')).toHaveCount(0);
   expect(navigations).toBe(0);
   await page.locator('#scannerCameraSettings').click();
   await page.locator('#scannerQuick-scannerIntervalMs').fill('500');
   await page.locator('#scannerQuick-scannerIntervalMs').press('Tab');
-  await page.locator('#scannerSettingsDone').click();
+  await page.locator('#scannerSettingsDialog .card-transfer-close').click();
   await expect(
     page.getByRole('alertdialog', { name: 'Reload scanner?', exact: true }),
   ).toBeVisible();
@@ -284,7 +297,7 @@ test('changed quick settings reload only after confirmation, then reopen the sca
   expect(navigations).toBe(0);
   await page.locator('#scannerCameraSettings').click();
   await page.locator('#scannerQuick-scannerShowFramerate').uncheck();
-  await page.locator('#scannerSettingsDone').click();
+  await page.locator('#scannerSettingsDialog .card-transfer-close').click();
   await Promise.all([page.waitForEvent('domcontentloaded'), page.locator('#iacOk').click()]);
   await page.waitForFunction(
     () =>
@@ -311,7 +324,7 @@ test('empty scanner reloads after changing settings and numeric edits reverted t
   await page.locator('#scannerQuick-scannerIntervalMs').press('Tab');
   await page.locator('#scannerQuick-scannerIntervalMs').fill('200');
   await page.locator('#scannerQuick-scannerIntervalMs').press('Tab');
-  await page.locator('#scannerSettingsDone').click();
+  await page.locator('#scannerSettingsDialog .card-transfer-close').click();
   await expect(page.locator('#scannerSettingsDialog')).toHaveCount(0);
   await expect(page.locator('#inAppConfirm')).toHaveCount(0);
   await showHistory(page);
@@ -322,7 +335,7 @@ test('empty scanner reloads after changing settings and numeric edits reverted t
   await page.locator('#scannerQuick-scannerIntervalMs').fill('700');
   await Promise.all([
     page.waitForEvent('domcontentloaded'),
-    page.locator('#scannerSettingsDone').click(),
+    page.locator('#scannerSettingsDialog .card-transfer-close').click(),
   ]);
   await page.waitForFunction(
     () =>
@@ -408,7 +421,7 @@ test('a settings reload restores the selected deck scanner after decks finish lo
   });
   await Promise.all([
     page.waitForEvent('domcontentloaded'),
-    page.locator('#scannerSettingsDone').click(),
+    page.locator('#scannerSettingsDialog .card-transfer-close').click(),
   ]);
   await page.waitForFunction(
     () =>
@@ -455,7 +468,8 @@ test('wide scanner keeps live camera and dual-image history side by side with re
       history = await panel.boundingBox(),
       nav = await root.locator('.app-navigation').boundingBox(),
       title = await root.locator('.app-titlebar').boundingBox();
-    expect(stage.y).toBeCloseTo(title.y + title.height, 0);
+    expect(stage.y).toBeCloseTo(title.y, 0);
+    expect((await panel.locator('.scanner-camera-statusbar').boundingBox()).y).toBeCloseTo(title.y + title.height, 0);
     expect(history.x).toBeGreaterThanOrEqual(stage.x + stage.width - 1);
     expect(history.y).toBeCloseTo(stage.y, 0);
     const desk = await page.evaluate(() => cardPanelEnabled());
@@ -464,8 +478,12 @@ test('wide scanner keeps live camera and dual-image history side by side with re
       const rail = await page.locator('.app > .app-navigation').boundingBox();
       expect(stage.x).toBeCloseTo(rail.x + rail.width, 0);
     } else expect(nav.y + nav.height).toBeCloseTo(900, 0);
-    expect(stage.y + stage.height).toBeCloseTo(desk ? 900 : nav.y, 0);
-    expect(history.y + history.height).toBeCloseTo(desk ? 900 : nav.y, 0);
+    expect(stage.y + stage.height).toBeCloseTo(900, 0);
+    expect(history.y + history.height).toBeCloseTo(900, 0);
+    if (!desk) {
+      const log = await panel.locator('.scanner-log-scroll').boundingBox();
+      expect(log.y + log.height).toBeLessThanOrEqual(nav.y + 1);
+    }
     await expect(root).toHaveAttribute('data-scanning', 'true');
   }
   expect(
@@ -497,7 +515,7 @@ test('scanner switches between compact history and wide live layout without losi
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-scanning', 'false');
   await page.locator('#scannerCameraSettings').click();
   await page.setViewportSize({ width: 1280, height: 844 });
-  await page.locator('#scannerSettingsDone').click();
+  await page.locator('#scannerSettingsDialog .card-transfer-close').click();
   await expect(page.locator('#scannerHistoryPanel')).toBeVisible();
   await expect(page.locator('#cardScannerCamera')).toHaveAttribute('data-scanning', 'true');
   expect(await page.evaluate(() => state.overlayStack.map((entry) => entry.id))).toEqual([
@@ -566,7 +584,7 @@ test('deck scan review compares both images, updates printing, and saves foil, c
   await review.locator('#acFoil').check();
   await review.locator('#acQty').fill('2');
   await review.locator('#scannerReviewDeckAdd').click();
-  await page.locator('#scannerDeckCancel').click();
+  await page.locator('#scannerDeckPicker .dialog-close').click();
   await expect(review.locator('#acFoil')).toBeChecked();
   await expect(review.locator('#acQty')).toHaveValue('2');
   const original = page.viewportSize();
@@ -626,7 +644,7 @@ test('Scan debugging is optional and wide layouts hide only the redundant histor
   await expect(
     page.locator('#scannerSettingsDialog label[for="scannerQuick-scannerShowFramerate"] strong'),
   ).toHaveText('Scan debugging');
-  await page.locator('#scannerSettingsDone').click();
+  await page.locator('#scannerSettingsDialog .card-transfer-close').click();
   await page.setViewportSize({ width: 1280, height: 844 });
   await expect(page.locator('#scannerHistoryPanel')).toBeVisible();
   await expect(page.locator('#scannerHistoryButton')).toBeHidden();
@@ -688,7 +706,7 @@ test('deck review Proxy option creates wants without owned copies and clears sav
   await page.locator('#acQty').fill('2');
   await page.locator('#scannerReviewDeckAdd').click();
   await expect(page.locator('#scannerDeckProxy')).toHaveCount(0);
-  await page.locator('#scannerDeckCancel').click();
+  await page.locator('#scannerDeckPicker .dialog-close').click();
   await expect(page.locator('#acProxy')).toBeChecked();
   await expect(page.locator('.scanner-detection')).toHaveCount(1);
   await page.locator('#scannerReviewDeckAdd').click();

@@ -68,7 +68,12 @@ function opSelectHtml(id, val) {
   return cselectHtml(id, ops, val, 'Any', { cls: 'cs-op' });
 }
 
-let advancedApplyOnClose = false;
+// Opening Search on desktop also opens its filters. Dismissing an untouched
+// panel must leave the random card, results and any selection in place.
+function advancedSearchCriteria() {
+  return JSON.stringify([buildAdvancedClause(), state.searchFormat, state.searchSetCode,
+    state.searchShowOffColor, state.searchSort, state.searchSortDir]);
+}
 
 function advancedSearchScreenHtml() {
   const spoilers = state.screen === 'spoilers';
@@ -82,13 +87,6 @@ function advancedSearchScreenHtml() {
       : spoilers
         ? 'Spoiler filters'
         : 'Advanced search';
-  const back = browse
-    ? 'Back to inspiration'
-    : collection
-      ? 'Back to collection'
-      : spoilers
-        ? 'Back to spoilers'
-        : 'Back to search';
   const body = deckInspiration
     ? deckRecommendationFiltersHtml()
     : browse
@@ -98,7 +96,7 @@ function advancedSearchScreenHtml() {
         : spoilers
           ? spoilerAdvancedPanelHtml()
           : `<div class="adv-row"><label for="advName">${trS('Name')}</label><input id="advName" type="text" value="${escapeHtml(state.searchName)}" placeholder="Card name…"></div>${advancedPanelHtml()}`;
-  return advancedFilterPanelHtml({ title, back, body, browse });
+  return advancedFilterPanelHtml({ title, body, browse });
 }
 
 function rarityFiltersHtml(attribute, selected) {
@@ -116,36 +114,46 @@ function rarityFiltersHtml(attribute, selected) {
     .join('')}</div>`;
 }
 
-function filterActionsHtml(resetId, resetLabel, actionId, actionLabel, icon) {
-  return `<button type="button" class="filter-action filter-reset" id="${resetId}" aria-label="${resetLabel}" title="${resetLabel}">
+function filterActionsHtml(resetId, resetLabel) {
+  return `<button type="button" class="header-filter filter-reset" id="${resetId}" aria-label="${resetLabel}" title="${resetLabel}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" />
     </svg>
-  </button>
-  <button type="button" class="filter-action" id="${actionId}" aria-label="${actionLabel}" title="${actionLabel}">${icon}</button>`;
+  </button>`;
 }
 
-// Detail pages can be stacked above another page's filters. Keep their IDs separate.
-function advancedFilterPanelHtml({ title, back, body, browse, detail = false, deck = false }) {
+// Deck filters use the existing #dlPanelBox as their backdrop. Other filters
+// keep their panel ID on the backdrop so responsive docking still works.
+function advancedFilterPanelHtml({ title, body, browse, detail = false, deck = false }) {
   const prefix = deck ? 'deckFilter' : detail ? 'detailFilter' : 'advancedSearch';
-  const action = detail || (browse && state.screen === 'browse' && _inspTab === 'decks') ? 'Apply filters' : 'Search cards';
-  const go = deck ? 'dfGo' : detail ? 'detailFilterGo' : 'advGo';
+  const inner = /* HTML */ `
+    ${appTitlebarHtml(
+      'advanced-search-header',
+      `<button type="button" class="header-filter filter-panel-close${deck ? ' dl-panel-x' : ''}" id="${prefix}Close" aria-label="Close filters">${ICONS.close}</button>
+      <h1 class="brand-txt" id="${prefix}Title" tabindex="-1">${title}</h1>
+      ${filterActionsHtml(prefix + 'Reset', 'Reset search filters')}`,
+    )}
+    <div id="${prefix}Body" class="${deck ? 'deck-editor-body' : detail ? 'detail-fields' : ''}">${body}</div>`;
   return /* HTML */ `<section
     id="${prefix}Screen"
-    class="filter-screen ${browse ? 'inspiration-filter-screen' : ''}${detail ? ' detail-filter-panel' : ''}${deck ? ' deck-editor-screen' : ''}"
+    class="filter-screen ${browse ? 'inspiration-filter-screen' : ''}${detail ? ' detail-filter-panel' : ''}${deck ? ' deck-editor-screen overlay-inner' : ' filter-backdrop'}"
     role="dialog"
     aria-modal="true"
     aria-labelledby="${prefix}Title"
   >
-    ${appTitlebarHtml(
-      'advanced-search-header',
-      `<button type="button" class="header-filter${deck ? ' dl-panel-x' : ''}" id="${prefix}Close" aria-label="${back}" title="${trS('Back')}">${ICONS.back}</button>
-      <h1 class="brand-txt" id="${prefix}Title">${title}</h1>
-      ${pageMenuButtonHtml()}`,
-    )}
-    <div id="${prefix}Body" class="${deck ? 'deck-editor-body' : detail ? 'detail-fields' : ''}">${body}</div>
-    ${filterActionsHtml(prefix + 'Reset', 'Reset search filters', go, action, ICONS.search)}
+    ${deck ? inner : `<div class="overlay-inner">${inner}</div>`}
   </section>`;
+}
+
+function wireFilterDismiss(panel, dismiss) {
+  panel.dismissSheet = () => {
+    closeNameSuggest();
+    state.openCSelect = null;
+    dismiss();
+  };
+  panel.onclick = (event) => {
+    if (event.target === panel && isDialogBackdrop(panel)) panel.dismissSheet();
+  };
 }
 
 function openAdvancedSearch(mode) {
@@ -160,7 +168,9 @@ function openAdvancedSearch(mode) {
   } else if (spoilers) state.spAdvOpen = true;
   else if (collection) state.colAdvOpen = true;
   else state.advOpen = true;
-  advancedApplyOnClose = false;
+  const search = !browse && !collection && !spoilers;
+  const initial = search ? advancedSearchCriteria() : collection ? JSON.stringify(state.colFilter) : null;
+  const source = state.screen;
   state.openCSelect = null;
   pushOverlay(
     browse
@@ -171,17 +181,16 @@ function openAdvancedSearch(mode) {
           ? 'spoilerFilters'
           : 'advancedSearch',
     () => {
-      const apply = advancedApplyOnClose;
-      advancedApplyOnClose = false;
       if (browse) state.bsAdvOpen = false;
       else if (spoilers) state.spAdvOpen = false;
       else if (collection) state.colAdvOpen = false;
       else state.advOpen = false;
       state.openCSelect = null;
       const panel = document.getElementById('advancedSearchScreen');
-      const search = !browse && !collection && !spoilers;
+      if (panel?.contains(document.activeElement)) document.activeElement.blur();
+      const changed = search && (panel?.submitSearch || initial !== advancedSearchCriteria());
       fadeDialog(panel, () => {
-        if (search && (state.screen !== 'search' || state.advOpen)) return;
+        if (state.screen !== source || state.advOpen || state.bsAdvOpen || state.colAdvOpen || state.spAdvOpen) return;
         if (search && cardPanelEnabled()) {
           panel?.remove();
           document.getElementById('qChev')?.setAttribute('aria-expanded', 'false');
@@ -193,8 +202,11 @@ function openAdvancedSearch(mode) {
             browse ? 'bsChev' : collection ? 'colChev' : spoilers ? 'spAdvToggle' : 'qChev',
           )
           ?.focus({ preventScroll: true });
-        if (apply && collection) scrollToPageFoot();
-        else if (apply && search) runAdvancedSearch();
+        if (collection && initial !== JSON.stringify(state.colFilter)) scrollToPageFoot();
+        if (changed) {
+          if (buildAdvancedClause() || state.searchFormat || state.searchSetCode) runAdvancedSearch();
+          else clearSearchResults();
+        }
       });
     },
   );
@@ -216,13 +228,14 @@ function enterAdvancedFilterPanel(screen) {
   screen.addEventListener('animationend', () => screen.classList.remove('entering'), {
     once: true,
   });
-  screen.querySelector('.advanced-search-header button')?.focus({ preventScroll: true });
+  screen.querySelector('.advanced-search-header h1')?.focus({ preventScroll: true });
 }
 
 function applyAdvancedSearch() {
   document.activeElement?.blur();
   state.openCSelect = null;
-  advancedApplyOnClose = true;
+  const screen = activeDialog('advancedSearchScreen');
+  if (screen) screen.submitSearch = true;
   closeTopOverlay();
 }
 
@@ -423,8 +436,7 @@ function wireSearchPage() {
     if (state.overlayStack.at(-1)?.id === 'advancedSearch') dismissAllOverlays();
     appBackStep(false);
   });
-  // Enter (the keyboard's search key) does what the Search button did:
-  // fold the filter menu away, then run the search.
+  // Enter submits a search even if the filters haven't changed.
   document.getElementById('searchName').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -457,20 +469,22 @@ function wireSearchPage() {
     if (state.searchName.trim()) {
       if (state.advOpen) applyAdvancedSearch();
       else runAdvancedSearch();
-    } else {
-      ++_searchSeq;
-      _searchMore = null;
-      state.searching = state.searchRan = state.searchError = false;
-      state.searchResults = [];
-      searchSelClear();
-      render();
-    }
+    } else clearSearchResults();
   });
   document.getElementById('qChev')?.addEventListener('click', openAdvancedSearch);
   if (state.advOpen) wireAdvancedPanel();
   if (state.searchRan) renderSearchResultsBox();
   loadCardOfTheDay();
   wireRandomCardRefresh();
+}
+
+function clearSearchResults() {
+  ++_searchSeq;
+  _searchMore = null;
+  state.searching = state.searchRan = state.searchError = false;
+  state.searchResults = [];
+  searchSelClear();
+  render();
 }
 
 function setCotdVisible(v) {
@@ -695,6 +709,7 @@ function wireAdvancedPanel() {
     .forEach((el) => {
       el.inert = !cardPanelEnabled();
     });
+  wireFilterDismiss(screen, closeTopOverlay);
   document
     .getElementById('advancedSearchClose')
     ?.addEventListener('click', () => closeTopOverlay());
@@ -728,7 +743,7 @@ function wireAdvancedPanel() {
       if (state.openCSelect) {
         state.openCSelect = null;
         csRerender();
-        document.getElementById('advancedSearchClose')?.focus();
+        document.getElementById('advancedSearchTitle')?.focus({ preventScroll: true });
       } else closeTopOverlay();
     }
     if (e.key === 'Tab') {
@@ -745,14 +760,6 @@ function wireAdvancedPanel() {
         first?.focus();
       }
     }
-  });
-  document.getElementById('advGo')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      document.activeElement && document.activeElement.blur && document.activeElement.blur();
-    } catch (err) {} // a pending 'change' lands first
-    applyAdvancedSearch();
   });
   if (state.screen === 'decklist' || state.screen === 'browse' || state.screen === 'spoilers' || state.screen === 'collection') {
     screen?.querySelectorAll('input:not([type]), input[type="text"]').forEach((inp) => {

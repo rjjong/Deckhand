@@ -1,4 +1,4 @@
-/* Collection folders and the full-screen binder editor share the menu palette. */
+/* Collection folders and the binder editor share the menu palette. */
 
 .collection-folder-section {
   margin: 10px 0 24px;
@@ -101,12 +101,6 @@ html #binderRulesSheet {
   background: var(--page-backdrop);
   color: var(--main-text);
   font-family: 'Inter', system-ui, sans-serif;
-  animation: binder-settings-enter 0.24s ease-out;
-}
-
-html #binderRulesSheet.leaving {
-  pointer-events: none;
-  animation: binder-settings-exit 0.24s ease-in forwards;
 }
 
 html #binderRulesSheet > .overlay-inner {
@@ -125,7 +119,7 @@ html #binderRulesSheet .binder-settings-body {
   max-width: 720px;
   min-height: 0;
   margin: 0 auto;
-  padding: 20px 16px calc(96px + env(safe-area-inset-bottom));
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -190,6 +184,27 @@ html #binderRulesSheet .binder-settings-body {
 #binderRulesSheet button:focus-visible {
   outline: 2px solid var(--scheme-accent);
   outline-offset: 3px;
+}
+
+#binderRulesSheet #brDelete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  border-radius: 14px;
+  color: var(--danger-ink);
+  background: color-mix(in srgb, #f33 9%, var(--ink));
+  font: 600 14px/1.4 'Inter', sans-serif;
+  cursor: pointer;
+}
+#binderRulesSheet #brDelete:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, #f33 16%, var(--ink));
+}
+#brDelete svg {
+  width: 18px;
+  height: 18px;
 }
 
 html #root[data-render-suspended='price-history'] {
@@ -286,35 +301,6 @@ html #root[data-render-suspended='price-history'] {
     600 clamp(18px, 5vw, 26px)/1.3 'JetBrains Mono',
     monospace;
   overflow-wrap: anywhere;
-}
-
-@keyframes binder-settings-enter {
-  from {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes binder-settings-exit {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html #binderRulesSheet,
-  html #binderRulesSheet.leaving {
-    animation: none;
-  }
 }
 
 /* The grid reserves the height of unmounted rows in its padding. */

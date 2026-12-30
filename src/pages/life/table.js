@@ -77,6 +77,11 @@ function wireLifeCenterButton(button) {
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     button.addEventListener(type, cancel);
+  // Releasing a long press can synthesize a click on the newly exposed
+  // backdrop above a short sheet, dismissing it before the user can respond.
+  button.addEventListener('touchend', event => {
+    if (ignoreClick && event.cancelable) event.preventDefault();
+  }, { passive: false });
   button.addEventListener('contextmenu', (event) => event.preventDefault());
   button.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || !event.shiftKey || event.repeat) return;
@@ -284,6 +289,7 @@ function editLifeName(idx) {
       renderLifeGrid();
     },
     {
+      saveOnDismiss: true,
       setup(input, finish) {
         input.autocomplete = 'off';
         const list = document.createElement('div');

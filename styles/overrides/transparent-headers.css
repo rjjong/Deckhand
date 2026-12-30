@@ -114,6 +114,111 @@ html .deck-controls:has(> .builder-tabs)::before {
   margin-bottom: var(--deck-section-gap);
 }
 
+/* Each heading is constrained by its own section, including when a desktop
+   deck has several independently packed columns. The banner scrolls away. */
+html .deck-workspace .cat-group > .cat-head {
+  --category-inset: var(--page-inset, var(--tool-inset));
+  /* Cover the full inside of each frame and keep the text aligned to the cards. */
+  margin-inline: calc(-1 * var(--deck-box-padding));
+  padding-inline: var(--deck-box-padding);
+  padding-block: 6px;
+}
+html #root .app :is(.decks-page, .collection-page) :is(
+  .deck-format-group:not(:has(.collection-card-group)) > .section-label,
+  .collection-card-group > .col-group-label
+) {
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding-inline: var(--page-gutter);
+}
+html .deck-workspace .cat-group > .cat-head,
+html .deck-inspiration .deck-inspiration-category > summary,
+html #root .app :is(.decks-page, .collection-page) :is(
+  .deck-format-group:not(:has(.collection-card-group)) > .section-label,
+  .collection-card-group > .col-group-label
+),
+html #pgSheet.shared-with-me .pg-category > .pg-toggle {
+  position: sticky;
+  top: var(--category-inset, calc(-1 * var(--start-gap, 12px)));
+  /* Above the cards, below the quick-add menu (20) and page tools (42). */
+  z-index: 10;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+html #pgSheet.shared-with-me .pg-category > .pg-toggle {
+  top: 0;
+  width: 100%;
+  min-height: 44px;
+}
+html #root .app .collection-page .tab-viewport:has(> .sticky-searchbar) .col-group-label {
+  top: calc(var(--pinned-search-height) + 12px);
+}
+
+/* Match Android's CategoryTitle. */
+html.desk .deck-workspace .cat-head :is(.t, .n),
+html.desk .deck-inspiration-category > summary :is(h2, .inspiration-category-count),
+html.desk .app .col-group-toggle,
+html.desk .app .col-group-toggle .cg-n,
+html.desk #pgSheet .pg-category .pg-toggle {
+  color: var(--main-text);
+  -webkit-text-fill-color: currentColor;
+  font: 700 13px/1.4 'Cinzel', serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+html.desk .deck-workspace .cat-group > .cat-head,
+html.desk .deck-inspiration .deck-inspiration-category > summary,
+html.desk .app .col-group-toggle,
+html.desk #pgSheet .pg-category .pg-toggle {
+  gap: 2px 5px;
+  min-height: 44px;
+  padding-block: 10px;
+  border-bottom: 0;
+}
+html.desk .deck-workspace .cat-group > .cat-head {
+  flex-wrap: wrap;
+}
+html.desk .deck-workspace .cat-head .t,
+html.desk .deck-inspiration-category > summary > h2,
+html.desk .app .col-group-toggle .col-group-name {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+html.desk .deck-workspace .cat-head .cat-price {
+  display: none;
+}
+html.desk .deck-workspace .cat-head .n::before,
+html.desk .deck-inspiration-category .inspiration-category-count::before {
+  content: '· ';
+}
+html.desk .app .col-group-chevron,
+html.desk #pgSheet .pg-category .pg-toggle svg,
+html.desk .inspiration-category-chevron,
+html.desk .deck-workspace .cat-head .car {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+html.desk .deck-workspace .cat-head .car {
+  display: grid;
+  place-items: center;
+  font-size: 0;
+  color: var(--main-text);
+  transform: none;
+}
+html.desk .deck-workspace .cat-head .car::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+html.desk .deck-workspace .cat-head.collapsed .car,
+html.desk .deck-workspace .shared-deck-group:not([open]) > .cat-head .car {
+  transform: rotate(-90deg);
+}
+
 /* Extend the scrollport, keeping its resting content and scroll range unchanged. */
 html #root .app > main:is(.page-frame, .search-page) {
   top: 0;

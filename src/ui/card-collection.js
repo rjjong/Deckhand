@@ -63,15 +63,36 @@ function collectionCopyLabel(quantity) {
   return `${quantity} ${quantity === 1 ? 'copy' : 'copies'}`;
 }
 
-function collectionPrintingLabel(printing) {
-  const name =
+function collectionLocationCount(printings) {
+  return [...printings.values()].reduce((total, printing) => total + printing.quantity, 0);
+}
+
+function collectionPrintingName(printing) {
+  return (
     printing.setName ||
     state.allSetsRaw?.find((set) => set.code === printing.set)?.name ||
     printing.set.toUpperCase() ||
-    'Unknown set';
-  return [name, printing.number && '#' + printing.number, printing.foil && 'Foil']
-    .filter(Boolean)
-    .join(' · ');
+    'Unknown set'
+  );
+}
+
+function collectionPrintingHeading(printing) {
+  const name = collectionPrintingName(printing);
+  const code = printing.set.toUpperCase();
+  const details = [code !== name && code, printing.number && '#' + printing.number]
+    .filter(Boolean).join(' · ');
+  const image = printing.img
+    ? `<img alt="" loading="lazy" decoding="async" src="${escapeHtml(printing.img).replaceAll('"', '&quot;')}">`
+    : '';
+  return `<h3>
+    <span class="collection-printing-thumb" aria-hidden="true">${ICONS.collection}${image}</span>
+    <span class="collection-printing-title">${escapeHtml(name)}
+      <small>${escapeHtml(details)}
+        <span class="collection-finish${printing.foil ? ' is-foil' : ''}">${printing.foil ? 'Foil' : 'Nonfoil'}</span>
+      </small>
+    </span>
+    ${printing.locations.size > 1 ? `<span class="collection-printing-total">${collectionCopyLabel(printing.quantity)}</span>` : ''}
+  </h3>`;
 }
 
 function collectionLocationInfo(item, deck) {
@@ -87,39 +108,45 @@ function collectionLocationInfo(item, deck) {
 function openCollectionCardLocations(sheet, card, trigger) {
   if (reusableDialog('cardCollectionLocations')) return;
   const printings = collectionCardLocations(card);
-  const copies = [...printings.values()].reduce((total, printing) => total + printing.quantity, 0);
+  const copies = collectionLocationCount(printings);
   const links = [];
   const sections = [...printings.entries()]
     .sort(([, a], [, b]) =>
-      collectionPrintingLabel(a).localeCompare(collectionPrintingLabel(b), undefined, {
-        numeric: true,
-      }),
+      collectionPrintingName(a).localeCompare(collectionPrintingName(b)) ||
+      a.number.localeCompare(b.number, undefined, { numeric: true }) ||
+      Number(a.foil) - Number(b.foil),
     )
     .map(([printKey, printing]) => {
       const rows = [...printing.locations.entries()].map(([key, { item, deck, quantity }]) => {
         const { name, kind, icon } = collectionLocationInfo(item, deck);
         const index = links.push({ printKey, key }) - 1;
         return `<li><a href="${deck ? '#decklist' : '#collection'}" data-collection-location="${index}">
-          <span class="ib" aria-hidden="true">${icon}</span>
-          <span class="collection-location-name">${escapeHtml(name)}<small>${kind}</small></span>
+          <span class="collection-location-icon" aria-hidden="true">${icon}</span>
+          <span class="collection-location-name"><small>${kind}</small>${escapeHtml(name)}</span>
           <span class="collection-location-count">${collectionCopyLabel(quantity)}</span>
+          <span class="collection-location-arrow" aria-hidden="true">${ICONS.chevRight}</span>
         </a></li>`;
       });
       return `<section class="collection-printing-locations">
-        <h3>${escapeHtml(collectionPrintingLabel(printing))}<span>${collectionCopyLabel(printing.quantity)}</span></h3>
+        ${collectionPrintingHeading(printing)}
         <ul>${rows.join('')}</ul>
       </section>`;
     });
+  const locations = new Set(links.map((link) => link.key)).size;
+  const summary = `${collectionCopyLabel(copies)} · ${locations} ${locations === 1 ? 'location' : 'locations'}`;
   const popup = document.createElement('div');
   popup.id = 'cardCollectionLocations';
   popup.className = 'deckpick-scrim card-transfer-backdrop';
+  popup.addEventListener('error', (event) => {
+    if (event.target.matches('.collection-printing-thumb img')) event.target.remove();
+  }, true);
   popup.innerHTML = /* HTML */ `<section
     class="deckpick app-dialog transfer-dialog card-transfer-dialog"
     role="dialog"
     aria-modal="true"
     aria-label="Collection locations"
   >
-    ${transferHeaderHtml('In collection', card.name + ' · ' + collectionCopyLabel(copies), '', 'card-transfer-close', 'Close collection locations')}
+    ${transferHeaderHtml(card.name, summary, '', 'card-transfer-close', 'Close collection locations')}
     <div class="card-transfer-body">
       ${sections.join('') || '<p class="hint">No copies in your collection.</p>'}
     </div>
@@ -165,7 +192,7 @@ function refreshCardCollectionQuantities() {
   const value = sheet.querySelector('[data-collection-count]');
   if (!value) return;
   const { card } = sheet._cardPanelContext;
-  const count = ownedCardStacks(card).reduce((total, item) => total + Number(item.qty ?? 1), 0);
+  const count = collectionLocationCount(collectionCardLocations(card));
   value.textContent = String(count);
   value.closest('.deck-card-count [data-collection-locations]')?.setAttribute('aria-label', 'In collection ' + count);
   const decrease = sheet.querySelector('[data-collection-decrease]');

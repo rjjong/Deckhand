@@ -100,7 +100,7 @@ private var cachedCombos:ComboCatalog?=null
 internal fun ComboDialog(matches:List<DeckCombo>,cards:List<Copy>,rows:Map<String,OracleRow>,close:()->Unit){
     val printings=remember(cards){cards.filter{it.inDeck()}.associateBy{comboName(it.name)}}
     val links=LocalUriHandler.current
-    AlertDialog(onDismissRequest=close,title={Text("Deck combos · ${matches.size}")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Deck combos · ${matches.size}")},text={
         LazyColumn{
             items(matches,key={it.id}){combo->
                 Column(Modifier.fillMaxWidth().clickable{
@@ -127,5 +127,5 @@ internal fun ComboDialog(matches:List<DeckCombo>,cards:List<Copy>,rows:Map<Strin
                 HorizontalDivider()
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Close")}})
+    })
 }

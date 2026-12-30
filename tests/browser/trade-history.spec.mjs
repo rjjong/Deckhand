@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectBottomSheet } from './helpers/sheets.mjs';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 import { auditContrast } from './helpers/contrast.mjs';
@@ -45,7 +46,7 @@ test.beforeEach(async ({ page }) => {
 async function renamePartner(page, name) {
   await page.locator('#tradePartnerName').click();
   await page.locator('#iapInput').fill(name);
-  await page.locator('#iapOk').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect(page.locator('#tradePartnerName')).toHaveText(name);
 }
 
@@ -109,14 +110,15 @@ test('confirm saves a read-only trade with agreed prices, and history survives d
   await expect(history.locator('.trade-history-details')).toContainText('Outgoing Adept');
   await expect(history.locator('.trade-history-entry time')).toHaveAttribute('datetime', /Z$/);
   await expect(history.locator('[data-tq], [data-tdel], [data-tradeadd]')).toHaveCount(0);
-  const header = await history.locator('.app-titlebar').boundingBox(),
-    nav = await history.locator('.app-navigation').boundingBox();
   await history.locator('.trade-history-body').evaluate((el) => {
     const filler = document.createElement('div');
     filler.style.cssText = 'height:1400px;flex:none';
     el.append(filler);
-    el.scrollTop = 400;
   });
+  // Adding content can grow the sheet. Scrolling should leave its header fixed.
+  const header = await history.locator('.app-titlebar').boundingBox(),
+    nav = await history.locator('.app-navigation').boundingBox();
+  await history.locator('.trade-history-body').evaluate(el => { el.scrollTop = 400; });
   expect(await history.locator('.app-titlebar').boundingBox()).toEqual(header);
   expect(await history.locator('.app-navigation').boundingBox()).toEqual(nav);
   await history.locator('.trade-history-body').evaluate((el) => {
@@ -176,7 +178,7 @@ test('the trader pencil renames directly and holding a trade selects it for remo
   await pencil.click();
   await expect(page.locator('#iapInput')).toHaveValue('Riley "Ace"');
   await page.locator('#iapInput').fill('Riley Chen');
-  await page.locator('#iapOk').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect(summary).toContainText('Riley Chen');
   await expect(row).not.toHaveAttribute('open', '');
   expect(
@@ -233,7 +235,7 @@ test('the trader pencil renames directly and holding a trade selects it for remo
   await expect(remove).toHaveAccessibleName('Remove 2 selected trades');
   await remove.click();
   await expect(page.locator('#iacMessage')).toContainText('Delete 2 saved trades?');
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(row).toBeVisible();
   await expect(remove).toHaveAccessibleName('Remove 2 selected trades');
   await remove.click();
@@ -586,7 +588,7 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
   }
   await choose('Add nickname');
   await page.locator('#iapInput').fill('Nickname');
-  await page.locator('#iapOk').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect.poll(()=>actions.includes('friend-nickname')).toBeTruthy();
   await expect(page.locator('#inAppPrompt')).toHaveCount(0);
   await choose('View Wants');
@@ -595,7 +597,7 @@ test('Playgroup friend banner, activity, shared decks and hold shortcuts',async(
   await expect(page.locator('.pg-wants')).toContainText('No cards wanted');
   await page.getByRole('button',{name:/Back to Playgroup/}).click();
   await choose('Remove friend');
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   expect(actions).not.toContain('remove');
   await choose('Request trade');
   await expect(page.locator('#pgSheet')).toContainText('Waiting for your friend to accept');
@@ -632,12 +634,58 @@ test('missing quotes preserve saved prices and an unpriced trade has no balance 
   await expect(page.locator('.trade-verdict')).toHaveText('Price missing');
 });
 
+test('New trade separates personal trades from playgroup invitations', async ({ page }, info) => {
+  const open = page.getByRole('button', { name: 'New trade' });
+  const sheet = page.getByRole('dialog', { name: 'New trade' });
+  const partner = sheet.getByRole('textbox', { name: 'Trading partner' });
+  const start = sheet.getByRole('button', { name: 'Start trade' });
+  const invite = sheet.getByRole('button', { name: /Invite a friend/ });
+  await open.click();
+  await expectBottomSheet(page, sheet);
+  await expect(invite).toHaveCount(0);
+  await expect(partner).toBeFocused();
+  await expect(partner).toHaveAttribute('maxlength', '99');
+  await partner.fill('   ');
+  await expect(start).toBeDisabled();
+  await partner.fill('  Riley  ');
+  await expect(start).toBeEnabled();
+  await page.screenshot({path: 'var/previews/new-trade-' + info.project.name + '.png', scale: 'css'});
+  await partner.press('Enter');
+  await expect(page.locator('#tradePartnerName')).toHaveText('Riley');
+  await page.route('**/api/playgroup', (route) => route.fulfill({ json: {
+    me: { handle: 'mage-a' }, incoming: [], outgoing: [], trades: [], notices: [],
+    friends: [{ name: 'Alex', handle: 'mage-b' }],
+  } }));
+  await page.evaluate(() => { accountSession = { user: { id: ACCOUNT_OWNER, verified: true }, csrf: 'mock' }; });
+  await open.click();
+  await expectBottomSheet(page, sheet);
+  await expect(invite).toBeVisible();
+  await expect(start).toBeDisabled();
+  await page.screenshot({path: 'var/previews/new-trade-friend-' + info.project.name + '.png', scale: 'css'});
+  await page.setViewportSize({ width: 320, height: 360 });
+  await expectBottomSheet(page, sheet);
+  for (const control of [start, partner, invite]) await expect(control).toBeInViewport({ ratio: 1 });
+  await invite.click();
+  await expect(page.locator('#pgSheet')).toContainText('Alex · Invite');
+  await expect(sheet).toHaveCount(0);
+  await page.locator('#pgClose').click();
+  await expect(page.locator('#tradePartnerName')).toHaveText('Riley');
+  await page.evaluate(() => { state.guild = 'azorius'; applyTheme(); });
+  await open.click();
+  await partner.fill('Cancelled');
+  await expectBottomSheet(page, sheet);
+  await page.screenshot({path: 'var/previews/new-trade-small-' + info.project.name + '.png', scale: 'css'});
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('#tradePartnerName')).toHaveText('Riley');
+});
+
 test('six independent trade tabs keep offers across reload with confirmation below the cards',async({page})=>{
   await renamePartner(page,'Alex');
   for(const name of ['Bea','Chris','Drew','Emma','Felix']){
     await page.getByRole('button',{name:'New trade'}).click();
-    await page.locator('#iapInput').fill(name);
-    await page.locator('#iapOk').click();
+    await page.getByRole('textbox',{name:'Trading partner'}).fill(name);
+    await page.getByRole('button',{name:'Start trade'}).click();
     await expect(page.locator('#tradePartnerName')).toHaveText(name);
     await expect(page.locator('.trade-row')).toHaveCount(0);
   }
@@ -1023,6 +1071,33 @@ test('Guest views a public Deckhand deck creator without inferring an account fr
   await expect(view.locator('.pg-presence')).toHaveCount(0);
 });
 
+test('Shared With Me advances to the next friend when a pinned name collapses',async({page})=>{
+  const friends=['Robin','Morgan'].map((name,i)=>({
+    name,handle:'mage-0123456789a'+i,
+    decks:Array.from({length:45},(_,j)=>({name:name+' '+j,id:String(j),format:'modern'})),
+  }));
+  await page.route('**/api/playgroup',route=>route.fulfill({json:{
+    me:{handle:'mage-0123456789ab',name:'Me',decks:[]},pending:0,notices:[],
+    incoming:[],outgoing:[],trades:[],friends,
+  }}));
+  await page.evaluate(()=>{
+    accountSession={user:{id:ACCOUNT_OWNER,verified:true},csrf:'mock'};
+    openPlaygroup(true);
+  });
+  const groups=page.locator('#pgSheet .pg-category');
+  await expect(groups).toHaveCount(2);
+  const heading=groups.first().locator('.pg-toggle');
+  await heading.evaluate(el=>el.closest('.pg-body').scrollTop=850);
+  const edge=(await heading.boundingBox()).y;
+  await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded','false');
+  const next=await groups.last().locator('.pg-toggle').boundingBox();
+  expect(Math.abs(next.y-edge)).toBeLessThan(1);
+  const tile=groups.last().locator('.library-tile').first();
+  await expect(tile).toBeInViewport();
+  expect((await tile.boundingBox()).y).toBeGreaterThanOrEqual(next.y+next.height-1);
+});
+
 test('Playgroup loads decks-v1 on profile and Shared With Me, recovers offline and opens read-only',async({page})=>{
   const friend={handle:'0123456789abcdef@deckhand',name:'Robin',remote:true,joined:1700000000000,
     requestId:'98406a14-2461-4ad0-88c3-fcd52933cee2',decks:[]};
@@ -1189,18 +1264,25 @@ test('Notifications bell shows unread history once and open trades use friend ro
     await expect(panel.locator(action)).toHaveCSS('color','rgb(255, 255, 255)');
   await panel.locator('.transfer-dialog').screenshot({path:'var/previews/playgroup-'+info.project.name+'.png',animations:'disabled'});
   await panel.locator('#pgBell').click();
-  await expect(panel.locator('.pg-notification.unseen')).toHaveCount(1);
-  await expect(panel.locator('.pg-notification')).toHaveCount(2);
-  await panel.getByRole('button',{name:/Back to Playgroup/}).click();
+  const notifications=page.locator('#pgNotifications');
+  await expect(notifications.locator('.pg-notification.unseen')).toHaveCount(1);
+  await expect(notifications.locator('.pg-notification')).toHaveCount(2);
+  const sheet=await expectBottomSheet(page,notifications.getByRole('dialog',{name:'Notifications'}));
+  expect(sheet.height).toBeLessThan(page.viewportSize().height*.8);
+  await expect(notifications.getByRole('button',{name:/Back to Playgroup/})).toHaveCount(0);
+  await expect(panel.locator('.pg-trade')).toBeVisible();
+  await notifications.locator('.card-transfer-close').click();
+  await expect(notifications).toHaveCount(0);
+  await expect(panel.locator('#pgBell')).toBeFocused();
   await expect(panel.locator('#pgBell .pg-badge')).toBeEmpty();
   await panel.locator('#pgBell').click();
-  await expect(panel.locator('.pg-notification')).toHaveCount(2);
-  await expect(panel.locator('.pg-notification.unseen')).toHaveCount(0);
+  await expect(notifications.locator('.pg-notification')).toHaveCount(2);
+  await expect(notifications.locator('.pg-notification.unseen')).toHaveCount(0);
 });
 
 test('Playgroup copies the full ID, anchors presence to the avatar and saves activity privacy',async({page})=>{
   const friend={handle:'mage-0123456789ab',name:'Robin',seen:Date.now(),decks:[]};
-  const me={handle:'mage-000000000001',name:'Sam',decks:[]};
+  const me={handle:'mage-000000000001',name:'Sam',decks:[],sharePeerWants:true};
   const settings=[];
   await page.route('**/api/playgroup',route=>{
     const data=route.request().postDataJSON();
@@ -1230,6 +1312,8 @@ test('Playgroup copies the full ID, anchors presence to the avatar and saves act
   await panel.locator('#pgActions').click();
   const toggle=panel.getByLabel('Hide my activity');
   await expect(panel.locator('.pg-actions > :first-child')).toContainText('Hide my activity');
+  await expect(panel.getByLabel('Share Wants with Deckhand friends')).toHaveCount(0);
+  await expect(panel.getByRole('button',{name:'View wants',exact:true})).toBeVisible();
   await toggle.check();
   await expect.poll(()=>settings).toEqual(['yes']);
   await toggle.uncheck();

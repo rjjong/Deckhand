@@ -109,7 +109,7 @@ class FriendProfileUiTest {
             waitFor("Request sent")
             click("Accept")
             waitFor("Friends")
-            click("Close")
+            dismissSheet()
             waitFor("3 friends")
             assertEquals(listOf("connectionsa","request000000000000000c@deckhand","accept000000000000000d@deckhandown-request"),calls)
             inst.runOnMainSync{
@@ -151,6 +151,14 @@ class FriendProfileUiTest {
             waitFor("Nickname")
             waitFor("Remove friend")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()=="Request trade"})
+            inst.runOnMainSync{
+                activity.setContent{GuildTheme{Surface{
+                    ProfileActions(true,0,false,{},{},{},{},{},art={})
+                }}}
+            }
+            waitFor("Hide my activity")
+            waitFor("View wants")
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()?.contains("Share Wants with Deckhand friends")==true})
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

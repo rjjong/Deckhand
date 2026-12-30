@@ -52,7 +52,7 @@ function cardTransferDialogHtml(title, detail, content, actions) {
   >
     ${transferHeaderHtml(title, detail, '', 'card-transfer-close', 'Close ' + title.toLowerCase())}
     <div class="card-transfer-body">${content}</div>
-    <footer class="card-transfer-actions">${actions}</footer>
+    ${actions ? `<footer class="card-transfer-actions">${actions}</footer>` : ''}
   </section>`;
 }
 

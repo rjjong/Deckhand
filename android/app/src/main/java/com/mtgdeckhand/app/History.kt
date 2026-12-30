@@ -84,14 +84,15 @@ class ScanModel(app: Application) : AndroidViewModel(app), ScanTarget {
 }
 
 // Only accepted scans start the timer. A rapid A, B, A still filters the second A.
-internal class ScanNameCooldown(private val clock:()->Long = {android.os.SystemClock.elapsedRealtime()}){
+internal class ScanNameCooldown(private val durationMs:Int,private val clock:()->Long = {android.os.SystemClock.elapsedRealtime()}){
     private val until=mutableMapOf<String,Long>()
     fun acceptOrWait(name:String):Long{
+        if(durationMs<=0)return 0L
         val now=clock()
         val key=name.trim().lowercase()
         until.entries.removeAll{it.value<=now}
         until[key]?.let{return it-now}
-        until[key]=now+500
+        until[key]=now+durationMs
         return 0
     }
 }

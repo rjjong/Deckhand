@@ -41,6 +41,7 @@ function installScrollBoundaryFeedback() {
     if (!height) return [];
     const compression = Math.min(20 / height, 0.04);
     const anchor = direction < 0 ? bottom : top;
+    const stickyTop = top + viewport.clientTop + (parseFloat(getComputedStyle(viewport).paddingTop) || 0);
     const layers = [];
 
     function visit(parent) {
@@ -57,7 +58,11 @@ function installScrollBoundaryFeedback() {
         }
         if (rect.bottom <= top || rect.top >= bottom) continue;
         const style = getComputedStyle(child);
-        if (style.position === 'sticky' || style.position === 'fixed') continue;
+        if (style.position === 'fixed') continue;
+        // Category headings travel with their first row until actually pinned.
+        if (style.position === 'sticky' &&
+            (!child.matches('.section-label, .pg-toggle, .deck-inspiration-category > summary') ||
+             rect.top <= stickyTop + (parseFloat(style.top) || 0) + 1)) continue;
         if (
           child.children.length &&
           !child.matches(edgeItem) &&

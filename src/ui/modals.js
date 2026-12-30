@@ -21,6 +21,7 @@ function placeNewDeckPopovers(backdrop) {
   const bounds = backdrop.getBoundingClientRect();
   const sheetBounds = sheet.getBoundingClientRect();
   const fields = sheet.querySelector('.nd-fields').getBoundingClientRect();
+  const topEdge = sheet.querySelector('.dialog-close')?.getBoundingClientRect().bottom || sheetBounds.top;
   const actions = sheet.querySelector('.modal-actions').getBoundingClientRect();
   for (const pop of sheet.querySelectorAll(':scope > .nd-popover:not([hidden])')) {
     const anchor = pop._ndAnchor;
@@ -33,8 +34,8 @@ function placeNewDeckPopovers(backdrop) {
       pop.hidden = true;
       continue;
     }
-    const above = Math.max(0, field.top - 4 - bounds.top - 8);
-    // A dropdown must finish before the fixed Cancel/Create row.
+    const above = Math.max(0, field.top - 4 - topEdge - 4);
+    // A dropdown must finish before the fixed Create row.
     const below = Math.max(0, Math.min(actions.top - 8, bounds.bottom - 8) - field.bottom - 4);
     const up = above > below;
     const available = Math.min(200, up ? above : below);
@@ -48,7 +49,7 @@ function placeNewDeckPopovers(backdrop) {
     pop.style.setProperty('--nd-pop-width', width + 'px');
     pop.style.setProperty('--nd-pop-left', left - sheetBounds.left - sheet.clientLeft + 'px');
     const top = up
-      ? Math.max(bounds.top + 8, field.top - 4 - pop.getBoundingClientRect().height)
+      ? Math.max(topEdge + 4, field.top - 4 - pop.getBoundingClientRect().height)
       : field.bottom + 4;
     pop.style.setProperty('--nd-pop-top', top - sheetBounds.top - sheet.clientTop + 'px');
     pop.dataset.direction = up ? 'up' : 'down';
@@ -234,8 +235,7 @@ function renderModal() {
           ${playingProxyOptionHtml('newDeckVirtual', false, 'Virtual deck · All cards are proxies')}
         </div>
         <div class="modal-actions nd-actions">
-          <button class="cancel" id="cancelBtn">Cancel</button
-          ><button class="confirm" id="createBtn">Create</button>
+          <button class="confirm" id="createBtn">Create</button>
         </div>
       </div>
     </div>`;
@@ -435,8 +435,7 @@ function renderModal() {
           Deleting this deck is permanent. You can restore it from an existing backup.
         </p>
         <div class="modal-actions">
-          <button class="cancel" id="cancelBtn">Cancel</button
-          ><button class="confirm danger" id="delBtn">Delete</button>
+          <button class="confirm danger" id="delBtn">Delete</button>
         </div>
       </div>
     </div>`;
@@ -464,8 +463,7 @@ function renderModal() {
           This deletes every saved deck on this device. This can't be undone.
         </p>
         <div class="modal-actions">
-          <button class="cancel" id="cancelBtn">Cancel</button
-          ><button class="confirm danger" id="resetBtn">Delete Everything</button>
+          <button class="confirm danger" id="resetBtn">Delete Everything</button>
         </div>
       </div>
     </div>`;
@@ -484,7 +482,11 @@ function renderModal() {
       switchPage('decks');
     });
   }
-  document.getElementById('cancelBtn')?.addEventListener('click', closeModal);
+  if (m.type === 'delete' || m.type === 'resetAll') {
+    const sheet = el.querySelector('.modal-sheet');
+    addDialogClose(sheet, closeModal);
+    sheet.querySelector('.dialog-close').focus({ preventScroll: true });
+  }
   document.getElementById('mbd')?.addEventListener('click', (e) => {
     if (e.target.id === 'mbd') closeModal();
   });

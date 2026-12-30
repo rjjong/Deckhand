@@ -20,7 +20,7 @@ const SCANNER_ASSETS = 'deckhand-scanner-__DECKHAND_SCANNER_BUNDLE__-threads-v1'
 // Long enough that a quick connection still serves the newest deploy at once,
 // short enough that a slow one never holds the launcher's icon hostage.
 const SHELL_WAIT = 1200;
-const SHELL = ['./', './index.html', './assets/app.js?v=' + BUILD, './assets/app.css?v=' + BUILD, './assets/images/deckhand-badge.webp', './assets/images/google-g.svg', './assets/images/oracle-symbols.svg', './runtime-config.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './assets/scanner/collectorvision/scanner.worker.mjs?v=' + BUILD, './assets/scanner/collectorvision/corner.worker.mjs?v=' + BUILD];
+const SHELL = ['./', './index.html', './assets/app.js?v=' + BUILD, './assets/app.css?v=' + BUILD, './assets/fonts/cinzel.ttf', './assets/images/deckhand-badge.webp', './assets/images/google-g.svg', './assets/images/oracle-symbols.svg', './runtime-config.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './assets/scanner/collectorvision/scanner.worker.mjs?v=' + BUILD, './assets/scanner/collectorvision/corner.worker.mjs?v=' + BUILD];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(url => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -143,7 +143,7 @@ self.addEventListener('push', event => {
   const data = event.data?.json();
   if (!['spoilers', 'wants', 'friends', 'comments', 'trades', 'events'].includes(data?.kind) || typeof data.body !== 'string') return;
   event.waitUntil(self.registration.showNotification(
-    data.kind === 'events' ? 'Deckhand · Limited Events' : data.kind === 'spoilers' ? 'Deckhand · Spoilers' : data.kind === 'wants' ? 'Deckhand · Wants' : 'Deckhand · Playgroup',
+    data.kind === 'events' ? 'Deckhand · Events' : data.kind === 'spoilers' ? 'Deckhand · Spoilers' : data.kind === 'wants' ? 'Deckhand · Wants' : 'Deckhand · Playgroup',
     { body: data.body, tag: 'deckhand-' + (data.eventCode || data.token || data.tradeId || data.kind), data: {token:data.token,tradeId:data.tradeId,eventCode:data.eventCode}, icon: './icon-192.png' },
   ));
 });

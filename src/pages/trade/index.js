@@ -273,6 +273,45 @@ function changeTradeTab(index, name = '') {
   renderTradeView();
 }
 
+function openNewTrade(trigger) {
+  if (reusableDialog('newTradeSheet')) return;
+  const root = document.createElement('div');
+  root.id = 'newTradeSheet';
+  root.className = 'deckpick-scrim card-transfer-backdrop';
+  const invite = groupAccount()
+    ? menuCardHtml('newTradeInvite', groupIcon, 'Invite a friend', 'Choose someone from your playgroup')
+    : '';
+  root.innerHTML = cardTransferDialogHtml(
+    'New trade',
+    '',
+    `${invite ? invite + '<span class="trade-or">or</span>' : ''}
+    <form id="newTradeForm">
+      <label for="newTradePartner">Trading partner</label>
+      <input id="newTradePartner" placeholder="Enter a name" maxlength="99" required enterkeyhint="done" autocomplete="off">
+    </form>`,
+    '<button type="submit" class="primary-btn" form="newTradeForm" disabled>Start trade</button>',
+  );
+  root.querySelector('.transfer-heading').insertAdjacentHTML(
+    'afterbegin', `<span class="hub-icon" aria-hidden="true">${ICONS.trade}</span>`,
+  );
+  brSheetOpen(root, 'newTrade', () => trigger.focus({ preventScroll: true }));
+  wireCardTransferDialog(root);
+  const input = root.querySelector('#newTradePartner');
+  const submit = root.querySelector('[type=submit]');
+  input.oninput = () => { submit.disabled = !normalizeTradePartnerName(input.value); };
+  input.form.onsubmit = (event) => {
+    event.preventDefault();
+    const name = normalizeTradePartnerName(input.value);
+    if (!name || submit.disabled) return;
+    submit.disabled = true;
+    closeOverlayThen(() => changeTradeTab(-1, name));
+  };
+  root.querySelector('#newTradeInvite')?.addEventListener('click', () =>
+    closeOverlayThen(() => openPlaygroup(false, '', true)),
+  );
+  input.focus({ preventScroll: true });
+}
+
 function paintTradeTabs() {
   const tabs = document.querySelector('.trade-page > .trade-tabs');
   if (!tabs) return;
@@ -335,18 +374,9 @@ function paintTradeTabs() {
     paintTradeTabs();
   },groupIcon).dataset.tradeId=t.id;
   {
-    const plus = tab('',()=>openInAppPrompt('New trade','Trading partner','',name=>{
-      if (name?.trim()) changeTradeTab(-1,normalizeTradePartnerName(name));
-    },{maxLength:99,setup(input,finish){
-      if (!groupAccount())return;
-      const invite=document.createElement('button');
-      invite.className='ghost-btn';
-      invite.type='button';
-      invite.textContent='Invite a friend';
-      invite.onclick=()=>{finish(null);openPlaygroup(false,'',true);};
-      input.after(invite);
-    }}),ICONS.plus);
+    const plus = tab('', () => openNewTrade(plus), ICONS.plus);
     plus.setAttribute('aria-label','New trade');
+    plus.setAttribute('aria-haspopup','dialog');
     plus.removeAttribute('aria-pressed');
     tabs.append(plus);
     const active = strip.querySelector('[aria-pressed=true]');
@@ -503,6 +533,7 @@ function wireTradePage() {
       },
       {
         maxLength: 99,
+        saveOnDismiss: true,
         setup(input, finish) {
           if (!groupAccount()) return;
           const invite = document.createElement('button');

@@ -335,7 +335,7 @@ test('bulk removal confirms, dismisses selected Wants and survives reload withou
   await expect(page.locator('#inAppConfirm')).toContainText(
     'deck contents and owned cards will stay unchanged',
   );
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(page.locator('.want-tile')).toHaveCount(3);
   await chooseWantsAction(page, 'Remove from Wants');
   await page.locator('#iacOk').click();
@@ -359,14 +359,14 @@ test('bulk removal confirms, dismisses selected Wants and survives reload withou
   expect(await page.evaluate(() => computeWants()[0].qty)).toBe(1);
 });
 
-test('bulk binder addition uses the displayed quantities and Cancel does not acquire cards', async ({
+test('bulk binder addition uses the displayed quantities and dismissal does not acquire cards', async ({
   page,
 }) => {
   await selectAllWants(page);
   await chooseWantsAction(page, 'Add to binder…');
   const dialog = page.getByRole('dialog', { name: 'Choose binder', exact: true });
   await expect(dialog).toContainText('6 cards');
-  await dialog.locator('#bcCancel').click();
+  await dialog.locator('.card-transfer-close').click();
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.items.length)).toBe(1);
   await chooseWantsAction(page, 'Add to binder…');
@@ -515,6 +515,17 @@ test('Wants bells request permission on the first saved target and stay manageab
   await expect(page.locator('.want-bell.on')).toHaveCount(1);
   expect(await page.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem(PW_KEY))))).toEqual(['Beta Mage']);
 
+  // Dismissing an edit updates an existing alert but never creates a new one.
+  for (const name of ['Beta Mage','Alpha Adept']) {
+    await page.locator('[data-wantbell="'+name+'"]').click();
+    await page.locator('#pwMax').fill('3.25');
+    await page.goBack();
+    await expect(page.locator('#pwSheet')).toHaveCount(0);
+  }
+  const saved = await page.evaluate(()=>JSON.parse(localStorage.getItem(PW_KEY)));
+  expect(Object.keys(saved)).toEqual(['Beta Mage']);
+  expect(saved['Beta Mage'].max).toBe(3.25);
+  expect(await page.evaluate(()=>window.promptCount)).toBe(1);
 });
 
 test('Cardmarket exports all Wants or a selection with exact quantities and splits large lists',async({page})=>{
@@ -617,14 +628,19 @@ test('hold a want list to rename, change sharing and confirm removal', async ({p
   };
   await hold('Rename');
   await page.locator('#iapInput').fill('Holiday gifts');
-  await page.locator('#iapOk').click();
+  await page.locator('#iapInput').press('Escape');
+  await expect(tile).toContainText('Holiday gifts');
+  await hold('Rename');
+  await page.locator('#iapInput').fill('   ');
+  await page.locator('#inAppPrompt .dialog-close').click();
+  await expect(page.locator('#inAppPrompt')).toHaveCount(0);
   await expect(tile).toContainText('Holiday gifts');
   await hold('Share type');
   await expect(menu.locator('[aria-pressed=true]')).toHaveText('Friends');
   await menu.getByText('Private').click();
   await expect(tile.getByRole('img',{name:'private'})).toBeVisible();
   await hold('Delete want list');
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(tile).toBeVisible();
   await hold('Delete want list');
   await page.locator('#iacOk').click();
@@ -660,7 +676,7 @@ test('Want list picker creates the first list without losing a selection on canc
   const dialog=page.locator('#wantListPicker');
   await expect(dialog.getByText('All wants')).toBeVisible();
   await dialog.getByText('New want list').click();
-  await page.locator('#iapCancel').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect(dialog).toBeVisible();
   await dialog.screenshot({path:'var/previews/want-picker-'+info.project.name+'.png',animations:'disabled'});
   await dialog.getByText('New want list').click();

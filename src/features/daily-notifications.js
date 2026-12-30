@@ -27,7 +27,7 @@ const playgroupNotices = {
   friends: 'Friend requests',
   comments: 'Deck comments, replies and reactions',
   trades: 'Trade requests',
-  events: 'Limited events',
+  events: 'Events',
 };
 function enabledSocialNotices() {
   if (!groupAccount()) return [];

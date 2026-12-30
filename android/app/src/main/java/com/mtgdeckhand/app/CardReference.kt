@@ -2,14 +2,31 @@ package com.mtgdeckhand.app
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.google.gson.Gson
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.*
@@ -73,40 +90,157 @@ fun CardReference(card:CardData,oracle:OracleRow?){
     }
 }
 
+internal data class CardLocation(val shelf:String,val printing:String,val edition:String?,val foil:Boolean,val qty:Int){
+    val setCode get()=edition.orEmpty().substringBefore('#').trim().uppercase()
+    val collectorNumber get()=edition.orEmpty().substringAfter('#',"").trim()
+
+    // Imported copies may all use the same name: placeholder for their artwork.
+    // A set and collector number identify the edition independently of its image.
+    fun printingKey():Pair<String,Boolean>{
+        val set=setCode
+        val number=collectorNumber
+        return (if(set.isNotEmpty() && number.isNotEmpty())"$set #$number" else printing) to foil
+    }
+}
+
+private fun Copy.differentVersion(id:String,isFoil:Boolean):Boolean=
+    foil!=isFoil || (printing!=id && printing.isNotBlank() && id.isNotBlank() &&
+        !printing.startsWith("name:") && !id.startsWith("name:"))
+
+// Old snapshots have assigned quantities but no per-deck mapping. Only infer
+// the printing or deck when it is unambiguous. A name alone is not a printing.
+private fun cachedPlacements(item:Copy,filed:Boolean,qty:Int,slots:List<Copy>):List<PlayingDeck>{
+    fun placement(slot:Copy?,deck:String,n:Int):PlayingDeck{
+        val source=slot?.takeIf{filed && item.differentVersion(it.printing,it.foil)} ?: item
+        return PlayingDeck(deck,source.printing,source.edition,source.foil,n)
+    }
+    if(qty==slots.sumOf{it.qty})return slots.map{placement(it,it.shelf,it.qty)}
+    val version=slots.distinctBy{it.printing to it.foil}.singleOrNull()
+    val deck=slots.map{it.shelf}.distinct().singleOrNull() ?: "playing"
+    return listOf(placement(version,deck,qty))
+}
+
+internal fun Snapshot.cardLocations(name:String):List<CardLocation>{
+    val key=inventoryName(name)
+    val rows=cards.orEmpty().filter{it.qty>0 && !it.proxy && inventoryName(it.name)==key}
+    val playing=rows.filter{it.shelf=="playing" && it.record!=null}.associateBy{it.record}
+    val binders=rows.filter{it.shelf.startsWith("binder:") && it.record!=null}.associateBy{it.record}
+    val virtual=shelves.orEmpty().filter{it.virtual}.mapTo(mutableSetOf()){it.id}
+    val slots=rows.filter{it.shelf.startsWith("deck:") && it.shelf !in virtual}
+    return buildList{
+        for(item in rows.filter{it.shelf=="all"}){
+            val binder=item.location?.takeIf{it.startsWith("binder:")} ?: binders[item.record]?.shelf
+            val used=playing[item.record]
+            val placements=if(used==null)emptyList() else used.playedBy ?: cachedPlacements(item,binder!=null,used.qty,slots)
+            // Partial stacks show their spare copies. When fully reserved, only
+            // a different deck printing or finish implies a separate binder copy.
+            val available=if(binder!=null && used!=null && item.qty==used.qty){
+                used.separateQty ?: placements.filter{item.differentVersion(it.printing,it.foil)}.sumOf{it.qty}
+            }else item.qty-(used?.qty ?: 0)
+            if(available>0)add(CardLocation(binder ?: "unsorted",item.printing,item.edition,item.foil,available))
+            for(entry in placements){
+                add(CardLocation(entry.deck,entry.printing,entry.edition,entry.foil,entry.qty))
+            }
+        }
+    }
+}
+
 @Composable
 fun Locations(card:Copy,account:AccountModel,locate:(String)->Unit) {
     val snapshot=account.snapshot
-    val matches=remember(snapshot,card.name){snapshot.cards.orEmpty().filter{it.name.equals(card.name,true)}}
-    val owned=matches.filter{it.shelf=="all"}
-    val count=owned.sumOf{it.qty}
+    val locations=remember(snapshot,card.name){snapshot.cardLocations(card.name)}
+    val count=locations.sumOf{it.qty}
     var expanded by remember(card.name){mutableStateOf(false)}
     Text("In collection  $count",Modifier.clickable(enabled=count>0){expanded=true}.padding(vertical=10.dp),
         textDecoration=androidx.compose.ui.text.style.TextDecoration.Underline,fontSize=13.sp)
-    if(expanded) AlertDialog(onDismissRequest={expanded=false},title={Text(card.name)},text={
-        Column(Modifier.verticalScroll(rememberScrollState())){
-            val shelves=snapshot.shelves.orEmpty().associateBy{it.id}
-            @Composable fun link(id:String,n:Int){
-                TextButton(onClick={expanded=false;locate(id)},modifier=Modifier.fillMaxWidth()){
-                    Text(shelves[id]?.name?:"Unsorted",Modifier.weight(1f))
-                    Text("× $n  ›")
-                }
-            }
-            for((printing,copies) in owned.groupBy{it.printing}){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    AsyncImage(photo(printing),null,Modifier.size(54.dp,76.dp))
-                    Column(Modifier.padding(10.dp)){
-                        Text(copies.first().edition.orEmpty().uppercase().ifBlank{"Printing"})
-                        Text("Owned · ${copies.sumOf{it.qty}}",color=Mint)
+    if(expanded)CardLocationsSheet(card.name,locations,snapshot.shelves.orEmpty(),{expanded=false},locate)
+}
+
+private fun copyLabel(n:Int)=if(n==1)"1 copy" else "$n copies"
+
+@Composable
+internal fun CardLocationsSheet(name:String,locations:List<CardLocation>,shelves:List<Shelf>,close:()->Unit,locate:(String)->Unit){
+    val byId=remember(shelves){shelves.associateBy{it.id}}
+    val printings=remember(locations){locations.groupBy(CardLocation::printingKey).values.toList()}
+    val destinations=locations.distinctBy{it.shelf}.size
+    val summary=copyLabel(locations.sumOf{it.qty})+" · "+if(destinations==1)"1 location" else "$destinations locations"
+    SheetDialog(onDismissRequest=close,title={
+        Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(name,Modifier.semantics{heading()},fontSize=23.sp,lineHeight=29.sp,
+                maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text(summary,style=MaterialTheme.typography.labelLarge,color=Mint)
+        }
+    },text={
+        LazyColumn(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            items(printings){copies->
+                val grouped=copies.groupBy{it.shelf}
+                Surface(shape=MaterialTheme.shapes.large,color=Glass,border=BorderStroke(1.dp,Foreground.copy(.1f))){
+                    Column{
+                        LocationPrinting(name,copies,printings.size>1 && grouped.size>1)
+                        for((id,entries) in grouped){
+                            HorizontalDivider(color=Foreground.copy(.09f))
+                            LocationRow(id,byId[id]?.name,entries.sumOf{it.qty}){close();locate(id)}
+                        }
                     }
                 }
-                matches.filter{it.printing==printing && (it.shelf=="unsorted" || it.shelf.startsWith("binder:"))}
-                    .groupBy{it.shelf}.forEach{(id,list)->link(id,list.sumOf{it.qty})}
-            }
-            val decks=matches.filter{it.shelf.startsWith("deck:") && !it.proxy}.groupBy{it.shelf}
-            if(decks.isNotEmpty()){
-                Text("Playing · all printings",color=Mint)
-                decks.forEach{(id,list)->link(id,list.sumOf{it.qty})}
             }
         }
-    },confirmButton={TextButton(onClick={expanded=false}){Text("Close")}})
+    })
+}
+
+@Composable
+private fun LocationPrinting(name:String,copies:List<CardLocation>,showTotal:Boolean){
+    val artwork=copies.firstOrNull{photo(it.printing)!=null} ?: copies.first()
+    val edition=copies.firstOrNull{!it.edition.isNullOrBlank()} ?: artwork
+    val label=buildAnnotatedString{
+        append(edition.setCode.ifBlank{"Printing"})
+        val number=edition.collectorNumber
+        if(number.isNotBlank())withStyle(SpanStyle(color=Muted,fontWeight=FontWeight.Medium)){
+            append(" #$number")
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(12.dp).semantics(mergeDescendants=true){heading()},
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        PrintingArt(artwork.printing,name,Modifier.width(52.dp).clip(RoundedCornerShape(4.dp)).clearAndSetSemantics{})
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+            Text(label,color=Foreground,fontSize=17.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
+            if(artwork.foil){
+                val sheen=Brush.linearGradient(listOf(Mint.copy(.16f),Accent.copy(.12f)))
+                Row(Modifier.background(sheen,RoundedCornerShape(6.dp)).padding(horizontal=7.dp,vertical=2.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    Icon(painterResource(R.drawable.binder_foil),null,Modifier.size(13.dp),tint=Mint)
+                    Text("Foil",color=Mint,style=MaterialTheme.typography.labelMedium)
+                }
+            }else Text("Nonfoil",color=Muted,style=MaterialTheme.typography.bodySmall)
+        }
+        // Avoid repeating a total already shown in the title or the only row.
+        if(showTotal)Text(copyLabel(copies.sumOf{it.qty}),color=Mint,style=MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun LocationRow(id:String,name:String?,qty:Int,open:()->Unit){
+    val deck=id.startsWith("deck:") || id=="playing"
+    val (icon,kind,tint)=when{
+        deck->Triple(R.drawable.web_decks,"Deck",AccentText)
+        id.startsWith("binder:")->Triple(R.drawable.web_binder,"Binder",Mint)
+        else->Triple(R.drawable.web_library,"Collection",Muted)
+    }
+    val title=name ?: if(deck)"Playing" else "Unsorted"
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .clickable(role=Role.Button,onClickLabel="Open $title",onClick=open)
+        .heightIn(min=64.dp).padding(horizontal=12.dp,vertical=10.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        Box(Modifier.size(36.dp).background(tint.copy(.12f),RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){
+            Icon(painterResource(icon),null,Modifier.size(21.dp),tint=tint)
+        }
+        Column(Modifier.weight(1f)){
+            Text(kind,color=tint,style=MaterialTheme.typography.labelMedium)
+            Text(title,color=Foreground,fontWeight=FontWeight.SemiBold,fontSize=15.sp,lineHeight=20.sp,
+                maxLines=3,overflow=TextOverflow.Ellipsis)
+        }
+        Text("×$qty",Modifier.clearAndSetSemantics{contentDescription=copyLabel(qty)},
+            fontWeight=FontWeight.SemiBold,fontSize=15.sp,color=Foreground)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,Modifier.size(20.dp),tint=Muted)
+    }
 }

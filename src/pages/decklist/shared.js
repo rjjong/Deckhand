@@ -189,7 +189,7 @@ function openSharedCollectionDialog(view, deck, incomplete) {
     ${playingProxyOptionHtml('sharedCollectionProxy', true, 'Use proxies')}
     ${incomplete ? '<p class="shared-collection-detail">Some card details are unavailable. You can add them as proxies.</p>' : ''}
     <p id="sharedCollectionStatus" role="status" hidden></p>`,
-    '<button type="button" class="ghost-btn dialog-secondary" id="sharedCollectionCancel">Cancel</button><button type="button" class="primary-btn" id="sharedCollectionAdd">Add to collection</button>',
+    '<button type="button" class="primary-btn" id="sharedCollectionAdd">Add to collection</button>',
   );
   view.inert = true;
   brSheetOpen(dialog, 'shared-collection', () => {
@@ -209,7 +209,6 @@ function openSharedCollectionDialog(view, deck, incomplete) {
   proxy.addEventListener('change', updateAdd);
   format?.addEventListener('change', updateAdd);
   updateAdd();
-  dialog.querySelector('#sharedCollectionCancel').addEventListener('click', closeTopOverlay);
   wireCardTransferDialog(dialog);
   add.addEventListener('click', async () => {
     if (saving || !accountWorkspaceCurrent()) return;
@@ -343,14 +342,12 @@ function showSharedLegality(panel, deck) {
     const exceptions = report.waived
       ? '<strong>Allowed by the owner’s house rules</strong><span>' +
         escapeHtml(report.exception) + '</span>' + list(report.waived) : '';
-    dialog.innerHTML = cardTransferDialogHtml('Format violations', deck.name, details + exceptions,
-      '<button type="button" class="primary-btn">Done</button>');
+    dialog.innerHTML = cardTransferDialogHtml('Format violations', deck.name, details + exceptions);
     view.inert = true;
     brSheetOpen(dialog, 'shared-violations', () => {
       view.inert = false;
       if (warning.isConnected) warning.focus({ preventScroll: true });
     });
-    dialog.querySelector('.primary-btn').onclick = closeTopOverlay;
     wireCardTransferDialog(dialog);
   };
 }
@@ -601,6 +598,7 @@ function openSharedDeck(payload, trigger = null, target = null, publication = nu
       statsFilter,
     );
     wireSharedCards(groups);
+    groups.querySelectorAll('.shared-deck-group').forEach(wireCategorySummary);
     paintSelection();
     if (mode === 'stack' || mode === 'text') {
       const stopColumns = wireDeckCategoryColumns(groups);

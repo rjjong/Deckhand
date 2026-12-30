@@ -193,14 +193,14 @@ internal fun StatsHistory(history:List<DeckChange>,cards:List<Copy>,open:(Copy)-
         }
         if(events.isNotEmpty())TextButton(onClick={full=true}){Text("Full history")}
     }
-    if(full)AlertDialog(onDismissRequest={full=false},title={Text("Deck history")},text={
+    if(full)SheetDialog(onDismissRequest={full=false},title={Text("Deck history")},text={
         LazyColumn{
             events.groupBy{date.format(Date(it.ts))}.forEach{(day,entries)->
                 item{CategoryLabel(day)}
                 items(entries){entry(it)}
             }
         }
-    },confirmButton={TextButton(onClick={full=false}){Text("Close")}})
+    })
 }
 
 private val tokenArtCache=android.util.LruCache<String,String>(256)

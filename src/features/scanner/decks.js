@@ -61,7 +61,6 @@ function openScannerDeckChooser(
     ${typeof collectionDetails?.proxy === 'boolean' && !targetDeck?.virtual ? '' : playingProxyOptionHtml('scannerDeckProxy', false, undefined, !!targetDeck?.virtual)}
     ${targetDeck ? '' : '<button type="button" class="hub-card" id="scannerCreateDeck"><span class="hub-icon" aria-hidden="true">' + ICONS.plus + '</span><span><strong>Create new deck</strong><small>Choose a name, format and commander</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>'}
     <div class="scanner-deck-list" aria-label="${targetDeck ? 'Current deck' : 'Existing decks'}">${decks.map((deck) => `<button type="button" class="hub-card" data-scanner-deck="${escapeHtml(deck.id)}" aria-label="Add to ${escapeHtml(deck.name)}"><span class="hub-icon" aria-hidden="true">${ICONS.decks}</span><span class="scanner-deck-copy"><strong>${escapeHtml(targetDeck ? 'Add to ' + deck.name : deck.name)}</strong><small>${escapeHtml(fmtLabelOf(deckFormat(deck)))} · ${deck.cards.length + deckLeaders(deck).length} cards</small></span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join('') || '<p class="scanner-deck-empty">Your decks will appear here.</p>'}</div>
-    <button type="button" class="dp-cancel dialog-secondary" id="scannerDeckCancel">Cancel</button>
   </div>`;
   const parent =
     returnFocus?.closest('[role="dialog"]') || document.getElementById('cardScannerCamera');
@@ -128,7 +127,6 @@ function openScannerDeckChooser(
         },
       });
     };
-  el.querySelector('#scannerDeckCancel').onclick = closeTopOverlay;
   el.addEventListener('click', (event) => {
     if (event.target === el) closeTopOverlay();
   });

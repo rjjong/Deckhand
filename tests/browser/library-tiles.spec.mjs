@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForSheet } from './helpers/sheets.mjs';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 
@@ -228,6 +229,7 @@ test('decks and binders share full-cover tile dimensions and readable overlays',
     expect(overlap).toBe(false);
     await page.screenshot({ path: 'var/previews/library-decks-narrow.png' });
     await hold(page, '[data-id="display"]', '#tileMenuPop');
+    await waitForSheet(page.locator('.library-cover-dialog'));
     const dialog = await page.locator('.library-cover-dialog').boundingBox();
     expect(dialog.x).toBeGreaterThanOrEqual(0);
     expect(dialog.x + dialog.width).toBeLessThanOrEqual(320);
@@ -246,7 +248,7 @@ test('deck cover choices survive reload and can return to Automatic', async ({
   expect(await page.evaluate(() => getDeck('display').coverArt)).toBeUndefined();
   const edit = page.getByRole('dialog', { name: 'Rename deck', exact: true });
   await edit.getByLabel('Deck name').fill('Stormbound projects');
-  await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  await edit.locator('.card-transfer-close').click();
   await expect(page.locator('[data-id="display"] .nm')).toHaveText('Stormbound projects');
   const tile = page.locator('[data-id="display"]');
   await tile.dispatchEvent('pointerdown', { pointerType: 'touch' });
@@ -254,7 +256,7 @@ test('deck cover choices survive reload and can return to Automatic', async ({
   await tile.dispatchEvent('pointerup');
   const format = page.getByRole('dialog', { name: 'Format' });
   await format.getByLabel('Format', { exact: true }).selectOption('modern');
-  await format.getByRole('button', { name: 'Save' }).click();
+  await format.locator('.card-transfer-close').click();
   await expect(tile.locator('.library-tile-format')).toHaveText('Modern');
   await expect(page.locator('[data-id="display"] .library-tile-art')).toHaveAttribute(
     'src',
@@ -268,7 +270,7 @@ test('deck cover choices survive reload and can return to Automatic', async ({
   );
   await hold(page, '[data-id="display"]', '#tileMenuPop');
   await page.getByRole('button', { name: 'Automatic', exact: true }).click();
-  await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  await edit.locator('.card-transfer-close').click();
   await expect(page.locator('[data-id="display"] .library-tile-art')).toHaveAttribute(
     'src',
     '/tile-art/first.svg',
@@ -356,12 +358,12 @@ test('desktop sidebar and quick navigation open pages, decks and binders across 
     expect(await main.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
     await rail.getByRole('button', { name: 'Open News' }).click();
     await page.locator('.home-recent button').filter({ hasText: 'Wild Bounty' }).click();
-    await expect(page.locator('#brandTitle')).toHaveText('Wild Bounty');
+    await expect(page.locator('#brandTitleInner')).toHaveText('Wild Bounty');
   }
   await page.keyboard.press('Control+k');
   await jump.locator('input').fill('explorers');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#brandTitle')).toHaveText('Explorers of the Deep');
+  await expect(page.locator('#brandTitleInner')).toHaveText('Explorers of the Deep');
   await page.locator('[data-jump]').click();
   await jump.locator('input').fill('blue binder');
   await jump.locator('.jump-list button').click();

@@ -162,7 +162,7 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
         catch(_:Exception){message="Couldn’t create the link."}
         finally{busy=false}
     }
-    AlertDialog(onDismissRequest=close,title={Text(if(sharing)"Share deck" else "Export deck")},
+    SheetDialog(onDismissRequest=close,title={Text(if(sharing)"Share deck" else "Export deck")},
         confirmButton={
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                 if(sharing)link?.let{reply->
@@ -170,7 +170,6 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
                     Spacer(Modifier.width(6.dp))
                     OutlinedButton(onClick={share(reply.url)},border=BorderStroke(1.dp,Accent),contentPadding=PaddingValues(horizontal=12.dp)){Text("Share",color=AccentText)}
                 }
-                TextButton(onClick=close){Text("Close")}
             }
         },
         text={Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -249,7 +248,7 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
         preview=null
         message=""
     }
-    AlertDialog(onDismissRequest=close,title={Text("Import deck")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Import deck")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             OutlinedTextField(name,{name=it.take(99)},label={Text("Deck name")},singleLine=true)
             Choice("Format",deckFormats.values.toList(),deckFormats[format]?:"Choose a format"){label->format=deckFormats.entries.first{it.value==label}.key}
@@ -257,7 +256,7 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
                 minLines=3,maxLines=6,label={Text("Deck list or Deckhand link")})
             TextButton(enabled=!busy,onClick={open.launch(arrayOf("text/plain","application/octet-stream"))}){Text("Open text file")}
             if(cloud)ShareChoice(sharing){sharing=it}
-            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proxy,{proxy=it});Text("Import as proxies")}
+            DeckIconOption("Import as proxies",proxy,R.drawable.web_proxy,R.drawable.proxy_filled){proxy=it}
             if(!proxy && cloud)Text("Missing copies will be added to your collection.",color=AccentText)
             if(message.isNotEmpty())Text(message,color=AccentText)
             preview?.let{Text("${it.size} cards · ${it.distinctBy{r->r.id}.size} unique",color=Mint)}
@@ -292,6 +291,5 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
             catch(_:Exception){message="Couldn’t read this list or link."}
             finally{busy=false}
         }
-    }){Text(if(busy)"Checking…" else if(preview==null)"Review" else "Import")}},
-        dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    }){Text(if(busy)"Checking…" else if(preview==null)"Review" else "Import")}})
 }

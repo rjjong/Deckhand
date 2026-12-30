@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { waitForSheet } from './helpers/sheets.mjs';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
 
@@ -117,13 +118,13 @@ test('game log accepts a guest winner by name without a Playgroup account',async
   await log.locator('button.game-player-deck').click();
   const decks=page.getByRole('dialog',{name:'Shared decks'});
   await decks.getByRole('button',{name:'Enter deck name'}).click();
-  await page.locator('#iapCancel').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await decks.getByRole('button',{name:'Enter deck name'}).click();
   await page.getByRole('dialog',{name:'Deck name',exact:true}).getByRole('textbox').fill('  Bears  ');
   await page.locator('#iapOk').click();
   await expect(log.locator('button.game-player-deck')).toContainText('Bears');
   await log.getByLabel('Winner · Robin').click();
-  await log.getByRole('button',{name:'Save game'}).click();
+  await log.getByRole('button',{name:'Log game'}).click();
   await page.locator('#deckWinRate').click();
   await expect(page.locator('#glogList')).toContainText('Winner · Robin · Bears');
 });
@@ -136,13 +137,14 @@ test('game log opens from plus and the win rate follows saves and deletion', asy
     await openAddMenu(page, 'Log a game');
     await expect(log.getByRole('button',{name:'Add friend'})).toBeVisible();
     await log.getByRole('button', { name: result, exact: true }).click();
-    await log.getByRole('button', { name: 'Save game' }).click();
+    await log.getByRole('button', { name: 'Log game' }).click();
     await expect(log).toHaveCount(0);
     await expect(rate).toContainText(percentage);
   }
   await rate.click();
   const add=page.getByRole('button',{name:'Log a game'});
   await expect(add).toHaveCSS('border-radius','50%');
+  await waitForSheet(page.locator('#deckLogOverlay .deck-dialog'));
   const dialog=await page.locator('#deckLogOverlay .deck-dialog').boundingBox();
   const pos=await add.boundingBox();
   expect(dialog.x+dialog.width-pos.x-pos.width).toBeCloseTo(17,0);
@@ -370,7 +372,16 @@ test('Import cards appends files and proxies, keeps existing cards and sideboard
   ).toBe(2);
   await openAddMenu(page, 'Import cards');
   await page.locator('#importText').fill('1 Scanned Adept');
-  await page.locator('#importCardsProxy').check();
+  const proxy = page.locator('#importCardsProxy');
+  const puzzle = page.locator('#importCardsProxy + svg.proxy-icon');
+  await expect(puzzle).toBeVisible();
+  await expect(puzzle).toHaveCSS('fill', 'none');
+  await proxy.focus();
+  await page.keyboard.press('Space');
+  await expect(proxy).toBeChecked();
+  await expect(puzzle).not.toHaveCSS('fill', 'none');
+  await proxy.uncheck();
+  await proxy.check();
   await page.locator('#applyImportBtn').click();
   await expect(page.getByRole('dialog', { name: 'Import cards', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => getDeck('a').cards.at(-1).proxy)).toBe(true);
@@ -504,7 +515,7 @@ test('deck scan bulk and review transfers stay on the opened deck and refresh th
   const picker = page.locator('#scannerDeckPicker');
   await expect(picker.locator('[data-scanner-deck]')).toHaveCount(1);
   await expect(picker.locator('#scannerCreateDeck, [data-scanner-deck="b"]')).toHaveCount(0);
-  await page.locator('#scannerDeckCancel').click();
+  await page.locator('#scannerDeckPicker .dialog-close').click();
   expect(await page.evaluate(() => getDeck('a').cards.length)).toBe(1);
   await page.locator('#scannerAddAll').click();
   await picker.getByRole('button', { name: 'Add to Deck A', exact: true }).click();

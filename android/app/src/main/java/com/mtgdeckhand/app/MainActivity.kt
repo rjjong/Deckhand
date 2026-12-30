@@ -36,9 +36,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -139,12 +142,18 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
     var savedOptions by remember { mutableStateOf(context.scanOptions()) }
     val options=pack?.options(savedOptions)?:savedOptions
     var settings by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<androidx.camera.view.PreviewView?>(null) }
+    var backdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    fun closeSettings(){
+        settings=false
+        backdrop=null
+    }
     val photos=remember { mutableStateMapOf<Long,android.graphics.Bitmap>() }
     val details=remember { mutableStateMapOf<Long,PocketHit>() }
     val page=remember { BinderPage() }
     var reviewId by remember { mutableStateOf<Long?>(null) }
     val seen=remember { mutableSetOf<String>() }
-    val cooldown=remember(options.nameCooldown){if(options.nameCooldown)ScanNameCooldown() else null}
+    val cooldown=remember(options.nameCooldownMs){options.nameCooldownMs.takeIf{it>0}?.let{ScanNameCooldown(it)}}
     var multiple by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     fun storePhoto(id:Long,photo:android.graphics.Bitmap){
@@ -153,7 +162,7 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
     }
     var ignored by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ignored){delay(1400);ignored=null}
-    if(settings) ScanSettings(savedOptions,{settings=false},boosterSet=options.filters.boosterSet){savedOptions=it;settings=false}
+    if(settings) ScanSettings(savedOptions,{closeSettings()},boosterSet=options.filters.boosterSet){savedOptions=it;closeSettings()}
     fun permitted() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(permitted()) }
     var requested by rememberSaveable { mutableStateOf(false) }
@@ -192,24 +201,35 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
         onPauseOrDispose{view.keepScreenOn=previous}
     }
     BackHandler(history) { history = false }
-    Column(Modifier.safeDrawingPadding()) {
-        val dispatcher=androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-        MobileBar(if(history)"Scan history" else "Scan cards",{dispatcher?.onBackPressed()},
-            subtitle=if(pack==null)destination else "$destination · ${pack.base+scans.size} / ${pack.size}"){
-            HeaderIconButton(onClick={settings=true;torch=false}){
-                Icon(Icons.Default.Settings,"Scanner settings")
+    val dispatcher=androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val subtitle=if(pack==null)destination else "$destination · ${pack.base+scans.size} / ${pack.size}"
+    ScannerFrame(history,subtitle,{dispatcher?.onBackPressed()},{
+        // Release CameraX while editing. Keep only a temporary thumbnail for
+        // the glass backdrop, never a scan or an entry in the user's history.
+        if(!history)backdrop=try {
+            preview?.bitmap?.let{image->
+                android.graphics.Bitmap.createScaledBitmap(image,128,(128*image.height/image.width).coerceAtLeast(1),true)
             }
-        }
-        AnimatedContent(history, modifier = Modifier.weight(1f), label = "History",
+        } catch (_: IllegalStateException) { null } // The preview may already be detached.
+        settings=true
+        torch=false
+    }){inset->
+        AnimatedContent(history, modifier = Modifier.fillMaxSize(), label = "History",
             transitionSpec = {
                 val direction = if (targetState) 1 else -1
                 slideInVertically { direction*it } + fadeIn() togetherWith
                     slideOutVertically { -direction*it/3 } + fadeOut()
             }) { showLog ->
-            if(settings) Box(Modifier.fillMaxSize())
-            else if (showLog && model is ScanModel) HistoryPage(scans, model, options.debug, photos, details, reviewId, page::review, owned, destination, {history=false}, transfer)
+            if (showLog && model is ScanModel) Column(Modifier.fillMaxSize().pageInsets()){
+                Box(Modifier.weight(1f)){
+                    HistoryPage(scans, model, options.debug, photos, details, reviewId, page::review, owned, destination, inset, {history=false}, transfer)
+                }
+                Text("Experimental scanner  ·  CollectorVision",Modifier.align(Alignment.CenterHorizontally)
+                    .padding(vertical=6.dp),color=Muted,fontSize=12.sp)
+            }
             else if (!granted) {
-                Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+                Column(Modifier.fillMaxSize().pageInsets().padding(top=inset).verticalScroll(rememberScrollState()).padding(28.dp),
+                    verticalArrangement = Arrangement.Center) {
                     TextButton(onClick=::review){Text(if(pack==null)"Scan history · ${scans.size}" else "Review pack")}
                     Text("Scan with your camera", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(12.dp))
@@ -223,6 +243,11 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                             permission.launch(Manifest.permission.CAMERA)
                         }
                     }) { Text(if (requested) "Enable camera" else "Allow camera") }
+                }
+            } else if(settings) {
+                Box(Modifier.fillMaxSize()){
+                    backdrop?.let{Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),
+                        contentScale=androidx.compose.ui.layout.ContentScale.Crop)}
                 }
             } else BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
                 val binder=remember(multiple,options,retry,maxWidth,maxHeight){
@@ -258,19 +283,24 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                         }
                     }
                 }
-                CameraFeed(Modifier.fillMaxSize(),options,binder, {review();latest=null;torch=false}, { camera = it }, { frame = it }) { scan,photo ->
-                    if(options.unique && scan.printing in seen) ignored="Already scanned this printing"
-                    else if((cooldown?.acceptOrWait(scan.name) ?: 0L)>0L) ignored="Same name within 500 ms · ignored"
-                    else {
-                        seen.add(scan.printing)
-                        ignored=null
-                        model.save(scan){id->
-                            if(photo!=null)storePhoto(id,photo)
+                // CameraX derives the analysis crop from the full preview. Keep
+                // the outlines in that coordinate space, including behind the bar.
+                key(maxWidth,maxHeight){
+                    CameraFeed(Modifier.fillMaxSize(),options,binder, {review();latest=null;torch=false}, { device, surface -> camera=device;preview=surface }, { frame = it }) { scan,photo ->
+                        if(options.unique && scan.printing in seen) ignored="Already scanned this printing"
+                        else if((cooldown?.acceptOrWait(scan.name) ?: 0L)>0L) ignored="Same name within ${options.nameCooldownMs} ms · ignored"
+                        else {
+                            seen.add(scan.printing)
+                            ignored=null
+                            model.save(scan){id->
+                                if(photo!=null)storePhoto(id,photo)
+                            }
                         }
                     }
                 }
+                var controlsHeight by remember{mutableIntStateOf(0)}
                 if(binder!=null) {
-                    BinderOverlay(binder){id->
+                    BinderOverlay(binder,inset,with(LocalDensity.current){controlsHeight.toDp()}){id->
                         val hits=binder.hits
                         reviewId=page.existing(hits.map{it.scan}).getOrNull(hits.indexOfFirst{it.index==id})?.id
                         review()
@@ -297,8 +327,9 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                     openHistory={review();latest=null;torch=false},
                     toggleTorch={torch=it;camera?.cameraControl?.enableTorch(it)},
                     notice=if(binder?.alreadyScanned(page)==true)"Already scanned" else ignored,
-                    binderDebug=binder?.debug)
-                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=8.dp),
+                    binderDebug=binder?.debug,inset=inset)
+                Column(Modifier.align(Alignment.BottomCenter).onSizeChanged{controlsHeight=it.height}
+                    .pageInsets().padding(horizontal=14.dp,vertical=8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(binder!=null){
                         BinderActions(binder,page){retry++;torch=false}
@@ -326,16 +357,28 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                 }
             }
         }
-        if(history)Text("Experimental scanner  ·  CollectorVision", Modifier.align(Alignment.CenterHorizontally)
-            .padding(vertical = 6.dp), color=Muted,fontSize=12.sp)
     }
+}
+
+@Composable
+internal fun ScannerFrame(history:Boolean,subtitle:String?,back:()->Unit,settings:()->Unit,
+                          body:@Composable (Dp)->Unit){
+    GlassPage(header={
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal=8.dp)){
+            MobileBar(if(history)"Scan history" else "Scan cards",back,subtitle){
+                HeaderIconButton(onClick=settings){Icon(Icons.Default.Settings,"Scanner settings")}
+            }
+        }
+    },body=body)
 }
 
 @Composable
 internal fun ScannerTopControls(latest:Scan?,count:Int,debug:Boolean,owned:Map<String,Int>,
                                 torch:Boolean?,openHistory:()->Unit,toggleTorch:(Boolean)->Unit,
-                                notice:String?=null,binderDebug:String?=null) {
-    Row(Modifier.fillMaxWidth().padding(10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                notice:String?=null,binderDebug:String?=null,inset:Dp=0.dp) {
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        .padding(top=inset).padding(10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(notice!=null)Text(notice,Modifier.background(Color.Black.copy(.82f),RoundedCornerShape(12.dp))
                 .padding(horizontal=12.dp,vertical=8.dp),color=AccentOnDark,fontSize=14.sp)
@@ -389,7 +432,7 @@ private fun ScanRow(scan: Scan, debug:Boolean, image:android.graphics.Bitmap?=nu
 @Composable
 private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, photos:Map<Long,android.graphics.Bitmap>,
                         details:Map<Long,PocketHit>, reviewId:Long?, firstReview:(Long)->Boolean, owned:Map<String,Int>, destination:String?,
-                        camera:()->Unit, transfer: (List<Scan>) -> Unit) {
+                        inset:Dp,camera:()->Unit, transfer: (List<Scan>) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     LaunchedEffect(scans){
@@ -403,7 +446,17 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
         LaunchedEffect(scan.id){automatic=firstReview(scan.id)}
         var printing by remember(scan.id){mutableStateOf(scan.printing)}
         var choose by remember{mutableStateOf(false)}
-        AlertDialog(onDismissRequest={review=null},title={Text(scan.name)},text={
+        var edited by remember(scan.id){mutableStateOf(false)}
+        fun select(id:String){
+            automatic=false
+            edited=true
+            printing=id
+        }
+        fun finish(){
+            if(printing!=scan.printing)model.correct(scan.copy(printing=printing))
+            review=null
+        }
+        SheetDialog(onDismissRequest={if(edited)finish() else review=null},title={Text(scan.name)},text={
             Column(Modifier.verticalScroll(rememberScrollState())){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     photos[scan.id]?.let{Image(it.asImageBitmap(),"Scanned image",Modifier.weight(1f).aspectRatio(.715f))}
@@ -412,22 +465,19 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
                 details[scan.id]?.let{hit->
                     if(hit.uncertain)Text("Check printing",color=AccentText,fontSize=13.sp)
                     if(hit.candidates.size>1)CandidateRow(hit,printing,automatic && scan.printing==hit.scan.printing,
-                        {if(automatic)printing=it}){automatic=false;printing=it}
+                        {if(automatic)printing=it},::select)
                 }
                 TextButton(onClick={automatic=false;choose=true}){Text("Change printing")}
                 if(debug)Text("Original match %.3f".format(scan.score))
                 destination?.let{Text("Save to $it")}
             }
         },confirmButton={TextButton(onClick={
-            if(printing!=scan.printing)model.correct(scan.copy(printing=printing))
-            review=null
-        }){Text("Done")}},dismissButton={TextButton(onClick={
             val changed=scan.copy(printing=printing)
             if(changed!=scan)model.correct(changed)
             review=null
             transfer(listOf(changed))
-        }){Text(if(destination==null)"Save to…" else "Save")}})
-        if(choose)Printings(Copy("",printing,scan.name),{choose=false}){printing=it;choose=false}
+        }){Text(if(destination==null)"Add to…" else "Add")}})
+        if(choose)Printings(Copy("",printing,scan.name),{choose=false}){select(it);choose=false}
     }
     val picked = scans.filter { it.id in selected }
         val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
@@ -445,7 +495,7 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
         }
     Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {
         if (scans.isEmpty()) {
-            Column(Modifier.fillMaxSize().then(swipe),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+            Column(Modifier.fillMaxSize().padding(top=inset).then(swipe),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                 Icon(androidx.compose.ui.res.painterResource(R.drawable.web_camera),null,Modifier.size(44.dp),tint=Accent)
                 Text("No scans yet",Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
                 TextButton(onClick=camera){Text("Open camera")}
@@ -453,7 +503,8 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
             return@Column
         }
         val all=picked.size==scans.size
-        LazyColumn(Modifier.weight(1f).then(swipe),state=scroll,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f).then(swipe),state=scroll,contentPadding=PaddingValues(top=inset+8.dp),
+            verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(scans,key={it.id}) { scan ->
                 fun toggle(){selected=if(scan.id in selected)selected-scan.id else selected+scan.id}
                 Surface(modifier=Modifier.selectionShade(scan.id in selected).combinedClickable(onClick={if(selected.isEmpty())review=scan else toggle()},
@@ -486,8 +537,7 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
             }
         }
     }
-    if (confirm) AlertDialog(onDismissRequest={confirm=false},title={ Text("Remove selected scans?") },
+    if (confirm) SheetDialog(onDismissRequest={confirm=false},title={ Text("Remove selected scans?") },
         text={ Text("Remove ${picked.size} from history on this device?") },
-        confirmButton={ TextButton(onClick={confirm=false; scope.launch{model.consume(picked)}; selected=emptySet()}) { Text("Remove") } },
-        dismissButton={ TextButton(onClick={confirm=false}) { Text("Cancel") } })
+        confirmButton={ TextButton(onClick={confirm=false; scope.launch{model.consume(picked)}; selected=emptySet()}) { Text("Remove") } })
 }

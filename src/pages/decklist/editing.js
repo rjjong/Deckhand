@@ -275,23 +275,13 @@ function wireDecklistInteractions(d, root = document) {
         held = false;
         return;
       }
-      const key = h.dataset.cat;
-      // The heading you tapped keeps its exact place on screen; the section
-      // opens around it, upward, instead of the page jumping to the top.
-      keepAnchored(
-        h,
-        () => {
-          state.collapsed[key] = !state.collapsed[key];
-          refreshDecklistBox(d);
-        },
-        () => {
-          try {
-            return document.querySelector('.cat-head[data-cat="' + CSS.escape(key) + '"]');
-          } catch (e) {
-            return null;
-          }
-        },
-      );
+      // Keep the existing columns and card order intact as a group folds.
+      const collapse = !h.classList.contains('collapsed');
+      const jump = collapse && pinnedCategoryJump(h);
+      state.collapsed[h.dataset.cat] = collapse;
+      h.classList.toggle('collapsed', collapse);
+      h.nextElementSibling.classList.toggle('collapsed', collapse);
+      if (jump) jump();
     });
   });
   // LONG-PRESS a card = start multi-select; short taps then toggle more.

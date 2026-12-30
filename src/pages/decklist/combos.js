@@ -70,7 +70,6 @@ function showDeckCombos(matches,trigger,deck) {
       <div class="combo-cards">${m.cards.map(art).join('')}</div>
       <a target="_blank" rel="noopener noreferrer" href="https://commanderspellbook.com/combo/${encodeURIComponent(m.id)}/">${m.cards.map(escapeHtml).join(' + ')}</a>
       <p>${escapeHtml(m.result)}</p></section>`).join('')}
-    <button type="button" class="primary-btn">Done</button>
   </div>`;
   document.body.append(el);
   pushOverlay('deckCombos', () => {
@@ -78,7 +77,6 @@ function showDeckCombos(matches,trigger,deck) {
     trigger.focus({preventScroll:true});
   });
   const close = () => closeTopOverlay();
-  el.querySelector('button').onclick = close;
   el.onclick = e => { if (e.target === el) close(); };
   wireAppDialogKeys(el,close);
   el.querySelector('a').focus({preventScroll:true});

@@ -48,9 +48,11 @@ data class Criteria(val type:String="Any",val color:String="Any",val cost:String
 @Composable
 fun SearchOptions(current:Criteria,close:()->Unit,apply:(Criteria)->Unit){
     var draft by remember { mutableStateOf(current) }
-    ToolPage("Advanced search",close,{draft=Criteria()},{apply(draft.copy(text=draft.text.trim()))}){
-        FilterSwitch("Hide illegal cards and Un-sets",draft.hideIllegal){draft=draft.copy(hideIllegal=it)}
-        CriteriaFields(draft,advanced=true){draft=it}
+    val updated=draft.copy(text=draft.text.trim())
+    ToolPage("Advanced search",{if(updated!=current)apply(updated) else close()},{draft=Criteria()}){
+        CriteriaFields(draft,advanced=true,leading={
+            FilterSwitch("Hide illegal cards and Un-sets",draft.hideIllegal){draft=draft.copy(hideIllegal=it)}
+        }){draft=it}
     }
 }
 
@@ -75,14 +77,24 @@ internal fun ManaOptions(color:String,mv:String,onColor:(String)->Unit,onMana:(S
 }
 
 @Composable
-internal fun CriteriaFields(draft:Criteria,advanced:Boolean=false,change:(Criteria)->Unit){
-    Frame("Card properties"){
+internal fun CriteriaFields(draft:Criteria,advanced:Boolean=false,leading:@Composable ()->Unit={},change:(Criteria)->Unit){
+    val extra=draft.extra
+    fun edit(next:SearchExtras)=change(draft.copy(extra=next))
+    FilterSection("Card properties"){
+        leading()
         FilterField("Oracle text",draft.text){change(draft.copy(text=it))}
         Choice("Type",listOf("Any")+types,draft.type){change(draft.copy(type=it))}
-        if(advanced)AdvancedProperties(draft,change)
+        if(advanced){
+            FilterField("Type line · Dragon, Equipment…",extra.subtype){edit(extra.copy(subtype=it))}
+            FilterField("Keyword ability",extra.keywords){edit(extra.copy(keywords=it))}
+            FilterField("Scryfall tags · ramp, removal…",extra.tags){edit(extra.copy(tags=it))}
+        }
+    }
+    FilterSection("Colors & mana"){
+        if(advanced)AdvancedManaOptions(extra,::edit)
         else ManaOptions(draft.color,draft.cost,{change(draft.copy(color=it))},{change(draft.copy(cost=it))})
     }
-    Frame("Printing & format"){
+    FilterSection("Printing & format"){
         FilterLabel("Rarity",Modifier.padding(start=3.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             raritySymbols.keys.forEach{label->
@@ -90,7 +102,7 @@ internal fun CriteriaFields(draft:Criteria,advanced:Boolean=false,change:(Criter
             }
         }
         Choice("Legal in",listOf("Any")+deckFormats.values,draft.format){change(draft.copy(format=it))}
-        if(advanced)PrintingFields(draft.extra){change(draft.copy(extra=it))}
+        if(advanced)PrintingFields(extra,::edit)
     }
 }
 
@@ -190,20 +202,32 @@ fun CollectionGrid(id:String,cards:List<Copy>,cache:OfflineCards,tags:Map<String
         else if(groups.isEmpty())Text(if(cards.isEmpty())"No cards yet." else "No matches",Modifier.padding(top=inset+12.dp))
         else key(order,group,term,finish){CardGrid(emptyList(),inset=inset,groups=groups,selection=selection,select=select,deckStyle=false,friendNames=friendNames,open=open,list=list,bottomSpace=true,showPrices=prices && select!=null)}
     }
-    if(show)ToolPage("Collection filters",{show=false},reset={
-        criteria=Criteria();finish="Any";group=binderGroups[binderView?.group]?:"Type";list=false
-        prefs.edit().remove("$id-list").remove(groupKey).apply()
-    },apply={show=false}){
-        Frame("Display"){
-            Choice("View",listOf("Tiles","List"),if(list)"List" else "Tiles"){
-                list=it=="List";prefs.edit().putBoolean("$id-list",list).apply()
+    if(show){
+        // Apply a single update to the grid when the sheet closes. Refiltering
+        // a large collection while the user is still typing can stall the IME.
+        var draft by remember(id){mutableStateOf(criteria)}
+        var viewList by remember(id){mutableStateOf(list)}
+        var grouping by remember(id){mutableStateOf(group)}
+        var selectedFinish by remember(id){mutableStateOf(finish)}
+        val defaultGroup=binderGroups[binderView?.group]?:"Type"
+        ToolPage("Collection filters",{
+            if(viewList!=list || grouping!=group){
+                val edit=prefs.edit()
+                if(viewList)edit.putBoolean("$id-list",true) else edit.remove("$id-list")
+                if(grouping==defaultGroup)edit.remove(groupKey) else edit.putString(groupKey,grouping)
+                edit.apply()
             }
-            Choice("Group",collectionGroups,group){
-                group=it;prefs.edit().putString(groupKey,it).apply()
+            list=viewList;group=grouping;finish=selectedFinish;criteria=draft;show=false
+        },reset={
+            draft=Criteria();selectedFinish="Any";grouping=defaultGroup;viewList=false
+        }){
+            FilterSection("Display"){
+                Choice("View",listOf("Tiles","List"),if(viewList)"List" else "Tiles"){viewList=it=="List"}
+                Choice("Group",collectionGroups,grouping){grouping=it}
+                Choice("Finish",listOf("Any","Foil","Regular"),selectedFinish){selectedFinish=it}
             }
-            Choice("Finish",listOf("Any","Foil","Regular"),finish){finish=it}
+            CriteriaFields(draft){draft=it}
         }
-        CriteriaFields(criteria){criteria=it}
     }
 }
 

@@ -8,6 +8,155 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.5.5",
+    d: "2026-12-30",
+    en: [
+      "A bell on Events counts upcoming events you host or have joined. Each one drops off at its scheduled start.",
+      "Search sets by name or code in scanner filters and select several at once. Turn on Match on this device to see the catalog hint and refresh button.",
+      "Switch between Stacks, Tiles and List with the floating controls beside the yellow +.",
+      "Play tests open full screen where supported. Commanders stay beside your hand until cast. On Android, drag cards between your hand, battlefield, library, graveyard and exile."
+    ]
+  },
+  {
+    v: "2.5.4",
+    d: "2026-12-30",
+    en: [
+      "All accounts now share unfiled Wants and lists set to Friends with accepted friends on Stef’s Deckhand. The profile switch is gone. Private lists and automatic deck needs stay hidden.",
+      "New trade separates friend invitations from named trades. Bracket details group the cards behind the estimate and keep the deck setting in reach.",
+      "Find Delete binder in red at the bottom of Binder settings. Deck filters use a funnel, grouping matches desktop and the import checkbox uses a puzzle piece.",
+      "Removed the extra messages about editing a binder printing and publishing a deck to Inspiration."
+    ]
+  },
+  {
+    v: "2.5.3",
+    d: "2026-12-30",
+    en: [
+      "Card details count binder and deck copies separately. Changing a printing in a binder keeps the deck’s printing and finish.",
+      "Tap In collection to see each printing’s artwork, finish and copy count. Tap a location to open the binder or deck."
+    ]
+  },
+  {
+    v: "2.5.2",
+    d: "2026-12-30",
+    en: [
+      "Android 1.1.2 adds adjustable repeat-scan timing, background scanner catalog downloads and easier scrolling in dialogs."
+    ],
+    android: [
+      "Scroll to the top, then pull down to close a dialog. Short flicks keep it open. Change printing now leaves more space above the list.",
+      "Set the same-name scan cooldown from 0 to 1,000 ms under Sensitivity. Check for catalog updates and keep downloading after closing settings.",
+      "Deck artwork fades into the search bar, with likes first in the banner. Filters use category headings and dividers.",
+      "Trade invitations use Playgroup rows and mark friends with open or pending trades."
+    ]
+  },
+  {
+    v: "2.5.1",
+    d: "2026-12-30",
+    en: [
+      "Dialogs fit their contents and keep the active field visible above the keyboard.",
+      "Swipe down or tap outside to save edits and apply filters.",
+      "Playgroup notifications open over your friends list. Deck actions has its own page on mobile."
+    ]
+  },
+  {
+    v: "2.5.0",
+    d: "2026-12-30",
+    en: [
+      "Deckhand 2.5 brings the full-screen scanner and swipe-down dialogs to the web. Drag a dialog down by its title with a mouse or finger."
+    ],
+    android: [
+      "The full-screen scanner keeps a frosted preview behind settings while scanning pauses. Swipe down to save your changes and resume."
+    ]
+  },
+  {
+    v: "2.4.192",
+    d: "2026-12-30",
+    en: [
+      "The scanner now fills the screen behind a frosted title bar.",
+      "Dialogs slide up over a dimmed, blurred background. Swipe down to close, or drag with a mouse on desktop.",
+      "Closing an editor saves valid changes automatically. Cancel discards your edits. New items and actions like deleting a deck still need confirmation."
+    ]
+  },
+  {
+    v: "2.4.191",
+    d: "2026-12-30",
+    en: [
+      "Cloud sync retries brief connection problems and interrupted downloads automatically. Pending edits stay queued until the server confirms them."
+    ],
+    android: [
+      "Deckhand retries a failed server lookup after three seconds while you continue editing your library."
+    ]
+  },
+  {
+    v: "2.4.190",
+    d: "2026-12-30",
+    en: ["Collapse a pinned category to see the next category from its first card. On desktop, stacked and list views keep their columns in place."]
+  },
+  {
+    v: "2.4.189",
+    d: "2026-12-30",
+    en: ["On Android, the title and sticky category headings now share one continuous frosted background. Categories in Inspiration sit directly below the tabs."]
+  },
+  {
+    v: "2.4.188",
+    d: "2026-12-30",
+    en: ["Choose Add as proxy in the desktop deck search options to add proxies to the main deck, Maybeboard or Sideboard."],
+    android: ["No changes to the Android app in this release."]
+  },
+  {
+    v: "2.4.187",
+    d: "2026-12-30",
+    en: [
+      "Constructed events get a random card banner. Organizers can change it in event settings.",
+      "Frosted category headings span each deck section. The Add to and card display menus open above them.",
+      "The desktop Win rate button matches the Bracket button.",
+      "On Android, Shared With Me keeps the friend heading below the frosted title. My Decks now offers the same sorting and grouping options as desktop."
+    ],
+    android: [
+      "Group My Decks by format, color or bracket, or turn grouping off. Sort by name, price, creation date or modification date in either direction.",
+      "Shared With Me keeps friend headings below the title. Sticky headings now have the same edge-to-edge frosted glass as the title bar.",
+      "Constructed events get a random card banner. Organizers can change it in event settings."
+    ]
+  },
+  {
+    v: "2.4.186",
+    d: "2026-12-30",
+    en: ["Desktop deck categories now show card counts without price subtotals, including in shared decks."],
+    android: ["No changes to the Android app in this release."]
+  },
+  {
+    v: "2.4.185",
+    d: "2026-12-30",
+    en: [
+      "Limited Events is now Events. Choose Constructed to schedule a casual meetup where players pick their own matchups.",
+      "Professional events have timed rounds, assigned tables, results and standings. Set a required deck bracket for Commander and play in multiplayer pods.",
+      "Join guest-enabled events with your name and reuse it on your next invitation. Confirmed players can add the event to their calendar.",
+      "Clear your own event history in Event preferences. Outstanding card returns stay visible.",
+      "See more artwork in stacked decks and scroll farther between cards for easier browsing.",
+      "Pinned category headings now use the same frosted glass as the title bar. Desktop headings match the Android font and layout."
+    ],
+    android: [
+      "Limited Events is now Events. Host casual Constructed meetups or run professional rounds with assigned tables, timers, scores and rankings.",
+      "Set a required deck bracket for professional Commander and track multiplayer pods in Life Tracker.",
+      "Join guest-enabled events by name, reuse your saved name and add confirmed events to your phone calendar.",
+      "Clear just your event history in Event preferences. Outstanding card returns stay visible.",
+      "Stacked decks show more of each card and take a little more scrolling to switch cards.",
+      "Pinned category headings now use the same frosted glass as the title bar."
+    ]
+  },
+  {
+    v: "2.4.184",
+    d: "2026-12-30",
+    en: [
+      "Keep the current category in view as you scroll through decks, collections and binders.",
+      "Undo and redo desktop deck edits with Ctrl+Z and Ctrl+Y or the buttons beside the card size slider.",
+      "Browse deck Inspiration by EDHREC sections including New Cards, Popular, High Synergy Cards and Creatures. Collapse any section or change grouping on desktop."
+    ],
+    android: [
+      "Keep the current category below the title and tabs as you scroll through decks, collections and binders.",
+      "Deck Inspiration now shows cards in every matching EDHREC section, including New Cards, Popular, High Synergy Cards and Creatures."
+    ]
+  },
+  {
     v: "2.4.183",
     d: "2026-12-30",
     en: [

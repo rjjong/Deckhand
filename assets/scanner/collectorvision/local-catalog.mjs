@@ -3,7 +3,11 @@ import { CatalogV2FeedClient } from './catalog-v2.mjs?v=__DECKHAND_BUILD__';
 const FEED = 'https://hanclinto.github.io/CollectorVisionCatalog/catalog-v2/catalog-feed-v2.json';
 const KEY = 'milo1/scryfall/mtg';
 
-export async function loadLocalScannerCatalog(modelHash, onProgress = () => {}) {
+export async function loadLocalScannerCatalog(
+  modelHash,
+  onProgress = () => {},
+  { requireFresh = false } = {},
+) {
   const cache = await globalThis.caches?.open('deckhand-local-scanner-feed-v1').catch(() => null);
   let freshFeed;
   const client = new CatalogV2FeedClient({
@@ -23,7 +27,7 @@ export async function loadLocalScannerCatalog(modelHash, onProgress = () => {}) 
         });
         if (!response.ok) throw new Error('Catalog download failed (' + response.status + ')');
       } catch (error) {
-        if (String(url) === FEED) {
+        if (!requireFresh && String(url) === FEED) {
           const cached = await cache?.match(FEED);
           if (cached) return cached;
         }
@@ -86,6 +90,7 @@ export async function loadLocalScannerCatalog(modelHash, onProgress = () => {}) 
     catalog = await client.loadCatalog(KEY, { includeMetadata: true });
   } catch (error) {
     // A failed refresh must not invalidate the previous complete offline copy.
+    if (requireFresh) throw error;
     const oldFeed = await cache?.match(FEED);
     if (!oldFeed) throw error;
     const fallback = new CatalogV2FeedClient({
@@ -98,7 +103,11 @@ export async function loadLocalScannerCatalog(modelHash, onProgress = () => {}) 
   if (!catalog.embedding.model.endsWith('@' + modelHash) || catalog.dimension !== 128)
     throw new Error('Incompatible cached recognition catalog.');
   const saved = await client.cache?.get(catalog.version, KEY, true).catch(() => null);
-  if (freshFeed && cache && saved) await cache.put(FEED, freshFeed).catch(() => {});
+  if (freshFeed && cache && saved) {
+    const write = cache.put(FEED, freshFeed);
+    if (requireFresh) await write;
+    else await write.catch(() => {});
+  } else if (requireFresh) throw new Error('Could not save the local scanner catalog.');
   onProgress(1, 0, 0);
   return catalog;
 }

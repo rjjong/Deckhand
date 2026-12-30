@@ -67,14 +67,17 @@ internal fun FriendNicknameDialog(player:GroupMember,close:()->Unit,save:suspend
             finally{saving=false}
         }
     }
-    AlertDialog(onDismissRequest=close,title={Text("Nickname for ${player.name}")},
-        text={OutlinedTextField(value,{value=it.take(40)},singleLine=true,enabled=!saving,
+    SheetDialog(onDismissRequest={
+        if(!saving){
+            val name=value.trim()
+            if(name!=player.nickname.orEmpty() && !failed)submit(name) else close()
+        }
+    },title={Text("Nickname for ${player.name}")},
+        text={OutlinedTextField(value,{value=it.take(40);failed=false},singleLine=true,enabled=!saving,
             label={Text("Nickname")},placeholder={Text(player.name)},isError=failed,
             supportingText={Text(if(failed)"Couldn’t save. Try again." else "Only visible to you.")})},
-        confirmButton={TextButton(enabled=!saving,onClick={submit(value.trim())}){Text("Save")}},
         dismissButton={Row{
             if(!player.nickname.isNullOrBlank())TextButton(enabled=!saving,onClick={submit("")}){Text("Clear")}
-            TextButton(onClick=close){Text("Cancel")}
         }})
 }
 
@@ -180,7 +183,7 @@ internal fun FriendBanner(inset:Dp,player:GroupMember,now:Long){
 @Composable
 internal fun ProfileActions(own:Boolean,friendCount:Int?,hasTrade:Boolean,showFriends:()->Unit,wants:()->Unit,binders:()->Unit,
                             trade:()->Unit,remove:()->Unit,art:()->Unit,avatar:()->Unit={},nickname:()->Unit={},remote:Boolean=false,hideActivity:Boolean=false,privacy:(Boolean)->Unit={},
-                            canTrade:Boolean=false,canViewWants:Boolean=false,sharePeerWants:Boolean=false,sharing:(Boolean)->Unit={}){
+                            canTrade:Boolean=false,canViewWants:Boolean=false){
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=8.dp,vertical=4.dp)){
         if(own)Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
@@ -188,13 +191,6 @@ internal fun ProfileActions(own:Boolean,friendCount:Int?,hasTrade:Boolean,showFr
                 Text("Friends can still see when you’re online.",color=Muted,fontSize=12.sp,lineHeight=16.sp)
             }
             CompactSwitch(hideActivity,privacy)
-        }
-        if(own)Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){
-                Text("Share Wants with Deckhand friends",fontWeight=FontWeight.Bold)
-                Text("Unfiled Wants and lists set to Friends. Private lists and automatic deck needs stay hidden.",color=Muted,fontSize=12.sp,lineHeight=16.sp)
-            }
-            CompactSwitch(sharePeerWants,sharing)
         }
         if(own)HubRow(R.drawable.web_artwork,"Change avatar","Choose card art or restore your default avatar",avatar)
         else HubRow(R.drawable.web_edit,"Nickname","Only visible to you",nickname)
@@ -259,7 +255,7 @@ internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Un
             }finally{pending=null}
         }
     }
-    AlertDialog(onDismissRequest=close,title={
+    SheetDialog(onDismissRequest=close,title={
         Text(player.displayName+"’s friends",maxLines=2,overflow=TextOverflow.Ellipsis)
     },text={
         Column{
@@ -291,5 +287,5 @@ internal fun FriendConnections(player:GroupMember,close:()->Unit,count:(Int)->Un
                 }
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Close")}})
+    })
 }

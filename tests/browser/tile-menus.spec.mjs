@@ -65,8 +65,8 @@ test('desktop right-click opens deck options immediately without opening the dec
   await expectWithinBars(page);
   expect(await page.evaluate(() => state.screen)).toBe('decks');
   await menu.getByRole('button', { name: 'Rename' }).click();
-  await expect(page.locator('#deckTileEditCancel')).toBeVisible();
-  await page.locator('#deckTileEditCancel').click();
+  await expect(page.locator('#deckTileEdit .card-transfer-close')).toBeVisible();
+  await page.locator('#deckTileEdit .card-transfer-close').click();
   await tile.click();
   await expect(page.locator('.deck-workspace')).toBeVisible();
 });
@@ -128,8 +128,8 @@ test('a short viewport gives the menu all available height and keeps its actions
   await expect(menu.getByRole('button', { name: 'Delete' })).toBeInViewport();
   await menu.getByRole('button', { name: 'Rename' }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.locator('#deckTileEditCancel')).toBeVisible();
-  await page.locator('#deckTileEditCancel').click();
+  await expect(page.locator('#deckTileEdit .card-transfer-close')).toBeVisible();
+  await page.locator('#deckTileEdit .card-transfer-close').click();
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(30);
 });
 
@@ -168,7 +168,7 @@ test('deck options group actions and wait for a name before duplicating', async 
   await expect(input).toHaveValue('Menu fixture deck 00 (copy)');
   await input.fill('   ');
   await expect(dialog.getByRole('button', { name: 'Duplicate', exact: true })).toBeDisabled();
-  await dialog.getByText('Cancel').click();
+  await dialog.locator('.card-transfer-close').click();
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(30);
   await holdDeck(page, tile);

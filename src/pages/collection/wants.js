@@ -248,12 +248,10 @@ function chooseWantedDeck(rows, choices) {
     'Add to deck',
     'Add the selected cards to one deck or fill all listed decks.',
     `<div class="deckpick-list">${options.join('')}</div>`,
-    `<button type="button" class="ghost-btn card-transfer-cancel">Cancel</button>
-     <button type="button" class="primary-btn" id="wantedAddAll">Add all</button>`,
+    `<button type="button" class="primary-btn" id="wantedAddAll">Add all</button>`,
   );
   brSheetOpen(root, root.id);
   wireCardTransferDialog(root);
-  root.querySelector('.card-transfer-cancel').onclick = closeTopOverlay;
   root.querySelector('#wantedAddAll').onclick = () => {
     const ids = choices.map(({ deck }) => deck.id);
     closeOverlayThen(() => acquireWantedDecks(rows, ids));

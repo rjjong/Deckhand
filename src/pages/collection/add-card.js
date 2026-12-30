@@ -81,10 +81,7 @@ function openAddManyToCollection(cards, onDone) {
           </select>
         </div>
       </div>`,
-    /* HTML */ ` <button type="button" class="ghost-btn card-transfer-cancel" id="acCancel">
-        Cancel
-      </button>
-      <button type="button" class="primary-btn" id="acAdd">Add to collection (${n})</button>`,
+    /* HTML */ `<button type="button" class="primary-btn" id="acAdd">Add to collection (${n})</button>`,
   );
   wireCardTransferDialog(el);
   document.getElementById('acQplus')?.addEventListener('click', () => {
@@ -95,7 +92,6 @@ function openAddManyToCollection(cards, onDone) {
     const q = document.getElementById('acQty');
     q.value = Math.max(1, (+q.value || 1) - 1);
   });
-  document.getElementById('acCancel')?.addEventListener('click', closeTopOverlay);
   document.getElementById('acAdd')?.addEventListener('click', () => {
     const chosen = document.getElementById('acBinder').value || null;
     if (chosen === '__new_want__') return editWantListName(null, finish);
@@ -207,10 +203,10 @@ function openMultiDeckChooser(cards, onDone, maybe = false, fromCollection = fal
         deckPickRowsHtml() || `<div class="empty-note">No decks yet.</div>`
       }
     </div>
-    <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;
   const close = () => fadeDialog(el);
-  document.getElementById('dpCancel').addEventListener('click', close);
+  addDialogClose(el.querySelector('.deckpick'), close);
+  wireAppDialogKeys(el, close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
   });
@@ -453,13 +449,9 @@ async function openAddToCollection(card) {
         <img class="${wbClass(card)}" src="${cardImageMed(card)}" alt="${escapeHtml(card.name)}" />
       </div>
       ${collectionAddFieldsHtml(card)}`,
-    /* HTML */ ` <button type="button" class="ghost-btn card-transfer-cancel" id="acCancel">
-        Cancel
-      </button>
-      <button type="button" class="primary-btn" id="acAdd">Add to collection</button>`,
+    /* HTML */ `<button type="button" class="primary-btn" id="acAdd">Add to collection</button>`,
   );
   wireCardTransferDialog(el);
-  el.querySelector('#acCancel').addEventListener('click', closeTopOverlay);
   await wireCollectionAddForm(el, card, {
     onAdded() {
       closeTopOverlay();

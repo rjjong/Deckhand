@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Cinzel';
+  src: url('fonts/cinzel.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
 :root {
   --ink: #0a1a28;
   --ink-2: #0f2436;

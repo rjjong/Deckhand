@@ -57,7 +57,7 @@ test('destination choice is cancellable, creates a binder, remembers only this s
   const box = await remember.boundingBox();
   expect(box.width).toBe(18);
   expect(box.height).toBe(18);
-  await picker.locator('#scannerDestinationCancel').click();
+  await picker.locator('.card-transfer-close').click();
   await expect(picker).toHaveCount(0);
   expect(await page.evaluate(() => commits)).toBe(0);
   await page.evaluate(() => {
@@ -89,7 +89,7 @@ test('destination choice is cancellable, creates a binder, remembers only this s
   await page.setViewportSize({ width: 320, height: 640 });
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/scanner-destination-${info.project.name}.png` });
-  await expect(picker.locator('#scannerDestinationCancel')).toBeInViewport();
+  await expect(picker.locator('.card-transfer-close')).toBeInViewport();
   await picker.locator('[data-scan-destination="binder"][data-destination-id=""]').click();
   await expect(picker).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.items.find((i) => !i.binder).qty)).toBe(1);

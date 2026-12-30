@@ -1,3 +1,40 @@
+// Capture the sticky edge before the group shrinks. Measure the next *section*
+// afterwards: its heading may already be pinned with several rows above it.
+function pinnedCategoryJump(heading) {
+  const viewport = heading.closest('.tab-viewport, .pg-body');
+  if (!viewport || !viewport.scrollTop) return;
+  const style = getComputedStyle(heading);
+  if (style.position !== 'sticky') return;
+  const edge = viewport.getBoundingClientRect().top + viewport.clientTop +
+    parseFloat(getComputedStyle(viewport).paddingTop) + parseFloat(style.top);
+  if (heading.getBoundingClientRect().top > edge + 1) return;
+
+  const group = heading.parentElement;
+  // Packed lists and stacks advance down their own column. At the end,
+  // keep the collapsed heading visible instead of jumping into Stats.
+  const next = group.nextElementSibling;
+  const target = next?.matches('.cat-group, .deck-format-group, .collection-card-group, .deck-inspiration-category, .pg-category')
+    ? next : group;
+  return () => {
+    const top = target.getBoundingClientRect().top + target.clientTop +
+      parseFloat(getComputedStyle(target).paddingTop);
+    viewport.scrollTop += top - edge;
+  };
+}
+
+// Shared decks and Inspiration use native details instead of toggle buttons.
+function wireCategorySummary(section) {
+  const heading = section.querySelector(':scope > summary');
+  heading.addEventListener('click', (event) => {
+    if (!section.open || event.defaultPrevented) return;
+    const jump = pinnedCategoryJump(heading);
+    if (!jump) return;
+    event.preventDefault();
+    section.open = false;
+    jump();
+  });
+}
+
 // Pack desktop stacks and lists into columns, placing short categories together.
 // Column membership changes only on resize, never during card hover.
 function wireDeckCategoryColumns(root = document.getElementById('decklistBox')) {
@@ -27,11 +64,11 @@ function wireDeckCategoryColumns(root = document.getElementById('decklistBox')) 
       .map((group, index) => ({
         group,
         index,
-        // The full bottom card and heading occupy about twelve title strips.
+        // The full bottom card and heading occupy about eight visible strips.
         weight:
           group.matches('details:not([open])') || group.querySelector('.cat-body.collapsed')
             ? 2
-            : (list ? 2 : 12) + group.querySelectorAll('.vg-card').length,
+            : (list ? 2 : 8) + group.querySelectorAll('.vg-card').length,
       }))
       .sort((a, b) => b.weight - a.weight || a.index - b.index);
     const next = Array.from({ length: count }, () => {

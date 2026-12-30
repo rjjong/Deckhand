@@ -28,6 +28,19 @@ data class SearchExtras(
 ):java.io.Serializable
 
 @Composable
+internal fun FilterSection(title:String,content:@Composable ColumnScope.()->Unit){
+    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp),
+        verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants=true){heading()},
+            verticalArrangement=Arrangement.spacedBy(6.dp)){
+            CategoryLabel(title)
+            HorizontalDivider(color=Foreground.copy(.18f))
+        }
+        content()
+    }
+}
+
+@Composable
 internal fun FilterLabel(title:String,modifier:Modifier=Modifier){
     Text(title,modifier,fontSize=14.sp,fontWeight=FontWeight.Medium)
 }
@@ -81,12 +94,7 @@ internal fun Symbols(title:String,selection:String,mode:String?=null,match:(Stri
 }
 
 @Composable
-internal fun AdvancedProperties(draft:Criteria,change:(Criteria)->Unit){
-    val x=draft.extra
-    fun edit(next:SearchExtras)=change(draft.copy(extra=next))
-    FilterField("Type line · Dragon, Equipment…",x.subtype){edit(x.copy(subtype=it))}
-    FilterField("Keyword ability",x.keywords){edit(x.copy(keywords=it))}
-    FilterField("Scryfall tags · ramp, removal…",x.tags){edit(x.copy(tags=it))}
+internal fun AdvancedManaOptions(x:SearchExtras,edit:(SearchExtras)->Unit){
     Symbols("Colors",x.colors,x.colorMatch,{edit(x.copy(colorMatch=it))}){edit(x.copy(colors=it))}
     Symbols("Color identity",x.identity,x.identityMatch,{edit(x.copy(identityMatch=it))}){edit(x.copy(identity=it))}
     Symbols("Produces mana",x.produces){edit(x.copy(produces=it))}

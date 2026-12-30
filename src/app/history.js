@@ -104,32 +104,27 @@ function appBackStep(viaHistory) {
     return true;
   }
   // An ordinary confirm dialog (delete deck, clear trade…) owns the press:
-  // back answers it with Cancel — proper settle through its own button, so
-  // the caller's onResult(false) fires — and never navigates underneath it.
+  // settle through the same dismissal as a swipe, without navigating underneath.
   // (The EXIT question is handled before this chain: there, back means Exit.)
   const iac = document.getElementById('inAppConfirm');
   if (iac && !iac.inert && !state._exitAsk) {
     // A trade invitation must only be declined by explicitly choosing Decline.
-    const c = iac.dataset.backDismisses ? iac.querySelector('.dialog-close') : document.getElementById('iacCancel');
-    if (c) c.click();
-    else iac.remove();
+    iac.dismissSheet();
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
-  // A name popup (new folder, new binder, rename) answers back with Cancel,
+  // Name editors save on Back. New items still require explicit confirmation,
   // and a sheet from openModal (new deck, delete, sort, a new life game)
   // closes -- the page underneath stays where it is.
   const iap = document.getElementById('inAppPrompt');
   if (iap && !iap.inert) {
-    const c = document.getElementById('iapCancel');
-    if (c) c.click();
-    else iap.remove();
+    iap.dismissSheet();
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
   const setLife = document.getElementById('setLifePopup');
   if (setLife && !setLife.inert) {
-    document.getElementById('setLifeCancel')?.click();
+    setLife.dismissSheet();
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
@@ -175,7 +170,7 @@ function appBackStep(viaHistory) {
     return true;
   }
   // A multi-select on screen: back drops the selection and nothing else.
-  if (!state.openCSelect && clearSelectionOnBack()) {
+  if (!state.openCSelect && state.dlPanel !== 'dsearch' && clearSelectionOnBack()) {
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
@@ -272,23 +267,6 @@ function appBackStep(viaHistory) {
     !state.openCSelect &&
     closeLastFold()
   ) {
-    rearm({ screen: state.screen }, '#' + state.screen);
-    return true;
-  }
-  // An open Advanced-filter panel consumes the back press — Search page and
-  // My Collection alike. First press: sweep any set filters clean (the panel
-  // stays open, its fields visibly reset). Next press: close the panel. An
-  // open dropdown inside the panel is more transient still and goes first
-  // (its own handler below), so these steps stand aside while one is open.
-  if (!state.openCSelect && state.advOpen && state.screen === 'search') {
-    if (searchFiltersActive()) {
-      resetSearchFilters();
-      render();
-      rearm({ screen: state.screen }, '#' + state.screen);
-      return true;
-    }
-    state.advOpen = false;
-    render();
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
@@ -410,6 +388,12 @@ initialSettings.then(() => {
 
 function closeDeckListPanel() {
   const wasSearch = state.dlPanel === 'dsearch';
+  if (wasSearch) {
+    clearTimeout(state._dfT);
+    const deck = getDeck(state.activeDeckId);
+    state.dlFilterOn = !!(state.dlSearchOpen && deck && _deckFilterPredicate(deck, state.dlFilter));
+    state.dlSearchOpen = state.dlFilterOn;
+  }
   state.dlPanel = null;
   const box = document.getElementById('dlPanelBox');
   if (box) {
@@ -417,6 +401,10 @@ function closeDeckListPanel() {
       if (!box.isConnected || state.dlPanel) return;
       box.className = '';
       box.inert = false;
+      if (wasSearch) {
+        box.onclick = null;
+        delete box.dismissSheet;
+      }
       box.removeAttribute('aria-hidden');
       syncDeckEditorModal();
       const d = getDeck(state.activeDeckId);

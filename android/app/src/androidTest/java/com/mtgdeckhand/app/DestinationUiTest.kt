@@ -54,7 +54,7 @@ class DestinationUiTest {
             click(waitFor("Favorite"))
             // Text input and enabling the submit button happen on separate frames.
             ui.waitForIdle(200,3000)
-            click(waitFor("Save"))
+            click(waitFor("Create"))
             assertEquals("Second",created.get().name)
             assertTrue(created.get().fav)
             assertEquals("commander",created.get().format)
@@ -106,15 +106,15 @@ class DestinationUiTest {
             hold()
             click(waitFor("Share type"))
             click(waitFor("Private"))
-            click(waitFor("Save"))
+            dismissSheet()
             assertEquals("private",changed.get()?.visibility)
             hold()
             click(waitFor("Rename"))
             waitFor("Rename want list")
-            click(waitFor("Cancel"))
+            dismissSheet()
             hold()
             click(waitFor("Delete want list"))
-            click(waitFor("Cancel"))
+            dismissSheet()
             assertFalse(removed.get())
             hold()
             click(waitFor("Delete want list"))
@@ -228,18 +228,33 @@ class DestinationUiTest {
                 }}}
             }
             fun rect(node:AccessibilityNodeInfo)=Rect().also{node.getBoundsInScreen(it)}
-            val title=rect(waitFor("Change printing"))
+            waitFor("Current printing")
+            fun settledTitle():Rect {
+                ui.waitForIdle(600,5000)
+                if(android.os.Build.VERSION.SDK_INT>=33)ui.clearCache()
+                return rect(waitFor("Change printing"))
+            }
+            val title=settledTitle()
+            val density=activity.resources.displayMetrics.density
+            val status=activity.window.decorView.rootWindowInsets?.systemWindowInsetTop ?: 0
+            assertTrue("Allow room above the printing picker",title.top-status>=80*density)
             val subtitle=rect(nodes(ui.rootInActiveWindow).first{it.text?.toString()=="Test"})
             val list=rect(nodes(ui.rootInActiveWindow).first{it.isScrollable})
             val next=rect(waitFor("Next"))
             assertTrue(title.top<subtitle.top && subtitle.bottom<=list.top)
             assertTrue(list.height()>(next.top-title.top)*.75)
-            waitFor("Current printing")
             waitFor("€0.20")
             waitFor("€1.25")
             click(waitFor("Foil"))
             click(waitFor("Nonfoil"))
             click(waitFor("Foil only"))
+            // On shorter screens the third finish is below the fold. Scroll
+            // to its row without moving the title or the pagination controls.
+            if(nodes(ui.rootInActiveWindow).none{it.text?.toString()=="Nonfoil only"}){
+                ui.touchSheet(list.centerX(),list.centerY()+list.height()/4,list.centerY()-list.height()/4)
+                assertEquals(title,settledTitle())
+                assertEquals(next,rect(waitFor("Next")))
+            }
             click(waitFor("Nonfoil only"))
             assertEquals(listOf(true,false,true,false),finishes)
             click(waitFor("Next"))

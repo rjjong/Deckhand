@@ -85,20 +85,22 @@
 }
 
 .deck-favorite-option > svg { stroke-width: 1.8; }
-:is(.deck-favorite-option, .playing-proxy-option[for="newDeckVirtual"]) {
+:is(.deck-favorite-option, .playing-proxy-option:is([for="newDeckVirtual"], [for="importCardsProxy"], [for="sharedCollectionProxy"])) {
   position: relative;
-}
-:is(.deck-favorite-option, .playing-proxy-option[for="newDeckVirtual"]) input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-:is(.deck-favorite-option, .playing-proxy-option[for="newDeckVirtual"]) input:checked + svg {
-  fill: currentColor;
-  color: var(--gold);
+  & input[type="checkbox"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & input:checked + svg {
+    color: var(--gold);
+  }
+  & input:checked + svg:not(.virtual-deck-icon) {
+    fill: currentColor;
+  }
 }
 #deckConversion .deckpick { width:min(440px,96vw); }
 .conversion-row {

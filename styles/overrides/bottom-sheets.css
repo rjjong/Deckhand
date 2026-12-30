@@ -1,0 +1,115 @@
+/* Keep the gap outside the scrolling surface, including with a display cutout.
+   The layer names also tell the drag handler which surface owns a gesture. */
+:root {
+  --sheet-gap: max(6dvh, calc(env(safe-area-inset-top, 0px) + 18px));
+  --sheet-motion: sheet-rise 250ms cubic-bezier(.19,.76,.26,1);
+}
+@keyframes sheet-rise {
+  from { translate: 0 100%; }
+  to { translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --sheet-motion: none; }
+}
+
+html :is(
+  .deckpick-scrim, .card-transfer-backdrop, .filter-backdrop, .modal-backdrop, .pt-shade,
+  #logGameOverlay, #lifeSettingsPanel, #diceShield, #colImportOverlay,
+  #cardScannerOverlay, #printOverlay, #binderRulesSheet, .desk #tradeHistoryOverlay,
+  #dlPanelBox.dl-cover:has(> .transfer-dialog)
+):not(.desktop-tool-panel, .card-printing-panel, .card-details-panel) {
+  --dialog-layer: backdrop;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end !important;
+  justify-content: center;
+  padding: calc(var(--sheet-gap) + var(--sheet-pan, 0px)) 0 var(--sheet-keyboard, 0px) !important;
+  /* The new-deck picker already sizes and positions itself via visualViewport. */
+  &.new-deck-backdrop { padding: var(--sheet-gap) 0 0 !important; }
+  box-sizing: border-box;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 55%) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  @media (prefers-reduced-transparency: reduce) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  & > :first-child {
+    --dialog-layer: sheet;
+    position: relative;
+    inset: auto;
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: 600px !important;
+    height: auto !important;
+    max-height: 100% !important;
+    min-height: 0;
+    margin: 0 !important;
+    border-radius: 24px 24px 0 0 !important;
+    overscroll-behavior: contain;
+    animation: var(--sheet-motion);
+  }
+  & > .overlay-inner {
+    background: var(--page-backdrop);
+    overflow: hidden;
+  }
+  & > :is(.modal-sheet:not(.nd-sheet), .deckpick:not(.transfer-dialog)) {
+    overflow-y: auto;
+  }
+}
+
+/* These dialogs use the browser's top layer and have no wrapper. */
+html dialog[open] {
+  --dialog-layer: native;
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: min(600px, 100%);
+  max-width: 100%;
+  bottom: var(--sheet-keyboard, 0px);
+  height: auto;
+  max-height: calc(100dvh - var(--sheet-gap) - var(--sheet-pan, 0px) - var(--sheet-keyboard, 0px));
+  box-sizing: border-box;
+  border-radius: 24px 24px 0 0;
+  overscroll-behavior: contain;
+  animation: var(--sheet-motion);
+}
+html dialog[open]::backdrop {
+  background: rgb(0 0 0 / 55%);
+  backdrop-filter: blur(6px);
+  @media (prefers-reduced-transparency: reduce) {
+    backdrop-filter: none;
+  }
+}
+html dialog.desktop-jump[open] {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+}
+html dialog.desktop-jump[open] .jump-list {
+  max-height: none;
+}
+
+/* The short grip leaves the full heading available for dragging. */
+html :is(.deckpick-scrim, .card-transfer-backdrop, .filter-backdrop, .modal-backdrop, .pt-shade,
+  #colImportOverlay, #logGameOverlay, #lifeSettingsPanel, #diceShield):not(.desktop-tool-panel) > :first-child::before,
+html dialog[open]::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  width: 40px;
+  height: 4px;
+  background: currentColor;
+  opacity: .3;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.sheet-dragging, .sheet-dragging * {
+  cursor: grabbing;
+  user-select: none;
+}

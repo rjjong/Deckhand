@@ -52,6 +52,70 @@ class AccountQueueTest {
         }finally{proceed.complete(Unit);store.erase(owner)}
     }
 
+    @Test fun idleDnsFailureRetriesWithoutReportingOrBlockingEdits()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val owner=UUID.randomUUID().toString()
+        val store=WorkspaceStore(app)
+        val state=Snapshot(508,emptyList(),emptyList())
+        val reports=java.util.concurrent.CopyOnWriteArrayList<SyncDiagnostic>()
+        val operations=mutableListOf<String>()
+        store.save(owner,Workspace(state))
+        try {
+            withTimeout(15000){withContext(Dispatchers.Main){
+                val model=AccountModel(app,{Session(owner,"test","","")},reportRequest={_,body->
+                    reports.add(body);202
+                }){_,data->
+                    operations.add(data["op"].toString().trim('"'))
+                    if(operations.size==1)throw java.net.UnknownHostException()
+                    state.copy(rev=509)
+                }
+                while(!model.active || model.busy)delay(10)
+                assertTrue(model.offline)
+                assertEquals(508L,model.snapshot.rev)
+                model.create(Shelf(name="Deck",format="modern"))
+                while(model.busy)delay(10)
+                assertEquals(1,model.pending.size)
+                while(model.offline || model.busy)delay(10)
+                assertEquals(listOf("read","create"),operations)
+                assertTrue(model.pending.isEmpty())
+                assertEquals(509L,model.snapshot.rev)
+                assertTrue(reports.isEmpty())
+            }}
+        }finally{store.erase(owner)}
+    }
+
+    @Test fun repeatedDnsFailureStillReportsAndLaterRefreshRecovers()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val owner=UUID.randomUUID().toString()
+        val store=WorkspaceStore(app)
+        val state=Snapshot(508,emptyList(),emptyList())
+        store.save(owner,Workspace(state))
+        val delivered=CompletableDeferred<SyncDiagnostic>()
+        var attempts=0
+        try {
+            withTimeout(15000){withContext(Dispatchers.Main){
+                val model=AccountModel(app,{Session(owner,"test","","")},reportRequest={_,body->
+                    delivered.complete(body);202
+                }){_,data->
+                    assertEquals("read",data["op"])
+                    if(++attempts<=2)throw java.net.UnknownHostException()
+                    state.copy(rev=509)
+                }
+                val report=delivered.await()
+                assertEquals(2,attempts)
+                assertTrue(model.offline)
+                assertEquals("network",report.reason)
+                assertEquals("UnknownHostException",report.type)
+                assertEquals(508L,report.revision)
+                assertEquals(0,report.pending)
+                model.refresh()
+                while(model.busy)delay(10)
+                assertFalse(model.offline)
+                assertEquals(509L,model.snapshot.rev)
+            }}
+        }finally{store.erase(owner)}
+    }
+
     @Test fun failedDiagnosticsSurviveRestartWithoutBlockingLibrarySync()=runBlocking {
         val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
         val owner=UUID.randomUUID().toString()
@@ -367,6 +431,55 @@ class AccountQueueTest {
                 }
                 assertEquals("Plains",store.load(owner).snapshot.shelves!!.single().journal!!.single().name)
             }
+        }finally{store.erase(owner)}
+    }
+
+    @Test fun upgradeRefreshesPlacementAndBinderEditsKeepOriginalRecordAndShelf()=runBlocking {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val owner=UUID.randomUUID().toString()
+        val store=WorkspaceStore(app)
+        val binder=Shelf("binder:mono","Monocolor")
+        val deck=Shelf("deck:a","Vampires","commander")
+        val card=Copy(binder.id,"p1","Bloodghast",record="collection-item:mono").apply{inUse=true}
+        val slot=Copy(deck.id,"p2",card.name)
+        val playing=card.copy(shelf="playing")
+        val old=Snapshot(10,listOf(binder,deck),listOf(card,card.copy(shelf="all"),slot,playing),
+            games=emptyList(),bracketMetadata=true,binderMetadata=true,coverMetadata=true,journalMetadata=true,
+            landMetadata=true,shareMetadata=true,wantsMetadata=true,wantLists=emptyList())
+        store.save(owner,Workspace(old))
+        val requests=mutableListOf<com.google.gson.JsonObject>()
+        try{
+            withTimeout(15000){withContext(Dispatchers.Main){
+                val model=AccountModel(app,{Session(owner,"test","","")}){_,data->
+                    requests.add(com.google.gson.Gson().toJsonTree(data).asJsonObject)
+                    val allocated=playing.copy().apply{
+                        separateQty=1
+                        playedBy=listOf(PlayingDeck(deck.id,"p2","ima #82",false,1))
+                    }
+                    old.copy(rev=if(data["op"]=="read")10L else (data["rev"] as Long)+1,
+                        cards=old.cards!!.dropLast(1)+allocated,placementMetadata=true)
+                }
+                while(!model.active || model.busy)delay(10)
+                assertEquals(-1L,requests.single()["rev"].asLong)
+                assertEquals(2,model.snapshot.cardLocations(card.name).sumOf{it.qty})
+                assertEquals("ima #82",model.snapshot.cardLocations(card.name).last().edition)
+                model.refresh()
+                while(model.busy)delay(10)
+                assertEquals(10L,requests.last()["rev"].asLong)
+                for(updated in listOf(card.copy(foil=true),card.copy(printing="p3",foil=true))){
+                    model.edit(card,0,updated)
+                    while(model.busy)delay(10)
+                    val body=requests.last()
+                    assertEquals("edit",body["op"].asString)
+                    assertEquals(card.record,body["target"].asString)
+                    assertEquals(binder.id,body["card"].asJsonObject["shelf"].asString)
+                    assertEquals("p1",body["card"].asJsonObject["printing"].asString)
+                    assertEquals(if(updated.printing==card.printing)"foil" else "printing",body["field"].asString)
+                    assertEquals(if(updated.printing==card.printing)"true" else "p3",body["value"].asString)
+                    assertTrue(body["foil"].asBoolean)
+                    assertTrue(model.pending.isEmpty())
+                }
+            }}
         }finally{store.erase(owner)}
     }
 

@@ -49,7 +49,7 @@ does not move local data. Export a backup and restore it at the new address, or
 sign in to the same account when both origins use this server. Server backups
 only contain browser data that has actually reached synchronization.
 
-## Limited Events on web and Android
+## Events on web and Android
 
 The service shares the app database and account sessions. No extra container
 or public port is needed. Forward authenticated POST requests to `/api/events`
@@ -62,6 +62,25 @@ timers to the server clock. Keep the existing QR paths /g/draft and
 earlier links on the same device. Push notifications use the Android push
 configuration or the browser’s registered Web Push subscription. Event
 preferences let each player choose invitations, starts, pairings and scores.
+
+When the organizer allows guests, an invitation opens a name form for
+signed-out players. The organizer approves each seat. The guest credential
+resumes the seat on that device. The saved name only prefills future requests.
+Web clients forget the prefill when site cookies are cleared. Confirmed
+participants can create a calendar entry locally. The end time is an estimate
+based on the event settings and capacity.
+
+Clearing event history hides completed and cancelled entries for the requesting
+seat only. The shared results and pack records remain intact. Events awaiting
+card returns stay on the organizer’s and relevant player’s dashboards.
+
+Constructed events use the same invitations and guest credentials as drafts.
+Casual events only track attendance and status. Professional events begin
+with a timed round. Commander, Pauper Commander and PreDH use multiplayer
+tables with one winner or a draw. Other formats use head-to-head Swiss.
+Professional Commander requires a bracket from 1 through 5. Players confirm
+the bracket for their paper deck when joining and after a bracket change.
+Organizers confirm on behalf of guests they add. No deck list is required.
 
 The server stores event deadlines in Unix milliseconds. Expired picks and
 review periods advance from those deadlines after a restart. Starting a new

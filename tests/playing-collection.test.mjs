@@ -29,6 +29,7 @@ async function setup() {
     deckLeaders: (deck) => [deck.admiral, deck.partner].filter(Boolean),
     deckFormat: (deck) => deck.format || 'commander',
     cardImageMed: () => '/icon-192.png',
+    cardImageMedRaw: (card) => card.image_uris?.normal || '/icon-192.png',
     scheduleSave: (deck) => deckSaves.push(deck.id),
     brItemEur: (item) => item.eur ?? null,
     deckBlockReason: () => null,
@@ -45,8 +46,10 @@ async function setup() {
     'src/pages/decklist/companion.js',
     'src/services/price-history.js',
     'src/services/collection-storage.js',
+    'shared/sync-records.cjs',
     'shared/playing.cjs',
     'src/pages/collection/playing.js',
+    'src/ui/card-collection.js',
     'src/pages/collection/binders.js',
     'src/pages/collection/index.js',
     'src/pages/collection/wants.js',
@@ -193,6 +196,7 @@ test('collection locations group physical copies by printing and finish without 
     { name: card.name, set: 'old', cn: '3', qty: 0 },
   );
   const printings = context.collectionCardLocations(card);
+  assert.equal(context.collectionLocationCount(printings), 6);
   const locations = (printing) =>
     Object.fromEntries([...printing.locations].map(([key, value]) => [key, value.quantity]));
   assert.equal(printings.size, 3);
@@ -208,6 +212,108 @@ test('collection locations group physical copies by printing and finish without 
     2,
   );
   assert.equal(state.collection.items[1].qty, 2);
+});
+
+test('a binder edit preserves a physical deck printing without saving projected copies on read', async () => {
+  const { context, state, deckSaves, collectionSaves } = await setup();
+  const card = fixture('Bloodghast');
+  const slot = {
+    ...card, set: 'zen', collector_number: '83', _foilPick: true, proxy: false,
+    image_uris: { normal: '/deck-art.jpg' }, prices: { eur_foil: '8' },
+  };
+  const binder = { ...context.slimForCollection(card), binder: 'safe', cond: 'EX', qty: 1 };
+  state.collection.binders.push({ id: 'safe', name: 'Trade' });
+  state.collection.items.push(binder);
+  state.decksIndex.push({ id: 'a', cards: [slot], sideboard: [], maybeboard: [] });
+  const original = JSON.stringify(state);
+  const locations = context.collectionCardLocations(card);
+  assert.equal(context.collectionLocationCount(locations), 2);
+  assert.equal(locations.get('["zen","83",true]').locations.get('deck:a').slot, slot);
+  assert.equal(locations.get('["tst","1",false]').locations.get('binder:safe').item, binder);
+  assert.equal(JSON.stringify(state), original);
+  assert.equal(collectionSaves(), 0);
+
+  // A sync refresh can replace the binder object while the picker is open.
+  const current = { ...binder };
+  state.collection.items = [current];
+  const updated = context.changeCollectionPrinting(binder, { ...card, set: 'alt', collector_number: '7' });
+  assert.equal(updated, current);
+  assert.equal(updated.set, 'alt');
+  assert.equal(updated.binder, 'safe');
+  assert.equal(state.collection.items.length, 2);
+  const stock = state.collection.items.find((item) => !item.binder);
+  assert.deepEqual(
+    [stock.set, stock.cn, stock.foil, stock.img, stock.eur, stock.cond, stock.qty],
+    ['zen', '83', true, '/deck-art.jpg', 8, 'EX', 1],
+  );
+  assert.equal(context.computePlaying()[0]._collectionItem, stock);
+  assert.equal(context.collectionUnsortedItems().length, 0);
+  context.changeCollectionPrinting(updated, slot);
+  context.changeCollectionPrinting(updated, card);
+  assert.equal(context.collectionLocationCount(context.collectionCardLocations(card)), 2);
+  assert.equal(state.collection.items.length, 2);
+  assert.equal(stock.qty, 1);
+  assert.deepEqual(state.decksIndex, JSON.parse(original).decksIndex);
+  assert.equal(collectionSaves(), 3);
+  assert.deepEqual(deckSaves, []);
+});
+
+test('a binder finish edit merges only overlapping physical copies into the unfiled stack', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const stock = { ...context.slimForCollection(card), cond: 'NM' };
+  const binder = { ...stock, binder: 'safe', qty: 4 };
+  state.collection.binders.push({ id: 'safe', name: 'Spare cards' });
+  state.collection.items.push(binder, stock);
+  state.decksIndex.push(
+    { id: 'a', cards: [{ ...card }, { ...card }, { ...card }, { ...card, proxy: true }] },
+    { id: 'b', virtual: true, cards: [{ ...card }] },
+  );
+  const locations = context.collectionCardLocations(card);
+  assert.equal(context.collectionLocationCount(locations), 5);
+  assert.equal(locations.get('["tst","1",false]').locations.get('deck:a').quantity, 3);
+  assert.equal(locations.get('["tst","1",false]').locations.get('binder:safe').quantity, 2);
+  context.changeCollectionPrinting(binder, card);
+  assert.equal(stock.qty, undefined, 'selecting the same printing does not create inventory');
+  context.updateCollectionPrinting(binder, { foil: true });
+  assert.equal(binder.foil, true);
+  assert.equal(binder.qty, 2);
+  assert.equal(stock.qty, 3);
+  assert.equal(state.collection.items.length, 2);
+  context.updateCollectionPrinting(binder, { foil: undefined });
+  assert.equal(stock.qty, 3);
+  assert.equal(context.collectionLocationCount(context.collectionCardLocations(card)), 5);
+});
+
+test('a partially reserved binder keeps the deck printing visible before and after the edit', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const slot = { ...card, set: 'old', collector_number: '5', _foilPick: true };
+  const binder = { ...context.slimForCollection(card), binder: 'blue', qty: 2 };
+  state.collection.binders.push({ id: 'blue', name: 'Trade' });
+  state.collection.items.push(binder);
+  state.decksIndex.push({ id: 'a', cards: [slot] });
+  const before = context.collectionCardLocations(card);
+  assert.equal(context.collectionLocationCount(before), 2);
+  assert.equal(before.get('["tst","1",false]').locations.get('binder:blue').quantity, 1);
+  assert.equal(before.get('["old","5",true]').locations.get('deck:a').quantity, 1);
+  context.changeCollectionPrinting(binder, { ...card, _foilPick: true });
+  const after = context.collectionCardLocations(card);
+  assert.equal(context.collectionLocationCount(after), 2);
+  assert.equal(after.get('["tst","1",true]').locations.get('binder:blue').quantity, 1);
+  assert.equal(after.get('["old","5",true]').locations.get('deck:a').quantity, 1);
+});
+
+test('stale binder references do not create an extra physical copy', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const orphan = { ...context.slimForCollection(card), binder: 'deleted', qty: 1 };
+  state.collection.items.push(orphan);
+  state.decksIndex.push({ id: 'a', cards: [card] });
+  assert.equal(context.collectionLocationCount(context.collectionCardLocations(card)), 1);
+  context.changeCollectionPrinting(orphan, { ...card, _foilPick: true });
+  assert.equal(state.collection.items.length, 1);
+  assert.equal(orphan.qty, 1);
 });
 
 test('cards shown in Wants are excluded from Unsorted while remaining in All cards', async () => {
@@ -745,13 +851,35 @@ test('binder additions do not displace exact or name-only deck copies into Unsor
   const card = fixture();
   const older = { name: card.name, set: 'tst', cn: '1', qty: 1, addedAt: 100 };
   const scanned = { ...older, binder: 'blue', addedAt: 200 };
+  state.collection.binders.push({ id: 'blue', name: 'Blue' });
   state.collection.items.push(scanned, older);
   state.decksIndex.push({ id: 'a', name: 'Deck', cards: [card] });
-  for (const set of ['tst', 'other']) {
-    card.set = set;
+  for (const [deckSet, unfiledSet] of [['tst', 'tst'], ['other', 'tst'], ['other', 'other']]) {
+    card.set = deckSet;
+    older.set = unfiledSet;
     assert.equal(context.computePlaying()[0]._collectionItem, older);
     assert.equal(context.collectionUnsortedItems().length, 0);
+    assert.equal(context.collectionLocationCount(context.collectionCardLocations(card)), 2);
   }
+  context.changeCollectionPrinting(scanned, { ...card, _foilPick: true });
+  assert.equal(state.collection.items.length, 2);
+  assert.equal(older.qty, 1);
+});
+
+test('a different loose printing never displaces a physical deck’s exact match', async () => {
+  const { context, state } = await setup();
+  const card = fixture();
+  const exact = { name: card.name, set: 'tst', cn: '1', qty: 1, binder: 'blue' };
+  const loose = { name: card.name, set: 'other', cn: '5', qty: 1 };
+  state.collection.binders.push({ id: 'blue', name: 'Blue' });
+  state.collection.items.push(exact, loose);
+  state.decksIndex.push({ id: 'a', name: 'Deck', cards: [card] });
+  assert.equal(context.computePlaying()[0]._collectionItem, exact);
+  assert.equal(context.collectionUnsortedItems()[0], loose);
+  context.changeCollectionPrinting(exact, { ...card, set:'new', collector_number:'12' });
+  assert.equal(context.computePlaying()[0].set, 'tst');
+  assert.equal(context.collectionUnsortedItems()[0], loose);
+  assert.equal(context.collectionLocationCount(context.collectionCardLocations(card)), 3);
 });
 
 test('Named wants share totals, retain earlier manual entries, and never dismiss proxies on removal', async () => {

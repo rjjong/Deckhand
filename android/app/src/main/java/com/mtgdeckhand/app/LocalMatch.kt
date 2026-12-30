@@ -3,6 +3,7 @@ package com.mtgdeckhand.app
 import android.content.Context
 import android.util.Half
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,12 +19,18 @@ data class SetFilter(val excludeTheList:Boolean=true,val excludePromoSets:Boolea
                      val excludedSets:List<String> = emptyList(),val boosterSet:String?=null)
 data class ScanOptions(val filters:SetFilter=SetFilter(),val threshold:Float=.6f,val corner:Float=.02f,
                        val interval:Int=100,val unique:Boolean=false,val debug:Boolean=false,
-                       val vibrate:Boolean=true,val local:Boolean=false,val nameCooldown:Boolean=false)
+                       val vibrate:Boolean=true,val local:Boolean=false,val nameCooldownMs:Int=0)
 
 fun Context.scannerPrefs()=getSharedPreferences("scanner",Context.MODE_PRIVATE)
-fun Context.scanOptions()=runCatching {
-    Gson().fromJson(scannerPrefs().getString("options",null),ScanOptions::class.java)
+internal fun decodeScanOptions(json:String?):ScanOptions=runCatching {
+    val obj=JsonParser.parseString(requireNotNull(json)).asJsonObject
+    // The old checkbox meant exactly 500 ms. A saved slider always wins.
+    if(!obj.has("nameCooldownMs") && obj.get("nameCooldown")?.asBoolean==true)
+        obj.addProperty("nameCooldownMs",500)
+    val opts=Gson().fromJson(obj,ScanOptions::class.java)
+    opts.copy(nameCooldownMs=opts.nameCooldownMs.coerceIn(0,1000))
 }.getOrNull() ?: ScanOptions()
+fun Context.scanOptions()=decodeScanOptions(scannerPrefs().getString("options",null))
 fun Context.catalogFile()=File(noBackupFilesDir,"scanner.dh1")
 
 internal fun Context.boosterRows()=assets.open("booster-pools.tsv").bufferedReader()
@@ -110,7 +117,7 @@ private val downloads=OkHttpClient.Builder().callTimeout(3,TimeUnit.MINUTES).bui
 private data class CatalogState(val mobile:Mobile?)
 private data class Mobile(val sha256:String,val size:Long,val version:Long)
 
-suspend fun refreshScanner(context:Context,progress:(Int)->Unit={})=withContext(Dispatchers.IO){
+internal suspend fun syncScannerCatalog(context:Context,download:Boolean,progress:(Int)->Unit):Long?=withContext(Dispatchers.IO){
     downloadLock.withLock {
         val target=context.catalogFile()
         val prefs=context.scannerPrefs()
@@ -121,6 +128,8 @@ suspend fun refreshScanner(context:Context,progress:(Int)->Unit={})=withContext(
         }
         require(info.size in 1..220_000_000L)
         if(target.length()==info.size && prefs.getString("digest","")==info.sha256) return@withLock info.version
+        if(!download)return@withLock null
+        progress(0)
         val temp=File.createTempFile("scanner",".part",context.noBackupFilesDir)
         try {
             val digest=MessageDigest.getInstance("SHA-256")

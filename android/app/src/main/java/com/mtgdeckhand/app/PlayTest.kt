@@ -7,6 +7,10 @@ internal enum class PlayZone(val label:String) {
     Exile("Exile"), Command("Command zone"), Companion("Companion")
 }
 
+internal enum class LibraryPlacement(val label:String){
+    Top("Library top"), Bottom("Library bottom"), Shuffled("Shuffle into library")
+}
+
 internal data class PlayCard(
     val id:Int, val card:Copy, val zone:PlayZone, val tapped:Boolean=false,
     val counters:Int=0, val token:Boolean=false
@@ -16,6 +20,10 @@ internal data class PlayCard(
         "Companion" -> PlayZone.Companion
         else -> PlayZone.Library
     }
+
+    fun canMoveTo(target:PlayZone)=target!=PlayZone.Companion &&
+        (target!=PlayZone.Command || home==target) &&
+        (target!=zone || target==PlayZone.Library)
 }
 
 // One ordered list keeps duplicate printings distinct. The first library card is on top.
@@ -44,6 +52,9 @@ internal data class PlayGame(
     }
 
     operator fun get(zone:PlayZone)=cards.filter{it.zone==zone}
+    // The library draws from the front. Cards accumulate on top of the other piles.
+    fun topCard(zone:PlayZone)=if(zone==PlayZone.Library)cards.firstOrNull{it.zone==zone}
+        else cards.lastOrNull{it.zone==zone}
     val toBottom get()=(mulligans - if(freeMulligan)1 else 0).coerceAtLeast(0)
     val canMulligan get()=turn==0 && this[PlayZone.Hand].size>toBottom
 
@@ -66,16 +77,20 @@ internal data class PlayGame(
 
     fun move(id:Int, destination:PlayZone, onTop:Boolean=false):PlayGame {
         val piece=cards.find{it.id==id} ?: return this
-        if(turn==0 || destination==PlayZone.Companion ||
-            (destination==PlayZone.Command && piece.home!=destination) ||
-            (destination==piece.zone && destination!=PlayZone.Library))return this
+        if(turn==0 || !piece.canMoveTo(destination))return this
         val remaining=cards-piece
         if(piece.token)return copy(cards=remaining)
         val moved=piece.copy(zone=destination,tapped=false,counters=0)
         return copy(cards=if(onTop)listOf(moved)+remaining else remaining+moved)
     }
 
-    fun draw()=cards.firstOrNull{it.zone==PlayZone.Library}?.let{move(it.id,PlayZone.Hand)} ?: this
+    fun putInLibrary(id:Int,placement:LibraryPlacement,random:Random=Random.Default):PlayGame{
+        val moved=move(id,PlayZone.Library,onTop=placement==LibraryPlacement.Top)
+        if(placement!=LibraryPlacement.Shuffled || moved===this || moved.cards.none{it.id==id})return moved
+        return moved.shuffle(random)
+    }
+
+    fun draw()=topCard(PlayZone.Library)?.let{move(it.id,PlayZone.Hand)} ?: this
 
     fun shuffle(random:Random=Random.Default):PlayGame {
         val (library,rest)=cards.partition{it.zone==PlayZone.Library}

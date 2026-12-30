@@ -38,6 +38,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 class LimitedLifeStore(app:Application):GameStore(app,"limited-life.json")
 
+internal fun eventGame(e:LimitedEvent,match:LimitedTable,key:String):Match{
+    val names=(match.members.filter{it!=e.me}+e.me).map(e::player)
+    val (format,life)=when{
+        !e.constructed->"Limited" to 20
+        e.format=="paupercommander"->"Pauper Commander" to 30
+        e.pods->"Commander" to 40
+        else->e.formatName to 20
+    }
+    val layout=seatLayouts.first{it.angles.size==names.size}.id
+    return Match(names,life,format=format,layout=layout,eventTable=key)
+}
+
 @Composable
 internal fun EventLife(e:LimitedEvent,account:AccountModel,cache:OfflineCards,close:()->Unit){
     val match=e.table ?:return
@@ -46,8 +58,7 @@ internal fun EventLife(e:LimitedEvent,account:AccountModel,cache:OfflineCards,cl
     LaunchedEffect(key,store.loading){
         if(!store.loading){
             if(store.games.current?.eventTable!=key){
-                val other=if(match.a==e.me)match.b else match.a
-                store.start(Match(listOf(e.player(other),e.player(e.me)),20,format="Limited",layout="2f",eventTable=key))
+                store.start(eventGame(e,match,key))
             }else store.tableOpen=true
         }
     }
@@ -130,7 +141,15 @@ internal fun EventControls(e:LimitedEvent,c:LimitedController){
     }
 }
 
-private fun LimitedResult.label()="$a–$b"+if(d>0)" · $d drawn" else ""
+private fun LimitedResult.label(e:LimitedEvent)=when(winner){
+    null->"$a–$b"+if(d>0)" · $d drawn" else ""
+    "draw"->"Draw"
+    else->"Winner · "+e.player(winner)
+}
+
+private fun LimitedTable.summary(e:LimitedEvent)=if(pod!=null)
+    members.joinToString(" · "){e.player(it)}+result?.let{"\n"+it.label(e)}.orEmpty()
+    else e.player(a)+"  "+(result?.label(e)?:"vs")+"  "+e.player(b)
 
 @Composable
 internal fun EventMatches(e:LimitedEvent,c:LimitedController){
@@ -148,7 +167,10 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
                     if(mine.b==null)Text("You have a bye this round.",color=AccentText)
                     else{
                         Text("TABLE "+(e.round.indexOf(mine)+1),fontWeight=FontWeight.Bold,color=AccentText,letterSpacing=2.sp)
-                        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=12.dp)){
+                        if(mine.pod!=null){
+                            Text(mine.members.joinToString(" · "){e.player(it)},Modifier.padding(vertical=12.dp),
+                                textAlign=TextAlign.Center,fontWeight=FontWeight.Bold)
+                        }else Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=12.dp)){
                             for(id in listOf(mine.a,mine.b)){
                                 if(id==mine.b)Text("vs",color=Muted)
                                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
@@ -162,7 +184,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
                         if(mine.result==null){
                             EventAction("Life Tracker"){c.fullTable=mine.id}
                             OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={editing=mine.id}){Text(if(mine.proposed!=null)"Correct result" else "Enter result")}
-                        }else Text("Final score · "+mine.result.label(),color=AccentText)
+                        }else Text((if(mine.pod==null)"Final score · " else "")+mine.result.label(e),color=AccentText)
                         Proposed(e,c,mine)
                     }
                 }else if(e.own?.dropped==true)Text("You dropped from the remaining rounds.",color=Muted)
@@ -177,8 +199,8 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
         }
         EventSection("Tables · ${e.round.count{it.result!=null}} / ${e.round.size}",e.managing||mine==null){
             e.round.forEachIndexed{i,m->
-                Text("Table ${i+1}     "+e.player(m.a)+"  –  "+e.player(m.b),fontWeight=FontWeight.Bold)
-                Text(m.result?.label()?:m.proposed?.let{"Pending · "+it.label()}?:"Playing",color=Muted)
+                Text("Table ${i+1}     "+(m.pod?.joinToString(" · "){e.player(it)}?:(e.player(m.a)+"  –  "+e.player(m.b))),fontWeight=FontWeight.Bold)
+                Text(m.result?.label(e)?:m.proposed?.let{"Pending · "+it.label(e)}?:"Playing",color=Muted)
                 if(e.managing){
                     if(m!==mine)Proposed(e,c,m)
                     if(m.b!=null)Row{
@@ -187,7 +209,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
                             Text("+5 min · "+eventTime(eventRemaining(e,m.extra)))
                         }
                     }
-                    if((m.b==null || m.result==null && m.proposed==null) && e.round.size>1)Row{
+                    if(!e.constructed && (m.b==null || m.result==null && m.proposed==null) && e.round.size>1)Row{
                         for(id in listOfNotNull(m.a,m.b)){
                             TextButton(onClick={when(swapping){
                                 ""->swapping=id
@@ -229,7 +251,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
             if(expanded==r.id){
                 e.matches.forEachIndexed{round,tables->
                     tables.find{it.has(r.id)}?.let{m->
-                        Text("R${round+1} · "+e.player(m.a)+"  "+(m.result?.label()?:"vs")+"  "+e.player(m.b),color=Muted,fontSize=13.sp)
+                        Text("R${round+1} · "+m.summary(e),color=Muted,fontSize=13.sp)
                     }
                 }
             }
@@ -241,20 +263,21 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
             CategoryLabel("Round "+(i+1))
             for(m in matches){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(e.player(m.a)+"   "+(m.result?.label()?:"–")+"   "+e.player(m.b),Modifier.weight(1f))
+                    Text(m.summary(e),Modifier.weight(1f))
                     if(!e.finished && e.managing && m.b!=null)TextButton(onClick={editing=m.id}){Text("Override")}
                 }
             }
         }
     }
-    if(finishing)EventConfirm("Finish event?","Lock all results and publish the final standings. Collect any cards from ghost players.","Finish",{finishing=false}){c.action("finish")}
+    if(finishing)EventConfirm("Finish event?","Lock all results and publish the final standings."+
+        if(e.ghosting)" Collect any cards from ghost players." else "","Finish",{finishing=false}){c.action("finish")}
     if(!e.finished)e.matches.flatten().find{it.id==editing}?.let{ScoreEntry(e,c,it){editing=""}}
 }
 
 @Composable
 private fun Proposed(e:LimitedEvent,c:LimitedController,m:LimitedTable){
     val proposal=m.proposed?:return
-    Text(e.player(proposal.by)+" submitted "+proposal.label(),color=AccentText)
+    Text(e.player(proposal.by)+" submitted "+proposal.label(e),color=AccentText)
     if(proposal.by!=e.me || e.managing)OutlinedButton(onClick={
         c.action("confirm","match" to m.id,"token" to proposal.token.orEmpty())
     }){Text("Confirm result")}
@@ -263,18 +286,31 @@ private fun Proposed(e:LimitedEvent,c:LimitedController,m:LimitedTable){
 @Composable
 private fun ScoreEntry(e:LimitedEvent,c:LimitedController,m:LimitedTable,close:()->Unit){
     val initial=m.result?:m.proposed
+    var winner by remember(m.id){mutableStateOf(initial?.winner)}
     var a by remember{mutableIntStateOf(initial?.a?:0)}
     var b by remember{mutableIntStateOf(initial?.b?:0)}
     var d by remember{mutableIntStateOf(initial?.d?:0)}
     val wins=(e.bestOf+1)/2
-    AlertDialog(onDismissRequest=close,title={Text(if(m.result==null)"Enter result" else "Override result")},text={
+    SheetDialog(onDismissRequest=close,title={Text(if(m.result==null)"Enter result" else "Override result")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
-            EventCounter(e.player(m.a),a,0..wins){a=it}
-            EventCounter(e.player(m.b),b,0..wins){b=it}
-            EventCounter("Draws",d,0..9){d=it}
+            if(m.pod!=null){
+                Text("Winner",color=Muted)
+                for(id in m.pod+"draw"){
+                    Row(Modifier.fillMaxWidth().clickable{winner=id}.heightIn(min=48.dp),
+                        verticalAlignment=Alignment.CenterVertically){
+                        RadioButton(selected=winner==id,onClick={winner=id})
+                        Text(if(id=="draw")"Draw" else e.player(id))
+                    }
+                }
+            }else{
+                EventCounter(e.player(m.a),a,0..wins){a=it}
+                EventCounter(e.player(m.b),b,0..wins){b=it}
+                EventCounter("Draws",d,0..9){d=it}
+            }
             if(c.problem.isNotBlank())Text(c.problem,color=IssueRed)
         }
-    },confirmButton={TextButton(enabled=!c.busy && minOf(a,b)<wins,onClick={
-        c.action("score","match" to m.id,"a" to a,"b" to b,"d" to d,completed=close)
-    }){Text(if(e.managing)"Save result" else "Submit result")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    },confirmButton={TextButton(enabled=!c.busy && (if(m.pod!=null)winner!=null else minOf(a,b)<wins),onClick={
+        if(m.pod!=null)c.action("score","match" to m.id,"winner" to requireNotNull(winner),completed=close)
+        else c.action("score","match" to m.id,"a" to a,"b" to b,"d" to d,completed=close)
+    }){Text(if(e.managing)"Record result" else "Submit result")}})
 }

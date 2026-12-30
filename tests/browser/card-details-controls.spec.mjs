@@ -1,4 +1,5 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { expectBottomSheet } from './helpers/sheets.mjs';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -145,7 +146,7 @@ test('Collection search sorts both directions with the Search-style control and 
   ).toBe('desc');
   await page.evaluate(() => openBinderRules(state.collection.binders[0]));
   await expect(page.locator('#brSort .cs-label')).toHaveText('Mana value (high–low)');
-  await page.locator('#brSave').click();
+  await page.locator('#brBack').click();
   await expect(page.locator('#binderRulesSheet')).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.binders[0].view.sortDir)).toBe('desc');
   await mkdir('var/previews', { recursive: true });
@@ -300,13 +301,15 @@ test('In collection lists alternate printings and navigates to the owned binder 
   await expect(count.locator('span')).toHaveCSS('text-decoration-line', 'underline');
   await count.click();
   const popup = page.getByRole('dialog', { name: 'Collection locations' });
-  await expect(popup.locator('.transfer-heading p')).toHaveText('Alpha Adept · 5 copies');
+  await expect(popup.locator('.transfer-heading h2')).toHaveText('Alpha Adept');
+  await expect(popup.locator('.transfer-heading p')).toHaveText('5 copies · 4 locations');
   const foil = popup.locator('.collection-printing-locations').filter({ hasText: 'Older set' });
   const normal = popup.locator('.collection-printing-locations').filter({ hasText: 'Test set' });
-  await expect(foil.locator('h3')).toHaveText(/Older set · #7 · Foil\s*2 copies/);
+  await expect(foil.locator('h3')).toHaveText('Older set OLD · #7 Foil 2 copies');
+  await expect(foil.locator('.collection-printing-thumb img')).toBeVisible();
   await expect(foil.getByRole('link', { name: /Foil sideboard/ })).toContainText('1 copy');
   await expect(foil.getByRole('link', { name: /Unsorted/ })).toContainText('1 copy');
-  await expect(normal.locator('h3')).toHaveText(/Test set · #1\s*3 copies/);
+  await expect(normal.locator('h3')).toHaveText('Test set TST · #1 Nonfoil 3 copies');
   await expect(normal.getByRole('link', { name: /Main list/ })).toContainText('1 copy');
   await expect(normal.getByRole('link', { name: /Printings binder/ })).toContainText('2 copies');
   await expect(popup).not.toContainText('Proxy list');
@@ -324,7 +327,7 @@ test('In collection lists alternate printings and navigates to the owned binder 
   await count.click();
   await foil.getByRole('link', { name: /Foil sideboard/ }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.locator('#brandTitle')).toHaveText('Foil sideboard');
+  await expect(page.locator('#brandTitleInner')).toHaveText('Foil sideboard');
   await expect(page.locator('#deckSideboardHeading')).not.toHaveClass(/collapsed/);
   await expect(page.locator('#deckSideboardGroup [data-loc="side"][data-idx="0"]')).toBeInViewport();
 });
@@ -363,16 +366,7 @@ test('discovery actions use the card menu and the themed tag popup saves and rem
   await expect(popup.locator('.tag-chips')).toContainText('No tags yet');
   const originalViewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 480 });
-  await expect
-    .poll(async () => {
-      const rect = await popup.boundingBox();
-      return rect.y + rect.height;
-    })
-    .toBeLessThanOrEqual(464);
-  const bounds = await popup.boundingBox();
-  expect(bounds.x).toBeGreaterThanOrEqual(16);
-  expect(bounds.y).toBeGreaterThanOrEqual(16);
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(464);
+  await expectBottomSheet(page, popup);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/card-tags-${info.project.name}.png` });
   await popup.getByRole('button', { name: 'Close tags', exact: true }).click();
@@ -836,7 +830,7 @@ test('official tags stay locked across decks while custom tags can be reused', a
   await popup.locator('.tag-manage summary').click();
   const remove = popup.locator('[data-deletetag="Tested"]');
   await remove.click();
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(remove).toBeVisible();
   await remove.click();
   await page.locator('#iacOk').click();
@@ -875,4 +869,55 @@ test('synced Oracle tags update the open editor and survive offline index reload
     const ix = await bulkIndexReady();
     return [ix.tagByOid.size, getCardTags(null, 'Sol Ring').includes('ramp')];
   })).toEqual([count, true]);
+});
+
+test('Collection locations counts one repeated binder and keeps the heading pinned on narrow screens', async ({ page }) => {
+  await page.route('**/missing-printing.jpg', (route) => route.fulfill({ status: 404, body: '' }));
+  const name = 'The Monument to the Defenders of the Forgotten Citadel';
+  const binder = 'CollectorShowcaseAlternateArtAndPromotionalPrintings';
+  await page.evaluate(({ name, binder }) => {
+    const card = { ...controlCards[0], name };
+    state.collection.binders = [{ id: 'showcase', name: binder }];
+    state.collection.items = Array.from({ length: 6 }, (_, index) => ({
+      ...slimForCollection(card),
+      set: 'set' + index,
+      set_name: 'Edition ' + (index + 1) + ' — Special Illustrated Anniversary Collection',
+      cn: String(index + 1),
+      qty: 1,
+      binder: 'showcase',
+      img: index === 1 ? '' : index === 2 ? '/missing-printing.jpg' : '/icon-192.png',
+    }));
+    openCardInfo(card);
+  }, { name, binder });
+  await page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 6' }).click();
+  const popup = page.locator('#cardCollectionLocations [role="dialog"]');
+  await page.setViewportSize({ width: 320, height: 480 });
+  await expectBottomSheet(page, popup);
+  const heading = popup.locator('.transfer-heading');
+  await expect(heading.locator('h2')).toHaveText(name);
+  await expect(heading.locator('p')).toHaveText('6 copies · 1 location');
+  const body = popup.locator('.card-transfer-body');
+  const sections = body.locator(':scope > .collection-printing-locations');
+  await expect(sections).toHaveCount(6);
+  await expect(sections.locator('a .collection-location-name')).toContainText(Array(6).fill(binder));
+  await expect(sections.locator('a .collection-location-count')).toHaveText(Array(6).fill(/1/));
+  const art = sections.first().locator('.collection-printing-thumb img');
+  await expect.poll(() => art.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  for (const index of [1, 2]) {
+    const thumb = sections.nth(index).locator('.collection-printing-thumb');
+    await thumb.scrollIntoViewIfNeeded();
+    await expect(thumb.locator('img')).toHaveCount(0);
+    await expect(thumb.locator('svg')).toBeVisible();
+  }
+  const pinned = await heading.boundingBox();
+  const beforeScroll = await body.evaluate((element) => element.scrollTop);
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(beforeScroll);
+  await expect(sections.last().getByRole('link')).toBeInViewport();
+  expect(await heading.boundingBox()).toEqual(pinned);
+  const rows = popup.locator('.transfer-heading, .card-transfer-body, .collection-printing-locations, a');
+  expect(await rows.evaluateAll((elements) => elements.every((element) => {
+    const bounds = element.getBoundingClientRect();
+    return element.scrollWidth <= element.clientWidth + 1 && bounds.left >= -1 && bounds.right <= innerWidth + 1;
+  }))).toBe(true);
 });

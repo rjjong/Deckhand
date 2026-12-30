@@ -37,6 +37,7 @@ internal fun hasCardBack(layout:String?)=when(layout){
 @Composable
 internal fun CardCarousel(cards:List<Copy>,card:Copy,info:CardData?,back:Boolean,previousOrNext:(Copy)->Unit,close:()->Unit,
     flip:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
+    BlurBehindDialog()
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
         BoxWithConstraints(Modifier.fillMaxSize()){
             val scope=rememberCoroutineScope()

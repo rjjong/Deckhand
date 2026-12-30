@@ -329,12 +329,12 @@ fun Judge(account:AccountModel,cache:OfflineCards,close:()->Unit,model:JudgeMode
             val found by produceState<List<OracleRow>>(emptyList(),query){
                 value=if(query.isBlank())emptyList() else cache.dao.find(query.trim().lowercase(),0).take(12)
             }
-            AlertDialog(onDismissRequest={picker=false},title={Text("Attach Oracle text")},text={
+            SheetDialog(onDismissRequest={picker=false},title={Text("Attach Oracle text")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())){
                     OutlinedTextField(query,{query=it},label={Text("Card name")},singleLine=true)
                     found.forEach{card->TextButton(enabled=card !in model.cards,onClick={model.cards=model.cards+card;picker=false}){Text(card.name)}}
                 }
-            },confirmButton={TextButton(onClick={picker=false}){Text("Cancel")}})
+            })
         }
     }
 }

@@ -186,6 +186,12 @@ function openPlaytest(source, trigger = document.activeElement) {
     }, 2500);
   }
   document.body.appendChild(el);
+  // Keep the card preview layer in fullscreen with the table. Browsers that
+  // decline the request still get the full viewport.
+  const root = document.documentElement;
+  const fullscreen = document.fullscreenEnabled && !document.fullscreenElement
+    ? root.requestFullscreen({ navigationUI: 'hide' }).then(() => true, () => false)
+    : null;
   const size = matchMedia('(min-width: 1000px)');
   const onResize = () => paint(null, true);
   size.addEventListener('change', onResize);
@@ -193,6 +199,9 @@ function openPlaytest(source, trigger = document.activeElement) {
     clearTimeout(timer);
     size.removeEventListener('change', onResize);
     el.remove();
+    fullscreen?.then((entered) => {
+      if (entered && document.fullscreenElement === root) document.exitFullscreen().catch(() => {});
+    });
     trigger?.focus({ preventScroll: true });
   });
   let leaving = false;
@@ -561,7 +570,7 @@ function openPlaytest(source, trigger = document.activeElement) {
   function zones() {
     const keys = [
       'lib',
-      ...(leaderCount ? ['cz'] : []),
+      ...(leaderCount && !S.cz.length ? ['cz'] : []),
       ...(S.companion.length ? ['companion'] : []),
       'gy',
       'ex',
@@ -617,7 +626,12 @@ function openPlaytest(source, trigger = document.activeElement) {
     </div>
     <div class="pt-center">
       ${battlefield()}
-      <section class="pt-grip" data-ptdrop="hand">
+      <section class="pt-grip">
+        ${S.cz.length ? `<div class="pt-command" data-ptdrop="cz">
+          ${action('zone', 'Command zone<b>' + S.cz.length + '</b>', 'pt-command-title', 'data-ptpile="cz"')}
+          <div class="pt-leaders">${S.cz.map((x) => tile(x, 'cz')).join('')}</div>
+        </div>` : ''}
+        <div class="pt-held" data-ptdrop="hand">
         <div class="pt-grip-title"><h2>Hand <span>${S.hand.length}</span></h2><small>${hint}</small></div>
         <div class="pt-hand">${
           S.hand
@@ -626,6 +640,7 @@ function openPlaytest(source, trigger = document.activeElement) {
             .map((x) => tile(x, 'hand'))
             .join('') || '<div class="pt-empty">Your hand is empty.</div>'
         }</div>
+        </div>
       </section>
       <div class="pt-bar">
         ${
@@ -705,8 +720,13 @@ function openPlaytest(source, trigger = document.activeElement) {
     const node = sheet(
       'Scry ' + cards.length,
       `<p>First card is on top. Choose cards to put on the bottom.</p>
-      <div class="pt-pile-grid">${cards.map((x) => tile(x, 'lib')).join('')}</div>
-      ${action('scryDone', 'Done', 'pt-primary')}`,
+      <div class="pt-pile-grid">${cards.map((x) => tile(x, 'lib')).join('')}</div>`,
+      () => {
+        if (!chosen.size) return;
+        checkpoint();
+        for (const id of chosen) moveTo(find(id).x, 'bottom');
+        paint();
+      },
     );
     node.addEventListener('click', (event) => {
       const card = event.target.closest('[data-ptid]');
@@ -718,12 +738,6 @@ function openPlaytest(source, trigger = document.activeElement) {
         card.classList.toggle('marked', chosen.has(id));
         card.setAttribute('aria-pressed', String(chosen.has(id)));
         card.querySelector('.pt-name').textContent = chosen.has(id) ? 'Bottom' : 'Top';
-      } else if (event.target.closest('[data-pt="scryDone"]')) {
-        if (chosen.size) {
-          checkpoint();
-          for (const id of chosen) moveTo(find(id).x, 'bottom');
-        }
-        paint();
       }
     });
   }
@@ -811,7 +825,7 @@ function openPlaytest(source, trigger = document.activeElement) {
         sheet(
           'Restart play test?',
           `<p>Shuffle the deck and deal a new opening hand.</p>
-          <div class="pt-choice">${action('dismiss', 'Cancel')}${action('reset', 'Restart', 'pt-primary')}</div>`,
+          <div class="pt-choice">${action('reset', 'Restart', 'pt-primary')}</div>`,
         );
         break;
       case 'reset':
@@ -1008,7 +1022,7 @@ function openPlaytest(source, trigger = document.activeElement) {
       return;
     held = true;
     const { ptid, zone } = active.card.dataset;
-    if (S.turn && zone === 'hand') move(ptid, 'bf');
+    if (S.turn && (zone === 'hand' || zone === 'cz')) move(ptid, 'bf');
     else inspect(ptid, true);
   });
   table.addEventListener(

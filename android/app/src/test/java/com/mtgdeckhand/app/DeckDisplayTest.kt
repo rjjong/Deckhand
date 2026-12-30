@@ -25,10 +25,14 @@ class DeckDisplayTest {
     }
 
     @Test fun stackProgress(){
-        fun index(top:Int)=stackPosition(top,620,400,48,20).roundToInt()
+        val step=stackStep(300f)
+        assertEquals(66,step)
+        fun index(top:Int)=stackPosition(top,620,400,step,20).roundToInt()
         assertEquals(0,index(580))
-        assertEquals((0..20).toList(),(0..20).map{index(180-it*48)})
-        assertEquals(20,index(-1200))
+        assertEquals(0,index(180-30))
+        assertEquals(1,index(180-35))
+        assertEquals((0..20).toList(),(0..20).map{index(180-it*step)})
+        assertEquals(20,index(-1500))
     }
 
     @Test fun stackSharesExpansionContinuouslyWithoutGaps(){

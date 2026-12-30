@@ -1,4 +1,6 @@
+import { dismissFilters } from './helpers/filters.mjs';
 import { revealDeckCardActions } from './helpers/deck-card.mjs';
+import { waitForSheet } from './helpers/sheets.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -81,6 +83,50 @@ test.beforeEach(async ({ page, baseURL }) => {
 const totalOwned = (page) =>
   page.evaluate(() => state.collection.items.reduce((sum, item) => sum + item.qty, 0));
 
+test('changing a binder printing keeps a physical deck copy in its original finish', async ({ page }) => {
+  const alternate = {
+    ...card, id: 'alternate', set: 'alt', set_name: 'Alternate', collector_number: '7',
+    finishes: ['nonfoil', 'foil'], prices: { eur: '5', eur_foil: '8' },
+  };
+  await page.route('**/api/scryfall/cards/search**', (route) =>
+    route.fulfill({ json: { object: 'list', data: [card, alternate], has_more: false } }),
+  );
+  await page.evaluate(() => {
+    getDeck('a').cards = [{ ...playingCard, set:'alt', set_name:'Alternate', collector_number:'7', proxy: false }];
+    getDeck('b').cards = [{ ...playingCard, proxy: true }];
+    saveCollection();
+    openBinderIn('owned');
+  });
+  await page.locator('.col-tile img').click();
+  const sheet = page.locator('#cardSheetOverlay');
+  const count = sheet.getByRole('button', { name: 'In collection 2' });
+  await count.click();
+  const locations = page.getByRole('dialog', { name: 'Collection locations' });
+  await expect(locations.getByRole('link')).toHaveCount(2);
+  await expect(locations.getByRole('link', { name: /Owned binder/ })).toContainText('1 copy');
+  await expect(locations.getByRole('link', { name: /Deck A/ })).toContainText('1 copy');
+  await locations.getByRole('button', { name: 'Close collection locations' }).click();
+  expect(await totalOwned(page)).toBe(1);
+
+  await sheet.locator('#ciPrint2').click();
+  const picker = page.locator('#printOverlay');
+  await expect(picker.locator('.pp-location')).toHaveCount(2);
+  await picker.getByRole('button', { name: 'Choose foil Alternate printing, number 7' }).click();
+  await expect(picker).toHaveCount(0);
+  await count.click();
+  const binder = locations.locator('section.collection-printing-locations').filter({ hasText: 'Owned binder' });
+  await expect(binder.locator('h3')).toHaveText('Alternate ALT · #7 Foil');
+  await expect(binder.getByRole('link')).toHaveCount(1);
+  expect(await page.evaluate(() => loadCollection().items.map((item) =>
+    [item.binder, item.set, item.cn, !!item.foil, item.qty],
+  ))).toEqual([['owned', 'alt', '7', true, 1], [null, 'alt', '7', false, 1]]);
+  await locations.getByRole('link', { name: /Deck A/ }).click();
+  await expect(page.locator('#brandTitleInner')).toHaveText('Deck A');
+  expect(await page.evaluate(() => getDeck('a').cards[0])).toMatchObject({
+    set: 'alt', collector_number: '7', proxy: false,
+  });
+});
+
 test('virtual decks persist, keep originals in binders and warn before conversion', async ({ page }) => {
   await page.locator('.app-navigation').getByRole('button', { name: 'Decks', exact: true }).click();
   await page.evaluate(() => openModal('newdeck'));
@@ -131,7 +177,7 @@ test('virtual decks persist, keep originals in binders and warn before conversio
   await expect(page.locator('#mVirtual .virtual-deck-icon')).toBeVisible();
   await expect(page.locator('#printProxies .proxy-icon')).toBeVisible();
   await expect(warning).toContainText('stay in your collection');
-  await warning.getByRole('button', { name: 'Cancel' }).click();
+  await warning.locator('.dialog-close').click();
   expect(await page.evaluate(() => getDeck(state.activeDeckId).cards[0].proxy)).toBe(false);
   await expect(page.locator('#menuPop')).toBeVisible();
   await page.getByRole('button', { name: /Convert to virtual deck/ }).click();
@@ -462,7 +508,7 @@ test('Wants plus lists the deck first and its large image edits the pending prin
     (await dialog.locator('.binder-printing-preview img').boundingBox()).width,
   ).toBeGreaterThanOrEqual(130);
   await page.screenshot({ path: `var/previews/wants-binder-${info.project.name}.png` });
-  await dialog.locator('#bcCancel').click();
+  await dialog.locator('.card-transfer-close').click();
   await expect(dialog).toHaveCount(0);
   expect(await totalOwned(page)).toBe(0);
   await expect(page.locator('.want-have')).toHaveCount(0);
@@ -545,6 +591,7 @@ test('Wants destination dialog works with no binders and stays readable in every
       ).toEqual([]);
     }
   await page.setViewportSize({ width: 320, height: 480 });
+  await waitForSheet(dialog);
   await expect(dialog.locator('.card-transfer-actions')).toBeInViewport();
   const heading = await dialog.locator('.transfer-heading').boundingBox();
   await dialog.locator('.card-transfer-body').evaluate((el) => {
@@ -763,7 +810,7 @@ test('virtual conversion uses spare printings and keeps occupied copies in Playi
   await page.locator('#dockFilterChev').click();
   await page.locator('[data-cs="df-collection"]').click();
   await page.locator('[data-csopt="df-collection"][data-val="spare"]').click();
-  await page.locator('#dfGo').click();
+  await dismissFilters(page);
   await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(1);
   await expect(page.locator('#decklistBox .vg-card[data-loc="main"]')).toHaveCount(2);
   await page.evaluate(()=>openCardActionSheet(getDeck('a'),getDeck('a').cards[0],'main',0));
@@ -800,7 +847,7 @@ test('virtual highlighter includes other printings even when the only copy is in
   await page.locator('#dockFilterChev').click();
   await page.locator('[data-cs="df-collection"]').click();
   await page.locator('[data-csopt="df-collection"][data-val="owned"]').click();
-  await page.locator('#dfGo').click();
+  await dismissFilters(page);
   await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(1);
   expect(await page.evaluate(() => deckConversionChoices(getDeck('a')).length)).toBe(0);
   await page.locator('#dockSearchBtn').click();
@@ -822,7 +869,7 @@ test('virtual highlighter distinguishes spare, owned and missing copies without 
     await expect(page.locator('#deckFilterBody [title*="not in Playing"]')).toBeVisible();
     await page.locator('[data-cs="df-collection"]').click();
     await page.locator('[data-csopt="df-collection"][data-val="'+mode+'"]').click();
-    await page.locator('#dfGo').click();
+    await dismissFilters(page);
     const tiles=page.locator('#decklistBox .vg-card[data-loc="main"]');
     await expect(tiles).toHaveCount(3);
     const labels=page.locator('#decklistBox .highlight-location');
@@ -855,7 +902,7 @@ test('virtual collection filter switches between hiding and marking matches in e
   await expect(page.locator('[data-csopt="df-collection"]')).toHaveText(['Spare cards','Owned cards','Missing cards','Disable']);
   await page.locator('[data-csopt="df-collection"][data-val="owned"]').click();
   await page.locator('#dfHighlight').uncheck();
-  await page.locator('#dfGo').click();
+  await dismissFilters(page);
   const tiles=page.locator('#decklistBox .vg-card[data-loc="main"]');
   for(const mode of ['grid','text','stack']){
     await page.evaluate(mode=>{setDlView(mode);refreshDecklistBox(getDeck('a'))},mode);
@@ -870,7 +917,7 @@ test('virtual collection filter switches between hiding and marking matches in e
   await button.click();
   await expect(page.locator('#dfHighlight')).not.toBeChecked();
   await page.locator('#dfHighlight').check();
-  await page.locator('#dfGo').click();
+  await dismissFilters(page);
   await expect(tiles).toHaveCount(2);
   await expect(page.locator('#decklistBox .deck-highlight')).toHaveCount(1);
 });

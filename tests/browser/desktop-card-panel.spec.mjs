@@ -1,4 +1,6 @@
+import { dismissFilters } from './helpers/filters.mjs';
 import { revealDeckCardActions } from './helpers/deck-card.mjs';
+import { expectBottomSheet, waitForSheet } from './helpers/sheets.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -490,7 +492,7 @@ for (const source of ['search', 'collection', 'spoilers', 'deck-inspiration']) {
     if (source === 'search') {
       // Desktop Search starts with filters open behind the card panel.
       await expect(page.locator('#advancedSearchScreen')).toBeVisible();
-      await page.locator('#advancedSearchClose').click();
+      await dismissFilters(page);
     }
     await expect(page.locator('.card-panel-source')).toHaveCount(0);
     if(source==='deck-inspiration')await page.locator('#inspireResults .sr-tile img').first().click();
@@ -619,6 +621,7 @@ test('collection Move to splits and merges binder copies without losing printing
   await expect(move).toHaveClass(/deckpick collection-move-picker/);
   await expect(move.locator('.deckpick-list .dp-row')).toHaveCount(6);
   await expect(move.locator('.hub-card, .card-transfer-body')).toHaveCount(0);
+  await waitForSheet(move);
   const menu = await move.boundingBox(),
     viewport = page.viewportSize();
   expect(menu.x).toBeGreaterThanOrEqual(0);
@@ -630,14 +633,14 @@ test('collection Move to splits and merges binder copies without losing printing
   await page.screenshot({ path: `var/previews/collection-move-${info.project.name}.png` });
   const originalSize = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 480 });
-  await expect(move.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();
+  await expect(move.locator('.dialog-close')).toBeInViewport();
   expect(
     await move.locator('.deckpick-list').evaluate((el) => el.scrollHeight > el.clientHeight),
   ).toBe(true);
   await page.setViewportSize(originalSize);
   await expect(move.locator('[data-move-id="alpha"]')).toBeDisabled();
   await expect(move.locator('.collection-move-source')).toHaveText('From Alpha binder · Binder');
-  await move.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await move.locator('.dialog-close').click();
   await expect(move).toHaveCount(0);
   expect(await page.evaluate(() => state.collection.items.map((item) => item.qty))).toEqual([3, 2]);
   await revealDeckCardActions(page);
@@ -753,7 +756,7 @@ test('collection Move to files existing binder copies in the chosen deck without
   await standard.click();
   const confirm = page.getByRole('alertdialog', { name: 'Move card?', exact: true });
   await expect(confirm).toContainText('not legal in standard');
-  await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirm.locator('.dialog-close').click();
   expect(await page.evaluate(() => getDeck('standard-dest').cards.length)).toBe(0);
   expect(await page.evaluate(() => getDeck('no-commander').cards.length)).toBe(0);
   await move.locator('[data-move-id="move-deck"]').click();
@@ -833,11 +836,6 @@ async function expectDesktopTool(page, locator, info, side = 'right') {
     expect(arrow.x).toBeGreaterThanOrEqual(box.x);
     expect(arrow.x + arrow.width).toBeLessThan(box.x + 75);
     await expect(back).toBeInViewport();
-    const apply = locator.locator('#advGo');
-    if (await apply.isVisible()) {
-      const button = await apply.boundingBox();
-      expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
-    }
   } else {
     await expect(locator).not.toHaveClass(/desktop-tool-panel/);
     expect((await locator.boundingBox()).width).toBeCloseTo(390, 0);
@@ -883,7 +881,7 @@ test('desktop workspace panels dock to either edge and preserve the open deck', 
   const category = page.locator('#settingsCategoryDialog');
   await expect(category).toBeVisible();
   await expect(settings).toHaveAttribute('inert', '');
-  await category.getByRole('button', { name: 'Done' }).click();
+  await category.locator('.card-transfer-close').click();
   await expect(settings.locator('#personalizationRow')).toBeFocused();
   await settings.getByRole('button', { name: 'Close settings' }).click();
   await expect(settings).toHaveCount(0);
@@ -983,7 +981,7 @@ test('Search opens desktop filters with a stable random card and dropdowns keep 
       const bounds = await card.boundingBox();
       const pageBox = await page.locator('main.search-page').boundingBox();
       expect(Math.abs(bounds.x + bounds.width/2 - pageBox.x - pageBox.width/2)).toBeLessThan(10);
-      await filters.locator('#advancedSearchClose').click();
+      await dismissFilters(page);
       await expect(filters).toHaveCount(0);
       expect(await card.boundingBox()).toEqual(bounds);
     }
@@ -1059,7 +1057,7 @@ for (const screen of ['search', 'collection', 'spoilers', 'browse']) {
     }
     if (info.project.name === 'desktop')
       await expect(page.locator('.app > .app-navigation')).not.toHaveAttribute('inert', '');
-    await page.locator('#advancedSearchClose').click();
+    await dismissFilters(page);
     await expect(filters).toHaveCount(0);
     expect(await page.evaluate(() => state.screen)).toBe(screen);
   });
@@ -1107,7 +1105,7 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
     await expect(page.locator('#dlPanelBox .df-compact')).toHaveCSS('border-top-width', '0px');
     await expectTransparentFilterGroups(page.locator('#dlPanelBox'));
   }
-  await page.locator('.dl-panel-x').click();
+  await dismissFilters(page);
   await expect(page.locator('#dlPanelBox')).not.toHaveClass(/dl-cover/);
   await page.locator('#menuBtn').click();
   await expectDesktopTool(page, page.locator('#menuPop'), info);
@@ -1117,12 +1115,7 @@ test('deck filters and Deck Actions share desktop side-panel bounds', async ({ p
   expect(await actions.evaluate(sideMargins)).toEqual(menuMargins);
   await page.locator('#mDeckSettings').click();
   const dialog = page.locator('#deckSettingsOverlay .deck-dialog');
-  await expect(dialog).toBeVisible();
-  if (info.project.name === 'desktop') {
-    const box = await dialog.boundingBox();
-    expect(box.x + box.width / 2).toBeCloseTo(page.viewportSize().width / 2, 0);
-    expect(box.y + box.height / 2).toBeCloseTo(page.viewportSize().height / 2, 0);
-  }
+  await expectBottomSheet(page, dialog);
   await page.locator('#deckSettingsClose').click();
   await page.locator('#deckActionsClose').click();
   await expect(page.locator('#menuPop')).toHaveCount(0);
@@ -1243,7 +1236,6 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
       '#brandTitleInner',
       '#deckSortBtn',
       '#deckGroupBtn',
-      '.deck-view-segments',
       '#menuBtn',
     ]) {
       await expect(page.locator(selector)).toBeVisible();
@@ -1252,6 +1244,11 @@ test('desktop deck toolbar keeps the title inert and Stats follows the cards', a
       edge = box.x + box.width;
       expect(edge).toBeLessThanOrEqual(width);
     }
+    const view = await page.locator('#deckViewDock .deck-view-segments').boundingBox();
+    const add = await page.locator('#dockAddCards').boundingBox();
+    expect(view.x + view.width).toBeLessThan(add.x);
+    expect(view.height).toBeLessThan(add.height);
+    expect(view.y + view.height / 2).toBeCloseTo(add.y + add.height / 2, 1);
     const row = await page.locator('#deckListToggle').boundingBox();
     edge = row.x + row.width;
     for (const selector of ['#mInspiration', '.deck-quick-add', '#dockFilterChev']) {
@@ -1339,7 +1336,7 @@ test('desktop filters and tool menus stack correctly with card details and resiz
   await page.setViewportSize({ width: 820, height: 900 });
   await expect(page.locator('#advancedSearchScreen')).not.toHaveClass(/desktop-tool-panel/);
   expect((await page.locator('#advancedSearchScreen').boundingBox()).width).toBe(820);
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect(page.locator('body > .overlay')).toHaveCount(0);
 });
@@ -1420,7 +1417,7 @@ test('Playing card details name each deck using owned copies, including leaders 
   await page.locator('#ciMove').click();
   await page
     .getByRole('dialog', { name: 'Move to…', exact: true })
-    .getByRole('button', { name: 'Cancel', exact: true })
+    .locator('.dialog-close')
     .click();
   await page.locator('#cardSheetOverlay').getByRole('button', { name: 'In collection 3' }).click();
   const locations = page.getByRole('dialog', { name: 'Collection locations' });
@@ -1430,7 +1427,7 @@ test('Playing card details name each deck using owned copies, including leaders 
   await expect(locations).not.toContainText('Proxy deck');
   await locations.getByRole('link', { name: /Maybe <deck>/ }).click();
   await expect(page.locator('#cardSheetOverlay')).toHaveCount(0);
-  await expect(page.locator('#brandTitle')).toHaveText('Maybe <deck>');
+  await expect(page.locator('#brandTitleInner')).toHaveText('Maybe <deck>');
   await expect(page.locator('#deckSideboardHeading')).not.toHaveClass(/collapsed/);
   await expect(page.locator('#deckSideboardGroup [data-loc="side"]')).toBeInViewport();
   await expect(
@@ -1484,12 +1481,12 @@ test('Playing moves select the source deck, ask before removing copies and maint
   await expect(confirm).toContainText(
     'Moving to Receiving deck will remove 1 copy of Archive Sentinel from Other deck.',
   );
-  await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirm.locator('.dialog-close').click();
   expect(await page.evaluate(() => getDeck('other-deck').maybeboard.length)).toBe(1);
   await move.locator('[data-move-id="no-commander"]').click();
   await expect(confirm).toContainText('will remove 1 copy');
   await expect(confirm).toContainText('This deck has no commander.');
-  await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirm.locator('.dialog-close').click();
   expect(await page.evaluate(() => getDeck('other-deck').maybeboard.length)).toBe(1);
   await move.locator('[data-move-id="incoming"]').click();
   await confirm.getByRole('button', { name: 'Move', exact: true }).click();
@@ -1786,7 +1783,10 @@ test('desktop side panels keep Land Calculator totals and Inspiration controls o
   await page.locator('#lands-panel [data-tool-back]').click();
   await page.locator('.app-navigation').getByRole('button',{name:'Inspiration',exact:true}).click();
   await page.locator('#bsChev').click();
-  for (const selector of ['.bs-row','.if-win.active','.cselect-btn'])
+  // The simplified browser has unboxed rows. Check both states of the
+  // actual period buttons and the theme dropdown inside them.
+  await expect(page.locator('#advancedSearchBody .bs-row').first()).toBeVisible();
+  for (const selector of ['.if-win:not(.active)','.if-win.active','.cselect-btn'])
     await opaque(page.locator('#advancedSearchBody '+selector).first());
 });
 

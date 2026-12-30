@@ -25,12 +25,13 @@ async function useOwnedPrinting(d, arr, c) {
     const full = await r.json();
     if (!full || full.name !== c.name) return;
     const i = arr.indexOf(c);
-    if (i < 0 || d.virtual || c.proxy) return; // moved, removed or made a proxy meanwhile
+    // An undo can replace the whole board while the request is in flight.
+    if (i < 0 || ![d.cards, d.maybeboard, d.sideboard].includes(arr) || d.virtual || c.proxy) return;
     if (it.foil && !items_hasNonFoil(c.name)) full._foilPick = true;
     full.proxy = !!c.proxy;
     if (c._playingOwned) full._playingOwned = c._playingOwned;
     arr[i] = full;
-    scheduleSave(d);
+    scheduleSave(d, { automatic: true });
     if (state.screen === 'decklist' && state.activeDeckId === d.id) {
       try {
         refreshDecklistBox(d);
@@ -315,13 +316,13 @@ function openDeckPickPopup(card, mode, refreshFn, pairWith, withCollection, fixe
       ${mode !== 'reco' ? deckPickRowsHtml(mode === 'other' ? state.searchPinnedDeckId : null) : ''}
     </div>
     ${withCollection && !isCollectionBasicLand(card) ? `<button type="button" class="dp-row dp-collection" data-tocollection="1"><span class="ib" aria-hidden="true">${ICONS.collection}</span><div class="dp-txt">${trS('Add to collection')}</div></button>` : ''}
-    <button class="dp-cancel" id="dpCancel">Cancel</button>
   </div>`;
   document.body.appendChild(el);
   el.addEventListener('click', (e) => {
     if (e.target === el) closeDeckPickPopup();
   });
-  document.getElementById('dpCancel').addEventListener('click', closeDeckPickPopup);
+  addDialogClose(el.querySelector('.deckpick'), closeDeckPickPopup);
+  wireAppDialogKeys(el, closeDeckPickPopup);
   el.querySelector('[data-tocollection]')?.addEventListener('click', () => {
     closeDeckPickPopup();
     openAddToCollection(card);

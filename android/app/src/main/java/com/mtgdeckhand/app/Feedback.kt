@@ -62,7 +62,7 @@ internal fun FeedbackDialog(account:AccountModel,close:()->Unit,signIn:()->Unit)
             finally{preparing=false}
         }
     }
-    AlertDialog(onDismissRequest={if(!sending)close()},title={Text("Bug report & feedback")},
+    SheetDialog(onDismissRequest={if(!sending)close()},title={Text("Bug report & feedback")},
         text={
             if(!account.active) Text("Sign in to send a bug report or feedback.")
             else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -105,5 +105,5 @@ internal fun FeedbackDialog(account:AccountModel,close:()->Unit,signIn:()->Unit)
                     finally{sending=false}
                 }
             }){Text(if(sending)"Sending…" else "Send")}
-        },dismissButton={TextButton(enabled=!sending,onClick=close){Text("Cancel")}})
+        })
 }

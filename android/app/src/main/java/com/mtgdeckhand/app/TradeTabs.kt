@@ -50,7 +50,7 @@ internal fun WantedTradeOptions(account:AccountModel,name:String,friends:List<Gr
     }
     selected?.let{friend->
         val existing=account.social?.trades.orEmpty().any{it.handle==friend.handle}
-        AlertDialog(onDismissRequest={if(!sending)selected=null},
+        SheetDialog(onDismissRequest={if(!sending)selected=null},
             title={Text(if(existing)"Add to trade" else "Request trade")},
             text={Column{
                 Text("Ask ${friend.displayName} for $name? They choose the printing to offer. Both of you must confirm the trade.")
@@ -70,8 +70,7 @@ internal fun WantedTradeOptions(account:AccountModel,name:String,friends:List<Gr
                         }
                     }finally{sending=false}
                 }
-            }){Text(if(existing)"Add to trade" else "Request trade")}},
-            dismissButton={TextButton(enabled=!sending,onClick={selected=null}){Text("Cancel")}})
+            }){Text(if(existing)"Add to trade" else "Request trade")}})
     }
 }
 

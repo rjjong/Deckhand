@@ -226,8 +226,22 @@ export function project(rows, { sharedWantsOnly = false } = {}) {
   }
   for (const [name, items] of owned) {
     const used = new Map();
-    for (const { item } of allocatePlayingCopies(items, demand.get(name) || []))
-      used.set(item, (used.get(item) || 0) + 1);
+    // Keep the reservation record for stock checks. Locations needs the
+    // physical deck printing as well, especially for older binder-backed slots.
+    for (const { item, deck, card } of allocatePlayingCopies(items, demand.get(name) || [])) {
+      const filed = item.binder && rows.has('binder:' + item.binder);
+      const source = filed ? playing.playingBinderCopy(item, card) : item;
+      const printing = String(source.img).match(uuid)?.[0] || card.id || 'name:' + source.name;
+      const edition = [source.set, source.cn].filter(Boolean).join(' #');
+      const foil = !!source.foil;
+      const id = 'deck:' + deck.id;
+      if (!used.has(item)) used.set(item, { decks: new Map(), assigned: [] });
+      const { decks, assigned } = used.get(item);
+      assigned.push(source);
+      const key = JSON.stringify([id, printing, edition, foil]);
+      if (!decks.has(key)) decks.set(key, { deck: id, printing, edition, foil, qty: 0 });
+      decks.get(key).qty++;
+    }
     for (const row of items) {
       const copy = {
         addedAt: Number(row.addedAt) || 0,
@@ -241,12 +255,17 @@ export function project(rows, { sharedWantsOnly = false } = {}) {
         foil: !!row.foil,
         proxy: false,
       };
-      const count = used.get(row) || 0;
+      const allocation = used.get(row);
+      const count = allocation?.assigned.length || 0;
       copy.location =
         row.binder && rows.has('binder:' + row.binder) ? 'binder:' + row.binder : 'unsorted';
       copy.inUse = count >= copy.qty;
       cards.push({ ...copy, shelf: 'all' });
-      if (count) cards.push({ ...copy, shelf: 'playing', qty: count });
+      if (count) cards.push({
+        ...copy, shelf: 'playing', qty: count,
+        playedBy: Array.from(allocation.decks.values()),
+        separateQty: playing.separateBinderQty(row, allocation.assigned),
+      });
       if (row.binder && rows.has('binder:' + row.binder))
         cards.push({ ...copy, shelf: 'binder:' + row.binder });
       else if (copy.qty > count) cards.push({ ...copy, shelf: 'unsorted', qty: copy.qty - count });
@@ -295,7 +314,7 @@ export function project(rows, { sharedWantsOnly = false } = {}) {
     }
   }
   trends.sort((a,b) => a.day.localeCompare(b.day));
-  return { wantLists, wantsMetadata: true, landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
+  return { wantLists, placementMetadata: true, wantsMetadata: true, landMetadata: true, shareMetadata: true, journalMetadata: true, coverMetadata: true, binderMetadata: true, shelfMetadata: true, bracketMetadata: true, shelves, cards, tags, trade: tradeSnapshot(rows), trends, games: gameList(rows) };
 }
 
 function addCards(rows, input, printings, save) {
@@ -815,6 +834,28 @@ function convertWithInventory(rows, deck, picks, save) {
   }
 }
 
+// A binder edit can distinguish a stored copy from one a physical deck was
+// borrowing. Resolve just this name using the same slots as the library view.
+function collectionReservations(rows, item, binderEdit) {
+  const name = keyOf(item.name);
+  const owned = [], physical = [];
+  for (const [key, row] of rows) {
+    if (key.startsWith('collection-item:') && keyOf(row.name) === name && !basic(row))
+      owned.push(row);
+    if (!key.startsWith('deck:') || row.virtual) continue;
+    for (const [card] of slots(row))
+      if (card?.name && !card.proxy && keyOf(card.name) === name && !basic(card))
+        physical.push({ card, deck: row });
+  }
+  if (binderEdit) {
+    const copies = playing.separateBinderCopies(owned, physical, item);
+    return { used: copies.length, copies };
+  }
+  let used = 0;
+  for (const copy of allocatePlayingCopies(owned, physical)) if (copy.item === item) used++;
+  return { used };
+}
+
 function editLibrary(rows, input, save, printing) {
   const { op, target, card, delta, field, value } = input;
   check(typeof target === 'string');
@@ -887,22 +928,29 @@ function editLibrary(rows, input, save, printing) {
   if (!deck) {
     check(target.startsWith('collection-item:'));
     if (delta === 1) return save(target, { ...item, qty: Number(item.qty ?? 1) + 1 });
-    const free = project(rows).cards.filter((c) => c.record === target);
-    const used = free.find((c) => c.shelf === 'playing')?.qty || 0;
-    check(Number(item.qty ?? 1) > used, 'playing', 422);
-    save(target, Number(item.qty ?? 1) > 1 ? { ...item, qty: item.qty - 1 } : null);
+    const binderEdit = delta === 0 && (field === 'printing' || field === 'foil') &&
+      typeof card?.shelf === 'string' && card.shelf.startsWith('binder:');
+    if (binderEdit) check(
+      item.binder && card.record === target && card.shelf === 'binder:' + item.binder &&
+        rows.get(card.shelf)?.id === item.binder && !card.proxy,
+      'missing', 422,
+    );
+    const { used, copies } = collectionReservations(rows, item, binderEdit);
+    const qty = Number(item.qty ?? 1);
+    check(qty > used || (binderEdit && qty === used && used > 0), 'playing', 422);
+    let remaining = qty - 1;
+    let replacement;
     if (delta === 0) {
       if (field === 'binder') {
         check(
           value === 'unsorted' ||
             (typeof value === 'string' && value.startsWith('binder:') && rows.has(value)),
         );
-        return mergeStack(rows, save, { ...item, binder: rows.get(value)?.id || null, qty: 1 });
-      }
-      if (field === 'printing') {
+        replacement = { ...item, binder: rows.get(value)?.id || null, qty: 1 };
+      } else if (field === 'printing') {
         check(printing?.name === item.name, 'printing', 422);
         const foil = selectedFoil(printing, input.foil ?? item.foil);
-        return mergeStack(rows, save, {
+        replacement = {
           ...item, foil,
           set: printing.set,
           set_name: printing.set_name,
@@ -911,11 +959,23 @@ function editLibrary(rows, input, save, printing) {
           rarity: printing.rarity,
           eur: Number(printing.prices?.[foil ? 'eur_foil' : 'eur']) || null,
           qty: 1,
-        });
+        };
+      } else {
+        check(field === 'foil' && typeof value === 'boolean');
+        replacement = { ...item, foil: value, qty: 1, eur: null };
       }
-      check(field === 'foil' && typeof value === 'boolean');
-      mergeStack(rows, save, { ...item, foil: value, qty: 1, eur: null });
+      if (binderEdit && used) {
+        if (records.syncItemKey(replacement) === target) return;
+        // Move every assigned deck copy out of the binder. Selecting a new
+        // printing explicitly identifies one binder copy even if it used
+        // to match a fully allocated stack.
+        const binderQty = qty - used + playing.separateBinderQty(item, copies);
+        remaining = Math.max(0, binderQty - 1);
+        for (const copy of copies) mergeStack(rows, save, copy);
+      }
     }
+    save(target, remaining > 0 ? { ...item, qty: remaining } : null);
+    if (replacement) mergeStack(rows, save, replacement);
     return;
   }
   check(card && typeof card.name === 'string');

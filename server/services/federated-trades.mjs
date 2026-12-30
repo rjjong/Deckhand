@@ -23,7 +23,7 @@ const message=(peer,prev,t,home)=>{
 
 export function peerTrades(db,{sync,wire,player,push,catalog,limit}){
   db.exec(`
-    CREATE TABLE IF NOT EXISTS peer_wants_sharing(
+    CREATE TABLE IF NOT EXISTS peer_wants_opt_out(
       account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE
     ) STRICT;
     CREATE TABLE IF NOT EXISTS peer_trades(
@@ -61,7 +61,9 @@ export function peerTrades(db,{sync,wire,player,push,catalog,limit}){
   const current=id=>one(`SELECT e.*,n.nickname FROM peer_edges e LEFT JOIN peer_nicknames n ON n.edge=e.id
     WHERE e.id=? AND e.state='accepted'`,id);
   const rows=user=>sync.library(user.sync_space,-1).rows;
-  const shared=id=>!!one('SELECT account FROM peer_wants_sharing WHERE account=?',id);
+  // The old peer_wants_sharing table recorded opt-ins only. Both those
+  // accounts and accounts without a row now share by default.
+  const shared=id=>!one('SELECT 1 FROM peer_wants_opt_out WHERE account=?',id);
   const get=(e,id)=>one('SELECT * FROM peer_trades WHERE edge=? AND id=?',e.id,id);
   const pending=id=>one('SELECT * FROM peer_trade_queue WHERE trade=? ORDER BY seq LIMIT 1',id);
   const save=(t,error=null)=>run('UPDATE peer_trades SET data=?,state=?,changed=?,error=? WHERE id=?',encode(t),t.state,Date.now(),error,t.tradeId);
@@ -438,9 +440,10 @@ export function peerTrades(db,{sync,wire,player,push,catalog,limit}){
     return view(e);
   }
   function sharing(user,value){
+    // Older clients can still change this preference. Keep opt-outs across restarts.
     requireThat(['true','false'].includes(value));
-    if(value==='true')run('INSERT OR IGNORE INTO peer_wants_sharing VALUES(?)',user.id);
-    else run('DELETE FROM peer_wants_sharing WHERE account=?',user.id);
+    if(value==='false')run('INSERT OR IGNORE INTO peer_wants_opt_out VALUES(?)',user.id);
+    else run('DELETE FROM peer_wants_opt_out WHERE account=?',user.id);
     return {sharePeerWants:shared(user.id)};
   }
   const alerts=id=>all(`SELECT n.stamp,n.room,m.body,e.peer AS handle,e.name,e.id AS requestId FROM peer_trade_messages m

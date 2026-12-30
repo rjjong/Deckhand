@@ -198,7 +198,6 @@ fun DraftTools(close:()->Unit){
         }
     }
     }
-    if(reset)AlertDialog(onDismissRequest={reset=false},title={Text("Reset this draft?")},
-        confirmButton={TextButton(onClick={if(d==null){names="";prefs.edit().remove("players").apply()};save(null);reset=false}){Text("Reset")}},
-        dismissButton={TextButton(onClick={reset=false}){Text("Cancel")}})
+    if(reset)SheetDialog(onDismissRequest={reset=false},title={Text("Reset this draft?")},
+        confirmButton={TextButton(onClick={if(d==null){names="";prefs.edit().remove("players").apply()};save(null);reset=false}){Text("Reset")}})
 }

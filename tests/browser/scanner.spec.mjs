@@ -412,8 +412,8 @@ test('live camera logs stable cards once, rearms after removal and keeps the log
   expect(await page.evaluate(() => scannerFramesSent)).toBe(settingsFrames);
   await mkdir('var/previews', { recursive: true });
   await page.screenshot({ path: `var/previews/scanner-quick-settings-${info.project.name}.png` });
-  await expect(scannerSettings.getByRole('button', { name: 'Done', exact: true })).toBeInViewport();
-  await scannerSettings.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(scannerSettings.locator('.card-transfer-close')).toBeInViewport();
+  await scannerSettings.locator('.card-transfer-close').click();
   await expect(scannerSettings).toHaveCount(0);
   await expect(
     page.getByRole('alertdialog', { name: 'Reload scanner?', exact: true }),
@@ -659,7 +659,7 @@ test('review applies printing and binder choices directly and merges matching co
   await selectOption('acBinder', '＋ New binder…');
   await review.locator('#acAdd').click();
   await expect(page.locator('#inAppPrompt')).toBeVisible();
-  await page.locator('#iapCancel').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect(review).toBeVisible();
   expect(await page.evaluate(() => state.collection.items.length)).toBe(1);
   await review.locator('#acAdd').click();
@@ -1249,7 +1249,7 @@ test('Scan deck preserves every physical copy and registers ownership for existi
   await page.locator('#scannerAddAll').click();
   const picker = page.locator('#scannerDeckPicker');
   await expect(picker.getByRole('dialog', { name: 'Add to deck', exact: true })).toBeVisible();
-  await picker.locator('#scannerDeckCancel').click();
+  await picker.locator('.dialog-close').click();
   await expect(picker).toHaveCount(0);
   expect(await page.evaluate(() => deckScanOriginal.cards.length)).toBe(1);
   await page.locator('#scannerAddAll').click();

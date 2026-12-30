@@ -46,7 +46,7 @@ internal fun DeckCreatorPage(account:AccountModel,cache:OfflineCards,source:Stri
             Box(Modifier.fillMaxSize().padding(horizontal=8.dp),contentAlignment=Alignment.Center){
                 if(loading)Loading()
                 else if(player==null)TextButton(onClick={retry++}){Text("Couldn’t load the profile · Retry")}
-                else SharedDeckGrid(account,listOf(player),banner={p->
+                else SharedDeckGrid(account,listOf(player),inset=inset,banner={p->
                     Column{
                         FriendBanner(inset,p,now)
                         if(p.publicOnly)when{

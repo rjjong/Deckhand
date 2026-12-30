@@ -69,7 +69,7 @@ test('game participants, optional shared decks and a single winner sync to the d
   await expect(log.getByLabel('Winner · Carol')).toHaveAttribute('aria-pressed','true');
   await log.locator('.glog-form').evaluate(el => el.scrollTop=0);
   await page.screenshot({path:`var/previews/game-participants-${info.project.name}.png`});
-  await log.getByRole('button',{name:'Save game'}).click();
+  await log.getByRole('button',{name:'Log game'}).click();
   await expect(page.locator('#deckWinRate')).toContainText('0%');
   await syncNow(page);
   const saved=await page.evaluate(async () => JSON.parse((await syncCall({op:'sync',since:0})).changes['deck:sync-Group'].v).playLog[0]);
@@ -121,7 +121,7 @@ test('one-on-one game log clears a removed winner and keeps a friend on a win', 
   await log.getByLabel('Winner · Bob').click();
   await log.getByRole('button',{name:'Won',exact:true}).click();
   await expect(log.getByLabel('Winner · Bob')).toHaveCount(0);
-  await log.getByRole('button',{name:'Save game'}).click();
+  await log.getByRole('button',{name:'Log game'}).click();
   await expect(page.locator('#deckWinRate')).toContainText('100%');
   const game=await page.evaluate(() => getDeck('sync-Duel').playLog[0]);
   expect(game).toMatchObject({res:'W',pod:2,opp:'Fish',participants:[
@@ -153,7 +153,7 @@ test('game log can keep a friend when their server cannot list decks', async ({p
   const decks=page.getByRole('dialog',{name:'Shared decks'});
   await expect(decks.getByText('Retry')).toBeVisible();
   await decks.getByText('None of these').click();
-  await page.getByRole('button',{name:'Save game'}).click();
+  await page.getByRole('button',{name:'Log game'}).click();
   await expect(page.locator('#deckWinRate')).toContainText('100%');
   expect(await page.evaluate(()=>getDeck('sync-Unavailable').playLog[0].participants))
     .toEqual([{handle:'guest@deckhand',name:'Deckhand player'}]);
@@ -230,6 +230,232 @@ test('collection price visibility and pending data sync across account devices w
   } finally {
     await other.close();
   }
+});
+
+test('a binder finish edit syncs from Android and a second printing edit from web keeps the deck intact', async ({page}) => {
+  await prepare(page);
+  await link(page);
+  await page.evaluate(async () => {
+    const name = 'Bloodghast';
+    const deck = {
+      id:'vampires', name:'Vampires', format:'modern', cards:[
+        {name, set:'ima', collector_number:'82', proxy:false, id:'00000000-0000-4000-8000-000000000001'},
+      ],
+    };
+    state.collection.binders = [{id:'mono', name:'Monocolor'}];
+    state.collection.items = [{name, binder:'mono', set:'pdft', cn:'77p', cond:'NM', qty:1}];
+    saveCollection();
+    state.decksIndex = [deck];
+    await persistDeck(deck);
+  });
+  await syncNow(page);
+  const native = async (edit) => page.evaluate(async (edit) => {
+    const request = async body => {
+      const response = await fetch('/api/library', {
+        method:'POST', headers:{'content-type':'application/json','x-csrf-token':accountSession.csrf},
+        body:JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error('library ' + response.status);
+      return response.json();
+    };
+    let data = await request({op:'read', rev:-1});
+    if (edit) {
+      const card = data.cards.find(c=>c.shelf==='binder:mono');
+      data = await request({op:'edit', rev:data.rev, card, target:card.record, delta:0, field:'foil', value:true});
+    }
+    return data.cards.filter(c=>c.shelf==='all').map(c=>[c.location,c.edition,c.foil,c.qty]).sort();
+  },edit);
+  expect(await native(true)).toEqual([
+    ['binder:mono','pdft #77p',true,1], ['unsorted','ima #82',false,1],
+  ]);
+  await syncNow(page);
+  const count = await page.evaluate(() => {
+    const binder = state.collection.items.find(item => item.binder==='mono');
+    changeCollectionPrinting(binder, {name:binder.name, set:'zen', collector_number:'83'});
+    return collectionLocationCount(collectionCardLocations(binder));
+  });
+  expect(count).toBe(2);
+  await syncNow(page);
+  expect(await native(false)).toEqual([
+    ['binder:mono','zen #83',false,1], ['unsorted','ima #82',false,1],
+  ]);
+  expect(await page.evaluate(()=>getDeck('vampires').cards[0])).toMatchObject({set:'ima',collector_number:'82',proxy:false});
+});
+
+test('a lost upload reply replays the same change once without overwriting an intervening edit', async ({
+  page,
+}) => {
+  await prepare(page);
+  await seed(page, 'Replay');
+  await link(page);
+  const uploads = [],
+    revisions = [],
+    reports = [];
+  await page.route('**/api/sync-report', (route) => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202 });
+  });
+  await page.route('**/api/sync', async (route) => {
+    const request = route.request();
+    if (!request.postDataJSON().changes?.['deck:sync-Replay']) return route.continue();
+    uploads.push(request.postData());
+    // Let SQLite commit the first POST before simulating a gateway failure.
+    const response = await route.fetch();
+    revisions.push((await response.json()).rev);
+    if (uploads.length === 1) {
+      await route.fulfill({ status: 502, contentType: 'text/html', body: 'Bad Gateway' });
+      return;
+    }
+    return route.fulfill({ response });
+  });
+  await page.evaluate(async () => {
+    const deck = getDeck('sync-Replay');
+    deck.name = 'First edit';
+    await persistDeck(deck);
+    clearTimeout(_syncTimer);
+    window.upload = syncRun('manual');
+  });
+  await expect.poll(() => uploads.length, { intervals: [20] }).toBe(1);
+  await page.evaluate(async () => {
+    const deck = getDeck('sync-Replay');
+    deck.name = 'Newer edit';
+    await persistDeck(deck);
+    await window.upload;
+  });
+  await expect.poll(() => uploads.length).toBe(3);
+  await expect
+    .poll(() => page.evaluate(() => !_syncBusy && !syncHasPending(syncState())))
+    .toBe(true);
+  expect(uploads[1]).toBe(uploads[0]);
+  expect(revisions).toEqual([revisions[0], revisions[0], revisions[0] + 1]);
+  const saved = await page.evaluate(async () => (await syncCall({ op: 'sync', since: 0 })).changes);
+  expect(JSON.parse(saved['deck:sync-Replay'].v).name).toBe('Newer edit');
+  expect(await page.evaluate(() => syncState().err)).toBeNull();
+  expect(reports).toEqual([]);
+});
+
+test('unreadable HTTP 200 downloads retry from the original cursor and recover without a report', async ({
+  page,
+}) => {
+  await prepare(page);
+  await seed(page, 'Download');
+  await link(page);
+  const before = await page.evaluate(async () => {
+    const deck = getDeck('sync-Download');
+    await syncCall({
+      op: 'sync',
+      changes: {
+        'deck:sync-Download': {
+          t: Date.now() + 100,
+          v: JSON.stringify({ ...deck, name: 'Remote edit' }),
+        },
+      },
+    });
+    return syncState().rev;
+  });
+  const downloads = [],
+    reports = [];
+  await page.route('**/api/sync-report', (route) => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202 });
+  });
+  await page.route('**/api/sync', (route) => {
+    const data = route.request().postDataJSON();
+    if (data.op === 'probe') return route.continue();
+    downloads.push(data.since);
+    if (downloads.length === 1)
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"rev":',
+      });
+    if (downloads.length === 2)
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<html>Unavailable</html>',
+      });
+    return route.continue();
+  });
+  await syncNow(page);
+  expect(downloads).toEqual([before, before, before]);
+  expect(await page.evaluate(() => getDeck('sync-Download').name)).toBe('Remote edit');
+  expect(await page.evaluate(() => syncState().rev)).toBe(before + 1);
+  expect(reports).toEqual([]);
+});
+
+test('incomplete success responses cannot acknowledge an edit and repeated failures still report', async ({
+  page,
+}) => {
+  await prepare(page);
+  await seed(page, 'Incomplete');
+  await link(page);
+  const before = await page.evaluate(() => syncState().rev);
+  const reports = [];
+  let attempts = 0;
+  await page.route('**/api/sync-report', (route) => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202 });
+  });
+  await page.route('**/api/sync', (route) => {
+    attempts++;
+    return route.fulfill({
+      json: { ok: true, protocol: 2, rev: before + 1, info: 'private content' },
+    });
+  });
+  await page.evaluate(async () => {
+    const deck = getDeck('sync-Incomplete');
+    deck.name = 'Pending edit';
+    await persistDeck(deck);
+    clearTimeout(_syncTimer);
+    await syncRun('manual');
+  });
+  await expect.poll(() => reports.length).toBe(1);
+  expect(attempts).toBe(3);
+  expect(reports[0]).toMatchObject({
+    stage: 'upload',
+    reason: 'sync_response',
+    status: 200,
+    revision: before,
+    pending: 1,
+    type: 'SyncProtocolError',
+  });
+  expect(JSON.stringify(reports)).not.toMatch(/private content|Pending edit|Incomplete/);
+  expect(await page.evaluate(() => syncState().rev)).toBe(before);
+  expect(await page.evaluate(() => syncHasPending(syncState()))).toBe(true);
+  await page.unroute('**/api/sync');
+  await syncNow(page);
+  expect(await page.evaluate(() => syncHasPending(syncState()))).toBe(false);
+});
+
+test('unlinking during a network retry cancels the pending request without a diagnostic', async ({
+  page,
+}) => {
+  await prepare(page);
+  await seed(page, 'CancelRetry');
+  await link(page);
+  let attempts = 0;
+  await page.route('**/api/sync', (route) => {
+    attempts++;
+    return route.abort('failed');
+  });
+  await page.evaluate(() => {
+    clearTimeout(_syncTimer);
+    const wait = syncRetryWait;
+    syncRetryWait = (...args) => {
+      window.inRetry = true;
+      return wait(...args);
+    };
+    window.runningSync = syncRun('manual');
+  });
+  await page.waitForFunction(() => window.inRetry);
+  const stateAfter = await page.evaluate(async () => {
+    syncUnlink();
+    await window.runningSync;
+    return { linked: syncState(), busy: _syncBusy, reports: syncReportSent.size };
+  });
+  expect(stateAfter).toEqual({ linked: null, busy: false, reports: 0 });
+  expect(attempts).toBe(1);
 });
 
 test('a rejected sync explains the server validation error and retries the same pending local data', async ({

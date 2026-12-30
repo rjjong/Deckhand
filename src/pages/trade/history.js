@@ -276,7 +276,7 @@ function wireTradeHistoryActions(overlay) {
             row.querySelector('.trade-history-name strong').textContent =
               normalizeTradePartnerName(value) || 'Unnamed trader';
           },
-          { maxLength: 99 },
+          { maxLength: 99, saveOnDismiss: true },
         );
       } else if (selected.size) {
         event.preventDefault();

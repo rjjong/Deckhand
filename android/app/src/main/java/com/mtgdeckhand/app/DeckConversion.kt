@@ -91,7 +91,7 @@ internal fun ConvertDeckDialog(deck:Shelf,shelves:List<Shelf>,groups:Map<String,
     val choices=remember(deck,shelves,groups,cloud){conversionChoices(deck.id,shelves,groups,cloud)}
     val amounts=remember(choices){mutableStateMapOf<Copy,Int>()}
     val used=amounts.entries.groupBy{inventoryName(it.key.name)}.mapValues{(_,entries)->entries.sumOf{it.value}}
-    AlertDialog(onDismissRequest=cancel,title={Text("Convert to normal deck?")},text={
+    SheetDialog(onDismissRequest=cancel,title={Text("Convert to normal deck?")},text={
         Column{
             Text(if(choices.isEmpty())"No spare copies found. Your cards will stay proxies."
                 else "Choose spare copies to use in this deck. Other cards stay proxies.",color=Muted)
@@ -128,5 +128,5 @@ internal fun ConvertDeckDialog(deck:Shelf,shelves:List<Shelf>,groups:Map<String,
     },confirmButton={TextButton(onClick={convert(amounts.filterValues{it>0})}){
         val total=amounts.values.sum()
         Text(if(total>0)"Convert ($total)" else "Convert")
-    }},dismissButton={TextButton(onClick=cancel){Text("Cancel")}})
+    }})
 }

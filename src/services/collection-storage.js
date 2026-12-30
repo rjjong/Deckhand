@@ -53,16 +53,38 @@ function currentCollectionStack(item) {
 }
 
 function changeCollectionPrinting(original, printing) {
+  return updateCollectionPrinting(original, slimForCollection(printing, true));
+}
+
+function updateCollectionPrinting(original, changes) {
   const item = currentCollectionStack(original);
   if (!item) {
     toast('This copy has changed or was removed. Reopen it from your collection.');
     return null;
   }
   const items = state.collection.items;
-  Object.assign(item, slimForCollection(printing, true));
+  const key = syncItemKey({ ...item, ...changes });
+  if (playingBinderStack(item) && key !== syncItemKey(item)) {
+    // Reserve the original deck printings before updating the binder. Keep
+    // inventory references stable for the open card and its neighbours.
+    const owned = ownedCardStacks(item);
+    const copies = separateBinderCopies(owned, physicalPlayingSlots(item), item);
+    if (copies.length)
+      item.qty = Math.max(1, Number(item.qty ?? 1) - copies.length + separateBinderQty(item, copies));
+    const stacks = new Map(owned.map((row) => [syncItemKey(row), row]));
+    for (const copy of copies) {
+      const copyKey = syncItemKey(copy);
+      const stack = stacks.get(copyKey);
+      if (stack) stack.qty = Number(stack.qty ?? 1) + 1;
+      else {
+        items.push(copy);
+        stacks.set(copyKey, copy);
+      }
+    }
+  }
+  Object.assign(item, changes);
   // Matching stacks share a sync key. Combine quantities before saving so
   // projecting the collection into sync records cannot overwrite a stack.
-  const key = syncItemKey(item);
   const duplicate = items.find((other) => other !== item && other.name === item.name && syncItemKey(other) === key);
   if (duplicate) {
     item.qty = Number(item.qty ?? 1) + Number(duplicate.qty ?? 1);

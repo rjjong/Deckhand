@@ -39,13 +39,17 @@ class DeckStatsUiTest {
         try{
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{
-                    DeckBanner(0.dp,deck,cards,ShelfMetrics(null,false,"U"),rows,false,{}){}
+                    DeckBanner(0.dp,deck,cards,ShelfMetrics(null,false,"U"),rows,false,{},
+                        likes={LikeCount("deck",7,false,false,true){}})
                 }}}
             }
+            val like=android.graphics.Rect().also{waitFor("Like deck").getBoundsInScreen(it)}
+            val rate=android.graphics.Rect().also{waitFor("Win rate —").getBoundsInScreen(it)}
+            assertTrue(like.right<=rate.left && like.centerY() in rate.top..rate.bottom)
             click("Bracket 4")
             waitFor("Estimated bracket 4")
             waitFor("• Ancient Tomb · Fast mana")
-            click("Close")
+            dismissSheet()
             inst.runOnMainSync{
                 activity.setContent{GuildTheme{Surface{Column{
                     ManaCurve(analyze(deck,cards,rows),cards,rows){}
@@ -57,6 +61,8 @@ class DeckStatsUiTest {
             fun creatureLabels()=nodes(ui.rootInActiveWindow).count{it.text?.toString()=="Creature"}
             val before=creatureLabels()
             click("Type")
+            ui.waitForIdle(500,5000)
+            if(android.os.Build.VERSION.SDK_INT>=33)ui.clearCache()
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()=="Blue"})
             assertEquals(before+1,creatureLabels())
             click("Color")

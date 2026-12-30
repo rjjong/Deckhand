@@ -137,7 +137,7 @@ internal fun UpdatePrompt(request:Int,model:AppUpdate=viewModel()){
         model.resume(context)
         onPauseOrDispose{}
     }
-    AlertDialog(onDismissRequest={model.prompt=false},title={Text("Update Deckhand")},
+    SheetDialog(onDismissRequest={model.prompt=false},title={Text("Update Deckhand")},
         text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text("Version ${release.version} · ${release.bytes/1_000_000} MB")
             if(progress!=null){

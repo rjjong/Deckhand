@@ -422,6 +422,7 @@ function mountLandAdjustments(body, deck) {
   const save = () => {
     refreshCapDeckCount(deck);
     deck.updatedAt = Date.now();
+    recordDeckEdit(deck);
     void persistDeck(deck, { reconcile: false });
   };
   controls.addEventListener('input', ({ target }) => {

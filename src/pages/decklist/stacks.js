@@ -117,7 +117,8 @@ function wireCardStacks(root, viewport) {
       if (!width || width === group.width) continue;
       group.width = width;
       group.height = (width * 88) / 63;
-      group.peek = Math.max(32, Math.min(46, width * 0.16));
+      // Match Android's art reveal and give the pointer a wider target.
+      group.peek = Math.max(40, Math.min(66, width * 0.22));
       group.stack.style.setProperty('--stack-card-height', group.height + 'px');
       group.stack.style.setProperty('--stack-peek', group.peek + 'px');
     }

@@ -10,6 +10,21 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
 
+// Compose can expose a section label on the heading itself or as its child.
+internal fun assertFilterHeading(title:String){
+    val ui=InstrumentationRegistry.getInstrumentation().uiAutomation
+    fun find(node:AccessibilityNodeInfo?,inHeading:Boolean=false):Boolean{
+        if(node==null)return false
+        val heading=inHeading || node.isHeading
+        if(heading && node.text?.toString()==title)return true
+        return (0 until node.childCount).any{find(node.getChild(it),heading)}
+    }
+    assertTrue("Missing filter heading $title",(1..30).any{
+        if(android.os.Build.VERSION.SDK_INT>=33)ui.clearCache()
+        if(find(ui.rootInActiveWindow))true else {Thread.sleep(100);false}
+    })
+}
+
 class SearchUiTest {
     @Test fun clearFiltersAndOpenShareSheet(){
         val inst=InstrumentationRegistry.getInstrumentation()
@@ -44,9 +59,11 @@ class SearchUiTest {
                 activity.setContent{GuildTheme{Surface{Search(cache,{},{},null,{_,_->},{})}}}
             }
             tap("Advanced search")
+            assertFilterHeading("CARD PROPERTIES")
             tap("Any")
             tap("Creature")
-            tap("Apply filters")
+            assertFalse(nodes(ui.rootInActiveWindow).any{it.contentDescription?.toString() in listOf("Apply filters","Back")})
+            dismissSheet()
             tap("Clear filters")
             assertTrue("Clear filters should disappear after resetting", (1..50).any{
                 Thread.sleep(100)
@@ -54,7 +71,7 @@ class SearchUiTest {
             })
             tap("Advanced search")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text?.toString()=="Creature"})
-            tap("Apply filters")
+            dismissSheet()
             inst.runOnMainSync{
                 val models=androidx.lifecycle.ViewModelProvider(activity)
                 val cache=models[OfflineCards::class.java]

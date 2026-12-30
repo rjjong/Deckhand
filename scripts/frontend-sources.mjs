@@ -64,6 +64,7 @@ export const scripts = [
   'src/pages/decklist/matchups.js',
   'src/pages/decklist/statistics.js',
   'src/pages/decklist/editing.js',
+  'src/pages/decklist/undo.js',
   'src/ui/card-actions.js',
   'src/ui/compact-card-overlay.js',
   'src/ui/desktop-tool-panels.js',
@@ -229,9 +230,13 @@ export const styles = [
   'styles/overrides/deck-overview.css',
   'styles/pages/limited.css',
   'styles/pages/playtest.css',
+  'styles/overrides/bottom-sheets.css',
 ];
 
-export const media = ['assets/images/deckhand-badge.webp', 'assets/images/google-g.svg', 'assets/images/oracle-symbols.svg'];
+export const media = [
+  'assets/images/deckhand-badge.webp', 'assets/images/google-g.svg', 'assets/images/oracle-symbols.svg',
+  'assets/fonts/cinzel.ttf', 'assets/fonts/cinzel-license.txt',
+];
 
 export const staticFiles = [
   'index.html',

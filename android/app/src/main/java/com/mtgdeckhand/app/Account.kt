@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 data class AccountReply(val csrf:String?, val user:Identity?,val unlinkCode:String?=null)
 data class Identity(val id:String,val email:String,val username:String?=null)
-data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false,val wantLists:List<WantList>?=null)
+data class Snapshot(val rev:Long, val shelves:List<Shelf>?, val cards:List<Copy>?,val tags:Map<String,List<String>>?=null,val trade:Trade?=null,val trends:List<Trend>?=null,val games:List<Match>?=null,val bracketMetadata:Boolean=false,val binderMetadata:Boolean=false,val coverMetadata:Boolean=false,val journalMetadata:Boolean=false,val landMetadata:Boolean=false,val shareMetadata:Boolean=false,val wantsMetadata:Boolean=false,val wantLists:List<WantList>?=null,val placementMetadata:Boolean=false)
 interface AccountApi {
     @POST("api/events/guest") suspend fun guestEvent(@Header("x-draft-guest") key:String,
         @Body body:Map<String,@JvmSuppressWildcards Any>):LimitedReply
@@ -169,7 +169,7 @@ class AccountModel internal constructor(
     }
     private suspend fun exchange(data:Map<String,Any>,revision:Long=snapshot.rev):Snapshot {
         val s=requireNotNull(session)
-        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || snapshot.wantLists==null || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else revision))
+        val result=request(s,data+("rev" to if(data["op"]=="read" && (snapshot.games==null || snapshot.wantLists==null || !snapshot.placementMetadata || !snapshot.wantsMetadata || !snapshot.landMetadata || !snapshot.shareMetadata || !snapshot.journalMetadata || !snapshot.coverMetadata || !snapshot.binderMetadata || !snapshot.bracketMetadata)) -1L else revision))
         offline=false
         if(result.shelves!=null){
             check(result.cards!=null && result.rev>=revision)
@@ -194,7 +194,19 @@ class AccountModel internal constructor(
     }
     private suspend fun refreshSnapshot(){
         val fresh=try { exchange(mapOf("op" to "read")) }
-            catch(e:Exception){report("read",e,"read");throw e}
+            catch(e:Exception){
+                // A network switch can briefly leave DNS unavailable. Let runAction
+                // mark us offline and release the UI before retrying this idle read.
+                // The next failure while offline is reported and uses normal polling.
+                if(e is java.net.UnknownHostException && !offline && pending.isEmpty()){
+                    val current=session
+                    viewModelScope.launch {
+                        delay(3000)
+                        if(offline && session===current)refresh()
+                    }
+                }else report("read",e,"read")
+                throw e
+            }
         if(fresh!==snapshot){
             val review=if(conflict.isEmpty() && fresh.rev!=snapshot.rev && pending.any{!it.canRetryAfter(snapshot,fresh)})
                 "Review the updated library before continuing." else conflict
@@ -563,7 +575,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
     var deleting by remember(account.email){mutableStateOf(false)}
     var confirmation by remember(deleting){mutableStateOf("")}
     if(deleting){
-        AlertDialog(onDismissRequest={deleting=false},title={Text("Delete account?")},
+        SheetDialog(onDismissRequest={deleting=false},title={Text("Delete account?")},
             text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text("Permanently delete ${account.email}, all synced data and pending edits, and sign out every device. This cannot be undone.")
                 Text("Save a backup first. Local copies and published deck links will remain.")
@@ -571,8 +583,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
             }},
             confirmButton={OutlinedButton(enabled=confirmation=="DELETE" && !account.busy,
                 onClick={account.deleteAccount(confirmation);deleting=false;close()},
-                border=BorderStroke(1.dp,IssueRed)){Text("Delete account",color=if(confirmation=="DELETE")IssueRed else Muted)}},
-            dismissButton={TextButton(onClick={deleting=false}){Text("Cancel")}})
+                border=BorderStroke(1.dp,IssueRed)){Text("Delete account",color=if(confirmation=="DELETE")IssueRed else Muted)}})
         return
     }
     val changed=account.active && name.trim()!=account.username
@@ -583,7 +594,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
         }
         close()
     }
-    AlertDialog(onDismissRequest=::finish,title={Text("Account & Sync")},text={
+    SheetDialog(onDismissRequest={finish()},title={Text("Account & Sync")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             if(account.active){
                 Text(if(account.offline)"Offline" else if(account.pending.isNotEmpty())"Syncing…" else "Signed in",
@@ -606,8 +617,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
 
             }
         }
-    },confirmButton={TextButton(enabled=!changed || (!account.busy && '@' !in name),onClick=::finish){Text("Done")}},
-        dismissButton={if(changed)TextButton(onClick=close){Text("Cancel")}})
+    })
 }
 
 private const val MIN_PASSWORD_LENGTH = 10
@@ -657,7 +667,7 @@ internal fun SyncReview(account:AccountModel) {
     if(!account.reviewRequested || account.conflict.isEmpty())return
     val edit=account.pending.firstOrNull() ?: return
     val dismiss={account.reviewRequested=false}
-    AlertDialog(onDismissRequest=dismiss,title={Text("Review sync conflict")},
+    SheetDialog(onDismissRequest=dismiss,title={Text("Review sync conflict")},
         text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(edit.label,color=AccentText)
             Text(edit.reviewMessage(account.conflict))
@@ -706,9 +716,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
         var reveal by remember(mode){mutableStateOf(false)}
         val title=when(mode){"register"->"Create account";"forgot"->"Reset password";else->"Sign in"}
         val valid=when(mode){"register"->validNewPassword(password) && username.isNotBlank() && '@' !in username;"login"->password.isNotEmpty();else->true}
-        AlertDialog(onDismissRequest={close()},title={Text(title)},
-            properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),
-            modifier=Modifier.padding(horizontal=12.dp).widthIn(max=420.dp).fillMaxWidth(),
+        SheetDialog(onDismissRequest={close()},title={Text(title)},
             text={Column(Modifier.verticalScroll(rememberScrollState())) {
                 if(mode=="login")Button(modifier=Modifier.fillMaxWidth().padding(vertical=8.dp).heightIn(min=48.dp),border=BorderStroke(1.dp,Color(0xff747775)),contentPadding=PaddingValues(horizontal=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color.Black),
                     enabled=!account.busy,onClick={close();account.beginGoogle()}) {
@@ -737,7 +745,7 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
             confirmButton={OutlinedButton(border=BorderStroke(1.dp,Foreground),enabled=email.isNotBlank() && valid && !account.busy,onClick={
                 if(mode=="login")account.login(email,password) else account.requestMail(mode,email,password,username)
                 close()
-            }){Text(title)}},dismissButton={TextButton(onClick={close()}){Text("Cancel")}})
+            }){Text(title)}})
     }
 }
 

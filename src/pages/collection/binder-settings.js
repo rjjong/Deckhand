@@ -1,4 +1,4 @@
-// Collection binder settings: a full-screen editor with a scrollable body.
+// Binder preferences and auto-fill rules are committed on dismissal.
 function promptNewBinder(done, initial = '') {
   let visibility;
   openInAppPrompt('New binder name', 'Binder name', initial, value => {
@@ -56,9 +56,9 @@ function openBinderRules(b, isNew) {
     aria-modal="true"
     aria-labelledby="binderSettingsTitle"
   >
-    ${appTitlebarHtml('binder-settings-header', `${pageMenuButtonHtml()}
+    ${appTitlebarHtml('binder-settings-header', `${filterActionsHtml('brNone', isNew ? 'Skip for now' : 'Clear rules')}
       <h1 class="brand-txt" id="binderSettingsTitle">Binder settings</h1>
-      <button type="button" class="header-filter" id="brBack" aria-label="Back to binder">${ICONS.back}</button>`)}
+      <button type="button" class="header-filter" id="brBack" aria-label="Close binder settings">${ICONS.close}</button>`)}
     <main class="binder-settings-body">
       ${toolPanelHeadingHtml(ICONS.binder, escapeHtml(b.name), 'Choose the binder layout, tile icons and optional auto-fill rules.')}
       <section class="binder-settings-card" aria-labelledby="brSharingTitle">
@@ -126,13 +126,17 @@ function openBinderRules(b, isNew) {
         </div>
         <div class="br-err" id="brErr" role="alert" hidden></div>
       </section>
+      ${isNew ? '' : `<button type="button" id="brDelete">${ICONS.trash}Delete binder</button>`}
     </main>
-    ${filterActionsHtml('brNone', isNew ? 'Skip for now' : 'Clear rules', 'brSave', 'Save', ICONS.saveChanges)}
   </section>`;
   let afterClose = null;
   document.body.appendChild(el);
   if (parent) parent.inert = !cardPanelEnabled();
   pushOverlay('binderRulesSheet', () => {
+    if (!afterClose && state.collection.binders.includes(b) && draft() !== initial) {
+      if (check()) save();
+      else toast(err.textContent);
+    }
     if (parent?.isConnected) parent.inert = wasInert;
     el.inert = true;
     const finish = () => {
@@ -140,16 +144,20 @@ function openBinderRules(b, isNew) {
       if (afterClose) afterClose();
       else if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
-    if (el.classList.contains('desktop-tool-panel')) fadeDialog(el, finish);
-    else if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
-    else {
-      el.classList.add('leaving');
-      setTimeout(finish, 240);
-    }
+    fadeDialog(el, finish);
   });
   const close = () => brSheetClose('binderRulesSheet');
   wireAppDialogKeys(el, close);
+  el.addEventListener('click', event => {
+    if (event.target === el && isDialogBackdrop(el)) close();
+  });
   el.querySelector('#brBack').addEventListener('click', close);
+  el.querySelector('#brDelete')?.addEventListener('click', () => {
+    confirmDeleteBinder(b, () => {
+      afterClose = render;
+      close();
+    });
+  });
   el.querySelector('#brBack').focus({ preventScroll: true });
   el.querySelectorAll('[data-brg]').forEach((c) =>
     c.addEventListener('click', () => {
@@ -243,18 +251,14 @@ function openBinderRules(b, isNew) {
   });
   el.querySelector('#brNone').addEventListener('click', () => {
     delete b.rules;
+    b.friendsVisible = friends.checked;
     keepGlyphs();
     saveCollection();
     afterClose = () => render();
     close();
   });
-  el.querySelector('#brSave').addEventListener('click', () => {
-    if (!check()) {
-      err.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    keepGlyphs();
-    b.friendsVisible = el.querySelector('#brFriends').checked;
+  const friends = el.querySelector('#brFriends');
+  const rulesFromForm = () => {
     const rules = {
       rarity: r.rarity.slice(),
       color: r.color.slice(),
@@ -263,14 +267,22 @@ function openBinderRules(b, isNew) {
     };
     if (el.querySelector('#brPriceOn').checked)
       rules.price = { min: pr.min || 0, max: pr.max == null ? null : pr.max };
+    return rules;
+  };
+  const draft = () => JSON.stringify([friends.checked, glyphs, view, rulesFromForm()]);
+  const initial = draft();
+  const initialRules = JSON.stringify(rulesFromForm());
+  function save() {
+    keepGlyphs();
+    b.friendsVisible = friends.checked;
+    const rules = rulesFromForm();
     if (binderHasRules({ rules })) b.rules = rules;
     else delete b.rules;
     saveCollection();
     afterClose = () => {
       render();
-      binderApplyRules(b);
+      if (JSON.stringify(rules) !== initialRules) binderApplyRules(b);
     };
-    close();
-  });
+  }
   check();
 }

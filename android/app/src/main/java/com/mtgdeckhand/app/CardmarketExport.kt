@@ -39,7 +39,7 @@ internal fun CardmarketExport(cards:List<Copy>,close:()->Unit){
             context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.cardmarket.com/en/Magic/Wants")))
         }catch(_:android.content.ActivityNotFoundException){status="Copied. Open My Wants in your browser."}
     }
-    AlertDialog(onDismissRequest=close,title={Text("Export to Cardmarket")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Export to Cardmarket")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Paste each batch into a separate Cardmarket Wants list and press Add. Set foil and condition there.",fontSize=14.sp)
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -61,5 +61,5 @@ internal fun CardmarketExport(cards:List<Copy>,close:()->Unit){
             if(status.isNotBlank())Text(status,color=Muted,fontSize=13.sp)
         }
     },confirmButton={Button(colors=goldButtonColors(),onClick={copy(true)}){Text("Copy & open")}},
-        dismissButton={TextButton(onClick=close){Text("Close")};OutlinedButton(onClick={copy(false)}){Text("Copy")}})
+        dismissButton={OutlinedButton(onClick={copy(false)}){Text("Copy")}})
 }

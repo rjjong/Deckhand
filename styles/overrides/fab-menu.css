@@ -1,6 +1,6 @@
 /* Primary add controls and floating, separate speed-dial actions. */
 #sharedSelection[hidden] { display:none !important; }
-html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab),
+html .app > main :is(#deckFloatingActions, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab),
 html .deck-fab.reco-fab:not([hidden]),
 html #sharedDeck #sharedSelection:not([hidden]) {
   position: fixed;
@@ -8,6 +8,10 @@ html #sharedDeck #sharedSelection:not([hidden]) {
   left: auto !important;
   right: max(12px, calc((100vw - var(--dw, 100vw)) / 2 + 12px)) !important;
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px) !important;
+}
+html .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab),
+html .deck-fab.reco-fab:not([hidden]),
+html #sharedDeck #sharedSelection:not([hidden]) {
   display: flex;
   align-items: center;
   justify-content: center;

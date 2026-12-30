@@ -376,7 +376,8 @@ function colGridsHtml(items, { sort, sortDir, group = 'none' }, tilesHtml) {
       const collapseKey = encodeURIComponent(JSON.stringify([state.colFilter.binder, group, g.k]));
       const collapsed = !!state.colGroupCollapsed[collapseKey];
       const gridId = 'collectionGroup-' + group + '-' + g.k;
-      return /* HTML */ `<h2 class="section-label col-group-label">
+      return /* HTML */ `<section class="collection-card-group">
+        <h2 class="section-label col-group-label">
           <button
             type="button"
             class="col-group-toggle"
@@ -407,7 +408,8 @@ function colGridsHtml(items, { sort, sortDir, group = 'none' }, tilesHtml) {
           ${collapsed ? ' hidden' : ''}
         >
           ${tilesHtml(g.list)}
-        </div>`;
+        </div>
+      </section>`;
     })
     .join('');
 }
@@ -418,11 +420,13 @@ function wireBinderGroups() {
     if (!grid) return;
     button.addEventListener('click', () => {
       const collapsed = button.getAttribute('aria-expanded') === 'true';
+      const jump = collapsed && pinnedCategoryJump(button.parentElement);
       const key = button.dataset.colgroupToggle;
       if (collapsed) state.colGroupCollapsed[key] = true;
       else delete state.colGroupCollapsed[key];
       button.setAttribute('aria-expanded', String(!collapsed));
       grid.hidden = collapsed;
+      if (jump) jump();
       updateCollectionGrids();
       requestAnimationFrame(fitColTileHeight);
     });
@@ -475,6 +479,7 @@ function binderTileGlyphs(b) {
 }
 
 function brSheetOpen(el, id, onClose, noHist) {
+  el.dismissSheet ??= () => brSheetClose(id);
   document.body.appendChild(el);
   const fn = () => {
     fadeDialog(el);
@@ -554,12 +559,9 @@ function openBinderConflict(it, cands, o) {
         ${cands.map((b) => `<button type="button" class="dp-row" data-bc="${escapeHtml(b.id)}"><span class="dp-txt">${escapeHtml(b.name)}<span class="dp-meta">${escapeHtml(binderRulesSummary(b))}</span></span></button>`).join('')}
       </div>
       ${o.noneFit ? '' : '<label class="binder-choice-remember"><input type="checkbox" id="bcRemember"><span>Same choice for the rest of these cards</span></label>'}`,
-        `${cancelable ? '<button type="button" class="ghost-btn card-transfer-cancel" id="bcCancel">Cancel</button>' : ''}<button type="button" class="ghost-btn" data-bc="">No binder</button>`,
+        `<button type="button" class="ghost-btn" data-bc="">No binder</button>`,
       );
       wireCardTransferDialog(el, () => brSheetClose('binderConflict'));
-      el.querySelector('#bcCancel')?.addEventListener('click', () =>
-        brSheetClose('binderConflict'),
-      );
       el.querySelectorAll('[data-bc]').forEach((btn) =>
         btn.addEventListener('click', () => {
           pick = {
@@ -839,6 +841,26 @@ function openBinderIn(id) {
   scrollToPageFoot();
 }
 
+function confirmDeleteBinder(binder, onDeleted = render) {
+  openInAppConfirm(
+    `Delete the binder "${binder.name}"? Its cards stay in your collection, just unfiled.`,
+    (ok) => {
+      if (!ok) return;
+      for (const item of state.collection.items) {
+        if (item.binder === binder.id) item.binder = null;
+      }
+      state.collection.binders = state.collection.binders.filter(b => b.id !== binder.id);
+      if (state.colFilter.binder === binder.id) {
+        colSelClear();
+        state.colFilter.binder = null;
+      }
+      saveCollection();
+      onDeleted();
+    },
+    { danger: true, ok: trS('Delete'), cancel: trS('Cancel') },
+  );
+}
+
 function openBinderMenu(tile, id) {
   const items = [
     { label: mIco('image') + trS('Cover art…'), fn: () => openCollectionCoverPicker(id) },
@@ -887,24 +909,12 @@ function openBinderMenu(tile, id) {
           binder.name = name.trim();
           saveCollection();
           render();
-        }),
+        }, { saveOnDismiss: true }),
       },
       {
         label: mIco('trash') + trS('Delete binder'),
         danger: true,
-        fn: () => openInAppConfirm(
-          `Delete the binder "${binder.name}"? Its cards stay in your collection, just unfiled.`,
-          (ok) => {
-            if (!ok) return;
-            for (const item of state.collection.items) {
-              if (item.binder === id) item.binder = null;
-            }
-            state.collection.binders = state.collection.binders.filter(b => b.id !== id);
-            saveCollection();
-            render();
-          },
-          { danger: true, ok: trS('Delete') },
-        ),
+        fn: () => confirmDeleteBinder(binder),
       },
     );
   }
@@ -1476,6 +1486,7 @@ function renderColItemSheet(idx) {
   el.innerHTML = /* HTML */ `<div class="overlay-inner" style="max-width:380px;">
     <main style="padding:14px 14px 30px;">
       <div class="panel-card">
+        <button class="header-filter" id="ciCloseSheet" aria-label="Close card editor">${ICONS.close}</button>
         <div style="text-align:center;margin-bottom:8px;">
           <img
             class="${it.border_color === 'white' ? 'wb-card' : ''}"
@@ -1523,13 +1534,6 @@ function renderColItemSheet(idx) {
             ✨ Foil: ${it.foil ? 'yes' : 'no'}
           </button>
         </div>
-        <button
-          class="ghost-btn"
-          id="ciCloseSheet"
-          style="width:100%;color:var(--ink-text);border-color:var(--scheme-accent);"
-        >
-          ${trS('Save')}
-        </button>
       </div>
     </main>
   </div>`;
@@ -1628,35 +1632,17 @@ function renderColItemSheet(idx) {
     );
   });
   el.querySelector('#ciFoil').addEventListener('click', () => {
-    it.foil = it.foil ? undefined : true;
+    const changes = { foil: it.foil ? undefined : true };
     const pl = state._colPrints && state._colPrints.name === it.name ? state._colPrints.list : [];
     const pr = pl.find((p) => p.set === it.set && p.collector_number === it.cn);
     if (pr && pr.prices) {
       const v = parseFloat(
-        it.foil ? pr.prices.eur_foil || pr.prices.eur : pr.prices.eur || pr.prices.eur_foil,
+        changes.foil ? pr.prices.eur_foil || pr.prices.eur : pr.prices.eur || pr.prices.eur_foil,
       );
-      if (isFinite(v)) it.eur = v;
+      if (isFinite(v)) changes.eur = v;
     }
-    // An identical stack with the same finish takes this copy in.
-    const twin = state.collection.items.find(
-      (x) =>
-        x !== it &&
-        x.name === it.name &&
-        x.set === it.set &&
-        (x.cn || '') === (it.cn || '') &&
-        x.cond === it.cond &&
-        !!x.foil === !!it.foil &&
-        (x.binder || null) === (it.binder || null),
-    );
-    let survivor = it;
-    if (twin) {
-      twin.qty += it.qty;
-      state.collection.items.splice(state.collection.items.indexOf(it), 1);
-      survivor = twin;
-    }
-    saveCollection();
-    state._colDirty = true;
-    renderColItemSheet(state.collection.items.indexOf(survivor));
+    const updated = updateCollectionPrinting(it, changes);
+    if (updated) renderColItemSheet(state.collection.items.indexOf(updated));
   });
   el.querySelector('#ciDel').addEventListener('click', () => {
     const q = 'Remove ' + it.name + ' from your collection?';

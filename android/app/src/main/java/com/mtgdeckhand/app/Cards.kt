@@ -30,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.window.Dialog
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
@@ -48,6 +47,7 @@ interface CardsApi {
     @Streaming @GET("printing-prices.tsv.gz") suspend fun printingPrices():okhttp3.ResponseBody
     @POST("api/trade-prices") suspend fun tradePrices(@Body body:Map<String,@JvmSuppressWildcards List<TradeKey>>):TradeQuotes
     @GET("api/scryfall/catalog/card-names") suspend fun judgeNames():JudgeNames
+    @GET("api/scryfall/sets") suspend fun scannerSets():ScannerSetList
     @GET("api/scryfall/cards/search") suspend fun tokenArt(@Query("q") query:String):Results
     @POST("api/scryfall/cards/collection") suspend fun related(@Body body:Map<String,@JvmSuppressWildcards List<Map<String,String>>>):Results
     @GET("android/release.json") suspend fun release():PreviewRelease
@@ -181,7 +181,7 @@ internal fun SearchResults(cards:List<Copy>,more:Boolean,next:()->Unit,inset:and
 fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<String,List<Copy>> = mapOf("" to cards),autoLoad:Boolean=false,
     selection:Set<Copy> = emptySet(),select:((List<Copy>)->Unit)?=null,deckStyle:Boolean=select!=null,list:Boolean=false,stack:Boolean=false,inset:androidx.compose.ui.unit.Dp=0.dp,top:(@Composable ()->Unit)?=null,bottomSpace:Boolean=false,showPrices:Boolean=true,captions:Boolean=true,wantedQuantities:Boolean=false,state:LazyGridState=rememberLazyGridState(),gutter:androidx.compose.ui.unit.Dp=0.dp,facts:Map<String,OracleRow> = emptyMap(),spareNames:Set<String> = emptySet(),friendNames:Set<String> = emptySet(),highlight:Map<Copy,String> = emptyMap(),highlightMatches:Boolean=true,open:(Copy)->Unit) {
     val gallery=LocalGallery.current
-    var collapsed by remember { mutableStateOf(setOf<String>()) }
+    var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
     fun tap(c:Copy){
         if(selection.isNotEmpty() && select!=null)select(listOf(c)) else {
             gallery(groups.filterKeys{it !in collapsed}.values.flatten())
@@ -193,15 +193,22 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
         list->GridCells.Fixed(maxOf(2,groups["Commander"].orEmpty().size))
         else->GridCells.Adaptive(130.dp)
     }
-    LazyVerticalGrid(columns,state=state,contentPadding=PaddingValues(start=gutter,end=gutter,top=inset+if(top==null)12.dp else 0.dp,bottom=if(stack)140.dp else if(select==null && !bottomSpace)12.dp else 82.dp),
+    // The full-bleed deck banner already pads its content below the title and tabs.
+    val start=when{
+        top==null->inset+12.dp
+        deckStyle->0.dp
+        else->inset
+    }
+    val headers=rememberCategoryHeaders(state,inset)
+    LazyVerticalGrid(columns,state=state,modifier=Modifier.frostCategories(headers),contentPadding=PaddingValues(start=gutter,end=gutter,top=start,bottom=if(stack)140.dp else if(select==null && !bottomSpace)12.dp else 82.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(if(list && deckStyle)1.dp else if(stack)6.dp else 12.dp)) {
         if(top!=null)item(span={GridItemSpan(maxLineSpan)}){top()}
         for((title,entries) in groups) {
-        if(title.isNotEmpty()) item(span={GridItemSpan(maxLineSpan)}) {
+        if(title.isNotEmpty()) categoryHeader(headers,title) {
             val heading=if(list && deckStyle && title=="Commander" && entries.any{it.section=="Companion"})
                 "Commander & companion" else title
             CategoryTitle(heading,entries.sumOf{it.qty},title in collapsed,select?.let{pick->{pick(entries)}}){
-                collapsed=if(title in collapsed)collapsed-title else collapsed+title
+                collapsed=headers.toggle(title,collapsed,hasNext=title!=groups.keys.last())
             }
         }
         if(title in collapsed)continue
@@ -274,6 +281,9 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
         }
     }
 }
+
+internal fun Copy.canChangePrinting(editable:Boolean)=shelf=="wants" || (editable && qty>0 &&
+    (!inUse || (shelf.startsWith("binder:") && record?.startsWith("collection-item:")==true)))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -417,7 +427,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                             Text("  Proxy",fontSize=13.sp,color=if(virtual)Muted else Foreground)
                         }
                     }
-                    if((editable && c.qty>0 && !c.inUse) || c.shelf=="wants"){
+                    if(c.canChangePrinting(editable)){
                         IconButton(onClick={menu="prints"}){
                             Icon(painterResource(R.drawable.swap_horizontal),"Change printing",Modifier.size(23.dp),tint=Gold)
                         }
@@ -443,14 +453,14 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                     tagButton()
                 }
                 tradeOptions?.invoke(info)
-                if(c.inUse)Text("In use · edit this copy from its deck",fontSize=12.sp,color=Mint)
-                if(account!=null && menu=="receive")AlertDialog(onDismissRequest={menu=""},title={Text("Receive ${c.name}?")},
+                if(c.inUse && !c.canChangePrinting(editable))
+                    Text("In use · edit this copy from its deck",fontSize=12.sp,color=Mint)
+                if(account!=null && menu=="receive")SheetDialog(onDismissRequest={menu=""},title={Text("Receive ${c.name}?")},
                     text={FilterChip(incomingFoil,{incomingFoil=!incomingFoil},{Text("Foil")})},
                     confirmButton={Button(colors=goldButtonColors(),onClick={
                         account.trade("add",mapOf("side" to "a","value" to c.printing,"foil" to incomingFoil))
                         menu=""
-                    }){Text("Add to trade")}},
-                    dismissButton={TextButton(onClick={menu=""}){Text("Cancel")}})
+                    }){Text("Add to trade")}})
                 if(menu=="prints") Printings(c,{menu=""},chooseFinish={printing,foil->
                     menu=""
                     if(c.printing!=printing.id || c.foil!=foil)change(
@@ -458,12 +468,12 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                             it.eur=printing.finishPrice(foil)?.toDoubleOrNull()
                         })
                 })
-                if(menu=="move") AlertDialog(onDismissRequest={menu=""},title={Text("Move Cards To")},
+                if(menu=="move") SheetDialog(onDismissRequest={menu=""},title={Text("Move Cards To")},
                     text={ LazyColumn { item{Text("1 × ${c.name}",color=Muted)}; items(destinations) { b->
                         TextButton(onClick={change(c.copy(shelf=b.id))}){Text(b.name)}
-                    } } },confirmButton={TextButton(onClick={menu=""}){Text("Cancel")}})
+                    } } })
                 var tag by remember {mutableStateOf("")}
-                if(menu=="tags")AlertDialog(onDismissRequest={menu=""},title={Text("Card tags")},text={
+                if(menu=="tags")SheetDialog(onDismissRequest={menu=""},title={Text("Card tags")},text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                         Text(c.name,fontWeight=FontWeight.Bold)
                         if(account!=null)Frame("My tags"){
@@ -491,11 +501,10 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                             }
                         }
                     }
-                    },confirmButton={TextButton(onClick={menu=""}){Text("Done")}})
-                    if(account!=null && menu=="remove") AlertDialog(onDismissRequest={menu="";tag=""},
+                    })
+                    if(account!=null && menu=="remove") SheetDialog(onDismissRequest={menu="";tag=""},
                         title={Text("Remove $tag from ${c.name} across all decks?")},
-                        confirmButton={TextButton(onClick={account.tag(c,tag,true);tag="";menu="tags"}){Text("Remove")}},
-                        dismissButton={TextButton(onClick={menu="";tag=""}){Text("Cancel")}})
+                        confirmButton={TextButton(onClick={account.tag(c,tag,true);tag="";menu="tags"}){Text("Remove")}})
                 if(failed) Text(if(info==null) "Printing details unavailable" else "Offline card text",color=Muted)
                 info?.let { card ->
                     HorizontalDivider(Modifier.padding(vertical=10.dp))
@@ -581,10 +590,10 @@ fun Printings(copy:Copy,close:()->Unit,chooseFinish:((CardData,Boolean)->Unit)?=
         }catch(e:CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
-    ToolPage("Change printing",close,subtitle=copy.name,scrollable=false){
+    ToolPage("Change printing",close,subtitle=copy.name,scrollable=false,topGap=56.dp){
         val list=remember(result,copy.name){result?.data?.filter{it.name==copy.name}}
         if(list.isNullOrEmpty()){
-            Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){
+            Box(Modifier.fillMaxWidth().weight(1f,fill=false),contentAlignment=Alignment.Center){
                 when{
                     failed->TextButton(onClick={retry++}){Text("Couldn’t load printings. Retry")}
                     list==null->Loading()
@@ -592,7 +601,7 @@ fun Printings(copy:Copy,close:()->Unit,chooseFinish:((CardData,Boolean)->Unit)?=
                 }
             }
         }else key(page){
-            LazyVerticalGrid(GridCells.Adaptive(320.dp),modifier=Modifier.fillMaxWidth().weight(1f),
+            LazyVerticalGrid(GridCells.Adaptive(320.dp),modifier=Modifier.fillMaxWidth().weight(1f,fill=false),
                 contentPadding=PaddingValues(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp)){
                 items(list,key={it.id}){card->
@@ -665,7 +674,7 @@ private fun PrintingTrend(id:String,foil:Boolean,close:()->Unit){
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
-    AlertDialog(onDismissRequest=close,title={Column{
+    SheetDialog(onDismissRequest=close,title={Column{
         Text("Price trend")
         Text("30 days",style=MaterialTheme.typography.bodyMedium,color=Muted)
     }},text={
@@ -681,5 +690,5 @@ private fun PrintingTrend(id:String,foil:Boolean,close:()->Unit){
                 }
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Close")}})
+    })
 }

@@ -39,7 +39,7 @@ test('deck creation and renaming limit names to 99 characters and save them dura
   await expect(page.locator('#iapInput')).toHaveAttribute('maxlength', '99');
   await page.locator('#iapInput').fill('B'.repeat(120));
   await expect(page.locator('#iapInput')).toHaveValue('B'.repeat(99));
-  await page.locator('#iapOk').click();
+  await page.locator('#inAppPrompt .dialog-close').click();
   await expect(page.locator('#brandTitle')).toHaveText('B'.repeat(99));
   await expect
     .poll(() =>

@@ -189,7 +189,7 @@ html .app .desktop-only {
     margin-inline: auto;
     max-width: var(--dw);
   }
-  html.desk #root .app > main :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab, #spPickFab) {
+  html.desk #root .app > main :is(#deckFloatingActions, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab, #spPickFab) {
     right: max(
       var(--page-gutter),
       calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
@@ -200,7 +200,7 @@ html .app .desktop-only {
     #root
     .app
     > main.card-panel-source[data-card-panel-side='right']
-    :is(#dockAddCards, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab, #spPickFab) {
+    :is(#deckFloatingActions, #deckFab, #colFab, #binderFab, #colSelFab, #srBackToTop, #srSelFab, #spPickFab) {
     right: max(
       calc(var(--card-panel-width) + var(--page-gutter)),
       calc((100vw - var(--rail) - var(--dw)) / 2 + var(--page-gutter))
@@ -619,7 +619,7 @@ dialog.desktop-jump {
     width: auto;
     gap: 10px;
   }
-  html.desk .app-titlebar :is(.deck-order, .deck-view-segments, #menuBtn) {
+  html.desk .app-titlebar :is(.deck-order, .deck-view-segments, .deck-history-controls, #menuBtn) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -639,10 +639,10 @@ dialog.desktop-jump {
     padding: 0 14px;
     cursor: pointer;
   }
-  html.desk .app-titlebar .deck-view-segments {
+  html.desk .app-titlebar :is(.deck-view-segments, .deck-history-controls) {
     overflow: hidden;
   }
-  html.desk .app-titlebar .deck-view-segments button {
+  html.desk .app-titlebar :is(.deck-view-segments, .deck-history-controls) button {
     display: grid;
     place-items: center;
     width: 40px;
@@ -654,10 +654,17 @@ dialog.desktop-jump {
     padding: 0;
     cursor: pointer;
   }
-  html.desk .app-titlebar .deck-view-segments button:focus-visible {
+  html.desk .app-titlebar .deck-history-controls button:disabled {
+    opacity: .38;
+    cursor: default;
+  }
+  .deck-history-controls [data-deck-step="redo"] svg {
+    transform: scaleX(-1);
+  }
+  html.desk .app-titlebar :is(.deck-view-segments, .deck-history-controls) button:focus-visible {
     outline-offset: -4px;
   }
-  html.desk .app-titlebar :is(.deck-order, .deck-view-segments) svg {
+  html.desk .app-titlebar :is(.deck-order, .deck-view-segments, .deck-history-controls) svg {
     width: 18px;
     height: 18px;
     fill: none;
@@ -675,7 +682,7 @@ dialog.desktop-jump {
     background: color-mix(in srgb, var(--scheme-accent) 14%, var(--ink));
     box-shadow: inset 0 -2px var(--scheme-accent);
   }
-  html.desk .app-titlebar :is(.deck-view-segments button, .deck-order, #menuBtn):hover {
+  html.desk .app-titlebar :is(.deck-view-segments button, .deck-history-controls button:enabled, .deck-order, #menuBtn):hover {
     background: color-mix(in srgb, var(--main-text) 15%, transparent);
   }
   html.desk :is(.app-header, .inspiration-detail) .inspiration-tabs {

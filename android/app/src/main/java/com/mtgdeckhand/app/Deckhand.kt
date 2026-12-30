@@ -287,21 +287,21 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:Stri
             catch(_:Exception){backups=false;snack.showSnackbar("Could not read this Deckhand backup.")}
         }
     }
-    if(backups)AlertDialog(onDismissRequest={backups=false},title={Text("Library backup")},
+    if(backups)SheetDialog(onDismissRequest={backups=false},title={Text("Library backup")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Save decks, binders and cards in a compressed backup without encryption. Restore creates new local copies.")
             OutlinedButton(onClick={backupFile.launch("Deckhand-"+java.time.LocalDate.now()+".json.gz")},
                 enabled=!busy && (!cloud || snapshot.rev>=0),modifier=Modifier.fillMaxWidth()){Text("Save library")}
             OutlinedButton(onClick={picker.launch(arrayOf("*/*"))},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Restore")}
 
-        }},confirmButton={TextButton(onClick={backups=false}){Text("Close")}})
+        }})
     val uri=restoreFrom
     if(uri!=null){
         var password by remember(uri){mutableStateOf("")}
 
         var error by remember(uri){mutableStateOf("")}
         fun dismiss(){restoreFrom=null}
-        AlertDialog(onDismissRequest={if(!busy)dismiss()},title={Text("Restore backup")},
+        SheetDialog(onDismissRequest={if(!busy)dismiss()},title={Text("Restore backup")},
             text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 @Composable fun field(label:String,value:String,change:(String)->Unit){
                     OutlinedTextField(value,change,singleLine=true,enabled=!busy,label={Text(label)},
@@ -328,18 +328,16 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:Stri
                     catch(_:Exception){error="Incorrect password or invalid backup."}
                     finally{key.fill(0.toChar());busy=false}
                 }
-            }){Text("Restore")}},
-            dismissButton={TextButton(enabled=!busy,onClick=::dismiss){Text("Cancel")}})
+            }){Text("Restore")}})
     }
     var leaveScan by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun navigate(action:()->Unit) {
         if(tab==2 && model.scans.value.isNotEmpty()) leaveScan=action else action()
     }
     leaveScan?.let { leave ->
-        AlertDialog(onDismissRequest={leaveScan=null},title={Text("Leave scanner?")},
+        SheetDialog(onDismissRequest={leaveScan=null},title={Text("Leave scanner?")},
             text={Text("Scans stay in history. Camera photos will be discarded.")},
-            confirmButton={TextButton(onClick={leaveScan=null;leave()}){Text("Leave")}},
-            dismissButton={TextButton(onClick={leaveScan=null}){Text("Stay")}})
+            confirmButton={TextButton(onClick={leaveScan=null;leave()}){Text("Leave")}})
     }
     BackHandler(tab==2 || preferred!=null && tab==3) {
         navigate {
@@ -658,10 +656,9 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:Stri
         if(!immersive && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0)TabBar(if(cardIdeas!=null)5 else if(hub.isEmpty() && sharedId==null)tab else -1){index->navigate{cardIdeas=null;socialPage="";linkedList=null;dismissShare();trading=false;hub="";tab=index;location=null;preferred=null}}
     }
     batch?.let { b ->
-        AlertDialog(onDismissRequest={batch=null},title={Text("Import local copies?")},
+        SheetDialog(onDismissRequest={batch=null},title={Text("Import local copies?")},
             text={Text("${b.shelves.count{it.deck}} decks, ${b.shelves.count{!it.deck}} binders and ${b.cards.sumOf{it.qty}} cards. Each import creates separate copies. Sign out to view them. Cloud data is unchanged.")},
-            confirmButton={TextButton(onClick={batch=null;perform("Backup imported"){db.importBackup(b)}}){Text("Import")}},
-            dismissButton={TextButton(onClick={batch=null}){Text("Cancel")}})
+            confirmButton={TextButton(onClick={batch=null;perform("Backup imported"){db.importBackup(b)}}){Text("Import")}})
     }
     heldShelfId?.let { id ->
         wantLists.find{it.id==id.wantListId()}?.let{list->
@@ -689,15 +686,14 @@ fun Deckhand(model: ScanModel = viewModel(),webPage:String?=null,importText:Stri
         }
     }
     conversion?.let{updated->
-        if(updated.virtual)AlertDialog(
+        if(updated.virtual)SheetDialog(
             onDismissRequest={conversion=null},
             title={Text("Convert to virtual deck?")},
             text={Text("Every card in this deck will become a proxy. Owned copies will stay in your collection.")},
             confirmButton={TextButton(onClick={
                 conversion=null
                 if(cloud)account.rename(updated) else perform(""){db.rename(updated)}
-            }){Text("Convert to virtual")}},
-            dismissButton={TextButton(onClick={conversion=null}){Text("Cancel")}}
+            }){Text("Convert to virtual")}}
         )
         else ConvertDeckDialog(updated,shelves,groups,cloud,{conversion=null}){picks->
             conversion=null
@@ -825,10 +821,9 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
     }
     var virtualTarget by remember(transfer){mutableStateOf<Shelf?>(null)}
     virtualTarget?.let{target->
-        AlertDialog(onDismissRequest={virtualTarget=null},title={Text("Add as proxies?")},
+        SheetDialog(onDismissRequest={virtualTarget=null},title={Text("Add as proxies?")},
             text={Text("${target.name} is a virtual deck. Cards will be added as proxies. Your physical copies will stay in their current collection, binder or deck.")},
-            confirmButton={TextButton(onClick={virtualTarget=null;save(target,true,false)}){Text("Add")}},
-            dismissButton={TextButton(onClick={virtualTarget=null}){Text("Cancel")}})
+            confirmButton={TextButton(onClick={virtualTarget=null;save(target,true,false)}){Text("Add")}})
         return
     }
     val acquiring=transfer.card?.shelf=="wants"
@@ -862,7 +857,7 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
         val names=listOfNotNull(transfer.card?.name)+transfer.picks.map{it.name}+transfer.scans.map{it.name}
         names.distinct().joinToString(", ",limit=5,truncated="…")
     }
-    AlertDialog(onDismissRequest=close,title={
+    SheetDialog(onDismissRequest=close,title={
         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(if(transfer.wantsOnly)"Add to Wants" else if(transfer.moving)"Move Cards To" else "Add Cards To")
             Text(summary,color=Muted,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -947,7 +942,7 @@ internal fun Destination(transfer:Transfer,shelves:List<Shelf>,metrics:Map<Strin
             destinations("Collection",listOfNotNull(unsorted.takeIf{collection}),R.drawable.web_library)
             if(!decksFirst)destinations("Decks",decks,R.drawable.web_decks)
         }
-    }},confirmButton={TextButton(onClick=close){Text("Cancel")}})
+    }})
 }
 
 @Composable
@@ -962,7 +957,16 @@ private fun ShelfDialog(s:Shelf,cloud:Boolean,mode:String,close:()->Unit,save:(S
     var virtual by remember{mutableStateOf(s.virtual)}
     var rules by remember{mutableStateOf(s.houseRules.orEmpty())}
     val kind=if(s.deck) "deck" else "binder"
-    AlertDialog(onDismissRequest=close,title={Text(if(confirm) (if(cloud) "Delete ${s.name}? Owned cards stay in your collection." else "Delete ${s.name} and its cards?") else if(mode=="Edit")"Rename deck" else if(mode=="Settings")"Deck settings" else (if(s.name.isEmpty()) "New " else "Edit ")+kind)},
+    val valid=!saving && name.isNotBlank() && (!s.deck || format.isNotBlank())
+    val updated=s.copy(name=name.trim(),format=format.trim(),fav=favorite,virtual=virtual,
+        houseRules=rules,description=description,bracket=level,
+        shareType=if(cloud && s.deck && (s.name.isEmpty() || sharing!=(s.shareType?:"private")))sharing else s.shareType)
+    fun dismiss(){
+        // Leaving a new item or deletion prompt must never create or delete anything.
+        val initial=s.copy(houseRules=s.houseRules.orEmpty(),description=s.description.orEmpty())
+        if(valid && !confirm && s.name.isNotEmpty() && updated!=initial)save(updated) else close()
+    }
+    SheetDialog(onDismissRequest={dismiss()},title={Text(if(confirm) (if(cloud) "Delete ${s.name}? Owned cards stay in your collection." else "Delete ${s.name} and its cards?") else if(mode=="Edit")"Rename deck" else if(mode=="Settings")"Deck settings" else (if(s.name.isEmpty()) "New " else "Edit ")+kind)},
         text={if(!confirm) Column(Modifier.verticalScroll(rememberScrollState())) {
             if(mode!="Settings")OutlinedTextField(name,{name=it.take(99)},label={Text("Name")},singleLine=true)
             if(cloud && s.deck && (mode=="Settings" || s.name.isEmpty()))ShareChoice(sharing){sharing=it}
@@ -983,17 +987,9 @@ private fun ShelfDialog(s:Shelf,cloud:Boolean,mode:String,close:()->Unit,save:(S
                     }
                 }
                 if(mode!="Edit" && mode!="Overview"){
-                @Composable fun iconOption(label:String,checked:Boolean,icon:Int,toggle:(Boolean)->Unit){
-                    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Checkbox,onValueChange=toggle).heightIn(min=48.dp),
-                        verticalAlignment=Alignment.CenterVertically){
-                        Icon(androidx.compose.ui.res.painterResource(icon),null,Modifier.width(44.dp).height(24.dp),
-                            tint=if(checked)Gold else Foreground)
-                        Text(label,Modifier.padding(start=10.dp))
-                    }
-                }
-                iconOption("Favorite",favorite,if(favorite)R.drawable.favorite_filled else R.drawable.web_favorite){favorite=it}
-                if(s.name.isEmpty())iconOption("Virtual deck · proxies only",virtual,
-                    if(virtual)R.drawable.proxy_filled else R.drawable.web_proxy){virtual=it}
+                DeckIconOption("Favorite",favorite,R.drawable.web_favorite,R.drawable.favorite_filled){favorite=it}
+                if(s.name.isEmpty())DeckIconOption("Virtual deck · proxies only",virtual,
+                    R.drawable.web_proxy,R.drawable.proxy_filled){virtual=it}
                 option("Suppress land calculator warning",rules["suppressLandWarning"]==true){
                     rules=rules+("suppressLandWarning" to it)
                 }
@@ -1008,10 +1004,9 @@ private fun ShelfDialog(s:Shelf,cloud:Boolean,mode:String,close:()->Unit,save:(S
             }
             }
         }},
-        confirmButton={TextButton(enabled=!saving && name.isNotBlank() && (!s.deck || format.isNotBlank()),onClick={
-            if(confirm) delete()
-            else save(s.copy(name=name.trim(),format=format.trim(),fav=favorite,virtual=virtual,houseRules=rules,description=description,bracket=level,shareType=if(cloud)sharing else null))
-        }){Text(if(confirm) "Delete" else "Save")}},
-        dismissButton={TextButton(onClick=close){Text("Cancel")}})
+        confirmButton={
+            if(confirm)TextButton(enabled=!saving,onClick=delete){Text("Delete")}
+            else if(s.name.isEmpty())TextButton(enabled=valid,onClick={save(updated)}){Text("Create")}
+        })
 }
 

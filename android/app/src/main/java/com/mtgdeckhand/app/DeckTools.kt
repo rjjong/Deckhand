@@ -9,15 +9,18 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,10 +39,10 @@ private val deckViews=mapOf("Stacks" to R.drawable.deck_view_stacks,"Tiles" to R
 private fun DeckViewPicker(view:String,change:(String)->Unit){
     var choosing by remember{mutableStateOf(false)}
     Box{
-        TextButton(onClick={choosing=true},contentPadding=PaddingValues(horizontal=6.dp),
-            colors=ButtonDefaults.textButtonColors(contentColor=Accent,containerColor=Accent.copy(.12f))){
-            Icon(painterResource(deckViews.getValue(view)),"Card display: $view",Modifier.size(22.dp))
-            Icon(Icons.Default.ArrowDropDown,null,Modifier.size(18.dp))
+        FloatingActionButton(onClick={choosing=true},shape=CircleShape,
+            modifier=Modifier.size(48.dp).border(1.dp,Accent.copy(.45f),CircleShape),
+            containerColor=MaterialTheme.colorScheme.secondaryContainer,contentColor=AccentText){
+            Icon(painterResource(deckViews.getValue(view)),"Card display: $view",Modifier.size(23.dp))
         }
         AnchoredMenu(choosing,{choosing=false}){
             deckViews.forEach{(name,icon)->
@@ -71,6 +74,27 @@ fun Choice(label:String,values:List<String>,selected:String,icon: (@Composable (
                 DropdownMenuItem(text={Row(verticalAlignment=Alignment.CenterVertically){Text(option);icon?.invoke(option)}},onClick={menu=false;choose(option)})
             }
         }
+    }
+}
+
+@Composable
+private fun DeckScreen(
+    showActions:Boolean,
+    closeActions:()->Unit,
+    actions:@Composable ColumnScope.()->Unit,
+    header:@Composable ColumnScope.()->Unit,
+    body:@Composable (Dp)->Unit,
+){
+    // Leave the deck off screen while keeping its scroll position for Back.
+    val pages=rememberSaveableStateHolder()
+    if(showActions){
+        BackHandler(onBack=closeActions)
+        GlassPage(modifier=Modifier.deckBleed(),header={MobileBar("Deck actions",closeActions)}){inset->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=8.dp)
+                .padding(top=inset,bottom=12.dp),content=actions)
+        }
+    }else pages.SaveableStateProvider("deck"){
+        GlassPage(modifier=Modifier.deckBleed(),header=header,body=body)
     }
 }
 
@@ -178,12 +202,51 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     val pager=rememberPagerState(initialPage=if(discussion?.focus!=null)tabs.lastIndex else 0,pageCount={tabs.size})
     LaunchedEffect(discussion?.focus){if(discussion?.focus!=null)pager.scrollToPage(tabs.lastIndex)}
     val scope=rememberCoroutineScope()
-    var actions by remember{mutableStateOf(false)}
+    var actions by rememberSaveable(deck.id){mutableStateOf(false)}
     var playTest by rememberSaveable(deck.id){mutableStateOf(false)}
     if(playTest)DeckPlayTest(deck,cards,rows){playTest=false}
     var sorting by remember{mutableStateOf(false)}
     BackHandler(pager.currentPage!=0){scope.launch{pager.animateScrollToPage(0)}}
-    GlassPage(modifier=Modifier.deckBleed(),header={
+    DeckScreen(actions,{actions=false},actions={
+        Row(Modifier.fillMaxWidth().padding(start=12.dp,top=12.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+            Text(deck.name,Modifier.weight(1f),fontFamily=Cinzel,fontSize=20.sp,fontWeight=FontWeight.Bold)
+            IconButton(onClick={actions=false;command("Edit")}){
+                Icon(painterResource(R.drawable.web_edit),"Edit name and description",tint=Accent)
+            }
+        }
+        deck.description?.takeIf{it.isNotBlank()}?.let{Text(it,color=Muted,fontSize=14.sp)}
+        HubRow(R.drawable.deck_play_test,"Play test","Try opening hands and play out turns solo"){
+            actions=false
+            playTest=true
+        }
+        if(stats.issues.isNotEmpty() || stats.unchecked.isNotEmpty()){
+            Frame{
+                stats.issues.forEach{Text("⚠  $it",fontSize=13.sp,color=MaterialTheme.colorScheme.error)}
+                if(stats.unchecked.isNotEmpty()){
+                    val (unknown,special)=stats.unchecked.partition{n->rows[n.lowercase()]?.let{it.mv==null || it.verdict(deck.format.lowercase())==null}?:true}
+                    if(unknown.isNotEmpty())Text("Missing catalog or legality data · "+unknown.joinToString(),fontSize=13.sp,color=Muted)
+                    if(special.isNotEmpty())Text("Needs review · "+special.joinToString(),fontSize=13.sp,color=Muted)
+                }
+            }
+        }
+        HubRow(R.drawable.web_lands,"Suggest basic lands",landAdvice?:"Balance your mana sources"){actions=false;command("Lands")}
+        if(cards.isNotEmpty()){
+            HubRow(R.drawable.web_export,"Export","Copy or save the decklist"){actions=false;command("Export")}
+            HubRow(R.drawable.web_share,"Share","Create a public link and QR code"){actions=false;command("Share")}
+        }
+        HubRow(R.drawable.web_artwork,"Change artwork","Choose a card for the banner"){actions=false;command("Artwork")}
+        HubRow(R.drawable.web_settings,"Deck settings","House rules and deck options"){actions=false;command("Settings")}
+        HubRow(if(deck.virtual)R.drawable.web_decks else R.drawable.web_proxy,
+            if(deck.virtual)"Convert to normal deck" else "Convert to virtual deck",
+            if(deck.virtual)"Choose spare copies from your collection" else "Use proxies for every card"){
+            actions=false
+            command("Convert")
+        }
+        TextButton(onClick={actions=false;command("Delete")},modifier=Modifier.fillMaxWidth()){
+            Icon(painterResource(R.drawable.web_trash),null,Modifier.size(20.dp),tint=IssueRed)
+            Text("Delete deck",Modifier.padding(start=8.dp),color=IssueRed)
+        }
+    },header={
         Row(Modifier.fillMaxWidth().height(TitleBarHeight),verticalAlignment=Alignment.CenterVertically){
             HeaderIconButton(onClick=back){Icon(Icons.Default.KeyboardArrowLeft,"Back to decks")}
             val format=(deckFormats[deck.format.lowercase()]?:deck.format.ifBlank{"Format unspecified"})+if(deck.virtual)" · Virtual" else ""
@@ -239,46 +302,6 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
             }
         }
         HorizontalDivider(color=Foreground.copy(.13f),thickness=.5.dp)
-        if(actions)ToolPage("Deck actions",{actions=false}){
-            Row(Modifier.fillMaxWidth().padding(start=12.dp,top=12.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(deck.name,Modifier.weight(1f),fontFamily=Cinzel,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                IconButton(onClick={actions=false;command("Edit")}){
-                    Icon(painterResource(R.drawable.web_edit),"Edit name and description",tint=Accent)
-                }
-            }
-            deck.description?.takeIf{it.isNotBlank()}?.let{Text(it,color=Muted,fontSize=14.sp)}
-            HubRow(R.drawable.deck_play_test,"Play test","Try opening hands and play out turns solo"){
-                actions=false
-                playTest=true
-            }
-            if(stats.issues.isNotEmpty() || stats.unchecked.isNotEmpty()){
-                Frame{
-                    stats.issues.forEach{Text("⚠  $it",fontSize=13.sp,color=MaterialTheme.colorScheme.error)}
-                    if(stats.unchecked.isNotEmpty()){
-                        val (unknown,special)=stats.unchecked.partition{n->rows[n.lowercase()]?.let{it.mv==null || it.verdict(deck.format.lowercase())==null}?:true}
-                        if(unknown.isNotEmpty())Text("Missing catalog or legality data · "+unknown.joinToString(),fontSize=13.sp,color=Muted)
-                        if(special.isNotEmpty())Text("Needs review · "+special.joinToString(),fontSize=13.sp,color=Muted)
-                    }
-                }
-            }
-            HubRow(R.drawable.web_lands,"Suggest basic lands",landAdvice?:"Balance your mana sources"){actions=false;command("Lands")}
-            if(cards.isNotEmpty()){
-                HubRow(R.drawable.web_export,"Export","Copy or save the decklist"){actions=false;command("Export")}
-                HubRow(R.drawable.web_share,"Share","Create a public link and QR code"){actions=false;command("Share")}
-            }
-            HubRow(R.drawable.web_artwork,"Change artwork","Choose a card for the banner"){actions=false;command("Artwork")}
-            HubRow(R.drawable.web_settings,"Deck settings","House rules and deck options"){actions=false;command("Settings")}
-            HubRow(if(deck.virtual)R.drawable.web_decks else R.drawable.web_proxy,
-                if(deck.virtual)"Convert to normal deck" else "Convert to virtual deck",
-                if(deck.virtual)"Choose spare copies from your collection" else "Use proxies for every card"){
-                actions=false
-                command("Convert")
-            }
-            TextButton(onClick={actions=false;command("Delete")},modifier=Modifier.fillMaxWidth()){
-                Icon(painterResource(R.drawable.web_trash),null,Modifier.size(20.dp),tint=IssueRed)
-                Text("Delete deck",Modifier.padding(start=8.dp),color=IssueRed)
-            }
-        }
         PrimaryTabRow(selectedTabIndex=pager.currentPage,containerColor=Color.Transparent,
             indicator={TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(pager.currentPage),width=androidx.compose.ui.unit.Dp.Unspecified,color=Accent)}){
             tabs.forEachIndexed{i,title->
@@ -314,21 +337,18 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                         else Inspiration(cache,false,leaders,cards,{},open,add=addIdeas,sourceDeck=deck)
                     }
                     else->Box(Modifier.fillMaxSize()){
-                        CardGrid(visible,gutter=8.dp,groups=groups,highlight=highlight,highlightMatches=filters.highlight,selection=selection,select={chosen->
+                        CardGrid(visible,inset=inset,gutter=8.dp,groups=groups,highlight=highlight,highlightMatches=filters.highlight,selection=selection,select={chosen->
                             selection=if(selection.containsAll(chosen))selection-chosen.toSet() else selection+chosen
                         },list=view=="List",facts=rows,stack=view=="Stacks",open=open,top={
-                            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                                DeckBanner(inset,deck,cards,summary,rows,readOnly,command,matches=comboMatches,likes=likeButton,
-                                    violations=if(readOnly && deck.format.isNotEmpty())stats.issues else emptyList(),waived=waived){
-                                    DeckViewPicker(view,::changeView)
-                                }
-                                PeerShareButton(shareCode,Modifier.fillMaxWidth())
+                            Column{
+                                DeckBanner(inset,deck,cards,summary,rows,readOnly,command,matches=comboMatches,likes=likeButton,shareCode=shareCode,
+                                    violations=if(readOnly && deck.format.isNotEmpty())stats.issues else emptyList(),waived=waived)
                                 SearchPill(term,{term=it},"Search this deck…"){
                                     if(filters.active || term.isNotBlank())IconButton(onClick=::clearFilters,modifier=Modifier.size(40.dp)){
                                         Icon(Icons.Default.Refresh,"Reset filters",tint=Foreground)
                                     }
                                     IconButton(onClick={showFilters=true}){
-                                        Icon(painterResource(R.drawable.web_highlighter),"Filters",Modifier.size(25.dp),tint=Foreground)
+                                        Icon(painterResource(R.drawable.web_filter),"Filters",Modifier.size(25.dp),tint=Foreground)
                                     }
                                     Box{
                                         IconButton(onClick={sorting=true}){SortGlyph()}
@@ -338,7 +358,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                     }
                                     GroupButton(availableGroups,group){group=it;prefs.edit().putString(deck.id,it).apply()}
                                 }
-                                if(filters.active)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),
+                                if(filters.active)Row(Modifier.fillMaxWidth().padding(start=8.dp,end=8.dp,top=10.dp),
                                     verticalAlignment=Alignment.CenterVertically){
                                     val label=if(filters.highlight)"highlighted" else "matching"
                                     Text("${highlight.keys.sumOf{it.qty}} $label",color=if(filters.highlight)AccentText else Foreground,fontSize=13.sp)
@@ -363,7 +383,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                             else->listOf("Deselect all","Proxies","Maybeboard","Sideboard","Main","Remove")+
                                 if(transfer!=null)listOf("Add to Wants") else emptyList()
                         }
-                        if(choices.isNotEmpty())AddMenu(choices.map{label->
+                        AddMenu(choices.map{label->
                             val (name,icon)=when(label){
                                 "Add to Wants","Add to want list"->label to R.drawable.web_heart
                                 "Add to binder"->label to R.drawable.web_binder
@@ -393,7 +413,9 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                     else->action=label
                                 }
                             })
-                        },if(readOnly)selection.size else selection.sumOf{it.qty},inset)
+                        },if(readOnly)selection.size else selection.sumOf{it.qty},inset){
+                            DeckViewPicker(view,::changeView)
+                        }
                     }
                 }
             }
@@ -402,10 +424,9 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     if(selection.isNotEmpty()){
         if(action.isNotEmpty()){
             val n=selection.sumOf{it.qty}
-            AlertDialog(onDismissRequest={action=""},title={Text("$action · $n cards")},
+            SheetDialog(onDismissRequest={action=""},title={Text("$action · $n cards")},
                 text={Text(if(n>300)"Choose up to 300 copies." else if(action=="Remove")"Remove all selected copies from this deck?" else "Apply to all selected copies in this deck?")},
-                confirmButton={TextButton(enabled=n<=300,onClick={bulk(selection.toList(),action);selection=emptySet();action=""}){Text("Confirm")}},
-                dismissButton={TextButton(onClick={action=""}){Text("Cancel")}})
+                confirmButton={TextButton(enabled=n<=300,onClick={bulk(selection.toList(),action);selection=emptySet();action=""}){Text("Confirm")}})
         }
     }
     if(showFilters)DeckFilterPage(filters,deck.virtual,readOnly,
@@ -561,7 +582,7 @@ internal fun GroupButton(options:List<String>,current:String,select:(String)->Un
     var expanded by remember{mutableStateOf(false)}
     Box{
         IconButton(onClick={expanded=true},modifier=Modifier.size(40.dp)){
-            Icon(painterResource(R.drawable.binder_group),"Group by $current",Modifier.size(18.dp),tint=Foreground)
+            Icon(painterResource(R.drawable.binder_group),"Group by $current",Modifier.size(22.dp),tint=Foreground)
         }
         AnchoredMenu(expanded,{expanded=false}){
             options.forEach{item->

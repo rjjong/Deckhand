@@ -3,6 +3,8 @@ package com.mtgdeckhand.app
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,9 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
@@ -134,6 +138,57 @@ internal fun TradeSummary(trade:Trade,giveOnly:Boolean=false,edit:((String,Int,I
 }
 
 @Composable
+internal fun NewTradeDialog(ready:Boolean,close:()->Unit,invite:(()->Unit)?,start:(String)->Unit){
+    var name by remember{mutableStateOf("")}
+    val canStart=ready && name.isNotBlank()
+    fun submit(){
+        if(!canStart)return
+        close()
+        start(name.trim())
+    }
+    SheetDialog(onDismissRequest=close,title={Text("New trade")},text={
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text("Enter a name to track both sides.",color=Muted)
+            OutlinedTextField(name,{name=it.take(99)},Modifier.fillMaxWidth(),singleLine=true,
+                label={Text("Trading partner")},leadingIcon={Icon(Icons.Default.Person,null,tint=AccentText)},
+                shape=MaterialTheme.shapes.medium,
+                colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Glass,focusedContainerColor=Glass,
+                    unfocusedBorderColor=Foreground.copy(.22f)),
+                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                keyboardActions=KeyboardActions(onDone={submit()}))
+            Button(onClick=::submit,enabled=canStart,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),
+                shape=MaterialTheme.shapes.medium,colors=goldButtonColors().copy(disabledContentColor=Muted)){
+                Icon(painterResource(R.drawable.web_trade),null,Modifier.size(20.dp))
+                Text("Start trade",Modifier.padding(start=8.dp),fontWeight=FontWeight.Bold)
+            }
+            if(invite!=null){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    HorizontalDivider(Modifier.weight(1f),color=Foreground.copy(.14f))
+                    Text("or",color=Muted,style=MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(Modifier.weight(1f),color=Foreground.copy(.14f))
+                }
+                Surface(onClick={close();invite()},shape=MaterialTheme.shapes.large,color=Glass,
+                    border=BorderStroke(1.dp,Foreground.copy(.10f))){
+                    Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        Box(Modifier.size(40.dp).background(Mint.copy(.12f),RoundedCornerShape(12.dp)),
+                            contentAlignment=Alignment.Center){
+                            Icon(painterResource(R.drawable.web_friends),null,Modifier.size(23.dp),tint=Mint)
+                        }
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text("Invite a friend",fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+                            Text("You each add your own cards.",style=MaterialTheme.typography.bodySmall,color=Muted)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,Modifier.size(22.dp),tint=Muted)
+                    }
+                }
+            }
+        }
+    })
+}
+
+@Composable
 fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=null,friend:GroupMember?=null,open:(Copy)->Unit,close:()->Unit){
     DisposableEffect(account){
         account.viewingTrade=true
@@ -174,24 +229,15 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
             switch={if(ready){newFriend=null;room=null;account.trade("switch",mapOf("index" to it))}},
             create={creating=true})
     }
-    if(creating){
-        var name by remember{mutableStateOf("")}
-        AlertDialog(onDismissRequest={creating=false},title={Text("New trade")},text={Column{
-            OutlinedTextField(name,{name=it.take(99)},singleLine=true,label={Text("Trading partner")})
-            if(account.active)OutlinedButton(onClick={creating=false;inviting=true},
-                modifier=Modifier.padding(top=12.dp).fillMaxWidth()){
-                Icon(Icons.Default.Add,null)
-                Text("Invite a friend")
-            }
-        }},confirmButton={TextButton(enabled=ready && name.isNotBlank(),onClick={
-            creating=false;newFriend=null;room=null
-            account.trade(if(draft?.occupied()==true)"new" else "name",mapOf("name" to name.trim()))
-        }){Text("Start trade")}},dismissButton={TextButton(onClick={creating=false}){Text("Cancel")}})
+    if(creating)NewTradeDialog(ready,{creating=false},if(account.active)({inviting=true})else null){name->
+        newFriend=null
+        room=null
+        account.trade(if(draft?.occupied()==true)"new" else "name",mapOf("name" to name))
     }
-    if(inviting)TradeFriends(account,{inviting=false}){friend,invite->
+    if(inviting)TradeFriends(account,{inviting=false}){friend->
         inviting=false
-        room=invite
-        newFriend=friend.takeIf{invite==null}
+        room=null
+        newFriend=friend
     }
     if(player!=null){
         var profile by remember(player.handle){mutableStateOf(false)}
@@ -251,14 +297,13 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                     val entries=draft.history.orEmpty()
                     val chosen=selected?.let{entries.getOrNull(it)}
                     if(prompt=="historyRemove" && chosen!=null){
-                        AlertDialog(onDismissRequest={prompt=""},
+                        SheetDialog(onDismissRequest={prompt=""},
                             title={Text("Delete selected trade?")},
                             text={Text("Your collection quantities will stay unchanged.")},
                             confirmButton={TextButton(enabled=ready,onClick={
                                 account.trade("historyRemove",mapOf("index" to requireNotNull(selected),"at" to chosen.at))
                                 prompt=""
-                            }){Text("Delete")}},
-                            dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
+                            }){Text("Delete")}})
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()){
                         LazyColumn(contentPadding=PaddingValues(top=inset+10.dp,bottom=86.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
@@ -289,13 +334,13 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                                         }
                                         if(prompt=="rename:$index"){
                                             var name by remember(trade.at){mutableStateOf(trade.partnerName.orEmpty())}
-                                            AlertDialog(onDismissRequest={prompt=""},title={Text("Rename trader")},
-                                                text={OutlinedTextField(name,{name=it.take(99)},singleLine=true,label={Text("Name")})},
-                                                confirmButton={TextButton(enabled=ready,onClick={
+                                            fun finishName(){
+                                                if(ready && name!=trade.partnerName.orEmpty())
                                                     account.trade("historyName",mapOf("index" to index,"at" to trade.at,"name" to name))
-                                                    prompt=""
-                                                }){Text("Save")}},
-                                                dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
+                                                prompt=""
+                                            }
+                                            SheetDialog(onDismissRequest={finishName()},title={Text("Rename trader")},
+                                                text={OutlinedTextField(name,{name=it.take(99)},singleLine=true,label={Text("Name")})})
                                         }
                                         if(expanded)Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black.copy(.10f)).padding(12.dp)){
                                             TradeSummary(trade,inspect={showCard=it})
@@ -335,7 +380,12 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                 }
             }
         }
-        if(naming)AlertDialog(onDismissRequest={naming=false},title={Text("Trading with")},
+        fun finishPartner(){
+            if(ready && draft!=null && partner!=draft.partnerName.orEmpty())
+                account.trade("name",mapOf("name" to partner))
+            naming=false
+        }
+        if(naming)SheetDialog(onDismissRequest={finishPartner()},title={Text("Trading with")},
             text={Column{
                 OutlinedTextField(partner,{partner=it.take(99)},singleLine=true,label={Text("Name")})
                 if(account.active)OutlinedButton(onClick={naming=false;inviting=true},
@@ -343,18 +393,14 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                     Icon(Icons.Default.Add,null)
                     Text("Invite a friend")
                 }
-            }},
-            confirmButton={TextButton(enabled=ready,onClick={
-                account.trade("name",mapOf("name" to partner));naming=false
-            }){Text("Save")}},dismissButton={TextButton(onClick={naming=false}){Text("Cancel")}})
+            }})
     }
     key(account.snapshot.rev){
         if(prompt=="confirm" || prompt=="clear"){
             val confirm=prompt=="confirm"
-            AlertDialog(onDismissRequest={prompt=""},title={Text(if(confirm)"Complete trade?" else "Clear this draft?")},
+            SheetDialog(onDismissRequest={prompt=""},title={Text(if(confirm)"Complete trade?" else "Clear this draft?")},
                 text={Text(if(confirm)"Remove tracked cards you give and add received cards to Unsorted. Outside cards won’t be deducted." else "Your collection and trade history will stay unchanged.")},
-                confirmButton={Button(colors=goldButtonColors(),enabled=ready,onClick={account.trade(prompt,if(confirm)mapOf("reviewedPrices" to reviewed) else emptyMap());prompt=""}){Text(if(confirm)"Confirm" else "Clear")}},
-                dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
+                confirmButton={Button(colors=goldButtonColors(),enabled=ready,onClick={account.trade(prompt,if(confirm)mapOf("reviewedPrices" to reviewed) else emptyMap());prompt=""}){Text(if(confirm)"Confirm" else "Clear")}})
         }
     }
 }
@@ -488,7 +534,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
             }
         }
         selected?.let{c->
-            AlertDialog(onDismissRequest={selected=null},title={Text(c.name)},text={
+            SheetDialog(onDismissRequest={selected=null},title={Text(c.name)},text={
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                     PrintingArt(c.printing,c.name,Modifier.width(144.dp).clickable{printing=true})
                     c.edition?.let{Text(it,color=Muted,fontSize=13.sp)}
@@ -497,7 +543,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
                 }
             },confirmButton={TextButton(enabled=photo(c.printing)!=null,onClick={
                 add(mapOf("side" to if(incoming)"a" else "b","value" to c.printing,"foil" to foil,"external" to !incoming),c)
-            }){Text(if(original==null)"Add to trade" else "Use printing")}},dismissButton={TextButton(onClick={selected=null}){Text("Cancel")}})
+            }){Text(if(original==null)"Add to trade" else "Use printing")}})
             if(printing)Printings(c.copy(foil=foil),{printing=false},chooseFinish={card,isFoil->
                 printing=false
                 finishes=card.finishes

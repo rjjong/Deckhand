@@ -1,5 +1,126 @@
 // ui / dialogs
 
+function dialogLayer(el) {
+  return getComputedStyle(el).getPropertyValue('--dialog-layer').trim();
+}
+
+function isDialogBackdrop(el) {
+  return dialogLayer(el) === 'backdrop';
+}
+
+// A phone keyboard can shrink just the visual viewport, leaving fixed
+// backdrops under it. Keep the scrim full size and inset its content.
+function syncSheetViewport() {
+  const view = window.visualViewport;
+  const pan = view && view.scale === 1 ? Math.max(0, view.offsetTop) : 0;
+  const keyboard = view && view.scale === 1 ? Math.max(0, innerHeight - view.height - pan) : 0;
+  const style = document.documentElement.style;
+  style.setProperty('--sheet-keyboard', keyboard + 'px');
+  style.setProperty('--sheet-pan', pan + 'px');
+  revealSheetField();
+}
+
+let sheetFocusFrame;
+function revealSheetField() {
+  cancelAnimationFrame(sheetFocusFrame);
+  sheetFocusFrame = requestAnimationFrame(() => {
+    const field = document.activeElement;
+    if (!field?.matches('input, textarea, select, [contenteditable]') ||
+        !['sheet', 'native'].includes(dialogLayer(field))) return;
+    // Scroll only within this sheet so the page keeps its place.
+    for (let box = field.parentElement; box; box = box.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) {
+        const input = field.getBoundingClientRect();
+        const bounds = box.getBoundingClientRect();
+        const above = input.top - bounds.top - (parseFloat(getComputedStyle(box).scrollPaddingTop) || 0) - 10;
+        const below = input.bottom - bounds.bottom + 10;
+        if (above < 0) box.scrollTop += above;
+        else if (below > 0) box.scrollTop += below;
+      }
+      if (box.matches('dialog[open]') || isDialogBackdrop(box.parentElement)) break;
+    }
+  });
+}
+window.visualViewport?.addEventListener('resize', syncSheetViewport);
+window.visualViewport?.addEventListener('scroll', syncSheetViewport);
+document.addEventListener('focusin', revealSheetField);
+syncSheetViewport();
+
+// Use the very same dismiss callbacks as Back and the close icon. In
+// particular, pulling down must never click the primary action of a prompt.
+function startSheetDrag(event) {
+  const touch = event.type === 'touchstart';
+  if (touch ? event.touches.length !== 1 : event.pointerType !== 'mouse' || event.button !== 0) return;
+  const target = event.target;
+  if (!(target instanceof Element) || target.closest('input, textarea, select, [contenteditable], [role="slider"]')) return;
+  let sheet = target;
+  const layer = dialogLayer(sheet);
+  if (layer !== 'sheet' && layer !== 'native') return;
+  // Decide at the start. Reaching the top during a long scroll shouldn't
+  // turn that scroll into a dismissal.
+  while (sheet) {
+    if (sheet.scrollTop > 1 && /auto|scroll/.test(getComputedStyle(sheet).overflowY)) return;
+    if (sheet.matches('dialog[open]') || isDialogBackdrop(sheet.parentElement)) break;
+    sheet = sheet.parentElement;
+  }
+  if (!sheet) return;
+  const native = sheet.matches('dialog[open]');
+  const root = native ? sheet : sheet.parentElement;
+  if (root.inert || root.closest('.dialog-leaving')) return;
+  const start = touch ? event.touches[0] : event;
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  let pulled = 0;
+  function finish(cancelled) {
+    controller.abort();
+    if (!sheet.classList.contains('sheet-dragging')) return;
+    sheet.classList.remove('sheet-dragging');
+    if (!touch) {
+      // Pointer release normally also clicks the button beneath the cursor.
+      const block = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+      document.addEventListener('click', block, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', block, true), 0);
+    }
+    function settle() {
+      sheet.style.removeProperty('translate');
+      if (sheet.isConnected && !sheet.closest('.dialog-leaving') &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        sheet.animate([{ translate: '0 ' + pulled + 'px' }, { translate: '0 0' }],
+          { duration: 170, easing: 'ease-out' });
+    }
+    if (!cancelled && sheet.isConnected && pulled > Math.min(108, Math.max(52, sheet.offsetHeight * .17))) {
+      const dismiss = root.dismissSheet || sheet.dismissSheet;
+      if (native) sheet.close();
+      else if (dismiss) dismiss();
+      else root.click(); // Legacy scrims listen for a click outside the form.
+      // History-backed sheets close on popstate. Keep the release position
+      // until then, and spring back if validation kept the sheet open.
+      if (!native && !root.inert) return setTimeout(settle, 100);
+    }
+    settle();
+  }
+  function move(e) {
+    if (!sheet.isConnected || (touch && e.touches.length !== 1)) return finish(true);
+    const point = touch ? e.touches[0] : e;
+    const dx = Math.abs(point.clientX - start.clientX);
+    const dy = point.clientY - start.clientY;
+    if (!sheet.classList.contains('sheet-dragging')) {
+      if (Math.max(dx, Math.abs(dy)) < 7) return;
+      if (dy <= dx || !e.cancelable) return finish(true);
+      sheet.classList.add('sheet-dragging');
+    }
+    if (e.cancelable) e.preventDefault();
+    pulled = Math.max(0, dy);
+    sheet.style.translate = '0 ' + pulled + 'px';
+  }
+  window.addEventListener(touch ? 'touchmove' : 'pointermove', move, { ...options, passive: false });
+  window.addEventListener(touch ? 'touchend' : 'pointerup', () => finish(false), options);
+  window.addEventListener(touch ? 'touchcancel' : 'pointercancel', () => finish(true), options);
+  window.addEventListener('blur', () => finish(true), { signal: controller.signal });
+}
+document.addEventListener('touchstart', startSheetDrag, { capture: true, passive: true });
+document.addEventListener('pointerdown', startSheetDrag, { capture: true, passive: true });
+
 function fadeDialog(root, onClosed = () => root?.remove(), surface = root) {
   if (root?.classList.contains('dialog-leaving')) return;
   if (!surface?.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -7,6 +128,11 @@ function fadeDialog(root, onClosed = () => root?.remove(), surface = root) {
     return;
   }
   const opacity = getComputedStyle(surface).opacity;
+  const sheet = isDialogBackdrop(surface) && surface.firstElementChild;
+  const slide = sheet && sheet.animate(
+    [{ translate: getComputedStyle(sheet).translate }, { translate: '0 100%' }],
+    { duration: 205, easing: 'cubic-bezier(.36,0,.68,.44)', fill: 'forwards' },
+  );
   root.classList.add('dialog-leaving');
   root.inert = true;
   root.setAttribute('aria-hidden', 'true');
@@ -15,11 +141,12 @@ function fadeDialog(root, onClosed = () => root?.remove(), surface = root) {
     ? { opacity: 0, translate: root.dataset.panelSide === 'left' ? '-32px 0' : '32px 0' }
     : { opacity: 0 };
   const fade = surface.animate([{ opacity }, end], {
-    duration: panel ? 190 : 150,
+    duration: sheet ? 210 : panel ? 190 : 150,
     easing: panel ? 'cubic-bezier(.22,.61,.36,1)' : 'ease-out',
     fill: 'forwards',
   });
   const finish = () => {
+    if (slide) slide.cancel();
     fade.cancel();
     onClosed();
   };
@@ -52,6 +179,7 @@ function addDialogClose(sheet, close) {
 }
 
 function wireAppDialogKeys(el, close, dismiss = close) {
+  el.dismissSheet = dismiss;
   const sheet = el.querySelector(
     '.app-dialog:not(.transfer-dialog, .card-tags-sheet), .nd-sheet, .collection-move-picker',
   );
@@ -83,14 +211,16 @@ function wireAppDialogKeys(el, close, dismiss = close) {
   return () => el.removeEventListener('keydown', onKey);
 }
 
-function openDeckNamePrompt(title, initial, onOk) {
+function openDeckNamePrompt(title, initial, onOk, options = {}) {
   openInAppPrompt(title, 'Deck name', normalizeDeckName(initial, ''), onOk, {
+    ...options,
+    requireName: true,
     maxLength: MAX_DECK_NAME_LENGTH,
   });
 }
 
 function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
-  // Contract: null on cancel, the typed value on OK.
+  // Editing saves on dismissal. Creating something requires an explicit action.
   const trigger = document.activeElement;
   document.getElementById('inAppPrompt')?.remove();
   const el = document.createElement('div');
@@ -114,11 +244,9 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
       placeholder="${escapeHtml(trS(placeholder || ''))}"
       value="${escapeHtml(initial || '').replaceAll('"', '&quot;')}"
     />`}
-    <div class="dialog-actions">
-      <button type="button" class="dp-cancel dialog-secondary" id="iapCancel">
-        ${escapeHtml(trS('Cancel'))}</button
-      ><button type="button" class="primary-btn dialog-primary" id="iapOk">${escapeHtml(trS(options.confirmLabel || 'OK'))}</button>
-    </div>
+    ${options.saveOnDismiss ? '' : `<div class="dialog-actions">
+      <button type="button" class="primary-btn dialog-primary" id="iapOk">${escapeHtml(trS(options.confirmLabel || 'OK'))}</button>
+    </div>`}
   </div>`;
   let settled = false;
   const finish = (v) => {
@@ -130,24 +258,30 @@ function openInAppPrompt(title, placeholder, initial, onOk, options = {}) {
   };
   const close = () => finish(null);
   const ok = () => {
-    if (el.querySelector('#iapOk').disabled) return;
+    if (el.querySelector('#iapOk')?.disabled) return;
     const value = el.querySelector('#iapInput').value;
     finish(Number.isInteger(options.maxLength) ? value.slice(0, options.maxLength) : value);
   };
-  document.getElementById('iapCancel').addEventListener('click', close);
-  document.getElementById('iapOk').addEventListener('click', ok);
-  el.addEventListener('click', (e) => {
-    if (e.target === el) close();
-  });
-  wireAppDialogKeys(el, close);
+  el.querySelector('#iapOk')?.addEventListener('click', ok);
   const inp = document.getElementById('iapInput');
   if (options.multiline) inp.value = initial || '';
+  const original = inp.value;
+  const dismiss = () => {
+    if (options.saveOnDismiss && inp.value !== original && (!options.requireName || inp.value.trim()) &&
+        inp.checkValidity()) ok();
+    else close();
+  };
+  el.addEventListener('click', (e) => {
+    if (e.target === el) dismiss();
+  });
+  wireAppDialogKeys(el, dismiss);
   if (Number.isInteger(options.maxLength)) inp.maxLength = options.maxLength;
   options.setup?.(inp, finish);
   inp.addEventListener('keydown', (e) => {
     if (!options.multiline && e.key === 'Enter') {
       e.preventDefault();
-      ok();
+      if (options.saveOnDismiss) dismiss();
+      else ok();
     }
   });
   setTimeout(() => {
@@ -183,9 +317,8 @@ function openInAppConfirm(msg, onResult, o) {
     <h2 id="iacTitle">${escapeHtml(o.title || o.ok || trS('Confirm'))}</h2>
     <p class="iac-msg" id="iacMessage">${escapeHtml(msg)}</p>
     <div class="dialog-actions">
-      <button type="button" class="dp-cancel dialog-secondary" id="iacCancel">
-        ${escapeHtml(o.cancel || trS('Cancel'))}</button
-      ><button type="button" class="primary-btn dialog-primary" id="iacOk">
+      ${o.cancel && !o.notice ? `<button type="button" class="dialog-secondary" id="iacCancel">${escapeHtml(o.cancel)}</button>` : ''}
+      <button type="button" class="primary-btn dialog-primary" id="iacOk">
         ${escapeHtml(o.ok || 'OK')}
       </button>
     </div>
@@ -198,7 +331,7 @@ function openInAppConfirm(msg, onResult, o) {
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     onResult(v);
   };
-  document.getElementById('iacCancel').addEventListener('click', () => finish(false));
+  el.querySelector('#iacCancel')?.addEventListener('click', () => finish(false));
   document.getElementById('iacOk').addEventListener('click', () => finish(true));
   if (!o.must)
     el.addEventListener('click', (ev) => {
@@ -212,8 +345,8 @@ function openInAppConfirm(msg, onResult, o) {
     },
     () => finish(o.must ? null : false),
   );
-  if (o.notice) el.querySelector('#iacCancel').remove();
-  el.querySelector(o.notice ? '#iacOk' : '#iacCancel').focus({ preventScroll: true });
+  const first = o.notice ? el.querySelector('#iacOk') : el.querySelector('#iacCancel') || el.querySelector('.dialog-close');
+  first.focus({ preventScroll: true });
 }
 
 function wireLibraryTile(t, onOpen, onTap, allowMouseHold = false) {

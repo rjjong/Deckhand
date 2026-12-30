@@ -573,7 +573,7 @@ function editHistoryReason(deck, button) {
     }
     button.parentElement.querySelector('.hist-reason').textContent = entry.reason || '';
     scheduleSave(deck);
-  }, { maxLength: 500, confirmLabel: 'Save' });
+  }, { maxLength: 500, confirmLabel: 'Save', saveOnDismiss: true });
 }
 
 function wireHistImages(root, readOnly = false) {

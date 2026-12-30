@@ -1,4 +1,6 @@
+import { dismissFilters } from './helpers/filters.mjs';
 import { auditContrast } from './helpers/contrast.mjs';
+import { expectBottomSheet, waitForSheet } from './helpers/sheets.mjs';
 import { openTool, openPreferencesEntry, railLink } from './helpers/navigation.mjs';
 import { revealDeckCardActions } from './helpers/deck-card.mjs';
 import { markCurrentReleaseSeen } from './helpers/version.mjs';
@@ -183,11 +185,13 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
   });
   await page.locator('[data-setlife="0"]').click({delay:620});
   await page.locator('#setLifeInput').fill('37');
-  await page.locator('#setLifeOk').click();
+  await expect(page.locator('#setLifeOk, #setLifeCancel')).toHaveCount(0);
+  await page.locator('#setLifePopup .dialog-close').click();
   expect(await page.evaluate(()=>state.life.players[0].life)).toBe(37);
   await page.locator('[data-setlife="0"]').click({delay:620});
-  await page.locator('#setLifeInput').fill('5');
+  await page.locator('#setLifeInput').clear();
   await page.keyboard.press('Escape');
+  await expect(page.locator('#setLifePopup')).toHaveCount(0);
   expect(await page.evaluate(()=>state.life.players[0].life)).toBe(37);
   await page.locator('#lifeCogBtn').click();
   const menu=page.getByRole('dialog',{name:'Table menu'});
@@ -219,9 +223,7 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
   await page.locator('#mLifeSettings').click();
   const settings=page.locator('#lifeSettingsPanel .life-popup');
   await expect(settings.locator('button')).toHaveCount(1);
-  const bounds=await settings.boundingBox();
-  expect(bounds.y).toBeGreaterThanOrEqual(16);
-  expect(bounds.y+bounds.height).toBeLessThanOrEqual(464);
+  await expectBottomSheet(page, settings);
   expect(await settings.locator('.life-popup-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   const poison=settings.getByRole('checkbox',{name:'Track Poison',exact:true});
   const track=poison.locator('..').locator('.track');
@@ -240,7 +242,7 @@ test('Life table menus keep dice, history, settings and exact life editing usabl
   await page.locator('#lifeCogBtn').click();
   await page.locator('#restartLifeBtn').click();
   await expect(page.locator('#inAppConfirm')).toBeVisible();
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(page.locator('#lifeMenuPop')).toHaveCount(0);
   expect(await page.evaluate(()=>state.life.setupDone)).toBe(true);
   await page.locator('#lifeCogBtn').click();
@@ -316,7 +318,7 @@ test('Life radial controls fit the viewport, open Judge, and confirm leaving on 
   await expect(page.locator('#lifeOverlay')).toBeVisible();
   const confirm=page.getByRole('alertdialog',{name:'Leave Life Tracker?'});
   await holdLifeCenter(page,info.project.name,()=>expect(confirm).toBeVisible());
-  await confirm.getByRole('button',{name:'Cancel'}).click();
+  await confirm.locator('.dialog-close').click();
   await expect(page.locator('#lifeOverlay')).toBeVisible();
   await expect(radial).toHaveCount(0);
   await page.locator('#lifeCogBtn').click();
@@ -334,7 +336,7 @@ test('Life turn timer faces the active seat, advances on hold, and pauses on exi
   const enabled = setting.getByRole('checkbox', { name: 'Enable turn timer' });
   await expect(enabled).not.toBeChecked();
   await enabled.check();
-  await setting.getByRole('button', { name: 'Done' }).click();
+  await setting.locator('.card-transfer-close').click();
   await page.reload();
   await expect.poll(() => page.evaluate(() => state.homeLoaded && state.lifeTurnTimer)).toBe(true);
   await page.evaluate(() => {
@@ -869,7 +871,7 @@ test('Settings keeps account controls, preferences and backups together', async 
     await trigger.click();
     await expect(category.getByRole('dialog').locator(`#${body}`)).toBeVisible();
     expect(await closeStyle(category.locator('.card-transfer-close'))).toEqual(accountClose);
-    await category.getByRole('button', { name: 'Done', exact: true }).click();
+    await category.locator('.card-transfer-close').click();
     await expect(category).toHaveCount(0);
     await expect(trigger).toBeFocused();
   }
@@ -897,7 +899,7 @@ test('Settings keeps account controls, preferences and backups together', async 
   expect(await page.evaluate(()=>state.guild)).toBe(selected);
   await expect(category.locator(`[data-guild="${selected}"]`)).toHaveAttribute('aria-pressed', 'true');
   await expect(category.locator('[data-guild][aria-pressed="true"]')).toHaveCount(1);
-  await category.getByRole('button', { name: 'Done', exact: true }).click();
+  await category.locator('.card-transfer-close').click();
   await expect(page.locator('#guildBody')).toBeHidden();
   await page.locator('#settingsAccount').click();
   const backups = page.locator('#accountSheet').getByRole('region', { name: 'Backups' });
@@ -1249,7 +1251,7 @@ for (const [screen, id] of [['collection','colSet'], ['search','setSel']]) {
   });
 }
 
-test('Collection filters slide full screen and preserve, apply and reset owned-card filters', async ({page},info)=>{
+test('Collection filters apply on dismissal and support resetting owned-card filters', async ({page},info)=>{
   if (info.project.name === 'desktop') await page.setViewportSize({width:820,height:844});
   await expect.poll(()=>page.evaluate(()=>state.homeLoaded)).toBe(true);
   await page.evaluate(()=>{
@@ -1279,7 +1281,7 @@ test('Collection filters slide full screen and preserve, apply and reset owned-c
   await expect(page.locator('#colTypeText')).toHaveValue('');
   await expect(page.locator('[data-colcolor="G"]')).not.toBeChecked();
   await page.locator('#colFq').fill('Forest');
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#colSearchQ')).toHaveValue('Forest');
   expect(await page.evaluate(()=>state.searchName)).toBe('');
@@ -1310,7 +1312,7 @@ test('Decks and Collection search bars fill the page width and scroll with conte
       const filters=page.locator('#advancedSearchScreen');
       await expect(filters.locator('#folderViewToggle')).toHaveCount(0);
       await expect(filters).not.toContainText('Binder view');
-      await filters.locator('#advancedSearchClose').click();
+      await dismissFilters(page);
       await expect(filters).toHaveCount(0);
       await expect(page.locator('#folderViewToggle')).toHaveCount(0);
     }
@@ -1470,7 +1472,7 @@ test('Collection Add card opens Search and adds to the collection or selected bi
   expect(errors).toEqual([]);
 });
 
-test('Card Add keeps collection above Cancel with no decks or a long scrolling deck list', async ({page})=>{
+test('Card Add keeps the collection choice visible below short and long scrolling deck lists', async ({page})=>{
   for(const count of [0,24]){
     await page.evaluate(count=>{
       state.decksIndex=Array.from({length:count},(_,i)=>({id:'picker-'+i,name:'Deck '+i,format:'modern',cards:[]}));
@@ -1481,13 +1483,13 @@ test('Card Add keeps collection above Cancel with no decks or a long scrolling d
     await expect(picker.locator('[data-newdeck]')).toHaveCount(1);
     await expect(picker.locator('[data-deck]')).toHaveCount(count);
     await expect(collection).toBeInViewport();
-    await expect(picker.locator('#dpCancel')).toBeInViewport();
+    await expect(picker.locator('.dialog-close')).toBeInViewport();
     const list=await picker.locator('.deckpick-list').boundingBox();
-    const option=await collection.boundingBox(), cancel=await picker.locator('#dpCancel').boundingBox();
+    const option=await collection.boundingBox(), sheet=await picker.locator('.deckpick').boundingBox();
     expect(option.y).toBeGreaterThanOrEqual(list.y+list.height);
-    expect(option.y+option.height).toBeLessThanOrEqual(cancel.y);
+    expect(option.y+option.height).toBeLessThanOrEqual(sheet.y+sheet.height);
     if(count) expect(await picker.locator('.deckpick-list').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
-    await picker.locator('#dpCancel').click();
+    await picker.locator('.dialog-close').click();
     await expect(picker).toHaveCount(0);
   }
 });
@@ -1693,7 +1695,7 @@ test('Draft reset lives in the title bar and Players navigation replaces the Sea
   expect(await page.evaluate(()=>state.draft.seats.every(id=>state.draft.players.some(p=>p.id===id)))).toBe(true);
   await reset.click();
   await expect(page.locator('#inAppConfirm')).toContainText('Start a new draft?');
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(main.locator('.dr-seat')).toHaveCount(3);
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/draft-header-reset-${info.project.name}.png`});
@@ -1851,10 +1853,10 @@ test('Trade pins tabs below the title and confirmation at the bottom and keeps i
   await page.locator('#tradeClear').click();
   await expect(page.locator('#inAppConfirm')).toContainText('Clear the whole trade?');
   await expect(page.getByRole('alertdialog',{name:'Clear trade'})).toBeVisible();
-  await expect(page.locator('#iacCancel')).toBeFocused();
+  await expect(page.locator('#inAppConfirm .dialog-close')).toBeFocused();
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/trade-clear-dialog-${info.project.name}.png`});
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(main.locator('.trade-row')).toHaveCount(2);
   await page.locator('#tradeConfirm').click();
   await expect(page.locator('#inAppConfirm')).toContainText('Confirm this trade?');
@@ -1872,17 +1874,16 @@ test('shared dialogs fit small screens, keep keyboard focus and preserve require
     openInAppConfirm('Clear the whole trade?',value=>dialogResults.push(value),{title:'Clear trade',ok:'Clear trade',danger:true,icon:'trash'});
   });
   const dialog=page.getByRole('alertdialog',{name:'Clear trade'});
-  const box=await dialog.boundingBox();
-  expect(box.x).toBeGreaterThanOrEqual(16);
-  expect(box.y).toBeGreaterThanOrEqual(24);
-  expect(box.x+box.width).toBeLessThanOrEqual(304);
-  expect(box.y+box.height).toBeLessThanOrEqual(456);
+  await expectBottomSheet(page, dialog);
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-  await expect(page.locator('#iacCancel')).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.locator('#iacOk')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.locator('#iacCancel')).toBeFocused();
+  await expect(dialog.locator('#iacCancel')).toHaveCount(0);
+  await expect(dialog.locator('.dialog-close')).toBeFocused();
+  for(const key of ['Shift+Tab','Tab']){
+    await page.keyboard.press(key);
+    await expect(dialog.locator('#iacOk')).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(dialog.locator('.dialog-close')).toBeFocused();
+  }
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(()=>dialogResults)).toEqual([false]);
@@ -1896,6 +1897,7 @@ test('shared dialogs fit small screens, keep keyboard focus and preserve require
   const input=page.getByRole('textbox',{name:'Rename folder'});
   await expect(input).toBeFocused();
   await input.fill('New name');
+  await waitForSheet(page.locator('#inAppPrompt .app-dialog'));
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/prompt-dimir-${info.project.name}.png`});
   await input.press('Enter');
@@ -1929,12 +1931,12 @@ test('Collection value follows name and advanced filters, quantities and binder 
   await expect.poll(value).toBe('€20.00');
   await page.locator('#colChev').click();
   await page.locator('#colTypeText').fill('Artifact');
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect.poll(value).toBe('€16.00');
   expect(await page.evaluate(()=>priceHistOf('__col:all').at(-1)?.[1])).toBe(20);
   await page.locator('#colChev').click();
   await page.locator('#advancedSearchReset').click();
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect.poll(value).toBe('€20.00');
   await page.locator('[data-binderopen="value-fixture"]').click();
   await expect.poll(value).toBe('€10.00');
@@ -1956,7 +1958,7 @@ test('only supported formats appear in rules, search, collection and life setup'
   await expect(page.getByRole('dialog',{name:'Advanced search'}).getByText('Admiral',{exact:true})).toHaveCount(0);
   await expect(page.getByRole('dialog',{name:'Advanced search'}).getByText('Commander',{exact:true})).toBeVisible();
   await page.getByRole('dialog',{name:'Advanced search'}).getByText('Commander',{exact:true}).click();
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await page.locator('.app-navigation').getByRole('button',{name:'Collection',exact:true}).click();
   await page.locator('#colChev').click();
@@ -1964,7 +1966,7 @@ test('only supported formats appear in rules, search, collection and life setup'
   await expect(page.locator('#colAdvBox').getByText('Admiral',{exact:true})).toHaveCount(0);
   await expect(page.locator('#colAdvBox').getByText('Commander',{exact:true})).toBeVisible();
   await page.locator('#colAdvBox').getByText('Commander',{exact:true}).click();
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await page.locator('.app-navigation').getByRole('button',{name:'Life',exact:true}).click();
   await page.getByRole('button',{name:'New game'}).click();
@@ -2114,7 +2116,7 @@ test('Inspiration period filters live in advanced filters and the cards sit clos
     await periods.getByRole('button',{name:label,exact:true}).click();
     await expect(dialog).toBeVisible();
     await expect(periods.getByRole('button',{name:label,exact:true})).toHaveAttribute('aria-pressed','true');
-    await page.locator('#advGo').click();
+    await dismissFilters(page);
     await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
     await expect(page.locator('#inspFeed .if-tile').first()).toHaveAttribute('title',`${win} commander 1`);
     await expect(page.locator('[data-iflab]')).toContainText(`This ${win}`);
@@ -2126,7 +2128,7 @@ test('Inspiration period filters live in advanced filters and the cards sit clos
   await expect(page.locator('[data-ifwin="week"]')).toHaveAttribute('aria-pressed','true');
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-period-filters-${info.project.name}.png`});
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#inspFeed .if-tile').first()).toHaveAttribute('title','week commander 1');
   await checkSpacing();
   await page.screenshot({path:`var/previews/inspiration-compact-${info.project.name}.png`});
@@ -2206,7 +2208,7 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   expect((await input.boundingBox()).width).toBe(field.width);
   await toggle.click();
   await expect(dialog.locator('[data-inspiration-color]:checked')).toHaveCount(2);
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(()=>state.browseSel.combo)).toBe('gu');
   expect(await page.evaluate(()=>state.searchRan)).toBe(false);
@@ -2216,7 +2218,7 @@ test('Inspiration filters slide in beside a stable search bar and retain selecti
   expect(await page.evaluate(()=>state.browseSel.combo)).toBe('');
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-filters-${info.project.name}.png`});
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect(toggle).toBeFocused();
   await expect(page.locator('.app > .app-navigation')).not.toHaveAttribute('inert','');
@@ -2278,7 +2280,7 @@ test('clear search filters restores the random card and keeps the selected sort'
   await expect(page.locator('#cotdBox')).not.toHaveCSS('display','none');
 });
 
-test('advanced search fills the screen, retains filters through back, and applies or resets them', async ({ page }, info) => {
+test('advanced search applies filters on Back and accepts reset on backdrop dismissal', async ({ page }, info) => {
   if (info.project.name === 'desktop') await page.setViewportSize({width:820,height:844});
   const errors = [];
   page.on('pageerror', error=>errors.push(error.message));
@@ -2296,43 +2298,38 @@ test('advanced search fills the screen, retains filters through back, and applie
   await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
   const bounds = await dialog.boundingBox();
   expect(bounds).toEqual({x:0, y:0, ...page.viewportSize()});
+  const content = dialog.locator(':scope > .overlay-inner');
+  await waitForSheet(content);
+  const surface = await content.boundingBox();
+  expect(surface.y).toBeGreaterThan(0);
+  expect(surface.y + surface.height).toBeCloseTo(bounds.height, 0);
   const heading = await page.locator('#advancedSearchTitle').boundingBox();
   expect(Math.abs(heading.x + heading.width / 2 - bounds.width / 2)).toBeLessThan(1);
   expect(await page.locator('#advancedSearchTitle').evaluate(el=>getComputedStyle(el).fontFamily))
     .toBe(await page.locator('#brandTitle').evaluate(el=>getComputedStyle(el).fontFamily));
   const reset = await dialog.locator('#advancedSearchReset').boundingBox();
-  const back = await dialog.locator('#advancedSearchClose').boundingBox();
-  const menu = await dialog.locator('[data-app-menu]').boundingBox();
-  expect(menu.x + menu.width).toBeLessThanOrEqual(heading.x);
-  expect(back.x).toBeGreaterThanOrEqual(heading.x + heading.width);
-  const searchButton = page.getByRole('button', {name:'Search cards', exact:true});
-  const searchPosition = await searchButton.boundingBox();
-  expect(reset.y).toBe(searchPosition.y);
-  expect(reset.x + reset.width).toBeLessThan(searchPosition.x);
-  expect(searchPosition.width).toBe(54);
-  expect(searchPosition.height).toBe(54);
-  expect(bounds.width - searchPosition.x - searchPosition.width).toBe(16);
-  expect(bounds.height - searchPosition.y - searchPosition.height).toBe(16);
-  await expect(searchButton).toHaveCSS('border-radius', '50%');
+  expect(reset.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+  await expect(dialog.getByRole('button', {name:/Search cards|Back to|Close filters/})).toHaveCount(0);
   await expect(page.locator('#advName')).toHaveValue('Dragon');
   await page.locator('#oracleText').fill('draw');
   await page.locator('[data-cs="fmtSel"]').click();
   await page.locator('[data-csopt="fmtSel"][data-val="commander"]').click();
   await expect(page.locator('#oracleText')).toHaveValue('draw');
   await page.locator('#advancedSearchBody').evaluate(el=>el.scrollTop=400);
-  expect(await searchButton.boundingBox()).toEqual(searchPosition);
+  expect(await dialog.locator('#advancedSearchReset').boundingBox()).toEqual(reset);
   await page.locator('#advancedSearchBody').evaluate(el=>el.scrollTop=el.scrollHeight);
   const finalField = await dialog.locator('.adv-row').last().boundingBox();
-  expect(finalField.y + finalField.height).toBeLessThan(searchPosition.y);
+  expect(finalField.y + finalField.height).toBeLessThan(bounds.height);
   await expect(dialog.locator('.info-i')).toHaveCount(0);
   await page.screenshot({path:`var/previews/advanced-search-${info.project.name}.png`});
   await page.goBack();
   await expect(dialog).toHaveCount(0);
   await expect(advanced).toBeFocused();
+  expect(await page.evaluate(()=>state.searchRan)).toBe(true);
   await expect(page.locator('#searchName')).toHaveValue('Dragon');
   await advanced.click();
   await expect(page.locator('#oracleText')).toHaveValue('draw');
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect(dialog).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>state.searchRan)).toBe(true);
   expect(await page.evaluate(()=>buildAdvancedClause())).toContain('draw');
@@ -2346,8 +2343,9 @@ test('advanced search fills the screen, retains filters through back, and applie
   await expect(dialog).toBeVisible();
   await expect(page.locator('#oracleText')).toHaveValue('');
   await expect(page.locator('#advName')).toHaveValue('');
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>state.searchRan)).toBe(false);
   expect(errors).toEqual([]);
 });
 
@@ -2652,7 +2650,7 @@ test('Played with has two tabs and scopes recommendations to the selected comman
     expect(bounds.y).toBeCloseTo(header.y+header.height,0);
     expect(bounds.width).toBeCloseTo(460,0);
     expect(bounds.y+bounds.height).toBeCloseTo(page.viewportSize().height,0);
-    const back=await panel.getByRole('button',{name:'Back to inspiration'}).boundingBox();
+    const back=await panel.getByRole('button',{name:'Close filters'}).boundingBox();
     expect(back.x-bounds.x).toBeLessThan(30);
     await expect(panel.locator('.app-titlebar')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
     expect(await panel.evaluate(el=>getComputedStyle(el).backdropFilter)).toContain('blur');
@@ -2660,7 +2658,7 @@ test('Played with has two tabs and scopes recommendations to the selected comman
   }
   await panel.locator('[data-mode=out]').click();
   await panel.locator('input[aria-label="Card name"]').fill('Mana Vault');
-  await panel.getByRole('button',{name:'Apply filters'}).click();
+  await dismissFilters(page);
   await expect(panel).toHaveCount(0);
   await overlay.getByRole('tab',{name:'Similar'}).press('ArrowRight');
   await expect(overlay.locator('#playedWithBody')).toContainText('In decks led by');
@@ -2766,14 +2764,14 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await expect(actions.locator('.fab-action-label')).toHaveText([...(info.project.name==='mobile'?['Played with']:[]),'Add to Wants','Add to deck…','Add to collection…','Deselect all']);
   await actions.getByRole('button',{name:'Add to deck…'}).click();
   await expect(page.locator('#deckPickPopup [data-newdeck]')).toContainText('Fade Commander');
-  await page.locator('#dpCancel').click();
+  await page.locator('#deckPickPopup .dialog-close').click();
   await firstRow.nth(1).click();
   await expect(add).toHaveText('2');
   await page.screenshot({path:'var/previews/selected-'+info.project.name+'.png',scale:'css'});
   await add.click();
   await actions.getByRole('button',{name:'Add to collection…'}).click();
   await expect(page.locator('#acAdd')).toHaveText('Add to collection (2)');
-  await page.locator('#acCancel').click();
+  await page.locator('#addCollOverlay .card-transfer-close').click();
   await add.click();
   await actions.getByRole('button',{name:'Deselect all'}).click();
   await expect(add).toBeHidden();
@@ -2867,7 +2865,7 @@ test('Inspiration shares its background fade and opens recommendations and card 
   await drawer.locator('[data-mode=out]').click();
   await drawer.getByRole('button',{name:'Reset search filters'}).click();
   await expect(drawer.locator('[data-cs=detail-bracket]')).toContainText('Any bracket');
-  await drawer.getByRole('button',{name:'Back to inspiration'}).click();
+  await dismissFilters(page);
   await expect(drawer).toHaveCount(0);
   const original=await reco.boundingBox(), beforeTile=await firstRow.first().boundingBox();
   // An untrusted click bypasses the desktop mouse-preview shortcut and opens the full sheet.
@@ -2953,7 +2951,7 @@ test('Inspiration pins the tabs and scrolls the search bar below them', async ({
   await viewport.evaluate(el=>el.scrollTop=0);
   await page.locator('#bsChev').click();
   await expect(page.getByRole('dialog',{name:'Inspiration filters'})).toBeVisible();
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await mkdir('var/previews',{recursive:true});
   await page.screenshot({path:`var/previews/inspiration-integrated-sticky-${info.project.name}.png`});
@@ -3000,7 +2998,7 @@ test('Search and Spoilers scroll only between the title and tab bars', async ({ 
       await expect.poll(async()=>Math.round((await dialog.boundingBox()).x)).toBe(0);
       await expect.poll(()=>dialog.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
     }
-    await page.locator('#advancedSearchClose').click();
+    await dismissFilters(page);
     await expect(dialog).toHaveCount(0);
     await expect.poll(()=>viewport.evaluate(el=>Math.round(el.scrollTop))).toBe(Math.round(before));
     await page.screenshot({path:`var/previews/${screen}-scroll-${info.project.name}.png`});
@@ -3147,7 +3145,7 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   await expect(page.locator('#spBody .chip-label')).toContainText('Preview fixture');
   await filters.click();
   await expect(page.locator('#spFq')).toHaveCount(0);
-  await page.getByRole('button',{name:'Search cards',exact:true}).click();
+  await dismissFilters(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#brandTitle')).toHaveText('SPOILERS');
   await filters.click();
@@ -3157,7 +3155,7 @@ test('Spoilers show preview set icons beneath the advanced filter controls', asy
   await expect(page.locator('#spTypeText')).toHaveValue('');
   await expect(page.locator('[data-spcolor="R"]')).not.toBeChecked();
   await expect(set).toHaveAttribute('aria-pressed','false');
-  await page.getByRole('button',{name:'Back to spoilers',exact:true}).click();
+  await dismissFilters(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#spBody .sc-tile')).toHaveCount(2);
   expect(errors).toEqual([]);
@@ -3635,7 +3633,7 @@ test('Inspiration uses one result group and filters rising cards by identity',as
   await page.getByRole('tab',{name:'Trending'}).click();
   await page.locator('#bsChev').click();
   await page.locator('[data-inspiration-color="u"] + .mana-check').click();
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#inspFeed .if-tile')).toHaveCount(1);
   await expect(page.locator('#inspFeed .if-tile')).toHaveAttribute('title','Blue pick');
   await page.evaluate(()=>{
@@ -3650,7 +3648,7 @@ test('Inspiration uses one result group and filters rising cards by identity',as
   await page.locator('#bsChev').click();
   await page.locator('[data-cs=bsGroup]').click();
   await page.locator('[data-csopt=bsGroup][data-val=staples]').click();
-  await page.locator('#advancedSearchClose').click();
+  await dismissFilters(page);
   await expect(page.locator('#browseResults .sr-tile img').first()).toHaveAttribute('alt','Red pick');
   await expect(page.locator('#browseResults .edh-more')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -3740,13 +3738,13 @@ test('desktop Inspiration right-click offers actions for the clicked card', asyn
   await tile.click(right);
   await menu.getByText('Add to deck…').click();
   await expect(page.locator('#deckPickPopup')).toContainText('Add 1 card');
-  await page.locator('#dpCancel').click();
+  await page.locator('#deckPickPopup .dialog-close').click();
   await page.locator('[data-insp-tab="trending"]:visible').click();
   await tile.locator('img').click(right);
   await expect(menu.locator('button')).toHaveText(['Played with','Add to deck…','Add to collection…']);
   await menu.getByText('Add to collection…').click();
   await expect(page.locator('#addCollOverlay')).toContainText('Sol Ring');
-  await page.locator('#acCancel').click();
+  await page.locator('#addCollOverlay .card-transfer-close').click();
   await page.locator('#inspFeed .if-tile').nth(1).click(right);
   await menu.getByText('As commander').click();
   await expect(page.locator('#recoOverlay')).toContainText('Menu Commander');
@@ -3815,7 +3813,9 @@ test('Inspiration selects feed and Similar cards with single-card mobile shortcu
   await tiles.nth(1).click();
   await expect(fab).toHaveText('2');
   await fab.click();
-  await expect(actions.locator('.fab-action')).toHaveCount(3);
+  await expect(actions.locator('.fab-action-label')).toHaveText([
+    'Add to Wants', 'Add to deck…', 'Add to collection…', 'Deselect all',
+  ]);
   await actions.locator('.fab-menu-close').click();
   await tiles.nth(1).click();
   await fab.click();
@@ -4062,13 +4062,13 @@ test('Inspiration browses public deck boxes, loads more and opens the shared dec
     await page.locator('[data-cs="'+id+'"]').click();
     await page.locator('[data-csopt="'+id+'"][data-val="'+value+'"]').click();
   }
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect.poll(()=>Object.fromEntries(new URL(calls.at(-1),page.url()).searchParams)).toEqual({
     sort:'likes', format:'commander', color:'ur', date:'month', completion:'complete'
   });
   await page.locator('#bsChev').click();
   await page.locator('#advancedSearchReset').click();
-  await page.locator('#advGo').click();
+  await dismissFilters(page);
   await expect(page.locator('#advancedSearchScreen')).toHaveCount(0);
   await expect.poll(()=>calls.at(-1)).toBe('/api/public-decks?sort=likes');
   await page.locator('#insp-decks').press('ArrowLeft');
@@ -4130,12 +4130,12 @@ test('Draft selects the booster size and supports guest requests by code or link
     }
     await route.fulfill({json:{event,now:Date.now()}});
   });
-  await page.getByRole('button',{name:'Open event'}).click();
+  await page.getByRole('button',{name:'Open event',exact:true}).click();
   await expect(page).toHaveURL(/\?event=ABL4ZJ38#limited$/);
   const submit=page.getByRole('button',{name:'Request a seat'});
-  await page.getByLabel('Username').fill('   ');
+  await page.getByLabel('Your name').fill('   ');
   await expect(submit).toBeDisabled();
-  await page.getByLabel('Username').fill('  Kay  ');
+  await page.getByLabel('Your name').fill('  Kay  ');
   await submit.click();
   await expect(page.getByText(/Waiting for the organizer/)).toBeVisible();
   expect(entered).toBe('Kay');

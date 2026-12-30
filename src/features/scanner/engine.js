@@ -120,6 +120,18 @@ function scannerCanRunCornerWorker(device = globalThis.navigator) {
   );
 }
 
+async function scannerManifest(signal) {
+  // A new URL prevents a cached Cornelius manifest from selecting the old model.
+  const response = await fetch(
+    SCANNER_ASSET_BASE +
+      '/assets/manifest.json?detector=fastweb-single-1.39-05d2b90b928a&catalog=server-v2',
+    { signal },
+  );
+  if (!response.ok)
+    throw new Error('Card recognition could not load. Check your connection and try again.');
+  return response.json();
+}
+
 async function scannerCreateEngine({
   signal,
   onProgress = () => {},
@@ -132,15 +144,7 @@ async function scannerCreateEngine({
       'This browser cannot run the scanner. Try a current Chrome, Safari or Firefox.',
     );
   signal?.throwIfAborted();
-  // A new URL prevents a cached Cornelius manifest from selecting the old model.
-  const response = await fetch(
-    SCANNER_ASSET_BASE +
-      '/assets/manifest.json?detector=fastweb-single-1.39-05d2b90b928a&catalog=server-v2',
-    { signal },
-  );
-  if (!response.ok)
-    throw new Error('Card recognition could not load. Check your connection and try again.');
-  const manifest = await response.json();
+  const manifest = await scannerManifest(signal);
   signal?.throwIfAborted();
   const workerFile = detectorOnly ? 'corner.worker.mjs' : 'scanner.worker.mjs';
   const worker = new Worker(SCANNER_ASSET_BASE + '/' + workerFile + '?v=' + DECKHAND_BUILD, {

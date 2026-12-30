@@ -392,7 +392,7 @@ html .deckpick-scrim > .deckpick.life-sheet {
   box-shadow: 0 20px 64px rgb(0 0 0 / 0.35);
 }
 
-html :is(#lifeMenuShield, #diceShield, #lifePanelShield) {
+html #lifeMenuShield {
   background: rgb(0 0 0 / 0.55);
   backdrop-filter: blur(6px);
 }
@@ -617,7 +617,7 @@ html #setLifePopup #setLifeInput {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  html :is(#lifeMenuShield, #diceShield, #lifePanelShield) {
+  html #lifeMenuShield {
     backdrop-filter: none;
   }
 }

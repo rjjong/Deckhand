@@ -74,7 +74,7 @@ internal fun ImportWants(folder:String,dao:OracleDao,close:()->Unit,save:(List<C
         message=if(value.length>65536)"Use a list up to 64K." else ""
     }
     val open=rememberListPicker({preview=null;message="Choose a TXT or CSV file up to 64K."},::edit)
-    AlertDialog(onDismissRequest=close,title={Text("Import cards")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Import cards")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             Text(folder,color=Accent)
             OutlinedTextField(text,::edit,enabled=!busy,modifier=Modifier.fillMaxWidth(),
@@ -111,6 +111,5 @@ internal fun ImportWants(folder:String,dao:OracleDao,close:()->Unit,save:(List<C
             catch(_:Exception){message="Couldn’t read the offline catalog. Try again."}
             finally{busy=false}
         }
-    }){Text(if(busy)"Checking…" else if(preview==null)"Review" else "Import")}},
-    dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    }){Text(if(busy)"Checking…" else if(preview==null)"Review" else "Import")}})
 }

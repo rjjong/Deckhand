@@ -294,14 +294,13 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
             val qty=missing.values.sum()
             if(qty>0 && missing.keys.all{it in printings}){
                 Button(colors=goldButtonColors(),onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("Add $qty basic lands")}
-                if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Add to ${deck.name}?")},
+                if(confirm)SheetDialog(onDismissRequest={confirm=false},title={Text("Add to ${deck.name}?")},
                     text={Text(missing.entries.joinToString("\n"){"${it.value} × ${it.key}"}+
                         "\n\n${facts.current} → ${facts.current+qty} lands. Existing cards stay in the deck.")},
                     confirmButton={TextButton(onClick={
                         confirm=false
                         add(missing.map{(name,n)->Copy(deck.id,printings.getValue(name),name,qty=n)})
-                    }){Text("Add lands")}},
-                    dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}})
+                    }){Text("Add lands")}})
             }
         }
     }

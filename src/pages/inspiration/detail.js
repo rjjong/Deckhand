@@ -527,7 +527,6 @@ function openDetailFilters(view) {
     <p class="hint">Colors narrow card results. Deck filters apply to recommendations${view.commander ? ' and decks' : ''}.</p>`;
   document.body.insertAdjacentHTML('beforeend', advancedFilterPanelHtml({
     title: 'Inspiration filters',
-    back: 'Back to inspiration',
     browse: true,
     detail: true,
     body,
@@ -649,27 +648,31 @@ function openDetailFilters(view) {
         input.focus();
       }),
   );
-  const close = () => closeTopOverlay();
+  const close = () => {
+    closeNameSuggest();
+    closeTopOverlay();
+  };
   pushOverlay('detailFilters', () => {
     closeNameSuggest();
+    draft.name = input.value.trim();
     button.setAttribute('aria-expanded', 'false');
     fadeDialog(root, () => {
       root.remove();
-      if (button.isConnected) button.focus({ preventScroll: true });
+      if (!button.isConnected || view.el.classList.contains('dialog-leaving')) return;
+      button.focus({ preventScroll: true });
+      const keys = new Set([...Object.keys(view.filters), ...Object.keys(draft)]);
+      if ([...keys].some(key => (draft[key] || '') !== (view.filters[key] || '')))
+        applyDetailFilters(view, draft);
     });
   });
-  root.querySelector('header button').onclick = close;
+  wireFilterDismiss(root, close);
+  root.querySelector('#detailFilterClose').onclick = close;
   root.querySelector('#detailFilterReset').onclick = () => {
     draft = {};
     open = '';
     input.value = '';
     draw();
     if (!view.commander) loadThemes();
-  };
-  root.querySelector('#detailFilterGo').onclick = () => {
-    draft.name = input.value.trim();
-    close();
-    applyDetailFilters(view, draft);
   };
   wireAppDialogKeys(root, close);
   draw();

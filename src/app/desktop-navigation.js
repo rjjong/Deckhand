@@ -5,7 +5,7 @@ function desktopDestinations() {
     ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
     { k: 'spoilers', l: 'Spoilers', i: ICONS.spoilers, group: 'library' },
     ...(ACCOUNT_OWNER ? [{ k:'playgroup', l:'Playgroup', i:groupIcon, group:'library' }] : []),
-    { k: 'limited', l: 'Limited Events', i: limitedIcon(), group: 'tools' },
+    { k: 'limited', l: 'Events', i: limitedIcon(), group: 'tools' },
     { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
     { k: 'lands', l: 'Land Calculator', i: LAND_ICON, group: 'tools' },
     { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },
@@ -156,6 +156,7 @@ function showDesktopJump() {
             `<button type="button" data-index="${i}" class="${i === 0 ? 'current' : ''}">${icon}<span>${escapeHtml(name)}</span><small>${type}</small></button>`,
         )
         .join('') || '<p>No matches</p>';
+    limitedBadges(list);
     list.scrollTop = 0;
   }
   function choose(i) {
@@ -196,6 +197,20 @@ document.addEventListener('click', (e) => {
 window.addEventListener(
   'keydown',
   (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.isComposing && !e.defaultPrevented &&
+        ['z', 'y'].includes(e.key?.toLowerCase()) && cardPanelEnabled() &&
+        state.screen === 'decklist' && state.builderTab === 'list' && !state.modal &&
+        !e.target.isContentEditable && !e.target.closest?.('input, textarea, select, [role="textbox"]') &&
+        state.overlayStack.every(entry => entry.id === 'cardSheet' || isLeftPanelEntry(entry)) &&
+        !document.querySelector('dialog[open], [aria-modal="true"]:not(.dialog-leaving), #sharedDeck, #tileMenuPop')) {
+      const step = e.key.toLowerCase() === 'z' ? 'undo' : 'redo';
+      const button = document.querySelector(`#deckMeterRow [data-deck-step="${step}"]`);
+      if (button && !button.disabled && !button.closest('[inert]') && button.getClientRects().length) {
+        e.preventDefault();
+        button.click();
+      }
+      return;
+    }
     if (
       (e.ctrlKey || e.metaKey) &&
       !e.shiftKey &&

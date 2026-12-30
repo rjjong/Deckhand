@@ -151,8 +151,18 @@ deck's printing, and keeps virtual rows tied to their actual collection item for
 details navigation. The view never copies inventory or moves a card's binder.
 The **In collection** link in Card Details counts all owned printings of a
 card. Its popup groups copies by set, collector number, and foil status.
-Deck locations use the same allocation as Playing. Remaining copies link to
-their binders or the unfiled cards in Collection.
+Deck locations use the same allocation as Playing. Android receives each
+allocation on the Playing row in `playedBy`. When a deck uses part of a stack,
+only the remainder is available in the binder or Unsorted.
+
+Some older records assign the last copy in a binder to a physical deck with
+the same card name. When their printings or finishes differ, card details
+show both locations. Exact matches count once until a binder edit identifies
+a separate copy. Viewing the card never writes inventory. Changing the printing
+or finish from that binder saves the deck copy as unfiled inventory at its
+previous printing and finish, and keeps the selected printing in the binder.
+If the stack had spare copies, the reserved quantity is moved out of the
+stack without increasing the total. Proxies and virtual decks use no stock.
 
 Basic lands are outside collection and ownership tracking. `isCollectionBasicLand()`
 uses the Basic Land type and known basic names for older records with no type line,
@@ -953,6 +963,13 @@ identities the newer change timestamp wins, with the server winning ties. On the
 first join, matching server records take precedence; local-only records are added.
 SQLite transactions retain deletion tombstones and stable paginated revision cursors.
 Sync runs after startup, edits, reconnect/foreground and a visible 30-second tick.
+The web client retries a failed connection, an unreadable or incomplete success
+response, or HTTP 502/503/504 up to twice within the original request timeout.
+Both retries use the same timestamps, payload and pagination cursor. Switching
+accounts cancels retries. Server validation errors and responses with a
+Retry-After header bypass these immediate retries. Android retries a first
+DNS failure on an idle library read after three seconds. Repeated failures
+still generate diagnostics.
 Failed/offline uploads retain their markers. Receiving saved games does not change
 an active table; displaying only ten recent games does not delete older server saves.
 

@@ -62,13 +62,13 @@ internal fun LimitedPage(account:AccountModel,cache:OfflineCards,c:LimitedContro
     }
     BackHandler{back()}
     if(form.isNotEmpty() && (form!="edit" || e!=null)){
-        LimitedSetup(if(form=="edit")e else null,form=="draft" || form=="edit" && e?.draft==true,cache,c){form=""}
+        LimitedSetup(if(form=="edit")e else null,if(form=="edit")requireNotNull(e).kind else form,cache.dao,c){form=""}
         return
     }
     val view=androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(e?.active,view){
+    DisposableEffect(e?.active,e?.casual,view){
         val old=view.keepScreenOn
-        if(e?.active==true)view.keepScreenOn=true
+        if(e?.active==true && !e.casual)view.keepScreenOn=true
         onDispose{view.keepScreenOn=old}
     }
     val slot=c.booster
@@ -79,7 +79,7 @@ internal fun LimitedPage(account:AccountModel,cache:OfflineCards,c:LimitedContro
     Column(Modifier.fillMaxSize().pageInsets()){
         GlassPage(header={
             Column(Modifier.padding(horizontal=8.dp)){
-                MobileBar(e?.name?:"Limited Events",::back,e?.let{if(it.draft)"Booster Draft" else "Sealed"}){
+                MobileBar(e?.name?:"Events",::back,e?.kindName){
                     HeaderIconButton(onClick={dialog="settings"}){Icon(Icons.Default.Settings,"Event preferences")}
                 }
             }
@@ -92,7 +92,7 @@ internal fun LimitedPage(account:AccountModel,cache:OfflineCards,c:LimitedContro
                     if(c.problem.isNotBlank())Text(c.problem,Modifier.fillMaxWidth().clickable{c.problem="";c.reload()},color=IssueRed)
                     if((c.loggedIn || c.code.isNotEmpty()) && !c.connected)Text(if(e==null)"Connecting to events…" else "Reconnecting… Timers may be out of date.",color=Muted)
                     if(e!=null){
-                        if(!c.loggedIn && e.status=="visitor" && (!e.draft || !e.guests)){
+                        if(!c.loggedIn && e.status=="visitor" && !e.guests){
                             Text("The organizer requires an account for this event.",color=Muted)
                             EventAction("Sign in"){dialog="account"}
                         }else LimitedRoom(e,c,account,{form="edit"})
@@ -101,6 +101,7 @@ internal fun LimitedPage(account:AccountModel,cache:OfflineCards,c:LimitedContro
                         else OutlinedButton(onClick={c.reload()}){Text("Retry")}
                     }else{
                         fun choose(kind:String){if(c.loggedIn)form=kind else dialog="account"}
+                        ConstructedTile{choose("constructed")}
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                             CreateTile(true){choose("draft")}
                             CreateTile(false){choose("sealed")}
@@ -109,7 +110,7 @@ internal fun LimitedPage(account:AccountModel,cache:OfflineCards,c:LimitedContro
                             Icon(Icons.Default.Add,null)
                             Text("Join event",Modifier.padding(start=6.dp))
                         }
-                        if(!c.loggedIn)Text("Join a draft with a username. Sign in to host events or join Sealed.",color=Muted,fontSize=13.sp)
+                        if(!c.loggedIn)Text("Join an event with your name. Sign in to host.",color=Muted,fontSize=13.sp)
                         val list=c.events
                         EventCategory("Invitations",list.filter{it.status=="invited"},c)
                         EventCategory("Active events",list.filter{it.active},c)
@@ -121,19 +122,42 @@ internal fun LimitedPage(account:AccountModel,cache:OfflineCards,c:LimitedContro
             }
         }
     }
-    if(dialog=="settings")LimitedPreferences{dialog=""}
+    if(dialog=="settings")LimitedPreferences(c){dialog=""}
     if(dialog=="join"){
         var value by remember{mutableStateOf("")}
-        AlertDialog(onDismissRequest={dialog=""},title={Text("Join event")},text={
+        SheetDialog(onDismissRequest={dialog=""},title={Text("Join event")},text={
             Column{
                 Text("Scan the organizer’s QR code with your phone camera or enter the event code here.",color=Muted)
                 OutlinedTextField(value,{value=it.take(100)},singleLine=true,label={Text("Event code or link")})
             }
-        },confirmButton={TextButton(enabled=eventCode(value)!=null,onClick={c.open(eventCode(value)!!);dialog=""}){Text("Open")}},
-            dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
+        },confirmButton={TextButton(enabled=eventCode(value)!=null,onClick={c.open(eventCode(value)!!);dialog=""}){Text("Open")}})
     }
     if(dialog=="account" && !account.active && !account.busy)
         AccountSheet(account,{},close={dialog=""})
+}
+
+@Composable
+private fun ConstructedTile(click:()->Unit){
+    Surface(onClick=click,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=Glass,
+        border=BorderStroke(1.dp,Accent.copy(.48f))){
+        Row(Modifier.background(Brush.horizontalGradient(listOf(Accent.copy(.24f),Color.Transparent))).padding(14.dp),
+            verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.width(90.dp).height(72.dp),contentAlignment=Alignment.Center){
+                for(i in listOf(-1,1,0)){
+                    Box(Modifier.offset((i*18).dp).rotate(i*9f).size(42.dp,64.dp)
+                        .clip(RoundedCornerShape(5.dp)).background(Brush.radialGradient(listOf(Accent,Color(0xff131828))))
+                        .border(1.dp,Color.White.copy(.65f),RoundedCornerShape(5.dp)),contentAlignment=Alignment.Center){
+                        Icon(painterResource(R.drawable.rarity),null,tint=Color.White,modifier=Modifier.size(24.dp))
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).padding(start=14.dp)){
+                Text("Constructed",fontWeight=FontWeight.Bold,fontSize=18.sp)
+                Text("Bring a deck for casual or professional play",fontSize=13.sp,color=Muted)
+            }
+            Icon(Icons.Default.KeyboardArrowRight,null,tint=AccentText)
+        }
+    }
 }
 
 @Composable
@@ -188,7 +212,7 @@ private fun EventCategory(title:String,events:List<LimitedEvent>,c:LimitedContro
                 e.art?.let{AsyncImage(photo(it,"art_crop"),null,Modifier.matchParentSize().alpha(.48f),contentScale=ContentScale.Crop)}
                 Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xe5101013),Color(0x75121216)))).padding(15.dp)){
                     Text(e.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=18.sp)
-                    Text((if(e.draft)"Draft" else "Sealed")+" · "+eventDate(e.startAt),fontSize=13.sp,color=Color.LightGray)
+                    Text(e.kindName+" · "+eventDate(e.startAt),fontSize=13.sp,color=Color.LightGray)
                     Text(when{
                         e.status=="invited"->"Invited by "+e.organizer
                         e.awaitingReturn->if(e.managing)"Review opened boosters" else "Return cards to "+e.organizer
@@ -209,16 +233,27 @@ internal fun EventToggle(name:String,value:Boolean,change:(Boolean)->Unit){
 }
 
 @Composable
-private fun LimitedPreferences(close:()->Unit){
+private fun LimitedPreferences(c:LimitedController,close:()->Unit){
     val ctx=LocalContext.current
     val prefs=ctx.alertPrefs()
+    var confirm by remember(c){mutableStateOf(false)}
+    if(confirm){
+        EventConfirm("Clear event history?",
+            "Remove completed and cancelled events from your history only? Other players and outstanding card returns are unaffected.",
+            "Clear history",{confirm=false}){
+            close()
+            c.action("clear-history")
+        }
+        return
+    }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ctx.scheduleSocialAlerts()}
-    AlertDialog(onDismissRequest=close,title={Text("Event preferences")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Event preferences")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
-            for((key,title) in listOf("events" to "Event notifications","limited:invite" to "Invitations",
+            val notifications=if(c.loggedIn)listOf("events" to "Event notifications","limited:invite" to "Invitations",
                 "limited:start" to "Event starting","limited:round" to "Round and matchup",
-                "limited:result" to "Result requests","limited:warnings" to "Timer warnings",
-                "limited:vibrate" to "Vibrations","limited:sound" to "Timer sounds")){
+                "limited:result" to "Result requests") else emptyList()
+            val timers=listOf("limited:warnings" to "Timer warnings","limited:vibrate" to "Vibrations","limited:sound" to "Timer sounds")
+            for((key,title) in notifications+timers){
                 var enabled by remember(key){mutableStateOf(prefs.getBoolean(key,true))}
                 EventToggle(title,enabled){
                     enabled=it
@@ -229,6 +264,9 @@ private fun LimitedPreferences(close:()->Unit){
                     }
                 }
             }
+            ClearHistoryButton("Clear event history",!c.busy && c.events.any{it.finished && !it.awaitingReturn}){
+                confirm=true
+            }
         }
-    },confirmButton={TextButton(onClick=close){Text("Done")}})
+    })
 }

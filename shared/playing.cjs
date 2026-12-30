@@ -60,15 +60,64 @@ function* allocatePlayingCopies(owned, physical) {
       ? owned.slice().sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0))
       : [];
   for (const slot of slots) {
-    const { card, deck } = slot;
-    let item = assigned.get(slot);
-    if (!item) {
-      item = fallback.find((candidate) => remaining.get(candidate) > 0);
-      if (!item) continue;
-      reserve(item);
+    if (assigned.has(slot)) continue;
+    let item = fallback.find((candidate) => remaining.get(candidate) > 0);
+    if (!item) break;
+    // On a name-only fallback, don't exhaust a binder if loose stock
+    // remains. Never displace an exact printing with an unrelated edition.
+    if (item.binder && remaining.get(item) === 1) {
+      item = unfiled.find((candidate) => remaining.get(candidate) > 0) || item;
     }
-    yield { item, deck, card };
+    assigned.set(slot, item);
+    reserve(item);
   }
+  for (const slot of slots) {
+    const item = assigned.get(slot);
+    if (item) yield { item, deck: slot.deck, card: slot.card };
+  }
+}
+
+// Older inventories can have a binder stack backing a physical deck slot.
+// The deck has its own printing, which may only match the stack by name.
+function playingBinderCopy(item, card) {
+  const copy = { ...item, binder: null, qty: 1 };
+  if (!card.set || !card.collector_number || playingStackMatches(item, card)) return copy;
+  const foil = !!card._foilPick;
+  const id = card.id;
+  const image = card.image_uris || card.card_faces?.[0]?.image_uris;
+  const img = image?.normal || image?.large || image?.small ||
+    (id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+      ? 'https://cards.scryfall.io/normal/front/' + id[0] + '/' + id[1] + '/' + id + '.jpg'
+      : '');
+  return {
+    ...copy,
+    set: card.set, set_name: card.set_name || '', cn: String(card.collector_number),
+    img, foil, eur: Number(card.prices?.[foil ? 'eur_foil' : 'eur']) || null,
+    rarity: card.rarity || '', border_color: card.border_color || '',
+  };
+}
+
+// A partially used stack already has separate copies. When none remain,
+// only a different printing or finish demonstrates an additional copy.
+// In particular, transferring matching copies between decks must not
+// multiply the quantities left on their original inventory records.
+function separateBinderQty(item, assigned) {
+  if (!item.binder || assigned.length !== Number(item.qty ?? 1)) return 0;
+  return assigned.filter((copy) =>
+    String(copy.set || '').toLowerCase() !== String(item.set || '').toLowerCase() ||
+    String(copy.cn || '') !== String(item.cn || '') ||
+    !!copy.foil !== !!item.foil
+  ).length;
+}
+
+// Only an explicit binder edit persists the separation. Re-evaluating the
+// current assignments prevents a second edit from adding another deck copy.
+function separateBinderCopies(owned, physical, item) {
+  if (!item.binder) return [];
+  const copies = [];
+  for (const assignment of allocatePlayingCopies(owned, physical))
+    if (assignment.item === item) copies.push(playingBinderCopy(item, assignment.card));
+  return copies;
 }
 
 // Match an existing deck slot to the chosen physical printing without
@@ -94,4 +143,4 @@ function assignOwnedPrinting(slot, item) {
 }
 
 if (typeof module !== 'undefined' && module.exports)
-  module.exports = { playingNameKey, allocatePlayingCopies, assignOwnedPrinting };
+  module.exports = { playingNameKey, allocatePlayingCopies, assignOwnedPrinting, playingBinderCopy, separateBinderCopies, separateBinderQty };

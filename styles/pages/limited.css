@@ -1,4 +1,4 @@
-/* Limited events use the main viewport. The art scrolls under the glass header. */
+/* Events use the main viewport. The art scrolls under the glass header. */
 html #root .app > main.limited-main.page-frame {
   max-width: none;
   padding-inline: 0 !important;
@@ -92,6 +92,54 @@ html #root .app > main.limited-main:has(.le-banner) > .page-content {
   width: 21px;
   height: 21px;
 }
+.le-scheduled[hidden] {
+  display: none !important;
+}
+.desktop-jump .le-menu-icon {
+  overflow: visible;
+}
+.le-scheduled:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  order: 1;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--scheme-accent) 15%, var(--ink));
+  color: var(--scheme-accent);
+  font: 700 12px/16px system-ui, sans-serif;
+}
+html.desk .app > nav.app-navigation .banner-tab .le-scheduled svg,
+.le-scheduled[data-scheduled-count] svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+#limitedRow {
+  position: relative;
+}
+#limitedRow .le-scheduled {
+  position: absolute;
+  right: 40px;
+}
+#limitedRow:has(.le-scheduled:not([hidden])) .hub-copy {
+  padding-right: 56px;
+}
+@media (max-width: 1199px) {
+  html.desk [data-rail-page="limited"] .le-menu-icon:has(+ .le-scheduled:not([hidden])) {
+    transform: translate(-6px, -3px);
+  }
+  html.desk [data-rail-page="limited"] .le-scheduled {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    gap: 2px;
+    padding: 1px 5px;
+    font-size: 11px;
+  }
+}
 html .app-header:has(#limitedPrefs) #brandTitle {
   display: flex;
   flex-direction: column;
@@ -157,6 +205,7 @@ html.desk .app-header:has(#limitedBack) #brandTitle {
   gap: 14px;
 }
 .le-choices {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(10px, 2vw, 18px);
 }
 #limitedBody .le-create {
@@ -176,6 +225,48 @@ html.desk .app-header:has(#limitedBack) #brandTitle {
 }
 #limitedBody .le-create.sealed {
   --accent: var(--gold);
+}
+#limitedBody .le-create.constructed {
+  --accent: var(--scheme-label);
+}
+.constructed .le-illustration i {
+  border: 4px solid #131828;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px #fff6,
+    0 5px 10px #0005;
+  background: radial-gradient(ellipse, var(--accent), #131828 86%);
+}
+.constructed .le-illustration i:first-child {
+  transform: translate(-24px, 1px) rotate(-8deg);
+}
+.constructed .le-illustration i:nth-child(2) {
+  transform: translate(24px, 1px) rotate(8deg);
+}
+@media (max-width: 620px) {
+  .le-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #limitedBody .le-create.constructed {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 39% 1fr;
+    text-align: left;
+    padding: 8px 14px;
+  }
+  .constructed .le-illustration {
+    grid-row: span 2;
+    margin: 0;
+    width: 100%;
+    height: 94px;
+    transform: scale(0.74);
+  }
+  .constructed strong {
+    align-self: end;
+  }
+  .constructed small {
+    align-self: start;
+  }
 }
 #limitedBody .le-create strong {
   font-size: clamp(16px, 2.5vw, 20px);
@@ -402,6 +493,47 @@ details.le-box {
   border-top: 1px solid var(--le-line);
   padding-top: 12px;
 }
+.le-art-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--le-bg);
+}
+.le-art-preview img {
+  display: block;
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+.le-art-preview span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 6px 10px;
+  color: white;
+  background: #000a;
+}
+.le-art-results:empty {
+  display: none;
+}
+.le-art-results:has(button) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 34dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.le-art-results .cover-opt {
+  color: inherit;
+}
+.le-art-results .cover-opt img {
+  aspect-ratio: 1.5;
+  object-fit: cover;
+}
+.le-art-results span {
+  font-size: 13px;
+}
 .le-banner {
   position: relative;
   isolation: isolate;
@@ -612,6 +744,35 @@ details.le-box {
 .le-dialog .le-number select {
   width: auto;
   margin: 0;
+}
+.le-mode {
+  display: flex;
+  border-radius: 14px;
+  background: var(--le-bg);
+  border: 1px solid var(--le-line);
+  padding: 4px;
+}
+.le-mode label {
+  position: relative;
+  text-align: center;
+  flex: 1;
+  border-radius: 10px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.le-mode label:has(:checked) {
+  color: var(--scheme-label);
+  background: color-mix(in srgb, var(--scheme-accent) 15%, var(--ink));
+}
+.le-mode label:focus-within {
+  outline: 2px solid var(--scheme-label);
+}
+.le-mode input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
 }
 .le-toggle {
   cursor: pointer;

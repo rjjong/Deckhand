@@ -34,6 +34,8 @@ data class Shelf(@PrimaryKey val id: String = UUID.randomUUID().toString(), val 
 }
 val unsorted = Shelf("unsorted","Unsorted")
 
+data class PlayingDeck(val deck:String,val printing:String,val edition:String?,val foil:Boolean,val qty:Int)
+
 @Entity(primaryKeys=["shelf","printing","section","foil","proxy"])
 data class Copy @Ignore constructor(val shelf: String, val printing: String, val name: String,
     val section: String = "", val foil: Boolean = false, val proxy: Boolean = false,
@@ -51,6 +53,8 @@ data class Copy @Ignore constructor(val shelf: String, val printing: String, val
     @JvmField var eur:Double?=null
     @Ignore @JvmField var location:String?=null
     @Ignore @JvmField var inUse:Boolean=false
+    @Ignore @JvmField var playedBy:List<PlayingDeck>?=null
+    @Ignore @JvmField var separateQty:Int?=null
 }
 
 @Dao

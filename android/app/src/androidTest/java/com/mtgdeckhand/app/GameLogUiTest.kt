@@ -106,7 +106,7 @@ class GameLogUiTest {
             click("Add player")
             waitFor("Guest · Choose deck")
             assertFalse(nodes(ui.rootInActiveWindow).any{it.text=="Opponent or matchup"})
-            click("Save game")
+            click("Log game")
             val game=requireNotNull(saved.get())
             assertEquals("L",game.res)
             assertEquals("alice",game.winner)

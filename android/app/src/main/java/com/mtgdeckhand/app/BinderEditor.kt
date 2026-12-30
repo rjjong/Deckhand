@@ -57,8 +57,10 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
     var name by remember{mutableStateOf(binder.name)}
     var friendsVisible by remember{mutableStateOf(original.friendsVisible)}
     var icons by remember{mutableStateOf(original.glyphs)}
-    var view by remember{mutableStateOf(if(original.view.sort=="added")original.view.copy(sort="name",sortDir="asc") else original.view)}
-    var rules by remember{mutableStateOf(original.rules.copy(color=expand(original.rules.color)))}
+    val initialView=remember{if(original.view.sort=="added")original.view.copy(sort="name",sortDir="asc") else original.view}
+    val initialRules=remember{original.rules.copy(color=expand(original.rules.color))}
+    var view by remember{mutableStateOf(initialView)}
+    var rules by remember{mutableStateOf(initialRules)}
     var min by remember{mutableStateOf(rules.price?.min?.toString()?:"0")}
     var max by remember{mutableStateOf(rules.price?.max?.toString().orEmpty())}
     var confirm by remember{mutableStateOf(false)}
@@ -69,6 +71,14 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
         max.isNotBlank() && (high==null || !high.isFinite() || high<=low))
     val updated=rules.copy(price=if(priced)PriceBand(low?:0.0,high) else null)
     val clash=others.firstOrNull{it.id!=binder.id && it.binderSettings?.rules?.clashes(updated)==true}
+    val valid=name.isNotBlank() && !invalid && clash==null
+    fun commit(visible:Boolean){
+        save(binder.copy(name=name.trim(),binderSettings=BinderSettings(icons,view,updated,visible)))
+    }
+    fun dismiss(){
+        val changed=friendsVisible!=original.friendsVisible || name.trim()!=binder.name || icons!=original.glyphs || view!=initialView || updated!=initialRules
+        if(valid && changed && binder.name.isNotEmpty())commit(friendsVisible) else close()
+    }
     @Composable fun chips(label:String,values:List<String>,selected:List<String>,change:(List<String>)->Unit){
         if(label.isNotBlank())CategoryLabel(label)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -89,16 +99,11 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
             }
         }
     }
-    androidx.compose.ui.window.Dialog(onDismissRequest=close,
-        properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
-        Surface(Modifier.fillMaxSize()){
-            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=8.dp)){
-                MobileBar(if(binder.name.isEmpty())"New binder" else "Binder settings",close){
-                    if(binder.name.isNotEmpty())HeaderIconButton(onClick={confirm=true}){
-                        Icon(painterResource(R.drawable.web_trash),"Delete binder")
-                    }
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
+    DeckhandSheet(onDismissRequest={dismiss()}){
+        Surface(Modifier.fillMaxWidth()){
+            Column(Modifier.padding(horizontal=8.dp)){
+                MobileBar(if(binder.name.isEmpty())"New binder" else "Binder settings",null)
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())){
                     Frame("Visibility"){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Text("Friends can view this binder",Modifier.weight(1f))
@@ -143,17 +148,18 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
                     color=MaterialTheme.colorScheme.error)
                 else if(updated.active())Text("Rules apply to new and existing cards. Cards that no longer match leave this binder.",
                     color=Muted,fontSize=12.sp,lineHeight=16.sp)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                     TextButton(onClick={rules=BinderRules()}){Text("Clear rules")}
-                    Button(colors=goldButtonColors(),enabled=name.isNotBlank() && !invalid && clash==null,onClick={
-                        save(binder.copy(name=name.trim(),binderSettings=BinderSettings(icons,view,updated,friendsVisible)))
-                    }){Text("Save")}
+                    if(binder.name.isEmpty())Button(colors=goldButtonColors(),enabled=valid,onClick={commit(friendsVisible)}){Text("Create")}
+                    else TextButton(onClick={confirm=true},colors=ButtonDefaults.textButtonColors(contentColor=IssueRed)){
+                        Icon(painterResource(R.drawable.web_trash),null,Modifier.size(18.dp))
+                        Text("Delete binder",Modifier.padding(start=6.dp))
+                    }
                 }
             }
         }
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Delete ${binder.name}?")},
+    if(confirm)SheetDialog(onDismissRequest={confirm=false},title={Text("Delete ${binder.name}?")},
         text={Text("Its cards will move to Unsorted.")},
-        confirmButton={TextButton(onClick=delete){Text("Delete")}},
-        dismissButton={TextButton(onClick={confirm=false}){Text("Cancel")}})
+        confirmButton={TextButton(onClick=delete){Text("Delete",color=IssueRed)}})
 }

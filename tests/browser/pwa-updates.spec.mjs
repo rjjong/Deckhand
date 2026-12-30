@@ -171,7 +171,7 @@ test('a deployment preserves editing and saved data, then refreshes on return', 
         scannerCache,
       ),
     ).toBe('keep');
-    await page.locator('#iapCancel').click();
+    await page.locator('#inAppPrompt .dialog-close').click();
     await expect(page.locator('#inAppPrompt')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect

@@ -62,7 +62,7 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
     friends: 'You have a new friend request.',
     comments: 'New deck comment, reply or reaction.',
     trades: 'A friend requested a trade.',
-    events: 'Limited event updated.',
+    events: 'Event updated.',
   };
   async function social(recipient, kind, event) {
     if (!recipient || !Object.hasOwn(messages, kind)) return;

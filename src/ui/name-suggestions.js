@@ -109,15 +109,16 @@ function placeNameSuggest() {
   const r = inp.getBoundingClientRect();
   const viewport = window.visualViewport;
   const nav = document.querySelector('.app > .app-navigation');
+  const filters = inp.closest('.filter-screen');
   const visibleBottom = Math.min(
     window.innerHeight,
     viewport ? viewport.offsetTop + viewport.height : Infinity,
-    nav && !cardPanelEnabled() ? nav.getBoundingClientRect().top : Infinity,
+    nav && !filters && !cardPanelEnabled() ? nav.getBoundingClientRect().top : Infinity,
   );
   const top = Math.round(r.bottom + 6);
   const below = Math.max(0, Math.floor(visibleBottom - top - 8));
   const above = Math.max(0, r.top - (viewport?.offsetTop || 0) - 14);
-  const flip = inp.hasAttribute('data-card-mentions') && below < 220 && above > below;
+  const flip = (filters || inp.hasAttribute('data-card-mentions')) && below < 220 && above > below;
   const available = flip ? above : below;
   el.style.left = Math.round(r.left) + 'px';
   el.style.width = Math.round(r.width) + 'px';

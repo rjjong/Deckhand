@@ -56,6 +56,40 @@ async function sharedAction(page, text) {
     .getByRole('button', { name: text, exact: true });
 }
 
+test('shared deck headings pin below the title and tabs without exposing edit controls',async({page},info)=>{
+  await page.goto('/');
+  await page.waitForFunction(()=>state.homeLoaded);
+  await page.evaluate(()=>{
+    setDlView('grid');
+    const cards=Array.from({length:60},(_,i)=>'Sample '+i);
+    const maybe=cards.map(name=>'Maybe '+name);
+    for(const name of [...cards,...maybe])state.priceCache[name]={v:1,t:Date.now()};
+    openSharedDeck({n:'Shared',f:'modern',c:cards,m:maybe,s:[]});
+  });
+  const view=page.locator('#sharedDeck');
+  await expect(view.locator('[data-deck-step]')).toHaveCount(0);
+  const heading=view.locator('.shared-deck-group .cat-head').first();
+  await expect(heading).toBeVisible();
+  await expect(heading.locator('.n')).toBeVisible();
+  await expect(heading.locator('.cat-price')).toBeVisible({visible:info.project.name==='mobile'});
+  const gap = await heading.evaluate(el=>{
+    const root=el.closest('#sharedDeck');
+    root.querySelector('main').scrollTop+=el.getBoundingClientRect().top+900;
+    const bottom=Math.max(...['.app-titlebar','.builder-tabs'].map(sel=>root.querySelector(sel)?.getBoundingClientRect().bottom || 0));
+    return el.getBoundingClientRect().top-bottom;
+  });
+  expect(gap).toBeCloseTo(0,0);
+  const edge=(await heading.boundingBox()).y;
+  await heading.click();
+  await expect(view.locator('.shared-deck-group .cat-body').first()).toBeHidden();
+  const next=view.locator('.shared-deck-group').nth(1);
+  await expect.poll(async()=> (await next.locator('.cat-head').boundingBox()).y).toBeCloseTo(edge,0);
+  const first=next.locator('.vg-card').first();
+  await expect(first).toBeInViewport();
+  const label=await next.locator('.cat-head').boundingBox();
+  expect((await first.boundingBox()).y).toBeGreaterThanOrEqual(label.y+label.height);
+});
+
 test('a shared link downloads the default decklist before loading and shows aligned card art', async ({
   page,
 }, info) => {
@@ -455,10 +489,10 @@ test('shared decks copy the full list and show destination choices only for sele
   await fab.click();
   const choices = page.getByRole('dialog',{name:'Selected card actions'});
   await choices.getByText('Add to binder',{exact:false}).click();
-  await page.locator('#acCancel').click();
+  await page.locator('#addCollOverlay .card-transfer-close').click();
   await fab.click();
   await choices.getByText('Add to deck',{exact:false}).click();
-  await page.locator('#dpCancel').click();
+  await page.locator('#deckPickPopup .dialog-close').click();
   await fab.click();
   await choices.getByText('Add to want list').click();
   await page.locator('#wantListPicker').getByText('Cube picks').click();
@@ -506,7 +540,11 @@ test('shared deck collection import defaults to proxies and reuses owned copies 
   const add = dialog.getByRole('button', { name: 'Add to collection', exact: true });
   await (await chooseAdd()).click();
   await expect(proxy).toBeChecked();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const puzzle = dialog.locator('#sharedCollectionProxy + svg.proxy-icon');
+  await expect(puzzle).toBeVisible();
+  await expect(puzzle).not.toHaveCSS('fill', 'none');
+  await expect(proxy).toHaveCSS('opacity', '0');
+  await dialog.locator('.card-transfer-close').click();
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => state.decksIndex.length)).toBe(0);
   await (await chooseAdd()).click();
@@ -641,7 +679,7 @@ test('public decks support signed-in comments and explain format violations inde
   await warning.click();
   await expect(dialog).toContainText('matching hybrid mana');
   await expect(dialog).toContainText('Hybrid Test');
-  await dialog.getByRole('button',{name:'Done'}).click();
+  await dialog.locator('.card-transfer-close').click();
   await expect(dialog).toBeHidden();
   await expect(warning).toBeFocused();
   if(info.project.name==='mobile')await view.locator('[aria-controls=sharedComments]').click();
@@ -679,20 +717,39 @@ test('Play test on a shared deck keeps commanders and companion separate without
   await expect(game.locator('.pt-stepper strong').first()).toHaveText('40');
   await expect(game.locator('[data-ptpile=lib]')).toHaveText(/Library2/);
   const commanders = game.locator('[data-ptpile=cz]');
+  const pinned = game.locator('.pt-grip .pt-command [data-zone=cz]');
+  await expect(pinned).toHaveCount(2);
+  await expect(game.locator('.pt-hand .pt-card')).toHaveCount(7);
+  const position = await pinned.first().boundingBox();
+  await game.locator('.pt-hand').evaluate((hand) => hand.scrollLeft = hand.scrollWidth);
+  expect(await pinned.first().boundingBox()).toEqual(position);
+  await page.screenshot({path: 'var/previews/playtest-' + info.project.name + '-partners.png', scale:'css'});
   await expect(commanders).toHaveText(/Command zone2/);
   await commanders.click();
   await game.locator('.pt-pile-grid [data-zone=cz]').first().click();
   await button('Cast commander').click();
   await expect(commanders).toHaveText(/Command zone1/);
+  await expect(pinned).toHaveCount(1);
   const permanent = game.locator('.pt-field .pt-card');
   if (info.project.name === 'desktop') await permanent.click();
   else await permanent.click({ delay: 500 });
   await button('Increase counters').click();
   await expect(game.locator('.pt-field .pt-badge')).toHaveText('+1');
   await game.locator('.pt-commands [data-pt=cz]').click();
+  await expect(pinned).toHaveCount(2);
+  await expect(game.locator('.pt-command .pt-badge')).toHaveText('+2 tax');
   await commanders.click();
   await expect(game.locator('.pt-pile-grid .pt-badge')).toHaveText('+2 tax');
   await button('Close dialog').click();
+  for (const remaining of [1, 0]) {
+    if (info.project.name === 'desktop') await pinned.first().dragTo(game.locator('.pt-field'));
+    else await pinned.first().click({ delay: 500 });
+    await expect(pinned).toHaveCount(remaining);
+  }
+  await expect(game.locator('.pt-command')).toHaveCount(0);
+  await expect(game.locator('.pt-zones [data-ptdrop=cz]')).toBeVisible();
+  await expect(game.locator('.pt-field .pt-card')).toHaveCount(2);
+  await expect(game.locator('.pt-hand .pt-card')).toHaveCount(7);
   await game.locator('[data-ptpile=companion]').click();
   await game.locator('.pt-pile-grid .pt-card').click();
   await button('Hand').click();

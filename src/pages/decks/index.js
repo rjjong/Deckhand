@@ -386,9 +386,11 @@ function wireDeckGroups() {
   document.querySelectorAll('[data-deckgroup]').forEach((button) =>
     button.addEventListener('click', () => {
       const collapsed = button.getAttribute('aria-expanded') === 'true';
+      const jump = collapsed && pinnedCategoryJump(button.parentElement);
       state.deckGroupCollapsed[button.dataset.deckgroup] = collapsed;
       button.setAttribute('aria-expanded', String(!collapsed));
       document.getElementById(button.getAttribute('aria-controls')).hidden = collapsed;
+      if (jump) jump();
     }),
   );
 }
@@ -727,14 +729,14 @@ function openDeckTileEdit(deck, mode = 'format') {
     title,
     mode === 'rename' ? '' : deck.name,
     `<form id="deckTileEditForm" class="deck-tile-edit-fields">${fields}</form>`,
-    `<button type="button" class="ghost-btn dialog-secondary" id="deckTileEditCancel">Cancel</button>
-     <button type="submit" form="deckTileEditForm" class="primary-btn">${duplicate ? 'Duplicate' : 'Save'}</button>`,
+    duplicate ? '<button type="submit" form="deckTileEditForm" class="primary-btn">Duplicate</button>' : '',
   );
   brSheetOpen(dialog, 'deck-tile-edit', () => {
+    if (!duplicate && (!name || name.value.trim()) && (coverChanged || editedFields.some(({ field, initial }) => field.value !== initial))
+        && getDeck(deck.id) === deck) apply();
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   });
   wireCardTransferDialog(dialog);
-  dialog.querySelector('#deckTileEditCancel').onclick = closeTopOverlay;
   const save = dialog.querySelector('button[type="submit"]');
   const name = dialog.querySelector('#deckTileName');
   if (name) {
@@ -742,7 +744,7 @@ function openDeckTileEdit(deck, mode = 'format') {
     name.value = duplicate
       ? normalizeDeckName((deck.name || '').slice(0, MAX_DECK_NAME_LENGTH - suffix.length)) + suffix
       : deck.name || 'Untitled deck';
-    name.oninput = () => {
+    if (save) name.oninput = () => {
       save.disabled = !name.value.trim();
     };
     name.focus();
@@ -785,30 +787,33 @@ function openDeckTileEdit(deck, mode = 'format') {
       });
     };
   }
+  const visibility = dialog.querySelector('#deckShareType');
+  const editedFields = [name, formatField, bracket, visibility].filter(Boolean).map(field => ({ field, initial: field.value }));
+  function apply() {
+    const nextName = name && normalizeDeckName(name.value);
+    if (duplicate) return duplicateDeck(deck, nextName);
+    if (visibility) deck.shareType = visibility.value;
+    if (name) deck.name = nextName;
+    if (formatField) {
+      if (formatField.value === 'commander' && bracket.value) deck.bracket = Number(bracket.value);
+      else delete deck.bracket;
+      if (deckFormat(deck) !== formatField.value) return setDeckFormat(deck, formatField.value);
+    }
+    if (coverChanged) {
+      if (cover) deck.coverArt = cover;
+      else delete deck.coverArt;
+      delete deck.cover;
+    }
+    deck.updatedAt = Date.now();
+    persistDeck(deck);
+    render();
+  }
   dialog.querySelector('form').onsubmit = (event) => {
     event.preventDefault();
-    if (save.disabled || (name && !name.value.trim())) return;
+    if (!duplicate) return closeTopOverlay();
+    if (save.disabled || !name.value.trim()) return;
     save.disabled = true;
-    const nextName = name && normalizeDeckName(name.value);
-    closeOverlayThen(() => {
-      if (duplicate) return duplicateDeck(deck, nextName);
-      const visibility = dialog.querySelector('#deckShareType');
-      if (visibility) deck.shareType = visibility.value;
-      if (name) deck.name = nextName;
-      if (formatField) {
-        if (formatField.value === 'commander' && bracket.value) deck.bracket = Number(bracket.value);
-        else delete deck.bracket;
-        if (deckFormat(deck) !== formatField.value) return setDeckFormat(deck, formatField.value);
-      }
-      if (coverChanged) {
-        if (cover) deck.coverArt = cover;
-        else delete deck.coverArt;
-        delete deck.cover;
-      }
-      deck.updatedAt = Date.now();
-      persistDeck(deck);
-      render();
-    });
+    closeOverlayThen(apply);
   };
 }
 
@@ -819,6 +824,7 @@ function setDeckFormat(d, fmt) {
   if (d.folderId && fmtAncestorOf(d.folderId)) d.folderId = null;
   d.format = fmt;
   d.updatedAt = Date.now();
+  recordDeckEdit(d);
   persistDeck(d);
   toast(`${escapeHtml(d.name)} is now a ${fmtLabelOf(fmt)} deck.`);
   render();
@@ -844,21 +850,16 @@ function openFormatPicker(d) {
   el.style.alignItems = 'center';
   const cur = deckFormat(d);
   el.innerHTML = /* HTML */ `<div
-    class="deckpick"
-    style="border-radius:16px;margin:auto;max-width:340px;"
+    class="deckpick app-dialog" role="dialog" aria-modal="true" aria-label="Format"
   >
     <h4>Format of “${escapeHtml(d.name)}”</h4>
     <div class="deckpick-list" style="max-height:46vh;">
       ${FMT_ORDER.map((f) => `<button class="dp-row ${f === cur ? 'active' : ''}" data-setfmt="${f}"><span style="color:var(--ink-text);display:inline-flex;vertical-align:middle;margin-right:8px;">${fmtFolderGlyph(f, 20)}</span><span class="dp-txt" style="display:inline;">${fmtLabelOf(f)}${f === cur ? ' <span style="color:var(--sub-text);">· current</span>' : ''}</span></button>`).join('')}
     </div>
-    <div style="display:flex;gap:8px;margin-top:10px;">
-      <button class="dp-cancel" id="fmtpCancel" style="flex:1;margin:0;">Cancel</button>
-    </div>
   </div>`;
   const close = () => brSheetClose('formatPicker');
   wireAppDialogKeys(el, close);
   el.querySelector('.dp-row.active')?.focus({ preventScroll: true });
-  document.getElementById('fmtpCancel').addEventListener('click', close);
   el.addEventListener('click', (e) => {
     if (e.target === el) close();
   });

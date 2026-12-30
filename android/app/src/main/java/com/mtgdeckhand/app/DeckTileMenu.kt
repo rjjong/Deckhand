@@ -68,7 +68,13 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
             val deleting=page.startsWith("Delete ")
             val copying=page=="Duplicate deck"
             val renaming=page=="Rename binder"
-            AlertDialog(onDismissRequest=close,title={Text(page)},text={
+            fun dismiss(){
+                close()
+                if(visibility && sharing!=(deck.shareType?:"private"))save(deck.copy(shareType=sharing))
+                if(renaming && name.isNotBlank() && name.trim()!=deck.name)save(deck.copy(name=name.trim()))
+                if(page=="Format" && format in deckFormats && format!=deck.format.lowercase())save(deck.copy(format=format))
+            }
+            SheetDialog(onDismissRequest={dismiss()},title={Text(page)},text={
                 when {
                     visibility -> Column { ShareChoice(sharing){sharing=it} }
                     deleting -> Text("Delete “${deck.name}”? "+if(!deck.deck)"Its cards will move to Unsorted." else if(account.active)"Owned cards stay in your collection." else "This also deletes its deck list.")
@@ -79,20 +85,13 @@ internal fun DeckTileMenu(deck:Shelf, cards:List<Copy>, account:AccountModel, ca
                     }
                 }
             },confirmButton={
-                TextButton(enabled=if(copying || renaming)name.isNotBlank() else deleting || visibility || format in deckFormats,onClick={
-                    close()
-                    when {
-                        visibility -> save(deck.copy(shareType=sharing))
-                        deleting -> delete()
-                        renaming -> save(deck.copy(name=name.trim()))
-                        copying -> duplicate(name.trim())
-                        else -> save(deck.copy(format=format))
-                    }
-                }){
-                    if(deleting)Text("Delete",color=MaterialTheme.colorScheme.error)
-                    else Text(if(copying)"Duplicate" else "Save")
+                if(deleting)TextButton(onClick={close();delete()}){
+                    Text("Delete",color=MaterialTheme.colorScheme.error)
                 }
-            },dismissButton={TextButton(onClick=close){Text("Cancel")}})
+                if(copying)TextButton(enabled=name.isNotBlank(),onClick={close();duplicate(name.trim())}){
+                    Text("Duplicate")
+                }
+            })
         }
     }
 }
@@ -105,10 +104,10 @@ internal fun CoverPicker(shelf:Shelf,cards:List<Copy>,fallback:()->List<Copy>,cl
             .distinctBy{it.printing}.sortedBy{it.name.lowercase()}
     }
     val choices=remember(query,pool){pool.filter{it.name.contains(query.trim(),true)}}
-    Dialog(onDismissRequest=close){
+    DeckhandSheet(onDismissRequest=close){
         Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp)){
             Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                MobileBar(if(avatar)"Avatar" else "Cover art",close,shelf.name,linked=true)
+                MobileBar(if(avatar)"Avatar" else "Cover art",null,shelf.name,linked=true)
                 SearchPill(query,{query=it},"Search cards…"){}
                 TextButton(onClick={pick(null)}){Text(if(avatar)"Use default avatar" else "Use automatic cover")}
                 if(choices.isEmpty())Text(if(pool.isEmpty())"Add cards to choose a cover." else "No matching cards.")

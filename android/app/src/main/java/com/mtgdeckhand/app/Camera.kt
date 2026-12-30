@@ -16,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -53,6 +54,7 @@ private class Analyzer(
     private val save: (Scan,android.graphics.Bitmap?) -> Unit
 ) : ImageAnalysis.Analyzer {
     val worker = Executors.newSingleThreadExecutor()
+    private val setup = CoroutineScope(SupervisorJob()+worker.asCoroutineDispatcher())
     private val main = ContextCompat.getMainExecutor(context)
     @Volatile private var closed = false
     @Volatile private var pending: Call<Reply>? = null
@@ -71,13 +73,15 @@ private class Analyzer(
 
     private fun report(frame: Frame) = main.execute { if (!closed) update(frame.copy(fps=fps)) }
 
-    fun prepare() = worker.execute {
+    fun prepare() = setup.launch {
         try {
-            if(options.local) local=context.localScanner(options.filters)
+            if(options.local)local=context.openScannerCatalog(options.filters){report(Frame(message=it))}
+            ensureActive()
             engine = Recognition { context.assets.open(it).use { stream -> stream.readBytes() } }
             report(Frame())
-        } catch (_: Exception) {
-            report(Frame(message = "Scanner unavailable · reopen to retry"))
+        } catch (cancel:CancellationException) {throw cancel}
+        catch (_: Exception) {
+            report(Frame(message = if(options.local && local==null)"Offline catalog unavailable · check your connection and reopen" else "Scanner unavailable · reopen to retry"))
         }
     }
 
@@ -161,16 +165,19 @@ private class Analyzer(
     fun stop() {
         closed = true
         pending?.cancel()
+        setup.cancel()
         worker.execute { engine?.close() }
         worker.shutdown()
     }
 }
 
 @Composable
-internal fun CameraFeed(modifier: Modifier, options:ScanOptions, binder:BinderSession?, history:()->Unit, ready: (Camera?) -> Unit, update: (Frame) -> Unit, save: (Scan,android.graphics.Bitmap?) -> Unit) {
+internal fun CameraFeed(modifier: Modifier, options:ScanOptions, binder:BinderSession?, history:()->Unit, ready: (Camera?, PreviewView?) -> Unit, update: (Frame) -> Unit, save: (Scan,android.graphics.Bitmap?) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = remember(context) { PreviewView(context).apply {
+        // The frosted title samples the preview's display list. A SurfaceView
+        // would be composited separately and stay sharp behind the glass.
         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         scaleType = PreviewView.ScaleType.FILL_CENTER
     } }
@@ -210,7 +217,7 @@ internal fun CameraFeed(modifier: Modifier, options:ScanOptions, binder:BinderSe
                     val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(analysis)
                         .setViewPort(requireNotNull(view.viewPort)).build()
                     val camera = source.bindToLifecycle(lifecycle,CameraSelector.DEFAULT_BACK_CAMERA,group)
-                    ready(camera)
+                    ready(camera,view)
                     var downY=0f
                     val threshold=72*context.resources.displayMetrics.density
                     view.setOnTouchListener { _, e ->
@@ -231,7 +238,7 @@ internal fun CameraFeed(modifier: Modifier, options:ScanOptions, binder:BinderSe
         },ContextCompat.getMainExecutor(context))
         onDispose {
             disposed = true
-            ready(null)
+            ready(null,null)
             analysis.clearAnalyzer()
             provider?.unbind(preview,analysis)
             view.setOnTouchListener(null)

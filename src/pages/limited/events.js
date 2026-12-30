@@ -10,6 +10,7 @@ const limited = {
   online: true,
   loaded: false,
   timer: null,
+  badgeTimer: null,
   tick: null,
   request: null,
   generation: 0,
@@ -19,13 +20,23 @@ const limited = {
 };
 const leText = (value) => escapeHtml(String(value ?? '')).replaceAll('"', '&quot;');
 const leDone = (e) => ['done', 'cancelled'].includes(e.phase);
+const leReturns = (e) =>
+  leDone(e) &&
+  e.players.some((p) => p.ghost && !p.returned && (p.archive?.length || p.photos?.length));
 const leHost = (e) => !!e.me && e.host === e.me;
 const leActive = (e) => !leDone(e) && e.phase !== 'lobby' && (leHost(e) || e.status === 'in');
 const leRoster = (e) => e.players.filter((p) => p.status === 'in' && !p.dropped);
 const leMe = (e) => e.players.find((p) => p.id === e.me);
 const leName = (e, id) => leText(e.players.find((p) => p.id === id)?.name || 'Bye');
-const leMatch = (e) => e.matches.at(-1)?.find((t) => t.a === e.me || t.b === e.me);
-const leKind = (e) => (e.kind === 'draft' ? 'Booster Draft' : 'Sealed');
+const leAtTable = (t, id) => (t.pod ? t.pod.includes(id) : t.a === id || t.b === id);
+const leMatch = (e) => e.matches.at(-1)?.find((t) => leAtTable(t, e.me));
+const lePods = (format) => ['commander', 'paupercommander', 'predh'].includes(format);
+const leKind = (e) =>
+  e.kind === 'constructed'
+    ? `${e.mode === 'professional' ? 'Professional' : 'Casual'} · ${fmtLabelOf(e.format)}`
+    : e.kind === 'draft'
+      ? 'Booster Draft'
+      : 'Sealed';
 const leIcon = (s) => `<span class="le-icon" aria-hidden="true">${s}</span>`;
 const leDate = (time) =>
   new Date(time).toLocaleString(undefined, {
@@ -38,14 +49,20 @@ const leDate = (time) =>
   });
 const lePhase = (e) =>
   ({
-    lobby: e.status === 'requested' ? 'Waiting for approval' : 'Lobby',
+    lobby:
+      e.status === 'requested'
+        ? 'Waiting for approval'
+        : e.mode === 'casual'
+          ? 'Scheduled'
+          : 'Lobby',
+    casual: 'Playing',
     seating: 'Seating',
     opening: e.kind === 'draft' ? `Open pack ${e.pack} of ${e.packs}` : 'Open your boosters',
     pick: `Pack ${e.pack} of ${e.packs}` + (e.pickTimer ? ' · Pick ' + e.pick : ''),
     review: 'Review pack ' + e.pack,
     build: 'Deck construction',
     round: `Round ${e.matches.length} of ${e.totalRounds}`,
-    done: 'Final standings',
+    done: e.mode === 'casual' ? 'Finished' : 'Final standings',
     cancelled: 'Cancelled',
   })[e.phase];
 const leButton = (action, label, style = '', disabled = false) =>
@@ -78,6 +95,25 @@ function limitedGuestKey(create = false) {
   }
   return key;
 }
+// Keep the name out of request cookies. A reset cookie lets clearing cookies
+// alone forget the prefill, even if the browser preserved local storage.
+function limitedGuestName(name) {
+  const key = 'deckhand-events-name';
+  try {
+    if (name) {
+      localStorage.setItem(key, name);
+      document.cookie =
+        key +
+        '=1; Path=/; Max-Age=34560000; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
+    }
+    if (document.cookie.split('; ').includes(key + '=1')) return localStorage.getItem(key) || '';
+    localStorage.removeItem(key);
+  } catch {
+    /* Joining still works if remembering the name is disabled. */
+  }
+  return '';
+}
 async function limitedRequest(op, fields = {}, signal) {
   const guest = !groupAccount();
   const start = performance.now();
@@ -97,6 +133,7 @@ async function limitedRequest(op, fields = {}, signal) {
   const result = await res.json();
   if (!res.ok)
     throw Object.assign(new Error(result.error || 'Event unavailable.'), { status: res.status });
+  if (guest && op === 'join') limitedGuestName(fields.username);
   const end = performance.now();
   if (Number.isFinite(result.now) && (!limited.online || end - start < 2000))
     limited.offset = result.now - (start + end) / 2;
@@ -108,18 +145,57 @@ function limitedError(err) {
     ? err.message
     : 'Connection interrupted. Check the latest event before retrying.';
 }
+function limitedMenuCounts(events, now) {
+  let active = 0, invited = 0, scheduled = 0, next = Infinity;
+  for (const e of events) {
+    if (leActive(e)) active++;
+    else if (e.phase === 'lobby' && e.status === 'invited') invited++;
+    // Unscheduled lobbies have their creation time as startAt.
+    else if (e.phase === 'lobby' && (leHost(e) || e.status === 'in') && e.startAt > now) {
+      scheduled++;
+      next = Math.min(next, e.startAt);
+    }
+  }
+  const label = (n, kind) => n ? `${n} ${kind}${n === 1 ? '' : 's'}` : '';
+  return {
+    count: active + invited, scheduled, next,
+    countLabel: [label(active, 'active event'), label(invited, 'invitation')].filter(Boolean).join(', '),
+    scheduledLabel: label(scheduled, 'scheduled event'),
+  };
+}
 function limitedIcon() {
-  return `<span class="pg-rail-icon le-menu-icon">${ICONS.draft}<span class="pg-badge" data-event-count>${limited.events.filter((e) => leActive(e) || e.status === 'invited').length || ''}</span></span>`;
+  return `<span class="pg-rail-icon le-menu-icon">${ICONS.draft}<span class="pg-badge" data-event-count role="img"></span></span>
+    <span class="le-scheduled" data-scheduled-count role="img" hidden>${ICONS.bell}<b></b></span>`;
 }
-function limitedBadges() {
-  const count = limited.events.filter((e) => leActive(e) || e.status === 'invited').length;
-  document.querySelectorAll('[data-event-count]').forEach((n) => {
+function limitedBadges(root = document) {
+  const now = limited.offset + performance.now();
+  const owner = groupAccount() ? ACCOUNT_OWNER : 'guest';
+  const events = limited.owner === owner ? limited.events : [];
+  const { count, scheduled, next, countLabel, scheduledLabel } = limitedMenuCounts(events, now);
+  if (root === document) {
+    clearTimeout(limited.badgeTimer);
+    if (!document.hidden && Number.isFinite(next))
+      limited.badgeTimer = setTimeout(limitedBadges, Math.min(2147483647, Math.ceil(next - now)));
+    limitedStrip(events);
+  }
+  root.querySelectorAll('[data-event-count]').forEach((n) => {
     n.textContent = count || '';
+    n.setAttribute('aria-label', countLabel);
   });
-  limitedStrip();
+  root.querySelectorAll('[data-scheduled-count]').forEach((badge) => {
+    badge.hidden = !scheduled;
+    badge.querySelector('b').textContent = scheduled || '';
+    badge.setAttribute('aria-label', scheduledLabel);
+    badge.title = scheduledLabel;
+    const button = badge.closest('button');
+    if (button?.dataset.railPage === 'limited' || button?.id === 'limitedRow') {
+      button.title = ['Events', scheduledLabel, countLabel].filter(Boolean).join(', ');
+      button.setAttribute('aria-label', (button.dataset.railPage ? 'Open ' : '') + button.title);
+    }
+  });
 }
-function limitedStrip() {
-  const current = state.screen !== 'limited' && limited.events.find(leActive);
+function limitedStrip(events) {
+  const current = state.screen !== 'limited' && events.find(leActive);
   const old = document.getElementById('leActive');
   if (!current) {
     old?.remove();
@@ -303,14 +379,24 @@ async function limitedAction(op, fields = {}, box = null) {
   const shell = box || document.getElementById('limitedBody');
   shell?.setAttribute('aria-busy', 'true');
   try {
-    const { event: e } = await limitedRequest(
+    const {
+      event: e,
+      events,
+      cleared,
+    } = await limitedRequest(
       op,
       { id: limited.code, rev: before?.rev || 0, ...fields },
       AbortSignal.timeout(22000),
     );
     if (generation !== limited.generation) return false;
     limited.error = '';
-    if (op === 'decline') {
+    if (op === 'clear-history') {
+      limited.events = events;
+      limitedBadges();
+      if (before && leDone(before) && !events.some((row) => row.id === before.id)) limitedBack();
+      else limitedPaint();
+      toast(cleared ? 'Event history cleared.' : 'No events to clear.');
+    } else if (op === 'decline') {
       limited.events = limited.events.filter((row) => row.id !== limited.code);
       limitedBadges();
       limitedBack();
@@ -339,9 +425,11 @@ async function limitedAction(op, fields = {}, box = null) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     clearTimeout(limited.timer);
+    clearTimeout(limited.badgeTimer);
     clearInterval(limited.tick);
     limited.tick = null;
   } else {
+    limitedBadges();
     limitedTick();
     limitedSchedule(0);
   }
@@ -406,11 +494,7 @@ function limitedJoin() {
 }
 
 function limitedDashboard() {
-  const create = (
-    draft,
-    title,
-    hint,
-  ) => `<button class="le-create ${draft ? '' : 'sealed'}" data-le="${draft ? 'draft' : 'sealed'}">
+  const create = (kind, title, hint) => `<button class="le-create ${kind}" data-le="${kind}">
     <span class="le-illustration" aria-hidden="true"><i></i><i></i><i></i></span>
     <strong>${title}</strong><small>${hint}</small></button>`;
   const category = (label, filter, sort, open = true) => {
@@ -430,19 +514,16 @@ function limitedDashboard() {
       label,
     );
   };
-  const returns = (e) =>
-    leDone(e) &&
-    e.players.some((p) => p.ghost && !p.returned && (p.archive?.length || p.photos?.length));
   return `<div class="le-wrap le-stack le-dashboard">
-    <div class="le-choices">${create(true, 'Booster Draft', 'Pick a card and pass the pack')}${create(false, 'Sealed', 'Build from your own boosters')}</div>
+    <div class="le-choices">${create('constructed', 'Constructed', 'Bring a deck for casual or professional play')}${create('draft', 'Booster Draft', 'Pick a card and pass the pack')}${create('sealed', 'Sealed', 'Build from your own boosters')}</div>
     ${leButton('join', '+ &nbsp; Join event', 'wide')}
-    ${groupAccount() ? '' : '<p>Join a draft with a username. Sign in to host events or join Sealed.</p>'}
+    ${groupAccount() ? '' : '<p>Join an event with your name. Sign in to host.</p>'}
     ${!limited.loaded ? '<p role="status">Loading events…</p>' : ''}
     ${category('Invitations', (e) => e.status === 'invited')}
     ${category('Active events', leActive)}
     ${category('Upcoming events', (e) => e.phase === 'lobby' && e.status !== 'invited', true)}
-    ${category('Cards to return', returns)}
-    ${category('Event history', (e) => leDone(e) && !returns(e), false, false)}
+    ${category('Cards to return', leReturns)}
+    ${category('Event history', (e) => leDone(e) && !leReturns(e), false, false)}
   </div>`;
 }
 function limitedPageHtml() {
@@ -453,12 +534,12 @@ function limitedPaint(scroll = false) {
   if (!page || state.screen !== 'limited') return;
   const e = limited.event;
   const header = document.getElementById('brandTitle');
-  header.innerHTML = `<span id="brandTitleInner">${leText(e?.name || 'Limited Events')}</span>${e ? `<span class="search-deck-subtitle">${leKind(e)}</span>` : ''}`;
+  header.innerHTML = `<span id="brandTitleInner">${leText(e?.name || 'Events')}</span>${e ? `<span class="search-deck-subtitle">${leKind(e)}</span>` : ''}`;
   const back = document.querySelector('#limitedBack');
   if (limited.code && !back) {
     header.insertAdjacentHTML(
       'beforebegin',
-      '<button class="header-filter" id="limitedBack" aria-label="Back to Limited Events">' +
+      '<button class="header-filter" id="limitedBack" aria-label="Back to Events">' +
         ICONS.back +
         '</button>',
     );
@@ -480,8 +561,8 @@ function limitedPaint(scroll = false) {
       ? `<div class="le-wrap le-stack">${limited.error ? leButton('retry', 'Retry') : 'Opening event…'}</div>`
       : limitedDashboard();
   const name = page.querySelector('input[name=username]');
-  if (input && name) {
-    name.value = input.value;
+  if (name) {
+    name.value = input?.value ?? limitedGuestName();
     name.form.querySelector('button').disabled = !name.value.trim();
     if (focused) {
       name.focus({ preventScroll: true });
@@ -495,7 +576,7 @@ function limitedPaint(scroll = false) {
       if (folds.has(f.dataset.fold)) f.open = folds.get(f.dataset.fold);
     });
   page.parentElement.scrollTop = scroll ? 0 : y;
-  if (e && leActive(e) && !document.hidden) acquireWakeLock();
+  if (e && leActive(e) && e.mode !== 'casual' && !document.hidden) acquireWakeLock();
   else if (!state.lifeOpen) releaseWakeLock();
   limitedTick();
 }
@@ -513,7 +594,7 @@ function wireLimitedPage() {
       return limitedSchedule(0);
     }
     if (op === 'join') return limitedJoin();
-    if (op === 'draft' || op === 'sealed')
+    if (['constructed', 'draft', 'sealed'].includes(op))
       return groupAccount() ? limitedSetup(op) : openAccountSheet();
     if (op === 'signin') return openAccountSheet();
     if (limited.event) limitedRoomAction(limited.event, op, ...params);
@@ -526,10 +607,10 @@ function wireLimitedPage() {
   page.onsubmit = (event) => {
     event.preventDefault();
     const form = event.target;
-    limitedAction(
-      'join',
-      form.elements.username ? { username: form.elements.username.value.trim() } : {},
-    );
+    limitedAction('join', {
+      username: form.elements.username?.value.trim(),
+      bracket: limited.event?.bracket,
+    });
   };
   page.oninput = (ev) => {
     if (ev.target.name === 'username')
@@ -587,8 +668,31 @@ function limitedPreferences() {
     'Event preferences',
     Object.entries(keys)
       .map(([k, v]) => leToggle(k, v, limitedPref(k)))
-      .join('') + (ask ? leButton('permission', 'Enable browser notifications') : ''),
+      .join('') +
+      (ask ? leButton('permission', 'Enable browser notifications') : '') +
+      leButton(
+        'clear-history',
+        'Clear event history',
+        'danger',
+        !limited.code && !limited.events.some((e) => leDone(e) && !leReturns(e)),
+      ),
   );
+  box.querySelector('[data-le=clear-history]').onclick = () => {
+    const owner = limited.owner;
+    openInAppConfirm(
+      'Remove completed and cancelled events from your history only? Other players and outstanding card returns are unaffected.',
+      async (yes) => {
+        if (
+          yes &&
+          owner === limited.owner &&
+          box.isConnected &&
+          (await limitedAction('clear-history', {}, box))
+        )
+          limitedCloseDialog(box);
+      },
+      { title: 'Clear event history?', ok: 'Clear history', icon: 'trash', danger: true },
+    );
+  };
   if (ask)
     box.querySelector('[data-le=permission]').onclick = async (ev) => {
       const btn = ev.currentTarget;

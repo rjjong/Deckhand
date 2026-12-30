@@ -116,6 +116,7 @@ function deckQuickAddHtml(deck) {
               <label id="quickSide" ${sideboardEnabled(deck) ? '' : 'hidden'}><input type="radio" name="quickBoard" value="side">Sideboard</label>
             </fieldset>
             <fieldset><legend>Options</legend>
+              ${cardPanelEnabled() ? `<label><input type="checkbox" id="quickProxy"${deck.virtual ? ' checked disabled' : ''}>Add as proxy</label>` : ''}
               <label><input type="checkbox" id="quickLegal" checked>Search only legal cards</label>
               <label><input type="checkbox" id="quickOwned">Search only collection</label>
             </fieldset>
@@ -126,9 +127,7 @@ function deckQuickAddHtml(deck) {
       <button type="button" class="header-filter" id="dockFilterChev" aria-label="Filter deck cards"
         title="Filter or highlight matching cards"
         aria-expanded="${state.dlPanel === 'dsearch'}">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 4 2-2 5 5-2 2-8 8-5-5zM7 12l-3 5 3 3 5-3M5 18l-3 3h6M13 21h9"/>
-        </svg>
+        ${ICONS.filter}
       </button>`;
 }
 
@@ -152,7 +151,7 @@ function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
             <span aria-label="Estimated deck value"><strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
           </div>
         </div>
-        ${deckViewPickerHtml(mode)}
+        ${readOnly ? deckViewPickerHtml(mode) : ''}
       </div>
     </div>
   </section>`;
@@ -177,7 +176,7 @@ function wireDeckOverview(deck) {
   description.oninput = () => {
     fit();
     deck.description = description.value;
-    scheduleSave(deck);
+    scheduleSave(deck, { typing: 'description' });
   };
   banner.querySelector('#deckBannerChange')?.addEventListener('click', event => changeDeckBannerArt(deck, event.currentTarget));
   if (banner.classList.contains('mobile-overview')) return;
@@ -220,22 +219,25 @@ function expandDesktopDeckList() {
 }
 
 function wireDeckQuickSearch(input, deck, options) {
+  const proxy = options.querySelector('#quickProxy');
   const owned = options.querySelector('#quickOwned');
   const legal = options.querySelector('#quickLegal');
   // Keep the draft and destination when switching tabs or resizing the workspace.
   if (state.deckQuickAdd?.id !== deck.id)
-    state.deckQuickAdd = { id: deck.id, query: '', board: 'main', legal: true, owned: false };
+    state.deckQuickAdd = { id: deck.id, query: '', board: 'main', legal: true, owned: false, proxy: false };
   const draft = state.deckQuickAdd;
   if (draft.board === 'side' && !sideboardEnabled(deck)) draft.board = 'main';
   input.value = draft.query;
   legal.checked = draft.legal;
   owned.checked = draft.owned;
+  if (proxy && !proxy.disabled) proxy.checked = draft.proxy;
   for (const radio of options.querySelectorAll('[name="quickBoard"]'))
     radio.checked = radio.value === draft.board;
   input.addEventListener('input', () => { draft.query = input.value; });
   options.addEventListener('change', () => {
     draft.legal = legal.checked;
     draft.owned = owned.checked;
+    if (proxy && !proxy.disabled) draft.proxy = proxy.checked;
     draft.board = options.querySelector('[name="quickBoard"]:checked').value;
   });
   const cache = new Map();
@@ -297,7 +299,7 @@ function wireDeckQuickSearch(input, deck, options) {
       toast(deckBlockReason(card, deck) || 'This card is outside the deck’s color identity.');
     } else {
       const loc = options.querySelector('input[name="quickBoard"]:checked').value;
-      const copy = playingDeckCopy(card, !!deck.virtual);
+      const copy = playingDeckCopy(card, !!deck.virtual || !!proxy?.checked);
       const added = loc === 'main'
         ? addCardToDeckValidated(deck, copy)
         : addToReserveBoard(deck, copy, loc);

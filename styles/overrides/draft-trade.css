@@ -1,5 +1,56 @@
 /* Draft and Trade use the same surfaces and spacing as the menu. */
 
+#newTradeSheet .transfer-heading {
+  align-items: center;
+  justify-content: flex-start;
+}
+#newTradeSheet .transfer-heading .hub-icon {
+  width: 42px;
+  height: 42px;
+  color: var(--scheme-icon);
+  background: var(--scheme-glow);
+  border: none;
+}
+#newTradeSheet .transfer-close {
+  margin-left: auto;
+}
+#newTradeSheet .trade-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--main-sub);
+  font-size: 13px;
+}
+#newTradeSheet .trade-or::before,
+#newTradeSheet .trade-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--transfer-line);
+}
+#newTradeForm {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#newTradeSheet .card-transfer-actions {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+#newTradeSheet .primary-btn:disabled {
+  opacity: .48;
+  cursor: default;
+}
+@media (max-height: 460px) {
+  #newTradeSheet .transfer-heading { padding-block: 16px 10px; }
+  #newTradeSheet .card-transfer-body { padding-block: 12px; gap: 8px; }
+  #newTradeInvite { padding-block: 6px; }
+  #newTradeInvite small { display: none; }
+  #newTradeSheet .card-transfer-actions {
+    padding-block: 10px calc(10px + env(safe-area-inset-bottom));
+  }
+}
+
 html .tools-page .tool-sections {
   min-width: 0;
   gap: 12px;

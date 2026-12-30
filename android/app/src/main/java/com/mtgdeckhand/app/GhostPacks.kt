@@ -19,8 +19,6 @@ import android.util.Base64
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal fun GhostPacks(e:LimitedEvent,c:LimitedController){
@@ -93,8 +91,8 @@ private fun LegacyBooster(event:String,ref:PackRef,c:LimitedController,close:()-
         scale=(scale*factor).coerceIn(1f,6f)
         offset=if(scale==1f)Offset.Zero else offset+pan
     }
-    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().padding(12.dp)){
+    DeckhandSheet(onDismissRequest=close){
+        Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp)){
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(zoom),contentAlignment=Alignment.Center){
                 if(failed)Text("Photo unavailable.",color=Color.White)
                 else if(image==null)Loading()
@@ -102,7 +100,6 @@ private fun LegacyBooster(event:String,ref:PackRef,c:LimitedController,close:()-
                     scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y
                 },contentScale=ContentScale.Fit)
             }
-            TextButton(onClick=close,modifier=Modifier.align(Alignment.CenterHorizontally)){Text("Close",color=Color.White)}
         }
     }
 }

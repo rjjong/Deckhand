@@ -177,8 +177,9 @@ function applyTheme() {
 
 const CARET_BY_SIDE = { W: '#8A6A1E', U: '#A6D0EE', B: '#D6D1CA', R: '#F4B6A2', G: '#B4DAB4' };
 
-function scheduleSave(deck) {
+function scheduleSave(deck, options) {
   reconcilePlayingOwnership(deck, { skipDeck: deck });
+  recordDeckEdit(deck, options);
   deck._saveStatus = 'saving';
   updateSaveIndicator();
   clearTimeout(saveTimers[deck.id]);

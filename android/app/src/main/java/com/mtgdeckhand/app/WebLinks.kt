@@ -57,8 +57,11 @@ internal fun Uri.deckhandDestination():LinkDestination{
     }
     // Compare decoded keys too so duplicate/ambiguous share targets never choose a user.
     val targets=encodedQuery.orEmpty().split('&').map{Uri.decode(it.substringBefore('='))}
-        .filter{it=="invite" || it=="deck" || it=="share_text"}
+        .filter{it=="invite" || it=="deck" || it=="share_text" || it=="event"}
     when(targets.singleOrNull()){
+        "event" -> if(path.isNullOrEmpty() || path=="/")
+            getQueryParameter("event")?.takeIf{it.matches(Regex("[A-HJ-NP-Z2-9]{8}"))}
+                ?.let{return LinkDestination(page="limited:"+it)}
         "deck" -> getQueryParameter("deck")?.takeIf{it.matches(storedDeckCode)}
             ?.let{return LinkDestination(shared=it.drop(1))}
         "invite" -> getQueryParameter("invite")?.takeIf{it.isPlaygroupInvite()}

@@ -8,7 +8,7 @@ The camera preview uses CameraX, separate from a 720p analysis stream. Tap to fo
 
 Slide to Multiple or tap it and hold the phone above a binder page. Keep all four corners of each card visible. The scanner looks for individual card outlines anywhere in the preview and uses neighboring cards to estimate gaps when a sleeve hides an edge. Pages can have different row and column counts or empty pockets. Up to 24 cards can be tracked at once, including duplicate printings. If cards are too small or glare obscures the artwork, move closer and scan one section at a time.
 
-Multiple requests a 1080p camera stream and uses brightness and color to find card edges. Matching uses the full-resolution crops and the on-device catalog even when Single uses server matching. The first use downloads about 41 MB if the catalog is missing. To refresh it, save scanner settings with device matching enabled. The scanner retries weak matches with different crops and orientations.
+Multiple requests a 1080p camera stream and uses brightness and color to find card edges. Matching uses the full-resolution crops and the on-device catalog even when Single uses server matching. The first use downloads about 41 MB if the catalog is missing. Multiple and Single share the same catalog and download progress. The scanner retries weak matches with different crops and orientations.
 
 Recognized cards go straight to scan history. Tilt the phone to pick up missed cards. The scanner remembers the largest number of copies of each card seen together on this page. Keep duplicate copies in view together so they can be counted separately. After turning the page, tap Next page to count the same cards again. The option to ignore repeat printings still applies across the whole session.
 
@@ -118,7 +118,11 @@ Decks → Lands provides a manual pip calculator. Inside a deck, Lands uses the 
 
 ## 0.12.0 · Offline recognition and reference tools
 
-Open Scan → Settings → Match on this device and save to download the current recognition catalog. Allow about 45 MB for the download and additional space for updates. Save again while online to check for newer printings. Android verifies the model and checksum before replacing the previous catalog. Local matching never falls back to sending an embedding. Card art, printing choices and sync still use the network. The List and promo sets are excluded by default. Choose Printing in history to correct a scan, then select the rows you want to save or remove.
+Open **Scan → Settings**, enable **Match on this device** and swipe down to close. First use downloads the recognition catalog if needed. Allow about 45 MB for the download and additional space for updates. To check for newer printings, tap the refresh icon next to the catalog status in settings. If a newer catalog is available, tap the download arrow. You can close settings or switch screens while the download runs. Reopen settings for progress. A running scanner can keep using its existing catalog until the next session. If the app is stopped before the first download finishes, reopen the scanner to retry.
+
+Under **Sensitivity**, set **Same name cooldown** from 0 to 1,000 ms. It starts at 0 ms (off). The previous checkbox carries over as 500 ms if enabled. A scan starts a cooldown for that name across all printings, leaving other names unaffected. In Multiple, keep separate copies in view until the cooldown expires. **Ignore repeat printings this session** remains a separate setting.
+
+Android verifies the model and checksum before replacing the previous catalog. Local matching never falls back to sending an embedding. Card art, printing choices and sync still use the network. The List and promo sets are excluded by default. Choose Printing in history to correct a scan, then select the rows you want to save or remove.
 
 Decks → Tools includes news, comprehensive rules, format summaries, banned and restricted cards, the judge, draft, lands, scanner preferences and a startup page selector. Ban lists reflect the installed offline Oracle data and may be incomplete.
 

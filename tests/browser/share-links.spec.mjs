@@ -148,7 +148,7 @@ test('shared deck lists open read-only before import for guests and members',asy
     await expect(page.locator('#sharedCollectionAdd')).toBeDisabled();
     await page.locator('#sharedImportFormat').selectOption('modern');
     await expect(page.locator('#sharedCollectionAdd')).toBeEnabled();
-    await page.locator('#sharedCollectionCancel').click();
+    await page.locator('#sharedCollectionDialog .card-transfer-close').click();
     expect(await page.evaluate(()=>state.decksIndex.length)).toBe(0);
     const manual='1 Island\nunknown line';
     await send(manual);

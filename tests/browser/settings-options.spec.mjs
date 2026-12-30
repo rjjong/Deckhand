@@ -106,14 +106,14 @@ test('clearing trade history requires confirmation and preserves the active trad
   await expect(page.locator('#inAppConfirm')).toContainText(
     'current trade and collection will be kept',
   );
-  await page.locator('#iacCancel').click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(clear).toBeFocused();
   expect(await page.evaluate(() => loadTrade().history.length)).toBe(1);
   await clear.click();
   await page.locator('#iacOk').click();
   await expect(clear).toBeDisabled();
   await expect(clear).toContainText('No completed trades saved');
-  await expect(collection.getByRole('button', { name: 'Done' })).toBeFocused();
+  await expect(collection.locator('.card-transfer-close')).toBeFocused();
   expect(
     await page.evaluate(() => ({
       a: state.trade.a,
@@ -166,13 +166,13 @@ test('clearing Life Tracker history removes events from active and saved games b
   await openLifeSettings.click();
   await clear.click();
   await expect(page.locator('#settingsCategoryDialog')).toHaveAttribute('inert', '');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('#inAppConfirm .dialog-close').click();
   await expect(clear).toBeFocused();
   expect(await page.evaluate(() => state.life.history)).toEqual(['Alice lost 1 life.']);
   await clear.click();
   await page.getByRole('button', { name: 'Clear history', exact: true }).click();
   await expect(clear).toBeDisabled();
-  await expect(life.getByRole('button', { name: 'Done' })).toBeFocused();
+  await expect(life.locator('.card-transfer-close')).toBeFocused();
   expect(await page.evaluate(() => state.life.history)).toEqual([]);
   expect(await page.evaluate(() => state.life.players.map((player) => player.life))).toEqual([19, 30]);
   await page.reload();
@@ -193,7 +193,8 @@ test('clearing Life Tracker history removes events from active and saved games b
 test('the collection preference hides every binder and automatic-folder total while retaining card prices and counts', async ({
   page,
 }) => {
-  await expect(page.locator('.folder-tile')).toHaveCount(4);
+  // One binder, Proxies, All wants, All cards and Playing.
+  await expect(page.locator('.folder-tile')).toHaveCount(5);
   for (const tile of await page.locator('.folder-sub').all()) await expect(tile).toContainText('€');
   const counts = (await page.locator('.folder-sub').allTextContents()).map((text) =>
     text.split('·')[0].trim(),
@@ -426,7 +427,7 @@ test('spoiler alerts opt in silently and skip displayed cards, alternate art and
   expect(await page.evaluate(() => notices)).toMatchObject([
     {title:'Deckhand · Spoilers',tag:'deckhand-spoilers',body:'1 new spoiler — New card'}
   ]);
-  await page.locator('.settings-category-done').click();
+  await page.locator('#settingsCategoryDialog .card-transfer-close').click();
   await page.locator('#notificationsRow').click();
   await expect(toggle).toBeChecked();
   await toggle.uncheck();

@@ -9,6 +9,7 @@ import { scannerAllowedRows } from './set-filters.mjs?v=__DECKHAND_BUILD__';
 // ----------------
 // main → worker:
 //   { type: 'init',   manifest }
+//   { type: 'refreshCatalog', modelHash }   (settings only, no camera or inference)
 //   { type: 'frame',  bitmap: ImageBitmap }   (transferred, zero-copy)
 //
 // worker → main:
@@ -1014,6 +1015,14 @@ function clearFrameData() {
 
 self.onmessage = async ({ data }) => {
   try {
+    if (data.type === "refreshCatalog") {
+      const { loadLocalScannerCatalog } = await import('./local-catalog.mjs?v=__DECKHAND_BUILD__');
+      await loadLocalScannerCatalog(data.modelHash,
+        (ratio) => self.postMessage({ type: "progress", stage: "catalog", ratio }),
+        { requireFresh: true });
+      self.postMessage({ type: "catalogUpdated" });
+      return;
+    }
     if (data.type === "init") {
       const enableWebGpu = data.enableWebGpu === true;
       const disableReason = enableWebGpu ? webGpuDisableReason() : null;

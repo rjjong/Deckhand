@@ -108,18 +108,7 @@ internal class BinderAnalyzer(
     fun prepare() {
         downloads.launch {
             try {
-                val file=context.catalogFile()
-                fun open()=context.localScanner(options.filters)
-                val existing=if(file.isFile)runCatching { open() }.getOrNull() else null
-                local=existing ?: run {
-                    status("Getting offline catalog…")
-                    var last=-1
-                    refreshScanner(context){
-                        if(it!=last)status("Downloading catalog · $it%")
-                        last=it
-                    }
-                    open()
-                }
+                local=context.openScannerCatalog(options.filters){status(it)}
                 ensureActive()
                 if(!closed)inference.execute {
                     if(closed)return@execute

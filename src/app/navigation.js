@@ -130,7 +130,7 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
       if (engaged) return;
       if (!PAGE_STRIP.includes(stripScreen(state.screen))) return;
       if (state.overlayStack.length) return; // card views, life tracker…
-      if (document.querySelector('.deckpick-scrim')) return; // popups
+      if (document.querySelector('.deckpick-scrim, .filter-backdrop')) return; // popups
       if (state.openCSelect || document.getElementById('tileMenuPop')) return;
       if (
         e.target.closest &&
@@ -196,52 +196,6 @@ const stripScreen = (s) => (s === 'trade' ? 'collection' : s);
     { passive: true },
   );
 })();
-
-function closeDeckFilterPanel(d, keepFilter) {
-  state.dlPanel = null;
-  const box = document.getElementById('dlPanelBox');
-  if (box) {
-    box.className = '';
-    box.innerHTML = dlPanelHtml(d);
-  }
-  syncDeckEditorModal();
-  document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active'));
-  const ch = document.getElementById('dockFilterChev');
-  if (ch) {
-    ch.setAttribute('aria-expanded', 'false');
-    ch.focus({ preventScroll: true });
-  }
-  if (!keepFilter) {
-    state.dlFilter = { ci: [] };
-    state.dlFilterOn = false;
-  }
-  try {
-    refreshDecklistBox(d);
-  } catch (e) {}
-  scrollToPageFoot();
-}
-
-document.addEventListener(
-  'pointerdown',
-  (e) => {
-    if (state.screen !== 'decklist' || !state.dlSearchOpen || state.dlPanel !== 'dsearch') return;
-    if (cardPanelEnabled()) return;
-    const t = e.target;
-    if (!t || !t.closest) return;
-    if (
-      t.closest('#dlPanelBox') ||
-      t.closest('#dockFilterChev') ||
-      t.closest('#nameSuggest') ||
-      t.closest('.cselect-panel') ||
-      t.closest('.otag-pop') ||
-      t.closest('#inAppConfirm')
-    )
-      return;
-    const d = getDeck(state.activeDeckId);
-    if (d) closeDeckFilterPanel(d, true);
-  },
-  true,
-);
 
 /* An open dropdown or context menu claims the next tap: touching anything
    outside it closes the menu and NOTHING else happens — the element under the
@@ -499,10 +453,12 @@ function measurePinnedControls(page) {
     0,
   );
   page.style.setProperty('--pinned-height', height + 'px');
+  const search = page.querySelector(':scope > .tab-viewport > .sticky-searchbar');
+  if (search) page.style.setProperty('--pinned-search-height', search.getBoundingClientRect().height + 'px');
 }
 
 const controlsObserver = new ResizeObserver(([entry]) => {
-  if (entry.target.isConnected) measurePinnedControls(entry.target.parentElement);
+  if (entry.target.isConnected) measurePinnedControls(entry.target.closest('main'));
 });
 
 const headerObserver = new ResizeObserver((entries) => {
@@ -536,7 +492,7 @@ function layoutPageViewport(page) {
       (!child.classList.contains('page-searchbar') && child.matches(bars)) ||
       child.querySelector(':scope > #colAdvToggle');
     const floating = child.matches(
-      '#advSlot, #spAdvSlot, #colAdvSlot, #bsAdvSlot, .deck-fab, .reco-fab',
+      '#advSlot, #spAdvSlot, #colAdvSlot, #bsAdvSlot, #deckFloatingActions, .deck-fab, .reco-fab',
     );
     if (controls) child.classList.add('page-controls');
     else if (!floating) content.appendChild(child);
@@ -574,7 +530,7 @@ function renderInner() {
   let body = pageBodyHtml(state.screen);
   const nav = navHtml();
   root.innerHTML = /* HTML */ `<div class="app">${nav}${body}</div>`;
-  limitedStrip();
+  limitedBadges();
   const page = root.querySelector('.app > main');
   layoutPageViewport(page);
   enhanceSearchFields(root);
@@ -602,7 +558,7 @@ function renderInner() {
   if (page) {
     measurePinnedControls(page);
     page
-      .querySelectorAll(':scope > .page-controls')
+      .querySelectorAll(':scope > .page-controls, :scope > .tab-viewport > .sticky-searchbar')
       .forEach((bar) => controlsObserver.observe(bar));
   }
   headerObserver.disconnect();
@@ -831,7 +787,7 @@ function navHtml() {
     lands: 'Land Calculator',
     spoilers: 'SPOILERS',
     trade: 'TRADE',
-    limited: 'Limited Events',
+    limited: 'Events',
     draft: 'DRAFT',
     collection: 'COLLECTION',
   };

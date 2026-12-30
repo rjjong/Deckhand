@@ -420,7 +420,7 @@ html[data-main='W'] .dice-opt {
 }
 
 #diceShield,
-#lifePanelShield {
+#lifeSettingsPanel {
   position: fixed;
   inset: 0;
   z-index: 250;

@@ -64,7 +64,6 @@ function openScannerDestinationPicker(batch, { signal, returnFocus, onChoose, on
      <button type="button" class="hub-card" id="scannerNewBinder"><span class="hub-icon" aria-hidden="true">${ICONS.plus}</span><span class="hub-copy"><strong>New binder</strong></span></button>
      <h3>Decks · Playing</h3>
      ${state.decksIndex.map((deck) => choice('deck', deck.id, deck.name, ICONS.decks)).join('') || '<p class="hint">No decks yet.</p>'}`,
-    '<button type="button" class="ghost-btn" id="scannerDestinationCancel">Cancel</button>',
   );
   const parent =
     returnFocus?.closest('[role="dialog"]') || document.getElementById('cardScannerCamera');
@@ -94,7 +93,6 @@ function openScannerDestinationPicker(batch, { signal, returnFocus, onChoose, on
     if (completed) closeTopOverlay();
   };
   wireCardTransferDialog(el);
-  el.querySelector('#scannerDestinationCancel').onclick = closeTopOverlay;
   el.querySelectorAll('[data-scan-destination]').forEach((button) => {
     button.onclick = () =>
       choose({

@@ -84,7 +84,7 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, ref
     <header><div><h2>${heading}</h2><p>${escapeHtml(title)}</p></div><button type="button" class="library-cover-close" aria-label="Close cover picker">${ICONS.close}</button></header>
     <div class="searchbar page-searchbar"><input id="tileCoverSearch" placeholder="Search cards…" aria-label="Search cover cards" autocomplete="off"></div>
     <div class="library-cover-results"><div class="cover-grid"></div><p class="library-cover-empty" hidden>No cards available. Add cards to choose their artwork.</p><button type="button" class="ghost-btn library-cover-more" hidden>Show more</button></div>
-    <footer><button type="button" class="ghost-btn" id="tileCoverAutomatic">${avatar ? 'Default avatar' : 'Automatic'}</button><button type="button" class="dp-cancel" id="tileCoverCancel">Cancel</button></footer>
+    <footer><button type="button" class="ghost-btn" id="tileCoverAutomatic">${avatar ? 'Default avatar' : 'Automatic'}</button></footer>
   </section>`;
   brSheetOpen(el, 'tileCoverPicker', onClose);
   const close = () => brSheetClose('tileCoverPicker');
@@ -128,7 +128,6 @@ function openLibraryCoverPicker({ title, cards, selected, onSelect, onClose, ref
     paint();
   });
   el.querySelector('.library-cover-close').addEventListener('click', close);
-  el.querySelector('#tileCoverCancel').addEventListener('click', close);
   el.querySelector('#tileCoverAutomatic').addEventListener('click', () => choose(null));
   el.addEventListener('click', (event) => {
     if (event.target === el) close();

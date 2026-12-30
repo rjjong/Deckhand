@@ -185,34 +185,134 @@ function syncSoon(ms = 300) {
   _syncTimer = setTimeout(() => syncRun('change'), ms);
 }
 
+function syncRetryWait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+function syncResponseValid(result, body) {
+  const recordMap = (value) => value && typeof value === 'object' && !Array.isArray(value);
+  if (
+    result?.ok !== true ||
+    result.protocol !== 2 ||
+    !Number.isSafeInteger(result.rev) ||
+    result.rev < 0
+  )
+    return false;
+  if (body.op === 'probe') return true;
+  if (body.after && result.rev !== body.after.until) return false;
+  if (result.rev < (body.since || 0) || !recordMap(result.changes) || !recordMap(result.current))
+    return false;
+  const next = result.more;
+  return (
+    next === null ||
+    (recordMap(next) &&
+      Number.isSafeInteger(next.r) &&
+      next.r >= (body.since || 0) &&
+      next.r <= result.rev &&
+      next.until === result.rev &&
+      typeof next.k === 'string')
+  );
+}
+
+async function syncExchange(body, request) {
+  const response = await fetch(SYNC_URL, request);
+  const failure = (message, name = 'Error') =>
+    Object.assign(new Error(message), {
+      name,
+      status: response.status,
+      ref: response.headers.get('x-deckhand-sync-ref'),
+      retryAfter: response.headers.has('retry-after'),
+    });
+  if (response.type === 'opaqueredirect') {
+    void _netCheckServer();
+    throw failure('signin_required');
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    if (response.status === 401) {
+      void _netCheckServer();
+      throw failure('signin_required');
+    }
+    if (!response.ok) throw failure('http ' + response.status);
+    // Keep diagnostics useful without retaining an unexpected page or parser message.
+    const html = response.headers.get('content-type')?.includes('text/html');
+    throw failure('sync_response', html ? 'SyncHtmlError' : error.name);
+  }
+  if (!response.ok || (result?.ok === false && result.error))
+    throw failure(result?.error || 'http ' + response.status);
+  // Never acknowledge an upload or advance the cursor on a partial reply.
+  if (!syncResponseValid(result, body)) throw failure('sync_response', 'SyncProtocolError');
+  return result;
+}
+
 async function syncCall(body, _unused, signal) {
+  // SQLite resolves records by timestamp. Replay the very same parcel even if
+  // the server committed it before the connection dropped. A later edit keeps
+  // its own newer timestamp and is picked up by the next run.
+  const owner = accountSession?.user?.id;
+  const csrf = accountSession?.csrf;
+  const generation = _syncGeneration;
+  const delays = [650, 2000];
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) controller.abort();
   const timeout = setTimeout(abort, 30000);
   try {
-    const response = await fetch(SYNC_URL, {
+    const request = {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-csrf-token': accountSession?.csrf || '' },
+      headers: {
+        'content-type': 'application/json',
+        'x-csrf-token': csrf || '',
+        accept: 'application/json',
+        'x-requested-with': 'XMLHttpRequest',
+      },
       credentials: 'same-origin',
       body: JSON.stringify(body),
       signal: controller.signal,
       cache: 'no-store',
-    });
-    const failure = message => Object.assign(new Error(message), {
-      status: response.status, ref: response.headers?.get?.('x-deckhand-sync-ref'),
-    });
-    let result;
-    try {
-      result = await response.json();
-    } catch (error) {
-      if (error.name === 'AbortError') throw error;
-      // A proxy error page is not a corrupt record in the local library.
-      throw failure(response.ok ? 'sync_response' : 'http ' + response.status);
+      redirect: 'manual',
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await syncExchange(body, request);
+      } catch (error) {
+        const transient =
+          [502, 503, 504].includes(error.status) ||
+          (error.status === 200 && error.message === 'sync_response') ||
+          (!error.status && error.name === 'TypeError');
+        if (
+          !transient ||
+          error.retryAfter ||
+          attempt >= delays.length ||
+          controller.signal.aborted ||
+          navigator.onLine === false
+        )
+          throw error;
+        await syncRetryWait(delays[attempt] + Math.random() * 200, controller.signal);
+        if (
+          generation !== _syncGeneration ||
+          accountSession?.user?.id !== owner ||
+          accountSession?.csrf !== csrf ||
+          !accountWorkspaceCurrent()
+        )
+          throw new Error('cancelled');
+        if (navigator.onLine === false) throw error;
+      }
     }
-    if (!response.ok || !result?.ok) throw failure(result?.error || 'http ' + response.status);
-    return result;
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -592,7 +692,12 @@ async function syncRun(why = 'manual') {
     if (syncHasPending(linked)) syncSoon();
     return applied;
   } catch (error) {
-    if (generation === _syncGeneration && syncState() === linked) {
+    if (
+      generation === _syncGeneration &&
+      syncState() === linked &&
+      !_syncController?.signal.aborted &&
+      error.message !== 'cancelled'
+    ) {
       if (error.message === 'collection_changed') {
         syncSoon(500);
         return null;
@@ -610,8 +715,7 @@ async function syncRun(why = 'manual') {
         if (storageError.name === 'QuotaExceededError') linked.err = 'local_quota';
         syncPaintStatus();
       }
-      if (error.message !== 'cancelled' && !_syncController?.signal.aborted)
-        syncReport(linked, error, stage, pendingCount);
+      syncReport(linked, error, stage, pendingCount);
       if (
         ['signin_required', 'csrf'].includes(error.message) &&
         Date.now() - _syncSessionRefreshAt > 60000

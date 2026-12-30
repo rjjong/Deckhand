@@ -88,7 +88,7 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                 }
             }
             when(panel){
-                "Settings"->AlertDialog(onDismissRequest=close,title={Text("Game settings")},text={
+                "Settings"->SheetDialog(onDismissRequest=close,title={Text("Game settings")},text={
                     Column(Modifier.verticalScroll(rememberScrollState())){
                         if(event!=null)Text("Hold the round timer to turn it toward the other player.",color=Muted)
                         else Row(verticalAlignment=Alignment.CenterVertically){
@@ -110,17 +110,17 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                             Text("Hold the timer to pass the turn.",color=Muted,fontSize=13.sp)
                         }
                     }
-                },confirmButton={TextButton(onClick=close){Text("Done")}})
+                })
                 "Dice"->Dice(close){close();roll=drawRoll(it,game.names.size)}
                 "Name"->if(selected in scores.indices)PlayerName(game,selected,store,close)
                 "Dungeon"->if(selected in scores.indices)DungeonSheet(game,selected,scores,store,close)
-                "End","Restart"->AlertDialog(onDismissRequest=close,title={Text("$panel game?")},
+                "End","Restart"->SheetDialog(onDismissRequest=close,title={Text("$panel game?")},
                     text={Text("This game will be saved on this device.")},
                     confirmButton={Button(colors=goldButtonColors(),onClick={
                         if(panel=="End")store.save(store.games.finish())
                         else store.start(Match(game.names,game.start,format=game.format,layout=game.layout,turnSince=if(game.turnSince>0)System.currentTimeMillis() else 0,eventTable=game.eventTable))
                         close()
-                    }){Text(panel)}},dismissButton={TextButton(onClick=close){Text("Resume")}})
+                    }){Text(panel)}})
             }
         }
     }
@@ -139,12 +139,12 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
     val duel=mode=="Duel Commander" || mode=="60 cards"
     var clear by remember { mutableStateOf(false) }
     var settings by remember{mutableStateOf(false)}
-    if(settings)AlertDialog(onDismissRequest={settings=false},title={Text("Life Tracker")},text={
+    if(settings)SheetDialog(onDismissRequest={settings=false},title={Text("Life Tracker")},text={
         Row(verticalAlignment=Alignment.CenterVertically){
             Text("Turn timer for new games",Modifier.weight(1f))
             CompactSwitch(timer,{timer=it;prefs.edit().putBoolean("timer",it).apply()})
         }
-    },confirmButton={TextButton(onClick={settings=false}){Text("Done")}})
+    })
     if(section.isEmpty()){
         PageBar("Life tracker",menu){
             HeaderIconButton(onClick={settings=true}){Icon(Icons.Default.Settings,"Settings")}
@@ -241,9 +241,8 @@ private fun ColumnScope.Setup(games:Games,store:GameStore,account:AccountModel,m
             }}
         }
     }
-    if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("Delete saved games from this device?")},
-        confirmButton={TextButton(onClick={store.save(games.copy(previous=emptyList()));clear=false}){Text("Delete")}},
-        dismissButton={TextButton(onClick={clear=false}){Text("Cancel")}})
+    if(clear)SheetDialog(onDismissRequest={clear=false},title={Text("Delete saved games from this device?")},
+        confirmButton={TextButton(onClick={store.save(games.copy(previous=emptyList()));clear=false}){Text("Delete")}})
 }
 
 @Composable
@@ -275,7 +274,16 @@ private fun SavedTable(match:Match,resume:()->Unit){
 @Composable
 private fun PlayerName(game:Match,i:Int,store:GameStore,close:()->Unit){
     var name by remember {mutableStateOf(game.names[i])}
-    AlertDialog(onDismissRequest=close,title={Text("Rename player")},text={
+    fun finish(){
+        val next=name.trim()
+        if(next.isNotEmpty() && next!=game.names[i])store.update(game.started){current->
+            if(current.names[i]==next)return@update current
+            store.rememberName(next)
+            current.copy(names=current.names.toMutableList().apply{set(i,next)})
+        }
+        close()
+    }
+    SheetDialog(onDismissRequest={finish()},title={Text("Rename player")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             OutlinedTextField(name,{name=it.take(24)},singleLine=true,label={Text("Player name")})
             if(store.known.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState())){
@@ -285,15 +293,7 @@ private fun PlayerName(game:Match,i:Int,store:GameStore,close:()->Unit){
                 }
             }
         }
-    },confirmButton={TextButton(onClick={
-        val next=name.trim()
-        if(next.isNotEmpty())store.update(game.started){current->
-            if(current.names[i]==next)return@update current
-            store.rememberName(next)
-            current.copy(names=current.names.toMutableList().apply{set(i,next)})
-        }
-        close()
-    }){Text("Done")}})
+    })
 }
 
 @Composable
@@ -342,12 +342,12 @@ private fun Timeline(game:Match,store:GameStore,close:()->Unit){
             }
         }
     }
-    detail?.let{AlertDialog(onDismissRequest={detail=null},text={Text(it)},confirmButton={TextButton(onClick={detail=null}){Text("Close")}})}
+    detail?.let{SheetDialog(onDismissRequest={detail=null},text={Text(it)})}
 }
 
 @Composable
 private fun Dice(close:()->Unit,choose:(Int)->Unit){
-    AlertDialog(onDismissRequest=close,title={Text("Dice & coins")},text={
+    SheetDialog(onDismissRequest=close,title={Text("Dice & coins")},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             val dice=linkedMapOf(4 to R.drawable.die_4,6 to R.drawable.die_6,8 to R.drawable.die_8,10 to R.drawable.die_10,
                 12 to R.drawable.die_12,20 to R.drawable.die_20,2 to R.drawable.die_coin,0 to R.drawable.die_bottle)
@@ -365,5 +365,5 @@ private fun Dice(close:()->Unit,choose:(Int)->Unit){
                 }
             }
         }
-    },confirmButton={TextButton(onClick=close){Text("Done")}})
+    })
 }

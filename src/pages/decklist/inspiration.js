@@ -32,7 +32,7 @@ function syncDeckInspirationHeader(d) {
   const desktop = cardPanelEnabled();
   const recommendations = !deckIsConstructed(d) && d.admiral;
   const sel = state.inspireSel;
-  const groups = { none: 'None', type: 'Type', color: 'Color' };
+  const groups = { edhrec: 'EDHREC', none: 'None', type: 'Type', color: 'Color' };
   const tools = document.createElement('div');
   tools.id = 'recommendationTools';
   tools.className = 'page-order';
@@ -61,7 +61,7 @@ function syncDeckInspirationHeader(d) {
           'inspGroupBtn',
           headerGroupIcon,
           'Group',
-          groups[sel.groupBy || 'none'],
+          groups[sel.groupBy || 'edhrec'],
           'Group recommendations',
         ),
     );
@@ -90,7 +90,7 @@ function syncDeckInspirationHeader(d) {
       openCardSortMenu(
         currentTarget,
         Object.entries(groups).map(([key, label]) => [key, 'asc', label]),
-        sel.groupBy || 'none',
+        sel.groupBy || 'edhrec',
         'asc',
         (groupBy) => update({ groupBy }, 'inspGroupBtn'),
       );
@@ -121,15 +121,15 @@ function paintRecommendationSelection() {
   });
 }
 
-function wireRecommendationSelection(box, cards, d, refresh) {
-  const selection = box.selection;
-  box.querySelectorAll('.sr-tile:not([aria-pressed])').forEach((tile) => {
+function wireRecommendationSelection(section, selection, cards, d, refresh) {
+  section.querySelectorAll('.sr-tile:not([aria-pressed])').forEach((tile) => {
     const name = decodeURIComponent(tile.dataset.name);
     const card = cards.find((c) => c.name === name);
     if (!card) return;
     tile.inspirationCard = card;
     tile.setAttribute('role', 'button');
     tile.setAttribute('aria-label', name);
+    tile.setAttribute('aria-pressed', String(selection.has(name)));
     tile.tabIndex = 0;
     tile.querySelector('img').draggable = false;
     wireSelectableTile(
@@ -144,7 +144,6 @@ function wireRecommendationSelection(box, cards, d, refresh) {
       () => openCardInfo(card, { pool: cards, refreshFn: refresh, deckId: d.id }),
     );
   });
-  paintRecommendationSelection();
 }
 
 function openRecommendationMenu(d, anchor) {

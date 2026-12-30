@@ -54,13 +54,13 @@ internal fun IdeaChoices(cache:OfflineCards,card:Copy,leader:Boolean,dismiss:()-
                 catch(e:CancellationException){throw e}catch(_:Exception){false}
         }
     }
-    AlertDialog(onDismissRequest=dismiss,title={Text(card.name)},text={
+    SheetDialog(onDismissRequest=dismiss,title={Text(card.name)},text={
         Column(Modifier.verticalScroll(rememberScrollState())){
             if(eligible)HubRow(R.drawable.web_decks,"As Commander","Build around this card"){dismiss();commander(card)}
             HubRow(R.drawable.web_spark,"Played With","Cards often played together"){dismiss();played(card)}
             HubRow(R.drawable.web_library,"Card Details","Printing, text and prices"){dismiss();open(card)}
         }
-    },confirmButton={TextButton(onClick=dismiss){Text("Cancel")}})
+    })
 }
 
 @Composable

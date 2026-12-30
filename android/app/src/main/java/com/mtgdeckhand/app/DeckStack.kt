@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+// The exposed strip doubles as the scroll distance between cards.
+internal fun stackStep(widthPx:Float)=(widthPx*.22f).roundToInt().coerceAtLeast(1)
+
 // Ease through each card boundary while keeping the stack anchored to the finger.
 internal fun stackPosition(top:Int,available:Int,height:Int,step:Int,last:Int):Float {
     val line=(available-height).coerceAtLeast(0)*.82f
@@ -38,7 +41,7 @@ internal fun DeckStack(state:LazyGridState,id:String,cards:List<Copy>,selection:
     BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
         val width=minOf(maxWidth,300.dp,with(density){space.toDp()}*.55f).coerceAtLeast(1.dp)
         val height=with(density){(width/.715f).roundToPx()}
-        val step=with(density){(width/6f).roundToPx().coerceAtLeast(1)}
+        val step=with(density){stackStep(width.toPx())}
         val readingSpace=space-with(density){56.dp.roundToPx()}
         val last=cards.lastIndex
         val top=remember(state,id,space){derivedStateOf{

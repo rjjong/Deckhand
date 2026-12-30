@@ -121,6 +121,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
   applyPrintingPanel(el);
   if (!scanner) wireOverlayNav(el);
   const closeButton = el.querySelector('#ppClose');
+  el.dismissSheet = closePicker;
   closeButton.addEventListener('click', closePicker);
   closeButton.focus({ preventScroll: true });
   el.onkeydown = (event) => {
@@ -260,8 +261,7 @@ async function openPrintingGrid(card, onPick, gOpts) {
     box.className = '';
     // Owned printings come first; each section reads newest to oldest.
     prints.sort((a, b) => String(b.released_at || '').localeCompare(String(a.released_at || '')));
-    // Each tile covers both finishes. Use the same allocation as Card Details
-    // so a copy in a deck isn't also listed in its original binder.
+    // Both finishes use the same physical locations as Card Details.
     const inventory = gOpts?.noOwned ? new Map() : collectionCardLocations(card);
     const locations = new Map();
     for (const { set, number, foil, locations: places } of inventory.values()) {
@@ -365,15 +365,16 @@ async function openPrintingGrid(card, onPick, gOpts) {
 }
 
 function openPrintingPicker(d, card, loc, idx, fromMenu = false) {
+  const original = fromMenu ? card : deckSelectionCard(d,loc,idx);
   const valid = () => {
-    if (getDeck(d.id) === d && deckSelectionCard(d,loc,idx) === card) return true;
+    if (original && getDeck(d.id) === d && deckSelectionCard(d,loc,idx) === original) return true;
     toast('This card has changed. Choose it again.');
     return false;
   };
   openPrintingGrid(
     card,
     (picked) => {
-      if (fromMenu && !valid()) return;
+      if (!valid()) return;
       // 1.39: this deck's slot wears the pick; other decks keep their own
       const chosen = Object.assign({}, picked, {
         pin: 1,
@@ -403,7 +404,7 @@ function openPrintingPicker(d, card, loc, idx, fromMenu = false) {
       fromMenu,
       proxy: !!(card.proxy || d.virtual),
       onCustom: (custom) => {
-        if (fromMenu && !valid()) return;
+        if (!valid()) return;
         // 1.18: your own image dresses THIS slot only
         const chosen = Object.assign({}, card, {
           id: custom.id,

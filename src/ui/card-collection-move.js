@@ -63,7 +63,6 @@ function openCollectionCardMove(card, item, onMoved, only = null) {
           .join('') || '<p class="hint">No decks yet.</p>'
       }`}
     </div>
-    <button type="button" class="dp-cancel" id="collectionMoveCancel">Cancel</button>
   </section>`;
   const picker = el.querySelector('#collectionMoveSource');
   const copies = el.querySelector('#collectionMoveQty');
@@ -120,8 +119,7 @@ function openCollectionCardMove(card, item, onMoved, only = null) {
   el.addEventListener('click', (event) => {
     if (event.target === el) close();
   });
-  el.querySelector('#collectionMoveCancel').onclick = close;
-  el.querySelector('#collectionMoveCancel').focus({ preventScroll: true });
+  el.querySelector('.dialog-close').focus({ preventScroll: true });
   picker?.addEventListener('change', updateSource);
   copies.addEventListener('input', () => {
     status.hidden = true;

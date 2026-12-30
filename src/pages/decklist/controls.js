@@ -131,7 +131,7 @@ function deckIssueMessage(issues) {
 
 function deckActionsButtonHtml(deck) {
   const issues = deckDisplayIssues(deck);
-  return `<button type="button" class="header-filter" id="menuBtn" aria-label="Deck actions" title="Deck actions" aria-haspopup="dialog" aria-expanded="${!!state.menuOpen}" ${issues.length ? 'aria-describedby="deckActionsWarning"' : ''}>
+  return `<button type="button" class="header-filter" id="menuBtn" aria-label="Deck actions" title="Deck actions" aria-expanded="${!!state.menuOpen}" ${issues.length ? 'aria-describedby="deckActionsWarning"' : ''}>
     <span id="deckActionsDots" aria-hidden="true" ${issues.length ? 'hidden' : ''}>${ICONS.dots}</span>
     <span id="deckActionsWarning" class="${onlyLandAdvice(issues) ? 'land-advice' : ''}" role="img" aria-label="Deck needs attention" ${issues.length ? '' : 'hidden'}>${ICONS.warn}</span>
   </button>`;
@@ -177,10 +177,14 @@ const desktopDeckSorts = { name: 'Name', cmc: 'Mana value', price: 'Price' };
 
 function desktopDeckControlsHtml() {
   const { group, sort, direction } = state.desktopDeckOrder;
-  return `${cardSizeSliderHtml()}
+  return `<div class="deck-history-controls" role="group" aria-label="Deck edit history">
+      ${['undo','redo'].map((action,i)=>`<button type="button" data-deck-step="${action}" disabled
+        aria-label="${i?'Redo':'Undo'}" aria-keyshortcuts="Control+${i?'Y':'Z'}" title="${i?'Redo (Ctrl+Y)':'Undo (Ctrl+Z)'}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4L3 9L8 14M3 9H15A5.5 5.5 0 0 1 15 20H11"/></svg>
+      </button>`).join('')}
+    </div>${cardSizeSliderHtml()}
     ${headerOrderHtml('deckSortBtn', SORT_ICON, desktopDeckSorts[sort], direction === 'asc' ? 'Asc' : 'Desc', 'Sort deck cards by ' + desktopDeckSorts[sort])}
-    ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}
-    ${deckViewSegmentsHtml(dlView())}`;
+    ${headerOrderHtml('deckGroupBtn', headerGroupIcon, 'Group', desktopDeckGroups[group], 'Group deck cards')}`;
 }
 
 function deckViewModes() {
@@ -201,6 +205,7 @@ function deckViewSegmentsHtml(mode) {
 }
 
 function wireDesktopDeckControls(row, d) {
+  wireDeckEdits(row, d);
   const order = state.desktopDeckOrder;
   const update = (changes, selector) => {
     Object.assign(order, changes);
@@ -226,12 +231,6 @@ function wireDesktopDeckControls(row, d) {
       'asc',
       (group) => update({ group }, '#deckGroupBtn'),
     );
-  row.querySelectorAll('[data-dlview]').forEach((button) => {
-    button.onclick = () => {
-      setDlView(button.dataset.dlview);
-      update({}, '.deck-view-segments [aria-pressed="true"]');
-    };
-  });
 }
 
 function deckViewPickerHtml(mode = dlView()) {
@@ -278,6 +277,12 @@ function wireBracketDetails(root, deck, readOnly = false) {
   const button = root.querySelector('.bracket-details');
   if (!button) return;
   button.onclick = () => {
+    if (reusableDialog('bracketSheet')) return;
+    // Switching between desktop and mobile layouts replaces the banner.
+    const trigger = () => button.isConnected ? button :
+      !readOnly && deck.id === state.activeDeckId
+        ? document.querySelector('#builderBody .bracket-details')
+        : root.querySelector('.bracket-details');
     const { estimate, changers, fast, denial, turns, multipleTurns, pairs } = commanderBracketReport(deck);
     const ranges = [
       [2, 'Battlecruiser', '0', '0'],
@@ -285,9 +290,13 @@ function wireBracketDetails(root, deck, readOnly = false) {
       [4, 'High-Power', 'Up to 6', 'Up to 3'],
       [5, 'Unlimited', 'Any', 'Any'],
     ];
-    const list = (cards) => cards.length
-      ? `<ul>${cards.map(c => `<li>${escapeHtml(c.name)}${fast.includes(c) ? ' · Fast mana' : ''}</li>`).join('')}</ul>`
-      : '';
+    const title = ranges.find(([level]) => level === estimate)[1];
+    const group = (heading, cards, detail = '') => `<section class="bracket-group">
+      <h3>${heading}<span>${cards.length}</span>${detail ? `<small>${detail}</small>` : ''}</h3>
+      ${cards.length ? `<ul>${cards.map((card) =>
+        `<li>${escapeHtml(card.name)}${fast.includes(card) ? '<small>Fast mana</small>' : ''}</li>`
+      ).join('')}</ul>` : ''}
+    </section>`;
     const reasons = [];
     if (denial.length) reasons.push('Mass land denial requires Bracket 5.');
     if (changers.length > 6) reasons.push('More than six Game Changers require Bracket 5.');
@@ -299,46 +308,48 @@ function wireBracketDetails(root, deck, readOnly = false) {
     if (estimate === 3) reasons.push('Up to three Game Changers without permanent fast mana fit Bracket 3.');
     if (estimate === 2) reasons.push('No higher bracket conditions detected. Choose Bracket 1 manually for an Exhibition deck.');
     const el = document.createElement('div');
-    el.className = 'deckpick-scrim dialog-fade';
-    el.innerHTML = `<div class="deckpick app-dialog bracket-dialog" role="dialog" aria-modal="true" aria-labelledby="bracketTitle">
-      <h2 id="bracketTitle">Estimated bracket ${estimate}</h2>
-      <p>${reasons.join(' ')}</p>
-      <section>
-        <h3>${changers.length} Game Changer${changers.length === 1 ? '' : 's'} · ${fast.length} fast mana</h3>
-        ${list(changers)}
-      </section>
-      ${denial.length ? `<section><h3>Mass land denial</h3>${list(denial)}</section>` : ''}
-      ${turns.length ? `<section><h3>Extra turns</h3>${list(turns)}</section>` : ''}
-      ${pairs.length ? '<section><h3>Two-card combos</h3>' + list(pairs.map(p=>({name:p.cards.join(' + ')}))) + '</section>' : ''}
-      <table aria-label="Game Changer limits by bracket">
-        <thead><tr><th scope="col">Bracket</th><th scope="col">Game Changers</th><th scope="col">Fast mana</th></tr></thead>
-        <tbody>${ranges.map(([level, title, count, mana]) => `<tr${level === estimate ? ' aria-current="true"' : ''}>
-          <td>${level} · ${title}</td><td>${count}</td><td>${mana}</td></tr>`).join('')}</tbody>
-      </table>
-      <p>Fast mana counts toward the Game Changer total. Multiple extra turns start at 4 and mass land denial at 5.</p>
-      <p>Based on the command zone and main deck. Review intent, prerequisites and deck speed before choosing a bracket.</p>
-      ${readOnly ? '' : `<label>Deck bracket<select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select></label>`}
-      <button type="button" class="primary-btn">Done</button>
-    </div>`;
-    document.body.append(el);
-    pushOverlay('bracket', () => {
-      fadeDialog(el);
-      button.focus({ preventScroll: true });
-    });
-    const close = () => closeTopOverlay();
-    el.querySelector('button').onclick = close;
-    el.onclick = (e) => {
-      if (e.target === el) close();
-    };
-    wireAppDialogKeys(el, close);
+    el.id = 'bracketSheet';
+    el.className = 'deckpick-scrim card-transfer-backdrop';
+    el.innerHTML = `<section class="deckpick app-dialog transfer-dialog card-transfer-dialog bracket-dialog"
+      role="dialog" aria-modal="true" aria-label="Estimated bracket ${estimate} · ${title}">
+      <header class="transfer-heading">
+        <span class="bracket-score" data-bracket="${estimate}">${estimate}</span>
+        <div><p>Estimated bracket</p><h2 id="bracketTitle">${title}</h2></div>
+        <button type="button" class="transfer-close card-transfer-close dialog-close" aria-label="Close bracket details">${ICONS.close}</button>
+      </header>
+      <div class="card-transfer-body" tabindex="0" role="region" aria-label="Bracket details">
+        ${readOnly && deck.bracket ? `<p>The deck owner selected Bracket ${deckBracketLevel(deck)}.</p>` : ''}
+        <p>${reasons.join(' ')}</p>
+        ${group('Game Changers', changers, fast.length + ' fast mana')}
+        ${denial.length ? group('Mass land denial', denial) : ''}
+        ${turns.length ? group('Extra turns', turns) : ''}
+        ${pairs.length ? group('Two-card combos', pairs.map(p => ({ name: p.cards.join(' + ') }))) : ''}
+        <section class="bracket-limits">
+          <h3>Bracket limits</h3>
+          <table aria-label="Game Changer limits by bracket">
+            <thead><tr><th scope="col">Bracket</th><th scope="col">Game Changers</th><th scope="col">Fast mana</th></tr></thead>
+            <tbody>${ranges.map(([level, name, count, mana]) => `<tr${level === estimate ? ' aria-current="true"' : ''}>
+              <td>${level} · ${name}</td><td>${count}</td><td>${mana}</td></tr>`).join('')}</tbody>
+          </table>
+          <p>Fast mana counts toward the Game Changer total. Multiple extra turns start at 4 and mass land denial at 5.</p>
+        </section>
+        <p>The estimate uses the command zone and main deck. Consider your game plan, combo requirements and deck speed.</p>
+      </div>
+      ${readOnly ? '' : `<footer class="card-transfer-actions">
+        <label for="deckBracket">Deck bracket</label>
+        <select id="deckBracket" data-nsel="native">${deckBracketOptions(deck)}</select>
+      </footer>`}
+    </section>`;
+    brSheetOpen(el, 'bracket', () => trigger()?.focus({ preventScroll: true }));
+    wireCardTransferDialog(el);
     if (!readOnly)
       el.querySelector('select').onchange = (e) => {
         if (e.target.value) deck.bracket = Number(e.target.value);
         else delete deck.bracket;
-        refreshBracketButton(button, deck);
+        const live = trigger();
+        if (live) refreshBracketButton(live, deck);
         scheduleSave(deck);
       };
-    el.querySelector('button').focus();
   };
 }
 
@@ -370,12 +381,6 @@ function syncDeckEditorModal() {
   }
 }
 
-function wireDeckListTools(d) {
-  wireDeckOverview(d);
-  if (cardPanelEnabled()) return;
-  wireDeckViewPicker(d);
-}
-
 function openDeckCardSortMenu(anchor, d) {
   openCardSortMenu(
     anchor,
@@ -391,10 +396,24 @@ function openDeckCardSortMenu(anchor, d) {
 }
 
 function wireDeckViewPicker(d) {
-  wireDeckDisplayPicker(document.querySelector('.app .deck-view-picker'), (mode) => {
+  const dock = document.getElementById('deckViewDock');
+  if (!dock) return;
+  if (state.builderTab !== 'list') return dock.replaceChildren();
+  const change = (mode) => {
     setDlView(mode);
     refreshDecklistBox(d);
-  });
+  };
+  if (cardPanelEnabled()) {
+    dock.innerHTML = deckViewSegmentsHtml(dlView());
+    const buttons = dock.querySelectorAll('[data-dlview]');
+    for (const button of buttons) button.onclick = () => {
+      change(button.dataset.dlview);
+      for (const option of buttons) option.ariaPressed = String(option === button);
+    };
+  } else {
+    dock.innerHTML = deckViewPickerHtml();
+    wireDeckDisplayPicker(dock.querySelector('.deck-view-picker'), change);
+  }
 }
 
 function positionDeckDisplayMenu(picker) {
@@ -483,8 +502,7 @@ function openDeckActions(d) {
   const root = document.createElement('div');
   root.id = 'menuPop';
   root.className = 'overlay deck-actions-page';
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('role', 'region');
   root.setAttribute('aria-label', 'Deck actions');
   populateDeckActions(root, d);
   document.body.appendChild(root);
@@ -577,7 +595,7 @@ function populateDeckActions(root, d) {
       scheduleSave(d);
       render();
       refreshDeckActions(d, 'renameDeckBtn');
-    });
+    }, { saveOnDismiss: true });
     document.getElementById('inAppPrompt')?.classList.add('deck-rename');
   });
   action('deckLands', () => openLandCalculator(d));
@@ -671,7 +689,6 @@ function openDeckConversion(deck, convert) {
       </div>`;
     }).join('')}</div>
     <div class="conversion-actions">
-      <button type="button" class="ghost-btn" data-cancel>Cancel</button>
       ${choices.length ? '<button type="button" class="ghost-btn" data-all>Use available</button>' : ''}
       <button type="button" class="gold-btn" data-convert>Convert</button>
     </div>
@@ -696,11 +713,12 @@ function openDeckConversion(deck, convert) {
   }
   paint();
   brSheetOpen(el, 'deckConversion');
+  addDialogClose(el.firstElementChild, closeTopOverlay);
   wireAppDialogKeys(el, closeTopOverlay);
-  el.querySelector('[data-cancel]').focus();
+  el.querySelector('.dialog-close').focus({ preventScroll: true });
   el.onclick = event => {
     const button = event.target.closest('button');
-    if (event.target === el || button?.hasAttribute('data-cancel')) return closeTopOverlay();
+    if (event.target === el) return closeTopOverlay();
     if (!button || button.disabled) return;
     if (button.hasAttribute('data-all')) return paint(true);
     if (button !== apply) {
@@ -719,6 +737,7 @@ function openDeckConversion(deck, convert) {
       moves.push({item:row.item, slots:row.matches.splice(0,qty)});
     }
     if (current !== deck || !deck.virtual) return toast('Deck changed. Reopen Deck actions.');
+    watchDeckStock(deck, moves.map(move => move.item));
     for (const {item,slots} of moves) {
       for (const slot of slots) assignOwnedPrinting(slot,item);
       collectionMoveCopies(item,slots.length,null);

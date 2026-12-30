@@ -55,7 +55,7 @@ function fillSharedDeckTile(tile, d, meta) {
 function visibilityHtml(value = 'friends') {
   if (!groupAccount()) return '';
   return `<label class="pg-visibility">Share type<select id="deckShareType">
-    ${['private', 'friends', 'public'].map((v) => `<option value="${v}" ${v === value ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}${v === 'public' ? ' · Anyone in Inspiration' : ''}</option>`).join('')}
+    ${['private', 'friends', 'public'].map((v) => `<option value="${v}" ${v === value ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}
   </select></label>`;
 }
 async function groupCall(op, data = {}) {
@@ -713,7 +713,7 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         p.nickname = result.nickname;
         if (root.isConnected) back ? back() : await load();
       } catch (e) { toast(e.message); }
-    }, {maxLength:40,confirmLabel:'Save'});
+    }, {maxLength:40,confirmLabel:'Save',saveOnDismiss:true});
     const input = document.getElementById('iapInput');
     input.maxLength = 40;
     const hint = document.createElement('small');
@@ -726,28 +726,37 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     }, {ok:'Remove', danger:true});
   }
   async function showNotifications(data) {
-    listEvents.abort();
-    setHeading('Notifications', () => load(), 'Back to Playgroup');
-    body.replaceChildren();
-    button(body,'‹ Back to Playgroup',()=>load(),'pg-return');
-    const page = document.createElement('div');
-    page.className = 'pg-notifications';
+    if (reusableDialog('pgNotifications')) return;
+    const dialog = document.createElement('div');
+    dialog.id = 'pgNotifications';
+    dialog.className = 'deckpick-scrim card-transfer-backdrop';
+    dialog.innerHTML = cardTransferDialogHtml('Notifications', '',
+      '<div class="pg-notifications" aria-live="polite"></div>');
+    root.inert = true;
+    brSheetOpen(dialog, 'pg-notifications', () => {
+      root.inert = false;
+      root.querySelector('#pgBell')?.focus({ preventScroll: true });
+    });
+    wireCardTransferDialog(dialog);
+    return fillNotifications(data, dialog);
+  }
+  async function fillNotifications(data, dialog) {
+    const page = dialog.querySelector('.pg-notifications');
     page.textContent = 'Loading…';
-    body.append(page);
-    body.scrollTop = 0;
     let notifications;
     try {
       ({notifications} = await groupCall('notifications'));
     } catch (e) {
       page.textContent = e.message;
-      button(page, 'Retry', () => showNotifications(data));
+      button(page, 'Retry', () => fillNotifications(data, dialog));
       return;
     }
-    if (!page.isConnected) return;
+    if (!page.isConnected || dialog.inert) return;
     page.textContent = notifications.length ? '' : 'No notifications yet.';
     for (const note of notifications) {
       if (page.childElementCount) page.append(document.createElement('hr'));
-      const row = button(page, '', () => {
+      const row = button(page, '', () => closeOverlayThen(() => {
+        if (!root.isConnected || root.inert) return;
         if (note.target) return closeOverlayThen(() => openCommentAlert(note.target.token));
         if (note.deck) {
           const deck = getDeck(note.deck.slice(5));
@@ -759,8 +768,8 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
         const friend = data.friends.find(p => p.handle === note.handle);
         if (friend?.remote && note.room) return openTrade(friend,{id:note.room});
         if (friend) return showProfile(friend, data.trades?.find(t => t.handle === friend.handle));
-        return load();
-      }, 'pg-notification');
+        return load().catch(error => toast(error.message));
+      }), 'pg-notification');
       row.classList.toggle('unseen', note.unseen);
       const icon = note.kind.includes('like') ? ICONS.heart : note.room ? ICONS.trade : note.target ? ICONS.bell : groupIcon;
       row.innerHTML = `<span aria-hidden="true">${icon}</span><span>${escapeHtml(note.body)}
@@ -785,8 +794,10 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
     const grid = box.lastElementChild;
     const toggle = box.firstElementChild;
     toggle.onclick = () => {
+      const jump = !grid.hidden && pinnedCategoryJump(toggle);
       grid.hidden = !grid.hidden;
       toggle.setAttribute('aria-expanded', String(!grid.hidden));
+      if (jump) jump();
     };
     const {signal} = listEvents;
     const friend = {handle:p.handle, ...(p.remote && {requestId:p.requestId})};
@@ -1050,23 +1061,6 @@ function openPlaygroup(folder = false, invite = '', tradePicker = false, direct 
           finally{box.disabled=false;}
         };
         actions.replaceChildren(privacy);
-        if (p.sharePeerWants!==undefined) {
-          const sharing=privacy.cloneNode(true);
-          sharing.querySelector('strong').textContent='Share Wants with Deckhand friends';
-          sharing.querySelector('small').textContent='Includes unfiled Wants and lists set to Friends. Private lists and automatic deck needs stay hidden.';
-          const toggle=sharing.querySelector('input');
-          toggle.setAttribute('aria-label','Share Wants with Deckhand friends');
-          toggle.checked=!!p.sharePeerWants;
-          toggle.onchange=async()=>{
-            toggle.disabled=true;
-            try{
-              const saved=await groupCall('peer-wants-sharing',{enabled:String(toggle.checked)});
-              p.sharePeerWants=toggle.checked=saved.sharePeerWants;
-            }catch(err){toggle.checked=!!p.sharePeerWants;toast(err.message);}
-            finally{toggle.disabled=false;}
-          };
-          actions.append(sharing);
-        }
         action('Change avatar', ICONS.image, () => artwork(true), 'Choose card art or restore your default avatar');
         action('Change banner art', ICONS.image, () => artwork(false), 'Choose artwork or restore the automatic banner');
       } else action(p.nickname ? 'Edit nickname' : 'Add nickname', ICONS.edit, () => editNickname(p, back), 'Only visible to you');
@@ -1937,12 +1931,8 @@ function wireGroupComments(panel, target, lazy = false) {
           const message = value?.trim();
           if (message && message !== c.message) load(null, null, { ...c, message });
         }, {
-          multiline: true, maxLength: 1000, confirmLabel: 'Save',
-          setup(input) {
-            wireCommentMentions(input);
-            const save = input.closest('.app-dialog').querySelector('#iapOk');
-            input.oninput = () => { save.disabled = !input.value.trim(); };
-          },
+          multiline: true, maxLength: 1000, saveOnDismiss: true,
+          setup: input => wireCommentMentions(input),
         }),
       });
       if (c.canDelete) actions.push({
