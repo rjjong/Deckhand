@@ -145,7 +145,7 @@ internal fun BinderEditor(binder:Shelf,others:List<Shelf>,close:()->Unit,save:(S
                     color=Muted,fontSize=12.sp,lineHeight=16.sp)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     TextButton(onClick={rules=BinderRules()}){Text("Clear rules")}
-                    Button(enabled=name.isNotBlank() && !invalid && clash==null,onClick={
+                    Button(colors=goldButtonColors(),enabled=name.isNotBlank() && !invalid && clash==null,onClick={
                         save(binder.copy(name=name.trim(),binderSettings=BinderSettings(icons,view,updated,friendsVisible)))
                     }){Text("Save")}
                 }

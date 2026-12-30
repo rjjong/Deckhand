@@ -73,7 +73,7 @@ fun ScanSettings(initial:ScanOptions,close:()->Unit,boosterSet:String?=null,save
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
             TextButton(onClick=close){Text("Cancel")}
 
-            Button(enabled=valid && !busy,onClick={
+            Button(colors=goldButtonColors(),enabled=valid && !busy,onClick={
                 if(!opts.local) apply()
                 else {
                     busy=true

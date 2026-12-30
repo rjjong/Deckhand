@@ -366,7 +366,7 @@ html #root[data-render-suspended='price-history'] {
 }
 .ph-market a {
   display: inline-block;
-  color: var(--accent-ink);
+  color: var(--scheme-label);
   padding-block: 14px;
 }
 .ph-average {

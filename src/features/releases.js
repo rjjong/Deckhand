@@ -8,6 +8,36 @@ const APP_DATE = DECKHAND_RELEASE_DATE;
 // Keep notes with their release so a new build never inherits older messages.
 const CHANGELOG_HISTORY = [
   {
+    v: "2.4.180",
+    d: "2026-12-30",
+    en: [
+      "Host Booster Draft and Sealed events on the web. Invite Playgroup friends or share a link or QR code.",
+      "Follow the same seating, pick and round clocks as Android players. Open Life Tracker at your table, submit results and review standings.",
+      "Ghost players can scan or search each booster. Organizers can review saved lists and confirm card returns.",
+      "Choose event alerts, sounds and vibration in Event preferences."
+    ],
+    android: [
+      "Friends can now host and join your Limited events in the web app using the same clock, pairings and scores."
+    ]
+  },
+  {
+    v: "2.4.179",
+    d: "2026-12-30",
+    en: [
+      "On Android, open Deck actions and tap Play test to try opening hands, take mulligans and play turns solo. Your deck and game log stay unchanged.",
+      "Updated the deck combo catalog."
+    ]
+  },
+  {
+    v: "2.4.178",
+    d: "2026-12-30",
+    en: [
+      "Category headings are white again in dark themes. Reply links, other highlighted text and the deck view picker now use your secondary color.",
+      "The deck view picker stays on the right while you scroll through the other banner controls.",
+      "Updated the deck combo catalog."
+    ]
+  },
+  {
     v: "2.4.177",
     d: "2026-12-29",
     en: [

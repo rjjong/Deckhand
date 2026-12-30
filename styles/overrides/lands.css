@@ -206,7 +206,7 @@ html :is(#lands-panel, #landPage) :is(input[type='number'], select) {
   color: #ffce42;
 }
 .deck-menu-intro #deckIssueText.land-advice {
-  color: var(--accent-ink);
+  color: var(--scheme-label);
 }
 
 #landAdviceIcon svg {

@@ -222,7 +222,7 @@ private fun BoosterRow(card:BoosterCard,select:(()->Unit)?,buttons:@Composable R
             Text(card.name,fontWeight=FontWeight.SemiBold,fontSize=15.sp,lineHeight=19.sp)
             val printing=listOfNotNull(card.setName.takeIf{it.isNotBlank()},card.number.takeIf{it.isNotBlank()}?.let{"#$it"},
                 "Foil".takeIf{card.foil}).joinToString(" · ")
-            Text(printing.ifEmpty{"Check printing"},color=if(card.foil)Gold else Muted,fontSize=12.sp,lineHeight=16.sp)
+            Text(printing.ifEmpty{"Check printing"},color=if(card.foil)AccentText else Muted,fontSize=12.sp,lineHeight=16.sp)
         }
         buttons()
     }

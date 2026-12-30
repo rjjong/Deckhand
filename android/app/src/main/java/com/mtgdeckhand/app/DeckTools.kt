@@ -36,7 +36,8 @@ private val deckViews=mapOf("Stacks" to R.drawable.deck_view_stacks,"Tiles" to R
 private fun DeckViewPicker(view:String,change:(String)->Unit){
     var choosing by remember{mutableStateOf(false)}
     Box{
-        TextButton(onClick={choosing=true},contentPadding=PaddingValues(horizontal=6.dp)){
+        TextButton(onClick={choosing=true},contentPadding=PaddingValues(horizontal=6.dp),
+            colors=ButtonDefaults.textButtonColors(contentColor=Accent,containerColor=Accent.copy(.12f))){
             Icon(painterResource(deckViews.getValue(view)),"Card display: $view",Modifier.size(22.dp))
             Icon(Icons.Default.ArrowDropDown,null,Modifier.size(18.dp))
         }
@@ -178,6 +179,8 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
     LaunchedEffect(discussion?.focus){if(discussion?.focus!=null)pager.scrollToPage(tabs.lastIndex)}
     val scope=rememberCoroutineScope()
     var actions by remember{mutableStateOf(false)}
+    var playTest by rememberSaveable(deck.id){mutableStateOf(false)}
+    if(playTest)DeckPlayTest(deck,cards,rows){playTest=false}
     var sorting by remember{mutableStateOf(false)}
     BackHandler(pager.currentPage!=0){scope.launch{pager.animateScrollToPage(0)}}
     GlassPage(modifier=Modifier.deckBleed(),header={
@@ -206,6 +209,9 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                     Icon(Icons.Default.MoreVert,"Shared deck actions",tint=Color.White)
                 }
                 AnchoredMenu(menu,{menu=false}){
+                    DropdownMenuItem(text={Text("Play test")},
+                        leadingIcon={Icon(painterResource(R.drawable.deck_play_test),null,tint=Accent)},
+                        onClick={menu=false;playTest=true})
                     if(viewCreator!=null)DropdownMenuItem(text={Text("View profile")},
                         leadingIcon={Icon(painterResource(R.drawable.web_friends),null,tint=Accent)},
                         onClick={menu=false;viewCreator()})
@@ -241,6 +247,10 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                 }
             }
             deck.description?.takeIf{it.isNotBlank()}?.let{Text(it,color=Muted,fontSize=14.sp)}
+            HubRow(R.drawable.deck_play_test,"Play test","Try opening hands and play out turns solo"){
+                actions=false
+                playTest=true
+            }
             if(stats.issues.isNotEmpty() || stats.unchecked.isNotEmpty()){
                 Frame{
                     stats.issues.forEach{Text("⚠  $it",fontSize=13.sp,color=MaterialTheme.colorScheme.error)}
@@ -331,7 +341,7 @@ fun DeckTools(deck:Shelf,cards:List<Copy>,cache:OfflineCards,tags:Map<String,Lis
                                 if(filters.active)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),
                                     verticalAlignment=Alignment.CenterVertically){
                                     val label=if(filters.highlight)"highlighted" else "matching"
-                                    Text("${highlight.keys.sumOf{it.qty}} $label",color=if(filters.highlight)Gold else Foreground,fontSize=13.sp)
+                                    Text("${highlight.keys.sumOf{it.qty}} $label",color=if(filters.highlight)AccentText else Foreground,fontSize=13.sp)
                                     if(filters.chart.isNotEmpty())TextButton(onClick={clearFilters()}){Text("${filters.chart}  ×")}
                                 }
                                 if(visible.isEmpty())Text(if(cards.isEmpty())"Search or scan cards to start building." else "No cards match.",Modifier.padding(12.dp))
@@ -555,7 +565,7 @@ internal fun GroupButton(options:List<String>,current:String,select:(String)->Un
         }
         AnchoredMenu(expanded,{expanded=false}){
             options.forEach{item->
-                DropdownMenuItem(text={Text(item,color=if(item==current)Gold else Foreground)},onClick={select(item);expanded=false})
+                DropdownMenuItem(text={Text(item,color=if(item==current)AccentText else Foreground)},onClick={select(item);expanded=false})
             }
         }
     }

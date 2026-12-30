@@ -143,14 +143,16 @@ function mobileDeckOverviewHtml(deck, mode, readOnly=false) {
         <textarea class="deck-banner-description" id="deckBannerDescription" maxlength="10000" rows="1"
           aria-label="Change description" placeholder="Add description">${description}</textarea>`}
       </div>
-      <div class="deck-banner-facts">
-        ${readOnly ? '' : deckWinRateHtml(deck)}
-        ${comboButtonHtml(deck)}
-        ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
-        <div class="mobile-deck-metrics">
-          <span aria-label="Estimated deck value"><strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
-          ${deckViewPickerHtml(mode)}
+      <div class="deck-display-row">
+        <div class="deck-banner-facts">
+          ${readOnly ? '' : deckWinRateHtml(deck)}
+          ${comboButtonHtml(deck)}
+          ${deckFormat(deck) === 'commander' ? deckBracketButtonHtml(deck) : ''}
+          <div class="mobile-deck-metrics">
+            <span aria-label="Estimated deck value"><strong${id('deckPriceValue')}>${deckSummaryPriceHtml(deck)}</strong></span>
+          </div>
         </div>
+        ${deckViewPickerHtml(mode)}
       </div>
     </div>
   </section>`;

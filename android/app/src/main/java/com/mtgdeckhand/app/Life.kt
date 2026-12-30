@@ -52,7 +52,7 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
     BackHandler(game!=null && panel.isEmpty()){leaveTable()}
     BackHandler(panel.isNotEmpty(),onBack=close)
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=if(game==null)8.dp else 2.dp)){
-        if(store.error.isNotEmpty())Text(store.error,color=Gold)
+        if(store.error.isNotEmpty())Text(store.error,color=AccentText)
         if(store.loading)return@Column
         if(panel=="Judge"){
             Judge(account,cache,close)
@@ -116,7 +116,7 @@ fun Life(account:AccountModel,cache:OfflineCards,menu:()->Unit,store:GameStore=v
                 "Dungeon"->if(selected in scores.indices)DungeonSheet(game,selected,scores,store,close)
                 "End","Restart"->AlertDialog(onDismissRequest=close,title={Text("$panel game?")},
                     text={Text("This game will be saved on this device.")},
-                    confirmButton={Button(onClick={
+                    confirmButton={Button(colors=goldButtonColors(),onClick={
                         if(panel=="End")store.save(store.games.finish())
                         else store.start(Match(game.names,game.start,format=game.format,layout=game.layout,turnSince=if(game.turnSince>0)System.currentTimeMillis() else 0,eventTable=game.eventTable))
                         close()
@@ -257,7 +257,7 @@ private fun SavedTable(match:Match,resume:()->Unit){
                     Text(match.format.orEmpty().ifBlank{"Game"}+" · ${match.names.size} players",fontWeight=FontWeight.Bold)
                     Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(java.util.Date(match.started)),fontSize=12.sp,color=Muted)
                 }
-                Text("Resume  ›",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                Text("Resume  ›",color=AccentText,fontWeight=FontWeight.Bold,fontSize=13.sp)
             }
             HorizontalDivider(color=Accent.copy(.35f))
             for(pair in match.names.indices.chunked(2)){
@@ -315,7 +315,7 @@ private fun Timeline(game:Match,store:GameStore,close:()->Unit){
     BoxWithConstraints(Modifier.fillMaxSize()){
         val width=maxWidth/minOf(4,game.names.size)
         Column(Modifier.horizontalScroll(rememberScrollState()).width(width*game.names.size)){
-            Row{game.names.forEach{Text(it,Modifier.width(width).padding(4.dp),fontSize=13.sp,color=Gold,maxLines=1,textAlign=TextAlign.Center,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}}
+            Row{game.names.forEach{Text(it,Modifier.width(width).padding(4.dp),fontSize=13.sp,color=AccentText,maxLines=1,textAlign=TextAlign.Center,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}}
             LazyColumn(state=state){
                 item{Row{game.names.indices.forEach{i->Text("${game.initial?.getOrNull(i)?.life?:game.start}",Modifier.width(width).padding(6.dp),textAlign=TextAlign.Center)}}}
                 items(history){event->

@@ -730,6 +730,12 @@ test('Playgroup keeps deep replies aligned and folds the whole conversation belo
   await expect(page.locator('.pg-chat .pg-fold')).toHaveCount(1);
   const fold=post(1).locator('.pg-fold');
   await expect(fold).toContainText('See less replies (4)');
+  const previousColor=await fold.evaluate(el=>getComputedStyle(el).color);
+  await page.evaluate(()=>{
+    state.guild=state.guild==='dimir'?'golgari':'dimir';
+    applyTheme();
+  });
+  await expect(fold).not.toHaveCSS('color',previousColor);
   const body=await post(1).locator('p').boundingBox();
   expect((await fold.boundingBox()).y).toBeGreaterThanOrEqual(body.y+body.height);
   const reply=await post(1).locator('.pg-reply-action').boundingBox();

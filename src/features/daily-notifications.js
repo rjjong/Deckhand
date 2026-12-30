@@ -27,6 +27,7 @@ const playgroupNotices = {
   friends: 'Friend requests',
   comments: 'Deck comments, replies and reactions',
   trades: 'Trade requests',
+  events: 'Limited events',
 };
 function enabledSocialNotices() {
   if (!groupAccount()) return [];
@@ -115,7 +116,8 @@ function syncDailyPush() {
           applicationServerKey: key,
         });
       }
-      const payload = JSON.stringify({ subscription, wants, spoilers, ...(social.length ? {social} : {}) });
+      const eventKinds = social.includes('events') ? Object.keys(limitedAlerts).filter(k=>limitedPref('le-'+k)) : [];
+      const payload = JSON.stringify({ subscription, wants, spoilers, ...(social.length ? {social,eventKinds} : {}) });
       if (payload !== registeredPayload) {
         await postDailyPush(payload);
         registeredPayload = payload;

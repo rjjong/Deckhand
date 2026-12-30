@@ -11,7 +11,7 @@ function pwaUpdateIsSafe() {
     state.lifeOpen ||
     state.overlayStack.length ||
     state.dlPanel ||
-    state.screen === 'draft' ||
+    state.screen === 'draft' || state.screen === 'limited' ||
     state.decksIndex.some((deck) => deck._saveStatus === 'saving') ||
     document.activeElement?.matches('input, textarea, [contenteditable="true"]') ||
     document.querySelector('[role="dialog"], [aria-busy="true"]')

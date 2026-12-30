@@ -83,10 +83,10 @@ internal fun ImportWants(folder:String,dao:OracleDao,close:()->Unit,save:(List<C
                 Text("Load TXT or CSV file")
             }
             Text("Up to 300 different cards. Existing wants keep the higher quantity.",style=MaterialTheme.typography.bodySmall)
-            if(message.isNotEmpty())Text(message,color=Gold)
+            if(message.isNotEmpty())Text(message,color=AccentText)
             preview?.let{Text("Ready to import · "+it.sumOf{card->card.qty}+" cards",color=Mint)}
         }
-    },confirmButton={Button(enabled=!busy && text.isNotBlank() && text.length<=65536,onClick={
+    },confirmButton={Button(colors=goldButtonColors(),enabled=!busy && text.isNotBlank() && text.length<=65536,onClick={
         val ready=preview
         if(ready!=null)save(ready)
         else scope.launch{

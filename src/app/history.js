@@ -351,6 +351,10 @@ function appBackStep(viaHistory) {
     rearm({ screen: state.screen }, '#' + state.screen);
     return true;
   }
+  if (state.screen === 'limited' && limitedBack()) {
+    rearm({screen:'limited'}, '#limited');
+    return true;
+  }
   // Ladder navigation: back climbs the exact path you descended — budget to
   // deck to My Stuff to Home — never wandering into older history. Home is
   // the floor: once there, presses drain toward the exit guard beneath.

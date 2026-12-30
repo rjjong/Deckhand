@@ -373,7 +373,8 @@ html {
   --scheme-accent: var(--scheme-accent-light);
   --scheme-glow: color-mix(in srgb, var(--scheme-accent) 12%, transparent);
   --scheme-icon: color-mix(in srgb, var(--scheme-accent) 75%, var(--main-text));
-  --scheme-label: color-mix(in srgb, var(--scheme-accent) 55%, var(--main-text));
+  --scheme-label: color-mix(in srgb, var(--scheme-accent) 65%, var(--main-text));
+  --scheme-label-on-dark: color-mix(in srgb, var(--scheme-accent-light) 65%, white);
 }
 
 html[data-side='W'] {

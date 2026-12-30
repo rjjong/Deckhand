@@ -66,7 +66,7 @@ fun CardReference(card:CardData,oracle:OracleRow?){
         if(rules==null)Loading() else {
             if(rules.isNullOrEmpty())Text("No rulings for this card.")
             for(rule in rules.orEmpty()){
-                Text(rule.d,color=Gold,modifier=Modifier.padding(top=10.dp))
+                Text(rule.d,color=AccentText,modifier=Modifier.padding(top=10.dp))
                 OracleText(rule.c)
             }
         }

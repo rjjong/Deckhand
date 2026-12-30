@@ -727,6 +727,7 @@ function menuToolsHtml(preferences = false) {
     pgRow: 'Friends, invitations and comments',
     tradeRow: 'Compare cards and confirm a trade',
     landRow: 'Calculate basic lands from mana symbols',
+    limitedRow: 'Booster Draft, Sealed and prerelease events',
     draftRow: 'Seats, timers, pairings and standings',
     crRow: 'Look up rules and ask a question',
     fmtRulesRow: 'Read the rules for each format',
@@ -761,6 +762,7 @@ function menuToolsHtml(preferences = false) {
     </section>`;
   return /* HTML */ ` <section class="menu-tools hub-actions" aria-label="Tools">
     ${ACCOUNT_OWNER ? `<div class="settings-section">${tile('pgRow',groupIcon,'Playgroup'+groupBadge())}</div>` : ''}
+    <div class="settings-section">${tile('limitedRow', limitedIcon(), 'Limited Events')}</div>
     <div class="settings-section">${tile('tradeRow', ICONS.trade, 'Trade')}</div>
     <div class="settings-section">${tile('landRow', LAND_ICON, 'Land Calculator')}</div>
     <div class="settings-section">${tile('draftRow', ICONS.draft, 'Draft tools')}</div>

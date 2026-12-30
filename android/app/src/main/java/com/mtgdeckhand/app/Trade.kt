@@ -103,7 +103,7 @@ internal fun TradeSummary(trade:Trade,giveOnly:Boolean=false,edit:((String,Int,I
     Text(when{
         unknown>0->"Partial totals · $unknown unpriced ${if(unknown==1)"entry" else "entries"}"
         else->"Receive − give  ·  ${difference.money()}"
-    },color=Gold)
+    },color=AccentText)
     if(unknown<missing.size)Text("≈ Current estimate where no price was recorded",fontSize=12.sp,color=Muted)
     for((side,cards) in listOf("a" to priced.a,"b" to priced.b)){
         val label=if(side=="a")"Receive" else "Give"
@@ -240,7 +240,7 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
                 }
             }
             if(!history)tabs()
-            if(account.message.isNotBlank())Text(account.message,color=Gold)
+            if(account.message.isNotBlank())Text(account.message,color=AccentText)
             if(!account.busy && (account.offline || draft==null))TextButton(onClick=account::refresh){Text("Refresh")}
         }){inset->
             Column(Modifier.fillMaxSize()){
@@ -353,7 +353,7 @@ fun TradeWindow(account:AccountModel,cache:OfflineCards,initial:TradeInvite?=nul
             val confirm=prompt=="confirm"
             AlertDialog(onDismissRequest={prompt=""},title={Text(if(confirm)"Complete trade?" else "Clear this draft?")},
                 text={Text(if(confirm)"Remove tracked cards you give and add received cards to Unsorted. Outside cards won’t be deducted." else "Your collection and trade history will stay unchanged.")},
-                confirmButton={Button(enabled=ready,onClick={account.trade(prompt,if(confirm)mapOf("reviewedPrices" to reviewed) else emptyMap());prompt=""}){Text(if(confirm)"Confirm" else "Clear")}},
+                confirmButton={Button(colors=goldButtonColors(),enabled=ready,onClick={account.trade(prompt,if(confirm)mapOf("reviewedPrices" to reviewed) else emptyMap());prompt=""}){Text(if(confirm)"Confirm" else "Clear")}},
                 dismissButton={TextButton(onClick={prompt=""}){Text("Cancel")}})
         }
     }
@@ -392,7 +392,7 @@ internal fun TradeSide(cards:List<TradeItem>,incoming:Boolean,name:String,ready:
                     Text(c.name,fontSize=14.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold)
                     Text(listOfNotNull(c.set?.uppercase(),c.cn,"Foil".takeIf{c.foil}).joinToString(" "),fontSize=11.sp,color=Muted)
                     Text(c.eur?.let{(it*c.qty).money()}?:"—",fontSize=12.sp)
-                    if(!linked)Text("Change printing",Modifier.clickable(enabled=ready){change(i)}.padding(vertical=6.dp),color=Gold,fontSize=13.sp)
+                    if(!linked)Text("Change printing",Modifier.clickable(enabled=ready){change(i)}.padding(vertical=6.dp),color=AccentText,fontSize=13.sp)
                 }
                 if(!linked || !incoming)IconButton(modifier=Modifier.size(36.dp),enabled=ready,onClick={adjust(i,-1)}){Text("−",fontSize=22.sp)}
                 Text(if(linked && incoming)"×${c.qty}" else c.qty.toString())
@@ -480,7 +480,7 @@ private fun TradePicker(incoming:Boolean,cache:OfflineCards,snapshot:Snapshot,re
                     Column(Modifier.weight(1f).padding(horizontal=8.dp)){
                         Text(c.name,fontWeight=FontWeight.SemiBold)
                         Text(listOfNotNull(c.edition,c.section.ifBlank{null},if(c.foil)"Foil" else "Nonfoil",c.eur?.money()).joinToString(" · "),color=Muted,fontSize=12.sp)
-                        if(current)Text("Current printing",color=Gold,fontSize=12.sp)
+                        if(current)Text("Current printing",color=AccentText,fontSize=12.sp)
                         if(!incoming && c.record!=null)Text(snapshot.shelves?.find{it.id==c.location}?.name?:"Unsorted",fontSize=12.sp,color=Muted)
                     }
                     Icon(Icons.Default.Add,"Add",tint=Gold)
@@ -560,7 +560,7 @@ internal fun TradeCardDetails(cache:OfflineCards,item:TradeItem,close:()->Unit,e
                             PrintingArt(printingId,item.name,Modifier.width(50.dp))
                             Text(listOfNotNull(selected?.set_name?:card.edition,selected?.collector_number,
                                 if(foil)"Foil" else "Nonfoil").joinToString(" · "),Modifier.weight(1f),fontSize=13.sp)
-                            Button(onClick={change(printingId,foil)}){Text("Apply")}
+                            Button(colors=goldButtonColors(),onClick={change(printingId,foil)}){Text("Apply")}
                         }
                     }
                 }
@@ -591,7 +591,7 @@ internal fun TradeFooter(trade:Trade?,canCancel:Boolean,canConfirm:Boolean,cance
             textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontWeight=FontWeight.Bold,
             fontSize=13.sp,lineHeight=16.sp)
         Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd){
-            if(confirmLabel!=null)Button(enabled=canConfirm,onClick=confirm,
+            if(confirmLabel!=null)Button(colors=goldButtonColors(),enabled=canConfirm,onClick=confirm,
                 contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
                 Text(confirmLabel,fontSize=13.sp,lineHeight=16.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }

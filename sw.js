@@ -46,7 +46,7 @@ self.addEventListener('fetch', (e) => {
   // Live data must stay live
   if (url.pathname.startsWith("/android/")) return;
   if (url.hostname === 'api.scryfall.com') return;
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/g/draft')) return;
   // Access sign-in and sign-out must always reach the authentication proxy.
   if (url.pathname.startsWith('/cdn-cgi/')) return;
   // The weekly card database is streamed straight into IndexedDB, and that is
@@ -141,15 +141,21 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('push', event => {
   const data = event.data?.json();
-  if (!['spoilers', 'wants', 'friends', 'comments', 'trades'].includes(data?.kind) || typeof data.body !== 'string') return;
+  if (!['spoilers', 'wants', 'friends', 'comments', 'trades', 'events'].includes(data?.kind) || typeof data.body !== 'string') return;
   event.waitUntil(self.registration.showNotification(
-    data.kind === 'spoilers' ? 'Deckhand · Spoilers' : data.kind === 'wants' ? 'Deckhand · Wants' : 'Deckhand · Playgroup',
-    { body: data.body, tag: 'deckhand-' + (data.token || data.tradeId || data.kind), data: {token:data.token,tradeId:data.tradeId}, icon: './icon-192.png' },
+    data.kind === 'events' ? 'Deckhand · Limited Events' : data.kind === 'spoilers' ? 'Deckhand · Spoilers' : data.kind === 'wants' ? 'Deckhand · Wants' : 'Deckhand · Playgroup',
+    { body: data.body, tag: 'deckhand-' + (data.eventCode || data.token || data.tradeId || data.kind), data: {token:data.token,tradeId:data.tradeId,eventCode:data.eventCode}, icon: './icon-192.png' },
   ));
 });
 
 self.addEventListener('notificationclick', (event) => {
   const tag = event.notification.tag;
+  const code = event.notification.data?.eventCode;
+  if (typeof code === 'string' && /^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+    event.notification.close();
+    event.waitUntil(self.clients.openWindow('./?event=' + code));
+    return;
+  }
   const trade = event.notification.data?.tradeId;
   if (/^[a-f0-9-]{36}$/.test(trade)) {
     event.notification.close();

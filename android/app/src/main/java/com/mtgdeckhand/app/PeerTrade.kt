@@ -233,9 +233,9 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
                             if(t.state=="open" && t.incoming){
                                 TextButton(enabled=!busy,onClick={perform("decline",t)}){Text("Decline",color=IssueRed)}
                                 OutlinedButton(enabled=!busy,onClick={error="";editing=PeerStart(counter=t)}){Text("Counter")}
-                                Button(enabled=!busy,onClick={perform("accept",t)}){Text("Accept")}
+                                Button(colors=goldButtonColors(),enabled=!busy,onClick={perform("accept",t)}){Text("Accept")}
                             }else if(t!=single && (t.state=="accepted" || t.state=="done")){
-                                Button(enabled=!busy,onClick={confirm=t}){Text("Finish")}
+                                Button(colors=goldButtonColors(),enabled=!busy,onClick={confirm=t}){Text("Finish")}
                             }
                         }
                     }
@@ -251,7 +251,7 @@ internal fun PeerTrade(account:AccountModel,player:GroupMember,invite:TradeInvit
     confirm?.let{t->
         AlertDialog(onDismissRequest={confirm=null},title={Text("Finish trade?")},
             text={Text("Exchange these cards in your collection and save the trade to history?")},
-            confirmButton={Button(onClick={confirm=null;perform("finish",t)}){Text("Finish")}},
+            confirmButton={Button(colors=goldButtonColors(),onClick={confirm=null;perform("finish",t)}){Text("Finish")}},
             dismissButton={TextButton(onClick={confirm=null}){Text("Back")}})
     }
 }

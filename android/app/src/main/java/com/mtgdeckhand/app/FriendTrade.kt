@@ -628,7 +628,7 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
     if(invite.remote){
         AlertDialog(onDismissRequest=::dismiss,title={Text("Trade request")},
             text={Text(invite.name+" sent a trade offer.")},
-            confirmButton={Button(onClick={dismiss();open(invite)}){Text("Review")}},
+            confirmButton={Button(colors=goldButtonColors(),onClick={dismiss();open(invite)}){Text("Review")}},
             dismissButton={TextButton(onClick=::dismiss){Text("Later")}})
         return
     }
@@ -652,6 +652,6 @@ internal fun IncomingTrade(account:AccountModel,requested:String?,consumed:()->U
     AlertDialog(onDismissRequest={if(!responding)dismiss()},title={Text("Trade request")},
         text={Text(invite.name+" invited you to trade."+if(invite.requestedCount>0)
             " Accepting adds available requested cards to your offer. You can remove them before confirming." else "")},
-        confirmButton={Button(enabled=!responding,onClick={respond(true)}){Text("Accept")}},
+        confirmButton={Button(colors=goldButtonColors(),enabled=!responding,onClick={respond(true)}){Text("Accept")}},
         dismissButton={TextButton(enabled=!responding,onClick={respond(false)}){Text("Decline",color=IssueRed)}})
 }

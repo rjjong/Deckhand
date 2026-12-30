@@ -4086,12 +4086,13 @@ test('Draft selects the booster size and supports guest requests by code or link
   await page.getByLabel('Event code').fill('abl4zj38');
   let key;
   let entered;
-  const event={id:'ABL4ZJ38',kind:'draft',guests:true,phase:'lobby',name:'Friday',organizer:'Host',rev:1,status:'visitor'};
+  const event={id:'ABL4ZJ38',kind:'draft',guests:true,phase:'lobby',name:'Friday',organizer:'Host',rev:1,status:'visitor',players:[],ready:[],matches:[],seats:[],standings:[],startAt:Date.now()};
   await page.route('**/api/events/guest',async route=>{
     const body=route.request().postDataJSON();
     const token=route.request().headers()['x-draft-guest'];
     if(!key)key=token;
     expect(token).toBe(key);
+    if(body.op==='list')return route.fulfill({json:{events:[event],now:Date.now()}});
     expect(body.id).toBe(event.id);
     if(body.op==='join'){
       entered=body.username;
@@ -4100,8 +4101,8 @@ test('Draft selects the booster size and supports guest requests by code or link
     }
     await route.fulfill({json:{event,now:Date.now()}});
   });
-  await page.getByRole('button',{name:'Open draft'}).click();
-  await expect(page).toHaveURL(/\/g\/draft-ABL4ZJ38$/);
+  await page.getByRole('button',{name:'Open event'}).click();
+  await expect(page).toHaveURL(/\?event=ABL4ZJ38#limited$/);
   const submit=page.getByRole('button',{name:'Request a seat'});
   await page.getByLabel('Username').fill('   ');
   await expect(submit).toBeDisabled();
@@ -4113,6 +4114,6 @@ test('Draft selects the booster size and supports guest requests by code or link
   Object.assign(event,{rev:3,status:'in',phase:'pick',me:'me',players:[{id:'me',name:'Kay'},{id:'b',name:'Bob'}],
     pack:1,packs:3,pickTimer:true,pick:1,remaining:30000,seats:['me','b'],matches:[]});
   await page.reload();
-  await expect(page.getByText('Pass left to Bob')).toBeVisible();
+  await expect(page.getByText('Pass to Bob')).toBeVisible();
   await expect(page.locator('time')).toHaveText('00:30 ⏸');
 });

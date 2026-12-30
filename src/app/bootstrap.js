@@ -8,13 +8,16 @@ const scannerReloadTarget = scannerTakeReloadTarget();
 const initialDeckShare = pendingShareToken();
 
 const scannerLaunchQuery = new URLSearchParams(location.search);
+const limitedLink = scannerLaunchQuery.get('event');
+const initialLimited = limitedLink === 'join' || limitedCode(limitedLink) || location.hash === '#limited';
+if (initialLimited && limitedLink !== 'join') limited.code=limitedCode(limitedLink);
 const initialSharedList = !initialDeckShare && !scannerLaunchQuery.has('deck') &&
   !scannerLaunchQuery.has('invite') && !scannerLaunchQuery.get('share_url') &&
   scannerLaunchQuery.getAll('share_text').length === 1
   ? sharedTextDeck(scannerLaunchQuery.get('share_text')) : null;
 const launchCollectionScanner =
   state.startupPage === 'scan-collection' &&
-  !initialDeckShare &&
+  !initialDeckShare && !initialLimited &&
   !groupInvite &&
   !accountIncomingLink &&
   !['card', 'go', 'share_text', 'share_url', 'share_title'].some((key) =>
@@ -22,7 +25,7 @@ const launchCollectionScanner =
   );
 state.screen = initialDeckShare || initialSharedList
   ? 'home'
-  : scannerReloadTarget
+  : initialLimited ? 'limited' : scannerReloadTarget
     ? scannerReloadTarget.mode === 'deck'
       ? 'decks'
       : 'collection'

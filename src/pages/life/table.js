@@ -30,6 +30,11 @@ function wireLifeCenterButton(button) {
     render();
   };
   const holdCenter = () => {
+    if (limited.table) {
+      limited.table.right = !limited.table.right;
+      limitedLifeClock();
+      return;
+    }
     if (lifeTableTimerEnabled()) {
       passLifeTurn();
       return;
@@ -646,8 +651,8 @@ function layoutLifeCards() {
         gy = hub ? hub.y : gr.top + gr.height / 2;
       const dx = cr.left + cr.width / 2 - gx;
       const dy = cr.top + cr.height / 2 - gy;
-      const C = lifeTableTimerEnabled() ? 80 : 70,
-        D = lifeTableTimerEnabled() ? 65 : 58;
+      const C = limited.table || lifeTableTimerEnabled() ? 80 : 70,
+        D = limited.table || lifeTableTimerEnabled() ? 65 : 58;
       let clip = '';
       const steps = Math.round((((rot % 360) + 360) % 360) / 90) % 4;
       // 1.39: only a card that TOUCHES the cog gets a cut -- the nearest

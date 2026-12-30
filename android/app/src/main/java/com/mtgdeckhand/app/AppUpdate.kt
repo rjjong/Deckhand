@@ -145,7 +145,7 @@ internal fun UpdatePrompt(request:Int,model:AppUpdate=viewModel()){
                 Text("Downloading · ${(progress*100).toInt()}%")
             }
             if(model.message.isNotEmpty())Text(model.message)
-        }},confirmButton={Button(enabled=progress==null,onClick={
+        }},confirmButton={Button(colors=goldButtonColors(),enabled=progress==null,onClick={
             if(model.ready)model.install(context) else model.download()
         }){Text(if(model.ready)"Install" else "Update")}},
         dismissButton={TextButton(onClick={model.prompt=false}){Text(if(progress==null)"Later" else "Hide")}})

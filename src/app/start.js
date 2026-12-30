@@ -45,6 +45,7 @@ initialSettings.then(async () => {
     return;
   }
   setTimeout(appReady, 1500);
+  if (initialLimited) return;
   if (!groupInvite) maybeShowChangelog();
   if (scannerReloadTarget && !accountIncomingLink && !groupInvite) {
     if (scannerReloadTarget.mode === 'deck' && getDeck(scannerReloadTarget.deckId))

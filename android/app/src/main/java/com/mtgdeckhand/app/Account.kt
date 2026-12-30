@@ -587,7 +587,7 @@ fun AccountSheet(account:AccountModel,backup:()->Unit,invite:String?=null,close:
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             if(account.active){
                 Text(if(account.offline)"Offline" else if(account.pending.isNotEmpty())"Syncing…" else "Signed in",
-                    color=if(account.offline)Gold else Mint)
+                    color=if(account.offline)AccentText else Mint)
                 AccountFields(account,name){name=it}
             }
             if(!account.active)PeerShareButton(invite,Modifier.fillMaxWidth())
@@ -649,7 +649,7 @@ internal fun SyncStatus(account:AccountModel,modifier:Modifier=Modifier){
         else -> return
     }
     Text(label,modifier.padding(bottom=8.dp).background(Color.Black.copy(.84f),RoundedCornerShape(16.dp))
-        .padding(horizontal=14.dp,vertical=6.dp),color=if(confirmed)Mint else ButtonGold,fontSize=13.sp)
+        .padding(horizontal=14.dp,vertical=6.dp),color=if(confirmed)Mint else AccentOnDark,fontSize=13.sp)
 }
 
 @Composable
@@ -659,7 +659,7 @@ internal fun SyncReview(account:AccountModel) {
     val dismiss={account.reviewRequested=false}
     AlertDialog(onDismissRequest=dismiss,title={Text("Review sync conflict")},
         text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Text(edit.label,color=Gold)
+            Text(edit.label,color=AccentText)
             Text(edit.reviewMessage(account.conflict))
             if(edit.scans.isNotEmpty())Text("Skipping cancels this transfer. The scans stay in history.")
             if(account.offline)Text("Reconnect to apply this change.")
@@ -685,12 +685,12 @@ fun AccountRow(account:AccountModel,compact:Boolean=false) {
         OutlinedButton(border=BorderStroke(1.dp,Foreground),enabled=!account.busy,onClick={dialog=true}){Text("Sign in",color=Foreground)}
     }
     if(account.busy && !account.active) Loading(compact=true)
-    if(account.active && account.offline) Text("Offline · showing last saved library",color=Gold)
+    if(account.active && account.offline) Text("Offline · showing last saved library",color=AccentText)
     if(account.pending.isNotEmpty()) {
         val review=account.conflict.isNotEmpty()
         Surface(shape=RoundedCornerShape(14.dp),color=Glass) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text("${account.pending.size} pending · ${account.pending.first().label}",color=Gold)
+                Text("${account.pending.size} pending · ${account.pending.first().label}",color=AccentText)
                 if(review) {
                     val next=account.pending.first()
                     Text(remember(next,account.conflict){next.reviewMessage(account.conflict)})

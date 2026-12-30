@@ -20,7 +20,7 @@
 .peer-trade .pt-error {color:var(--red,#e36861);}
 .trade-page:has(.peer-trade) .trade-toolbar-shell:has(.trade-room-actions:empty),
 .peer-trade .trade-room-actions:empty {display:none;}
-.pt-title, .peer-trade .pt-side {color:var(--scheme-label);}
+.pt-title, .peer-trade .pt-side {color:var(--main-text);}
 .pt-offer + .pt-offer {padding-top:16px; border-top:1px solid var(--line);}
 .pt-note {margin:0;}
 .pt-balance {display:contents;}

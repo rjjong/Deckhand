@@ -164,4 +164,21 @@ test('each comment push opens its own opaque notification link',async()=>{
   events.push({data:{json:()=>({kind:'trades',tradeId,body:'Mage invited you to trade.'})},waitUntil(){}});
   events.notificationclick({notification:{...shown.at(-1),close(){}},waitUntil(){}});
   assert.equal(opened.at(-1),'./?go=playgroup&tradeRequest='+tradeId);
+  events.push({data:{json:()=>({kind:'events',eventCode:'ABCDEFGH',body:'Table 1 vs Robin'})},waitUntil(){}});
+  events.notificationclick({notification:{...shown.at(-1),close(){}},waitUntil(){}});
+  assert.equal(opened.at(-1),'./?event=ABCDEFGH');
+});
+
+test('Limited event push honors each browser’s chosen alert types and account',async t=>{
+  const f=fixture(t),service=f.start();
+  const data={subscription:f.sub,wants:0,spoilers:null,social:['events'],eventKinds:['round']};
+  await assert.rejects(service.register({...data,eventKinds:['other']},'a'),{status:400});
+  await service.register(data,'a');
+  const round={eventKind:'round',body:'Round 2 · Table 1',eventCode:'ABCDEFGH'};
+  await service.social('b','events',round);
+  await service.social('a','events',{...round,eventKind:'invite'});
+  await service.social('a','events',round);
+  await service.register({...data,eventKinds:[]},'a');
+  await service.social('a','events',round);
+  assert.deepEqual(f.notices,[{kind:'events',...round}]);
 });

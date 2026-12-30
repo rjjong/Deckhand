@@ -73,7 +73,7 @@ function castabilitySummaryHtml(d) {
   const pct = (v) => Math.round(v * 100) + '%';
   const col = (v) =>
     v >= 0.9
-      ? 'var(--brass)'
+      ? 'var(--scheme-label)'
       : v >= 0.75
         ? 'var(--ink-text)'
         : 'color-mix(in srgb, var(--danger) 55%, #fff)';

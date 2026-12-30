@@ -2,7 +2,7 @@
   display:inline;
   font:inherit;
   font-weight:600;
-  color:var(--gold);
+  color:var(--scheme-label);
 }
 
 /* One visual header for main pages, full-screen tools, and filter panels. */
@@ -221,10 +221,6 @@ html :is(.menu-page, .settings-page, .decks-page #pgFolder, .tools-page, .trade-
 html :is(.settings-page, .menu-page, .tools-page) .hub-card:is(:hover, :focus-visible),
 html :is(.trade-page, .peer-trade) .trade-side {
   border-color: color-mix(in srgb, var(--scheme-accent) 32%, var(--line));
-}
-html :is(.tools-page, .settings-page, .deck-stats-layout, .deck-log) .panel-h,
-html .deck-workspace .cat-head .t {
-  color: var(--scheme-label);
 }
 
 html:not(.desk) #pgSheet.shared-with-me .app-titlebar h1 {

@@ -997,7 +997,7 @@ private fun ShelfDialog(s:Shelf,cloud:Boolean,mode:String,close:()->Unit,save:(S
                 option("Suppress land calculator warning",rules["suppressLandWarning"]==true){
                     rules=rules+("suppressLandWarning" to it)
                 }
-                Text("House rules",color=Gold)
+                Text("House rules",color=AccentText)
                 for((id,label) in listOf("allowBannedDeckCards" to "Allow banned cards",
                     "allowIllegalDeckCards" to "Allow cards outside the format",
                     "allowCommanderHybridColors" to "Allow matching hybrid colors",

@@ -161,7 +161,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                                 .padding(vertical=7.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
                                 textDecoration=if(defeated)androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                                 maxLines=1,overflow=TextOverflow.Ellipsis,letterSpacing=1.sp,fontSize=12.sp,lineHeight=16.sp,
-                                color=if(active)ButtonGold else Color.White)
+                                color=if(active)AccentOnDark else Color.White)
                         }
                         if(focus==i){
                             FocusedSeat(game,i,score,store,poison,commander,size,barHeight,footerHeight,plan.id=="4q",
@@ -268,7 +268,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                 val angle by animateFloatAsState(if(timerRight)-90f else 90f,tween(220),label="Round timer")
                 val remaining=eventRemaining(roundEvent,roundEvent.table?.extra?:0)
                 Column(Modifier.rotate(angle),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text(if(roundEvent.remaining>0)"Paused" else "Round "+roundEvent.matches.size,fontSize=11.sp,color=ButtonGold)
+                    Text(if(roundEvent.remaining>0)"Paused" else "Round "+roundEvent.matches.size,fontSize=11.sp,color=AccentOnDark)
                     Text(if(remaining==0L)"Time" else eventTime(remaining),fontSize=19.sp,lineHeight=22.sp,
                         fontWeight=FontWeight.Bold,color=if(remaining<60000)Color(0xFFFF928A) else Color.White)
                 }
@@ -287,7 +287,7 @@ fun LifeTable(game:Match,scores:List<Score>,store:GameStore,poison:Boolean,damag
                 Image(painterResource(R.drawable.deckhand),null,Modifier.fillMaxSize().padding(3.dp).alpha(.42f))
                 val small=n>=5
                 Column(Modifier.rotate(tilt),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text("Turn ${game.turn}",color=ButtonGold,fontWeight=FontWeight.Bold,
+                    Text("Turn ${game.turn}",color=AccentOnDark,fontWeight=FontWeight.Bold,
                         fontSize=if(small)10.sp else 12.sp,lineHeight=14.sp,maxLines=1)
                     Text("%02d:%02d".format(seconds/60,seconds%60),color=Color.White.copy(.93f),
                         fontWeight=FontWeight.Bold,fontSize=(if(small)14 else if(seconds>=6000)17 else 21).sp,lineHeight=23.sp,maxLines=1)

@@ -185,7 +185,7 @@ fun RandomPick(cache:OfflineCards,open:(Copy)->Unit){
                         Column(Modifier.fillMaxHeight().aspectRatio(.715f).padding(14.dp).verticalScroll(rememberScrollState())){
                             Text(card.name,fontFamily=Cinzel,fontSize=19.sp)
                             row?.let{
-                                Text(it.type,Modifier.padding(vertical=10.dp),color=Gold,fontSize=13.sp)
+                                Text(it.type,Modifier.padding(vertical=10.dp),color=AccentText,fontSize=13.sp)
                                 Text(it.rules,fontSize=14.sp)
                             }
                             Text("Image unavailable",Modifier.padding(top=10.dp),color=Muted,fontSize=12.sp)
@@ -198,7 +198,7 @@ fun RandomPick(cache:OfflineCards,open:(Copy)->Unit){
 
         }
         if(failed)Text("Couldn’t load a random card.")
-        Button(enabled=!busy,onClick={attempt++}){Text(if(failed)"Retry" else "Random card")}
+        Button(colors=goldButtonColors(),enabled=!busy,onClick={attempt++}){Text(if(failed)"Retry" else "Random card")}
     }
 }
 
@@ -556,7 +556,7 @@ private fun InspirationFeed(cache:OfflineCards,spoilers:Boolean,leaders:List<Str
                 fontFamily=Cinzel,letterSpacing=1.sp,fontSize=13.sp)
             if(loading)Loading(compact=true)
             if(error)TextButton(onClick={attempt++}){Text("Couldn’t load cards · Retry")}
-            if(solo)Text("Showing ideas for ${leaders.first()} only.",color=Gold,fontSize=13.sp)
+            if(solo)Text("Showing ideas for ${leaders.first()} only.",color=AccentText,fontSize=13.sp)
             if(!loading && !error && visible.isEmpty() && next==null)Text(when{
                 searching->if(commandersOnly)"No matching commanders." else "No matching cards."
                 spoilers && groups.isNotEmpty()->"No matching previews."

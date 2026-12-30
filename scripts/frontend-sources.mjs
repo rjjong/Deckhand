@@ -124,6 +124,11 @@ export const scripts = [
   'shared/booster-sizes.cjs',
   'shared/limited-sets.cjs',
   'src/pages/draft/index.js',
+  'src/pages/limited/events.js',
+  'src/pages/limited/setup.js',
+  'src/pages/limited/room.js',
+  'src/pages/limited/boosters.js',
+  'src/pages/limited/rounds.js',
   'src/features/daily-notifications.js',
   'src/features/price-alerts.js',
   'src/features/spoiler-alerts.js',
@@ -222,6 +227,7 @@ export const styles = [
   'styles/overrides/lands.css',
   'styles/overrides/transparent-headers.css',
   'styles/overrides/deck-overview.css',
+  'styles/pages/limited.css',
 ];
 
 export const media = ['assets/images/deckhand-badge.webp', 'assets/images/google-g.svg', 'assets/images/oracle-symbols.svg'];

@@ -52,6 +52,7 @@ function passLifeTurn() {
 function paintLifeTurnTime() {
   const clock = document.getElementById('lifeTurnTime');
   if (!clock) return;
+  if (limited.table) return limitedLifeClock();
   const seconds = Math.floor(lifeTurnElapsedMs() / 1000);
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   if (clock.textContent !== time) clock.textContent = time;
@@ -75,6 +76,7 @@ function paintLifeCenterButton() {
   else if (active) center.setAttribute('aria-description', `${active.name} is active. ${title}.`);
   else center.setAttribute('aria-description', title);
   center.querySelector('.life-turn-display').hidden = !timed;
+  if (limited.table) return limitedLifeClock();
   paintLifeTurnRotation();
   center.querySelector('.life-turn-number').textContent = `Turn ${state.life.turnNum || 1}`;
 }

@@ -87,7 +87,7 @@ internal fun FeedbackDialog(account:AccountModel,close:()->Unit,signIn:()->Unit)
         },
         confirmButton={
             if(!account.active)OutlinedButton(border=androidx.compose.foundation.BorderStroke(1.dp,Foreground),onClick=signIn){Text("Sign in")}
-            else Button(enabled=!sending && !preparing && title.isNotBlank() && message.isNotBlank(),onClick={
+            else Button(colors=goldButtonColors(),enabled=!sending && !preparing && title.isNotBlank() && message.isNotBlank(),onClick={
                 sending=true
                 error=""
                 scope.launch{

@@ -822,17 +822,18 @@ function doRestartLife() {
   state.life._keepNames = (state.life.players || []).map((p) => p.name);
   state.life.players = null;
   state.life._winLogged = null;
-  delete state.life.settings.turnTimer;
+  if (!limited.table) delete state.life.settings.turnTimer;
   state.life.spinning = false;
   state.life.history = [];
   state.life.gameId = 'g' + uid(); // A distinct save slot across devices.
-  state.life.setupDone = false;
+  state.life.setupDone = !!limited.table;
   state.life.expandedIdx = null;
   setLifeTurn(null);
   state.life.startIdx = null;
   state.life.turnNum = 1;
   ensureLifePlayers();
   lifeLog({ type: 'restart', label: 'Game restarted' });
+  if (limited.table) return renderLifeOverlay();
   if (!state.lifeOpen) openLifeOverlay();
   else {
     document.getElementById('lifeOverlay')?.remove();

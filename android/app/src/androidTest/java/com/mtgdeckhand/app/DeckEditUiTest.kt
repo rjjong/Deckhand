@@ -71,6 +71,9 @@ class DeckEditUiTest {
             click("1 combo")
             waitFor("Deck combos · 1")
             click("Close")
+            val initialView=android.graphics.Rect().also{waitFor("Card display: Tiles").getBoundsInScreen(it)}
+            val window=android.graphics.Rect().also{ui.rootInActiveWindow.getBoundsInScreen(it)}
+            assertTrue(initialView.centerX()>window.right-window.width()/5)
             // A wide screen can fit the whole banner. Don't scroll its parent pager.
             val banner=generateSequence(waitFor("1 combo")){it.parent}.firstOrNull{node->
                 val bounds=android.graphics.Rect().also{node.getBoundsInScreen(it)}
@@ -81,6 +84,7 @@ class DeckEditUiTest {
                 Thread.sleep(500)
             }
             val view=android.graphics.Rect().also{waitFor("Card display: Tiles").getBoundsInScreen(it)}
+            assertEquals(initialView,view)
             assertTrue(view.height()>0 && view.top<=combo.centerY() && view.bottom>=combo.centerY())
             val bannerText=nodes(ui.rootInActiveWindow).mapNotNull{it.text?.toString()}
             assertTrue("Cost" !in bannerText && bannerText.any{it.startsWith("€")})

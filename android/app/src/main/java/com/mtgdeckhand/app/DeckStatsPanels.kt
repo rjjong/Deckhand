@@ -139,9 +139,9 @@ internal fun HandTester(cards:List<Copy>,open:(Copy)->Unit){
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            OutlinedButton(border=BorderStroke(1.dp,Gold.copy(.65f)),contentPadding=PaddingValues(horizontal=9.dp),onClick={library=pool.shuffled();starting=min(7,pool.size);count=starting}){Text("New hand")}
-            OutlinedButton(border=BorderStroke(1.dp,Gold.copy(.65f)),contentPadding=PaddingValues(horizontal=9.dp),enabled=starting>1,onClick={library=pool.shuffled();starting--;count=starting}){Text("Mulligan")}
-            OutlinedButton(border=BorderStroke(1.dp,Gold.copy(.65f)),contentPadding=PaddingValues(horizontal=9.dp),enabled=count<pool.size,onClick={count++}){Text("Draw")}
+            OutlinedButton(border=BorderStroke(1.dp,Accent.copy(.65f)),contentPadding=PaddingValues(horizontal=9.dp),onClick={library=pool.shuffled();starting=min(7,pool.size);count=starting}){Text("New hand")}
+            OutlinedButton(border=BorderStroke(1.dp,Accent.copy(.65f)),contentPadding=PaddingValues(horizontal=9.dp),enabled=starting>1,onClick={library=pool.shuffled();starting--;count=starting}){Text("Mulligan")}
+            OutlinedButton(border=BorderStroke(1.dp,Accent.copy(.65f)),contentPadding=PaddingValues(horizontal=9.dp),enabled=count<pool.size,onClick={count++}){Text("Draw")}
         }
         Text("$count in hand · ${pool.size-count} remaining",color=Muted,fontSize=12.sp)
     }

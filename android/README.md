@@ -16,6 +16,14 @@ For uncertain results, Multiple retries with a wider crop, estimates the curve o
 
 The scanner measures time on the phone and reuses stable outlines briefly to keep the preview responsive. Turn on Scan debugging to see the rolling times for finding card edges, cropping and matching a batch of up to three cards. Match includes catalog lookup. First and the highest simultaneous card count are timed from the first detected card, excluding camera startup. Next page resets the page timings. These measurements stay on your device.
 
+## Solo play test
+
+Open a deck and choose **Deck actions → Play test**. Keep the opening hand or take a mulligan. When prompted, tap cards in the order you want them on the bottom of the library, then tap **Keep**. Commander, PreDH and Pauper Commander get one free mulligan.
+
+Tap a card in hand for options or hold it to play it. Tap a permanent to tap or untap it, and hold it to change counters or move it. Tap a zone to browse its cards. **Library** reveals the top card and lets you search, mill or shuffle. Use **Draw** for individual draws, including the first turn if needed. **Next turn** untaps your battlefield and draws one card when available.
+
+You handle mana, costs and card effects yourself. Ending a play test discards the table and leaves the deck, collection and game log unchanged.
+
 ## Build
 
 Use Node.js 24, JDK 21, Android SDK platform 36 and build tools 35.0.0. Set ANDROID_HOME or create an ignored android/local.properties with sdk.dir. From the repository root run these commands.

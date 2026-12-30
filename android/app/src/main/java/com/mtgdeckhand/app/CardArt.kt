@@ -99,7 +99,7 @@ internal fun CardArt(c:Copy,compact:Boolean,deck:Boolean,location:String?=null){
     Box(Modifier.fillMaxWidth().aspectRatio(.715f).clip(corners)){
         var loaded by remember(c.printing){mutableStateOf(false)}
         if(!loaded)Text(c.name,Modifier.align(if(compact)Alignment.TopStart else Alignment.Center).padding(top=if(compact)8.dp else 0.dp,start=6.dp,end=if(deck && c.qty>1)54.dp else 6.dp),maxLines=if(compact)1 else 5,
-            fontFamily=androidx.compose.ui.text.font.FontFamily.Serif,color=Gold,fontSize=15.sp)
+            fontFamily=androidx.compose.ui.text.font.FontFamily.Serif,color=AccentText,fontSize=15.sp)
         if(attempt<2 && photo(c.printing)!=null){
             AsyncImage(photo(c.printing,if(attempt==0)"normal" else "small"),c.name,
                 Modifier.fillMaxSize().foil(c),alignment=Alignment.TopCenter,contentScale=ContentScale.Crop,
@@ -112,7 +112,7 @@ internal fun CardArt(c:Copy,compact:Boolean,deck:Boolean,location:String?=null){
             if(c.proxy)ProxyIcon(Modifier.align(Alignment.BottomStart).then(badge))
             if(!location.isNullOrEmpty())Text(location,
                 Modifier.align(Alignment.BottomCenter).padding(bottom=30.dp).then(badge),
-                color=Gold,fontSize=12.sp,lineHeight=16.sp,maxLines=2,
+                color=AccentOnDark,fontSize=12.sp,lineHeight=16.sp,maxLines=2,
                 overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }

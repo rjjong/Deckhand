@@ -215,7 +215,7 @@ fun Scanner(model: ScanTarget, owned:Map<String,Int>,destination:String?, transf
                     Spacer(Modifier.height(12.dp))
                     if(options.local) Text("Matching runs on your phone.") else Text("Photos stay on this phone. Deckhand sends a card fingerprint to mtgdeckhand.com for matching.")
                     Spacer(Modifier.height(20.dp))
-                    Button(onClick = {
+                    Button(colors=goldButtonColors(),onClick = {
                         if (requested && (context as? ComponentActivity)?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false) {
                             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:"+context.packageName)))
                         } else {
@@ -338,7 +338,7 @@ internal fun ScannerTopControls(latest:Scan?,count:Int,debug:Boolean,owned:Map<S
     Row(Modifier.fillMaxWidth().padding(10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(notice!=null)Text(notice,Modifier.background(Color.Black.copy(.82f),RoundedCornerShape(12.dp))
-                .padding(horizontal=12.dp,vertical=8.dp),color=ButtonGold,fontSize=14.sp)
+                .padding(horizontal=12.dp,vertical=8.dp),color=AccentOnDark,fontSize=14.sp)
             if(debug && !binderDebug.isNullOrBlank())Text(binderDebug,Modifier.background(Glass,RoundedCornerShape(8.dp))
                 .padding(5.dp),color=Color.White,fontSize=11.sp)
             if(latest!=null){
@@ -410,7 +410,7 @@ private fun HistoryPage(scans: List<Scan>, model: ScanModel, debug:Boolean, phot
                     AsyncImage(photo(printing,"normal"),"Scryfall printing",Modifier.weight(1f).aspectRatio(.715f))
                 }
                 details[scan.id]?.let{hit->
-                    if(hit.uncertain)Text("Check printing",color=Gold,fontSize=13.sp)
+                    if(hit.uncertain)Text("Check printing",color=AccentText,fontSize=13.sp)
                     if(hit.candidates.size>1)CandidateRow(hit,printing,automatic && scan.printing==hit.scan.printing,
                         {if(automatic)printing=it}){automatic=false;printing=it}
                 }

@@ -37,7 +37,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
             var show by remember{mutableStateOf(false)}
             HeaderIconButton(onClick={show=true}){Icon(Icons.Default.MoreVert,"Change format")}
             AnchoredMenu(show,{show=false}){
-                summaries.keys.forEach{id->DropdownMenuItem(text={Text(deckFormats[id]?:id,color=if(format==id)Gold else Foreground)},onClick={format=id;show=false})}
+                summaries.keys.forEach{id->DropdownMenuItem(text={Text(deckFormats[id]?:id,color=if(format==id)AccentText else Foreground)},onClick={format=id;show=false})}
             }
         }
     }
@@ -66,7 +66,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
                             if(article.img?.startsWith("https://")==true)
                                 AsyncImage(article.img,null,Modifier.fillMaxWidth().height(135.dp),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                             Column(Modifier.padding(14.dp)){
-                                Text(article.src,color=Gold,style=MaterialTheme.typography.labelMedium)
+                                Text(article.src,color=AccentText,style=MaterialTheme.typography.labelMedium)
                                 Text(article.t,style=MaterialTheme.typography.titleMedium)
                                 if(!article.x.isNullOrBlank())Text(article.x,maxLines=3,style=MaterialTheme.typography.bodySmall)
                             }
@@ -88,7 +88,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
             val matches=remember(query,rules){rules.orEmpty().filter{it.n.startsWith(query)||it.t.contains(query,true)}}
             key(query){LazyColumn{
                 items(matches){r->
-                    Text(r.n,color=Gold,modifier=Modifier.padding(top=10.dp))
+                    Text(r.n,color=AccentText,modifier=Modifier.padding(top=10.dp))
                     Text(r.t,modifier=Modifier.padding(bottom=10.dp))
                     HorizontalDivider()
                 }
@@ -109,7 +109,7 @@ fun Reference(page:String,cache:OfflineCards,inspect:(Copy)->Unit,back:()->Unit)
                         }
                         AnchoredMenu(show,{show=false}){
                             listOf("All","Banned","Restricted").forEach{status->
-                                DropdownMenuItem(text={Text(status,color=if(filter==status)Gold else Foreground)},onClick={filter=status;show=false})
+                                DropdownMenuItem(text={Text(status,color=if(filter==status)AccentText else Foreground)},onClick={filter=status;show=false})
                             }
                         }
                     }

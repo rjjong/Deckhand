@@ -110,7 +110,7 @@ internal fun BinderOverlay(session:BinderSession,review:(Int)->Unit) {
             val mark=if(hit.uncertain)"? " else "✓ "
             Text(mark+hit.scan.name,modifier=Modifier.offset(x,y).width(labelWidth)
                 .clip(RoundedCornerShape(6.dp)).background(cameraGlass)
-                .clickable{review(id)}.padding(4.dp),color=if(hit.uncertain)ButtonGold else mint,
+                .clickable{review(id)}.padding(4.dp),color=if(hit.uncertain)AccentOnDark else mint,
                 maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=11.sp,lineHeight=14.sp,fontWeight=FontWeight.Bold)
         }
     }
@@ -142,13 +142,13 @@ internal fun BinderActions(session:BinderSession,page:BinderPage,retry:()->Unit)
             Column(Modifier.weight(1f,false).padding(vertical=6.dp)){
                 if(text!=null)Text(text,color=Color.White,fontSize=13.sp,lineHeight=16.sp)
                 if(ready && !page.failed && session.guidance.isNotBlank())
-                    Text(session.guidance,color=ButtonGold,fontSize=12.sp,lineHeight=15.sp)
+                    Text(session.guidance,color=AccentOnDark,fontSize=12.sp,lineHeight=15.sp)
             }
             when {
-                page.failed->TextButton(onClick=page::retry){Text("Retry",color=ButtonGold)}
-                session.failure->TextButton(onClick=retry){Text("Retry",color=ButtonGold)}
+                page.failed->TextButton(onClick=page::retry){Text("Retry",color=AccentOnDark)}
+                session.failure->TextButton(onClick=retry){Text("Retry",color=AccentOnDark)}
                 page.count>0->TextButton(enabled=!page.writing,onClick={page.next();session.next()}){
-                    Text("Next page",color=ButtonGold)
+                    Text("Next page",color=AccentOnDark)
                 }
             }
         }

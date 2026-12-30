@@ -1,8 +1,32 @@
 {
   "series": "1.0",
-  "code": 123,
+  "code": 126,
   "published": true,
   "history": [
+    {
+      "version": "1.0.67",
+      "date": "2026-12-30",
+      "notes": [
+        "Friends can now host and join your Limited events in the web app using the same clock, pairings and scores."
+      ]
+    },
+    {
+      "version": "1.0.66",
+      "date": "2026-12-30",
+      "notes": [
+        "On Android, open Deck actions and tap Play test to try opening hands, take mulligans and play turns solo. Your deck and game log stay unchanged.",
+        "Updated the deck combo catalog."
+      ]
+    },
+    {
+      "version": "1.0.65",
+      "date": "2026-12-30",
+      "notes": [
+        "Category headings are white again in dark themes. Reply links, other highlighted text and the deck view picker now use your secondary color.",
+        "The deck view picker stays on the right while you scroll through the other banner controls.",
+        "Updated the deck combo catalog."
+      ]
+    },
     {
       "version": "1.0.64",
       "date": "2026-12-29",

@@ -78,7 +78,7 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
                 OutlinedButton(onClick={c.action("decline")},modifier=Modifier.fillMaxWidth()){Text("Decline")}
             }
             "requested"->{
-                Text("Waiting for the organizer to approve your seat.",color=Gold)
+                Text("Waiting for the organizer to approve your seat.",color=AccentText)
                 OutlinedButton(onClick={c.action("decline")}){Text("Withdraw request")}
             }
             "declined"->Text("You declined this invitation.")
@@ -133,8 +133,8 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
             Text(e.phaseName,fontSize=23.sp,fontWeight=FontWeight.Bold)
             if(e.draft)Text("Keep your booster at your seat until the organizer starts the first pick.",color=Muted)
             GhostPacks(e,c)
-            if(!e.readyToOpen)Text("Waiting for ghost players to record all cards.",color=Gold)
-            else if(!e.managing)Text("Waiting for the organizer to start.",color=Gold)
+            if(!e.readyToOpen)Text("Waiting for ghost players to record all cards.",color=AccentText)
+            else if(!e.managing)Text("Waiting for the organizer to start.",color=AccentText)
             if(e.managing)EventAction(if(e.draft)"Start drafting" else "Start deck construction",!c.busy && e.readyToOpen){
                 c.action("next")
             }
@@ -148,7 +148,7 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
                     if(e.ends>0 || e.remaining>0)EventClock(e)
                     if(e.phase=="pick"){
                         val left=e.pack%2==1
-                        Text(if(left)"←  Pass left" else "Pass right  →",color=Gold,fontWeight=FontWeight.Bold,fontSize=22.sp)
+                        Text(if(left)"←  Pass left" else "Pass right  →",color=AccentText,fontWeight=FontWeight.Bold,fontSize=22.sp)
                         val i=e.seats.indexOf(e.me)
                         if(i>=0){
                             val step=if(left)1 else -1
@@ -167,7 +167,7 @@ internal fun LimitedRoom(e:LimitedEvent,c:LimitedController,account:AccountModel
                     }
                     if(e.phase=="build"){
                         Text("40 cards minimum · Start with 17 lands",color=Muted)
-                        if(e.own?.ghost==true)Text("Return every card you opened to the organizer after play.",color=Gold)
+                        if(e.own?.ghost==true)Text("Return every card you opened to the organizer after play.",color=AccentText)
                     }
                 }
             }
@@ -215,7 +215,7 @@ private fun EventMember(p:LimitedSeat,e:LimitedEvent,c:LimitedController){
                 p.status=="in"->"Playing"
                 p.status=="requested"->"Requested a seat"
                 else->p.status.replaceFirstChar{it.uppercase()}
-            }+if(p.ghost)"  ·  👻 Ghost" else "",color=if(p.ghost)Gold else Muted,fontSize=12.sp)
+            }+if(p.ghost)"  ·  👻 Ghost" else "",color=if(p.ghost)AccentText else Muted,fontSize=12.sp)
         }
         if(e.managing && p.id!=e.host){
             if(p.status=="requested")TextButton(onClick={c.action("approve","seat" to p.id)}){Text("Accept")}
@@ -263,7 +263,7 @@ private fun InviteEvent(e:LimitedEvent,c:LimitedController,account:AccountModel,
     AlertDialog(onDismissRequest=close,title={Text("Invite players")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             qr?.let{Image(it,"Event QR code",Modifier.align(Alignment.CenterHorizontally).size(174.dp))}
-            Text(e.id,Modifier.align(Alignment.CenterHorizontally),fontSize=22.sp,letterSpacing=3.sp,color=Gold)
+            Text(e.id,Modifier.align(Alignment.CenterHorizontally),fontSize=22.sp,letterSpacing=3.sp,color=AccentText)
             OutlinedButton(onClick={context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{
                 type="text/plain";putExtra(Intent.EXTRA_TEXT,"${e.name}\nhttps://mtgdeckhand.com/g/draft-${e.id}")
             },"Invite players"))},modifier=Modifier.fillMaxWidth()){Text("Share link")}
@@ -295,7 +295,7 @@ private fun InviteEvent(e:LimitedEvent,c:LimitedController,account:AccountModel,
 private fun Seating(e:LimitedEvent){
     Frame("Seating order"){
         val seat=e.seats.indexOf(e.me)
-        if(seat>=0)Text("Your seat · "+(seat+1),fontWeight=FontWeight.Bold,color=Gold,fontSize=21.sp)
+        if(seat>=0)Text("Your seat · "+(seat+1),fontWeight=FontWeight.Bold,color=AccentText,fontSize=21.sp)
         if(e.seats.size<=12){
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.3f),contentAlignment=Alignment.Center){
                 Box(Modifier.fillMaxWidth(.7f).fillMaxHeight(.62f).clip(CircleShape).background(Accent.copy(.12f))
@@ -319,6 +319,6 @@ private fun Seating(e:LimitedEvent){
 @Composable
 private fun SeatList(e:LimitedEvent){
     e.seats.forEachIndexed{i,id->
-        Text("${i+1}     "+e.player(id),color=if(id==e.me)Gold else Foreground)
+        Text("${i+1}     "+e.player(id),color=if(id==e.me)AccentText else Foreground)
     }
 }

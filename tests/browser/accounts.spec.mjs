@@ -849,12 +849,12 @@ test('Playgroup notifications register personal preferences and detach after the
   await openTool(page,'settings');
   await page.locator('#notificationsRow').click();
   const choice=key=>page.locator('[data-pg-notice="'+key+'"]');
-  const keys=['friends','comments','trades'];
+  const keys=['friends','comments','trades','events'];
   for(const key of keys)await expect(choice(key)).toBeChecked();
   await page.locator('#pgEnableDevice').click();
   await expect(page.locator('#pgEnableDevice')).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>JSON.parse(registeredPayload||'{}').social||[])).toEqual(keys);
-  for(const key of ['friends','comments','trades'])await choice(key).uncheck();
+  for(const key of keys)await choice(key).uncheck();
   expect(await page.evaluate(()=>enabledSocialNotices())).toEqual([]);
   await expect.poll(()=>page.evaluate(()=>registeredPayload)).toEqual('');
 });

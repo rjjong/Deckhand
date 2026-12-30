@@ -153,7 +153,7 @@ export function createLimitedEvents(db, now=Date.now){
         DO UPDATE SET stamp=max(stamp+1,excluded.stamp) RETURNING stamp`,recipient,time);
       run('DELETE FROM limited_notices WHERE recipient=? AND stamp<?',recipient,time-86400000);
       run('INSERT INTO limited_notices VALUES(?,?,?,?,?)',recipient,stamp,e.id,kind,e.name+' · '+body);
-      pushes.add(recipient);
+      pushes.set(recipient,{eventCode:e.id,eventKind:kind,body:e.name+' · '+body});
     };
     if(catchUp(e,time)){save(e,time);changed.add(e.id);}
     if(op==='get'){
@@ -294,7 +294,7 @@ export function createLimitedEvents(db, now=Date.now){
       packTarget(load(input.id),user,input);
       cards=await resolveBooster(input.cards,catalog);
     }
-    const changed=new Set(),pushes=new Set(),time=now();
+    const changed=new Set(),pushes=new Map(),time=now();
     db.exec('BEGIN IMMEDIATE');
     let response;
     try{
@@ -311,7 +311,7 @@ export function createLimitedEvents(db, now=Date.now){
       const e=JSON.parse(row.state);
       if(catchUp(e,time)){save(e,time);changed.add(e.id);}
     }
-    broadcast(changed,new Set());
+    broadcast(changed,new Map());
   }
   return {handle,tick,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 }
@@ -331,7 +331,7 @@ export function liveEvents(server,events,accounts,push){
     });
   });
   const unsubscribe=events.subscribe((recipients,pushes)=>{
-    for(const id of pushes)push?.(id,'events').catch(()=>console.warn('Event notification deferred'));
+    for(const [id,event] of pushes)push?.(id,'events',event);
     for(const ws of sockets.clients)if(recipients.has(ws.user)){
       if(!ws.valid() || ws.bufferedAmount>1024)ws.terminate();
       else if(ws.readyState===1)ws.send('update');

@@ -210,8 +210,8 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
             }
             }
         }
-        if(note.isNotBlank())Text(note,color=Gold,fontSize=13.sp)
-        if(facts.missing>0)Text("${facts.missing} cards missing from catalog",color=Gold)
+        if(note.isNotBlank())Text(note,color=AccentText,fontSize=13.sp)
+        if(facts.missing>0)Text("${facts.missing} cards missing from catalog",color=AccentText)
         if(deck!=null || manual.sum()>0){
             Frame{
                 if(deck!=null){
@@ -246,7 +246,7 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
                             if(diff>0)Mint else if(diff<0)MaterialTheme.colorScheme.error else Muted)
                     }
                 }
-                if(counts.sum()+facts.sources.size>target)Text("Replace ${counts.sum()+facts.sources.size-target} nonbasic lands to make room.",color=Gold,fontSize=13.sp)
+                if(counts.sum()+facts.sources.size>target)Text("Replace ${counts.sum()+facts.sources.size-target} nonbasic lands to make room.",color=AccentText,fontSize=13.sp)
             }
         }
         Frame{
@@ -293,7 +293,7 @@ fun Lands(deck:Shelf?,cards:List<Copy>,cache:OfflineCards,custom:Map<String,List
             val missing=missingBasics(facts,counts)
             val qty=missing.values.sum()
             if(qty>0 && missing.keys.all{it in printings}){
-                Button(onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("Add $qty basic lands")}
+                Button(colors=goldButtonColors(),onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("Add $qty basic lands")}
                 if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Add to ${deck.name}?")},
                     text={Text(missing.entries.joinToString("\n"){"${it.value} × ${it.key}"}+
                         "\n\n${facts.current} → ${facts.current+qty} lands. Existing cards stay in the deck.")},

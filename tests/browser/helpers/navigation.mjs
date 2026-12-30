@@ -11,6 +11,7 @@ export async function openTool(page, key) {
     formatrules: 'fmtRulesRow',
     banlists: 'banListsRow',
     trade: 'tradeRow',
+    limited: 'limitedRow',
     draft: 'draftRow',
   };
   if (!(await page.locator('.menu-page').isVisible())) await page.locator('#homeBtn').click();

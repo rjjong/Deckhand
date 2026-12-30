@@ -78,7 +78,7 @@ internal fun EventSchedule(startAt:Long,change:(Long)->Unit){
         AlertDialog(onDismissRequest={step=""},title={Text("Start time")},text={
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
                 TimeInput(time,colors=TimePickerDefaults.colors(timeSelectorSelectedContainerColor=Gold,
-                    timeSelectorSelectedContentColor=MaterialTheme.colorScheme.onPrimary))
+                    timeSelectorSelectedContentColor=MaterialTheme.colorScheme.onPrimaryContainer))
             }
         },confirmButton={TextButton(onClick={
             val day=Instant.ofEpochMilli(requireNotNull(date.selectedDateMillis)).atZone(ZoneOffset.UTC).toLocalDate()
@@ -102,7 +102,7 @@ internal fun EventSetPicker(name:String,sets:List<LimitedSet>,use:(LimitedSet)->
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=340.dp)){
                     val exact=sets.find{it.code.equals(query.trim(),true)||it.name.equals(query.trim(),true)}
                     if(exact==null)item{TextButton(onClick={use(LimitedSet(query.trim().ifBlank{"Mixed sets"},"",14));select=false}){
-                        Text(if(query.isBlank())"Mixed sets" else "Use “$query”",color=Gold)
+                        Text(if(query.isBlank())"Mixed sets" else "Use “$query”",color=AccentText)
                     }}
                     val choices=sets.filter{it.name.contains(query.trim(),true)||it.code.contains(query.trim(),true)}
                     items(choices.size){i->
@@ -157,7 +157,7 @@ internal fun LimitedSetup(original:LimitedEvent?,draft:Boolean,cache:OfflineCard
     Column(Modifier.fillMaxSize().pageInsets().padding(horizontal=8.dp)){
         GlassPage(header={
             MobileBar(if(original==null)title else "Event settings",close,actionWidth=86.dp){
-                Button(enabled=!c.busy,onClick={
+                Button(colors=goldButtonColors(),enabled=!c.busy,onClick={
                     with(config){
                         c.action(if(original==null)"create" else "settings","kind" to kind,"name" to name.trim().ifBlank{defaultName},
                             "setName" to setName.ifBlank{"Mixed sets"},"setCode" to setCode,"art" to art.orEmpty(),"startAt" to startAt,

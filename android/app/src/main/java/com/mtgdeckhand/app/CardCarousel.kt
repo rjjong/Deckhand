@@ -107,7 +107,7 @@ internal fun CardCarousel(cards:List<Copy>,card:Copy,info:CardData?,back:Boolean
                                 Text(item.name,style=MaterialTheme.typography.titleLarge)
                                 if(active && info!=null){
                                     val face=info.card_faces?.getOrNull(if(back)1 else 0)?:info
-                                    Text(face.type_line.orEmpty(),Modifier.padding(vertical=8.dp),fontSize=13.sp,color=Gold)
+                                    Text(face.type_line.orEmpty(),Modifier.padding(vertical=8.dp),fontSize=13.sp,color=AccentText)
                                     Text(face.oracle_text.orEmpty(),fontSize=13.sp,lineHeight=18.sp,maxLines=7,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                                 Text("Image unavailable",Modifier.padding(top=10.dp),fontSize=12.sp,color=Muted)

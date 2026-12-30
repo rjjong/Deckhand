@@ -32,7 +32,9 @@ val Foreground @Composable get()=MaterialTheme.colorScheme.onSurface
 val Muted @Composable get()=MaterialTheme.colorScheme.onSurfaceVariant
 val Glass @Composable get()=MaterialTheme.colorScheme.surfaceContainer
 val Accent @Composable get()=MaterialTheme.colorScheme.secondary
-val Gold @Composable get()=MaterialTheme.colorScheme.primary
+val AccentText @Composable get()=MaterialTheme.colorScheme.primary
+val AccentOnDark @Composable get()=MaterialTheme.colorScheme.inversePrimary
+val Gold @Composable get()=MaterialTheme.colorScheme.primaryContainer
 val Mint @Composable get()=MaterialTheme.colorScheme.tertiary
 val ButtonGold=Color(0xffd8b355)
 val Ink=Color(0xff12100f)
@@ -52,7 +54,10 @@ fun GuildTheme(content:@Composable ()->Unit){
         else->Color(0xffbe211b)
     }else highlights.getValue(pair.last())
     val base=if(light)lightColorScheme() else darkColorScheme()
-    val scheme=base.copy(primary=if(light)Color(0xff805500) else ButtonGold,onPrimary=if(light)Color.White else Ink,
+    // Material uses primary for text and outlined actions. Keep gold for filled actions.
+    val scheme=base.copy(primary=lerp(accent,fg,.25f),onPrimary=if(light)Color.White else Ink,
+        primaryContainer=if(light)Color(0xff805500) else ButtonGold,onPrimaryContainer=if(light)Color.White else Ink,
+        inversePrimary=lerp(highlights.getValue(pair.last()),Color.White,.25f),
         secondary=accent,onSecondary=if(light)Color.White else Ink,tertiary=if(light)Color(0xff086442) else Color(0xff8ee6c0),
         background=surface,onBackground=fg,surface=surface,onSurface=fg,
         surfaceContainerLowest=surface,surfaceContainerLow=lerp(surface,fg,.035f),
@@ -76,6 +81,10 @@ fun GuildTheme(content:@Composable ()->Unit){
         shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(14.dp),
             large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(20.dp)),content=content)}
 }
+
+@Composable
+internal fun goldButtonColors()=ButtonDefaults.buttonColors(
+    containerColor=Gold,contentColor=MaterialTheme.colorScheme.onPrimaryContainer)
 
 @Composable
 private fun PreferenceTile(selected:Boolean,label:String,click:()->Unit,leading:@Composable ()->Unit){

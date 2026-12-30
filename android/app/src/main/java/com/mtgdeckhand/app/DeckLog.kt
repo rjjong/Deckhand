@@ -168,7 +168,7 @@ private fun GameHistory(entries:List<Played>,remove:(Played)->Unit){
                 entry.participants.orEmpty().forEach{player->
                     val winner=player.handle==entry.winner
                     Text(listOfNotNull(if(winner)"Winner" else null,player.name,player.deckName).joinToString(" · "),
-                        fontWeight=FontWeight.SemiBold,color=if(winner)Gold else Foreground)
+                        fontWeight=FontWeight.SemiBold,color=if(winner)AccentText else Foreground)
                 }
                 Text(listOfNotNull(entry.opp.takeIf{it.isNotBlank() && entry.participants.orEmpty().none{p->p.deckName==it}},
                     "${entry.pod} players",entry.play.takeIf{it.isNotBlank()},entry.turns?.let{"$it turns"},

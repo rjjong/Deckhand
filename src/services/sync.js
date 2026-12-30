@@ -690,6 +690,7 @@ function syncUnlink() {
 
 async function syncStart() {
   await accountRefresh();
+  limitedStart();
   if ((groupInvite || commentAlertToken || requestedTrade) && !accountSession && !accountIncomingLink)
     openAccountSheet('login', null, !!groupInvite);
   void refreshPlaygroup();

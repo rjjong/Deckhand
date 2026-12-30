@@ -74,36 +74,38 @@ internal fun DeckBanner(inset:Dp,deck:Shelf,cards:List<Copy>,summary:ShelfMetric
                     color=Foreground.copy(.83f),maxLines=2,overflow=TextOverflow.Ellipsis)
                 likes?.invoke()
             }
-            Row(Modifier.fillMaxWidth().nestedScroll(BannerScroll).horizontalScroll(rememberScrollState()).padding(vertical=5.dp),
-                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                val pill=Modifier.background(Foreground.copy(.12f),RoundedCornerShape(20.dp))
-                if(!readOnly)Text("Win rate "+deck.playLog.orEmpty().winRateLabel(),
-                    pill.clickable(onClickLabel="Game log"){command("Game log")}.padding(horizontal=10.dp,vertical=6.dp),
-                    fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
-                if(matches.isNotEmpty())Text(if(matches.size==1)"1 combo" else "${matches.size} combos",
-                    pill.clickable{showCombos=true}.padding(horizontal=11.dp,vertical=6.dp),
-                    fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
-                if(report!=null){
-                    val level=manual?:report.estimate
-                    Text("Bracket $level",Modifier.background(base.copy(.85f),RoundedCornerShape(20.dp))
-                        .clickable(onClickLabel="Explain bracket"){explaining=true}.padding(horizontal=11.dp,vertical=6.dp),
-                        color=bracketInk(level,base.luminance()>.5f),fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
-                }
-                if(violations.isNotEmpty()){
-                    var expanded by remember(deck.id){mutableStateOf(false)}
-                    IconButton(onClick={expanded=true},modifier=Modifier.size(36.dp)){
-                        Icon(Icons.Default.Warning,"View format violations",tint=IssueRed)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(1f).nestedScroll(BannerScroll).horizontalScroll(rememberScrollState()).padding(vertical=5.dp),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    val pill=Modifier.background(Foreground.copy(.12f),RoundedCornerShape(20.dp))
+                    if(!readOnly)Text("Win rate "+deck.playLog.orEmpty().winRateLabel(),
+                        pill.clickable(onClickLabel="Game log"){command("Game log")}.padding(horizontal=10.dp,vertical=6.dp),
+                        fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
+                    if(matches.isNotEmpty())Text(if(matches.size==1)"1 combo" else "${matches.size} combos",
+                        pill.clickable{showCombos=true}.padding(horizontal=11.dp,vertical=6.dp),
+                        fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold)
+                    if(report!=null){
+                        val level=manual?:report.estimate
+                        Text("Bracket $level",Modifier.background(base.copy(.85f),RoundedCornerShape(20.dp))
+                            .clickable(onClickLabel="Explain bracket"){explaining=true}.padding(horizontal=11.dp,vertical=6.dp),
+                            color=bracketInk(level,base.luminance()>.5f),fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
                     }
-                    if(expanded) AlertDialog(onDismissRequest={expanded=false},title={Text("Format violations")},
-                        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                            violations.filterNot{it in waived}.forEach{Text(it)}
-                            if(waived.isNotEmpty()){
-                                Text("Allowed by the owner’s house rules",fontWeight=FontWeight.Bold)
-                                waived.forEach{Text(it)}
-                            }
-                        }},confirmButton={TextButton(onClick={expanded=false}){Text("Close")}})
+                    if(violations.isNotEmpty()){
+                        var expanded by remember(deck.id){mutableStateOf(false)}
+                        IconButton(onClick={expanded=true},modifier=Modifier.size(36.dp)){
+                            Icon(Icons.Default.Warning,"View format violations",tint=IssueRed)
+                        }
+                        if(expanded) AlertDialog(onDismissRequest={expanded=false},title={Text("Format violations")},
+                            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                violations.filterNot{it in waived}.forEach{Text(it)}
+                                if(waived.isNotEmpty()){
+                                    Text("Allowed by the owner’s house rules",fontWeight=FontWeight.Bold)
+                                    waived.forEach{Text(it)}
+                                }
+                            }},confirmButton={TextButton(onClick={expanded=false}){Text("Close")}})
+                    }
+                    Text(summary.label(),Modifier.padding(horizontal=5.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
                 }
-                Text(summary.label(),Modifier.padding(horizontal=5.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
                 viewPicker()
             }
         }

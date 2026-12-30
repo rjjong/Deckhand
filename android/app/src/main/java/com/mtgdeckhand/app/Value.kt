@@ -166,7 +166,7 @@ fun CollectionValue(points:List<Trend>,cards:List<Copy>,summary:ShelfMetrics?,cl
                     Frame{
                         Text(label,fontSize=13.sp,color=Muted)
                         Text(value,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,
-                            color=if(label=="Cards owned")Mint else Gold)
+                            color=if(label=="Cards owned")Mint else AccentText)
                     }
                 }
             }

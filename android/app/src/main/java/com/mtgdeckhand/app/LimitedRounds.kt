@@ -110,11 +110,11 @@ internal fun EventClock(e:LimitedEvent,extra:Long=0){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
         Text(if(left==0L)"Time called" else eventTime(left),
             fontSize=if(left==0L)32.sp else 46.sp,lineHeight=54.sp,textAlign=TextAlign.Center,
-            fontWeight=FontWeight.Bold,color=if(left<=60000 && e.phase!="pick")Gold else Foreground)
+            fontWeight=FontWeight.Bold,color=if(left<=60000 && e.phase!="pick")AccentText else Foreground)
         if(e.remaining>0 && e.phase=="pick")
             Icon(painterResource(R.drawable.event_pause),"Paused",Modifier.padding(start=6.dp).size(32.dp),tint=Gold)
     }
-    if(e.remaining>0 && e.phase!="pick")Text("Paused",color=Gold)
+    if(e.remaining>0 && e.phase!="pick")Text("Paused",color=AccentText)
 }
 
 @Composable
@@ -145,9 +145,9 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
                 EventClock(e,mine?.extra?:0L)
                 if(mine!=null){
-                    if(mine.b==null)Text("You have a bye this round.",color=Gold)
+                    if(mine.b==null)Text("You have a bye this round.",color=AccentText)
                     else{
-                        Text("TABLE "+(e.round.indexOf(mine)+1),fontWeight=FontWeight.Bold,color=Gold,letterSpacing=2.sp)
+                        Text("TABLE "+(e.round.indexOf(mine)+1),fontWeight=FontWeight.Bold,color=AccentText,letterSpacing=2.sp)
                         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=12.dp)){
                             for(id in listOf(mine.a,mine.b)){
                                 if(id==mine.b)Text("vs",color=Muted)
@@ -162,7 +162,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
                         if(mine.result==null){
                             EventAction("Life Tracker"){c.fullTable=mine.id}
                             OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={editing=mine.id}){Text(if(mine.proposed!=null)"Correct result" else "Enter result")}
-                        }else Text("Final score · "+mine.result.label(),color=Gold)
+                        }else Text("Final score · "+mine.result.label(),color=AccentText)
                         Proposed(e,c,mine)
                     }
                 }else if(e.own?.dropped==true)Text("You dropped from the remaining rounds.",color=Muted)
@@ -212,7 +212,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
                         Text("${row.pts} pts",color=Muted,fontSize=12.sp)
                         Box(Modifier.fillMaxWidth().padding(3.dp).height((100-19*rank).dp)
                             .background((if(rank==1)ButtonGold else Accent).copy(.2f),RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center){
-                            Text(rank.toString(),fontFamily=Cinzel,fontSize=26.sp,fontWeight=FontWeight.Bold,color=if(rank==1)Gold else Foreground)
+                            Text(rank.toString(),fontFamily=Cinzel,fontSize=26.sp,fontWeight=FontWeight.Bold,color=if(rank==1)AccentText else Foreground)
                         }
                     }
                 }
@@ -223,7 +223,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
         var expanded by remember{mutableStateOf("")}
         e.standings.forEachIndexed{i,r->
             Row(Modifier.fillMaxWidth().clickable{expanded=if(expanded==r.id)"" else r.id}.padding(vertical=9.dp)){
-                Text("${i+1}   "+e.player(r.id),Modifier.weight(1f),color=if(r.id==e.me)Gold else Foreground)
+                Text("${i+1}   "+e.player(r.id),Modifier.weight(1f),color=if(r.id==e.me)AccentText else Foreground)
                 Text("${r.w}–${r.l}–${r.d}     ${r.pts} pts")
             }
             if(expanded==r.id){
@@ -254,7 +254,7 @@ internal fun EventMatches(e:LimitedEvent,c:LimitedController){
 @Composable
 private fun Proposed(e:LimitedEvent,c:LimitedController,m:LimitedTable){
     val proposal=m.proposed?:return
-    Text(e.player(proposal.by)+" submitted "+proposal.label(),color=Gold)
+    Text(e.player(proposal.by)+" submitted "+proposal.label(),color=AccentText)
     if(proposal.by!=e.me || e.managing)OutlinedButton(onClick={
         c.action("confirm","match" to m.id,"token" to proposal.token.orEmpty())
     }){Text("Confirm result")}

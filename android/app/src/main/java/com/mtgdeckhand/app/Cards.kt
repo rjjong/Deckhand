@@ -270,7 +270,7 @@ fun CardGrid(cards:List<Copy>,more:Boolean=false,next:()->Unit={},groups:Map<Str
         }
         if(more) item(span={GridItemSpan(maxLineSpan)}) {
             if(autoLoad) LaunchedEffect(groups){next()}
-            else Button(onClick=next){Text("Load more")}
+            else Button(colors=goldButtonColors(),onClick=next){Text("Load more")}
         }
     }
 }
@@ -446,7 +446,7 @@ fun Details(cache:OfflineCards,c:Copy,gallery:List<Copy>,slide:(Copy)->Unit,deck
                 if(c.inUse)Text("In use · edit this copy from its deck",fontSize=12.sp,color=Mint)
                 if(account!=null && menu=="receive")AlertDialog(onDismissRequest={menu=""},title={Text("Receive ${c.name}?")},
                     text={FilterChip(incomingFoil,{incomingFoil=!incomingFoil},{Text("Foil")})},
-                    confirmButton={Button(onClick={
+                    confirmButton={Button(colors=goldButtonColors(),onClick={
                         account.trade("add",mapOf("side" to "a","value" to c.printing,"foil" to incomingFoil))
                         menu=""
                     }){Text("Add to trade")}},
@@ -531,7 +531,7 @@ private fun RowScope.PrintingFinish(label:String,price:String?,current:Boolean,c
             verticalArrangement=Arrangement.Center){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 if(current)Icon(Icons.Default.Check,null,Modifier.size(15.dp),tint=Gold)
-                Text(label,color=if(current)Gold else Foreground,fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=17.sp)
+                Text(label,color=if(current)AccentText else Foreground,fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=17.sp)
             }
             if(price!=null)Text("€$price",color=Mint,fontSize=12.sp,lineHeight=16.sp)
         }
@@ -551,7 +551,7 @@ internal fun PrintingRow(card:CardData,copy:Copy,allowFoil:Boolean,choose:(Boole
                 Text(card.set_name.orEmpty(),fontWeight=FontWeight.SemiBold,fontSize=15.sp,lineHeight=19.sp)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     card.collector_number?.let{Text("#$it",fontSize=13.sp,color=Muted)}
-                    if(current)Text("Current printing",color=Gold,fontSize=12.sp)
+                    if(current)Text("Current printing",color=AccentText,fontSize=12.sp)
                 }
                 if(hasFinishes){
                     Spacer(Modifier.height(6.dp))

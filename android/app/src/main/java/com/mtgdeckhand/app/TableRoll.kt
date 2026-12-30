@@ -78,9 +78,9 @@ internal fun TableRollOverlay(game:Match,roll:TableRoll,highlight:(Int?)->Unit,s
                 color=Color(0xF516141D),shape=RoundedCornerShape(22.dp),border=BorderStroke(1.dp,ButtonGold)){
                 Column(Modifier.padding(horizontal=28.dp,vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
                     Text(title,color=Color.White,fontWeight=FontWeight.Bold)
-                    Text(result,color=ButtonGold,fontWeight=FontWeight.Bold,fontSize=if(roll.seatRoll)25.sp else 32.sp,lineHeight=36.sp)
+                    Text(result,color=AccentOnDark,fontWeight=FontWeight.Bold,fontSize=if(roll.seatRoll)25.sp else 32.sp,lineHeight=36.sp)
                     if(roll.sides==10 && roll.value==10)Text("0 on the die",color=Color.White)
-                    if(!roll.first)TextButton(onClick=again){Text("Roll again",color=ButtonGold)}
+                    if(!roll.first)TextButton(onClick=again){Text("Roll again",color=AccentOnDark)}
                 }
             }
         }else if(!roll.seatRoll){

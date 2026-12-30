@@ -238,7 +238,7 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                             IconButton(onClick={sorting=true}){SortGlyph()}
                             AnchoredMenu(sorting,{sorting=false}){
                                 (if(decks)listOf("Modified ↑","Modified ↓","Creation date ↑","Creation date ↓","Name ↑","Name ↓") else listOf("Creation date ↑","Creation date ↓","Name ↑","Name ↓","Most cards")).forEach{option->
-                                    DropdownMenuItem(text={Text(option,color=if(sort==option)Gold else Foreground)},onClick={sort=option;sorting=false;sortPrefs.edit().putString(if(decks)"deckSort" else "collectionSort",option).apply()})
+                                    DropdownMenuItem(text={Text(option,color=if(sort==option)AccentText else Foreground)},onClick={sort=option;sorting=false;sortPrefs.edit().putString(if(decks)"deckSort" else "collectionSort",option).apply()})
                                 }
                             }
                         }
@@ -264,7 +264,7 @@ fun LibraryHome(decks:Boolean,shelves:List<Shelf>,folders:List<Shelf>,totals:Lis
                     Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally){
                         Icon(painterResource(R.drawable.web_decks),null,Modifier.size(42.dp),tint=Accent)
                         Text(if(query.isBlank())"Create or import your first deck" else "No matches",Modifier.padding(12.dp))
-                        if(query.isBlank())Button(onClick=create){Text("New deck")}
+                        if(query.isBlank())Button(colors=goldButtonColors(),onClick=create){Text("New deck")}
                     }
                 }
                 groups.forEach{(label,items)->
@@ -352,7 +352,7 @@ internal fun CategoryTitle(label:String,count:Int,collapsed:Boolean,hold:(()->Un
 
 @Composable
 internal fun CategoryLabel(label:String){
-    Text(label.uppercase(),color=Accent,fontFamily=Cinzel,fontSize=13.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
+    Text(label.uppercase(),color=Foreground,fontFamily=Cinzel,fontSize=13.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
 }
 
 @Composable

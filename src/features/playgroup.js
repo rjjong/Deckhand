@@ -123,6 +123,7 @@ async function refreshPlaygroup() {
       ...(deck?.shareType === 'friends' && {editingDeck:'deck:' + deck.id}),
       ...(document.getElementById('pgSheet') && {presence:'1'})});
     if (!groupStatus) queueDailyPush();
+    limitedNotices(data.eventAlerts);
     if (openPlaygroupFromAlert) {
       openPlaygroupFromAlert = false;
       if (commentAlertToken || requestedTrade) {

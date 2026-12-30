@@ -62,6 +62,7 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
     friends: 'You have a new friend request.',
     comments: 'New deck comment, reply or reaction.',
     trades: 'A friend requested a trade.',
+    events: 'Limited event updated.',
   };
   async function social(recipient, kind, event) {
     if (!recipient || !Object.hasOwn(messages, kind)) return;
@@ -69,17 +70,20 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
     for (const { key } of (await devices.list()).blobs) {
       const device = await devices.get(key);
       if (device?.recipient !== recipient || !device.social?.includes(kind)) continue;
+      if (kind === 'events' && !device.eventKinds?.includes(event?.eventKind)) continue;
       try {
         await send(device.sub, JSON.stringify({ kind, body: messages[kind], ...event }), {
-          vapidDetails, TTL: 3600, topic: event?.token || event?.tradeId?.replaceAll('-','') || kind, timeout: 10000,
+          vapidDetails, TTL: 3600, topic: event?.eventCode || event?.token || event?.tradeId?.replaceAll('-','') || kind, timeout: 10000,
         });
       } catch (error) {
         if ([404,410].includes(error.statusCode)) await devices.delete(key);
       }
     }
   }
-  async function register({ subscription, spoilers, wants, remove, social = [] }, recipient = null) {
-    if (!Array.isArray(social) || social.length > 3 || social.some(k => !recipient || typeof k !== 'string' || !Object.hasOwn(messages,k))) invalid();
+  async function register({ subscription, spoilers, wants, remove, social = [], eventKinds = [] }, recipient = null) {
+    if (!Array.isArray(eventKinds) || eventKinds.length > 4 ||
+      eventKinds.some(k => !['invite','start','round','result'].includes(k))) invalid();
+    if (!Array.isArray(social) || social.length > Object.keys(messages).length || social.some(k => !recipient || typeof k !== 'string' || !Object.hasOwn(messages,k))) invalid();
     const id = subscriptionId(subscription);
     if (remove === true) return devices.delete(id);
     if (
@@ -113,7 +117,7 @@ export function createNotifications(storage, scryfall, send = sendNotification) 
         endpoint: subscription.endpoint,
         keys: { auth: subscription.keys.auth, p256dh: subscription.keys.p256dh },
       },
-      wants, social, recipient,
+      wants, social, eventKinds, recipient,
       session: spoilers?.session || null,
       known,
       updated: Date.now(),

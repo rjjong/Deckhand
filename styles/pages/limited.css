@@ -1,0 +1,778 @@
+/* Limited events use the main viewport. The art scrolls under the glass header. */
+html #root .app > main.limited-main.page-frame {
+  max-width: none;
+  padding-inline: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+html #root .app > main.limited-main > .page-content {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+  padding-top: var(--app-header-h);
+  padding-bottom: 40px;
+  scrollbar-gutter: auto;
+}
+html #root .app > main.limited-main:has(.le-banner) > .page-content {
+  padding-top: 0;
+}
+#leError:not(:empty) {
+  position: sticky;
+  top: var(--app-header-h);
+  z-index: 3;
+  text-align: center;
+  padding: 10px 12px;
+  background: var(--ink);
+  color: var(--danger-ink);
+}
+#limitedBody,
+.le-dialog {
+  color: var(--main-text);
+  --le-line: color-mix(in srgb, currentColor 14%, transparent);
+  --le-bg: color-mix(in srgb, var(--main-text) 5%, var(--ink));
+  font:
+    400 15px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+:is(#limitedBody, .le-dialog) :is(h1, h2, h3, p, strong, small, time, em, summary) {
+  margin: 0;
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+:is(#limitedBody, .le-dialog) h2 {
+  font-size: 1.16rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+:is(#limitedBody, .le-dialog) h3 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+:is(#limitedBody, .le-dialog) small {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--main-sub);
+}
+:is(#limitedBody, .le-dialog) em {
+  color: var(--scheme-label);
+  font-style: normal;
+}
+:is(#limitedBody, .le-dialog) button {
+  cursor: pointer;
+  font: inherit;
+  min-width: 0;
+}
+:is(#limitedBody, .le-dialog) button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+:is(#limitedBody, .le-dialog)[aria-busy='true'] :is(button, input, select) {
+  pointer-events: none;
+  opacity: 0.68;
+}
+:is(#limitedBody, .le-dialog) [hidden],
+.le-scrim[hidden] {
+  display: none !important;
+}
+.le-menu-icon,
+.le-icon {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.le-icon svg {
+  width: 21px;
+  height: 21px;
+}
+html .app-header:has(#limitedPrefs) #brandTitle {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+  gap: 2px;
+  min-width: 0;
+}
+html .app-header:has(#limitedPrefs) #brandTitleInner {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html .app-header:has(#limitedPrefs) .search-deck-subtitle {
+  display: block !important;
+  font:
+    500 12px/1.2 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--main-sub);
+}
+html:not(.desk) .app-header:has(#limitedBack) #homeBtn {
+  display: none;
+}
+html.desk .app > .app-header.page-cap:has(#limitedBack) {
+  grid-template-columns: var(--rail) auto minmax(0, 1fr) auto;
+}
+html.desk .app-header:has(#limitedPrefs) #brandTitle {
+  align-items: flex-start;
+}
+html.desk .app-header #limitedBack {
+  margin-left: var(--page-gutter) !important;
+}
+html.desk .app-header:has(#limitedBack) #brandTitle {
+  padding-left: 6px;
+}
+.le-wrap {
+  width: min(100%, 1040px);
+  padding: 16px clamp(12px, 2.4vw, 28px);
+  margin: 0 auto;
+}
+.le-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.le-dashboard {
+  max-width: 760px;
+  padding-top: clamp(16px, 4vw, 36px);
+  gap: 16px;
+}
+.le-columns,
+.le-choices,
+.le-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.le-choices {
+  gap: clamp(10px, 2vw, 18px);
+}
+#limitedBody .le-create {
+  --accent: var(--scheme-accent);
+  display: flex;
+  gap: 4px;
+  padding: 20px 10px 18px;
+  flex-direction: column;
+  align-items: center;
+  color: inherit;
+  text-align: center;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--le-line));
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--accent) 17%, transparent), transparent 82%),
+    var(--le-bg);
+}
+#limitedBody .le-create.sealed {
+  --accent: var(--gold);
+}
+#limitedBody .le-create strong {
+  font-size: clamp(16px, 2.5vw, 20px);
+}
+.le-illustration {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 118px;
+  height: 112px;
+  margin-bottom: 8px;
+}
+.le-illustration i {
+  position: absolute;
+  width: 52px;
+  height: 84px;
+  transform-origin: 50% 95%;
+  border-radius: 3px;
+  border: 1px solid #fff9;
+  box-shadow: 0 6px 12px #0005;
+  background:
+    repeating-linear-gradient(90deg, #ffffff4a 0 1px, #0005 1px 3px) center top / 100% 7px no-repeat,
+    repeating-linear-gradient(90deg, #ffffff4a 0 1px, #0005 1px 3px) center bottom / 100% 7px
+      no-repeat,
+    linear-gradient(135deg, #102034 4%, var(--accent) 48%, #151122 90%);
+}
+.le-illustration i:after {
+  content: '';
+  position: absolute;
+  inset: 23% 17%;
+  background: white;
+  clip-path: polygon(
+    0 18%,
+    26% 38%,
+    22% 6%,
+    40% 31%,
+    50% 0,
+    60% 31%,
+    78% 6%,
+    74% 38%,
+    100% 18%,
+    77% 68%,
+    50% 100%,
+    23% 68%
+  );
+}
+.le-illustration i:first-child {
+  transform: translate(-12px, 6px) rotate(-17deg);
+}
+.le-illustration i:nth-child(2) {
+  transform: translate(12px, 6px) rotate(17deg);
+}
+.sealed .le-illustration {
+  transform: rotate(-7deg);
+}
+.sealed .le-illustration i {
+  transform-origin: center;
+}
+.sealed .le-illustration i:first-child {
+  transform: translate(-18px, -14px) rotate(-10deg);
+  height: 66px;
+}
+.sealed .le-illustration i:nth-child(2) {
+  transform: translate(18px, -14px) rotate(10deg);
+  height: 66px;
+}
+.sealed .le-illustration i:last-child {
+  width: 96px;
+  height: 62px;
+  transform: translateY(14px);
+  border-radius: 6px;
+  background: linear-gradient(105deg, #251b19 4%, #997329, #524021 85%);
+  border-top: 7px solid var(--gold);
+}
+.sealed .le-illustration i:last-child:after {
+  inset: 15% 34%;
+}
+.le-box {
+  min-width: 0;
+  background: var(--le-bg);
+  border-radius: 17px;
+  border: 1px solid var(--le-line);
+  padding: 16px;
+}
+details.le-box {
+  padding: 0 16px;
+}
+.le-box > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  gap: 10px;
+  list-style: none;
+  font-weight: 650;
+  font-size: 16px;
+  min-height: 54px;
+}
+.le-box summary::-webkit-details-marker {
+  display: none;
+}
+.le-box > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: 0 4px 4px 0;
+  opacity: 0.75;
+}
+.le-box[open] > summary:after {
+  transform: rotate(225deg);
+  margin-block: 4px 0;
+}
+.le-box > summary + .le-stack {
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--le-line);
+}
+.le-btn,
+.le-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 36%, transparent);
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: 999px;
+}
+:is(#limitedBody, .le-dialog) .le-btn {
+  font-weight: 620;
+  font-size: 14px;
+}
+.le-btn.wide {
+  width: 100%;
+  min-height: 46px;
+}
+.le-btn.primary {
+  background: var(--gold);
+  color: #1e180a;
+  border-color: transparent;
+}
+.le-btn.danger {
+  color: var(--danger-ink);
+}
+.le-btn.chosen {
+  color: var(--scheme-label);
+  background: var(--hl);
+}
+.le-icon-btn {
+  height: 40px;
+  width: 40px;
+  padding: 8px;
+  border: 0;
+  flex: none;
+}
+.le-icon-btn svg,
+#limitedBack svg {
+  height: 22px;
+  width: 22px;
+}
+.le-buttons,
+.le-row,
+.le-print,
+.le-toggle,
+.le-number,
+.le-event,
+.le-rank {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.le-buttons {
+  justify-content: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.le-buttons.split > * {
+  flex: 1;
+}
+.le-event {
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  gap: 12px;
+}
+.le-event > span:nth-child(2),
+.le-row > div:first-child,
+.le-print > div {
+  flex: 1;
+  min-width: 0;
+}
+.le-event > img,
+.le-event > .le-icon {
+  width: 76px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 10px;
+  color: var(--scheme-label);
+  background: var(--hl);
+}
+.le-row,
+.le-table-row {
+  flex-wrap: wrap;
+}
+.le-row > .le-buttons {
+  gap: 5px;
+}
+.le-row > .le-buttons .le-btn {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.le-row > div:first-child {
+  flex-basis: 110px;
+}
+:is(.le-row, .le-table-row, .le-event) + :is(.le-row, .le-table-row, .le-event),
+.le-box details + details {
+  border-top: 1px solid var(--le-line);
+  padding-top: 12px;
+}
+.le-banner {
+  position: relative;
+  isolation: isolate;
+  color: white;
+  overflow: hidden;
+  padding-top: calc(var(--app-header-h) + clamp(38px, 6vw, 90px));
+  background: linear-gradient(120deg, var(--scheme-accent-dark), var(--ink));
+}
+.le-banner:after,
+.le-banner > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+  z-index: -1;
+}
+.le-banner > img {
+  filter: blur(1px);
+  scale: 1.012;
+}
+.le-banner:after {
+  content: '';
+  background:
+    linear-gradient(0deg, #090806ef, #0c101450 95%), linear-gradient(90deg, #17111261, transparent);
+}
+.le-banner > .le-icon {
+  position: absolute;
+  right: 9%;
+  bottom: -10%;
+  opacity: 0.16;
+  transform: rotate(12deg);
+  z-index: 0;
+}
+.le-banner > .le-icon svg {
+  width: 180px;
+  height: 180px;
+}
+.le-banner > div {
+  position: relative;
+  max-width: 1040px;
+  margin: auto;
+  padding: 0 clamp(16px, 2.4vw, 28px) 25px;
+  display: grid;
+  gap: 5px;
+}
+#limitedBody .le-banner h1 {
+  font-size: clamp(24px, 4vw, 42px);
+  line-height: 1.12;
+  font-weight: 730;
+}
+#limitedBody .le-banner small {
+  color: #ffffffcf;
+}
+.le-stages {
+  display: flex;
+  gap: 5px;
+  padding: 4px 0 10px;
+}
+.le-stages span {
+  flex: 1;
+  text-align: center;
+  color: var(--main-sub);
+  font-weight: 600;
+  font-size: 13px;
+  border-bottom: 3px solid var(--le-line);
+  padding: 0 0 9px;
+}
+.le-stages .past {
+  border-color: var(--scheme-accent);
+}
+.le-stages [aria-current] {
+  color: var(--scheme-label);
+}
+.le-focus {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+[data-clock] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+[data-clock].low {
+  color: var(--danger-ink);
+}
+.le-focus > [data-clock] {
+  font-size: clamp(36px, 10vw, 62px);
+  line-height: 1.2;
+}
+.le-focus .le-buttons {
+  width: 100%;
+  justify-content: center;
+}
+.le-table {
+  border: 1px solid var(--le-line);
+  width: 74%;
+  height: 155px;
+  margin: 21px 0;
+  position: relative;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--hl);
+}
+.le-table b {
+  position: absolute;
+  background: var(--le-bg);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+.le-table b.mine {
+  background: var(--gold);
+  color: #111;
+}
+.le-rank {
+  cursor: pointer;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.le-rank strong {
+  flex: 1;
+}
+.le-rank b {
+  color: var(--scheme-label);
+}
+.le-rank + small {
+  padding-top: 10px;
+}
+.le-scrim.deckpick-scrim {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  padding: 12px;
+  background: #0009;
+}
+.le-dialog {
+  background: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 70px #0005;
+  width: min(100%, 520px);
+  border-radius: 22px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 18px;
+  gap: 15px;
+}
+.le-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--ink);
+  position: sticky;
+  top: 0;
+  padding: 12px 0 8px;
+  z-index: 1;
+  border-bottom: 1px solid var(--le-line);
+}
+.le-dialog > [data-error] {
+  color: var(--danger-ink);
+  position: sticky;
+  top: 61px;
+  background: var(--ink);
+  z-index: 1;
+}
+.le-dialog > [data-error]:empty {
+  display: none;
+}
+.le-dialog label,
+.le-wrap label {
+  font-size: 14px;
+  font-weight: 550;
+  min-width: 0;
+}
+:is(.le-dialog, .le-wrap) :is(input:not([type='checkbox']), select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 11px;
+  padding: 9px 10px;
+  border: 1px solid var(--le-line);
+  background: var(--le-bg);
+  color: inherit;
+  font:
+    400 16px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  margin: 5px 0 0;
+}
+.le-dialog .le-number input[type='number'] {
+  width: 82px;
+  margin: 0;
+  text-align: center;
+}
+.le-dialog .le-number select {
+  width: auto;
+  margin: 0;
+}
+.le-toggle {
+  cursor: pointer;
+  min-height: 36px;
+}
+.le-toggle input[type='checkbox'] {
+  flex: none;
+  appearance: none;
+  width: 39px;
+  height: 22px;
+  border: 0;
+  border-radius: 22px;
+  background: color-mix(in srgb, currentColor 25%, var(--ink));
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+}
+.le-toggle input[type='checkbox']:checked {
+  background: var(--scheme-accent);
+}
+.le-toggle input:before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #0004;
+}
+.le-toggle input:checked:before {
+  left: 20px;
+}
+.le-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+.le-share img,
+.le-pack img {
+  display: block;
+  width: 100%;
+  border-radius: 9px;
+}
+.le-share strong {
+  letter-spacing: 0.07em;
+  font-size: 18px;
+}
+.le-pack [data-results]:not(:empty) {
+  max-height: 32dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+  padding: 6px 0;
+}
+.le-print {
+  padding: 5px 0;
+  font-size: 14px;
+  gap: 8px;
+}
+.le-print img {
+  width: 42px;
+  border-radius: 4px;
+}
+.le-dialog .le-print .le-btn {
+  padding: 6px 10px;
+}
+.le-pack > [data-le='save'] {
+  position: sticky;
+  bottom: 0;
+}
+@media (max-width: 800px) {
+  .le-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 510px) {
+  .le-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .le-dialog {
+    padding-inline: 14px;
+  }
+  .le-stages span {
+    font-size: 12px;
+  }
+  .le-share .le-btn {
+    padding-inline: 8px;
+  }
+}
+@media (hover: hover) {
+  #limitedBody .le-create:hover,
+  .le-btn:hover:not(:disabled) {
+    border-color: var(--scheme-label);
+    filter: brightness(1.13);
+  }
+  .le-event:hover strong,
+  .le-box > summary:hover {
+    color: var(--scheme-label);
+  }
+}
+
+/* The active round stays reachable while building a deck or looking up cards. */
+#leActive {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 0;
+  background: color-mix(in srgb, var(--scheme-accent) 15%, var(--ink));
+  color: var(--main-text);
+  height: 44px;
+  font:
+    600 14px/1.2 Inter,
+    system-ui,
+    sans-serif;
+  text-align: left;
+  min-width: 0;
+  cursor: pointer;
+}
+#leActive > span:not(.le-icon) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+#leActive .le-icon {
+  color: var(--scheme-label);
+}
+html.desk #leActive {
+  border-radius: 8px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  padding-block: 6px;
+  height: auto;
+  font-size: 13px;
+}
+html.desk #leActive .le-icon {
+  display: none;
+}
+html.desk #leActive time {
+  color: var(--scheme-label);
+}
+html.desk .app-header:has(#limitedPrefs) #homeBtn .desktop-only {
+  color: var(--main-text) !important;
+}
+html:not(.desk) #root .app > #leActive {
+  position: fixed;
+  inset: auto 0 calc(var(--nav-h) + env(safe-area-inset-bottom)) 0;
+  width: 100%;
+  z-index: 43;
+}
+html:not(.desk) #root .app:has(> #leActive) > main {
+  bottom: calc(var(--nav-h) + 44px + env(safe-area-inset-bottom)) !important;
+}
+html:not(.desk) #root .app:has(> #leActive) > main .deck-fab {
+  bottom: calc(var(--nav-h) + 60px + env(safe-area-inset-bottom)) !important;
+}

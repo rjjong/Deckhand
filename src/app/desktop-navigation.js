@@ -5,6 +5,7 @@ function desktopDestinations() {
     ...primaryNavItems().map((item) => (item.k === 'life' ? { ...item, group: 'tools' } : item)),
     { k: 'spoilers', l: 'Spoilers', i: ICONS.spoilers, group: 'library' },
     ...(ACCOUNT_OWNER ? [{ k:'playgroup', l:'Playgroup', i:groupIcon, group:'library' }] : []),
+    { k: 'limited', l: 'Limited Events', i: limitedIcon(), group: 'tools' },
     { k: 'trade', l: 'Trade', i: ICONS.trade, group: 'tools' },
     { k: 'lands', l: 'Land Calculator', i: LAND_ICON, group: 'tools' },
     { k: 'draft', l: 'Draft tools', i: ICONS.draft, group: 'tools' },

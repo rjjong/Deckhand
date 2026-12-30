@@ -64,11 +64,11 @@ fun MobileBar(title:String,back:()->Unit,subtitle:String?=null,linked:Boolean=fa
 @Composable
 fun Frame(title:String="",content:@Composable ColumnScope.()->Unit){
     Surface(Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(16.dp),
-        color=Glass,border=BorderStroke(.8.dp,if(title.isEmpty())Foreground.copy(.13f) else Accent.copy(.27f))){
+        color=Glass,border=BorderStroke(.8.dp,Foreground.copy(.13f))){
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(title.isNotEmpty()){
                 CategoryLabel(title)
-                HorizontalDivider(color=Accent.copy(.4f))
+                HorizontalDivider(color=Foreground.copy(.18f))
             }
             content()
         }

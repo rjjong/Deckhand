@@ -1205,6 +1205,9 @@ test('deck overview, controls, cards and action menus stay readable in all color
         { guild, theme },
       );
       const desktop = await page.evaluate(() => cardPanelEnabled());
+      const category=page.locator('#decklistBox .cat-head .t').first();
+      const lightPage=await page.evaluate(()=>document.documentElement.matches('[data-theme=light], [data-main=W]'));
+      await expect(category).toHaveCSS('color',lightPage ? 'rgb(17, 17, 17)' : 'rgb(255, 255, 255)');
       for (const selector of [desktop ? '#deckMeterRow' : '.deck-controls', '.deck-list-tools']) {
         const samples = await auditContrast(page, selector);
         expect(samples.length).toBeGreaterThan(0);
@@ -1411,7 +1414,7 @@ test('a native mobile touch swipe changes only the deck category', async ({ page
   expect(await page.locator('.app > .app-navigation').boundingBox()).toEqual(nav);
 });
 
-test('sort sits after advanced filters while the view selector stays beside the price', async ({ page }) => {
+test('sort sits after advanced filters while the view selector stays at the right edge', async ({ page }) => {
   test.skip(await page.evaluate(() => cardPanelEnabled()), 'Mobile tab and dropdown layout');
   const filter = await page.locator('#dockFilterChev').boundingBox();
   const sort = await page.locator('#deckMeterRow #deckSortBtn').boundingBox();
@@ -1423,6 +1426,8 @@ test('sort sits after advanced filters while the view selector stays beside the 
     await expect(page.locator('.deck-view-picker')).toBeVisible();
     const price = await page.locator('.deck-list-tools [aria-label="Estimated deck value"]').boundingBox();
     const view = await page.locator('.deck-view-picker').boundingBox();
+    const row = await page.locator('.deck-display-row').boundingBox();
+    expect(view.x+view.width).toBeCloseTo(row.x+row.width,1);
     expect(view.x).toBeGreaterThanOrEqual(price.x + price.width);
     expect(view.y + view.height / 2).toBeCloseTo(price.y + price.height / 2, 1);
     expect(await page.locator('.deck-list-tools').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -3702,23 +3707,37 @@ test('deck combo count reflects the main deck and preserves a manual bracket',as
   const banner = page.locator('.deck-banner');
   await expect(banner.locator('[aria-label="Estimated deck value"]')).not.toContainText('Cost');
   const layout = await banner.evaluate((root) => {
-    const items = ['#deckWinRate','.deck-combos','.bracket-details','[aria-label="Estimated deck value"]','.deck-view-picker, #deckBannerChange']
+    const items = ['#deckWinRate','.deck-combos','.bracket-details','[aria-label="Estimated deck value"]']
       .map(sel=>root.querySelector(sel).getBoundingClientRect());
     return items.every((item,i)=> !i || (items[i-1].right<=item.left && Math.abs(item.top+item.height/2-items[0].top-items[0].height/2)<2));
   });
   expect(layout).toBe(true);
+  if(info.project.name==='desktop'){
+    const artwork=await banner.locator('#deckBannerChange').boundingBox();
+    const price=await banner.locator('[aria-label="Estimated deck value"]').boundingBox();
+    expect(price.x+price.width).toBeLessThanOrEqual(artwork.x);
+  }
   if(info.project.name==='mobile'){
     await page.setViewportSize({width:320,height:720});
     await expect(banner.locator('.deck-banner-facts')).toHaveCSS('overflow-x','auto');
     const strip=banner.locator('.deck-banner-facts');
     const session=await context.newCDPSession(page);
     const bounds=await strip.boundingBox();
+    const picker=banner.locator('.deck-view-picker');
+    const before=await picker.boundingBox();
+    expect(before.x).toBeGreaterThanOrEqual(bounds.x+bounds.width);
+    expect(before.y+before.height/2).toBeCloseTo(bounds.y+bounds.height/2,1);
     const y=bounds.y+bounds.height/2;
-    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:290,y}]});
-    for (const x of [265,225,190,120,60])
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:bounds.x+bounds.width-8,y}]});
+    for (const x of [195,165,120,80,40])
       await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await expect.poll(()=>strip.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+    expect(await picker.boundingBox()).toEqual(before);
+    await strip.evaluate(el=>el.scrollLeft=el.scrollWidth);
+    const price=await strip.locator('[aria-label="Estimated deck value"]').boundingBox();
+    expect(price.x+price.width).toBeLessThanOrEqual(before.x);
+    await page.screenshot({path:'var/previews/deck-view-pinned.png'});
     await expect(page.getByRole('tab',{name:'Decklist'})).toHaveAttribute('aria-selected','true');
     await banner.locator('.deck-view-picker summary').click();
     await banner.locator('[data-dlview="text"]').click();

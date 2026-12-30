@@ -168,7 +168,7 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
                 if(sharing)link?.let{reply->
                     OutlinedButton(onClick={copy(reply.url)},border=BorderStroke(1.dp,Foreground),contentPadding=PaddingValues(horizontal=12.dp)){Text("Copy",color=Foreground)}
                     Spacer(Modifier.width(6.dp))
-                    OutlinedButton(onClick={share(reply.url)},border=BorderStroke(1.dp,Gold),contentPadding=PaddingValues(horizontal=12.dp)){Text("Share",color=Gold)}
+                    OutlinedButton(onClick={share(reply.url)},border=BorderStroke(1.dp,Accent),contentPadding=PaddingValues(horizontal=12.dp)){Text("Share",color=AccentText)}
                 }
                 TextButton(onClick=close){Text("Close")}
             }
@@ -195,13 +195,13 @@ fun ExportDeck(deck:Shelf,cards:List<Copy>,account:AccountModel,cache:OfflineCar
                 OutlinedTextField(text,{},readOnly=true,modifier=Modifier.fillMaxWidth().height(280.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(onClick={copy(text)}){Text("Copy")}
-                    Button(onClick={file.launch(deck.name.replace('/','-')+".txt")}){Text("Save .txt")}
+                    Button(colors=goldButtonColors(),onClick={file.launch(deck.name.replace('/','-')+".txt")}){Text("Save .txt")}
                 }
                 if(proxyCount>0)TextButton(enabled=!busy && proxyCount<=300,onClick={pdf.launch("Deckhand-proxies.pdf")}){
                     Text("Proxy PDF · $proxyCount")
                 }
             }
-            if(message.isNotEmpty())Text(message,color=Gold)
+            if(message.isNotEmpty())Text(message,color=AccentText)
         }})
 
 }
@@ -258,11 +258,11 @@ fun ImportDeck(cache:OfflineCards,cloud:Boolean,close:()->Unit,initial:SharedLis
             TextButton(enabled=!busy,onClick={open.launch(arrayOf("text/plain","application/octet-stream"))}){Text("Open text file")}
             if(cloud)ShareChoice(sharing){sharing=it}
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proxy,{proxy=it});Text("Import as proxies")}
-            if(!proxy && cloud)Text("Missing copies will be added to your collection.",color=Gold)
-            if(message.isNotEmpty())Text(message,color=Gold)
+            if(!proxy && cloud)Text("Missing copies will be added to your collection.",color=AccentText)
+            if(message.isNotEmpty())Text(message,color=AccentText)
             preview?.let{Text("${it.size} cards · ${it.distinctBy{r->r.id}.size} unique",color=Mint)}
         }
-    },confirmButton={Button(enabled=!busy && name.isNotBlank() && format in deckFormats,onClick={
+    },confirmButton={Button(colors=goldButtonColors(),enabled=!busy && name.isNotBlank() && format in deckFormats,onClick={
         val rows=preview
         if(rows!=null){
             val deck=Shelf(name=name.trim(),format=format,shareType=if(cloud)sharing else null)

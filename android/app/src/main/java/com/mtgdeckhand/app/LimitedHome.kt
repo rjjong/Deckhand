@@ -44,7 +44,7 @@ internal fun EventStrip(e:LimitedEvent,c:LimitedController,click:()->Unit){
             Icon(painterResource(R.drawable.web_draft),null,tint=Accent,modifier=Modifier.size(21.dp))
             Text(if(e.status=="invited")"Invitation · "+e.name else e.phaseName+" · "+e.name,
                 Modifier.weight(1f).padding(horizontal=10.dp),fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(e.ends>0 || e.remaining>0)Text(eventTime(eventRemaining(e,e.table?.extra?:0,c)),color=Gold)
+            if(e.ends>0 || e.remaining>0)Text(eventTime(eventRemaining(e,e.table?.extra?:0,c)),color=AccentText)
             Icon(Icons.Default.KeyboardArrowRight,null)
         }
     }
@@ -193,7 +193,7 @@ private fun EventCategory(title:String,events:List<LimitedEvent>,c:LimitedContro
                         e.status=="invited"->"Invited by "+e.organizer
                         e.awaitingReturn->if(e.managing)"Review opened boosters" else "Return cards to "+e.organizer
                         else->e.phaseName
-                    },color=ButtonGold,fontWeight=FontWeight.Bold)
+                    },color=AccentOnDark,fontWeight=FontWeight.Bold)
                 }
             }
         }

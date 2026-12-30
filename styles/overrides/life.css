@@ -751,7 +751,7 @@ html #setLifePopup #setLifeInput {
   -webkit-touch-callout: none;
 }
 .life-counter-chip.commander-casts {
-  color: #ffda76;
+  color: var(--scheme-label-on-dark);
 }
 .life-counter-chip > span {
   display: inline-flex;

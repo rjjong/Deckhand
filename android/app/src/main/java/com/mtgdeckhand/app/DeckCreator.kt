@@ -50,7 +50,7 @@ internal fun DeckCreatorPage(account:AccountModel,cache:OfflineCards,source:Stri
                     Column{
                         FriendBanner(inset,p,now)
                         if(p.publicOnly)when{
-                            !account.active->Button(onClick={login=true}){Text("Sign in to add a friend")}
+                            !account.active->Button(colors=goldButtonColors(),onClick={login=true}){Text("Sign in to add a friend")}
                             group==null->TextButton(onClick={retry++}){Text("Couldn’t load Playgroup · Retry")}
                             else->CreatorActions(account,p,requireNotNull(group),{group=it},{published=it})
                         }
@@ -89,11 +89,11 @@ private fun CreatorActions(account:AccountModel,player:GroupMember,group:GroupRe
     val incoming=group.incoming?.find{it.handle==id}
     if(match!=null)Text(person.name+" · "+id)
     when{
-        id.isEmpty() && !search->Button(onClick={search=true}){Text("Add friend by user ID")}
+        id.isEmpty() && !search->Button(colors=goldButtonColors(),onClick={search=true}){Text("Add friend by user ID")}
         id.isEmpty()->{
             OutlinedTextField(entered,{entered=it;error=null},singleLine=true,enabled=!busy,
                 label={Text("Deckhand user ID")},modifier=Modifier.fillMaxWidth())
-            Button(enabled=!busy,onClick={
+            Button(colors=goldButtonColors(),enabled=!busy,onClick={
                 val query=entered.trim().lowercase().removeSuffix("@deckhand")
                 if(!query.matches(Regex("[a-f0-9]{16}")))error="Enter the 16-character Deckhand user ID."
                 else run{
@@ -104,9 +104,9 @@ private fun CreatorActions(account:AccountModel,player:GroupMember,group:GroupRe
             }){Text("Find player")}
         }
         group.me?.handle==id->Text("Your profile")
-        group.friends.orEmpty().any{it.handle==id}->Button(onClick={viewFriend(person)}){Text("View friend profile")}
+        group.friends.orEmpty().any{it.handle==id}->Button(colors=goldButtonColors(),onClick={viewFriend(person)}){Text("View friend profile")}
         group.outgoing.orEmpty().any{it.handle==id}->Text("Friend request sent")
-        else->Button(enabled=!busy,onClick={run{
+        else->Button(colors=goldButtonColors(),enabled=!busy,onClick={run{
             val details=mutableListOf("handle" to id)
             incoming?.requestId?.let{details.add("requestId" to it)}
             val result=account.group(if(incoming==null)"request" else "accept",*details.toTypedArray())

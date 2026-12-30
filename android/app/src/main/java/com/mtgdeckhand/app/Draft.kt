@@ -115,7 +115,7 @@ fun DraftTools(close:()->Unit){
                 if(!valid)Text("Use up to 16 different names.",color=MaterialTheme.colorScheme.error)
                 players.forEachIndexed{i,name->
                     Row(verticalAlignment=Alignment.CenterVertically){
-                        Text("${i+1}",Modifier.padding(end=12.dp),fontWeight=FontWeight.Bold,color=Gold)
+                        Text("${i+1}",Modifier.padding(end=12.dp),fontWeight=FontWeight.Bold,color=AccentText)
                         Text(name,Modifier.weight(1f))
                         IconButton(onClick={update(players.filterIndexed{index,_->index!=i})}){Text("×")}
                     }
@@ -125,7 +125,7 @@ fun DraftTools(close:()->Unit){
                 EventSetPicker(setName,bundledSets()){setName=it.name;size=it.size}
                 EventCounter("Cards per booster",size,5..24){size=it}
                 EventToggle("Pick timer",pickTimer){pickTimer=it}
-                Button(enabled=valid && combined.size>=2,modifier=Modifier.fillMaxWidth(),onClick={
+                Button(colors=goldButtonColors(),enabled=valid && combined.size>=2,modifier=Modifier.fillMaxWidth(),onClick={
                     update(combined);save(DraftState(combined.shuffled(),size=size,untimed=!pickTimer))
                 }){Text("Seat the players")}
             }
@@ -139,20 +139,20 @@ fun DraftTools(close:()->Unit){
             }
             if(d.untimed && d.pack<=3){
                 Frame("Pack ${d.pack} of 3"){
-                    Text(if(d.pack==2)"Pass right" else "Pass left",color=Gold)
+                    Text(if(d.pack==2)"Pass right" else "Pass left",color=AccentText)
                     if(d.pack<3)EventAction("Open next booster"){save(d.copy(step=d.step+d.size))}
                 }
             }else if(!d.untimed && d.step<3*d.size-1){
                 val time=if(d.end>0)max(0,((d.end-now+999)/1000).toInt()) else d.remaining.takeIf{it>0}?:d.seconds
                 Frame("Pick timer"){
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
-                Text("Pack ${d.pack} · "+if(d.left==1)"Review" else "Pick ${d.size-d.left+1} · Pass "+if(d.pack==2)"right" else "left",color=Gold)
+                Text("Pack ${d.pack} · "+if(d.left==1)"Review" else "Pick ${d.size-d.left+1} · Pass "+if(d.pack==2)"right" else "left",color=AccentText)
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("%02d:%02d".format(time/60,time%60),fontFamily=Cinzel,fontSize=44.sp,lineHeight=54.sp,fontWeight=FontWeight.Bold)
                     if(d.remaining>0)Icon(androidx.compose.ui.res.painterResource(R.drawable.event_pause),"Paused",Modifier.size(32.dp),tint=Gold)
                 }
                 Row{
-                    Button(onClick={
+                    Button(colors=goldButtonColors(),onClick={
                         now=System.currentTimeMillis()
                         save(if(d.end>0)d.copy(end=0,remaining=time) else d.copy(end=now+time*1000))
                     }){Text(if(d.end>0)"Pause" else "Start")}
@@ -164,7 +164,7 @@ fun DraftTools(close:()->Unit){
             Frame("Seating order"){
             d.seats.forEachIndexed{i,p->
                 Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                    Text("${i+1}",Modifier.background(ButtonGold.copy(.12f),RoundedCornerShape(9.dp)).padding(8.dp),color=Gold)
+                    Text("${i+1}",Modifier.background(Accent.copy(.12f),RoundedCornerShape(9.dp)).padding(8.dp),color=AccentText)
                     Text(p,Modifier.padding(start=12.dp),fontWeight=FontWeight.Bold)
                 }
             }
@@ -172,7 +172,7 @@ fun DraftTools(close:()->Unit){
             HubRow(R.drawable.web_draft,"Start pairings","Finish drafting and play round one"){save(d.nextRound())}
         }else{
             val round=d.rounds.last()
-            Text("Round ${d.rounds.size} / ${d.maxRounds}",color=Gold)
+            Text("Round ${d.rounds.size} / ${d.maxRounds}",color=AccentText)
             round.forEachIndexed{i,p->
                 Frame("Table ${i+1}"){
                 if(p.b==null)Text("${p.a} · Bye")
@@ -191,7 +191,7 @@ fun DraftTools(close:()->Unit){
             }
             }
             val ready=round.all{it.result.isNotBlank()}
-            if(d.rounds.size<d.maxRounds)Button(enabled=ready,onClick={save(d.nextRound())}){Text("Next round")}
+            if(d.rounds.size<d.maxRounds)Button(colors=goldButtonColors(),enabled=ready,onClick={save(d.nextRound())}){Text("Next round")}
             Frame(if(ready && d.rounds.size==d.maxRounds)"Final standings" else "Standings"){
             d.standings().forEachIndexed{i,p->Text("${i+1}. $p · ${d.points(p)} pts",Modifier.padding(vertical=4.dp))}
             }

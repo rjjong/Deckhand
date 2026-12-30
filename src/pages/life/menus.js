@@ -257,12 +257,12 @@ function lifeSettingsPanelHtml(title) {
   const S = state.life.settings;
 
   const rows = [
-    {
+    ...(limited.table ? [] : [{
       key: 'turnTimer',
       label: 'Turn timer',
       sub: 'Time turns and hold the center button to pass',
       checked: lifeTableTimerEnabled(),
-    },
+    }]),
     {
       key: 'autoKill',
       label: 'Auto-Kill',

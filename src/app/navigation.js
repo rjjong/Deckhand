@@ -358,6 +358,7 @@ function pageBodyHtml(screen) {
   if (screen === 'spoilers') return spoilersPageHtml();
   if (screen === 'collection') return collectionPageHtml();
   if (screen === 'trade') return tradePageHtml();
+  if (screen === 'limited') return limitedPageHtml();
   if (screen === 'draft') return draftPageHtml();
   return '';
 }
@@ -375,6 +376,7 @@ try {
 
 function render() {
   if (state.homeLoaded) reconcilePlayingOwnership();
+  if (state.screen !== 'limited') leaveLimitedPage();
   // The navigation ladder: every screen change made by the USER (not by a
   // back press) records its rung. Home resets the ladder; returning to a
   // screen already on it trims back to that rung, so back always retraces
@@ -572,6 +574,7 @@ function renderInner() {
   let body = pageBodyHtml(state.screen);
   const nav = navHtml();
   root.innerHTML = /* HTML */ `<div class="app">${nav}${body}</div>`;
+  limitedStrip();
   const page = root.querySelector('.app > main');
   layoutPageViewport(page);
   enhanceSearchFields(root);
@@ -632,6 +635,7 @@ function renderInner() {
     } else if (state.screen === 'spoilers') wireSpoilersPage();
     else if (state.screen === 'collection') wireCollectionPage();
     else if (state.screen === 'trade') wireTradePage();
+    else if (state.screen === 'limited') wireLimitedPage();
     else if (state.screen === 'draft') wireDraftPage();
   } catch (e) {
     console.error('page wiring failed', state.screen, e);
@@ -827,6 +831,7 @@ function navHtml() {
     lands: 'Land Calculator',
     spoilers: 'SPOILERS',
     trade: 'TRADE',
+    limited: 'Limited Events',
     draft: 'DRAFT',
     collection: 'COLLECTION',
   };
@@ -894,6 +899,7 @@ function navHtml() {
           ${state.screen === 'search' && !target && !desktop ? `<button type="button" id="spoilersBtn" title="Spoilers from upcoming sets" aria-label="Spoilers">${ICONS.spoilers}</button>` : ''}
           ${deck ? deckActionsButtonHtml(deck) : ''}
           ${state.screen === 'collection' ? collectionHeaderActionHtml() : ''}
+          ${state.screen === 'limited' ? `<button type="button" class="header-filter" id="limitedPrefs" aria-label="Event preferences" title="Event preferences">${ICONS.settings}</button>` : ''}
           ${state.screen === 'trade' ? `<button type="button" id="tradeHistory" class="header-filter" aria-label="Trade history" title="Trade history">${ICONS.history}</button>` : ''}
           ${state._capNote ? `<span class="cap-note${state.screen === 'collection' ? ' cap-tap' : ''}" id="capNoteBtn">${state._capNote}</span>` : ''}
         </div>

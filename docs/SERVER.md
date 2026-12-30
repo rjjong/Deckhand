@@ -49,14 +49,19 @@ does not move local data. Export a backup and restore it at the new address, or
 sign in to the same account when both origins use this server. Server backups
 only contain browser data that has actually reached synchronization.
 
-## Limited Events on Android
+## Limited Events on web and Android
 
 The service shares the app database and account sessions. No extra container
 or public port is needed. Forward authenticated POST requests to `/api/events`
 and allow WebSocket upgrades at `/api/events/live`. The Android client sends
 the session cookie and CSRF header on both. The socket only signals that data
 has changed. Clients fetch the current state again and poll if disconnected.
-The existing Android push configuration delivers invitations and pairings.
+Web browsers poll the same server state while the page is visible and sync
+timers to the server clock. Keep the existing QR paths /g/draft and
+/g/draft-CODE routed to the application. The browser reuses guest seats from
+earlier links on the same device. Push notifications use the Android push
+configuration or the browser’s registered Web Push subscription. Event
+preferences let each player choose invitations, starts, pairings and scores.
 
 The server stores event deadlines in Unix milliseconds. Expired picks and
 review periods advance from those deadlines after a restart. Starting a new
@@ -72,7 +77,7 @@ pack number. A corrected list replaces the earlier one during pack entry.
 The player and current organizer can retrieve it from event history, even
 after cancellation or return confirmation. Event deletion removes its lists.
 
-Use Android 1.0.57 or later to record packs. Photos from earlier events remain
+Use the web app or Android 1.0.57 or later to record packs. Photos from earlier events remain
 readable until return confirmation. The server accepts no new photo uploads.
 
 ## Accounts and recovery email

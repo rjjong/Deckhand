@@ -12,10 +12,10 @@ function openScannerCamera({
   const settings = normalizeScannerSettings(state);
   const deckMode = mode === 'deck';
   const deckName = deckMode && deckId && getDeck(deckId)?.name;
-  const title = deckName ? `Scan deck · ${deckName}` : deckMode ? 'Scan deck' : 'Scan cards';
+  const title = mode === 'booster' ? 'Scan booster' : deckName ? `Scan deck · ${deckName}` : deckMode ? 'Scan deck' : 'Scan cards';
   // A deck can contain several physical copies, even when collection scanning
   // is configured to ignore printings seen earlier in the session.
-  if (deckMode) {
+  if (deckMode || mode === 'booster') {
     settings.scannerIgnoreSession = false;
   }
   const el = document.createElement('div');
@@ -74,6 +74,7 @@ function openScannerCamera({
   const retry = el.querySelector('#scannerCameraRetry');
   const addAll = el.querySelector('#scannerAddAll');
   const selectAll = el.querySelector('#scannerSelectAll');
+  if (mode === 'booster') addAll.title = 'Record the selected cards in this booster';
   if (deckMode) addAll.title = 'Add selected scans to an existing or new deck';
   const deleteSelected = el.querySelector('#scannerDeleteSelected');
   const clearSelection = el.querySelector('#scannerClearSelection');
@@ -170,7 +171,7 @@ function openScannerCamera({
     addAll.disabled = selected === 0 || addable === 0;
     addAll.setAttribute(
       'aria-label',
-      `Add ${addable} selected ${addable === 1 ? 'card' : 'cards'} to ${deckMode ? 'a deck' : 'collection'}`,
+      `Add ${addable} selected ${addable === 1 ? 'card' : 'cards'} to ${mode === 'booster' ? 'this booster' : deckMode ? 'a deck' : 'collection'}`,
     );
     clearSelection.hidden = selected === 0;
     clearSelection.querySelector('span').textContent = `${selected} selected`;

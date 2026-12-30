@@ -60,6 +60,6 @@ internal fun CardmarketExport(cards:List<Copy>,close:()->Unit){
             }
             if(status.isNotBlank())Text(status,color=Muted,fontSize=13.sp)
         }
-    },confirmButton={Button(onClick={copy(true)}){Text("Copy & open")}},
+    },confirmButton={Button(colors=goldButtonColors(),onClick={copy(true)}){Text("Copy & open")}},
         dismissButton={TextButton(onClick=close){Text("Close")};OutlinedButton(onClick={copy(false)}){Text("Copy")}})
 }

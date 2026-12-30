@@ -530,8 +530,12 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
       }
       const name = path.slice(1);
       let file;
-      if (/^\/g\/draft(?:-[A-HJ-NP-Z2-9]{8})?$/.test(path)) file = join(ROOT, 'server/draft-guest.html');
-      else if (STATIC.has(path)) file = join(ROOT, STATIC.get(path));
+      const draftLink = /^\/g\/draft(?:-([A-HJ-NP-Z2-9]{8}))?$/.exec(path);
+      if (draftLink) {
+        res.writeHead(302, { location: '/?event=' + (draftLink[1] || 'join'), 'cache-control': 'no-store' });
+        return res.end();
+      }
+      if (STATIC.has(path)) file = join(ROOT, STATIC.get(path));
       else if (DATA_FILES.has(name)) {
         try { file = await cache.get(name); }
         catch (error) {
@@ -557,7 +561,7 @@ export function createApp({ databasePath = resolve('./var/deckhand.dev.sqlite'),
       json(res, error.status || 500, { ok: false, error: error.status ? error.message : 'server' });
     }
   });
-  const closeEvents=liveEvents(server,storage.events,accounts,androidPush);
+  const closeEvents=liveEvents(server,storage.events,accounts,push);
   return { server, storage, async close() {
     closeEvents();
     if (server.listening) {

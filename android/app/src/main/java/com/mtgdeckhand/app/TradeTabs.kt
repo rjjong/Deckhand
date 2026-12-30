@@ -56,7 +56,7 @@ internal fun WantedTradeOptions(account:AccountModel,name:String,friends:List<Gr
                 Text("Ask ${friend.displayName} for $name? They choose the printing to offer. Both of you must confirm the trade.")
                 if(error.isNotBlank())Text(error,color=IssueRed)
             }},
-            confirmButton={Button(enabled=!sending,onClick={
+            confirmButton={Button(colors=goldButtonColors(),enabled=!sending,onClick={
                 sending=true
                 scope.launch{
                     try{

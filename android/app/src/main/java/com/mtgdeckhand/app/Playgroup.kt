@@ -288,7 +288,7 @@ internal fun Discussion(account:AccountModel,key:ThreadKey,inset:Dp,cache:Offlin
                 .border(1.dp,Foreground.copy(.25f),RoundedCornerShape(21.dp))
                 .heightIn(min=42.dp).padding(horizontal=14.dp,vertical=9.dp),
                 textStyle=MaterialTheme.typography.bodyMedium.copy(color=Foreground,fontSize=15.sp,lineHeight=22.sp),
-                cursorBrush=SolidColor(Gold),readOnly=busy,maxLines=5,decorationBox={input->
+                cursorBrush=SolidColor(Accent),readOnly=busy,maxLines=5,decorationBox={input->
                     Box(contentAlignment=Alignment.CenterStart){
                         if(draft.text.isEmpty())Text(if(reply!=null)"Reply…" else if(publicThread)"Add a public comment…" else "Add a comment…",color=Muted,fontSize=15.sp,lineHeight=22.sp)
                         input()
@@ -377,7 +377,7 @@ internal fun CommentRow(thread:CommentLine,tags:List<CardMention>,open:(Copy)->U
                         if(thread.replyCount>0)Text(
                             (if(collapsed)"▸ See more replies" else "▾ See less replies")+" (${thread.replyCount})",
                             Modifier.clickable(onClick=toggle).heightIn(min=48.dp).wrapContentHeight().padding(end=5.dp),
-                            fontWeight=FontWeight.SemiBold,color=Gold,fontSize=13.sp,lineHeight=17.sp)
+                            fontWeight=FontWeight.SemiBold,color=AccentText,fontSize=13.sp,lineHeight=17.sp)
                     }
                     Text("Reply",Modifier.clickable(enabled=enabled,onClick=reply).heightIn(min=48.dp)
                         .wrapContentHeight().padding(horizontal=5.dp),
